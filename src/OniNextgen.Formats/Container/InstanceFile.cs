@@ -36,12 +36,35 @@ public sealed class InstanceFile : IDisposable
     /// <summary>The matching .raw file, or null if it is missing.</summary>
     public RawFile? Raw { get; }
 
-    public static InstanceFile Open(string datPath)
+    public static InstanceFile Open(string datPath) => Open(datPath, null);
+
+    /// <param name="onRawOpened">Test hook, called with the sibling .raw once it is open.</param>
+    internal static InstanceFile Open(string datPath, Action<RawFile>? onRawOpened)
     {
         var bytes = File.ReadAllBytes(datPath);
-        var rawPath = Path.ChangeExtension(datPath, ".raw");
-        var raw = File.Exists(rawPath) ? RawFile.Open(rawPath) : null;
-        return Parse(Path.GetFileName(datPath), bytes, raw);
+        var rawPath = FindSiblingRaw(datPath);
+        var raw = rawPath is null ? null : RawFile.Open(rawPath);
+        try
+        {
+            if (raw is not null) onRawOpened?.Invoke(raw);
+            return Parse(Path.GetFileName(datPath), bytes, raw);
+        }
+        catch
+        {
+            raw?.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>The "&lt;stem&gt;.raw" file next to the .dat, matched case-insensitively (LEVEL1_FINAL.DAT + LEVEL1_FINAL.RAW).</summary>
+    private static string? FindSiblingRaw(string datPath)
+    {
+        string dir = Path.GetDirectoryName(Path.GetFullPath(datPath))!;
+        string wanted = Path.GetFileNameWithoutExtension(datPath) + ".raw";
+        foreach (var file in Directory.EnumerateFiles(dir))
+            if (string.Equals(Path.GetFileName(file), wanted, StringComparison.OrdinalIgnoreCase))
+                return file;
+        return null;
     }
 
     public static InstanceFile Parse(string fileName, byte[] bytes, RawFile? raw = null)

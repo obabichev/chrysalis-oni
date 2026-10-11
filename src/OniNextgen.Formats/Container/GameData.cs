@@ -48,9 +48,17 @@ public sealed class GameData : IDisposable
         if (!files.TryGetValue(0, out var level0))
             throw new OniFormatException(folder, "level0_Final.dat not found; this is not an Oni GameDataFolder");
         var globals = InstanceFile.Open(level0);
-        bool ae = Directory.EnumerateFiles(folder).Any(f =>
-            string.Equals(Path.GetFileName(f), "installed_mods.xml", StringComparison.OrdinalIgnoreCase));
-        return new GameData(folder, ae ? DataEdition.AnniversaryEdition : DataEdition.Vanilla, files, globals);
+        try
+        {
+            bool ae = Directory.EnumerateFiles(folder).Any(f =>
+                string.Equals(Path.GetFileName(f), "installed_mods.xml", StringComparison.OrdinalIgnoreCase));
+            return new GameData(folder, ae ? DataEdition.AnniversaryEdition : DataEdition.Vanilla, files, globals);
+        }
+        catch
+        {
+            globals.Dispose();
+            throw;
+        }
     }
 
     public string FilePath(int number) =>

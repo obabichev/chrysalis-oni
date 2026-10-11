@@ -107,4 +107,31 @@ public class InstanceFileTests
         var ex = Assert.Throws<OniFormatException>(() => raw.Read(3, 2));
         Assert.StartsWith("x.raw @0x3:", ex.Message);
     }
+
+    [Fact]
+    public void Open_disposes_the_raw_handle_when_the_dat_is_corrupt()
+    {
+        using var dir = new TempDir();
+        var dat = dir.Write("bad.dat", new byte[100]);
+        dir.Write("bad.raw", new byte[16]);
+        RawFile? opened = null;
+
+        Assert.Throws<OniFormatException>(() => InstanceFile.Open(dat, r => opened = r));
+
+        Assert.NotNull(opened);
+        Assert.Throws<ObjectDisposedException>(() => opened!.Read(0, 4));
+    }
+
+    [Fact]
+    public void Open_finds_the_raw_file_case_insensitively()
+    {
+        using var dir = new TempDir();
+        var dat = dir.Write("LEVEL1_FINAL.DAT", new DatFileBuilder().Build());
+        dir.Write("LEVEL1_FINAL.RAW", new byte[] { 1, 2, 3, 4 });
+
+        using var file = InstanceFile.Open(dat);
+
+        Assert.NotNull(file.Raw);
+        Assert.Equal(new byte[] { 2, 3 }, file.Raw!.Read(1, 2));
+    }
 }
