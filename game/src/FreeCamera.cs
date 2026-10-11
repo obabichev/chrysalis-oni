@@ -30,6 +30,15 @@ public partial class FreeCamera : Camera3D
         Rotation = new Vector3(Pitch, Yaw, 0);
     }
 
+    public override void _Notification(int what)
+    {
+        if (what == NotificationApplicationFocusOut && _looking)
+        {
+            _looking = false;
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+        }
+    }
+
     public override void _UnhandledInput(InputEvent e)
     {
         switch (e)
