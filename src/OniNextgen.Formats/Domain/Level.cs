@@ -1,0 +1,26 @@
+namespace OniNextgen.Formats.Domain;
+
+public sealed class LoadOptions
+{
+    /// <summary>Throw on any format problem instead of recording it as an issue. Unresolved placeholders never throw.</summary>
+    public bool Strict { get; init; }
+
+    /// <summary>Called with 0..1 from the loading thread.</summary>
+    public Action<float>? Progress { get; init; }
+}
+
+public sealed record LoadIssue(string Message);
+
+/// <summary>A level ready for rendering. Texture slots match the level's TXMA; null = missing or undecodable.</summary>
+public sealed class Level
+{
+    public required int Number { get; init; }
+    public required string Name { get; init; }
+    public required LevelGeometry Geometry { get; init; }
+    public required IReadOnlyList<Texture?> Textures { get; init; }
+    public required IReadOnlyList<string?> TextureNames { get; init; }
+    public required IReadOnlyList<LoadIssue> Issues { get; init; }
+    public required IReadOnlyList<string> UnresolvedPlaceholders { get; init; }
+
+    public Texture? TextureFor(int index) => (uint)index < (uint)Textures.Count ? Textures[index] : null;
+}
