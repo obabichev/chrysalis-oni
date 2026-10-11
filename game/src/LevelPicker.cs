@@ -1,0 +1,68 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using OniNextgen.Formats.Container;
+
+namespace OniNextgen.Game;
+
+public sealed record LevelEntry(int Number, string Name);
+
+/// <summary>Centered panel listing the levels of the open data folder.</summary>
+public partial class LevelPicker : PanelContainer
+{
+    private readonly Label _title = new() { Text = "Reading levels…" };
+    private readonly ItemList _list = new() { SizeFlagsVertical = SizeFlags.ExpandFill };
+
+    public event Action<int>? LevelChosen;
+    public event Action? ChangeFolderRequested;
+
+    public override void _Ready()
+    {
+        CustomMinimumSize = new Vector2(560, 600);
+        SetAnchorsAndOffsetsPreset(LayoutPreset.Center, LayoutPresetMode.Minsize);
+
+        var box = new VBoxContainer();
+        AddChild(box);
+        box.AddChild(_title);
+        box.AddChild(_list);
+        _list.ItemActivated += index => Choose((int)index);
+
+        var buttons = new HBoxContainer();
+        box.AddChild(buttons);
+        var open = new Button { Text = "Open level" };
+        open.Pressed += () =>
+        {
+            var selected = _list.GetSelectedItems();
+            if (selected.Length > 0) Choose(selected[0]);
+        };
+        buttons.AddChild(open);
+        var folder = new Button { Text = "Change data folder…" };
+        folder.Pressed += () => ChangeFolderRequested?.Invoke();
+        buttons.AddChild(folder);
+    }
+
+    public void ShowReading(DataEdition edition)
+    {
+        _title.Text = $"Reading levels ({edition})…";
+        _list.Clear();
+        Show();
+    }
+
+    public void SetLevels(IReadOnlyList<LevelEntry> levels, DataEdition edition)
+    {
+        _title.Text = $"Choose a level ({edition}): Enter or double-click opens it";
+        _list.Clear();
+        foreach (var level in levels)
+        {
+            int index = _list.AddItem($"Level {level.Number,2}   {level.Name}");
+            _list.SetItemMetadata(index, level.Number);
+        }
+        if (levels.Count > 0)
+        {
+            _list.Select(0);
+            _list.GrabFocus();
+        }
+    }
+
+    private void Choose(int index) => LevelChosen?.Invoke(_list.GetItemMetadata(index).AsInt32());
+}
