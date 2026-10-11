@@ -15,7 +15,7 @@ public class SnapshotTests
         string actual = BuildSnapshot();
         string path = SnapshotPath();
         string? expected = File.Exists(path) ? File.ReadAllText(path) : null;
-        if (expected == actual) return;
+        if (expected is not null && Normalize(expected) == Normalize(actual)) return;
 
         string actualPath = Path.ChangeExtension(path, ".actual.txt");
         File.WriteAllText(actualPath, actual);
@@ -23,6 +23,8 @@ public class SnapshotTests
             ? $"No snapshot yet. Review {actualPath} and rename it to {Path.GetFileName(path)}."
             : $"Snapshot differs. Diff {path} against {actualPath}; if the change is intended, replace the snapshot.");
     }
+
+    private static string Normalize(string text) => text.Replace("\r\n", "\n");
 
     private static string BuildSnapshot()
     {
