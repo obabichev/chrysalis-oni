@@ -89,6 +89,19 @@ public class LevelLoaderTests
     }
 
     [Fact]
+    public void Quad_with_out_of_range_point_is_skipped_with_an_issue_in_lenient_mode_and_an_error_in_strict_mode()
+    {
+        using var dir = new TempDir();
+        SyntheticLevel.Write(dir.Path, firstQuadPoint2: 99);
+
+        var level = Load(dir);
+        Assert.Contains(level.Issues, i => i.Message.Contains("quad 0 corner 2"));
+        Assert.Equal(1, level.Geometry.TriangleCount);   // only the triangle survives
+
+        Assert.Throws<OniFormatException>(() => Load(dir, strict: true));
+    }
+
+    [Fact]
     public void ReadName_returns_the_level_name()
     {
         using var dir = new TempDir();

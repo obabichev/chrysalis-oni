@@ -57,7 +57,8 @@ public static class LevelLoader
             issues.Add(new LoadIssue(error.Message));
         }
 
-        var geometry = LevelGeometryBuilder.Build(env.Data, files.Level.FileName);
+        var geometry = LevelGeometryBuilder.Build(env.Data, files.Level.FileName,
+            options.Strict ? null : message => issues.Add(new LoadIssue(message)));
         options.Progress?.Invoke(1f);
 
         return new Level

@@ -11,7 +11,7 @@ namespace OniNextgen.Formats.Tests.Support;
 /// </summary>
 public static class SyntheticLevel
 {
-    public static void Write(string folder, ushort[]? quadTextures = null, uint wallFormat = 1)
+    public static void Write(string folder, ushort[]? quadTextures = null, uint wallFormat = 1, int firstQuadPoint2 = 2)
     {
         quadTextures ??= new ushort[] { 0, 1 };
 
@@ -27,7 +27,7 @@ public static class SyntheticLevel
         level.Add("TXCA", null, new PayloadWriter().At(0x1C).Int32(4)
             .Vector2(0, 0).Vector2(1, 0).Vector2(1, 1).Vector2(0, 1).ToArray());
         level.Add("AGQG", null, new PayloadWriter().At(0x1C).Int32(2)
-            .Int32(0).Int32(1).Int32(2).Int32(3).Int32(0).Int32(1).Int32(2).Int32(3)
+            .Int32(0).Int32(1).Int32(firstQuadPoint2).Int32(3).Int32(0).Int32(1).Int32(2).Int32(3)
             .UInt32(0x00FF0000).UInt32(0x00FF0000).UInt32(0x00FF0000).UInt32(0x00FF0000)
             .UInt32((uint)GunkFlags.Vertical).Int32(-1)
             .Int32(0).Int32(1).Int32(2).Int32(2).Int32(0).Int32(1).Int32(2).Int32(2)

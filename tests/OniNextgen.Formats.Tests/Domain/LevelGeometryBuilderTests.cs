@@ -98,4 +98,21 @@ public class LevelGeometryBuilderTests
     [Fact]
     public void Quad_texture_count_must_match_quad_count() =>
         Assert.Throws<OniFormatException>(() => Build(new[] { Quad() }, Array.Empty<ushort>()));
+
+    [Fact]
+    public void Lenient_mode_skips_a_quad_with_out_of_range_indices_and_reports_it()
+    {
+        var messages = new List<string>();
+        var bad = Quad() with { P2 = 99 };
+        var badUv = Quad() with { T0 = 99 };
+        var geometry = LevelGeometryBuilder.Build(
+            new EnvironmentData(Points, Uvs, new[] { Quad(), bad, badUv, Quad() }, new ushort[] { 0, 0, 0, 0 }),
+            "test", messages.Add);
+
+        Assert.Equal(8, Assert.Single(geometry.Groups).Positions.Length);
+        Assert.Equal(4, geometry.TriangleCount);
+        Assert.Equal(2, messages.Count);
+        Assert.Contains("quad 1 corner 2", messages[0]);
+        Assert.Contains("quad 2 corner 0", messages[1]);
+    }
 }

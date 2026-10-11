@@ -12,7 +12,9 @@ public static class LevelGeometryBuilder
     /// </summary>
     public const GunkFlags NotRendered = GunkFlags.Invisible | GunkFlags.Ghost | GunkFlags.StairsUp | GunkFlags.StairsDown;
 
-    public static LevelGeometry Build(EnvironmentData env, string context)
+    /// <param name="onSkippedQuad">Called with a message for each quad with out-of-range indices, which is then skipped.
+    /// When null, such a quad throws <see cref="OniFormatException"/> instead (strict mode).</param>
+    public static LevelGeometry Build(EnvironmentData env, string context, Action<string>? onSkippedQuad = null)
     {
         if (env.QuadTextures.Length != env.Quads.Length)
             throw new OniFormatException(context,
@@ -29,26 +31,26 @@ public static class LevelGeometryBuilder
                 continue;
             }
 
+            int corners = (quad.Flags & GunkFlags.Triangle) != 0 ? 3 : 4;
+            string? problem = FindIndexProblem(env, quad, q, corners);
+            if (problem is not null)
+            {
+                if (onSkippedQuad is null) throw new OniFormatException(context, problem);
+                onSkippedQuad(new OniFormatException(context, problem).Message);
+                continue;
+            }
+
             var key = new MaterialKey(env.QuadTextures[q],
                 (quad.Flags & GunkFlags.Transparent) != 0,
                 (quad.Flags & GunkFlags.TwoSided) != 0);
             if (!groups.TryGetValue(key, out var group))
                 groups[key] = group = new GroupBuilder();
 
-            int corners = (quad.Flags & GunkFlags.Triangle) != 0 ? 3 : 4;
             int first = group.Positions.Count;
             for (int c = 0; c < corners; c++)
             {
-                int p = quad.Point(c), t = quad.TexCoord(c);
-                if ((uint)p >= (uint)env.Points.Length)
-                    throw new OniFormatException(context,
-                        $"quad {q} corner {c}: point index {p} out of range ({env.Points.Length} points)");
-                if ((uint)t >= (uint)env.TexCoords.Length)
-                    throw new OniFormatException(context,
-                        $"quad {q} corner {c}: texture coordinate index {t} out of range ({env.TexCoords.Length})");
-
-                group.Positions.Add(OniSpace.ToEngine(env.Points[p]));
-                group.Uvs.Add(OniSpace.ToEngineUv(env.TexCoords[t]));
+                group.Positions.Add(OniSpace.ToEngine(env.Points[quad.Point(c)]));
+                group.Uvs.Add(OniSpace.ToEngineUv(env.TexCoords[quad.TexCoord(c)]));
                 uint color = quad.Color(c);
                 group.Colors.Add((byte)(color >> 16));
                 group.Colors.Add((byte)(color >> 8));
@@ -66,6 +68,19 @@ public static class LevelGeometryBuilder
                 g.Value.Colors.ToArray(), g.Value.Indices.ToArray()))
             .ToList();
         return new LevelGeometry(result, skipped);
+    }
+
+    private static string? FindIndexProblem(EnvironmentData env, GunkQuad quad, int q, int corners)
+    {
+        for (int c = 0; c < corners; c++)
+        {
+            int p = quad.Point(c), t = quad.TexCoord(c);
+            if ((uint)p >= (uint)env.Points.Length)
+                return $"quad {q} corner {c}: point index {p} out of range ({env.Points.Length} points)";
+            if ((uint)t >= (uint)env.TexCoords.Length)
+                return $"quad {q} corner {c}: texture coordinate index {t} out of range ({env.TexCoords.Length})";
+        }
+        return null;
     }
 
     private static void AddTriangle(GroupBuilder group, int first, int a, int b, int c)
