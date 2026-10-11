@@ -66,7 +66,7 @@ How this was filled:
 - **Brightness is untested against the original.** No reference screenshots from the original game were available. ×1 was
   chosen because the baked light values already use the full 0–255 range (about half the corners are 128 or above).
 - **AE level 19, default view:** a large black block sits in the centre of the canyon (camera -2.1 197.5 -88.7,
-  `ae-level19-default.png`). It is probably an intentionally black occluder or a dark texture; check it with F3 → Lightmap/Texture.
+  `ae-level19-default.png`). It is probably an intentionally black occluder or a dark texture; check it with F3 → Normal / VertexLightOnly.
 - **AE level 1:** a thin bright diagonal strip runs from the ceiling of the ground-floor hall (`ae1-ghost-stairwell-after.png`).
   It is probably a light-beam or lamp quad; check it against the original game.
 - **Not checked:** animated or environment-mapped textures (deferred to milestone 7 by spec §7), and interactive F3 mode
