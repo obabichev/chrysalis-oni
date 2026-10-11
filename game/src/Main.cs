@@ -114,7 +114,11 @@ public partial class Main : Node3D
             dialog.QueueFree();
             OpenData(dir, remember: true);
         };
-        dialog.Canceled += () => dialog.QueueFree();
+        dialog.Canceled += () =>
+        {
+            dialog.QueueFree();
+            if (_data is null) _picker.ShowNoFolder();
+        };
         AddChild(dialog);
         dialog.PopupCentered(new Vector2I(900, 600));
     }

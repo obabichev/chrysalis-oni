@@ -48,6 +48,13 @@ public partial class LevelPicker : PanelContainer
         Show();
     }
 
+    public void ShowNoFolder()
+    {
+        _title.Text = "No data folder chosen — use “Change data folder…”";
+        _list.Clear();
+        Show();
+    }
+
     public void SetLevels(IReadOnlyList<LevelEntry> levels, DataEdition edition)
     {
         _title.Text = $"Choose a level ({edition}): Enter or double-click opens it";
