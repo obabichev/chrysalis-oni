@@ -24,7 +24,7 @@ public static class ObjWriter
                 mtl.WriteLine($"newmtl {material}");
                 if (level.TextureFor(group.Material.TextureIndex) is { } texture)
                 {
-                    string file = $"textures/{FileNames.Safe(texture.Name ?? material)}.png";
+                    string file = $"textures/{group.Material.TextureIndex:D3}_{FileNames.Safe(texture.Name ?? material)}.png";
                     using (var png = File.Create(Path.Combine(outDir, file)))
                         PngWriter.Write(png, texture.Width, texture.Height, texture.Rgba);
                     mtl.WriteLine($"map_Kd {file}");
@@ -37,6 +37,8 @@ public static class ObjWriter
             for (int i = 0; i < group.Indices.Length; i += 3)
             {
                 int a = group.Indices[i] + vertexBase, b = group.Indices[i + 1] + vertexBase, c = group.Indices[i + 2] + vertexBase;
+                // Indices carry the engine winding; write Oni's original counter-clockwise order.
+                if (OniSpace.ReverseWinding) (b, c) = (c, b);
                 obj.WriteLine($"f {a}/{a} {b}/{b} {c}/{c}");
             }
             vertexBase += group.Positions.Length;
