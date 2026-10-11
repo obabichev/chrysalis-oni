@@ -36,3 +36,14 @@ precision, 32-bit exactly, and DXT1 within ±8.
 `0x1` HasMipMaps · `0x4` DisableUWrap · `0x8` DisableVWrap · `0x400` AdditiveBlend. `0x1000` is set on almost
 every texture (meaning unknown). Other bits seen: `0x10, 0x40, 0x100, 0x200, 0x4000, 0x8000, 0x10000, 0x20000`
 (animation and effects, not needed in milestone 1).
+
+## OniSplit reference exports (quirks the differential test compensates for)
+`OniSplit -extract:tga` writes one file per texture name, with these deviations from the data itself:
+- **Uncompressed TGAs have flipped rows.** OniSplit writes RLE (type 10) TGAs bottom-up as the header says, but its
+  few uncompressed (type 2) files (10 of ~9,800: `MC_BLUE_BREAKGLASS`, `WH_CORRUGATEDRD_VERT`, `target11`,
+  `target_5C`, `target_9C`, in both data sets) hold the rows top-down while the header still claims bottom-up.
+  We verified this against the `.raw` pixels; `TgaReader` therefore treats type 2 as top-down.
+- **File names.** `/` becomes `%2F`. Names are not case-sensitive on macOS/Windows, so when a later texture of the
+  same file differs from an earlier one only by case (`Left`/`left`, `EYE`/`eye`, `t2`/`T2`...), OniSplit
+  percent-encodes the first character after the `TXMP` prefix (`TXMP%4Ceft`). `<` and `>` are not encoded.
+- Instance names include the four-letter tag prefix (`TXMPLeft`).

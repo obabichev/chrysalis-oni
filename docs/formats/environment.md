@@ -56,3 +56,7 @@ The viewer skips `Invisible` quads. `Transparent` maps to alpha blending and `Tw
 ## Coordinates
 Oni is Y-up; level bounds in the AE warehouse are roughly -2148..1053 (X), -400..540 (Y), -1638..1563 (Z).
 Handedness, winding and scale are settled in the viewer (Task 10) and recorded here.
+
+## OniSplit XML export (reference for the differential test)
+In `AKEV*.xml` (`AGQG` quads) OniSplit writes vertex colours as `R G B A`, but omits the alpha component when it is
+255 (`207 207 207` means alpha 255). The test reader (`OniSplitEnvironmentXml`) normalises that before comparing.
