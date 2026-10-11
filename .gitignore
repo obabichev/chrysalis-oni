@@ -1,0 +1,21 @@
+# Original Oni game data — never commit
+*.dat
+*.raw
+*.sep
+*.bik
+*.oni
+
+# .NET / IDE
+bin/
+obj/
+.idea/
+*.user
+*.DotSettings.user
+
+# Godot
+.godot/
+*.import
+export_presets.cfg
+
+# macOS
+.DS_Store
