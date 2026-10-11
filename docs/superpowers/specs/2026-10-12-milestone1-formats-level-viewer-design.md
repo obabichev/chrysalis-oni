@@ -52,8 +52,8 @@ The user's copy is the Buka (Russian) PC retail release with the Anniversary Edi
 
 | Data set | Path | Notes |
 |---|---|---|
-| **AE (primary target)** | `Oni/AE/GameDataFolder/` | AE-rebuilt levels with mods 50–6000. Shared data moved into a large `level0_Final` (≈170 MB `.raw`). `level1_Final.dat` has ≈1,500 instances. |
-| **Vanilla (secondary)** | `Oni/GameDataFolder/` | Original retail levels. `level1_Final.dat` has ≈37,000 instances. |
+| **AE (primary target)** | `Oni/AE/GameDataFolder/` | AE-rebuilt levels with mods 50–6000. Shared data moved into a large `level0_Final` (≈170 MB `.raw`). `level1_Final.dat` has 1,528 instances. |
+| **Vanilla (secondary)** | `Oni/GameDataFolder/` | Original retail levels. `level1_Final.dat` has 9,361 instances. |
 
 Both data sets use the identical PC format: template checksum `0x0003BCDF33DC271F`, version tag `VR31`, little-endian. Levels present: 0–4, 6, 8–14, 18, 19.
 
@@ -206,3 +206,14 @@ The process is TDD for the formats library. The viewer's logic lives in plain C#
 | Large AE `level0` (170 MB `.raw`) makes loading slow | Lazy loading, so only data the level references is read. Load time is measured. |
 | Godot .NET export on macOS (code signing, notarization) | Not needed for milestone 1, which runs from the editor or local builds. It's addressed before any public release. |
 | Legal exposure | The principles in §1: clean code, no Bungie data in the repo or builds, non-commercial, separate name. |
+
+## 8. Amendments after the format survey (2026-10-12)
+
+Before planning, the binary layouts were checked against the reference data and OniSplit's XML and TGA exports. The findings below take precedence over earlier sections where they differ.
+
+1. **Placeholders that don't resolve are normal, not errors.** Both data sets contain placeholder instances (flag `0x2`, no data) that exist in no file, for example `ONCCstriker_generic` or `TXMPCOLLISION`. The original engine resolves or ignores them at runtime. Placeholders resolve **by full name**, first in the level file and then in `level0_Final`. Placeholders inside `level0` are resolved the same way, against the level being loaded. An unresolved placeholder becomes `null` and is counted in load statistics and the data snapshot. It never fails strict loading. A link whose index is **out of range** is still a format error.
+2. **No `.sep` support in milestone 1.** Neither PC data set uses `.sep` files: every TXMP's sep offset is 0. `SepFile` is deferred until Mac data is needed.
+3. **Baked lighting.** Every level quad has four per-vertex colors (`AGQG`), which hold Oni's baked lighting. The unshaded first rendering (§5.3) shows **texture × vertex color**, which is how the original looks.
+4. **Texture comparison precision.** OniSplit expands 4- and 5-bit channels by shifting (`v << 3`). We expand with bit replication (`v << 3 | v >> 2`) so full intensity maps to 255. The differential test (§6.2) therefore compares 16-bit formats **at source precision** (equal after shifting both values back down). 32-bit textures compare exactly, and DXT1 within ±8 per channel because of interpolation rounding. OniSplit exports only **named** textures; unnamed ones are covered by the smoke test.
+5. **`onitool export` writes OBJ only** (no glTF) in milestone 1, and the test suite reads OniSplit's reference images as TGA.
+6. **Detailed layouts** (header, descriptors, links, TXMP, AKEV, AGQG, AGQR, PNTA, TXCA, TXMA, ONLV) are recorded in `docs/formats/` as part of the implementation plan.
