@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>onitool</AssemblyName>
+    <RootNamespace>OniNextgen.Tools</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\OniNextgen.Formats\OniNextgen.Formats.csproj" />
+  </ItemGroup>
+</Project>

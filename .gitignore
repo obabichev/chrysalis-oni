@@ -17,3 +17,4 @@ obj/
 
 # macOS
 .DS_Store
+*.actual.txt
