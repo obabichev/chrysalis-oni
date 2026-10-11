@@ -24,6 +24,7 @@ public partial class Main : Node3D
     private BuiltLevel? _level;
     private int _levelNumber;
     private MaterialMode _mode = MaterialMode.Normal;
+    private int _screenshotCountdown = -1;
 
     public override void _Ready()
     {
@@ -196,6 +197,7 @@ public partial class Main : Node3D
             foreach (var issue in level.Issues) GD.PushWarning(issue.Message);
             _overlay.SetLevel(level, totalMs);
             if (_args.ExitAfterLoad) GetTree().Quit(level.Issues.Count == 0 ? 0 : 3);
+            else if (_args.Screenshot is not null) _screenshotCountdown = 30; // let rendering settle first
         }
         catch (Exception ex)
         {
@@ -216,6 +218,22 @@ public partial class Main : Node3D
         _levelNumber = level.Number;
         MaterialModes.Apply(_level.Slots, _mode);
         _camera.Frame(_level.Bounds);
+        if (_args.Camera is [var x, var y, var z, var yaw, var pitch]) _camera.SetPose(new Vector3(x, y, z), yaw, pitch);
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_screenshotCountdown < 0 || --_screenshotCountdown > 0) return;
+        _screenshotCountdown = -1;
+        var path = _args.Screenshot!;
+        var error = GetViewport().GetTexture().GetImage().SavePng(path);
+        if (error != Error.Ok)
+        {
+            Fail($"Could not save screenshot to '{path}': {error}");
+            return;
+        }
+        GD.Print($"screenshot: {path}");
+        GetTree().Quit(0);
     }
 
     private void SaveScreenshot()
