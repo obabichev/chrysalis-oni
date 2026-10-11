@@ -6,6 +6,12 @@ namespace OniNextgen.Formats.Domain;
 /// <summary>Turns Oni quads into indexed triangle groups, one group per <see cref="MaterialKey"/>.</summary>
 public static class LevelGeometryBuilder
 {
+    /// <summary>
+    /// Quads the game never draws. Besides Invisible, Ghost and StairsUp/StairsDown quads are editor/AI marker panels
+    /// (always textured BLUEGRID02 or NONE in the shipped levels); verified in the viewer, see docs/formats/environment.md.
+    /// </summary>
+    public const GunkFlags NotRendered = GunkFlags.Invisible | GunkFlags.Ghost | GunkFlags.StairsUp | GunkFlags.StairsDown;
+
     public static LevelGeometry Build(EnvironmentData env, string context)
     {
         if (env.QuadTextures.Length != env.Quads.Length)
@@ -17,7 +23,7 @@ public static class LevelGeometryBuilder
         for (int q = 0; q < env.Quads.Length; q++)
         {
             var quad = env.Quads[q];
-            if ((quad.Flags & GunkFlags.Invisible) != 0)
+            if ((quad.Flags & NotRendered) != 0)
             {
                 skipped++;
                 continue;

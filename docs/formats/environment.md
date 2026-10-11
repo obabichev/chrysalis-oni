@@ -51,11 +51,30 @@ Quads are split into (0,1,2) and (0,2,3).
 `0x8000` NoCharacterCollision · `0x10000` NoOcclusion · `0x80000` Horizontal · `0x100000` Vertical ·
 `0x800000` NoDecals · `0x1000000` Furniture · `0x2000000` ProjectionBit0 · `0x4000000` ProjectionBit1 ·
 `0x8000000` SoundTransparent · `0x10000000` Impassable.
-The viewer skips `Invisible` quads. `Transparent` maps to alpha blending and `TwoSided` disables culling.
+The viewer skips `Invisible`, `Ghost`, `StairsUp` and `StairsDown` quads (`LevelGeometryBuilder.NotRendered`). In the
+shipped levels every Ghost/StairsUp/StairsDown quad is textured `BLUEGRID02` (transparent, two-sided) or `NONE` (opaque):
+they are editor/AI marker panels that the game never draws, and rendered they block corridors and stairwells
+(AE level 1: 182 Ghost + 82 stair markers; screenshots `ae1-ghost-stairwell.png` → `ae1-ghost-stairwell-after.png`,
+`ae1-stairs-marker-before.png` → `ae1-stairs-marker-after.png`). `Transparent` maps to alpha blending and `TwoSided` disables culling.
 
-## Coordinates
-Oni is Y-up; level bounds in the AE warehouse are roughly -2148..1053 (X), -400..540 (Y), -1638..1563 (Z).
-Handedness, winding and scale are settled in the viewer (Task 10) and recorded here.
+## Coordinates (verified in the viewer, 2026-10-12)
+Judged by Claude from viewer screenshots of AE level 1 (EnvWarehouse); pending user review. Screenshots live in the
+user-data folder (`oni-legal-data/screenshots/`), not in the repository.
+- Up axis: Y. Handedness: Oni data is right-handed like Godot → `OniSpace.MirrorZ = false`. The Russian caution sign
+  "ВНИМАНИЕ" and the "ЛЕСТНИЦЫ" stair sign (both faces) read left to right, not mirrored (`ae1-caution-front.png`,
+  `ae1-signstair-front.png`, `ae1-signstair-back.png`).
+- Winding: front faces are counter-clockwise in Oni data → `OniSpace.ReverseWinding = true` for Godot (clockwise front).
+  Rooms show floors, walls and ceilings from inside, buildings show solid outer walls and roofs from outside, and
+  one-sided boxes (the electrical box behind the caution sign) are closed from the front (`ae1-default.png`,
+  `ae1-ghost-stairwell-after.png`, `ae1-caution-front.png`).
+- Texture V: top origin (v = 0 is the first decoded row) → `OniSpace.FlipV = false`. Sign text is upright.
+- Scale: 1 Oni unit ≈ 0.1 m (a standard doorway is 33 units tall and 30 wide) → `OniSpace.Scale = 0.1`. At this scale
+  the AE level 1 doors are 3.3 m, desks 0.9 m, door keypads 0.42 m, the caution sign 0.43 m and floor-to-floor 5 m:
+  Oni's architecture is oversized by about 1.2–1.6× against real-world sizes, but no single scale fits both doors
+  (≈2 m would need 0.06, making desks 0.54 m) and furniture, so the round 0.1 stays.
+- Baked vertex light is applied ×1 (`LevelBuilder.VertexLightScale`). The quad light values already use the full range
+  (AE level 1: mean brightest channel 118, max 255, about 48% of corners at 128 or above); ×2 would clip almost half
+  the level to white. At ×1 lit interiors already reach near-white (AE level 6 default view).
 
 ## OniSplit XML export (reference for the differential test)
 In `AKEV*.xml` (`AGQG` quads) OniSplit writes vertex colours as `R G B A`, but omits the alpha component when it is

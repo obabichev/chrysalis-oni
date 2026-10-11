@@ -13,6 +13,7 @@ public readonly record struct MaterialKey(int TextureIndex, bool Transparent, bo
 /// <summary>Triangles sharing one material. Positions are engine-space (see <see cref="OniSpace"/>); Colors is RGBA8 per vertex.</summary>
 public sealed record SurfaceGroup(MaterialKey Material, Vector3[] Positions, Vector2[] Uvs, byte[] Colors, int[] Indices);
 
+/// <summary>SkippedInvisibleQuads counts quads not rendered (see <see cref="LevelGeometryBuilder.NotRendered"/>).</summary>
 public sealed record LevelGeometry(IReadOnlyList<SurfaceGroup> Groups, int SkippedInvisibleQuads)
 {
     public int TriangleCount => Groups.Sum(g => g.Indices.Length) / 3;

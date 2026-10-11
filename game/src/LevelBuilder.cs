@@ -19,7 +19,7 @@ public sealed class BuiltLevel
 /// <summary>Turns a decoded level into Godot meshes and unshaded materials showing texture × baked vertex light.</summary>
 public static class LevelBuilder
 {
-    /// <summary>Multiplier for Oni's baked vertex light. Task 11 checks whether the original used 2x modulation.</summary>
+    /// <summary>Multiplier for Oni's baked vertex light. 1: the light values already span the full range (see docs/formats/environment.md).</summary>
     public const float VertexLightScale = 1f;
 
     private const int SurfacesPerMesh = 200; // Godot allows at most 256 surfaces per mesh

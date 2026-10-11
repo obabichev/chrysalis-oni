@@ -737,20 +737,20 @@ ae level19_Final.dat TXMB 3 placeholders=0
 ae level19_Final.dat TXMP 188 placeholders=9
 ae level19_Final.dat TxtC 5 placeholders=0
 ae level19_Final.dat VCRA 56 placeholders=0
-ae level1 groups=144 triangles=55285 skippedInvisible=1169 textures=156 missingTextures=0 unresolved=0
-ae level2 groups=103 triangles=35909 skippedInvisible=2069 textures=109 missingTextures=0 unresolved=0
-ae level3 groups=171 triangles=58233 skippedInvisible=927 textures=176 missingTextures=0 unresolved=0
-ae level4 groups=153 triangles=40559 skippedInvisible=1187 textures=166 missingTextures=0 unresolved=0
-ae level6 groups=128 triangles=56152 skippedInvisible=988 textures=140 missingTextures=0 unresolved=0
-ae level8 groups=155 triangles=70513 skippedInvisible=1596 textures=161 missingTextures=0 unresolved=0
-ae level9 groups=103 triangles=69230 skippedInvisible=1954 textures=104 missingTextures=0 unresolved=0
-ae level10 groups=112 triangles=65750 skippedInvisible=2696 textures=126 missingTextures=0 unresolved=0
-ae level11 groups=98 triangles=52829 skippedInvisible=1213 textures=100 missingTextures=0 unresolved=0
-ae level12 groups=60 triangles=57239 skippedInvisible=925 textures=61 missingTextures=0 unresolved=0
-ae level13 groups=35 triangles=9233 skippedInvisible=101 textures=45 missingTextures=0 unresolved=0
-ae level14 groups=147 triangles=52139 skippedInvisible=1185 textures=149 missingTextures=0 unresolved=0
-ae level18 groups=137 triangles=69691 skippedInvisible=2421 textures=140 missingTextures=0 unresolved=0
-ae level19 groups=141 triangles=51601 skippedInvisible=1451 textures=150 missingTextures=0 unresolved=0
+ae level1 groups=143 triangles=54757 skippedInvisible=1433 textures=156 missingTextures=0 unresolved=0
+ae level2 groups=102 triangles=35771 skippedInvisible=2138 textures=109 missingTextures=0 unresolved=0
+ae level3 groups=170 triangles=57543 skippedInvisible=1272 textures=176 missingTextures=0 unresolved=0
+ae level4 groups=152 triangles=40113 skippedInvisible=1410 textures=166 missingTextures=0 unresolved=0
+ae level6 groups=127 triangles=55410 skippedInvisible=1359 textures=140 missingTextures=0 unresolved=0
+ae level8 groups=154 triangles=69911 skippedInvisible=1897 textures=161 missingTextures=0 unresolved=0
+ae level9 groups=102 triangles=68596 skippedInvisible=2271 textures=104 missingTextures=0 unresolved=0
+ae level10 groups=111 triangles=65424 skippedInvisible=2859 textures=126 missingTextures=0 unresolved=0
+ae level11 groups=97 triangles=52407 skippedInvisible=1424 textures=100 missingTextures=0 unresolved=0
+ae level12 groups=59 triangles=56775 skippedInvisible=1157 textures=61 missingTextures=0 unresolved=0
+ae level13 groups=34 triangles=9181 skippedInvisible=127 textures=45 missingTextures=0 unresolved=0
+ae level14 groups=146 triangles=51823 skippedInvisible=1343 textures=149 missingTextures=0 unresolved=0
+ae level18 groups=136 triangles=69095 skippedInvisible=2719 textures=140 missingTextures=0 unresolved=0
+ae level19 groups=140 triangles=50959 skippedInvisible=1772 textures=150 missingTextures=0 unresolved=0
 vanilla edition=Vanilla
 vanilla level0_Final.dat BINA 979 placeholders=0
 vanilla level0_Final.dat CONS 4 placeholders=0
@@ -1776,17 +1776,17 @@ vanilla level19_Final.dat TXMB 3 placeholders=0
 vanilla level19_Final.dat TXMP 661 placeholders=6
 vanilla level19_Final.dat TxtC 5 placeholders=0
 vanilla level19_Final.dat VCRA 2601 placeholders=0
-vanilla level1 groups=144 triangles=55285 skippedInvisible=1169 textures=156 missingTextures=0 unresolved=0
-vanilla level2 groups=103 triangles=35909 skippedInvisible=2069 textures=109 missingTextures=0 unresolved=0
-vanilla level3 groups=171 triangles=58233 skippedInvisible=927 textures=176 missingTextures=0 unresolved=0
-vanilla level4 groups=153 triangles=40559 skippedInvisible=1187 textures=166 missingTextures=0 unresolved=0
-vanilla level6 groups=128 triangles=56152 skippedInvisible=988 textures=140 missingTextures=0 unresolved=0
-vanilla level8 groups=155 triangles=70513 skippedInvisible=1596 textures=161 missingTextures=0 unresolved=0
-vanilla level9 groups=103 triangles=69230 skippedInvisible=1954 textures=104 missingTextures=0 unresolved=0
-vanilla level10 groups=112 triangles=65750 skippedInvisible=2696 textures=126 missingTextures=0 unresolved=0
-vanilla level11 groups=98 triangles=52829 skippedInvisible=1213 textures=100 missingTextures=0 unresolved=0
-vanilla level12 groups=60 triangles=57239 skippedInvisible=925 textures=61 missingTextures=0 unresolved=0
-vanilla level13 groups=35 triangles=9233 skippedInvisible=101 textures=45 missingTextures=0 unresolved=0
-vanilla level14 groups=147 triangles=52139 skippedInvisible=1185 textures=149 missingTextures=0 unresolved=0
-vanilla level18 groups=137 triangles=69691 skippedInvisible=2421 textures=140 missingTextures=0 unresolved=0
-vanilla level19 groups=141 triangles=51601 skippedInvisible=1451 textures=150 missingTextures=0 unresolved=0
+vanilla level1 groups=143 triangles=54757 skippedInvisible=1433 textures=156 missingTextures=0 unresolved=0
+vanilla level2 groups=102 triangles=35771 skippedInvisible=2138 textures=109 missingTextures=0 unresolved=0
+vanilla level3 groups=170 triangles=57543 skippedInvisible=1272 textures=176 missingTextures=0 unresolved=0
+vanilla level4 groups=152 triangles=40113 skippedInvisible=1410 textures=166 missingTextures=0 unresolved=0
+vanilla level6 groups=127 triangles=55410 skippedInvisible=1359 textures=140 missingTextures=0 unresolved=0
+vanilla level8 groups=154 triangles=69911 skippedInvisible=1897 textures=161 missingTextures=0 unresolved=0
+vanilla level9 groups=102 triangles=68596 skippedInvisible=2271 textures=104 missingTextures=0 unresolved=0
+vanilla level10 groups=111 triangles=65424 skippedInvisible=2859 textures=126 missingTextures=0 unresolved=0
+vanilla level11 groups=97 triangles=52407 skippedInvisible=1424 textures=100 missingTextures=0 unresolved=0
+vanilla level12 groups=59 triangles=56775 skippedInvisible=1157 textures=61 missingTextures=0 unresolved=0
+vanilla level13 groups=34 triangles=9181 skippedInvisible=127 textures=45 missingTextures=0 unresolved=0
+vanilla level14 groups=146 triangles=51823 skippedInvisible=1343 textures=149 missingTextures=0 unresolved=0
+vanilla level18 groups=136 triangles=69095 skippedInvisible=2719 textures=140 missingTextures=0 unresolved=0
+vanilla level19 groups=140 triangles=50959 skippedInvisible=1772 textures=150 missingTextures=0 unresolved=0

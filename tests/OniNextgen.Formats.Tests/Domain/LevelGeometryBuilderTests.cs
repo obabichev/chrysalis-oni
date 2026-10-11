@@ -64,6 +64,29 @@ public class LevelGeometryBuilderTests
         Assert.Equal(2, geometry.TriangleCount);
     }
 
+    [Theory]
+    [InlineData(GunkFlags.Ghost)]
+    [InlineData(GunkFlags.StairsUp)]
+    [InlineData(GunkFlags.StairsDown)]
+    public void Ghost_and_stair_marker_quads_are_skipped_and_counted(GunkFlags marker)
+    {
+        // Editor/AI marker panels (blue grid or NONE texture); the game never draws them.
+        var geometry = Build(new[] { Quad(marker | GunkFlags.Transparent | GunkFlags.TwoSided), Quad(GunkFlags.Stairs) },
+            new ushort[] { 1, 1 });
+        Assert.Equal(1, geometry.SkippedInvisibleQuads);
+        Assert.Equal(2, geometry.TriangleCount);
+    }
+
+    [Fact]
+    public void OniSpace_conventions_are_the_visually_verified_ones()
+    {
+        // Verified in the viewer against AE level 1; see docs/formats/environment.md, "Coordinates".
+        Assert.Equal(0.1f, OniSpace.Scale);
+        Assert.False(OniSpace.MirrorZ);
+        Assert.True(OniSpace.ReverseWinding);
+        Assert.False(OniSpace.FlipV);
+    }
+
     [Fact]
     public void Out_of_range_point_index_throws_with_quad_context()
     {
