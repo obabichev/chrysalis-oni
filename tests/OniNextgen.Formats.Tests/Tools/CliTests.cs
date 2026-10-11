@@ -20,6 +20,16 @@ public class CliTests
     }
 
     [Fact]
+    public void Info_prints_none_for_a_zero_TXMA_link()
+    {
+        using var dir = new TempDir();
+        var globals = new DatFileBuilder();
+        globals.Add("TXMA", null, new PayloadWriter().At(0x1C).Int32(1).Int32(0).ToArray());
+        dir.Write("level0_Final.dat", globals.Build());
+        Assert.Contains("(none)", Run(dir, "info", "0", "#0"));
+    }
+
+    [Fact]
     public void List_prints_counts_per_tag_with_placeholders()
     {
         using var dir = Synthetic();

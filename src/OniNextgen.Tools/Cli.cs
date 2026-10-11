@@ -83,7 +83,7 @@ public static class Cli
             case "ONLV": output.WriteLine(Onlv.Read(instance)); break;
             case "PNTA": Preview(Pnta.Read(instance), output); break;
             case "TXCA": Preview(Txca.Read(instance), output); break;
-            case "TXMA": Preview(Txma.Read(instance).Select(l => $"link 0x{l:X8} -> #{(uint)l >> 8}").ToArray(), output); break;
+            case "TXMA": Preview(Txma.Read(instance).Select(l => l == 0 ? "link 0x00000000 -> (none)" : $"link 0x{l:X8} -> #{(uint)l >> 8}").ToArray(), output); break;
             case "AGQR": Preview(Agqr.Read(instance), output); break;
             case "AGQG": Preview(Agqg.Read(instance), output); break;
             default: output.WriteLine($"(no parser for {d.Tag} yet; use dump)"); break;
