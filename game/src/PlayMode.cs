@@ -79,7 +79,7 @@ public partial class PlayMode : Node3D
         _scriptTick = 0;
         _spawnTicks = 0;
         _placed = false;
-        Check = script is null ? null : new WalkCheck();
+        Check = script is null ? null : new WalkCheck(expectJump: script.Text.Contains("jump", StringComparison.Ordinal));
         Paused = false;
         _camera.Reset(Target(_controller.Position), _controller.Facing);
         if (orbit is [var yaw, var pitch, var distance])

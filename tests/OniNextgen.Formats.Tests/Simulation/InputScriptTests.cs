@@ -89,4 +89,29 @@ public class InputScriptTests
         inside.Record(c, wall);
         Assert.Equal(1, inside.InsideTicks);
     }
+
+    [Fact]
+    public void A_walk_check_fails_a_run_that_never_moves_or_never_jumps()
+    {
+        var still = new ControllerDriver(MoveAnimations.Konoko());
+        var check = new WalkCheck();
+        for (int t = 0; t < 300; t++)
+        {
+            still.Idle(1);
+            check.Record(still.Controller, still.World);
+        }
+        var failures = check.Failures(true, null);
+        Assert.Contains("did not move: travelled 0.0 units, needs 30", failures);
+        Assert.Contains("did not jump: 0 ticks in the air, needs 20", failures);
+
+        var run = new ControllerDriver(MoveAnimations.Konoko());
+        var noJump = new WalkCheck();
+        for (int t = 0; t < 240; t++)
+        {
+            run.Run(new MovementIntent(new Vector2(0, 1)), 1);
+            noJump.Record(run.Controller, run.World);
+        }
+        Assert.Equal(new[] { "did not jump: 0 ticks in the air, needs 20" }, noJump.Failures(true, null));
+        Assert.DoesNotContain(new WalkCheck(expectJump: false).Failures(true, null), f => f.StartsWith("did not jump"));
+    }
 }

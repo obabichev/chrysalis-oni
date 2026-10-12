@@ -14,7 +14,17 @@ public sealed class WalkCheck
     /// <summary>The overlap test uses a capsule this much smaller on every side, so resting contact does not count.</summary>
     public const float ContactTolerance = 0.1f;
 
+    /// <summary>A run that moved less than this (horizontally, in units) did not run: input never reached her.</summary>
+    public const float MinimumTravel = 30;
+
+    /// <summary>A run that expects a jump needs at least this many ticks in the air.</summary>
+    public const int MinimumAirTicks = 20;
+
     private Vector3? _start;
+    private readonly bool _expectJump;
+
+    /// <param name="expectJump">The script jumps, so the run must leave the ground (the stairs climb does not).</param>
+    public WalkCheck(bool expectJump = true) => _expectJump = expectJump;
 
     public int Ticks { get; private set; }
 
@@ -58,6 +68,8 @@ public sealed class WalkCheck
         if (Ticks == 0) failures.Add("no ticks ran");
         if (InsideTicks > 0) failures.Add($"inside level geometry for {InsideTicks} ticks");
         if (UnsupportedTicks > 0) failures.Add($"no floor under the feet for {UnsupportedTicks} ticks on the ground");
+        if (Ticks > 0 && Travel < MinimumTravel) failures.Add($"did not move: travelled {Travel:0.0} units, needs {MinimumTravel:0}");
+        if (_expectJump && Ticks > 0 && AirTicks < MinimumAirTicks) failures.Add($"did not jump: {AirTicks} ticks in the air, needs {MinimumAirTicks}");
         if (!endedOnFloor) failures.Add("did not end on a floor");
         if (fps is { } f && f < MinimumFps) failures.Add($"{f:0} FPS");
         return failures;
