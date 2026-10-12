@@ -1,0 +1,69 @@
+using System.Numerics;
+using OniNextgen.Formats.Domain;
+using OniNextgen.Formats.Templates;
+
+namespace OniNextgen.Simulation;
+
+/// <summary>
+/// The pose a controller shows (docs/formats/movement.md §4, R-Blend). After each tick, <see cref="Update"/> samples the
+/// current animation at the controller's frame; when an animation has just started, the pose shown on the previous tick
+/// is captured and blended into the new animation over the transition's blend length. <see cref="Interpolated"/> gives
+/// the pose between the last two ticks for rendering at any frame rate. Poses carry rotations and the pelvis height;
+/// the controller's position places the character (root motion is never sampled here).
+/// </summary>
+public sealed class CharacterPoser
+{
+    private Pose? _captured;
+    private int _transitions;
+
+    public CharacterPoser(CharacterController controller)
+    {
+        Current = Previous = Sample(controller.Animation, controller.PoseFrame);
+        _transitions = controller.Transitions;
+    }
+
+    /// <summary>The pose after the last tick.</summary>
+    public Pose Current { get; private set; }
+
+    /// <summary>The pose after the tick before.</summary>
+    public Pose Previous { get; private set; }
+
+    /// <summary>Call once after every <see cref="CharacterController.Step"/>.</summary>
+    public void Update(CharacterController controller)
+    {
+        Previous = Current;
+        if (controller.Transitions != _transitions)
+        {
+            _captured = Current;
+            _transitions = controller.Transitions;
+        }
+        var target = Sample(controller.Animation, controller.PoseFrame);
+        int ticks = controller.Frame;   // ticks since the animation started
+        if (_captured is not null && ticks < controller.BlendLength)
+        {
+            Current = Blend(_captured, target, ticks / (float)controller.BlendLength);
+            return;
+        }
+        _captured = null;
+        Current = target;
+    }
+
+    /// <summary>The pose between the previous tick (<paramref name="alpha"/> 0) and the last one (1).</summary>
+    public Pose Interpolated(float alpha) => Blend(Previous, Current, Math.Clamp(alpha, 0, 1));
+
+    /// <summary>An animation's pose at a frame, without root motion; the rest pose at the frame's height when it has no source.</summary>
+    public static Pose Sample(MoveAnimation animation, int frame)
+    {
+        if (animation.Source is { } source) return PoseSampler.SampleFrame(source, frame, loop: false, rootMotion: false);
+        return new Pose(Enumerable.Repeat(Quaternion.Identity, Bones.Count).ToArray(),
+            new Vector3(0, animation.Heights[Math.Clamp(frame, 0, animation.FrameCount - 1)], 0));
+    }
+
+    /// <summary>Per-bone nlerp and a linear root between two poses.</summary>
+    public static Pose Blend(Pose from, Pose to, float t)
+    {
+        var rotations = new Quaternion[Bones.Count];
+        for (int b = 0; b < Bones.Count; b++) rotations[b] = PoseSampler.Nlerp(from.Rotations[b], to.Rotations[b], t);
+        return new Pose(rotations, Vector3.Lerp(from.Root, to.Root, t));
+    }
+}

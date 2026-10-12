@@ -107,6 +107,12 @@ public sealed class CharacterController
         }
     }
 
+    /// <summary>The feet position between the previous tick (<paramref name="alpha"/> 0) and the last one (1), for rendering.</summary>
+    public Vector3 InterpolatedPosition(float alpha) => Vector3.Lerp(PreviousPosition, Position, Math.Clamp(alpha, 0, 1));
+
+    /// <summary>The facing between the previous tick and the last one, along the shorter way round.</summary>
+    public float InterpolatedFacing(float alpha) => PreviousFacing + Wrap(Facing - PreviousFacing) * Math.Clamp(alpha, 0, 1);
+
     /// <summary>Puts the feet on the floor within <paramref name="below"/> (or the step-up height above); false leaves her airborne.</summary>
     public bool PlaceOnFloor(ICollisionWorld world, float below)
     {
