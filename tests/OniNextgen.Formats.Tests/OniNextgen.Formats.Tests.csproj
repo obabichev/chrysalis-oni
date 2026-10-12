@@ -13,6 +13,11 @@
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Viewer logic without Godot types, compiled into the tests from the game project. -->
+    <Compile Include="..\..\game\src\ViewerArgs.cs" Link="Viewer\ViewerArgs.cs" />
+    <Compile Include="..\..\game\src\Playback.cs" Link="Viewer\Playback.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\src\OniNextgen.Formats\OniNextgen.Formats.csproj" />
     <ProjectReference Include="..\..\src\OniNextgen.Tools\OniNextgen.Tools.csproj" />
   </ItemGroup>

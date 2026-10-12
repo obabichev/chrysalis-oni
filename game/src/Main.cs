@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -10,7 +11,10 @@ using OniNextgen.Formats.Domain;
 
 namespace OniNextgen.Game;
 
-/// <summary>Viewer entry point: data folder → level list → background load → fly-through with debug tools.</summary>
+/// <summary>
+/// Viewer entry point: data folder → start screen (Levels or Characters) → background load → fly-through with debug
+/// tools, or the Characters mode.
+/// </summary>
 public partial class Main : Node3D
 {
     private readonly Settings _settings = Settings.Load();
@@ -21,6 +25,7 @@ public partial class Main : Node3D
     private LoadingScreen _loading = null!;
     private DebugOverlay _overlay = null!;
     private FreeCamera _camera = null!;
+    private CharacterMode _characters = null!;
     private BuiltLevel? _level;
     private int _levelNumber;
     private MaterialMode _mode = MaterialMode.Normal;
@@ -35,10 +40,16 @@ public partial class Main : Node3D
             {
                 BackgroundMode = Godot.Environment.BGMode.Color,
                 BackgroundColor = new Color(0.08f, 0.09f, 0.11f),
+                // Only lit materials (the characters' lighting toggle) use the ambient light; unshaded ones ignore it.
+                AmbientLightSource = Godot.Environment.AmbientSource.Color,
+                AmbientLightColor = new Color(0.5f, 0.5f, 0.55f),
             },
         });
         _camera = new FreeCamera();
         AddChild(_camera);
+        _characters = new CharacterMode();
+        AddChild(_characters);
+        _characters.ExitRequested += ShowStartScreen;
 
         var ui = new CanvasLayer();
         AddChild(ui);
@@ -50,6 +61,7 @@ public partial class Main : Node3D
         ui.AddChild(_picker);
         _picker.LevelChosen += number => _ = LoadLevelAsync(number);
         _picker.ChangeFolderRequested += AskForFolder;
+        _picker.CharactersRequested += () => _ = EnterCharactersAsync();
 
         StartWithConfiguredFolder();
     }
@@ -57,6 +69,7 @@ public partial class Main : Node3D
     public override void _UnhandledInput(InputEvent e)
     {
         if (e is not InputEventKey { Pressed: true, Echo: false } key) return;
+        if (_characters.Visible && key.Keycode != Key.F12) return;   // the Characters mode handles its own keys
         switch (key.Keycode)
         {
             case Key.Escape:
@@ -146,7 +159,8 @@ public partial class Main : Node3D
         _overlay.SetData(data.Folder, data.Edition);
         GD.Print($"data: {data.Folder} ({data.Edition}), levels {string.Join(", ", data.LevelNumbers)}");
         _ = FillPickerAsync(data);
-        if (_args.Level is int number) _ = LoadLevelAsync(number);
+        if (_args.Character is not null) _ = RunCharacterArgsAsync();
+        else if (_args.Level is int number) _ = LoadLevelAsync(number);
     }
 
     private async Task FillPickerAsync(GameData data)
@@ -157,6 +171,7 @@ public partial class Main : Node3D
             var levels = await Task.Run(() => data.LevelNumbers.Select(n => new LevelEntry(n, ReadName(data, n))).ToList());
             if (!ReferenceEquals(data, _data)) return;
             _picker.SetLevels(levels, data.Edition);
+            if (_args.Character is not null) _picker.Hide();
             if (_args.PrintLevels)
             {
                 foreach (var level in levels) GD.Print($"level {level.Number}: {level.Name}");
@@ -201,7 +216,7 @@ public partial class Main : Node3D
             foreach (var issue in level.Issues) GD.PushWarning(issue.Message);
             _overlay.SetLevel(level, totalMs);
             if (_args.ExitAfterLoad) GetTree().Quit(level.Issues.Count == 0 ? 0 : 3);
-            else if (_args.Screenshot is not null) _screenshotCountdown = 30; // let rendering settle first
+            else if (_args.Screenshot is not null) _screenshotCountdown = _args.SettleFrames; // let rendering settle first
         }
         catch (Exception ex)
         {
@@ -225,6 +240,70 @@ public partial class Main : Node3D
         if (_args.Camera is [var x, var y, var z, var yaw, var pitch]) _camera.SetPose(new Vector3(x, y, z), yaw, pitch);
     }
 
+    private async Task EnterCharactersAsync()
+    {
+        if (_data is not { } data) return;
+        _picker.Hide();
+        _overlay.Hide();
+        SetLevelVisible(false);
+        _camera.Current = false;
+        await _characters.OpenAsync(data);
+    }
+
+    private void ShowStartScreen()
+    {
+        _characters.Close();
+        _overlay.Show();
+        SetLevelVisible(true);
+        _camera.Current = true;
+        _picker.Show();
+    }
+
+    private void SetLevelVisible(bool visible)
+    {
+        if (_level is not null) _level.Root.Visible = visible;
+    }
+
+    /// <summary>--character=CLASS [--anim=NAME] [--frame=N] [--orbit=...], or --character=all (smoke run).</summary>
+    private async Task RunCharacterArgsAsync()
+    {
+        try
+        {
+            await EnterCharactersAsync();
+            if (_args.AllCharacters)
+            {
+                int built = 0;
+                var failed = new List<string>();
+                foreach (var entry in _characters.Catalog)
+                    if (await _characters.ShowClassAsync(entry.Name)) built++;
+                    else failed.Add(entry.Name);
+                GD.Print($"characters: {built} built, {failed.Count} failed{(failed.Count > 0 ? ": " + string.Join(", ", failed) : "")}");
+                if (_args.ExitAfterLoad) GetTree().Quit(failed.Count == 0 ? 0 : 3);
+                return;
+            }
+
+            string name = _args.Character!;
+            if (!await _characters.ShowClassAsync(name))
+            {
+                Fail($"Could not show character class '{name}'.");
+                return;
+            }
+            if ((_args.Animation is not null || _args.Frame is not null) && !_characters.Play(_args.Animation, _args.Frame))
+            {
+                Fail($"No animation '{_args.Animation}' in {name}.");
+                return;
+            }
+            if (_args.Orbit is [var yaw, var pitch, var distance]) _characters.SetOrbit(yaw, pitch, distance);
+            if (_args.ExitAfterLoad) GetTree().Quit(0);
+            else if (_args.Screenshot is not null) _screenshotCountdown = _args.SettleFrames;
+        }
+        catch (Exception ex)
+        {
+            GD.PushError(ex.ToString());
+            Fail($"Characters mode failed:\n\n{ex.Message}");
+        }
+    }
+
     public override void _Process(double delta)
     {
         if (_screenshotCountdown < 0 || --_screenshotCountdown > 0) return;
@@ -245,7 +324,8 @@ public partial class Main : Node3D
         var folder = ProjectSettings.GlobalizePath("user://screenshots");
         DirAccess.MakeDirRecursiveAbsolute(folder);
         var edition = _data?.Edition.ToString() ?? "none";
-        var path = Path.Combine(folder, $"{edition}-level{_levelNumber}-{DateTime.Now:yyyyMMdd-HHmmss}.png");
+        string what = _characters.Visible ? _characters.Current?.Character.ClassName ?? "characters" : $"level{_levelNumber}";
+        var path = Path.Combine(folder, $"{edition}-{what}-{DateTime.Now:yyyyMMdd-HHmmss}.png");
         GetViewport().GetTexture().GetImage().SavePng(path);
         GD.Print($"screenshot: {path}");
     }

@@ -118,7 +118,7 @@ public static class LevelBuilder
     /// </summary>
     public static bool Repeats(OniTexture? source) => source is null || source.RepeatU || source.RepeatV;
 
-    private static ImageTexture Checkerboard()
+    public static ImageTexture Checkerboard()
     {
         var image = Image.CreateEmpty(64, 64, false, Image.Format.Rgba8);
         for (int y = 0; y < 64; y++)
