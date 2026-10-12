@@ -80,6 +80,8 @@ pending.
 Date: 2026-10-12 · Machine: Apple M1 Max · Godot 4.7.2 · Commit: 227dad9 (screenshots taken there; this task changed
 no code)
 
+**User sign-off (2026-10-12): animations look identical to the original game.** Viewer playback controls still to be tried by the user.
+
 Screenshots: `oni-legal-data/screenshots/m2/` (not committed). Numbers from `scripts/viewer-smoke.sh` and the real-data
 tests: 124 AE and 566 vanilla class copies build (the viewer lists 124 AE and 123 vanilla distinct classes, 0 failed),
 974 placements per data set, 2 unresolved (vanilla level 18 `striker_easy_1`), every TRAM decodes and samples
