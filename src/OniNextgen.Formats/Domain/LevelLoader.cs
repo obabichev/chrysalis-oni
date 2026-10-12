@@ -59,6 +59,7 @@ public static class LevelLoader
 
         var geometry = LevelGeometryBuilder.Build(env.Data, files.Level.FileName,
             options.Strict ? null : message => issues.Add(new LoadIssue(message)));
+        var collision = LevelCollisionBuilder.Build(env.Data);
         options.Progress?.Invoke(1f);
 
         return new Level
@@ -70,6 +71,7 @@ public static class LevelLoader
             TextureNames = names,
             Issues = issues,
             UnresolvedPlaceholders = unresolved.Distinct().ToList(),
+            Collision = collision,
         };
     }
 

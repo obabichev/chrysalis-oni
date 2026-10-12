@@ -11,7 +11,7 @@ public sealed class LoadOptions
 
 public sealed record LoadIssue(string Message);
 
-/// <summary>A level ready for rendering. Texture slots match the level's TXMA; null = missing or undecodable.</summary>
+/// <summary>A level ready for rendering and collision. Texture slots match the level's TXMA; null = missing or undecodable.</summary>
 public sealed class Level
 {
     public required int Number { get; init; }
@@ -21,6 +21,9 @@ public sealed class Level
     public required IReadOnlyList<string?> TextureNames { get; init; }
     public required IReadOnlyList<LoadIssue> Issues { get; init; }
     public required IReadOnlyList<string> UnresolvedPlaceholders { get; init; }
+
+    /// <summary>What characters collide with (milestone 3); empty unless the loader built it.</summary>
+    public LevelCollision Collision { get; init; } = LevelCollision.Empty;
 
     public Texture? TextureFor(int index) => (uint)index < (uint)Textures.Count ? Textures[index] : null;
 }

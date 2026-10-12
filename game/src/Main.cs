@@ -122,6 +122,9 @@ public partial class Main : Node3D
                 _charactersLit = !_charactersLit;
                 _levelCharacters.SetLit(_charactersLit);
                 break;
+            case Key.F9 when _level is not null:
+                _level.SetCollisionVisible(!_level.CollisionVisible);
+                break;
             case Key.F12:
                 SaveScreenshot();
                 break;
@@ -248,6 +251,7 @@ public partial class Main : Node3D
             GD.Print($"level {number} '{level.Name}': {decodeMs} ms parse+decode, {totalMs} ms total, " +
                      $"{level.Geometry.Groups.Count} groups, {level.Geometry.TriangleCount} triangles, " +
                      $"{level.Textures.Count} textures ({level.Textures.Count(t => t is null)} missing), " +
+                     $"{level.Collision.TriangleCount} collision triangles, " +
                      $"{issues} issues, {level.UnresolvedPlaceholders.Count} unresolved placeholders, " +
                      $"{characters.Placements.Count} characters ({characters.Classes.Count} classes, {characters.Unresolved.Count} unresolved)");
             foreach (var issue in level.Issues.Concat(characters.Issues)) GD.PushWarning(issue.Message);
@@ -319,6 +323,7 @@ public partial class Main : Node3D
         MaterialModes.Apply(_level.Slots, _mode);
         _camera.Frame(_level.Bounds);
         if (_args.Camera is [var x, var y, var z, var yaw, var pitch]) _camera.SetPose(new Vector3(x, y, z), yaw, pitch);
+        if (_args.ShowCollision) _level.SetCollisionVisible(true);
     }
 
     private async Task EnterCharactersAsync()

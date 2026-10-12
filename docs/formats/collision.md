@@ -27,7 +27,7 @@ Counts: AE level 1 (32,089 quads) and the sum over all 14 levels (450,921 quads)
 | 0x400 | (Trigger) | 0 | 0 | Unused. |
 | 0x800 | NoCollision | 1,166 | 13,741 | Nothing collides (characters, objects, particles). Doors' baked slabs, cables, `BLACKNESS` backdrops, danger zones. |
 | 0x1000 | (FlashState) | 0 | 0 | Unused. |
-| 0x2000 | Invisible | 1,169 | 19,882 | Never drawn, **but collides** unless NoCollision is also set: `COLLISION` blocker boxes, stair ramps in most levels, `NONE` panels. |
+| 0x2000 | Invisible | 1,169 | 19,882 | Never drawn, **but collides** when it also has NoObjectCollision, Stairs or Impassable (and not NoCollision): `COLLISION` blocker boxes, stair ramps. A *bare* Invisible quad (none of those three) does not block characters (§4.1). |
 | 0x4000 | NoObjectCollision | 1,058 | 16,978 | Physics objects pass; characters still collide (blocker boxes, ramps). |
 | 0x8000 | NoCharacterCollision | 7,575 | 115,035 | Characters pass; drawn. Visible stair treads/risers, console and bin detail, cover crates' detail. |
 | 0x10000 | NoOcclusion | 14,206 | 245,680 | Octree ray tests skip it (visibility, wiki). Not character collision. |
@@ -65,7 +65,7 @@ AE level 1 flag combinations (bits that do not affect collision omitted):
 | 48 | Stairs | `WH_CARGO_PLANK` (32° ramps), `WH_ASPHALT` | yes |
 | 45 | Transparent, TwoSided | glass, chain-link | yes |
 | 41 / 41 | StairsUp / StairsDown, Transparent, TwoSided | `BLUEGRID02` | no |
-| 9 | Invisible | `NONE` | yes |
+| 9 | Invisible | `NONE` | **no** (bare Invisible, §4.1) |
 
 ## 2. Stairs
 
@@ -139,10 +139,12 @@ engine-side.
 ## 4. Recommended collision mesh for milestone 3
 
 A quad goes into the character collision mesh when **none** of these bits is set:
-`DoorFrame | Ghost | StairsUp | StairsDown | NoCollision | NoCharacterCollision` (mask `0x880F`).
-Do **not** exclude `Invisible`, `Stairs`, `Furniture`, `Impassable`, `NoObjectCollision`, `Transparent` or `TwoSided`.
-This differs from `LevelGeometryBuilder.NotRendered`: Invisible quads collide but are not drawn; NoCharacterCollision
-quads are drawn but do not collide. AE level 1: 23,084 of 32,089 quads collide (level 19: 23,944 of 31,956).
+`DoorFrame | Ghost | StairsUp | StairsDown | NoCollision | NoCharacterCollision` (mask `0x880F`), **and** it is not a
+bare Invisible quad (Invisible without any of `NoObjectCollision | Stairs | Impassable`, §4.1).
+Do **not** exclude `Stairs`, `Furniture`, `Impassable`, `NoObjectCollision`, `Transparent` or `TwoSided`.
+This differs from `LevelGeometryBuilder.NotRendered`: Invisible blockers collide but are not drawn; NoCharacterCollision
+quads are drawn but do not collide. AE level 1: 23,075 of 32,089 quads collide (level 19: 23,939 of 31,956); the mask
+alone gives 23,084 and 23,944.
 
 - Triangulate exactly as for rendering (Triangle flag → corners 0,1,2; quad → (0,1,2), (0,2,3)), same `OniSpace`.
 - Enable back-face collision: blockers are two-sided boxes and one-sided shells must not be passable from behind.
@@ -154,6 +156,49 @@ quads are drawn but do not collide. AE level 1: 23,084 of 32,089 quads collide (
   these are jambs caught by the margin, non-door ghosts, or real blockers; the walk checks will tell. Typical openings
   30×33 and 24×30 units (W×H), so a capsule up to ~10 units wide passes.
 - AGQC, the BNV/BSP data and the octree are not needed: Godot builds its own acceleration structure.
+
+### 4.1 Bare Invisible quads do not block characters (ruling, 2026-10-12)
+
+Milestone 3's plan kept level 1's quad 927 as a collider; she slid along it about 7 m ahead of the start. The evidence
+below shows the original does not let it block characters, so bare Invisible quads are left out (`LevelCollisionBuilder.IsBareInvisible`).
+Sources: our quad readers, OniSplit's XML of `level1_Final` (`BINACJBO*.xml`, `ONLVEnvWarehouse.xml`) and the shipped
+level scripts `IGMD/EnvWarehouse/warehouse_training_scripts.bsl` (AE and vanilla quads identical).
+
+- **Quad 927** (AE = vanilla): flags `Invisible | Vertical` only, texture `NONE`, ObjectId −1 (no object, so no script
+  can toggle it). A one-sided 146 × 69-unit plane at z = −194.3, x −1173.7…−1027.7, y −340.0…−271.2, normal +z (from
+  corners 0,1,2). The hall's walls are at x −1173 and −1029, its floor at −340 and its wall trim at −270: the quad seals
+  the training hall wall to wall, floor to ceiling. The player start is at (−1101.0, −340, −126.3) facing 172°, so the
+  quad is 68 units (6.8 m) straight ahead.
+- **The training needs the player beyond it.** `train_movement` makes her walk to console 10 (`CONS` 9131 at
+  (−1063.6, −340, −299.5), z beyond the quad) and then run the lit track t1…t17 around the hall: trigger volume centres tv1…tv5
+  lie at x ≈ −1050 from z −206 to −89 and tv9…tv14 at x ≈ −1173 from z −118 to −265, so the track crosses z = −194 in
+  both directions; tv15…tv17, `tv_train_door` and `tv_end` are all past it. A collider there (one-sided either way)
+  would make level 1 unbeatable.
+- **The other two bare Invisible planes in the training area are the forcefields.** Quad 3511 (x = −1023.5,
+  z −397.5…−314.1, y −321.8…−282.9) coincides with the three `forcefield_e01` particles tagged `forcefield1`
+  (x = −1023.8, z −389…−320, y −319.8); quad 241 (x ≈ −1025, z −548…−463, y −300…−259) with the `forcefield2` particles
+  (x = −1024.6, z −544…−467, y −295). The script stops them (`particle forcefield1 do stop` in `train_jump`,
+  `particle forcefield2 do stop` in `train_crouch`) and then sends her through: `tv_train_crouch`
+  (centre (−1057.7, −321, −396.4)) lies past quad 3511 and `tv_train_fighting` (centre (−1022.2, −297.8, −545.0)) sits on quad 241's plane. Gunk cannot be switched
+  off, so these planes never block characters; whatever stops her before the forcefields go down is not this gunk.
+- **Not the lasers.** Level 1's moving lasers are three `TRIG` objects (`trigger_long`, ids 8775/8778/8779, PingPong,
+  speed 0.5) at (−1031.8, −310/−305/−300, −445.0), switched on by `trig_activate 1…3` in the slide lesson ("try sliding
+  beneath these moving laser sensors"), 25 m past quad 927. AGQG's ObjectId reads as `type << 24 | BINA object id`: level 1's 21
+  type-13 quads carry exactly the three TRIG ids (7 each), so type 13 = `TRIG` (types 3, 5 and 15 match DOOR, FURN and
+  CONS ids; not checked further). Their gunk is the emitter boxes (`EYE`, 7 quads each, visible, colliding like
+  any wall fixture); the beams are runtime, not gunk.
+- **Criterion.** The only flag difference between quad 927 and the designers' blocker boxes
+  (`Invisible | NoObjectCollision [| Impassable | Furniture]`) is NoObjectCollision; collision depends on the flags, so
+  every quad with 927's flags must be passable. Over all 14 levels (AE = vanilla) 219 quads are Invisible without
+  NoObjectCollision, Stairs or Impassable, and **all 219 carry exactly the flag set `Invisible`** (plus the derived
+  Horizontal/Vertical/Triangle/projection bits): level 1: 9 (the three above and a 9 × 16 × 525-unit box around the
+  `FORK2_4` overhead rail at x 3…12, y 50…66), 4: 2 (planes across a road at x = −1114 and 1354), 8: 6 (a box), 12: 45 (5
+  planes + 40 `RT_GREY_FILLER` box sides), 14: 11, 18: 141 (140 `COLLISION` plates 0.55 units thick that belong to
+  `TRIG` objects, 1 plane), 19: 5. Kept on purpose: Invisible + Stairs without NoObjectCollision (hidden ramps, levels 8
+  and 18; visible collidable steps lie under them) and Invisible + Impassable (level 3: 1, level 9: 42 floor patches,
+  coplanar with visible collidable floor), which the evidence does not cover.
+- Open: `env_show 2010/2011/2012` in the training script hides something with those ids; no OBOA ScriptId, BINA tag or
+  gunk ObjectId in level 1 carries them, so what (if anything) physically blocks the forcefields stays unknown.
 
 ## 5. Character physics constants (ONCC)
 

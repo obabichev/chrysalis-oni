@@ -14,6 +14,25 @@ public sealed class BuiltLevel
     public required Node3D Root { get; init; }
     public required Aabb Bounds { get; init; }
     public required IReadOnlyList<MaterialSlot> Slots { get; init; }
+
+    /// <summary>The static body characters collide with (spec M3 §3.2); its shape holds the level's collision triangles.</summary>
+    public required StaticBody3D Collision { get; init; }
+    public required LevelCollision CollisionSource { get; init; }
+
+    private MeshInstance3D? _collisionView;
+
+    public bool CollisionVisible => _collisionView?.Visible == true;
+
+    /// <summary>The F9 view: every colliding triangle's edges in green, built on first use.</summary>
+    public void SetCollisionVisible(bool visible)
+    {
+        if (visible && _collisionView is null)
+        {
+            _collisionView = LevelBuilder.CollisionView(CollisionSource);
+            Root.AddChild(_collisionView);
+        }
+        if (_collisionView is not null) _collisionView.Visible = visible;
+    }
 }
 
 /// <summary>Turns a decoded level into Godot meshes and unshaded materials showing texture × baked vertex light.</summary>
@@ -68,7 +87,59 @@ public static class LevelBuilder
             slots.Add(new MaterialSlot(material, albedo, source is null));
         }
 
-        return new BuiltLevel { Root = root, Bounds = bounds ?? new Aabb(), Slots = slots };
+        var collision = CollisionBody(level.Collision);
+        root.AddChild(collision);
+        return new BuiltLevel
+        {
+            Root = root, Bounds = bounds ?? new Aabb(), Slots = slots, Collision = collision, CollisionSource = level.Collision,
+        };
+    }
+
+    /// <summary>Physics layer of level geometry; characters collide with it.</summary>
+    public const uint LevelLayer = 1;
+
+    /// <summary>
+    /// One static body with one concave shape of all colliding triangles. Back faces collide: blocker boxes are two-sided
+    /// and one-sided shells must not be passable from behind (docs/formats/collision.md §4).
+    /// </summary>
+    public static StaticBody3D CollisionBody(LevelCollision collision)
+    {
+        var body = new StaticBody3D { Name = "Collision", CollisionLayer = LevelLayer, CollisionMask = 0 };
+        if (collision.TriangleCount == 0) return body;
+        var faces = new Vector3[collision.Faces.Length];
+        for (int i = 0; i < faces.Length; i++) faces[i] = new Vector3(collision.Faces[i].X, collision.Faces[i].Y, collision.Faces[i].Z);
+        var shape = new ConcavePolygonShape3D { BackfaceCollision = true };
+        shape.SetFaces(faces);
+        body.AddChild(new CollisionShape3D { Shape = shape, Name = "Triangles" });
+        return body;
+    }
+
+    /// <summary>The collision triangles' edges as green lines (unshaded; invisible blockers show as outlines).</summary>
+    public static MeshInstance3D CollisionView(LevelCollision collision)
+    {
+        var lines = new Vector3[collision.Faces.Length * 2];
+        for (int t = 0; t < collision.Faces.Length; t += 3)
+        for (int e = 0; e < 3; e++)
+        {
+            var a = collision.Faces[t + e];
+            var b = collision.Faces[t + (e + 1) % 3];
+            lines[(t + e) * 2] = new Vector3(a.X, a.Y, a.Z);
+            lines[(t + e) * 2 + 1] = new Vector3(b.X, b.Y, b.Z);
+        }
+        var mesh = new ArrayMesh();
+        if (lines.Length > 0)
+        {
+            var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = lines;
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Lines, arrays);
+            mesh.SurfaceSetMaterial(0, new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                AlbedoColor = new Color(0.2f, 1f, 0.3f),
+            });
+        }
+        return new MeshInstance3D { Mesh = mesh, Name = "CollisionView", Visible = false };
     }
 
     private static ImageTexture GetTexture(Dictionary<int, ImageTexture> cache, int index, OniTexture source)

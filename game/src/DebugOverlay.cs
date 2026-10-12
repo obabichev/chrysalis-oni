@@ -10,7 +10,7 @@ public partial class DebugOverlay : MarginContainer
     private const string HelpText =
         "hold RMB look · WASD move · Q/E down/up · Shift fast · wheel speed\n" +
         "Esc levels · F1 help · F2 wireframe · F3 material mode · F12 screenshot · 1-4 bookmark · Shift+1-4 save bookmark\n" +
-        "F4 characters on/off · F5 labels · F6 start only · F7 character lighting";
+        "F4 characters on/off · F5 labels · F6 start only · F7 character lighting · F9 collision";
 
     private readonly Label _stats = new();
     private readonly Label _help = new() { Text = HelpText };

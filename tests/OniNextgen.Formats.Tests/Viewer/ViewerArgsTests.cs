@@ -52,6 +52,13 @@ public class ViewerArgsTests
     }
 
     [Fact]
+    public void Collision_shows_the_collision_view()
+    {
+        Assert.True(ViewerArgs.Parse(new[] { "--level=1", "--collision" }).ShowCollision);
+        Assert.False(ViewerArgs.Parse(new[] { "--level=1" }).ShowCollision);
+    }
+
+    [Fact]
     public void Character_all_is_the_smoke_run()
     {
         Assert.True(ViewerArgs.Parse(new[] { "--character=all", "--exit-after-load" }).AllCharacters);
