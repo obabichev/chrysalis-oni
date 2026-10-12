@@ -17,3 +17,10 @@ obj/
 
 # macOS
 .DS_Store
+
+# Test output
+*.actual.txt
+
+# Exports and screenshots
+out/
+*.tga

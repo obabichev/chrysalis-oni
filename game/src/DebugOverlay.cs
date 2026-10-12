@@ -1,0 +1,58 @@
+using System.Linq;
+using Godot;
+using OniNextgen.Formats.Container;
+using OniNextgen.Formats.Domain;
+
+namespace OniNextgen.Game;
+
+public partial class DebugOverlay : MarginContainer
+{
+    private const string HelpText =
+        "hold RMB look · WASD move · Q/E down/up · Shift fast · wheel speed\n" +
+        "Esc levels · F1 help · F2 wireframe · F3 material mode · F12 screenshot · 1-4 bookmark · Shift+1-4 save bookmark";
+
+    private readonly Label _stats = new();
+    private readonly Label _help = new() { Text = HelpText };
+    private double _sinceUpdate;
+    private string _data = "";
+    private string _level = "no level loaded";
+    private string _mode = MaterialMode.Normal.ToString();
+
+    public FreeCamera? Camera { get; set; }
+
+    public override void _Ready()
+    {
+        MouseFilter = MouseFilterEnum.Ignore;
+        AddThemeConstantOverride("margin_left", 12);
+        AddThemeConstantOverride("margin_top", 8);
+        var box = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        box.AddChild(_stats);
+        box.AddChild(_help);
+        AddChild(box);
+    }
+
+    public void SetData(string folder, DataEdition edition) => _data = $"{edition}: {folder}";
+
+    public void SetLevel(Level level, long loadMs) =>
+        _level = $"level {level.Number} '{level.Name}' · loaded in {loadMs} ms · {level.Geometry.TriangleCount:N0} triangles · " +
+                 $"{level.Textures.Count(t => t is null)} missing textures · {level.Issues.Count} issues";
+
+    public void SetMode(MaterialMode mode) => _mode = mode.ToString();
+
+    public void ToggleHelp() => _help.Visible = !_help.Visible;
+
+    public override void _Process(double delta)
+    {
+        _sinceUpdate += delta;
+        if (_sinceUpdate < 0.25) return;
+        _sinceUpdate = 0;
+        var position = Camera?.GlobalPosition ?? Vector3.Zero;
+        float speed = Camera?.Speed ?? 0;
+        _stats.Text =
+            $"{Performance.GetMonitor(Performance.Monitor.TimeFps):0} FPS · " +
+            $"{Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame):N0} primitives · " +
+            $"{Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame):N0} draw calls · " +
+            $"speed {speed:0.0} m/s · mode {_mode}\n" +
+            $"camera {position.X:0.0} {position.Y:0.0} {position.Z:0.0}\n{_level}\n{_data}";
+    }
+}
