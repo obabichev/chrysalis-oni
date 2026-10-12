@@ -751,6 +751,21 @@ ae level13 groups=34 triangles=9181 skippedInvisible=127 textures=45 missingText
 ae level14 groups=146 triangles=51823 skippedInvisible=1343 textures=149 missingTextures=0 unresolved=0
 ae level18 groups=136 triangles=69095 skippedInvisible=2719 textures=140 missingTextures=0 unresolved=0
 ae level19 groups=140 triangles=50959 skippedInvisible=1772 textures=150 missingTextures=0 unresolved=0
+ae level1 placements=58 present=1 players=1 classes=18 unresolvedPlacements=0 unresolved=8
+ae level2 placements=39 present=1 players=1 classes=17 unresolvedPlacements=0 unresolved=8
+ae level3 placements=65 present=1 players=1 classes=21 unresolvedPlacements=0 unresolved=8
+ae level4 placements=50 present=2 players=1 classes=25 unresolvedPlacements=0 unresolved=8
+ae level6 placements=96 present=1 players=1 classes=24 unresolvedPlacements=0 unresolved=8
+ae level8 placements=138 present=2 players=1 classes=36 unresolvedPlacements=0 unresolved=8
+ae level9 placements=76 present=2 players=1 classes=27 unresolvedPlacements=0 unresolved=8
+ae level10 placements=63 present=2 players=1 classes=31 unresolvedPlacements=0 unresolved=8
+ae level11 placements=55 present=2 players=1 classes=17 unresolvedPlacements=0 unresolved=9
+ae level12 placements=54 present=4 players=1 classes=25 unresolvedPlacements=0 unresolved=9
+ae level13 placements=31 present=1 players=1 classes=13 unresolvedPlacements=0 unresolved=9
+ae level14 placements=68 present=1 players=1 classes=14 unresolvedPlacements=0 unresolved=8
+ae level18 placements=91 present=1 players=1 classes=20 unresolvedPlacements=0 unresolved=8
+ae level19 placements=90 present=1 players=1 classes=31 unresolvedPlacements=0 unresolved=9
+ae characters classes=124 idles=124 setEntries=65019 unresolved=234
 vanilla edition=Vanilla
 vanilla level0_Final.dat BINA 979 placeholders=0
 vanilla level0_Final.dat CONS 4 placeholders=0
@@ -1790,3 +1805,18 @@ vanilla level13 groups=34 triangles=9181 skippedInvisible=127 textures=45 missin
 vanilla level14 groups=146 triangles=51823 skippedInvisible=1343 textures=149 missingTextures=0 unresolved=0
 vanilla level18 groups=136 triangles=69095 skippedInvisible=2719 textures=140 missingTextures=0 unresolved=0
 vanilla level19 groups=140 triangles=50959 skippedInvisible=1772 textures=150 missingTextures=0 unresolved=0
+vanilla level1 placements=58 present=1 players=1 classes=18 unresolvedPlacements=0 unresolved=8
+vanilla level2 placements=39 present=1 players=1 classes=17 unresolvedPlacements=0 unresolved=8
+vanilla level3 placements=65 present=1 players=1 classes=21 unresolvedPlacements=0 unresolved=8
+vanilla level4 placements=50 present=2 players=1 classes=25 unresolvedPlacements=0 unresolved=8
+vanilla level6 placements=96 present=1 players=1 classes=24 unresolvedPlacements=0 unresolved=8
+vanilla level8 placements=138 present=2 players=1 classes=36 unresolvedPlacements=0 unresolved=8
+vanilla level9 placements=76 present=2 players=1 classes=27 unresolvedPlacements=0 unresolved=8
+vanilla level10 placements=63 present=2 players=1 classes=31 unresolvedPlacements=0 unresolved=8
+vanilla level11 placements=55 present=2 players=1 classes=17 unresolvedPlacements=0 unresolved=9
+vanilla level12 placements=54 present=4 players=1 classes=25 unresolvedPlacements=0 unresolved=9
+vanilla level13 placements=31 present=1 players=1 classes=13 unresolvedPlacements=0 unresolved=9
+vanilla level14 placements=68 present=1 players=1 classes=14 unresolvedPlacements=0 unresolved=8
+vanilla level18 placements=91 present=1 players=1 classes=19 unresolvedPlacements=2 unresolved=9
+vanilla level19 placements=90 present=1 players=1 classes=31 unresolvedPlacements=0 unresolved=9
+vanilla characters classes=566 idles=565 setEntries=292731 unresolved=897

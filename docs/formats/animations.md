@@ -253,8 +253,10 @@ mono $OS -export:<name> <oniDir> <file>.dat        # <name> is a PREFIX: TRAMKON
 mono $OS -extract:xml <daeDir> -anim-body:<oniDir>/ONCCkonoko_generic.oni <oniDir>/TRAMKONCOMpunch_heavy.oni
 ```
 
-For vanilla use `-anim-body:TRBSkonoko_body_high.oni` exported from `level1_Final` (the vanilla ONCC's body is a
-placeholder and OniSplit crashes on it). The Collada files are in
+`scripts/make-reference.sh` uses `-anim-body:TRBSkonoko_body_high.oni` in both sets, exported from AE `level0_Final` and
+vanilla `level1_Final` (the vanilla ONCC's body is a placeholder and OniSplit crashes on it; with the AE ONCC, OniSplit
+also needs the TRBS/TRMA/TRAC `.oni` files next to it). The AE result is byte-identical to the ONCC-based export.
+The Collada files are in
 `reference/<set>/level0_Final/animdae/` (KONOKOidle1, KONOKOrun_lt, KONCOMpunch_heavy, KONCOMthrow_fw_p, KONCOMdraw_rif).
 
 **OniSplit XML (`TRAM*.xml`, `<Animation>`):**

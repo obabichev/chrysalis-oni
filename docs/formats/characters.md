@@ -86,6 +86,13 @@ the first file that has it (level0, then levels in order): 124 classes in AE, 12
 per-level copies. The body size scale is the midpoint of 0xC60..0xC64 and applies uniformly to the whole character,
 root motion included.
 
+**Expected-missing names** (the real-data tests accept exactly these as unresolved, `ExpectedMissing`): vanilla level 18
+`TRACTanker_animations` (only `ONCCsniper_generic`) and the two `striker_easy_1` placements (spec §8.2), plus nine TRAM
+placeholders that character collections list but no file contains, in both data sets: `TRAMKONPISrecoil_stand`,
+`TRAMKONCOMpunch_low_thw_tgt`, `TRAMKONCOMcrouch_block1`, `TRAMKONCOMthrow_rev`, `TRAMKONRIFturn_right`,
+`TRAMKONOKOlev18_ZomStand`, `TRAMKONOKOcorner_hide`, `TRAMKONPIScorner_hide`, `TRAMNINRIFturn_right` (OniSplit's DAE
+export logs the same "Cannot find instance" names). They are skipped when collections are merged.
+
 ### TRSC: aiming-screen collection (96 bytes) and ONCV/ONCP
 - **TRSC:** uint16 count at 0x1E, links to TRAS from 0x20 (11–14 entries). TRAS are aiming overlays for weapons:
   not needed until milestone 4. Keep the link only.
