@@ -25,6 +25,9 @@ public sealed record ControllerSettings
     /// <summary>…until the facing is within this of the wanted direction.</summary>
     public float StartAngle { get; init; } = 30f;
 
+    /// <summary>R-Buffer: a jump or crouch press stays wanted for this many ticks.</summary>
+    public int InputBufferTicks { get; init; } = 8;
+
     /// <summary>R-Sprint: releasing and pressing a direction again within this many ticks starts a sprint.</summary>
     public int SprintTapTicks { get; init; } = 15;
 
@@ -33,4 +36,6 @@ public sealed record ControllerSettings
 
     /// <summary>R-Random: seed of the per-character random choice among equal candidates.</summary>
     public int Seed { get; init; } = 1;
+
+    public AirPhysics Air { get; init; } = AirPhysics.Konoko;
 }

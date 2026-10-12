@@ -10,18 +10,23 @@ public enum MovementMode { Standing, Moving, Airborne, Crouching, Sliding }
 
 /// <summary>
 /// One character's movement (spec §3.1, docs/formats/movement.md). <see cref="Step"/> advances exactly one 60 Hz tick:
-/// read the input, choose the next animation (state/type lookup, R-Interrupt), turn toward the input (R-Turn), move by
-/// root motion through the collision world and keep the feet on the floor. Positions are the feet (floor point) in Oni
-/// units; facing is radians about +Y with forward = (sin, 0, cos).
+/// read the input, choose the next animation (state/type lookup, R-Interrupt), turn toward the input (R-Turn), and move
+/// by root motion or air physics through the collision world, keeping the feet on the floor. Positions are the feet
+/// (floor point) in Oni units; facing is radians about +Y with forward = (sin, 0, cos).
 /// </summary>
 public sealed class CharacterController
 {
     private readonly Random _random;
+    private AnimationType? _forced;
     private Vector2 _lastVelocity;
     private Vector2 _blendFromVelocity;
-    private bool _wasMoving;
+    private int _jumpBuffer;
+    private bool _jumpWasHeld, _wasMoving;
     private int _moveReleasedTick = int.MinValue / 2;
     private bool _sprintLatched;
+    private bool _carryMomentum;
+    private bool _jetpack;
+    private int _airTicks;
 
     public CharacterController(MovementSet moves, Vector3 position, float facing, ControllerSettings? settings = null)
     {
@@ -55,6 +60,16 @@ public sealed class CharacterController
     public int PoseFrame => Math.Min(Frame, Animation.FrameCount - 1);
 
     public bool OnFloor { get; private set; } = true;
+    public float VerticalVelocity { get; private set; }
+
+    /// <summary>Horizontal velocity carried through the air (world x, z per tick; R-Momentum).</summary>
+    public Vector2 Momentum { get; private set; }
+
+    /// <summary>The highest feet height since leaving the ground (R-Hard).</summary>
+    public float ApexY { get; private set; }
+
+    /// <summary>Height of the last fall, apex to floor (for the hard-landing check and the walk checks).</summary>
+    public float LastFallHeight { get; private set; }
 
     public int Tick { get; private set; }
 
@@ -92,7 +107,7 @@ public sealed class CharacterController
         }
     }
 
-    /// <summary>Puts the feet on the floor within <paramref name="below"/> (or the step-up height above); false when there is none.</summary>
+    /// <summary>Puts the feet on the floor within <paramref name="below"/> (or the step-up height above); false leaves her airborne.</summary>
     public bool PlaceOnFloor(ICollisionWorld world, float below)
     {
         if (world.FindFloor(Position, Settings.StepUp, below) is { } y)
@@ -101,7 +116,8 @@ public sealed class CharacterController
             OnFloor = true;
             return true;
         }
-        OnFloor = false;
+        LeaveGround();
+        _forced = T.Fly;
         return false;
     }
 
@@ -112,9 +128,11 @@ public sealed class CharacterController
         PreviousPosition = Position;
         PreviousFacing = Facing;
         ReadInput(intent);
+        TakeOffIfReady();
         ChooseAnimation(WantedType(intent));
         Turn(intent);
         if (OnFloor) MoveOnGround(world);
+        else MoveInAir(world, intent);
         Shape = ShapeFor(Animation.Heights[PoseFrame]);
         Velocity = new Vector2(Position.X - PreviousPosition.X, Position.Z - PreviousPosition.Z);
         Frame++;
@@ -123,6 +141,11 @@ public sealed class CharacterController
     private void ReadInput(MovementIntent intent)
     {
         bool moving = intent.Moving;
+        bool jumpPressed = intent.Jump && !_jumpWasHeld;
+        _jumpWasHeld = intent.Jump;
+        // R-Buffer: a press made up to InputBufferTicks ticks before an animation ends is still served (the press tick itself counts as one more).
+        _jumpBuffer = jumpPressed ? Settings.InputBufferTicks + 1 : Math.Max(0, _jumpBuffer - 1);
+
         // R-Sprint: a direction released and pressed again quickly while standing or running starts a dash.
         var group = Group(State);
         if (moving && !_wasMoving && Tick - _moveReleasedTick <= Settings.SprintTapTicks
@@ -151,19 +174,29 @@ public sealed class CharacterController
     private Request WantedType(MovementIntent intent)
     {
         bool move = intent.Moving;
+        bool jump = _jumpBuffer > 0;
+        if (!OnFloor)
+            return VerticalVelocity < 0 && ApexY - Position.Y > Settings.Air.SafeFallHeight
+                ? T.FallingFlail
+                : new Request(T.Fly, Passive: true);
         switch (Group(State))
         {
             case StateGroup.Standing:
+                if (jump) return T.Jump;
                 if (!move) return new Request(T.Stand, Passive: true);
                 return TurnInPlace(intent, T.StandingTurnLeft, T.StandingTurnRight) ?? (intent.Walk ? T.WalkStart : T.RunStart);
             case StateGroup.RunStart:
+                if (jump) return T.Jump;
                 return move ? T.Run : T.OneStepStop;
             case StateGroup.Running:
+                if (jump) return T.Jump;
                 if (!move) return T.RunStop;
                 return intent.Walk ? T.Walk : T.Run;
             case StateGroup.Walking:
-                if (!move) return T.WalkStop;
+                if (!move) return T.WalkStop;   // jump is not served from a walk step (R-Hole-Ignore)
                 return intent.Walk ? T.Walk : T.Run;
+            case StateGroup.Air:
+                return new Request(Animation.Type, Passive: true);   // a jump start on the ground: take-off follows at its end
             default:
                 return new Request(T.Stand, Passive: true);
         }
@@ -182,6 +215,18 @@ public sealed class CharacterController
     /// <summary>R-Interrupt (movement.md §3.2).</summary>
     private void ChooseAnimation(Request wanted)
     {
+        if (_forced is { } forced)
+        {
+            _forced = null;
+            var choice = Moves.Choose(State, forced, Varient, _random)
+                         ?? (forced is T.LandHard or T.LandForward ? Moves.Choose(State, T.Land, Varient, _random) : null);
+            if (choice is not null)
+            {
+                Start(choice);
+                return;
+            }
+        }
+
         if (Frame >= Animation.FrameCount)
         {
             var settle = SettleType(State);
@@ -202,11 +247,38 @@ public sealed class CharacterController
 
     private void Start(MoveChoice choice)
     {
+        var type = choice.Animation.Type;
+        if (type == T.Jump)
+        {
+            _jumpBuffer = 0;
+            // R-Momentum: from a moving state the running speed carries through the jump; from standing the start plays.
+            _carryMomentum = Group(State) != StateGroup.Standing;
+            Momentum = _carryMomentum ? Rotate(_lastVelocity) : Vector2.Zero;
+        }
         BlendLength = MovementSet.BlendLength(choice, Animation);
         _blendFromVelocity = _lastVelocity;
         Animation = choice.Animation;
         Frame = 0;
         Transitions++;
+    }
+
+    /// <summary>R-Takeoff: when a jump start ends on the ground, she leaves it with the jump velocity.</summary>
+    private void TakeOffIfReady()
+    {
+        if (!OnFloor || Frame < Animation.FrameCount || Group(State) != StateGroup.Air) return;
+        if (!_carryMomentum) Momentum = Rotate(Animation.Velocities[^1] * Settings.BodyScale);
+        LeaveGround();
+        VerticalVelocity = Settings.Air.JumpVelocity;
+        _jetpack = true;
+    }
+
+    private void LeaveGround()
+    {
+        OnFloor = false;
+        ApexY = Position.Y;
+        VerticalVelocity = 0;
+        _airTicks = 0;
+        _jetpack = false;
     }
 
     /// <summary>
@@ -235,15 +307,52 @@ public sealed class CharacterController
         var v = Animation.Velocities[PoseFrame];
         if (Frame < BlendLength) v = Vector2.Lerp(_blendFromVelocity, v, (Frame + 1) / (float)BlendLength);   // R-Blend
         _lastVelocity = v;
-        var step = Rotate(v * Settings.BodyScale);
+        var step = _carryMomentum && Animation.Type == T.Jump ? Momentum : Rotate(v * Settings.BodyScale);
         var moved = world.Move(Position, new Vector3(step.X, 0, step.Y), Shape);
         if (world.FindFloor(moved.Position, Settings.StepUp, Settings.StepDown) is { } floorY)
         {
             Position = moved.Position with { Y = floorY };
             return;
         }
+        // Walked off a ledge (movement.md §5.2.5): fall with the current speed; the Fly request interrupts anything.
         Position = moved.Position;
-        OnFloor = false;   // walked off a ledge: falling comes with the air rules
+        Momentum = step;
+        _carryMomentum = false;
+        LeaveGround();
+        _forced = T.Fly;
+    }
+
+    private void MoveInAir(ICollisionWorld world, MovementIntent intent)
+    {
+        // R-Air: y += vy, then vy += −gravity (+ jetpack while jump is held early in a jump), clamped to the fall speed.
+        var air = Settings.Air;
+        var drift = Rotate(Animation.Velocities[PoseFrame] * Settings.BodyScale);
+        var step = Momentum + drift;
+        float vy = VerticalVelocity, startY = Position.Y;
+        var moved = world.Move(Position, new Vector3(step.X, vy, step.Y), Shape);
+        Position = moved.Position;
+        _lastVelocity = Vector2.Zero;
+        if (moved.HitCeiling && vy > 0) vy = 0;
+        ApexY = MathF.Max(ApexY, Position.Y);
+        bool jetpack = _jetpack && intent.Jump && _airTicks < air.JetpackTicks;
+        VerticalVelocity = MathF.Max(vy - air.Gravity + (jetpack ? air.JetpackAcceleration : 0), air.MaxFallSpeed);
+        _airTicks++;
+        if (vy > 0) return;
+        // Landing: a floor between where the feet were and where they are now.
+        if (world.FindFloor(Position, startY - Position.Y, 0) is { } floorY) Land(floorY, intent);
+    }
+
+    /// <summary>R-Land and R-Hard (movement.md §5.3–5.4).</summary>
+    private void Land(float floorY, MovementIntent intent)
+    {
+        LastFallHeight = ApexY - floorY;
+        Position = Position with { Y = floorY };
+        OnFloor = true;
+        VerticalVelocity = 0;
+        Momentum = Vector2.Zero;
+        _carryMomentum = false;
+        _sprintLatched = false;
+        _forced = LastFallHeight > Settings.Air.SafeFallHeight ? T.LandHard : intent.Moving ? T.LandForward : T.Land;
     }
 
     private CharacterShape ShapeFor(float pelvisHeight)

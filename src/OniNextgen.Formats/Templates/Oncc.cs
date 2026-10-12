@@ -9,6 +9,14 @@ namespace OniNextgen.Formats.Templates;
 public sealed record OnccRecord(int BodySet, int BodyTextures, float MinBodySize, float MaxBodySize, int Animations,
     int AimingScreens, byte[] Raw);
 
+/// <summary>
+/// The ONCC air block at 0x08–0x27 (docs/formats/movement.md §5.1): gravity and jump in units per tick (squared), fall
+/// heights in units. FallGravity and FramesFallGravity are read for completeness; the engine barely uses them.
+/// </summary>
+public sealed record OnccAir(float FallGravity, float JumpGravity, float JumpStartVelocity, float MaxVelocity,
+    float JetpackAcceleration, ushort FramesFallGravity, ushort JetpackTimer, float MaxNoDamageFallingHeight,
+    float MaxDamageFallingHeight);
+
 public static class Oncc
 {
     public static readonly Tag Id = Tag.Parse("ONCC");
@@ -28,5 +36,13 @@ public static class Oncc
             Animations: r.ReadInt32(0xC88),
             AimingScreens: r.ReadInt32(0xC8C),
             Raw: instance.Data.ToArray());
+    }
+
+    public static OnccAir ReadAir(InstanceRef instance)
+    {
+        var r = new InstanceReader(instance, Id);
+        if (r.Size < MinSize) throw r.Error(0, $"instance is {r.Size} bytes, expected at least 0x{MinSize:X}");
+        return new OnccAir(r.ReadSingle(0x08), r.ReadSingle(0x0C), r.ReadSingle(0x10), r.ReadSingle(0x14),
+            r.ReadSingle(0x18), r.ReadUInt16(0x1C), r.ReadUInt16(0x1E), r.ReadSingle(0x20), r.ReadSingle(0x24));
     }
 }

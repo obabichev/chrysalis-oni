@@ -1,0 +1,225 @@
+using System.Numerics;
+using OniNextgen.Formats.Container;
+using OniNextgen.Formats.Templates;
+using OniNextgen.Formats.Tests.Support;
+using OniNextgen.Simulation;
+using static OniNextgen.Formats.Tests.Support.ControllerDriver;
+
+namespace OniNextgen.Formats.Tests.Simulation;
+
+public class AirMovementTests
+{
+    private static ControllerDriver Konoko(ICollisionWorld? world = null, Vector3 position = default) =>
+        new(MoveAnimations.Konoko(), world, position);
+
+    private static readonly MovementIntent Jump = new(Vector2.Zero, Jump: true);
+
+    [Fact]
+    public void Oncc_air_block_is_read_from_0x08()
+    {
+        var payload = SyntheticCharacters.ClassPayload(1, 2, 3, 1, 1);
+        var air = new PayloadWriter().At(0x08).Single(0.55f).Single(0.06f).Single(1.1f).Single(-4f).Single(0.03f)
+            .UInt16(7).UInt16(20).Single(45f).Single(135f).ToArray();
+        air.CopyTo(payload, 0);
+        var b = new DatFileBuilder();
+        b.Add("ONCC", "ONCCx", payload);
+        var read = Oncc.ReadAir(new InstanceRef(InstanceFile.Parse("t.dat", b.Build()), 0));
+        Assert.Equal(new OnccAir(0.55f, 0.06f, 1.1f, -4f, 0.03f, 7, 20, 45f, 135f), read);
+        Assert.Equal(AirPhysics.Konoko, AirPhysics.From(read));
+    }
+
+    [Fact]
+    public void A_standing_jump_takes_off_when_the_jump_start_ends()
+    {
+        var d = Konoko().Run(Jump, 1);
+        Assert.Equal("KONOKOjump_start", d.Controller.Animation.ShortName);
+        d.Idle(6);
+        Assert.True(d.Controller.OnFloor);            // 7 frames of crouch-and-push on the ground
+        d.Idle(1);
+        Assert.False(d.Controller.OnFloor);
+        Assert.Equal("KONOKOjump_idle", d.Controller.Animation.ShortName);
+        Assert.Equal(8, d.Controller.BlendLength);    // Flying is jump_idle's own from state: the default blend
+        Assert.Equal(MovementMode.Airborne, d.Controller.Mode);
+    }
+
+    [Fact]
+    public void A_tapped_jump_rises_10_64_units_and_lasts_38_ticks()
+    {
+        var d = Konoko().Run(Jump, 1).Idle(6);
+        float peak = 0;
+        int air = d.RunUntil(MovementIntent.None, c =>
+        {
+            peak = MathF.Max(peak, c.Position.Y);
+            return c.OnFloor;
+        });
+        Assert.Equal(10.64f, peak, 2);
+        Assert.Equal(38, air);
+    }
+
+    [Fact]
+    public void Holding_jump_adds_the_jetpack_for_20_ticks_and_rises_18_64_units()
+    {
+        var d = Konoko().Run(Jump, 7);
+        float peak = 0;
+        int air = d.RunUntil(Jump, c =>
+        {
+            peak = MathF.Max(peak, c.Position.Y);
+            return c.OnFloor;
+        });
+        Assert.Equal(18.64f, peak, 2);
+        Assert.Equal(54, air);
+    }
+
+    [Fact]
+    public void Landing_without_input_plays_the_land_and_stands()
+    {
+        var d = Konoko().Run(Jump, 1).Idle(6);
+        d.RunUntil(MovementIntent.None, c => c.OnFloor);
+        d.Idle(1);
+        Assert.Equal("KONOKOjump_land", d.Controller.Animation.ShortName);
+        Assert.Equal(0, d.Controller.Position.Y);
+        Assert.Equal(10.64f, d.Controller.LastFallHeight, 2);
+        d.Idle(20);
+        Assert.Equal(AnimationState.Standing, d.Controller.State);
+    }
+
+    [Fact]
+    public void A_running_jump_keeps_the_running_speed_through_the_start_and_the_flight_and_lands_running()
+    {
+        var d = Konoko().Run(Move(North), 60);
+        float speed = d.Controller.Velocity.Y;
+        Assert.Equal(16.8f / 19, speed, 3);
+        d.Run(Move(North, jump: true), 1);
+        Assert.Equal("KONOKOjump_fw_start", d.Controller.Animation.ShortName);
+        Assert.Equal(6, d.Controller.BlendLength);
+        Assert.Equal(speed, d.Controller.Velocity.Y, 3);   // the start animation's own root motion is ignored
+        float start = d.Controller.Position.Z;
+        d.RunUntil(Move(North), c => c.OnFloor && c.Animation.Type != AnimationType.Jump);
+        Assert.Equal(speed * (6 + 38), d.Controller.Position.Z - start, 2);   // 6 more start ticks, 38 in the air
+        d.Run(Move(North), 1);
+        Assert.Equal("KONOKOjump_fw_land_fw", d.Controller.Animation.ShortName);
+        d.Run(Move(North), 17);
+        Assert.StartsWith("KONOKOrun_", d.Controller.Animation.ShortName);
+    }
+
+    [Fact]
+    public void A_jump_from_the_atomic_first_step_interrupts_it_through_the_replace_atomic_shortcut()
+    {
+        var d = Konoko().Run(Move(North), 3).Run(Move(North, jump: true), 1);
+        Assert.Equal("KONOKOjump_fw_start", d.Controller.Animation.ShortName);
+    }
+
+    [Fact]
+    public void A_jump_press_is_kept_for_8_ticks_but_not_longer()
+    {
+        // Pressed during the 20-tick atomic landing: 8 ticks before it ends the jump still comes, 9 ticks before it does not.
+        ControllerDriver LandThenPress(int ticksBeforeEnd)
+        {
+            var d = Konoko().Run(Jump, 1).Idle(6);
+            d.RunUntil(MovementIntent.None, c => c.OnFloor);
+            d.Idle(1).Idle(20 - ticksBeforeEnd - 1).Run(Jump, 1).Idle(ticksBeforeEnd + 1);
+            return d;
+        }
+        Assert.Contains("KONOKOjump_start", LandThenPress(7).Played.Skip(60));
+        Assert.Contains("KONOKOjump_start", LandThenPress(8).Played.Skip(60));
+        Assert.DoesNotContain("KONOKOjump_start", LandThenPress(9).Played.Skip(60));
+        // A press while walking (no jump from a walk step, R-Hole-Ignore) is dropped.
+        var walk = Konoko().Run(Move(North, walk: true), 30).Run(Move(North, walk: true, jump: true), 1).Run(Move(North, walk: true), 20);
+        Assert.DoesNotContain(walk.Played, p => p.Contains("jump"));
+    }
+
+    [Fact]
+    public void Walking_off_a_ledge_falls_with_the_running_speed_and_no_jetpack()
+    {
+        var ledge = new BoxCollisionWorld().Add(new Vector3(-50, -10, -50), new Vector3(50, 0, 30))
+            .Add(new Vector3(-500, -40, -500), new Vector3(500, -30, 500));
+        var d = Konoko(ledge).Run(Move(North, jump: false), 30);
+        d.RunUntil(Move(North), c => !c.OnFloor);
+        Assert.True(d.Controller.Position.Z > 30 - 1.5f);
+        d.Run(Move(North), 1);
+        Assert.Equal("KONOKOjump_idle", d.Controller.Animation.ShortName);
+        Assert.Equal(0.884f, d.Controller.Momentum.Length(), 2);
+        d.RunUntil(Move(North, jump: true), c => c.OnFloor);
+        Assert.Equal(-30f, d.Controller.Position.Y);
+        Assert.Equal(30, d.Controller.LastFallHeight, 2);   // holding jump after walking off adds nothing
+    }
+
+    [Fact]
+    public void Losing_the_floor_during_an_atomic_walk_step_falls_at_once()
+    {
+        var ledge = new BoxCollisionWorld().Add(new Vector3(-50, -10, -50), new Vector3(50, 0, 6))
+            .Add(new Vector3(-500, -40, -500), new Vector3(500, -30, 500));
+        var d = Konoko(ledge).Run(Move(North, walk: true), 1);
+        d.RunUntil(Move(North, walk: true), c => !c.OnFloor);
+        Assert.True(d.Controller.Animation.IsAtomicAt(d.Controller.Frame - 1));   // still in an atomic walk animation
+        d.Run(Move(North, walk: true), 1);
+        Assert.Equal("KONOKOjump_idle", d.Controller.Animation.ShortName);           // forced through the atomic range
+        Assert.False(d.Controller.OnFloor);
+    }
+
+    [Fact]
+    public void Falling_with_no_floor_reaches_terminal_speed_flails_and_stays_finite()
+    {
+        var d = Konoko(new BoxCollisionWorld(), new Vector3(0, 0, 0));
+        d.Idle(600);
+        var c = d.Controller;
+        Assert.False(c.OnFloor);
+        Assert.Equal(-4f, c.VerticalVelocity);
+        Assert.Equal("KONOKOjump_flail", c.Animation.ShortName);
+        Assert.True(float.IsFinite(c.Position.Y) && c.Position.Y < -2000);
+        Assert.Equal(MovementMode.Airborne, c.Mode);
+    }
+
+    [Fact]
+    public void A_fall_of_more_than_45_units_flails_and_lands_hard()
+    {
+        var tower = new BoxCollisionWorld().Add(new Vector3(-20, -10, -20), new Vector3(20, 100, 20))
+            .Add(new Vector3(-500, -10, -500), new Vector3(500, 0, 500));
+        var d = Konoko(tower, new Vector3(0, 100, 0)).Run(Move(North), 30);
+        d.RunUntil(Move(North), c => !c.OnFloor);
+        d.RunUntil(MovementIntent.None, c => c.Animation.Type == AnimationType.FallingFlail);
+        Assert.InRange(d.Controller.ApexY - d.Controller.Position.Y, 45, 50);
+        d.RunUntil(MovementIntent.None, c => c.OnFloor);
+        d.Idle(1);
+        Assert.Equal("KONCOMjump_land_hd", d.Controller.Animation.ShortName);
+        Assert.Equal(100, d.Controller.LastFallHeight, 1);
+        d.Idle(27).Idle(1);
+        Assert.Equal(6, d.Controller.BlendLength);            // the hard landing's end interpolation
+    }
+
+    [Fact]
+    public void A_short_fall_lands_softly_and_moving_lands_into_the_run()
+    {
+        var step = new BoxCollisionWorld().Add(new Vector3(-50, -10, -50), new Vector3(50, 20, 30))
+            .Add(new Vector3(-500, -10, -500), new Vector3(500, 0, 500));
+        var d = Konoko(step, new Vector3(0, 20, 0)).Run(Move(North), 30);
+        d.RunUntil(Move(North), c => !c.OnFloor);
+        d.RunUntil(Move(North), c => c.OnFloor);
+        d.Run(Move(North), 1);
+        Assert.Equal("KONOKOjump_land_fw", d.Controller.Animation.ShortName);
+    }
+
+    [Fact]
+    public void A_ceiling_stops_the_rise()
+    {
+        var low = BoxCollisionWorld.Flat().Add(new Vector3(-50, 22, -50), new Vector3(50, 30, 50));
+        var d = Konoko(low).Run(Jump, 7);
+        float peak = 0;
+        d.RunUntil(Jump, c =>
+        {
+            peak = MathF.Max(peak, c.Position.Y);
+            return c.OnFloor;
+        });
+        Assert.Equal(22 - 1.85f * 10.14f, peak, 2);   // the capsule top (1.85 × the Fly pelvis height) touches the ceiling
+    }
+
+    [Fact]
+    public void Facing_is_frozen_in_the_air()
+    {
+        var d = Konoko().Run(Jump, 8);
+        float facing = d.Controller.Facing;
+        d.Run(Move(West, jump: true), 20);
+        Assert.False(d.Controller.OnFloor);
+        Assert.Equal(facing, d.Controller.Facing);
+    }
+}
