@@ -10,11 +10,13 @@ namespace OniNextgen.Formats.Tests.Support;
 ///   TRACkonoko_core [TRAMKONOKOidle1 (Stand), TRAMKONOKOrun (Run), TRAMKONOKOrecoil (Overlay)], body size 0.95..1.05.
 /// level1 (vanilla layout): ONCCguard (local body/textures, TRAC placeholder → level0 TRACkonoko_core, size 1.7..1.8)
 ///   and ONCCsniper (TRAC placeholder TRACTanker_animations, which exists nowhere), plus a minimal ONLV/AKEV level.
+/// With <paramref name="level1CopyOfKonoko"/> level1 also holds a distinguishable ONCCkonoko_generic (TRBSguard_body, scale 2).
 /// <paramref name="level1Extras"/> may add instances to level1 (e.g. placements) before it is written.
 /// </summary>
 public static class SyntheticCharacters
 {
-    public static void Write(string folder, uint headFormat = 1, Action<DatFileBuilder, RawBlob>? level1Extras = null)
+    public static void Write(string folder, uint headFormat = 1, Action<DatFileBuilder, RawBlob>? level1Extras = null,
+        bool level1CopyOfKonoko = false)
     {
         var raw0 = new RawBlob();
         var g = new DatFileBuilder();
@@ -40,6 +42,8 @@ public static class SyntheticCharacters
         int tanker = l.AddPlaceholder("TRAC", "TRACTanker_animations");
         AddClass(l, "ONCCguard", body1, trma1, coreHere, 1.7f, 1.8f);
         AddClass(l, "ONCCsniper", body1, trma1, tanker, 1, 1);
+        // A second copy of konoko_generic in a level file: its own body (guard's) and body size 1.9..2.1 (scale 2).
+        if (level1CopyOfKonoko) AddClass(l, "ONCCkonoko_generic", body1, trma1, coreHere, 1.9f, 2.1f);
         level1Extras?.Invoke(l, raw1);
 
         File.WriteAllBytes(Path.Combine(folder, "level0_Final.dat"), g.Build());
