@@ -21,6 +21,8 @@ public sealed class PayloadWriter
     public PayloadWriter Int32(int value) => Append(BitConverter.GetBytes(value));
     public PayloadWriter UInt32(uint value) => Append(BitConverter.GetBytes(value));
     public PayloadWriter UInt16(ushort value) => Append(BitConverter.GetBytes(value));
+    public PayloadWriter Int16(short value) => Append(BitConverter.GetBytes(value));
+    public PayloadWriter Byte(byte value) => Append(new[] { value });
     public PayloadWriter Single(float value) => Append(BitConverter.GetBytes(value));
     public PayloadWriter Vector2(float x, float y) => Single(x).Single(y);
     public PayloadWriter Vector3(float x, float y, float z) => Single(x).Single(y).Single(z);

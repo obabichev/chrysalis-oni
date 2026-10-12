@@ -28,6 +28,7 @@ public readonly ref struct InstanceReader
     public int ReadInt32(int offset) => BinaryPrimitives.ReadInt32LittleEndian(Slice(offset, 4));
     public uint ReadUInt32(int offset) => BinaryPrimitives.ReadUInt32LittleEndian(Slice(offset, 4));
     public ushort ReadUInt16(int offset) => BinaryPrimitives.ReadUInt16LittleEndian(Slice(offset, 2));
+    public byte ReadByte(int offset) => Slice(offset, 1)[0];
     public float ReadSingle(int offset) => BinaryPrimitives.ReadSingleLittleEndian(Slice(offset, 4));
     public Vector2 ReadVector2(int offset) => new(ReadSingle(offset), ReadSingle(offset + 4));
     public Vector3 ReadVector3(int offset) => new(ReadSingle(offset), ReadSingle(offset + 4), ReadSingle(offset + 8));
@@ -44,6 +45,16 @@ public readonly ref struct InstanceReader
     {
         int count = ReadInt32(countOffset);
         if (count < 0 || dataOffset + (long)count * elementSize > _data.Length)
+            throw Error(countOffset,
+                $"array of {count} x {elementSize} bytes at 0x{dataOffset:X} exceeds instance size {_data.Length}");
+        return count;
+    }
+
+    /// <summary>Like <see cref="ReadArrayCount"/>, for arrays whose count is a uint16 (TRGA, TRTA, TRIA, TRMA, TRSC).</summary>
+    public int ReadArrayCount16(int countOffset, int dataOffset, int elementSize)
+    {
+        int count = ReadUInt16(countOffset);
+        if (dataOffset + (long)count * elementSize > _data.Length)
             throw Error(countOffset,
                 $"array of {count} x {elementSize} bytes at 0x{dataOffset:X} exceeds instance size {_data.Length}");
         return count;
