@@ -27,7 +27,7 @@ Counts: AE level 1 (32,089 quads) and the sum over all 14 levels (450,921 quads)
 | 0x400 | (Trigger) | 0 | 0 | Unused. |
 | 0x800 | NoCollision | 1,166 | 13,741 | Nothing collides (characters, objects, particles). Doors' baked slabs, cables, `BLACKNESS` backdrops, danger zones. |
 | 0x1000 | (FlashState) | 0 | 0 | Unused. |
-| 0x2000 | Invisible | 1,169 | 19,882 | Never drawn, **but collides** unless NoCollision is also set: `COLLISION` blocker boxes, stair ramps in most levels, `NONE` panels. |
+| 0x2000 | Invisible | 1,169 | 19,882 | Never drawn, **but collides** unless NoCollision is also set: `COLLISION` blocker boxes, stair ramps in most levels, `NONE` panels (some of them script-switched barriers, §4.1). |
 | 0x4000 | NoObjectCollision | 1,058 | 16,978 | Physics objects pass; characters still collide (blocker boxes, ramps). |
 | 0x8000 | NoCharacterCollision | 7,575 | 115,035 | Characters pass; drawn. Visible stair treads/risers, console and bin detail, cover crates' detail. |
 | 0x10000 | NoOcclusion | 14,206 | 245,680 | Octree ray tests skip it (visibility, wiki). Not character collision. |
@@ -65,7 +65,7 @@ AE level 1 flag combinations (bits that do not affect collision omitted):
 | 48 | Stairs | `WH_CARGO_PLANK` (32° ramps), `WH_ASPHALT` | yes |
 | 45 | Transparent, TwoSided | glass, chain-link | yes |
 | 41 / 41 | StairsUp / StairsDown, Transparent, TwoSided | `BLUEGRID02` | no |
-| 9 | Invisible | `NONE` | yes |
+| 9 | Invisible | `NONE` | yes (quad 927 hidden at level start, §4.1) |
 
 ## 2. Stairs
 
@@ -105,11 +105,22 @@ slope in the data is ≤ 60° or a wall. Konoko's jump (§5) is ~10–18 units, 
 | 0x1C | AGQC | 28, below | 32,089 (= quads) | Per-quad collision plane + bounding box. |
 | 0x28 | AKVA | 116 | 240 | BNVs (navigation volumes) for AI pathfinding; flags 0x1 sloped floor/stairs, 0x2 spiral, 0x4 room. |
 | 0x2C | AKBA | 28: plane, first/last adjacency | 1,440 | BNV sides (planes) and their portal adjacencies. |
+| 0x30 | IDXA | 4: int32 quad index | 987 | Quad group list: quads that belong to a script group. |
+| 0x34 | IDXA | 4: int32 group id | 987 | Quad group ids, parallel to 0x30: the id `env_show`/`env_anim` take. |
 | 0x38 | AKBP | 12: plane, back, front | 1,440 (uint16 at 0x1E) | BSP nodes: point-in-BNV test. |
 | 0x3C | ABNA | 16: quad, plane, front, back | 465 | BSP over the transparent quads (all 465 are Transparent): draw-order sorting. |
 | 0x40 | AKOT | links (below) | — | Octree for ray and collision queries. |
 | 0x44 | AKAA | 12: BNV, quad, … | 528 | Ghost-quad → BNV adjacency (pathfinding). |
 | 0x48 | AKDA | 52 | vanilla 101, AE 0 | Door frames. Empty in AE level 1. |
+
+### Quad script groups (AKEV 0x30 / 0x34)
+Two IDXA (count at 0x1C, int32 elements at 0x20) of equal length: element *i* of 0x30 is a quad index, element *i* of
+0x34 its script group id. OniSplit names them QuadGroupList and QuadGroupId (`AKEVEnvWarehouse.xml`, IDXA #1508 and
+#1515). Verified in all 14 levels of both data sets (link tags and equal counts at these offsets; AE = vanilla):
+L1 987, L2 140, L3 401, L4 393, L6 877, L8 1,070, L9 348, L10 64, L11 0, L12 18, L13 71, L14 198, L18 754,
+L19 2,926 entries. Level 1 starts 241 → 2012, 927 → 2010, 3058 → 3003. This is separate from AGQG's ObjectId
+(+0x34 of a quad, `type << 24 | BINA object id`, e.g. type 13 = TRIG: level 1's 21 type-13 quads carry exactly the
+three TRIG ids 8775/8778/8779, 7 each).
 
 ### AGQC element (28 bytes, array data at 0x20, count at 0x1C)
 | +Offset | Type | Meaning |
@@ -139,10 +150,12 @@ engine-side.
 ## 4. Recommended collision mesh for milestone 3
 
 A quad goes into the character collision mesh when **none** of these bits is set:
-`DoorFrame | Ghost | StairsUp | StairsDown | NoCollision | NoCharacterCollision` (mask `0x880F`).
+`DoorFrame | Ghost | StairsUp | StairsDown | NoCollision | NoCharacterCollision` (mask `0x880F`), **and** it is not an
+`Invisible` quad whose script group the level's start script hides (§4.1).
 Do **not** exclude `Invisible`, `Stairs`, `Furniture`, `Impassable`, `NoObjectCollision`, `Transparent` or `TwoSided`.
 This differs from `LevelGeometryBuilder.NotRendered`: Invisible quads collide but are not drawn; NoCharacterCollision
-quads are drawn but do not collide. AE level 1: 23,084 of 32,089 quads collide (level 19: 23,944 of 31,956).
+quads are drawn but do not collide. By the mask, AE level 1: 23,084 of 32,089 quads collide (level 19: 23,944 of
+31,956); at level start 1 of them (level 19: 5) is hidden.
 
 - Triangulate exactly as for rendering (Triangle flag → corners 0,1,2; quad → (0,1,2), (0,2,3)), same `OniSpace`.
 - Enable back-face collision: blockers are two-sided boxes and one-sided shells must not be passable from behind.
@@ -154,6 +167,48 @@ quads are drawn but do not collide. AE level 1: 23,084 of 32,089 quads collide (
   these are jambs caught by the margin, non-door ghosts, or real blockers; the walk checks will tell. Typical openings
   30×33 and 24×30 units (W×H), so a capsule up to ~10 units wide passes.
 - AGQC, the BNV/BSP data and the octree are not needed: Godot builds its own acceleration structure.
+
+### 4.1 Script groups hidden at level start
+
+Some quads belong to a script group (§3) that the level scripts switch with `env_show <group> <0|1>`; a hidden group
+is taken to be neither drawn nor collided with (level 1's training needs the player past quad 927, below). The initial collision mesh
+leaves out the **`Invisible`** quads whose group the level's start script hides (`LevelStartScript`,
+`LevelCollisionBuilder.Build(env, hiddenAtStart)`). Visible quads of such groups keep colliding (and are drawn), so what
+is drawn is what collides: `main()` often hides a group and then starts an intro cutscene, which the rule does not
+follow, that shows it again before the player gets control. Level 8: `tctf_main.bsl` runs `env_show 321..325 0`, then
+`Cut01` ends with `env_show 321..325 1` (`tctf_cutscene.bsl`, "show door gunk"); groups 323–325 are a closed door wall
+16 m from the player start. Level 9: groups 100–104 are shown again by the forked `intro` (`power_cutscene.bsl`).
+Level 18: groups 171–174 are shown again in `tctf_ii_cutscene.bsl` and `tctf2.bsl`.
+
+**Locating the start script.** The folder `IGMD/<level name>` under the GameDataFolder (ONLV name, compared
+case-insensitively: `tctf_II` → `tctf_ii`), then the first `*.bsl` in file-name order that defines `func [type] main(...)`
+(headers may span lines, e.g. `func void` / `main(` / `void)` in compound). Found for all 14 levels in both data sets;
+the file differs only for level 12 (AE `spasm.bsl`, vanilla `roof_main.bsl`) and 14 (AE `main.bsl`, vanilla
+`neuro_main.bsl`). No folder or no `main` → nothing is hidden, and the viewer's level line says `no start script`.
+
+**Rule.** `#` comments are removed; in `main`'s body only statements at brace depth 1 count (anything inside `if`/`else`
+or other blocks is ignored), split at newlines and `;`, up to the first top-level `sleep`. Each literal
+`env_show <int> <0|1>` among them is applied in order; groups whose last value is 0 are hidden.
+
+**Level 1.** `warehouse_main.bsl` `main()` runs `env_show 2010 0`, hiding quad 927 (`Invisible | Vertical`, `NONE`,
+146 × 69 units at z = −194.3, wall to wall across the start hall, 6.8 m ahead of the player start). The training
+script re-shows it (`env_show 2010 1`, `warehouse_training_scripts.bsl` line 1105) to fence the later fight, so it is a
+real, switched barrier. Quad 3511 (group 2011) and quad 241 (group 2012) are the forcefield1/forcefield2 barriers: they
+coincide with the `forcefield_e01` particles of those tags and are dropped with `env_show 2011 0` (lines 789, 840, 867)
+and `env_show 2012 0` (line 1056) when the lessons end; at level start they collide. Level 1's moving lasers are a
+different thing: three TRIG `trigger_long` objects (8775/8778/8779) at (−1031.8, −310/−305/−300, −445.0), switched on by
+`trig_activate 1…3` in the slide lesson; their gunk is the emitter boxes, the beams are runtime.
+
+**Hidden at start per level** (colliding invisible quads left out; AE = vanilla): L1 1 (quad 927, group 2010), L19 5
+(group 915), every other level 0. The groups `main()` hides (L2 555, L3 776/777, L4 10–12, L8 321–325/601/602, L9
+100–104/802/822, L10 778, L12 31/41, L18 171–174, L19 151–159/251–259/401–409/911/914–916) otherwise hold only visible
+or non-colliding quads. Before this restriction 3,036 colliding quads were left out (L2 12, L3 1, L8 64, L9 268, L10 3,
+L12 4, L18 614, L19 2,069), 3,016 of them visible.
+
+**Not covered.** Groups hidden or shown later (cutscenes, `if` branches, after a `sleep`, e.g. level 8 group 444 in
+`tctf_cutscene.bsl`) are not tracked; that needs the script runtime. The same groups also hide render geometry; the
+renderer still draws every quad (a later milestone applies the visibility there too), which for visible quads now
+matches collision.
 
 ## 5. Character physics constants (ONCC)
 
@@ -183,6 +238,33 @@ Hex at 0x08 (identical in AE level0 and vanilla levels 1, 3, 9):
 
 Derived: a tapped jump rises 1.1² / (2 × 0.06) ≈ 10 units (1 m) in ≈ 18 ticks; holding jump for the full 20 ticks
 (net gravity 0.03) rises ≈ 16 units by tick 20 and ≈ 18 units at the apex. Terminal speed is reached ≈ 67 ticks after falling from rest.
+
+## 6. Milestone 3 implementation and findings
+
+- **Mesh.** §4's rule (mask 0x880F, minus the invisible quads whose script group `main()` hides at start, §4.1) is
+  `LevelCollisionBuilder`; one static body per level with one concave shape whose back faces collide. Collision
+  triangles per level at start (AE = vanilla, from `scripts/viewer-smoke.sh`): 1: 41,837 · 2: 23,816 · 3: 39,340 ·
+  4: 26,827 · 6: 43,859 · 8: 56,802 · 9: 55,340 · 10: 46,184 · 11: 37,529 · 12: 47,094 · 13: 8,564 · 14: 40,601 ·
+  18: 57,439 · 19: 41,495.
+- **Character.** A capsule of radius 3.5 whose bottom floats 4 units (the step-up height) above the feet, swept with
+  Godot's `MoveAndCollide` and slid along what it hits. Floor: five downward rays over the 3×3-unit foot square (§3),
+  the highest hit with `|normal.y| ≥ 0.5` (60°) within 4 units above or below the feet. Landing tests the whole
+  segment the feet travelled in the tick, so no fall speed can pass through a floor (the terminal speed, 4 units per
+  tick, equals the step-up height).
+- **Stairs.** From the foot of AE/vanilla level 1's warehouse stairs (32° ramp, quad 2897) she climbs the full 25 units
+  without leaving the ground (`scripts/walk-check.sh`, "stairs" line). On the ramp her feet stay within one riser of
+  the visible treads (2026-10-12 screenshot: feet y 3.5 at z −538, on the second tread).
+- **Walk checks.** In all 14 levels of both data sets she stands, runs 3 s, jumps and stops with 0 ticks inside level
+  geometry and 0 grounded ticks without a floor, and ends on a floor. The longest fall is 16.2–17.0 units everywhere
+  except level 11 (28.6): there the run goes up the right edge of the lower stair flight and the jump carries her over
+  its low outer side panel into the gap between the stairs and the glass façade, onto the ground floor (y 0, the start
+  height). Screenshots with `--collision` show her outside the panel; it is a ledge drop, not a fall through a floor.
+- **Level 1 start hall.** Quad 927 (`Invisible | Vertical`, `NONE`, group 2010, wall to wall at z = −194) is left out
+  at start (§4.1), so she runs through the hall; the forcefield quads 3511 (group 2011) and 241 (group 2012) collide
+  until the training script drops them, which needs the script runtime (milestone 5).
+- **Not covered.** Groups switched later by scripts (forcefields, the level 18/19 vehicles that move with `env_anim`),
+  doors and moving objects. Visible quads of groups hidden at start are drawn and collide; only invisible ones (level 1
+  quad 927, level 19 group 915) are left out.
 
 ## Reproduce
 Flag counts, stair and door measurements and the AGQC/octree checks were made with throwaway Python readers over

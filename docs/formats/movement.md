@@ -481,3 +481,39 @@ like standing turns.
 | Distances | run cycle 16.8/19 ticks; `run_slide` 38.3; `crouch_fw` 30.8; `run1stepa + runstart` 13.5 units in 30 ticks |
 | AE vs vanilla | the movement lookup tables above are identical |
 | ONCC bytes 0x08–0x27, `konoko_generic` | `cdcc0c3f 8fc2753d cdcc8c3f 000080c0 8fc2f53c 0700 1400 00003442 00000743` in both data sets |
+
+## 10. Rules added while implementing (milestone 3)
+
+The controller (`src/OniNextgen.Simulation/CharacterController.cs`) follows §3–§8. Running the rules against Konoko's
+data showed where they needed to be more precise; these are our rules, tagged **[R]** like the others.
+
+- **R-Passive.** A request that only means "nothing to do" (Stand while standing, the crouch idle while crouched, Fly
+  in the air, Stand after a slide) is passive: it chooses what follows an animation that has ended and never
+  interrupts one. Without it the run stop (to state Standing, not atomic) is replaced by the idle one tick after it
+  starts, because R-Interrupt looks up whenever the wanted type differs from the current one.
+- **R-Anything.** A key that names the current state wins over a shortcut from `Anything`; `Anything` answers only when
+  no key names the state. Otherwise (FlyingForward, Fly) chooses between `jump_fw_idle` and `jump_idle` at equal
+  weights, and half of all running jumps land with the standing-jump family.
+- **R-Turn (refined).** Steering depends on the current animation's type, not on its atomic range (run starts and walk
+  steps are atomic, yet §7 finishes turns during them): Stand, the standing and crouching turns, RunStart, Run,
+  RunStop, OneStepStop, WalkStart, Walk, WalkStop, Crouch, CrouchRun and CrouchWalk steer; everything else (jumps, Fly,
+  the flail, landings, rolls, slides) and the slide's follow-ups (from state RunSlide) keep the facing. Only on the
+  ground.
+- **R-Ledge / R-Land.** Losing the floor forces Fly and touching it forces the landing, through any atomic range; a
+  LandHard request in a Flying* state falls back to Land. The landing starts on the tick after touchdown (on the
+  touchdown tick the air animation is still current, with the feet already on the floor).
+- **R-Capsule (made concrete).** The capsule floats with its bottom at the step-up height (4 units) and its top at
+  max(4 + 2 × radius, 1.85 × pelvis height × body scale) (radius 3.5). Its top grows back (standing up) only where the
+  bigger capsule fits.
+- **Walk → run (§9).** By R-ToState, `walk_lt` (to WalkingRightDown) is replaced by `run_rt`, through `run_rt`'s
+  replace-atomic shortcut from WalkingRightDown; §9's "`walk_lt` → `run_lt`" is the other reading of the same data.
+- **Holes, measured.** For all 28 player starts (14 levels in each data set; 7 distinct classes) and both the plain
+  and Sprint varients, the controller's requests without a candidate are exactly: CrouchStart × CrouchTurnLeft,
+  CrouchTurnRight, CrouchWalk, CrouchRun (the crouch goes on to Crouch first); CrouchWalk × Run (settle into the crouch,
+  stand, run) and CrouchWalk × Crouch (R-Hole-Type); Flying × LandHard and FlyingForward × LandHard (Land). Pinned by
+  `MovementRealDataTests`.
+- **Seen in Play (AE level 1, 2026-10-12).** Run 5.3 m/s (`run_lt`/`run_rt`), walk 1.3 m/s, crouch-run 2.1 m/s, roll
+  (`KONCOMcrouch_fw`) 6.4 m/s, slide (`run_slide`, Sprint) 5.6 m/s; a running jump with the key held 20 ticks (about 13
+  of them after take-off) peaks 16.5 units above the floor (feet −323.5 over −340). Walk checks: the longest fall is
+  16.2–17.0 units in 13 levels; level 11's 28.6 is a jump off its stairs into the gap beside them
+  (`docs/viewer-checklist.md`, milestone 3 findings).

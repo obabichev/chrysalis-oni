@@ -1,0 +1,441 @@
+using System.Numerics;
+using OniNextgen.Formats.Templates;
+using S = OniNextgen.Formats.Templates.AnimationState;
+using T = OniNextgen.Formats.Templates.AnimationType;
+
+namespace OniNextgen.Simulation;
+
+/// <summary>What the character is doing, for the overlay and the camera (spec §3.1).</summary>
+public enum MovementMode { Standing, Moving, Airborne, Crouching, Sliding }
+
+/// <summary>
+/// One character's movement (spec §3.1, docs/formats/movement.md). <see cref="Step"/> advances exactly one 60 Hz tick:
+/// read the input, choose the next animation (state/type lookup, R-Interrupt), turn toward the input (R-Turn), move by
+/// root motion or air physics through the collision world, and update the capsule (R-Capsule). Positions are the feet
+/// (floor point) in Oni units; facing is radians about +Y with forward = (sin, 0, cos).
+/// </summary>
+public sealed class CharacterController
+{
+    private readonly Random _random;
+    private AnimationType? _forced;
+    private Vector2 _lastVelocity;
+    private Vector2 _blendFromVelocity;
+    private int _jumpBuffer, _crouchBuffer;
+    private bool _jumpWasHeld, _crouchWasHeld, _wasMoving;
+    private int _moveReleasedTick = int.MinValue / 2;
+    private bool _sprintLatched;
+    private bool _carryMomentum;
+    private bool _jetpack;
+    private int _airTicks;
+
+    public CharacterController(MovementSet moves, Vector3 position, float facing, ControllerSettings? settings = null)
+    {
+        Moves = moves;
+        Settings = settings ?? new ControllerSettings();
+        _random = new Random(Settings.Seed);
+        var idle = moves.Choose(S.Standing, T.Stand, AnimationVarient.None, _random)
+                   ?? throw new ArgumentException("the movement set has no standing idle (Standing, Stand)", nameof(moves));
+        Animation = idle.Animation;
+        Position = PreviousPosition = position;
+        Facing = PreviousFacing = facing;
+        Shape = ShapeFor(Animation.Heights[0]);
+    }
+
+    public MovementSet Moves { get; }
+    public ControllerSettings Settings { get; }
+
+    public Vector3 Position { get; private set; }
+    public float Facing { get; private set; }
+
+    /// <summary>Position and facing before the last tick, for render interpolation.</summary>
+    public Vector3 PreviousPosition { get; private set; }
+    public float PreviousFacing { get; private set; }
+
+    public MoveAnimation Animation { get; private set; }
+
+    /// <summary>Ticks played of the current animation (0 right after it starts; equals FrameCount when it has ended).</summary>
+    public int Frame { get; private set; }
+
+    /// <summary>The animation frame shown after the last tick.</summary>
+    public int PoseFrame => Math.Min(Frame, Animation.FrameCount - 1);
+
+    public bool OnFloor { get; private set; } = true;
+    public float VerticalVelocity { get; private set; }
+
+    /// <summary>Horizontal velocity carried through the air (world x, z per tick; R-Momentum).</summary>
+    public Vector2 Momentum { get; private set; }
+
+    /// <summary>The highest feet height since leaving the ground (R-Hard).</summary>
+    public float ApexY { get; private set; }
+
+    /// <summary>Height of the last fall, apex to floor (for the hard-landing check and the walk checks).</summary>
+    public float LastFallHeight { get; private set; }
+
+    public int Tick { get; private set; }
+
+    /// <summary>Counts animation starts; a change tells the renderer to capture the pose for blending (R-Blend).</summary>
+    public int Transitions { get; private set; }
+
+    /// <summary>Blend length of the current animation's start, in ticks (R-Blend).</summary>
+    public int BlendLength { get; private set; }
+
+    public AnimationVarient Varient { get; private set; }
+    public CharacterShape Shape { get; private set; }
+
+    /// <summary>The last tick's horizontal move (world x, z per tick).</summary>
+    public Vector2 Velocity { get; private set; }
+
+    /// <summary>The lookup state: the current animation's to state, also mid-animation (R-ToState).</summary>
+    public AnimationState State => Animation.ToState;
+
+    public Vector3 Forward => new(MathF.Sin(Facing), 0, MathF.Cos(Facing));
+
+    public MovementMode Mode
+    {
+        get
+        {
+            if (!OnFloor) return MovementMode.Airborne;
+            if (Animation.Type == T.CrouchForward || State == S.RunSlide || Animation.FromState == S.RunSlide)
+                return MovementMode.Sliding;
+            return Group(State) switch
+            {
+                StateGroup.Crouched or StateGroup.CrouchMoving => MovementMode.Crouching,
+                StateGroup.RunStart or StateGroup.Running or StateGroup.Walking => MovementMode.Moving,
+                StateGroup.Air => MovementMode.Airborne,
+                _ => MovementMode.Standing,
+            };
+        }
+    }
+
+    /// <summary>The feet position between the previous tick (<paramref name="alpha"/> 0) and the last one (1), for rendering.</summary>
+    public Vector3 InterpolatedPosition(float alpha) => Vector3.Lerp(PreviousPosition, Position, Math.Clamp(alpha, 0, 1));
+
+    /// <summary>The facing between the previous tick and the last one, along the shorter way round.</summary>
+    public float InterpolatedFacing(float alpha) => PreviousFacing + Wrap(Facing - PreviousFacing) * Math.Clamp(alpha, 0, 1);
+
+    /// <summary>Puts the feet on the floor within <paramref name="below"/> (or the step-up height above); false leaves her airborne.</summary>
+    public bool PlaceOnFloor(ICollisionWorld world, float below)
+    {
+        if (world.FindFloor(Position, Settings.StepUp, below) is { } y)
+        {
+            Position = PreviousPosition = Position with { Y = y };
+            OnFloor = true;
+            return true;
+        }
+        LeaveGround();
+        _forced = T.Fly;
+        return false;
+    }
+
+    /// <summary>Advances one 60 Hz tick. Deterministic: the same intents and world give the same result.</summary>
+    public void Step(MovementIntent intent, ICollisionWorld world)
+    {
+        Tick++;
+        PreviousPosition = Position;
+        PreviousFacing = Facing;
+        ReadInput(intent);
+        TakeOffIfReady();
+        ChooseAnimation(WantedType(intent));
+        Turn(intent);
+        if (OnFloor) MoveOnGround(world);
+        else MoveInAir(world, intent);
+        UpdateShape(world);
+        Velocity = new Vector2(Position.X - PreviousPosition.X, Position.Z - PreviousPosition.Z);
+        Frame++;
+    }
+
+    private void ReadInput(MovementIntent intent)
+    {
+        bool moving = intent.Moving;
+        bool jumpPressed = intent.Jump && !_jumpWasHeld;
+        bool crouchPressed = intent.Crouch && !_crouchWasHeld;
+        _jumpWasHeld = intent.Jump;
+        _crouchWasHeld = intent.Crouch;
+        // R-Buffer: a press made up to InputBufferTicks ticks before an animation ends is still served (the press tick itself counts as one more).
+        _jumpBuffer = jumpPressed ? Settings.InputBufferTicks + 1 : Math.Max(0, _jumpBuffer - 1);
+        _crouchBuffer = crouchPressed ? Settings.InputBufferTicks + 1 : Math.Max(0, _crouchBuffer - 1);
+
+        // R-Sprint: a direction released and pressed again quickly while standing or running starts a dash.
+        var group = Group(State);
+        if (moving && !_wasMoving && Tick - _moveReleasedTick <= Settings.SprintTapTicks
+            && group is StateGroup.Standing or StateGroup.RunStart or StateGroup.Running)
+            _sprintLatched = true;
+        if (!moving && _wasMoving)
+        {
+            _moveReleasedTick = Tick;
+            _sprintLatched = false;
+        }
+        if (intent.Walk) _sprintLatched = false;
+        _wasMoving = moving;
+        Varient = (intent.Sprint || _sprintLatched) && moving && !intent.Walk ? AnimationVarient.Sprint : AnimationVarient.None;
+    }
+
+    /// <summary>
+    /// A wanted type. Passive requests (nothing pressed: Stand, the crouch idle, Fly) only choose what follows an animation
+    /// that has ended; active ones may interrupt (R-Passive).
+    /// </summary>
+    private readonly record struct Request(AnimationType Type, bool Passive = false)
+    {
+        public static implicit operator Request(AnimationType type) => new(type);
+    }
+
+    /// <summary>R-Input (movement.md §3.5): the type the input asks for in the current state.</summary>
+    private Request WantedType(MovementIntent intent)
+    {
+        bool move = intent.Moving;
+        bool jump = _jumpBuffer > 0;
+        bool crouchPressed = _crouchBuffer > 0;
+        if (!OnFloor)
+            return VerticalVelocity < 0 && ApexY - Position.Y > Settings.Air.SafeFallHeight
+                ? T.FallingFlail
+                : new Request(T.Fly, Passive: true);
+        switch (Group(State))
+        {
+            case StateGroup.Standing:
+                if (jump) return T.Jump;
+                if (crouchPressed && move) return T.CrouchForward;
+                if (intent.Crouch) return T.Crouch;
+                if (!move) return new Request(T.Stand, Passive: true);
+                return TurnInPlace(intent, T.StandingTurnLeft, T.StandingTurnRight) ?? (intent.Walk ? T.WalkStart : T.RunStart);
+            case StateGroup.RunStart:
+                if (jump) return T.Jump;
+                if (crouchPressed) return T.CrouchForward;
+                return move ? T.Run : T.OneStepStop;
+            case StateGroup.Running:
+                if (jump) return T.Jump;
+                if (crouchPressed) return T.CrouchForward;
+                if (!move) return T.RunStop;
+                if (intent.Crouch) return T.CrouchRun;
+                return intent.Walk ? T.Walk : T.Run;
+            case StateGroup.Walking:
+                if (intent.Crouch || !move) return T.WalkStop;   // R-Hole: no crouch from a walk step; stop first
+                return intent.Walk ? T.Walk : T.Run;
+            case StateGroup.Crouched:
+                if (!intent.Crouch) return T.Stand;
+                if (!move) return new Request(T.Crouch, Passive: true);
+                return TurnInPlace(intent, T.CrouchTurnLeft, T.CrouchTurnRight) ?? (intent.Walk ? T.CrouchWalk : T.CrouchRun);
+            case StateGroup.CrouchMoving:
+                if (!intent.Crouch) return move ? T.Run : T.Crouch;   // R-Hole: settle into the crouch, then stand
+                if (!move) return T.Crouch;
+                return intent.Walk ? T.CrouchWalk : T.CrouchRun;
+            case StateGroup.RunSlide:
+                if (intent.Crouch) return T.Crouch;
+                return move ? T.Run : new Request(T.Stand, Passive: true);
+            case StateGroup.Air:
+                return new Request(Animation.Type, Passive: true);   // a jump start on the ground: take-off follows at its end
+            default:
+                return new Request(T.Stand, Passive: true);
+        }
+    }
+
+    /// <summary>R-Turn: the turn-in-place type while the wanted direction is far off, null once she can set off.</summary>
+    private AnimationType? TurnInPlace(MovementIntent intent, AnimationType left, AnimationType right)
+    {
+        float diff = Degrees(AngleTo(intent.Direction));
+        bool turning = Animation.Type == left || Animation.Type == right;
+        if (MathF.Abs(diff) > Settings.TurnInPlaceAngle || (turning && MathF.Abs(diff) > Settings.StartAngle))
+            return diff > 0 ? left : right;
+        return null;
+    }
+
+    /// <summary>R-Interrupt (movement.md §3.2).</summary>
+    private void ChooseAnimation(Request wanted)
+    {
+        if (_forced is { } forced)
+        {
+            _forced = null;
+            var choice = Moves.Choose(State, forced, Varient, _random)
+                         ?? (forced is T.LandHard or T.LandForward ? Moves.Choose(State, T.Land, Varient, _random) : null);
+            if (choice is not null)
+            {
+                Start(choice);
+                return;
+            }
+        }
+
+        if (Frame >= Animation.FrameCount)
+        {
+            var settle = SettleType(State);
+            var next = Moves.Choose(State, wanted.Type, Varient, _random) ?? IgnoringState(wanted.Type)
+                       ?? Moves.Choose(State, settle, Varient, _random) ?? IgnoringState(settle);
+            Start(next ?? new MoveChoice(Animation, null, false));
+            return;
+        }
+
+        if (wanted.Passive || wanted.Type == Animation.Type) return;
+        var candidate = Moves.Choose(State, wanted.Type, Varient, _random);
+        if (candidate is not null && (!Animation.IsAtomicAt(Frame) || candidate.ReplaceAtomic)) Start(candidate);
+    }
+
+    /// <summary>R-Hole-Type: only the settle types fall back to an entry of the type from another state.</summary>
+    private MoveChoice? IgnoringState(AnimationType type) =>
+        type is T.Stand or T.Crouch ? Moves.ChooseIgnoringState(type, Varient, _random) : null;
+
+    private void Start(MoveChoice choice)
+    {
+        var type = choice.Animation.Type;
+        if (type == T.Jump)
+        {
+            _jumpBuffer = 0;
+            // R-Momentum: from a moving state the running speed carries through the jump; from standing the start plays.
+            _carryMomentum = Group(State) != StateGroup.Standing;
+            Momentum = _carryMomentum ? Rotate(_lastVelocity * Settings.BodyScale) : Vector2.Zero;
+        }
+        if (type is T.CrouchForward or T.Crouch) _crouchBuffer = 0;   // a plain crouch uses up the press (no late roll)
+        if (type is T.Crouch or T.CrouchRun or T.CrouchWalk) _sprintLatched = false;
+        BlendLength = MovementSet.BlendLength(choice, Animation);
+        _blendFromVelocity = _lastVelocity;
+        Animation = choice.Animation;
+        Frame = 0;
+        Transitions++;
+    }
+
+    /// <summary>R-Takeoff: when a jump start ends on the ground, she leaves it with the jump velocity.</summary>
+    private void TakeOffIfReady()
+    {
+        if (!OnFloor || Frame < Animation.FrameCount || Group(State) != StateGroup.Air) return;
+        if (!_carryMomentum) Momentum = Rotate(Animation.Velocities[^1] * Settings.BodyScale);
+        LeaveGround();
+        VerticalVelocity = Settings.Air.JumpVelocity;
+        _jetpack = true;
+    }
+
+    private void LeaveGround()
+    {
+        OnFloor = false;
+        ApexY = Position.Y;
+        VerticalVelocity = 0;
+        _airTicks = 0;
+        _jetpack = false;
+    }
+
+    /// <summary>
+    /// R-Turn: facing follows the input during locomotion and idles (not during jumps, landings, rolls, slides or a
+    /// slide's follow-ups, and not in the air), at the standing rate while turning in place.
+    /// </summary>
+    private void Turn(MovementIntent intent)
+    {
+        if (!OnFloor || !intent.Moving || !Steers(Animation)) return;
+        bool inPlace = Animation.Type is T.Stand or T.StandingTurnLeft or T.StandingTurnRight or T.Crouch
+            or T.CrouchTurnLeft or T.CrouchTurnRight;
+        float rate = Radians(inPlace ? Settings.TurnRateStanding : Settings.TurnRateMoving);
+        Facing = Wrap(Facing + Math.Clamp(AngleTo(intent.Direction), -rate, rate));
+    }
+
+    private static readonly HashSet<AnimationType> SteeringTypes = new()
+    {
+        T.Stand, T.StandingTurnLeft, T.StandingTurnRight, T.RunStart, T.Run, T.RunStop, T.OneStepStop,
+        T.WalkStart, T.Walk, T.WalkStop, T.Crouch, T.CrouchRun, T.CrouchWalk, T.CrouchTurnLeft, T.CrouchTurnRight,
+    };
+
+    private static bool Steers(MoveAnimation a) => SteeringTypes.Contains(a.Type) && a.FromState != S.RunSlide;
+
+    private void MoveOnGround(ICollisionWorld world)
+    {
+        var v = Animation.Velocities[PoseFrame];
+        if (Frame < BlendLength) v = Vector2.Lerp(_blendFromVelocity, v, (Frame + 1) / (float)BlendLength);   // R-Blend
+        _lastVelocity = v;
+        var step = _carryMomentum && Animation.Type == T.Jump ? Momentum : Rotate(v * Settings.BodyScale);
+        var moved = world.Move(Position, new Vector3(step.X, 0, step.Y), Shape);
+        if (world.FindFloor(moved.Position, Settings.StepUp, Settings.StepDown) is { } floorY)
+        {
+            Position = moved.Position with { Y = floorY };
+            return;
+        }
+        // Walked off a ledge (movement.md §5.2.5): fall with the current speed; the Fly request interrupts anything.
+        Position = moved.Position;
+        Momentum = step;
+        _carryMomentum = false;
+        LeaveGround();
+        _forced = T.Fly;
+    }
+
+    private void MoveInAir(ICollisionWorld world, MovementIntent intent)
+    {
+        // R-Air: y += vy, then vy += −gravity (+ jetpack while jump is held early in a jump), clamped to the fall speed.
+        var air = Settings.Air;
+        var drift = Rotate(Animation.Velocities[PoseFrame] * Settings.BodyScale);
+        var step = Momentum + drift;
+        float vy = VerticalVelocity, startY = Position.Y;
+        var moved = world.Move(Position, new Vector3(step.X, vy, step.Y), Shape);
+        Position = moved.Position;
+        _lastVelocity = Vector2.Zero;
+        if (moved.HitCeiling && vy > 0) vy = 0;
+        ApexY = MathF.Max(ApexY, Position.Y);
+        bool jetpack = _jetpack && intent.Jump && _airTicks < air.JetpackTicks;
+        VerticalVelocity = MathF.Max(vy - air.Gravity + (jetpack ? air.JetpackAcceleration : 0), air.MaxFallSpeed);
+        _airTicks++;
+        if (vy > 0) return;
+        // Landing: a floor between where the feet were and where they are now.
+        if (world.FindFloor(Position, startY - Position.Y, 0) is { } floorY) Land(floorY, intent);
+    }
+
+    /// <summary>R-Land and R-Hard (movement.md §5.3–5.4).</summary>
+    private void Land(float floorY, MovementIntent intent)
+    {
+        LastFallHeight = ApexY - floorY;
+        Position = Position with { Y = floorY };
+        OnFloor = true;
+        VerticalVelocity = 0;
+        Momentum = Vector2.Zero;
+        _carryMomentum = false;
+        _sprintLatched = false;
+        _forced = LastFallHeight > Settings.Air.SafeFallHeight ? T.LandHard : intent.Moving ? T.LandForward : T.Land;
+    }
+
+    /// <summary>R-Capsule: the capsule's top follows the pelvis height, and grows back only where it fits.</summary>
+    private void UpdateShape(ICollisionWorld world)
+    {
+        var wanted = ShapeFor(Animation.Heights[PoseFrame]);
+        if (wanted.Top <= Shape.Top || world.Fits(Position, wanted)) Shape = wanted;
+    }
+
+    private CharacterShape ShapeFor(float pelvisHeight)
+    {
+        float bottom = Settings.StepUp, radius = Settings.Radius;
+        float top = MathF.Max(bottom + 2 * radius, Settings.HeightPerPelvis * pelvisHeight * Settings.BodyScale);
+        return new CharacterShape(radius, bottom, top);
+    }
+
+    /// <summary>A character-frame vector (x left, y forward) in world x, z.</summary>
+    private Vector2 Rotate(Vector2 local)
+    {
+        float sin = MathF.Sin(Facing), cos = MathF.Cos(Facing);
+        return new Vector2(local.X * cos + local.Y * sin, -local.X * sin + local.Y * cos);
+    }
+
+    /// <summary>Signed angle from the facing to a world direction, radians in (−π, π]; positive turns left.</summary>
+    private float AngleTo(Vector2 direction) => Wrap(MathF.Atan2(direction.X, direction.Y) - Facing);
+
+    private static float Wrap(float radians)
+    {
+        while (radians > MathF.PI) radians -= 2 * MathF.PI;
+        while (radians <= -MathF.PI) radians += 2 * MathF.PI;
+        return radians;
+    }
+
+    private static float Radians(float degrees) => degrees * MathF.PI / 180f;
+    private static float Degrees(float radians) => radians * 180f / MathF.PI;
+
+    private static AnimationType SettleType(AnimationState state) => Group(state) switch
+    {
+        StateGroup.Crouched or StateGroup.CrouchMoving => T.Crouch,
+        StateGroup.Air => T.Fly,
+        _ => T.Stand,
+    };
+
+    private enum StateGroup { Other, Standing, RunStart, Running, Walking, Crouched, CrouchMoving, RunSlide, Air }
+
+    private static StateGroup Group(AnimationState state) => state switch
+    {
+        S.Standing => StateGroup.Standing,
+        S.RunStart => StateGroup.RunStart,
+        S.RunningLeftDown or S.RunningRightDown => StateGroup.Running,
+        S.WalkingLeftDown or S.WalkingRightDown => StateGroup.Walking,
+        S.Crouch or S.CrouchStart => StateGroup.Crouched,
+        S.CrouchWalk or S.CrouchRunLeft or S.CrouchRunRight => StateGroup.CrouchMoving,
+        S.RunSlide => StateGroup.RunSlide,
+        >= S.Flying and <= S.FallingRight => StateGroup.Air,
+        _ => StateGroup.Other,
+    };
+}

@@ -9,5 +9,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\src\OniNextgen.Formats\OniNextgen.Formats.csproj" />
+    <ProjectReference Include="..\src\OniNextgen.Simulation\OniNextgen.Simulation.csproj" />
   </ItemGroup>
 </Project>

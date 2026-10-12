@@ -45,10 +45,42 @@ public class ViewerArgsTests
     [InlineData("--camera=1,2,3")]
     [InlineData("--character=")]
     [InlineData("--settle=0")]
+    [InlineData("--spawn=1,2,3")]
+    [InlineData("--input=")]
+    [InlineData("--look=1")]
     public void Malformed_values_are_ignored(string arg)
     {
         var args = ViewerArgs.Parse(new[] { arg });
         Assert.Equal(new ViewerArgs(null, false, false), args);
+    }
+
+    [Fact]
+    public void Collision_shows_the_collision_view()
+    {
+        Assert.True(ViewerArgs.Parse(new[] { "--level=1", "--collision" }).ShowCollision);
+        Assert.False(ViewerArgs.Parse(new[] { "--level=1" }).ShowCollision);
+    }
+
+    [Fact]
+    public void Play_with_an_input_script_is_an_unattended_run()
+    {
+        var args = ViewerArgs.Parse(new[] { "--level=1", "--play", "--input=wait:1s,forward:3s", "--settle=300", "--spawn=-521,0,-570,0" });
+        Assert.True(args.Play);
+        Assert.Equal("wait:1s,forward:3s", args.Input);
+        Assert.True(args.ScriptedPlay);
+        Assert.True(args.Batch);
+        Assert.Equal(new[] { -521f, 0f, -570f, 0f }, args.Spawn);
+        var interactive = ViewerArgs.Parse(new[] { "--level=1", "--play" });
+        Assert.False(interactive.ScriptedPlay);
+        Assert.False(interactive.Batch);
+    }
+
+    [Fact]
+    public void Look_turns_the_play_camera_every_frame_like_mouse_motion()
+    {
+        var args = ViewerArgs.Parse(new[] { "--level=1", "--play", "--input=wait:1s,back:5s", "--look=40,-2.5" });
+        Assert.Equal(new[] { 40f, -2.5f }, args.Look);
+        Assert.Null(ViewerArgs.Parse(new[] { "--level=1", "--play" }).Look);
     }
 
     [Fact]

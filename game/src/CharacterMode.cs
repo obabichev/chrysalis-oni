@@ -177,12 +177,13 @@ public partial class CharacterMode : Node3D
 
     /// <summary>
     /// Playback keys are handled here, before the GUI sees them, so that a focused list or button cannot swallow Space
-    /// (ui_accept/ui_select) or Left/Right. The filter field keeps them while it has focus, so typing still works.
+    /// (ui_accept/ui_select) or Left/Right. The filter field keeps them while it has focus, so typing still works, and an
+    /// open popup (an error dialog) keeps them too.
     /// </summary>
     public override void _Input(InputEvent e)
     {
         if (!Visible || e is not InputEventKey { Pressed: true } key) return;
-        if (GetViewport().GuiGetFocusOwner() is LineEdit) return;
+        if (GetViewport().GuiGetFocusOwner() is LineEdit || GetViewport().GetEmbeddedSubwindows().Count > 0) return;
         switch (key.Keycode)
         {
             case Key.Space when !key.Echo:

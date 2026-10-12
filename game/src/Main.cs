@@ -8,13 +8,14 @@ using Godot;
 using OniNextgen.Formats;
 using OniNextgen.Formats.Container;
 using OniNextgen.Formats.Domain;
+using OniNextgen.Simulation;
 using OniTexture = OniNextgen.Formats.Domain.Texture;
 
 namespace OniNextgen.Game;
 
 /// <summary>
 /// Viewer entry point: data folder → start screen (Levels or Characters) → background load → fly-through with debug
-/// tools and placed characters, or the Characters mode.
+/// tools and placed characters, Play (Konoko under the movement controller), or the Characters mode.
 /// </summary>
 public partial class Main : Node3D
 {
@@ -30,6 +31,10 @@ public partial class Main : Node3D
     private DebugOverlay _overlay = null!;
     private FreeCamera _camera = null!;
     private CharacterMode _characters = null!;
+    private PlayMode _play = null!;
+    private bool _flying;
+    private int _walkCountdown = -1;
+    private readonly Stopwatch _batchClock = Stopwatch.StartNew();
     private BuiltLevel? _level;
     private LevelCharacterLayer? _levelCharacters;
     private int _levelNumber;
@@ -59,25 +64,27 @@ public partial class Main : Node3D
         _characters = new CharacterMode();
         AddChild(_characters);
         _characters.ExitRequested += ShowStartScreen;
+        PlayInput.Register();
+        _play = new PlayMode { Name = "Play" };
+        AddChild(_play);
+        _play.ScriptFinished += OnScriptFinished;
 
         var ui = new CanvasLayer();
         AddChild(ui);
-        _overlay = new DebugOverlay { Camera = _camera };
+        _overlay = new DebugOverlay
+        {
+            Camera = _camera, PlayCamera = _play.Camera, PlayStatus = () => _play.Active ? _play.Status : null,
+        };
         ui.AddChild(_overlay);
         _loading = new LoadingScreen();
         ui.AddChild(_loading);
         _picker = new LevelPicker();
         ui.AddChild(_picker);
-        _picker.LevelChosen += number => _ = LoadLevelAsync(number);
+        _picker.LevelChosen += number => _ = LoadLevelAsync(number, play: false);
+        _picker.PlayChosen += number => _ = LoadLevelAsync(number, play: true);
         _picker.ChangeFolderRequested += AskForFolder;
         _picker.CharactersRequested += () => _ = EnterCharactersInteractivelyAsync();
 
-        if (_args.Batch)
-            GetTree().CreateTimer(BatchTimeoutSeconds).Timeout += () =>
-            {
-                GD.PushError($"batch run did not finish within {BatchTimeoutSeconds} s");
-                GetTree().Quit(4);
-            };
         StartWithConfiguredFolder();
     }
 
@@ -88,7 +95,14 @@ public partial class Main : Node3D
         switch (key.Keycode)
         {
             case Key.Escape:
-                if (_data is not null && !_loading.Visible) _picker.Visible = !_picker.Visible;
+                if (_data is not null && !_loading.Visible)
+                {
+                    _picker.Visible = !_picker.Visible;
+                    UpdatePlayFocus();
+                }
+                break;
+            case Key.F8 when _play.Active && !_picker.Visible:
+                SetFlying(!_flying);
                 break;
             case Key.F1:
                 _overlay.ToggleHelp();
@@ -121,6 +135,10 @@ public partial class Main : Node3D
             case Key.F7 when _levelCharacters is not null:
                 _charactersLit = !_charactersLit;
                 _levelCharacters.SetLit(_charactersLit);
+                _play.SetLit(_charactersLit);
+                break;
+            case Key.F9 when _level is not null:
+                _level.SetCollisionVisible(!_level.CollisionVisible);
                 break;
             case Key.F12:
                 SaveScreenshot();
@@ -191,7 +209,7 @@ public partial class Main : Node3D
         GD.Print($"data: {data.Folder} ({data.Edition}), levels {string.Join(", ", data.LevelNumbers)}");
         _ = FillPickerAsync(data);
         if (_args.Character is not null) _ = RunCharacterArgsAsync();
-        else if (_args.Level is int number) _ = LoadLevelAsync(number);
+        else if (_args.Level is int number) _ = LoadLevelAsync(number, _args.Play);
     }
 
     private async Task FillPickerAsync(GameData data)
@@ -227,32 +245,40 @@ public partial class Main : Node3D
         }
     }
 
-    private async Task LoadLevelAsync(int number)
+    private async Task LoadLevelAsync(int number, bool play)
     {
         if (_data is not { } data || _loading.Visible) return;
         _picker.Hide();
+        StopPlay();
         _loading.Begin($"Loading level {number}…");
         var clock = Stopwatch.StartNew();
         try
         {
-            var (level, characters) = await Task.Run(() =>
+            var (level, characters, player) = await Task.Run(() =>
             {
                 var loaded = LevelLoader.Load(data, number, new LoadOptions { Progress = p => _loading.Report(0.8f * p) });
-                return (loaded, LoadLevelCharacters(data, number));
+                // Play loads the player start's class once more, with its movement animations, while the files are open.
+                var setup = play ? PlayerLoader.Load(data, number) : null;
+                return (loaded, LoadLevelCharacters(data, number), setup);
             });
             long decodeMs = clock.ElapsedMilliseconds;
             ShowLevel(level, characters);
+            if (play && player is null) throw new InvalidOperationException($"level {number} has no usable player start");
+            if (player is not null) StartPlay(player);
             long totalMs = clock.ElapsedMilliseconds;
 
             int issues = level.Issues.Count + characters.Issues.Count;
             GD.Print($"level {number} '{level.Name}': {decodeMs} ms parse+decode, {totalMs} ms total, " +
                      $"{level.Geometry.Groups.Count} groups, {level.Geometry.TriangleCount} triangles, " +
                      $"{level.Textures.Count} textures ({level.Textures.Count(t => t is null)} missing), " +
+                     $"{level.Collision.TriangleCount} collision triangles ({level.Collision.HiddenAtStart} quads hidden at start by " +
+                     $"{(level.StartScript.SourcePath is { } script ? System.IO.Path.GetFileName(script) : "no start script")}), " +
                      $"{issues} issues, {level.UnresolvedPlaceholders.Count} unresolved placeholders, " +
                      $"{characters.Placements.Count} characters ({characters.Classes.Count} classes, {characters.Unresolved.Count} unresolved)");
             foreach (var issue in level.Issues.Concat(characters.Issues)) GD.PushWarning(issue.Message);
             _overlay.SetLevel(level, totalMs);
             if (_args.ExitAfterLoad) GetTree().Quit(issues == 0 ? 0 : 3);
+            else if (_args.ScriptedPlay) { }   // the screenshot or the walk check follows when the script ends
             else if (_args.Screenshot is not null) _screenshotCountdown = _args.SettleFrames; // let rendering settle first
         }
         catch (Exception ex)
@@ -319,11 +345,104 @@ public partial class Main : Node3D
         MaterialModes.Apply(_level.Slots, _mode);
         _camera.Frame(_level.Bounds);
         if (_args.Camera is [var x, var y, var z, var yaw, var pitch]) _camera.SetPose(new Vector3(x, y, z), yaw, pitch);
+        if (_args.ShowCollision) _level.SetCollisionVisible(true);
+    }
+
+    /// <summary>Spawns Konoko at the player start; scripted runs take their input from --input.</summary>
+    private void StartPlay(PlayerSetup player)
+    {
+        InputScript? script = null;
+        if (_args.ScriptedPlay)
+        {
+            try
+            {
+                script = InputScript.Parse(_args.Input!);
+            }
+            catch (FormatException ex)
+            {
+                Fail($"Bad --input: {ex.Message}");
+                return;
+            }
+        }
+        _play.Start(player, _characterTextures, script, _args.Play ? _args.Orbit : null, _args.Spawn);
+        _play.ScriptedLook = _args.Look is [var lookX, var lookY] ? new Vector2(lookX, lookY) : null;
+        _play.SetLit(_charactersLit);
+        _levelCharacters?.SetPlayerHidden(true);
+        if (_levelCharacters is not null) _overlay.SetCharacters(_levelCharacters.Summary);
+        _flying = false;
+        _camera.Current = false;
+        UpdatePlayFocus();
+        var start = _play.Controller!;
+        GD.Print($"play: {player.Character.ClassName} at {start.Position} facing {Mathf.RadToDeg(start.Facing):0.#}°, " +
+                 $"{player.Moves.Animations.Count} movement animations{(script is null ? "" : $", script of {script.TotalTicks} ticks")}");
+    }
+
+    private void StopPlay()
+    {
+        if (!_play.Active) return;
+        _play.Stop();
+        _levelCharacters?.SetPlayerHidden(false);
+        if (_levelCharacters is not null) _overlay.SetCharacters(_levelCharacters.Summary);
+        _flying = false;
+        _camera.Current = true;
+        Input.MouseMode = Input.MouseModeEnum.Visible;
+    }
+
+    /// <summary>F8: the free camera takes over at the play camera's pose and the character freezes; F8 again resumes Play.</summary>
+    private void SetFlying(bool flying)
+    {
+        _flying = flying;
+        if (flying)
+        {
+            var view = _play.Camera.View.GlobalTransform;
+            var euler = view.Basis.GetEuler();
+            _camera.SetPose(view.Origin, euler.Y, euler.X);
+        }
+        _camera.Current = flying;
+        _play.Camera.Current = !flying;
+        UpdatePlayFocus();
+    }
+
+    /// <summary>
+    /// Play runs and owns the mouse only while neither the picker nor the free camera is up. Unattended runs (scripts,
+    /// screenshots, batch checks) never capture the mouse.
+    /// </summary>
+    private void UpdatePlayFocus()
+    {
+        if (!_play.Active) return;
+        bool playing = !_picker.Visible && !_flying;
+        _play.Paused = !playing;
+        if (!_args.Batch) Input.MouseMode = playing ? Input.MouseModeEnum.Captured : Input.MouseModeEnum.Visible;
+    }
+
+    /// <summary>The input script ended: freeze for the screenshot, or let her settle and report the walk check.</summary>
+    private void OnScriptFinished()
+    {
+        if (_args.Screenshot is not null)
+        {
+            _play.Paused = true;
+            _screenshotCountdown = _args.SettleFrames;
+        }
+        else
+        {
+            _walkCountdown = _args.SettleFrames;
+        }
+    }
+
+    /// <summary>Prints the walk-check line and quits: 0 passed, 5 failed (FPS is judged only with a window).</summary>
+    private void ReportWalkCheck()
+    {
+        var check = _play.Check!;
+        double? fps = DisplayServer.GetName() == "headless" ? null : Engine.GetFramesPerSecond();
+        bool onFloor = _play.Controller!.OnFloor;
+        GD.Print($"walk level {_levelNumber} '{_play.Setup?.Character.ClassName}': {check.Summary(onFloor, fps)}");
+        GetTree().Quit(check.Failures(onFloor, fps).Count == 0 ? 0 : 5);
     }
 
     private async Task EnterCharactersAsync()
     {
         if (_data is not { } data) return;
+        StopPlay();
         _picker.Hide();
         _overlay.Hide();
         SetLevelVisible(false);
@@ -401,6 +520,19 @@ public partial class Main : Node3D
 
     public override void _Process(double delta)
     {
+        // Real time, not game time: with --fixed-fps a slow load would otherwise use up the budget in a few seconds.
+        if (_args.Batch && _batchClock.Elapsed.TotalSeconds > BatchTimeoutSeconds)
+        {
+            GD.PushError($"batch run did not finish within {BatchTimeoutSeconds} s");
+            GetTree().Quit(4);
+            return;
+        }
+        if (_walkCountdown >= 0 && --_walkCountdown == 0)
+        {
+            _walkCountdown = -1;
+            ReportWalkCheck();
+            return;
+        }
         if (_screenshotCountdown < 0 || --_screenshotCountdown > 0) return;
         _screenshotCountdown = -1;
         var path = _args.Screenshot!;

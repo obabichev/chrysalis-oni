@@ -12,13 +12,24 @@ namespace OniNextgen.Game;
 /// Characters: --character=CLASS opens the Characters mode on that class (--character=all with --exit-after-load builds
 /// every class and quits); --anim=NAME picks an animation (default: the idle) and plays it; --frame=N shows that frame,
 /// paused; --orbit=yaw,pitch,distance sets the orbit camera (degrees, degrees, metres; yaw 0 looks at the character's front).
+/// Play (milestone 3): --play with --level=N plays that level from its player start; --input=SCRIPT drives Konoko with a
+/// scripted input (see InputScript) and makes the run unattended: when the script ends it either takes the --screenshot
+/// (the character freezes first) or reports the run, both after --settle frames. In Play, --orbit sets the play camera
+/// relative to Konoko's facing (yaw 0 = behind her); --spawn=x,y,z,facing starts her elsewhere (Oni units, degrees),
+/// e.g. at the foot of a staircase; --look=dx,dy turns the play camera every rendered frame by that much mouse motion
+/// (pixels, through the same path as the mouse; for checking the camera against walls while it turns).
+/// --collision shows the level's collision triangles (F9).
 /// Pure C# (no Godot types) so the tests can compile it.
 /// </summary>
 public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels, float[]? Camera = null, string? Screenshot = null,
-    string? Character = null, string? Animation = null, int? Frame = null, float[]? Orbit = null, int SettleFrames = 30)
+    string? Character = null, string? Animation = null, int? Frame = null, float[]? Orbit = null, int SettleFrames = 30,
+    bool ShowCollision = false, bool Play = false, string? Input = null, float[]? Spawn = null, float[]? Look = null)
 {
     /// <summary>Running unattended: never open dialogs, quit with an exit code instead.</summary>
-    public bool Batch => ExitAfterLoad || PrintLevels || Screenshot is not null;
+    public bool Batch => ExitAfterLoad || PrintLevels || Screenshot is not null || ScriptedPlay;
+
+    /// <summary>--play with --input: an automated Play run.</summary>
+    public bool ScriptedPlay => Play && Input is not null;
 
     /// <summary>--character=all: build every character class (with --exit-after-load, a smoke run).</summary>
     public bool AllCharacters => Character == "all";
@@ -27,9 +38,9 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     {
         int? level = null, frame = null;
         int settle = 30;
-        bool exitAfterLoad = false, printLevels = false;
-        float[]? camera = null, orbit = null;
-        string? screenshot = null, character = null, animation = null;
+        bool exitAfterLoad = false, printLevels = false, collision = false, play = false;
+        float[]? camera = null, orbit = null, spawn = null, look = null;
+        string? screenshot = null, character = null, animation = null, input = null;
         foreach (var arg in args)
         {
             if (arg.StartsWith("--level=", StringComparison.Ordinal) && int.TryParse(arg["--level=".Length..], out int n))
@@ -52,8 +63,19 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 orbit = o;
             else if (arg.StartsWith("--settle=", StringComparison.Ordinal) && int.TryParse(arg["--settle=".Length..], out int s) && s > 0)
                 settle = s;
+            else if (arg == "--collision")
+                collision = true;
+            else if (arg == "--play")
+                play = true;
+            else if (arg.StartsWith("--input=", StringComparison.Ordinal) && arg.Length > "--input=".Length)
+                input = arg["--input=".Length..];
+            else if (arg.StartsWith("--spawn=", StringComparison.Ordinal) && ParseFloats(arg["--spawn=".Length..], 4) is { } at)
+                spawn = at;
+            else if (arg.StartsWith("--look=", StringComparison.Ordinal) && ParseFloats(arg["--look=".Length..], 2) is { } l)
+                look = l;
         }
-        return new ViewerArgs(level, exitAfterLoad, printLevels, camera, screenshot, character, animation, frame, orbit, settle);
+        return new ViewerArgs(level, exitAfterLoad, printLevels, camera, screenshot, character, animation, frame, orbit, settle,
+            collision, play, input, spawn, look);
     }
 
     private static float[]? ParseFloats(string text, int count)

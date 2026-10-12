@@ -4,10 +4,11 @@ A non-commercial, cross-platform engine remaster for Bungie's *Oni* (2001), buil
 **No game data is included.** You need your own copy of Oni; the engine reads its `GameDataFolder`.
 
 ## Layout
-- `src/OniNextgen.Formats`: reads Oni's `.dat`/`.raw` files: levels, textures, characters, animations (no Godot dependency)
+- `src/OniNextgen.Formats`: reads Oni's `.dat`/`.raw` files: levels, collision, textures, characters, animations (no Godot dependency)
+- `src/OniNextgen.Simulation`: movement rules: the animation lookup, the 60 Hz character controller, pose blending (no Godot dependency)
 - `src/OniNextgen.Tools`: `onitool`, a CLI for inspecting game data
-- `tests/OniNextgen.Formats.Tests`: unit tests, plus real-data tests that run when the env vars below are set
-- `game/`: the Godot 4 (.NET) project (currently a level and character viewer)
+- `tests/OniNextgen.Formats.Tests`: unit tests (formats and movement), plus real-data tests that run when the env vars below are set
+- `game/`: the Godot 4 (.NET) project: level viewer, character viewer and Play
 - `docs/`: specs, plans, format notes, viewer checklists
 
 ## Setup
@@ -16,8 +17,8 @@ A non-commercial, cross-platform engine remaster for Bungie's *Oni* (2001), buil
 - Environment (adjust paths to your copy):
 ```bash
 export ONI_DATA="$HOME/dev/oni-legal-data/Oni/AE/GameDataFolder"          # viewer + onitool
-export ONI_DATA_AE="$HOME/dev/oni-legal-data/Oni/AE/GameDataFolder"       # real-data tests
-export ONI_DATA_VANILLA="$HOME/dev/oni-legal-data/Oni/GameDataFolder"     # real-data tests
+export ONI_DATA_AE="$HOME/dev/oni-legal-data/Oni/AE/GameDataFolder"       # real-data tests, scripts
+export ONI_DATA_VANILLA="$HOME/dev/oni-legal-data/Oni/GameDataFolder"     # real-data tests, scripts
 export ONI_REFERENCE="$HOME/dev/oni-legal-data/reference"                 # OniSplit exports (outside repo)
 export ONISPLIT="$HOME/dev/oni-legal-data/Oni/AE/Tools/OniSplit.exe"      # needs mono
 ```
@@ -45,30 +46,66 @@ On first run the viewer asks for your Oni folder (or its `GameDataFolder`) and r
 saved folder, for example `ONI_DATA="$ONI_DATA_AE" godot-mono --path game`. Press F1 in the viewer for the controls.
 A Godot launched from the macOS GUI does not see your shell's `ONI_DATA`, so the folder picker is used instead.
 
-The start screen has two modes:
-- **Levels**: fly through a level (WASD, Q/E, right mouse to look). Placed characters stand at their spots in their idle
-  pose; characters that are not present at level start are dimmed. F4 characters on/off, F5 class labels, F6 only the
-  characters present at start, F7 character lighting.
+The start screen lists the levels (with *Open level* and *Play*) and switches to the Characters mode:
+- **Levels**: *Open level* (or Enter, double-click) flies through a level (WASD, Q/E, right mouse to look). Placed
+  characters stand at their spots in their idle pose; characters that are not present at level start are dimmed. F4
+  characters on/off, F5 class labels, F6 only the characters present at start, F7 character lighting, F9 the collision
+  triangles (green edges; invisible blockers show up).
+- **Play** (button): control Konoko from the level's player start, with the
+  camera behind her. Keys:
+  - W/A/S/D (or the arrows): move relative to the camera; W is always into the screen.
+  - Mouse: look (orbits the camera around her); wheel: zoom.
+  - Shift: sprint (or double-tap W, or any direction: release and press it again quickly).
+  - Alt: walk.
+  - C or Ctrl: hold to crouch (with a direction: crouch-walk or crouch-run). Pressing crouch while running or
+    sprinting rolls or slides instead (below).
+  - Space: jump (tap for a short jump, hold for higher; no steering in the air).
+  - F8: free camera and back (Konoko waits). F9: collision view (green edges of the collision triangles). At level
+    start, invisible quads whose script group the level's `main()` hides are left out (level 1's start hall is open);
+    everything that is drawn collides, and barriers that later scripts switch (level 1's forcefields) stay solid until
+    the script runtime exists.
+  - Esc: level list (Play pauses and the mouse is released; Esc again resumes). A click takes the mouse back.
+
+  **Roll vs slide:** press crouch while *running* and she rolls forward (`KONCOMcrouch_fw`); press it while
+  *sprinting* (Shift held or double-tapped) and she slides feet first (`KONOKOrun_slide`).
+
+  **Before you play:**
+  - Level 1's forcefields are invisible walls in the start area until scripting arrives (milestone 5): their particles
+    are not drawn yet, but the barriers still block her, so she bumps into nothing visible there.
+  - On macOS prefer C for crouch: Ctrl+Space (switch input source) and Ctrl+arrows (switch Spaces) are system
+    shortcuts, so Ctrl plus jump or plus the arrow keys can trigger them instead.
 - **Characters**: pick a class and an animation (type in the filter box). Space play/pause, Left/Right step a frame,
   the slider sets the speed (0.1×–2×), Loop and Root motion check boxes, L lighting, right mouse drag orbits, the wheel
   zooms, Esc goes back. Overlay animations (recoils, hits) play on top of the idle.
 
 Scripted runs (arguments after `--`): `--level=N`, `--exit-after-load`, `--print-levels`, `--camera=x,y,z,yaw,pitch`,
 `--screenshot=PATH` (needs a window), `--settle=N` (frames before the screenshot; use about 300 for a steady FPS
-reading, since the first frames include shader compilation), `--character=CLASS` (or `all` with `--exit-after-load`),
-`--anim=NAME`, `--frame=N`, `--orbit=yaw,pitch,distance`. Unattended runs give up after 180 s.
+reading, since the first frames include shader compilation), `--collision`, `--character=CLASS` (or `all` with
+`--exit-after-load`), `--anim=NAME`, `--frame=N`, `--orbit=yaw,pitch,distance`. Play: `--play` (with `--level=N`),
+`--input=SCRIPT` (for example `wait:1s,forward:3s,forward+jump:20t,wait:2s`; actions `wait forward back left right walk
+sprint jump crouch`, joined with `+`, durations `s`, `ms` or `t` ticks; the run then either freezes for `--screenshot`
+or prints a walk-check line and exits 0 or 5), `--spawn=x,y,z,facing` (Oni units, degrees), `--orbit` relative to
+Konoko's facing, `--look=dx,dy` (turns the play camera by that much mouse motion, in pixels, every frame). Unattended runs give up after 180 s.
 
 Caveats:
 - The Godot editor builds C# with the system dotnet (`/usr/local/share/dotnet`, currently 6.0) and ignores `~/.dotnet`.
   If you change code, either install the official .NET 8 SDK `.pkg` (needs admin), or run
   `dotnet build game/OniNextgen.Game.csproj` before launching Godot.
-- The scripts are bash. On Windows use Git Bash or WSL, or set variables in PowerShell: `$env:ONI_DATA="C:\path\to\GameDataFolder"`.
+- The scripts are bash (macOS's bash 3.2 is enough). On Windows use Git Bash or WSL, or set variables in PowerShell:
+  `$env:ONI_DATA="C:\path\to\GameDataFolder"`.
 
 ## Scripts
 - `scripts/make-reference.sh`: one-time OniSplit reference export for the real-data tests (textures, level XML, level0
   XML and Collada, per-frame animation samples, per-level character XML)
 - `scripts/viewer-smoke.sh`: loads every level of both data sets in the headless viewer (with their characters) and
   builds every character class, one result line each (28 level lines and 2 character lines)
+- `scripts/walk-check.sh`: in every level of both data sets, Play runs Konoko from the player start (stand 1 s, run
+  3 s, jump with the key held 20 ticks, run 40 ticks, stop) and checks that she never enters level geometry, always has
+  a floor under her on the ground, ends on a floor, actually ran (at least 30 units) and jumped (at least 20 ticks in
+  the air), with no error in the output, at 60+ FPS; plus a climb of the level 1 stairs per data set (at least 24
+  units up, no jump required). One line per run (30). Windowed by default (about 6 min, FPS measured after 300 frames);
+  `WALK_HEADLESS=1 bash scripts/walk-check.sh` runs headless at a fixed 60 ticks per frame in about 30 s without the
+  FPS check.
 
 ## onitool commands
 `dotnet run --project src/OniNextgen.Tools -- [--data <folder>] <command> [args]`
