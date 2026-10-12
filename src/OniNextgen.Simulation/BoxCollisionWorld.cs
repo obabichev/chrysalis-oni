@@ -1,0 +1,96 @@
+using System.Numerics;
+
+namespace OniNextgen.Simulation;
+
+/// <summary>An axis-aligned box of level geometry; its top is a floor.</summary>
+public readonly record struct Box(Vector3 Min, Vector3 Max);
+
+/// <summary>
+/// A collision world made of axis-aligned boxes, for unit tests (spec §3.1 "a fake implementation backs the unit tests").
+/// The character is approximated by the box around its capsule; moves are swept one axis at a time (x, z, then y), which
+/// slides along walls. Every box top is a walkable floor.
+/// </summary>
+public sealed class BoxCollisionWorld : ICollisionWorld
+{
+    /// <summary>Half the side of the square at the feet that must touch a floor (Oni's 3×3-unit floor test).</summary>
+    public const float FootHalfSize = 1.5f;
+
+    private const float Epsilon = 1e-4f;
+
+    public List<Box> Boxes { get; } = new();
+
+    public BoxCollisionWorld Add(Vector3 min, Vector3 max)
+    {
+        Boxes.Add(new Box(min, max));
+        return this;
+    }
+
+    /// <summary>A world with one large floor slab whose top is at <paramref name="y"/>.</summary>
+    public static BoxCollisionWorld Flat(float y = 0, float halfSize = 10000) =>
+        new BoxCollisionWorld().Add(new Vector3(-halfSize, y - 10, -halfSize), new Vector3(halfSize, y, halfSize));
+
+    public CollisionMove Move(Vector3 feet, Vector3 delta, CharacterShape shape)
+    {
+        var lo = new Vector3(feet.X - shape.Radius, feet.Y + shape.Bottom, feet.Z - shape.Radius);
+        var hi = new Vector3(feet.X + shape.Radius, feet.Y + shape.Top, feet.Z + shape.Radius);
+        float dx = Sweep(0, delta.X, lo, hi);
+        lo.X += dx;
+        hi.X += dx;
+        float dz = Sweep(2, delta.Z, lo, hi);
+        lo.Z += dz;
+        hi.Z += dz;
+        float dy = Sweep(1, delta.Y, lo, hi);
+        bool blockedY = MathF.Abs(dy - delta.Y) > Epsilon;
+        return new CollisionMove(feet + new Vector3(dx, dy, dz),
+            HitWall: MathF.Abs(dx - delta.X) > Epsilon || MathF.Abs(dz - delta.Z) > Epsilon,
+            HitCeiling: blockedY && delta.Y > 0,
+            HitFloor: blockedY && delta.Y < 0);
+    }
+
+    public float? FindFloor(Vector3 feet, float above, float below)
+    {
+        float? best = null;
+        foreach (var b in Boxes)
+        {
+            if (b.Max.X <= feet.X - FootHalfSize || b.Min.X >= feet.X + FootHalfSize) continue;
+            if (b.Max.Z <= feet.Z - FootHalfSize || b.Min.Z >= feet.Z + FootHalfSize) continue;
+            if (b.Max.Y < feet.Y - below - Epsilon || b.Max.Y > feet.Y + above + Epsilon) continue;
+            if (best is null || b.Max.Y > best) best = b.Max.Y;
+        }
+        return best;
+    }
+
+    public bool Fits(Vector3 feet, CharacterShape shape)
+    {
+        var lo = new Vector3(feet.X - shape.Radius, feet.Y + shape.Bottom, feet.Z - shape.Radius);
+        var hi = new Vector3(feet.X + shape.Radius, feet.Y + shape.Top, feet.Z + shape.Radius);
+        return !Boxes.Any(b => Overlaps(b, lo, hi, -1));
+    }
+
+    /// <summary>How far the box [lo, hi] can move along <paramref name="axis"/> (0 x, 1 y, 2 z) before touching a box.</summary>
+    private float Sweep(int axis, float d, Vector3 lo, Vector3 hi)
+    {
+        if (d == 0) return 0;
+        foreach (var b in Boxes)
+        {
+            if (!Overlaps(b, lo, hi, axis)) continue;
+            float bMin = Get(b.Min, axis), bMax = Get(b.Max, axis);
+            if (d > 0 && bMin >= Get(hi, axis) - Epsilon) d = MathF.Min(d, MathF.Max(0, bMin - Get(hi, axis)));
+            else if (d < 0 && bMax <= Get(lo, axis) + Epsilon) d = MathF.Max(d, MathF.Min(0, bMax - Get(lo, axis)));
+        }
+        return d;
+    }
+
+    /// <summary>Strict overlap on every axis except <paramref name="skip"/> (−1: all three).</summary>
+    private static bool Overlaps(Box b, Vector3 lo, Vector3 hi, int skip)
+    {
+        for (int axis = 0; axis < 3; axis++)
+        {
+            if (axis == skip) continue;
+            if (Get(b.Max, axis) <= Get(lo, axis) + Epsilon || Get(b.Min, axis) >= Get(hi, axis) - Epsilon) return false;
+        }
+        return true;
+    }
+
+    private static float Get(Vector3 v, int axis) => axis switch { 0 => v.X, 1 => v.Y, _ => v.Z };
+}
