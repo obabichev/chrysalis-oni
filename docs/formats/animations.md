@@ -205,6 +205,13 @@ entries with the same (from state, type, varient); the exact engine rule (whethe
 group, and whether first level counts) is not verified. Vanilla TRAC parents and some entries are placeholders resolved
 in `level0`. TRACs list overlays too (recoils, hit overlays: 82 entries in AE, 52 in vanilla), but not the aiming-screen TRAMs.
 
+**Rule used by our loader (`AnimationSetLoader`, milestone 2).** The chain is merged child first. An ancestor's entry is
+dropped when a nearer collection already has an entry with the same (from state, type, varient), so a child's group
+replaces the parent's whole group; entries sharing a key inside one collection are all kept (the weighted choice).
+First level is ignored. A parent loop is a format error; an unresolved parent ends the chain and is counted. With this
+rule AE `konoko_generic` has 569 entries from `TRACkonoko_animations > TRACkonokolev1_animations >
+TRACkonokocore_animations`. The engine's exact rule is still unverified; milestone 3's state machine may refine it.
+
 ## TRAS (aiming screen)
 
 | Offset | Type | Meaning |
