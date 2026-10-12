@@ -1,7 +1,7 @@
 # Milestone 3: Movement — Design
 
 - **Date:** 2026-10-12
-- **Status:** Draft, awaiting review
+- **Status:** Approved 2026-10-12; §8 added after the format survey
 - **Project:** oni-nextgen (working name)
 - **Builds on:** [Milestone 1 spec](2026-10-12-milestone1-formats-level-viewer-design.md) and [Milestone 2 spec](2026-10-12-milestone2-characters-animations-design.md). Their principles, layering and error policy apply unchanged unless stated here.
 
@@ -66,7 +66,7 @@
 - The level picker gains **Play** next to the current fly-through. Play loads the level (with milestone 2's characters), builds collision, spawns Konoko at the player-start placement (milestone 2 §8.10) and captures the mouse.
 - **F8** toggles between playing and the free camera (the character freezes while flying). **Esc** releases the mouse / returns to the picker.
 - Overlay adds: movement state, current animation and frame, on-floor flag, speed.
-- Input actions (named in the project's input map): move forward/back/left/right, walk modifier, jump, crouch, camera look, camera zoom.
+- Input actions (named in the project's input map): move forward/back/left/right, sprint (Shift), walk modifier (Alt), jump (Space), crouch (Ctrl/C), camera look, camera zoom (§8.10).
 - Automation: `--play` with a scripted input sequence (e.g. `--input=forward:3s,jump`) and the existing screenshot arguments, for headless or windowed checks.
 
 ## 4. Milestone 2 carry-overs
@@ -103,6 +103,19 @@
 8. Play mode, input map, overlay, automation, walk checks in every level.
 9. Visual verification and docs.
 
-## 8. Amendments after the format survey
+## 8. Amendments after the format survey (2026-10-12)
 
-(To be filled in by the survey, before planning.)
+The survey covered quad flags in all 14 levels of both data sets, Konoko's whole movement collection, the ONCC physics block and Oni's own tutorial text. Details: `docs/formats/collision.md` and `docs/formats/movement.md` (rules named R-… there). These findings take precedence over earlier sections where they differ. AE and vanilla are identical for everything below.
+
+1. **Collision mesh rule.** A quad collides unless it has any of DoorFrame, Ghost, StairsUp, StairsDown, NoCollision, NoCharacterCollision (mask 0x880F). Invisible quads **stay in** (blocker boxes and stair ramps are invisible); visible NoCharacterCollision quads (stair treads, console detail) **stay out**. Level 1: 23,084 of 32,089 quads collide. Back faces collide.
+2. **Stairs need no special code.** Characters walk on a sloped ramp quad under the visible steps. Step-up height ≈ 4 units (0.4 m). Maximum walkable slope **60°** (the data's own floor/wall flags split there; no collidable ramp is steeper).
+3. **Doors are open.** Door slabs and frames don't collide; openings hold only Ghost quads. A few collidable quads inside door openings (levels 1 and 4) are checked by the walk tests.
+4. **Not needed:** AGQC, the navigation/BSP volumes (AKVA/AKBA/AKBP/AKAA/ABNA) and the octree. Godot builds its own structures from the quads.
+5. **Character shape is ours.** No file stores Oni's collision spheres. Konoko gets a capsule of radius ≈ 3–4 units, tuned by feel; its height follows the pelvis height while crouching, rolling or sliding (R-Capsule).
+6. **Transition lookup** (corrects §2 and §3.1): the next animation is looked up by (state, type, varient), where state is the current animation's **to-state** even mid-animation. Shortcuts list other states an animation can **start** from, with a blend length and a "replace atomic" flag that lets it interrupt an atomic animation. Walk steps are atomic; run cycles are not. Blending captures the current pose and blends over the shortcut length (default 8 ticks) (R-Blend).
+7. **Turning has no data** (refines §3.1 step 2): no movement animation rotates the root. Facing turns toward the intent at a bounded rate (720°/s moving, 540°/s standing); standing turn-shuffle animations play only for turns over 100°; no steering during atomic moves or in the air (R-Turn).
+8. **Air physics from ONCC** (refines §3.1 step 3): gravity 0.06 units/tick² (0x0C), take-off speed 1.1 (0x10), terminal −4 (0x14), extra lift 0.03 while jump is held for up to 20 ticks (0x18/0x1E), safe and lethal fall heights 45/135 (0x20/0x24). Tap jump peaks ≈ 1.06 m, held ≈ 1.9 m. Horizontal motion in the air is momentum carried from the ground; there is no air control (R-Momentum). Take-off happens when the jump-start animation ends (R-Takeoff).
+9. **Landing:** by input (moving keeps running, otherwise stop) and by state; the hard landing and the falling flail happen when the drop since the apex exceeds 45 units (R-Hard). No damage in this milestone.
+10. **Sprint added to the controls.** Oni's slide exists only from a sprint; running plus crouch is a **roll**. The remaster maps sprint to holding **Shift** (Oni's double-tap of forward also works, within 15 ticks). The walk modifier moves to **Alt**; crouch is **Ctrl** (or C). Konoko's roll and slide exist only in her combat-varient animations, so the plain controller may borrow combat-varient moves when no plain one exists (R-Varient).
+11. **Holes in the data get documented rules**, e.g. crouch-walk has no transition back to crouch (R-Hole-Type / R-Hole-Ignore); an 8-tick input buffer (R-Buffer); weighted choices re-rolled each loop with a seeded RNG.
+12. **Grounding** (resolves §4): ONCC has no per-class foot offset, so the original very likely shows Shinatama hovering too. The remaster stays faithful by default; the player (Konoko) is unaffected.
