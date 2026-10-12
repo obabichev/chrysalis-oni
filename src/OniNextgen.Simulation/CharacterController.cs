@@ -10,8 +10,8 @@ public enum MovementMode { Standing, Moving, Airborne, Crouching, Sliding }
 
 /// <summary>
 /// One character's movement (spec §3.1, docs/formats/movement.md). <see cref="Step"/> advances exactly one 60 Hz tick:
-/// read the input, choose the next animation (state/type lookup, R-Interrupt), turn toward the input (R-Turn), and move
-/// by root motion or air physics through the collision world, keeping the feet on the floor. Positions are the feet
+/// read the input, choose the next animation (state/type lookup, R-Interrupt), turn toward the input (R-Turn), move by
+/// root motion or air physics through the collision world, and update the capsule (R-Capsule). Positions are the feet
 /// (floor point) in Oni units; facing is radians about +Y with forward = (sin, 0, cos).
 /// </summary>
 public sealed class CharacterController
@@ -20,8 +20,8 @@ public sealed class CharacterController
     private AnimationType? _forced;
     private Vector2 _lastVelocity;
     private Vector2 _blendFromVelocity;
-    private int _jumpBuffer;
-    private bool _jumpWasHeld, _wasMoving;
+    private int _jumpBuffer, _crouchBuffer;
+    private bool _jumpWasHeld, _crouchWasHeld, _wasMoving;
     private int _moveReleasedTick = int.MinValue / 2;
     private bool _sprintLatched;
     private bool _carryMomentum;
@@ -133,7 +133,7 @@ public sealed class CharacterController
         Turn(intent);
         if (OnFloor) MoveOnGround(world);
         else MoveInAir(world, intent);
-        Shape = ShapeFor(Animation.Heights[PoseFrame]);
+        UpdateShape(world);
         Velocity = new Vector2(Position.X - PreviousPosition.X, Position.Z - PreviousPosition.Z);
         Frame++;
     }
@@ -142,9 +142,12 @@ public sealed class CharacterController
     {
         bool moving = intent.Moving;
         bool jumpPressed = intent.Jump && !_jumpWasHeld;
+        bool crouchPressed = intent.Crouch && !_crouchWasHeld;
         _jumpWasHeld = intent.Jump;
+        _crouchWasHeld = intent.Crouch;
         // R-Buffer: a press made up to InputBufferTicks ticks before an animation ends is still served (the press tick itself counts as one more).
         _jumpBuffer = jumpPressed ? Settings.InputBufferTicks + 1 : Math.Max(0, _jumpBuffer - 1);
+        _crouchBuffer = crouchPressed ? Settings.InputBufferTicks : Math.Max(0, _crouchBuffer - 1);
 
         // R-Sprint: a direction released and pressed again quickly while standing or running starts a dash.
         var group = Group(State);
@@ -175,6 +178,7 @@ public sealed class CharacterController
     {
         bool move = intent.Moving;
         bool jump = _jumpBuffer > 0;
+        bool crouchPressed = _crouchBuffer > 0;
         if (!OnFloor)
             return VerticalVelocity < 0 && ApexY - Position.Y > Settings.Air.SafeFallHeight
                 ? T.FallingFlail
@@ -183,18 +187,34 @@ public sealed class CharacterController
         {
             case StateGroup.Standing:
                 if (jump) return T.Jump;
+                if (crouchPressed && move) return T.CrouchForward;
+                if (intent.Crouch) return T.Crouch;
                 if (!move) return new Request(T.Stand, Passive: true);
                 return TurnInPlace(intent, T.StandingTurnLeft, T.StandingTurnRight) ?? (intent.Walk ? T.WalkStart : T.RunStart);
             case StateGroup.RunStart:
                 if (jump) return T.Jump;
+                if (crouchPressed) return T.CrouchForward;
                 return move ? T.Run : T.OneStepStop;
             case StateGroup.Running:
                 if (jump) return T.Jump;
+                if (crouchPressed) return T.CrouchForward;
                 if (!move) return T.RunStop;
+                if (intent.Crouch) return T.CrouchRun;
                 return intent.Walk ? T.Walk : T.Run;
             case StateGroup.Walking:
-                if (!move) return T.WalkStop;   // jump is not served from a walk step (R-Hole-Ignore)
+                if (intent.Crouch || !move) return T.WalkStop;   // R-Hole: no crouch from a walk step; stop first
                 return intent.Walk ? T.Walk : T.Run;
+            case StateGroup.Crouched:
+                if (!intent.Crouch) return T.Stand;
+                if (!move) return new Request(T.Crouch, Passive: true);
+                return TurnInPlace(intent, T.CrouchTurnLeft, T.CrouchTurnRight) ?? (intent.Walk ? T.CrouchWalk : T.CrouchRun);
+            case StateGroup.CrouchMoving:
+                if (!intent.Crouch) return move ? T.Run : T.Crouch;   // R-Hole: settle into the crouch, then stand
+                if (!move) return T.Crouch;
+                return intent.Walk ? T.CrouchWalk : T.CrouchRun;
+            case StateGroup.RunSlide:
+                if (intent.Crouch) return T.Crouch;
+                return move ? T.Run : new Request(T.Stand, Passive: true);
             case StateGroup.Air:
                 return new Request(Animation.Type, Passive: true);   // a jump start on the ground: take-off follows at its end
             default:
@@ -255,6 +275,8 @@ public sealed class CharacterController
             _carryMomentum = Group(State) != StateGroup.Standing;
             Momentum = _carryMomentum ? Rotate(_lastVelocity * Settings.BodyScale) : Vector2.Zero;
         }
+        if (type == T.CrouchForward) _crouchBuffer = 0;
+        if (type is T.Crouch or T.CrouchRun or T.CrouchWalk) _sprintLatched = false;
         BlendLength = MovementSet.BlendLength(choice, Animation);
         _blendFromVelocity = _lastVelocity;
         Animation = choice.Animation;
@@ -353,6 +375,13 @@ public sealed class CharacterController
         _carryMomentum = false;
         _sprintLatched = false;
         _forced = LastFallHeight > Settings.Air.SafeFallHeight ? T.LandHard : intent.Moving ? T.LandForward : T.Land;
+    }
+
+    /// <summary>R-Capsule: the capsule's top follows the pelvis height, and grows back only where it fits.</summary>
+    private void UpdateShape(ICollisionWorld world)
+    {
+        var wanted = ShapeFor(Animation.Heights[PoseFrame]);
+        if (wanted.Top <= Shape.Top || world.Fits(Position, wanted)) Shape = wanted;
     }
 
     private CharacterShape ShapeFor(float pelvisHeight)
