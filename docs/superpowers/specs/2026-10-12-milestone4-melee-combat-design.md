@@ -25,7 +25,7 @@
 ### Done when
 
 1. Konoko can perform every hand-to-hand move in her collection that the keyboard and mouse can express (combos, direction moves, specials, throws), each with Oni's animation.
-2. Hits land when and where the attack data says (active frames, reach) and apply the data's damage, stun and knockback; blocked attacks follow the block rule (§8).
+2. Hits land when and where the attack data says (active frames, reach) and apply the data's damage, stun and knockback; blocked attacks follow the block rule (§7).
 3. Throws place both fighters by the throw data and end with the victim knocked down; knocked-down characters get up.
 4. Health and death work for every class; the player can respawn; characters never overlap each other or the level.
 5. A sparring partner of any placed class can be spawned, fights back with its own moves, blocks sometimes and recovers from hits.
@@ -78,7 +78,7 @@
 
 ## 6. Order of work (for the plan)
 
-1. Format survey: attack parts and extents, hit reactions, block rule, throws, health/death, air moves (double jump question) → `docs/formats/` and §8.
+1. Format survey: attack parts and extents, hit reactions, block rule, throws, health/death, air moves (double jump question) → `docs/formats/` and §7.
 2. Combat world skeleton: multiple characters, brains, deterministic step, character collision.
 3. Attacks and combos; hit detection.
 4. Reactions, knockdown, get-up, health, death.
@@ -89,6 +89,6 @@
 9. Automated duels and real-data checks.
 10. Visual verification and docs.
 
-## 8. Amendments after the format survey
+## 7. Amendments after the format survey
 
 (To be filled in by the survey, before planning.)
