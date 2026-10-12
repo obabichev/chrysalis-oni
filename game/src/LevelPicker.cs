@@ -14,6 +14,9 @@ public partial class LevelPicker : PanelContainer
     private readonly ItemList _list = new() { SizeFlagsVertical = SizeFlags.ExpandFill };
 
     public event Action<int>? LevelChosen;
+
+    /// <summary>Play: load the level and control Konoko from its player start (milestone 3).</summary>
+    public event Action<int>? PlayChosen;
     public event Action? ChangeFolderRequested;
     public event Action? CharactersRequested;
 
@@ -43,6 +46,13 @@ public partial class LevelPicker : PanelContainer
             if (selected.Length > 0) Choose(selected[0]);
         };
         buttons.AddChild(open);
+        var play = new Button { Text = "Play" };
+        play.Pressed += () =>
+        {
+            var selected = _list.GetSelectedItems();
+            if (selected.Length > 0) PlayChosen?.Invoke(_list.GetItemMetadata(selected[0]).AsInt32());
+        };
+        buttons.AddChild(play);
         var folder = new Button { Text = "Change data folder…" };
         folder.Pressed += () => ChangeFolderRequested?.Invoke();
         buttons.AddChild(folder);
@@ -64,7 +74,7 @@ public partial class LevelPicker : PanelContainer
 
     public void SetLevels(IReadOnlyList<LevelEntry> levels, DataEdition edition)
     {
-        _title.Text = $"Choose a level ({edition}): Enter or double-click opens it";
+        _title.Text = $"Choose a level ({edition}): Enter or double-click flies through it, Play controls Konoko";
         _list.Clear();
         foreach (var level in levels)
         {

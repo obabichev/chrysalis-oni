@@ -32,6 +32,7 @@ public partial class Main : Node3D
     private FreeCamera _camera = null!;
     private CharacterMode _characters = null!;
     private PlayMode _play = null!;
+    private bool _flying;
     private int _finishCountdown = -1;
     private BuiltLevel? _level;
     private LevelCharacterLayer? _levelCharacters;
@@ -62,6 +63,7 @@ public partial class Main : Node3D
         _characters = new CharacterMode();
         AddChild(_characters);
         _characters.ExitRequested += ShowStartScreen;
+        PlayInput.Register();
         _play = new PlayMode { Name = "Play" };
         AddChild(_play);
         _play.ScriptFinished += OnScriptFinished;
@@ -75,6 +77,7 @@ public partial class Main : Node3D
         _picker = new LevelPicker();
         ui.AddChild(_picker);
         _picker.LevelChosen += number => _ = LoadLevelAsync(number, play: false);
+        _picker.PlayChosen += number => _ = LoadLevelAsync(number, play: true);
         _picker.ChangeFolderRequested += AskForFolder;
         _picker.CharactersRequested += () => _ = EnterCharactersInteractivelyAsync();
 
@@ -94,7 +97,14 @@ public partial class Main : Node3D
         switch (key.Keycode)
         {
             case Key.Escape:
-                if (_data is not null && !_loading.Visible) _picker.Visible = !_picker.Visible;
+                if (_data is not null && !_loading.Visible)
+                {
+                    _picker.Visible = !_picker.Visible;
+                    UpdatePlayFocus();
+                }
+                break;
+            case Key.F8 when _play.Active && !_picker.Visible:
+                SetFlying(!_flying);
                 break;
             case Key.F1:
                 _overlay.ToggleHelp();
@@ -359,7 +369,10 @@ public partial class Main : Node3D
         _play.Start(player, _characterTextures, script, _args.Play ? _args.Orbit : null, _args.Spawn);
         _play.SetLit(_charactersLit);
         _levelCharacters?.SetPlayerHidden(true);
+        if (_levelCharacters is not null) _overlay.SetCharacters(_levelCharacters.Summary);
+        _flying = false;
         _camera.Current = false;
+        UpdatePlayFocus();
         var start = _play.Controller!;
         GD.Print($"play: {player.Character.ClassName} at {start.Position} facing {Mathf.RadToDeg(start.Facing):0.#}°, " +
                  $"{player.Moves.Animations.Count} movement animations{(script is null ? "" : $", script of {script.TotalTicks} ticks")}");
@@ -370,7 +383,37 @@ public partial class Main : Node3D
         if (!_play.Active) return;
         _play.Stop();
         _levelCharacters?.SetPlayerHidden(false);
+        if (_levelCharacters is not null) _overlay.SetCharacters(_levelCharacters.Summary);
+        _flying = false;
         _camera.Current = true;
+        Input.MouseMode = Input.MouseModeEnum.Visible;
+    }
+
+    /// <summary>F8: the free camera takes over at the play camera's pose and the character freezes; F8 again resumes Play.</summary>
+    private void SetFlying(bool flying)
+    {
+        _flying = flying;
+        if (flying)
+        {
+            var view = _play.Camera.View.GlobalTransform;
+            var euler = view.Basis.GetEuler();
+            _camera.SetPose(view.Origin, euler.Y, euler.X);
+        }
+        _camera.Current = flying;
+        _play.Camera.Current = !flying;
+        UpdatePlayFocus();
+    }
+
+    /// <summary>
+    /// Play runs and owns the mouse only while neither the picker nor the free camera is up. Unattended runs (scripts,
+    /// screenshots, batch checks) never capture the mouse.
+    /// </summary>
+    private void UpdatePlayFocus()
+    {
+        if (!_play.Active) return;
+        bool playing = !_picker.Visible && !_flying;
+        _play.Paused = !playing;
+        if (!_args.Batch) Input.MouseMode = playing ? Input.MouseModeEnum.Captured : Input.MouseModeEnum.Visible;
     }
 
     /// <summary>The input script ended: freeze for the screenshot, or let her settle and report where she ended up.</summary>

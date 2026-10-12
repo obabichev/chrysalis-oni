@@ -26,11 +26,25 @@ public sealed class LevelCharacterLayer
     public static LevelCharacterLayer Build(LevelCharacters characters, Dictionary<OniTexture, ImageTexture> textures)
     {
         var layer = new LevelCharacterLayer(characters);
+        try
+        {
+            layer.Populate(textures);
+        }
+        catch
+        {
+            layer.Root.Free();   // not in the tree yet: free the half-built layer instead of leaking it
+            throw;
+        }
+        return layer;
+    }
+
+    private void Populate(Dictionary<OniTexture, ImageTexture> textures)
+    {
         // The level has no lights of its own; this one only matters while the lighting toggle (F7) is on, and it lives
         // under Root so it follows the layer's visibility (hidden in the Characters mode, which has its own light).
-        layer.Root.AddChild(new DirectionalLight3D { Name = "Light", RotationDegrees = new Vector3(-50, 30, 0), LightEnergy = 1.1f });
+        Root.AddChild(new DirectionalLight3D { Name = "Light", RotationDegrees = new Vector3(-50, 30, 0), LightEnergy = 1.1f });
         var assets = new Dictionary<string, CharacterAssets>();
-        foreach (var (name, character) in characters.Classes)
+        foreach (var (name, character) in Source.Classes)
         {
             try
             {
@@ -39,12 +53,12 @@ public sealed class LevelCharacterLayer
             catch (System.Exception ex)
             {
                 // One class that cannot be prepared loses its placements, not the whole layer.
-                layer._failedClasses.Add(name);
+                _failedClasses.Add(name);
                 GD.PushWarning($"character class {name} could not be prepared: {ex.Message}");
             }
         }
-        layer._assets.AddRange(assets.Values);
-        foreach (var placement in characters.Placements)
+        _assets.AddRange(assets.Values);
+        foreach (var placement in Source.Placements)
         {
             if (!assets.TryGetValue(placement.ClassName, out var classAssets)) continue;   // unresolved: counted, not shown
             var built = CharacterBuilder.Instantiate(classAssets, dimmed: !placement.InitiallyPresent);
@@ -63,10 +77,16 @@ public sealed class LevelCharacterLayer
                 Visible = false,
             };
             built.Root.AddChild(built.Label);
-            layer.Root.AddChild(built.Root);
-            layer._placed.Add((placement, built));
+            Root.AddChild(built.Root);
+            _placed.Add((placement, built));
         }
-        return layer;
+    }
+
+    /// <summary>Hides the player-start character while Play shows the controlled one in its place.</summary>
+    public void SetPlayerHidden(bool hidden)
+    {
+        _playerHidden = hidden;
+        SetStartOnly(_startOnly);
     }
 
     /// <summary>The F4 toggle; the root is also hidden while the Characters mode is shown.</summary>
@@ -90,16 +110,12 @@ public sealed class LevelCharacterLayer
     public void SetStartOnly(bool on)
     {
         _startOnly = on;
-        foreach (var (placement, built) in _placed)
-            built.Root.Visible = (!on || placement.InitiallyPresent) && !(_playerHidden && placement.IsPlayer);
+        foreach (var (placement, built) in _placed) built.Root.Visible = IsShown(placement);
     }
 
-    /// <summary>Hides the player-start character while Play shows the controlled one in its place.</summary>
-    public void SetPlayerHidden(bool hidden)
-    {
-        _playerHidden = hidden;
-        SetStartOnly(_startOnly);
-    }
+    /// <summary>"Start only" hides the characters absent at start; Play hides the player-start figure.</summary>
+    private bool IsShown(CharacterPlacement placement) =>
+        (!_startOnly || placement.InitiallyPresent) && !(_playerHidden && placement.IsPlayer);
 
     public void SetLit(bool lit)
     {
@@ -111,7 +127,7 @@ public sealed class LevelCharacterLayer
         get
         {
             int notPresent = _placed.Count(p => !p.Placement.InitiallyPresent);
-            int shown = _startOnly ? _placed.Count - notPresent : _placed.Count;
+            int shown = _placed.Count(p => IsShown(p.Placement));
             return $"characters {(Enabled ? "on" : "off")}: {shown} shown of {Source.Placements.Count} placed " +
                    $"({notPresent} not present at start{(_startOnly ? ", hidden" : ", dimmed")}) · {Source.Unresolved.Count} unresolved" +
                    $" · {Source.Classes.Count} classes" +

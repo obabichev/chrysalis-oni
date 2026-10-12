@@ -24,7 +24,6 @@ public sealed class GodotCollisionWorld : ICollisionWorld
     private readonly CharacterBody3D _body;
     private readonly CapsuleShape3D _capsule = new();
     private readonly CapsuleShape3D _probe = new();
-    private CharacterShape _shape;
 
     /// <summary>Adds the character's collision body under <paramref name="parent"/>.</summary>
     public GodotCollisionWorld(Node parent)
@@ -47,7 +46,6 @@ public sealed class GodotCollisionWorld : ICollisionWorld
     public CollisionMove Move(OniVector3 feet, OniVector3 delta, CharacterShape shape)
     {
         Configure(_capsule, shape);
-        _shape = shape;
         _body.GlobalPosition = Center(feet, shape);
         var motion = ToEngine(delta);
         bool wall = false, ceiling = false, floor = false;

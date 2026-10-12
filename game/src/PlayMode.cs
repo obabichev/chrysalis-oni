@@ -9,7 +9,8 @@ namespace OniNextgen.Game;
 
 /// <summary>
 /// Play (spec §3.4): Konoko under the movement controller in a loaded level. The controller steps once per physics tick
-/// (60 Hz) with input from an <see cref="InputScript"/>; rendering interpolates between the last two ticks.
+/// (60 Hz) with input from the input map (<see cref="PlayInput"/>) or from an <see cref="InputScript"/>; rendering
+/// interpolates between the last two ticks.
 /// </summary>
 public partial class PlayMode : Node3D
 {
@@ -109,7 +110,7 @@ public partial class PlayMode : Node3D
             _placed = _controller.PlaceOnFloor(_world, SpawnSearch) || ++_spawnTicks >= SpawnTicks;
             if (!_placed) return;
         }
-        var intent = _script?.At(_scriptTick, _camera.Yaw) ?? MovementIntent.None;
+        var intent = _script?.At(_scriptTick, _camera.Yaw) ?? PlayInput.Read(_camera.Yaw);
         _controller.Step(intent, _world);
         _poser.Update(_controller);
         if (_script is not null && ++_scriptTick == _script.TotalTicks) ScriptFinished?.Invoke();
@@ -119,6 +120,19 @@ public partial class PlayMode : Node3D
     {
         if (_controller is null) return;
         Render(Paused ? 1 : (float)Engine.GetPhysicsInterpolationFraction(), delta);
+    }
+
+    /// <summary>Mouse look and zoom while playing interactively; a click takes back a mouse released by focus loss.</summary>
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (_controller is null || Paused || _script is not null || !_camera.Current) return;
+        if (e is InputEventMouseMotion motion && Input.MouseMode == Input.MouseModeEnum.Captured) _camera.Look(motion.Relative);
+        else if (e.IsActionPressed(PlayInput.ZoomIn)) _camera.Zoom(-1);
+        else if (e.IsActionPressed(PlayInput.ZoomOut)) _camera.Zoom(1);
+        else if (e is InputEventMouseButton { Pressed: true } && Input.MouseMode != Input.MouseModeEnum.Captured)
+            Input.MouseMode = Input.MouseModeEnum.Captured;
+        else return;
+        GetViewport().SetInputAsHandled();
     }
 
     /// <summary>The overlay line: movement state, animation and frame, floor contact, speed.</summary>
