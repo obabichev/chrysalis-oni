@@ -71,3 +71,107 @@ How this was filled:
   It is probably a light-beam or lamp quad; check it against the original game.
 - **Not checked:** animated or environment-mapped textures (deferred to milestone 7 by spec §7), and interactive F3 mode
   cycling and bookmarks on every level.
+
+# Viewer checklist: milestone 2 (characters)
+
+Visual judgments made by Claude from screenshots on 2026-10-12; judged by the model from screenshots; user sign-off
+pending.
+
+Date: 2026-10-12 · Machine: Apple M1 Max · Godot 4.7.2 · Commit: 227dad9 (screenshots taken there; this task changed
+no code)
+
+Screenshots: `oni-legal-data/screenshots/m2/` (not committed). Numbers from `scripts/viewer-smoke.sh` and the real-data
+tests: 124 AE and 566 vanilla class copies build (the viewer lists 124 AE and 123 vanilla distinct classes, 0 failed),
+974 placements per data set, 2 unresolved (vanilla level 18 `striker_easy_1`), every TRAM decodes and samples
+finitely, Konoko's body and five animations match OniSplit per frame.
+
+## Characters mode
+| Check | Result | Screenshot | Notes |
+|---|---|---|---|
+| Konoko assembled correctly (no overlapping or detached parts) | OK | ae-konoko-idle-front.png | Every part joined: head, sided shoulder pads, forearms, fists, thighs, shins, boots. No gaps or interpenetration visible. |
+| Textures on the right parts (face, sided shoulders, hands) | OK | ae-konoko-idle-front.png, ae-konoko-idle-side-f35.png | Face with eyes and mouth, purple hair, "TCTF" on the chest reads left to right, orange trims symmetric, fists grey. No holes. |
+| Faces +Z (front view shows the face) | OK | ae-konoko-idle-front.png | Yaw 0 shows her face; in the 90° views she faces screen-left, which is +Z for a camera on +X. |
+| Idle looks natural | OK | ae-konoko-idle-side-f35.png, ae-konoko-idle-f10-side.png | Upright stance, slight knee bend, arms hanging, feet on the floor grid. |
+| Run looks natural, travels forward with root motion | OK | ae-konoko-run-f10.png, ae-konoko-run-f18-rootmotion-above.png | Mid-stride: front knee up, back leg extended, arms pumping, torso leaning forward. From above at frame 18 she has moved towards +Z (the way she faces). |
+| Walk | OK | ae-konoko-walk-f15.png | Passing position at frame 15 of 30: legs close together, one knee slightly bent, arms by the sides. Plausible; a single frame cannot show the stride. |
+| Punch (KONCOMpunch_heavy) | OK | ae-konoko-punch-heavy-f12.png | Rising uppercut: right fist thrust up above the head (cropped by the frame at distance 3.5), left knee raised, standing leg straight, body lifted off the floor by root height. No broken joints. |
+| Throw (KONCOMthrow_fw_p) | OK | ae-konoko-throw-fw-p-f40.png | Both knees tucked, fists raised, body in the air: plausible for a throw without a partner (the target is not drawn). |
+| Overlay over the idle (KONOKObullet_chest1) | OK | ae-konoko-overlay-bullet-chest1-f10.png, ae-konoko-overlay-bullet-chest1-f5-side.png, -f10-side.png, -f15-side.png, ae-konoko-idle-f10-side.png | Used bones only (Mid, Chest, Head, LeftShoulder, LeftArm, RightArm), so `base · overlay` throughout. From the side the chest and head are pushed back by a few centimetres against the idle at the same frame, legs unchanged: a natural recoil, no fold. |
+| Overlay with replaced bones (plan ruling) | OK | ae-konoko-overlay-draw-rif-f12.png, ae-konoko-overlay-reload-rifle-f50.png, ae-konoko-overlay-shot-small-f5.png | draw_rif and reload_rifle_o replace Mid, Head, both arms and fists (Chest used): the arms take the overlay's pose (hands together at the hip; then raised before the chest as if holding a rifle) while the legs keep the idle. shot_small (replaced Mid and LeftFist) stays close to the idle. Nothing is twisted, so the ruling (replaced bones take the overlay rotation, used bones get base · overlay) stays. |
+| Other classes (striker, ninja) | OK | ae-striker-idle.png, ae-ninja-idle.png | Striker: helmet with red goggles, armour, boots on the floor. Ninja: blue and white armour, mask. Both assembled and textured. |
+| Body size (mutantmuro 1.75, SH_dream_lab 7, striker_dream_lab 0.5) | OK, one known offset | ae-mutantmuro-idle-scale-1.75.png, ae-SH-dream-lab-idle-scale-7.png, ae-SH-dream-lab-side-pitch0.png, ae-striker-dream-lab-idle-scale-0.5.png | Mutant Muro (overlay "scale 1.745") is proportional and stands on the grid. striker_dream_lab at distance 2 appears 0.74× as tall as the striker at distance 3, as expected for half size. SH_dream_lab is uniformly 7× but floats: her feet project above the far edge of the 10 m grid, about 1.6–2 m up (see Findings). |
+| Vanilla Konoko identical to AE | OK | vanilla-konoko-idle-front.png | Pixel-for-pixel the same pose and textures as the AE front view. The class list shows each class's level in vanilla ("barabus (level 2)"). Some vanilla animations are shorter (KONCOMhit_jewels 25 frames vs 71 in AE): different data, not a bug. |
+| Lighting toggle (L), play/pause, step, speed, loop, root motion, filter | pending user (needs interaction) | | Playback itself works: ae-characters-mode-fps-1500.png shows "playing" with root motion. |
+
+## Characters in levels (player start, camera 3 m in front)
+All 28 player starts were shot with the camera 3 m in front of the player start, 1.2 m above the floor point, looking
+back at it. In every one the player is in the centre of the frame, facing the camera, undimmed, with feet on the floor.
+The level geometry matches milestone 1's screenshots.
+
+| Set | Level | Player stands on the floor | Faces the camera | Undimmed | Notes |
+|---|---|---|---|---|---|
+| AE | 1 | yes | yes | yes | ae-level1-player.png: Konoko (TCTF armour) on the warehouse floor plates, a cabinet behind her. |
+| AE | 2 | not visible | yes | yes | ae-level2-player.png: `k3` (blue uniform) seen from the waist up behind a counter; a crate occludes the left of the view. Head height is consistent with standing on the floor behind the counter. A dimmed striker far right. |
+| AE | 3 | yes | yes | yes | ae-level3-player.png: next to the motorbike, feet on the paving. |
+| AE | 4 | yes | yes | yes | ae-level4-player.png: dark green hangar floor. |
+| AE | 6 | yes | yes | yes | ae-level6-player.png: blue tiled floor in front of a shutter door. |
+| AE | 8 | yes | yes | yes | ae-level8-player.png: `k4_A` (crop top, cargo trousers) in the garage. |
+| AE | 9 | yes | yes | yes | ae-level9-player.png: green grid floor. |
+| AE | 10 | yes | yes | yes | ae-level10-player.png: a dimmed striker visible through the doorway behind her. |
+| AE | 11 | yes | yes | yes | ae-level11-player.png: `k4_F` (sunglasses) by the stairs. |
+| AE | 12 | yes | yes | yes | ae-level12-player.png: concrete roof. |
+| AE | 13 | yes | yes | yes | ae-level13-player.png: `k4_G` in the dark blue dream room. |
+| AE | 14 | yes | yes | yes | ae-level14-player.png: yellow-lit corridor. |
+| AE | 18 | yes | yes | yes | ae-level18-player.png: `k4_L` (leather jacket) in front of a vault door. |
+| AE | 19 | yes | yes | yes | ae-level19-player.png: `k4_K` (jeans) in the compound yard between crates and barrels. |
+| Vanilla | 1 | yes | yes | yes | Same as AE. |
+| Vanilla | 2 | not visible | yes | yes | Same as AE (behind the counter). |
+| Vanilla | 3 | yes | yes | yes | Same as AE. |
+| Vanilla | 4 | yes | yes | yes | Same as AE. |
+| Vanilla | 6 | yes | yes | yes | Same as AE. |
+| Vanilla | 8 | yes | yes | yes | Same as AE. |
+| Vanilla | 9 | yes | yes | yes | Same as AE. |
+| Vanilla | 10 | yes | yes | yes | Same as AE. |
+| Vanilla | 11 | yes | yes | yes | Same as AE. |
+| Vanilla | 12 | yes | yes | yes | Same as AE. |
+| Vanilla | 13 | yes | yes | yes | Same as AE. |
+| Vanilla | 14 | yes | yes | yes | Same as AE. |
+| Vanilla | 18 | yes | yes | yes | overlay: 2 unresolved ("89 shown of 91 placed · 2 unresolved · 19 classes"). Same view as AE. |
+| Vanilla | 19 | yes | yes | yes | Same as AE. |
+
+Other placed characters: in ae-level8-crowd2-fps.png the lobby strikers (facing 192°) and the civilian (facing 176°)
+show their backs to a camera looking towards -Z, which matches their facings.
+
+FPS with all placed characters (overlay after 300 frames): AE level 8 (138 characters) 120 at the default pose
+(ae-level8-fps.png, no character in view) and 120 with six characters in view (ae-level8-crowd2-fps.png: camera
+23,14,6 yaw 0, 649 draw calls, 160k primitives; ae-level8-crowd3-fps.png: 667 draw calls, 179k primitives), vanilla
+level 18 120 (vanilla-level18-fps.png). AE level 1 at the player start: 120 (ae-level1-player-fps.png). Characters
+mode (Konoko running): 120, measured from the wall-clock time of 1,200 extra settle frames because that mode shows no
+FPS counter. 120 is the display's vsync cap, so every reading meets the 60 FPS target. The 3–23 FPS shown in the
+player-start screenshots are taken after the default 30 frames and include shader compilation; they are not
+steady-state readings.
+
+## Findings
+- **No code changes.** Nothing in the decision table applied: the facings, the character frame, the limb rotations,
+  floor contact, textures and texture sides are right, and the overlay composition looks natural.
+- **SH_dream_lab floats (known, not fixed).** At body scale 7 her mesh starts about 2.3 units above her idle's floor,
+  and uniform scaling multiplies that to about 16 units (1.6 m). ae-SH-dream-lab-side-pitch0.png puts her feet about
+  1.6–2 m above the grid. She appears only in the dream level; revisit with the real engine's height rule.
+- **Dimming works but is a weak cue on its own.** Characters not present at start get `DimmedBrightness` 0.35 on
+  their albedo. An A/B of the same class at the same camera offset (the player Konoko against the not-present
+  `konoko` placement in AE level 1: ae-level1-konoko-present-vs-dimmed-AB.png) measures face 185/149/107 against
+  63/50/33 and chest 113/107/104 against 34/32/31, about 0.32×. The Task 12 thug (ae-level1-dimmed-thug.png) is
+  dimmed too (belt 108/95/51 undimmed in ae-thug-wh-1-idle-undimmed.png against 33/28/12). But without an undimmed
+  character in the same frame, a dimmed character just looks like a darkly dressed one in a dark room. That is why the
+  reviewer could not see it. A clearer cue (desaturation, a tint, or translucency) is worth considering; no code was
+  changed here.
+- **The floor grid does not follow root motion.** In the Characters mode the camera follows the pelvis, but the
+  10 m grid stays at the origin. A looping run with root motion leaves the grid after about a second.
+  ae-characters-mode-fps-1500.png shows her running with no floor visible. Consider moving the grid with the
+  character, snapped to its 0.5 m squares.
+- **Framing.** At distance 3.5 the orbit target (0.9 m × body scale) crops high poses such as the uppercut's raised
+  fist (ae-konoko-punch-heavy-f12.png). This is cosmetic; the wheel zooms out.
+- **AE level 2 player start** is behind a counter, so her feet are hidden from the 3 m camera. Floor contact was
+  judged on the other 13 levels.
+- **Not checked:** interactive keys (F4–F7, L, Space, arrows, the speed slider, the check boxes, the filter box). These
+  need a user at the keyboard.

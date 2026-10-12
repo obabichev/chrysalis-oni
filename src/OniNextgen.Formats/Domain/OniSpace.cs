@@ -8,7 +8,7 @@ namespace OniNextgen.Formats.Domain;
 /// </summary>
 public static class OniSpace
 {
-    /// <summary>Engine metres per Oni unit.</summary>
+    /// <summary>Engine metres per Oni unit. Settled with Konoko (17.1 units → 1.71 m), docs/formats/environment.md.</summary>
     public static readonly float Scale = 0.1f;
 
     /// <summary>Negate Z. Not needed: Oni data is right-handed like Godot (sign text reads correctly).</summary>

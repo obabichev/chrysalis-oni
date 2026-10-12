@@ -72,6 +72,9 @@ user-data folder (`oni-legal-data/screenshots/`), not in the repository.
   the AE level 1 doors are 3.3 m, desks 0.9 m, door keypads 0.42 m, the caution sign 0.43 m and floor-to-floor 5 m:
   Oni's architecture is oversized by about 1.2–1.6× against real-world sizes, but no single scale fits both doors
   (≈2 m would need 0.06, making desks 0.54 m) and furniture, so the round 0.1 stays.
+  **Settled in milestone 2 with Konoko** (spec §8.11): her idle frame 0 mesh spans 17.1 units from sole to crown with
+  her feet on the floor point (`Konoko_idle_is_about_17_units_tall`), i.e. 1.71 m, and the TRAM position track's
+  precomputed toe-to-head height is 18.31 units (1.83 m). A 1.7–1.8 m woman next to 3.3 m doors confirms 0.1.
 - Baked vertex light is applied ×1 (`LevelBuilder.VertexLightScale`). The quad light values already use the full range
   (AE level 1: mean brightest channel 118, max 255, about 48% of corners at 128 or above); ×2 would clip almost half
   the level to white. At ×1 lit interiors already reach near-white (AE level 6 default view).
