@@ -33,7 +33,8 @@ public partial class Main : Node3D
     private CharacterMode _characters = null!;
     private PlayMode _play = null!;
     private bool _flying;
-    private int _finishCountdown = -1;
+    private int _walkCountdown = -1;
+    private readonly Stopwatch _batchClock = Stopwatch.StartNew();
     private BuiltLevel? _level;
     private LevelCharacterLayer? _levelCharacters;
     private int _levelNumber;
@@ -81,12 +82,6 @@ public partial class Main : Node3D
         _picker.ChangeFolderRequested += AskForFolder;
         _picker.CharactersRequested += () => _ = EnterCharactersInteractivelyAsync();
 
-        if (_args.Batch)
-            GetTree().CreateTimer(BatchTimeoutSeconds).Timeout += () =>
-            {
-                GD.PushError($"batch run did not finish within {BatchTimeoutSeconds} s");
-                GetTree().Quit(4);
-            };
         StartWithConfiguredFolder();
     }
 
@@ -280,7 +275,7 @@ public partial class Main : Node3D
             foreach (var issue in level.Issues.Concat(characters.Issues)) GD.PushWarning(issue.Message);
             _overlay.SetLevel(level, totalMs);
             if (_args.ExitAfterLoad) GetTree().Quit(issues == 0 ? 0 : 3);
-            else if (_args.ScriptedPlay) { }   // the screenshot or the report follows when the script ends
+            else if (_args.ScriptedPlay) { }   // the screenshot or the walk check follows when the script ends
             else if (_args.Screenshot is not null) _screenshotCountdown = _args.SettleFrames; // let rendering settle first
         }
         catch (Exception ex)
@@ -416,7 +411,7 @@ public partial class Main : Node3D
         if (!_args.Batch) Input.MouseMode = playing ? Input.MouseModeEnum.Captured : Input.MouseModeEnum.Visible;
     }
 
-    /// <summary>The input script ended: freeze for the screenshot, or let her settle and report where she ended up.</summary>
+    /// <summary>The input script ended: freeze for the screenshot, or let her settle and report the walk check.</summary>
     private void OnScriptFinished()
     {
         if (_args.Screenshot is not null)
@@ -426,8 +421,18 @@ public partial class Main : Node3D
         }
         else
         {
-            _finishCountdown = _args.SettleFrames;
+            _walkCountdown = _args.SettleFrames;
         }
+    }
+
+    /// <summary>Prints the walk-check line and quits: 0 passed, 5 failed (FPS is judged only with a window).</summary>
+    private void ReportWalkCheck()
+    {
+        var check = _play.Check!;
+        double? fps = DisplayServer.GetName() == "headless" ? null : Engine.GetFramesPerSecond();
+        bool onFloor = _play.Controller!.OnFloor;
+        GD.Print($"walk level {_levelNumber} '{_play.Setup?.Character.ClassName}': {check.Summary(onFloor, fps)}");
+        GetTree().Quit(check.Failures(onFloor, fps).Count == 0 ? 0 : 5);
     }
 
     private async Task EnterCharactersAsync()
@@ -511,11 +516,17 @@ public partial class Main : Node3D
 
     public override void _Process(double delta)
     {
-        if (_finishCountdown >= 0 && --_finishCountdown == 0)
+        // Real time, not game time: with --fixed-fps a slow load would otherwise use up the budget in a few seconds.
+        if (_args.Batch && _batchClock.Elapsed.TotalSeconds > BatchTimeoutSeconds)
         {
-            _finishCountdown = -1;
-            GD.Print($"{_play.Status} · script finished");
-            GetTree().Quit(0);
+            GD.PushError($"batch run did not finish within {BatchTimeoutSeconds} s");
+            GetTree().Quit(4);
+            return;
+        }
+        if (_walkCountdown >= 0 && --_walkCountdown == 0)
+        {
+            _walkCountdown = -1;
+            ReportWalkCheck();
             return;
         }
         if (_screenshotCountdown < 0 || --_screenshotCountdown > 0) return;

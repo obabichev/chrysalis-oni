@@ -1,4 +1,5 @@
 using System.Numerics;
+using OniNextgen.Formats.Tests.Support;
 using OniNextgen.Simulation;
 
 namespace OniNextgen.Formats.Tests.Simulation;
@@ -48,5 +49,44 @@ public class InputScriptTests
     {
         var ex = Assert.Throws<FormatException>(() => InputScript.Parse(text));
         Assert.Equal(message, ex.Message);
+    }
+
+    [Fact]
+    public void A_walk_check_passes_on_open_ground_and_counts_overlaps_and_endings()
+    {
+        var d = new ControllerDriver(MoveAnimations.Konoko());
+        var check = new WalkCheck();
+        var script = InputScript.Parse("wait:1s,forward:3s,forward+jump:20t,forward:40t,wait:3s");
+        for (int t = 0; t < script.TotalTicks; t++)
+        {
+            d.Run(script.At(t, MathF.PI), 1);   // camera yaw π looks along +Z, her facing
+            check.Record(d.Controller, d.World);
+        }
+        Assert.Empty(check.Failures(d.Controller.OnFloor, 120));
+        Assert.Equal(script.TotalTicks, check.Ticks);
+        Assert.True(check.AirTicks > 40);
+        Assert.True(check.Travel > 150);
+        Assert.Equal(0f, check.Climb);
+        Assert.StartsWith("ok · ", check.Summary(true, null));
+        Assert.Contains("fps n/a", check.Summary(true, null));
+
+        Assert.Equal(new[] { "did not end on a floor", "59 FPS" }, check.Failures(false, 59));
+
+        var kerb = new ControllerDriver(MoveAnimations.Konoko(), BoxCollisionWorld.Flat().Add(new Vector3(-50, 0, 20), new Vector3(50, 3.5f, 500)));
+        var up = new WalkCheck();
+        for (int t = 0; t < 120; t++)
+        {
+            kerb.Run(new MovementIntent(new Vector2(0, 1)), 1);
+            up.Record(kerb.Controller, kerb.World);
+        }
+        Assert.Equal(3.5f, up.Climb);
+        Assert.Contains("climbed 3.5", up.Summary(true, null));
+
+        var inside = new WalkCheck();
+        var wall = BoxCollisionWorld.Flat().Add(new Vector3(-2, 0, -2), new Vector3(2, 30, 2));   // a pillar right where she stands
+        inside.Record(d.Controller, wall);
+        var c = new CharacterController(MoveAnimations.Konoko(), Vector3.Zero, 0);
+        inside.Record(c, wall);
+        Assert.Equal(1, inside.InsideTicks);
     }
 }

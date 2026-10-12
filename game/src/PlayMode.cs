@@ -10,7 +10,7 @@ namespace OniNextgen.Game;
 /// <summary>
 /// Play (spec §3.4): Konoko under the movement controller in a loaded level. The controller steps once per physics tick
 /// (60 Hz) with input from the input map (<see cref="PlayInput"/>) or from an <see cref="InputScript"/>; rendering
-/// interpolates between the last two ticks.
+/// interpolates between the last two ticks. A scripted run also records a <see cref="WalkCheck"/>.
 /// </summary>
 public partial class PlayMode : Node3D
 {
@@ -48,6 +48,7 @@ public partial class PlayMode : Node3D
     public CharacterController? Controller => _controller;
     public PlayerSetup? Setup => _setup;
     public PlayCamera Camera => _camera;
+    public WalkCheck? Check { get; private set; }
     public InputScript? Script => _script;
 
     public override void _Ready()
@@ -78,6 +79,7 @@ public partial class PlayMode : Node3D
         _scriptTick = 0;
         _spawnTicks = 0;
         _placed = false;
+        Check = script is null ? null : new WalkCheck();
         Paused = false;
         _camera.Reset(Target(_controller.Position), _controller.Facing);
         if (orbit is [var yaw, var pitch, var distance])
@@ -96,6 +98,7 @@ public partial class PlayMode : Node3D
         _poser = null;
         _setup = null;
         _script = null;
+        Check = null;
         _camera.Current = false;
     }
 
@@ -113,6 +116,7 @@ public partial class PlayMode : Node3D
         var intent = _script?.At(_scriptTick, _camera.Yaw) ?? PlayInput.Read(_camera.Yaw);
         _controller.Step(intent, _world);
         _poser.Update(_controller);
+        Check?.Record(_controller, _world);
         if (_script is not null && ++_scriptTick == _script.TotalTicks) ScriptFinished?.Invoke();
     }
 
