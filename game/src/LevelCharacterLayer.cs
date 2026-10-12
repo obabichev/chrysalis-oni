@@ -16,6 +16,7 @@ public sealed class LevelCharacterLayer
     private readonly List<CharacterAssets> _assets = new();
     private readonly List<string> _failedClasses = new();
     private bool _startOnly;
+    private bool _playerHidden;
 
     private LevelCharacterLayer(LevelCharacters source) => Source = source;
 
@@ -89,7 +90,15 @@ public sealed class LevelCharacterLayer
     public void SetStartOnly(bool on)
     {
         _startOnly = on;
-        foreach (var (placement, built) in _placed) built.Root.Visible = !on || placement.InitiallyPresent;
+        foreach (var (placement, built) in _placed)
+            built.Root.Visible = (!on || placement.InitiallyPresent) && !(_playerHidden && placement.IsPlayer);
+    }
+
+    /// <summary>Hides the player-start character while Play shows the controlled one in its place.</summary>
+    public void SetPlayerHidden(bool hidden)
+    {
+        _playerHidden = hidden;
+        SetStartOnly(_startOnly);
     }
 
     public void SetLit(bool lit)

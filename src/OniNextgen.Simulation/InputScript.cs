@@ -1,0 +1,92 @@
+using System.Globalization;
+
+namespace OniNextgen.Simulation;
+
+/// <summary>
+/// Scripted input for automated play (spec §3.4 "--input=forward:3s,jump"). A script is a comma-separated list of steps
+/// <c>action[+action…][:duration]</c>. Actions: <c>wait</c>, <c>forward</c>, <c>back</c>, <c>left</c>, <c>right</c>
+/// (relative to the camera, like W/S/A/D), <c>walk</c>, <c>sprint</c>, <c>jump</c>, <c>crouch</c> (held during the step).
+/// Durations: <c>3s</c>, <c>0.5s</c>, <c>250ms</c> or <c>20t</c> (ticks); the default is one tick, so <c>jump</c> alone
+/// is a tap.
+/// </summary>
+public sealed class InputScript
+{
+    public const int TicksPerSecond = 60;
+
+    /// <summary>The action names, in the order error messages list them.</summary>
+    public static readonly IReadOnlyList<string> Actions = new[]
+    {
+        "wait", "forward", "back", "left", "right", "walk", "sprint", "jump", "crouch",
+    };
+
+    private readonly List<(HashSet<string> Actions, int Ticks)> _steps;
+
+    private InputScript(List<(HashSet<string>, int)> steps, string text)
+    {
+        _steps = steps;
+        Text = text;
+        TotalTicks = steps.Sum(s => s.Item2);
+    }
+
+    public string Text { get; }
+    public int TotalTicks { get; }
+    public int StepCount => _steps.Count;
+
+    /// <exception cref="FormatException">An unknown action, a bad duration or an empty step; the message names the step.</exception>
+    public static InputScript Parse(string text)
+    {
+        var steps = new List<(HashSet<string>, int)>();
+        foreach (var raw in text.Split(','))
+        {
+            string step = raw.Trim();
+            if (step.Length == 0) throw new FormatException($"empty step in input script '{text}'");
+            int colon = step.IndexOf(':');
+            string names = colon < 0 ? step : step[..colon];
+            int ticks = colon < 0 ? 1 : ParseDuration(step[(colon + 1)..], step);
+            var actions = new HashSet<string>(names.Split('+').Select(n => n.Trim()), StringComparer.Ordinal);
+            foreach (var a in actions)
+                if (!Actions.Contains(a))
+                    throw new FormatException($"unknown action '{a}' in step '{step}' (known: {string.Join(", ", Actions)})");
+            steps.Add((actions, ticks));
+        }
+        return new InputScript(steps, text);
+    }
+
+    /// <summary>
+    /// The intent at <paramref name="tick"/> (0-based) with directions relative to <paramref name="cameraYaw"/>; no input
+    /// after the end.
+    /// </summary>
+    public MovementIntent At(int tick, float cameraYaw)
+    {
+        foreach (var (actions, ticks) in _steps)
+        {
+            if (tick < ticks)
+            {
+                float forward = (actions.Contains("forward") ? 1 : 0) - (actions.Contains("back") ? 1 : 0);
+                float right = (actions.Contains("right") ? 1 : 0) - (actions.Contains("left") ? 1 : 0);
+                return new MovementIntent(MovementIntent.FromCamera(forward, right, cameraYaw),
+                    Walk: actions.Contains("walk"), Sprint: actions.Contains("sprint"),
+                    Jump: actions.Contains("jump"), Crouch: actions.Contains("crouch"));
+            }
+            tick -= ticks;
+        }
+        return MovementIntent.None;
+    }
+
+    private static int ParseDuration(string text, string step)
+    {
+        double value;
+        double scale;
+        if (text.EndsWith("ms", StringComparison.Ordinal)) (value, scale) = (Number(text[..^2]), TicksPerSecond / 1000.0);
+        else if (text.EndsWith('s')) (value, scale) = (Number(text[..^1]), TicksPerSecond);
+        else if (text.EndsWith('t')) (value, scale) = (Number(text[..^1]), 1);
+        else throw new FormatException($"duration '{text}' in step '{step}' needs a unit: s, ms or t");
+        int ticks = (int)Math.Round(value * scale);
+        if (ticks < 1) throw new FormatException($"duration '{text}' in step '{step}' is shorter than one tick");
+        return ticks;
+
+        double Number(string n) => double.TryParse(n, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && v > 0
+            ? v
+            : throw new FormatException($"bad duration '{text}' in step '{step}'");
+    }
+}

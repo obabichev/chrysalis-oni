@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using Godot;
 using OniNextgen.Formats.Container;
@@ -21,6 +22,9 @@ public partial class DebugOverlay : MarginContainer
     private string _characters = "";
 
     public FreeCamera? Camera { get; set; }
+
+    /// <summary>The Play line (movement state, animation, floor, speed), or null when not playing.</summary>
+    public Func<string?>? PlayStatus { get; set; }
 
     public override void _Ready()
     {
@@ -58,6 +62,7 @@ public partial class DebugOverlay : MarginContainer
             $"{Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame):N0} draw calls · " +
             $"speed {speed:0.0} m/s · mode {_mode}\n" +
             $"camera {position.X:0.0} {position.Y:0.0} {position.Z:0.0}\n{_level}\n" +
-            (_characters.Length > 0 ? _characters + "\n" : "") + _data;
+            (_characters.Length > 0 ? _characters + "\n" : "") +
+            (PlayStatus?.Invoke() is { Length: > 0 } play ? play + "\n" : "") + _data;
     }
 }
