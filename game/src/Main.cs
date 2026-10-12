@@ -61,7 +61,7 @@ public partial class Main : Node3D
         ui.AddChild(_picker);
         _picker.LevelChosen += number => _ = LoadLevelAsync(number);
         _picker.ChangeFolderRequested += AskForFolder;
-        _picker.CharactersRequested += () => _ = EnterCharactersAsync();
+        _picker.CharactersRequested += () => _ = EnterCharactersInteractivelyAsync();
 
         StartWithConfiguredFolder();
     }
@@ -248,6 +248,19 @@ public partial class Main : Node3D
         SetLevelVisible(false);
         _camera.Current = false;
         await _characters.OpenAsync(data);
+    }
+
+    private async Task EnterCharactersInteractivelyAsync()
+    {
+        try
+        {
+            await EnterCharactersAsync();
+        }
+        catch (Exception ex)
+        {
+            // The mode already shows the message in its info label; it stays open so Esc still goes back.
+            GD.PushError(ex.ToString());
+        }
     }
 
     private void ShowStartScreen()

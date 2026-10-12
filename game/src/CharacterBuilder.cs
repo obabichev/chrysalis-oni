@@ -73,7 +73,8 @@ public static class CharacterBuilder
     /// <summary>Albedo multiplier for characters that are not present at level start.</summary>
     public const float DimmedBrightness = 0.35f;
 
-    /// <param name="textures">Shared between classes so a texture used by many classes is uploaded once.</param>
+    /// <param name="textures">Uploads shared by the parts of this build, keyed by the loaded texture object (new objects on every
+    /// load, so a cache must not outlive its batch: the caller clears it, and disposes the values, when it is done).</param>
     public static CharacterAssets Prepare(Character character, Dictionary<OniTexture, ImageTexture> textures)
     {
         int count = character.Body.Parts.Count;

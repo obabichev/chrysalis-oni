@@ -66,7 +66,17 @@ public partial class CharacterMode : Node3D
         if (ReferenceEquals(data, _data) && _catalog.Count > 0) return;
         _data = data;
         _info.Text = "Reading character classes…";
-        _catalog = await Task.Run(() => CharacterCatalog.List(data));
+        try
+        {
+            _catalog = await Task.Run(() => CharacterCatalog.List(data));
+        }
+        catch (Exception ex)
+        {
+            _data = null;   // so that opening the mode again retries
+            GD.PushError(ex.ToString());
+            _info.Text = $"Could not read the character classes:\n{ex.Message}";
+            throw;
+        }
         _classes.Clear();
         foreach (var entry in _catalog)
             _classes.SetItemMetadata(_classes.AddItem(entry.Level == 0 ? entry.Name : $"{entry.Name}  (level {entry.Level})"), entry.Name);
@@ -109,6 +119,9 @@ public partial class CharacterMode : Node3D
                 }
             });
             _built?.Root.QueueFree();
+            // The texture cache lives for one class: its keys are per-load Texture objects and would never hit again.
+            foreach (var texture in _textures.Values) texture.Dispose();
+            _textures.Clear();
             _files?.Dispose();
             _files = files;
             _built = CharacterBuilder.Instantiate(CharacterBuilder.Prepare(character, _textures));
