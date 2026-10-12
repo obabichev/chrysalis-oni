@@ -79,6 +79,13 @@ variant (`Combat`, `RightPistol`, `Panic`…) are the armed/alert stands. Type `
 fidget played after the idle timers, not the stand. Result for all 124 AE classes (from OniSplit XML): COMGUYidle1 54,
 KONOKOidle1 33, STRIKEidle1 22, NINJAidle1 10, TANKERidle1 4, SHINZOMidle1 1; none without a match.
 
+Our loader (`CharacterLoader`, milestone 2) applies this rule to the merged set (`AnimationSet.FindIdle`). A class whose
+collection does not resolve (vanilla level 18 `sniper_generic` → `TRACTanker_animations`) has an empty set and no idle;
+it is shown in its rest pose and the name is counted as unresolved. `CharacterCatalog` lists each class name once, from
+the first file that has it (level0, then levels in order): 124 classes in AE, 123 distinct names among vanilla's 566
+per-level copies. The body size scale is the midpoint of 0xC60..0xC64 and applies uniformly to the whole character,
+root motion included.
+
 ### TRSC: aiming-screen collection (96 bytes) and ONCV/ONCP
 - **TRSC:** uint16 count at 0x1E, links to TRAS from 0x20 (11–14 entries). TRAS are aiming overlays for weapons:
   not needed until milestone 4. Keep the link only.

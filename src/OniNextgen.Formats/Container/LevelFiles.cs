@@ -48,5 +48,9 @@ public sealed class LevelFiles : IDisposable
         return null;
     }
 
-    public void Dispose() => Level.Dispose();
+    /// <summary>Closes the level file. Level0 (<see cref="Globals"/>) belongs to <see cref="GameData"/> and stays open.</summary>
+    public void Dispose()
+    {
+        if (!ReferenceEquals(Level, Globals)) Level.Dispose();
+    }
 }
