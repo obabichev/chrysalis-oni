@@ -212,6 +212,21 @@ First level is ignored. A parent loop is a format error; an unresolved parent en
 rule AE `konoko_generic` has 569 entries from `TRACkonoko_animations > TRACkonokolev1_animations >
 TRACkonokocore_animations`. The engine's exact rule is still unverified; milestone 3's state machine may refine it.
 
+## Sampling (our pose sampler, milestone 2)
+
+`PoseSampler.SampleFrame(animation, frame, loop, rootMotion)` takes a fractional frame (time × 60):
+- Rotations: per bone, the keys around the frame are blended with the normalized linear interpolation above. When
+  looping, the frame wraps by N; in the last tick (N−1 < f < N) every bone blends from frame N−1 to frame 0. Without
+  looping the frame is clamped to 0..N−1.
+- Root: `(RootTravel[i] + v[i]·t + loops · RootTravel[N]).x/z` and the height blended between frames (in the last tick
+  towards frame 0). RealWorld animations have no heights; their root height is 0. Root motion off keeps the height only.
+- World transforms: `World[i] = World[parent] · Translate(TRTA[i]) · Rotate(q[i])`, the pelvis starting from
+  `Translate(root)`.
+- Overlays (ruling, judged visually in milestone 2's checklist): the overlay is sampled like any animation; bones in
+  its replaced mask take its rotation, bones only in its used mask get `base · overlay`, all other bones and the root
+  keep the base pose (the viewer's base is the class's idle).
+At integer frames this reproduces OniSplit's per-frame Collada samples (see "Measured agreement").
+
 ## TRAS (aiming screen)
 
 | Offset | Type | Meaning |
