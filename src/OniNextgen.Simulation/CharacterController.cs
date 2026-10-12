@@ -253,7 +253,7 @@ public sealed class CharacterController
             _jumpBuffer = 0;
             // R-Momentum: from a moving state the running speed carries through the jump; from standing the start plays.
             _carryMomentum = Group(State) != StateGroup.Standing;
-            Momentum = _carryMomentum ? Rotate(_lastVelocity) : Vector2.Zero;
+            Momentum = _carryMomentum ? Rotate(_lastVelocity * Settings.BodyScale) : Vector2.Zero;
         }
         BlendLength = MovementSet.BlendLength(choice, Animation);
         _blendFromVelocity = _lastVelocity;

@@ -103,6 +103,18 @@ public class AirMovementTests
     }
 
     [Fact]
+    public void A_running_jump_keeps_its_speed_with_a_scaled_body()
+    {
+        var d = new ControllerDriver(MoveAnimations.Konoko(), null, default, 0, new ControllerSettings { BodyScale = 1.75f });
+        d.Run(Move(North), 60);
+        float speed = d.Controller.Velocity.Y;
+        d.Run(Move(North, jump: true), 1);
+        d.RunUntil(Move(North), c => !c.OnFloor);
+        d.Run(Move(North), 1);
+        Assert.Equal(speed, d.Controller.Velocity.Y, 3);
+    }
+
+    [Fact]
     public void A_jump_from_the_atomic_first_step_interrupts_it_through_the_replace_atomic_shortcut()
     {
         var d = Konoko().Run(Move(North), 3).Run(Move(North, jump: true), 1);

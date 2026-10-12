@@ -25,7 +25,7 @@ public sealed record ControllerSettings
     /// <summary>…until the facing is within this of the wanted direction.</summary>
     public float StartAngle { get; init; } = 30f;
 
-    /// <summary>R-Buffer: a jump or crouch press stays wanted for this many ticks.</summary>
+    /// <summary>R-Buffer: a jump or crouch press stays wanted for the press tick plus this many ticks.</summary>
     public int InputBufferTicks { get; init; } = 8;
 
     /// <summary>R-Sprint: releasing and pressing a direction again within this many ticks starts a sprint.</summary>
