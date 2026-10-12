@@ -57,15 +57,23 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
   - Mouse: look (orbits the camera around her); wheel: zoom.
   - Shift: sprint (or double-tap W, or any direction: release and press it again quickly).
   - Alt: walk.
-  - Ctrl or C: crouch (hold; with a direction: crouch-walk or crouch-run).
+  - C or Ctrl: hold to crouch (with a direction: crouch-walk or crouch-run). Pressing crouch while running or
+    sprinting rolls or slides instead (below).
   - Space: jump (tap for a short jump, hold for higher; no steering in the air).
-  - F8: free camera and back (Konoko waits). F9: collision view (green edges of the collision triangles).
+  - F8: free camera and back (Konoko waits). F9: collision view (green edges of the collision triangles). At level
+    start, invisible quads whose script group the level's `main()` hides are left out (level 1's start hall is open);
+    everything that is drawn collides, and barriers that later scripts switch (level 1's forcefields) stay solid until
+    the script runtime exists.
   - Esc: level list (Play pauses and the mouse is released; Esc again resumes). A click takes the mouse back.
 
   **Roll vs slide:** press crouch while *running* and she rolls forward (`KONCOMcrouch_fw`); press it while
-  *sprinting* (Shift held or double-tapped) and she slides feet first (`KONOKOrun_slide`). A collision view note: at
-  level start the quads whose script group the level's `main()` hides are left out (level 1's start hall is open);
-  barriers that later scripts switch (level 1's forcefields) stay solid until the script runtime exists.
+  *sprinting* (Shift held or double-tapped) and she slides feet first (`KONOKOrun_slide`).
+
+  **Before you play:**
+  - Level 1's forcefields are invisible walls in the start area until scripting arrives (milestone 5): their particles
+    are not drawn yet, but the barriers still block her, so she bumps into nothing visible there.
+  - On macOS prefer C for crouch: Ctrl+Space (switch input source) and Ctrl+arrows (switch Spaces) are system
+    shortcuts, so Ctrl plus jump or plus the arrow keys can trigger them instead.
 - **Characters**: pick a class and an animation (type in the filter box). Space play/pause, Left/Right step a frame,
   the slider sets the speed (0.1×–2×), Loop and Root motion check boxes, L lighting, right mouse drag orbits, the wheel
   zooms, Esc goes back. Overlay animations (recoils, hits) play on top of the idle.
@@ -77,7 +85,7 @@ reading, since the first frames include shader compilation), `--collision`, `--c
 `--input=SCRIPT` (for example `wait:1s,forward:3s,forward+jump:20t,wait:2s`; actions `wait forward back left right walk
 sprint jump crouch`, joined with `+`, durations `s`, `ms` or `t` ticks; the run then either freezes for `--screenshot`
 or prints a walk-check line and exits 0 or 5), `--spawn=x,y,z,facing` (Oni units, degrees), `--orbit` relative to
-Konoko's facing. Unattended runs give up after 180 s.
+Konoko's facing, `--look=dx,dy` (turns the play camera by that much mouse motion, in pixels, every frame). Unattended runs give up after 180 s.
 
 Caveats:
 - The Godot editor builds C# with the system dotnet (`/usr/local/share/dotnet`, currently 6.0) and ignores `~/.dotnet`.

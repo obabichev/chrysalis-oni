@@ -262,11 +262,14 @@ display's vsync cap; nothing is below 60.
 
 ## Open questions (later milestones)
 - **Forcefields and lasers need scripting (milestone 5).** Level 1's forcefield quads 3511/241 stay solid because
-  only `main()`'s literal `env_show` statements before the first `sleep` are applied; the moving lasers are TRIG
-  objects switched on by `trig_activate`. Both need the script runtime.
-- **Vehicles hidden at start in levels 18/19 until scripts run.** Level 18 hides 614 colliding quads (groups 171–174)
-  and level 19 2,069 (mostly animated-vehicle gunk) from collision at start; the renderer still draws them, and they
-  move only with `env_anim` (script runtime).
+  only `main()`'s literal `env_show` statements before the first `sleep` are applied, and only to invisible quads; the
+  moving lasers are TRIG objects switched on by `trig_activate`. Both need the script runtime. Until then the
+  forcefields are invisible walls in the start area (their particles are not drawn either): tell the user.
+- **Groups hidden at start keep their visible quads solid (final-review fix).** `main()`'s `env_show … 0` now removes
+  only invisible quads from collision (level 1 quad 927, level 19 group 915's 5 quads). Visible quads of those groups
+  are drawn and collide, because intro cutscenes show them again before the player gets control (level 8 doors
+  321–325, level 9 groups 100–104, level 18 groups 171–174; collision.md §4.1). The level 18/19 vehicles stay where
+  they are drawn and move only with `env_anim` (script runtime).
 - **Shinatama hovers, faithfully.** `SH_generic` plays Konoko's animations, whose height track was made for Konoko's
   legs; the original places her by the same heights, so she floats about 23 cm (movement.md §8). Kept faithful; an
   optional cosmetic correction can come later.
@@ -290,3 +293,12 @@ display's vsync cap; nothing is below 60.
   follows the camera, so she runs elsewhere; ae11-apex.png and ae11-falling.png show that other path.)
 - **Camera spring arm at some starts.** In levels 3, 6, 13 and 14 the arm is shorter than 3.5 m at the start (1.6–3.0
   m) because a wall or object is behind her; she stays visible (above the 0.6 m hide distance).
+- **The camera arm is cast every rendered frame (final-review fix).** Godot's `SpringArm3D` resolved its cast at the
+  60 Hz physics rate while the orbit point and mouse look change every rendered frame (120 Hz here), so a fast turn
+  next to a wall could leave the camera behind the wall for a frame. `PlayCamera` now sweeps its own 0.25 m sphere
+  (`CastMotion`, 0.05 m margin) after every follow step and rotation. Check: AE level 1, spawned at the wall
+  (`--spawn=-1126,-340,-60,180 --input=wait:4s --orbit=0,-10,3.5 --look=30,0`, windowed), with a temporary per-frame
+  test of the segment from the orbit point to the camera against the level: old arm 16 of 480–510 frames behind
+  geometry per run, new arm 0 in three runs (and 0 vs 2 with a pitching spin). fix-wall-spin-level-41/60/83.png: no
+  wall interior; at arm 0.4 m she is hidden and the view looks along the hall; at 3.5 m she is seen from the front
+  with the wall behind her. The overlay in Play now shows the play camera's position and no free-camera speed.
