@@ -144,4 +144,23 @@ public class PlacementTests
         Assert.Contains(level.Issues, i => i.Message.Contains("ONCC") && i.Message.Contains("expected at least 0xC98"));
         Assert.Throws<OniFormatException>(() => LevelCharactersLoader.Load(data, 1, new LoadOptions { Strict = true }));
     }
+    [Fact]
+    public void A_truncated_character_list_is_an_issue_in_lenient_mode_and_fatal_in_strict_mode()
+    {
+        using var dir = new TempDir();
+        SyntheticCharacters.Write(dir.Path, level1Extras: (b, raw) =>
+        {
+            var block = PlacementPayloads.ObjectList(PlacementPayloads.CharObject(Player))[..^4];   // OBJC cut short
+            b.Add("BINA", PlacementLoader.CharacterBinaryName,
+                new PayloadWriter().At(0x08).Int32(block.Length).UInt32(raw.Add(block)).At(0x20).ToArray());
+        });
+        using var data = GameData.Open(dir.Path);
+
+        var level = LevelCharactersLoader.Load(data, 1);
+
+        Assert.Empty(level.Placements);
+        Assert.Empty(level.Classes);
+        Assert.Contains(level.Issues, i => i.Message.Contains("BINA") && i.Message.Contains("exceeds the data"));
+        Assert.Throws<OniFormatException>(() => LevelCharactersLoader.Load(data, 1, new LoadOptions { Strict = true }));
+    }
 }

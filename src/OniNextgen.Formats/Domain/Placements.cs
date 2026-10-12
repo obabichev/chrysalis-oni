@@ -62,16 +62,27 @@ public static class LevelCharactersLoader
 {
     /// <summary>
     /// Reads the level's CHAR placements and loads each distinct class once (level file first, then level0).
-    /// Strict mode throws on format errors; unresolved classes are always counted, never errors.
+    /// Strict mode throws on format errors; in lenient mode a bad placement list is an issue and yields no placements,
+    /// and a class that fails to load is an issue. Unresolved classes are always counted, never errors.
     /// </summary>
     public static LevelCharacters Load(GameData data, int level, LoadOptions? options = null)
     {
         options ??= new LoadOptions();
         using var files = data.OpenLevel(level);
-        var placements = PlacementLoader.Read(files.Level);
+        var issues = new List<LoadIssue>();
+        IReadOnlyList<CharacterPlacement> placements;
+        try
+        {
+            placements = PlacementLoader.Read(files.Level);
+        }
+        catch (OniFormatException ex) when (!options.Strict)
+        {
+            // A bad placement list loses the level's characters, never the level (lenient policy).
+            issues.Add(new LoadIssue(ex.Message));
+            placements = Array.Empty<CharacterPlacement>();
+        }
         var classes = new Dictionary<string, Character>(StringComparer.Ordinal);
         var failed = new HashSet<string>(StringComparer.Ordinal);
-        var issues = new List<LoadIssue>();
         var unresolved = new List<string>();
         var cache = new CharacterLoadCache();
         var names = placements.Select(p => p.ClassName).Distinct().ToList();

@@ -70,7 +70,7 @@ public static class PoseSampler
         {
             loops = Math.Floor(frame / n);
             f = frame - loops * n;
-            if (f >= n) f = 0;   // guards rounding at exact multiples
+            if (f >= n) { f = 0; loops += 1; }   // rounding reached the next loop boundary: it is frame 0 of the next loop
         }
         else
         {

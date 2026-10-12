@@ -100,6 +100,17 @@ public class PoseSamplerTests
     }
 
     [Fact]
+    public void A_frame_that_rounds_up_to_a_loop_boundary_carries_the_loop_over()
+    {
+        // -1e-17 / 3 floors to loop -1, and -1e-17 + 3 rounds to exactly 3: the sample is frame 0 of loop 0, so the
+        // root must sit at the start, not one loop's travel behind it.
+        var walk = Walk();
+        var atBoundary = PoseSampler.SampleFrame(walk, -1e-17).Root;
+        Assert.Equal(PoseSampler.SampleFrame(walk, 0).Root, atBoundary);
+        Near(new Vector3(0, 9, 0), atBoundary);
+    }
+
+    [Fact]
     public void Without_root_motion_only_the_height_moves()
     {
         Assert.Equal(new Vector3(0, 10.5f, 0), PoseSampler.SampleFrame(Walk(), 4.5, rootMotion: false).Root);
