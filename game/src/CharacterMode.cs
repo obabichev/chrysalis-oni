@@ -21,6 +21,7 @@ public partial class CharacterMode : Node3D
     private readonly Dictionary<OniTexture, ImageTexture> _textures = new();
     private readonly List<AnimationSetEntry> _listed = new();
     private OrbitCamera _camera = null!;
+    private MeshInstance3D _grid = null!;
     private CanvasLayer _ui = null!;
     private Label _info = null!;
     private ItemList _classes = null!;
@@ -47,7 +48,8 @@ public partial class CharacterMode : Node3D
 
     public override void _Ready()
     {
-        AddChild(FloorGrid());
+        _grid = FloorGrid();
+        AddChild(_grid);
         AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-50, 30, 0), LightEnergy = 1.1f });
         _camera = new OrbitCamera();
         AddChild(_camera);
@@ -166,19 +168,23 @@ public partial class CharacterMode : Node3D
         _playback.Advance(delta);
         _built.Apply(CurrentPose());
         var pelvis = _built.PelvisPosition;
+        // The grid follows root motion in whole squares, so its lines stay fixed in the world and the travel stays visible.
+        _grid.Position = new Vector3(Mathf.Snapped(pelvis.X, GridStep), 0, Mathf.Snapped(pelvis.Z, GridStep));
         _camera.Target = new Vector3(pelvis.X, 0.9f * _built.Character.BodyScale, pelvis.Z);
         _play.Text = _playback.Playing ? "Pause" : "Play";
         _info.Text = InfoText();
     }
 
-    public override void _UnhandledInput(InputEvent e)
+    /// <summary>
+    /// Playback keys are handled here, before the GUI sees them, so that a focused list or button cannot swallow Space
+    /// (ui_accept/ui_select) or Left/Right. The filter field keeps them while it has focus, so typing still works.
+    /// </summary>
+    public override void _Input(InputEvent e)
     {
         if (!Visible || e is not InputEventKey { Pressed: true } key) return;
+        if (GetViewport().GuiGetFocusOwner() is LineEdit) return;
         switch (key.Keycode)
         {
-            case Key.Escape when !key.Echo:
-                ExitRequested?.Invoke();
-                break;
             case Key.Space when !key.Echo:
                 _playback.Playing = !_playback.Playing;
                 break;
@@ -187,6 +193,23 @@ public partial class CharacterMode : Node3D
                 break;
             case Key.Right:
                 _playback.Step(1);
+                break;
+            default:
+                return;
+        }
+        GetViewport().SetInputAsHandled();
+    }
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (!Visible) return;
+        // A click on the stage (not on the panel) takes keyboard focus away from the filter field.
+        if (e is InputEventMouseButton { Pressed: true }) GetViewport().GuiReleaseFocus();
+        if (e is not InputEventKey { Pressed: true } key) return;
+        switch (key.Keycode)
+        {
+            case Key.Escape when !key.Echo:
+                ExitRequested?.Invoke();
                 break;
             case Key.L when !key.Echo:
                 _lit.ButtonPressed = !_lit.ButtonPressed;
@@ -276,11 +299,12 @@ public partial class CharacterMode : Node3D
 
         var buttons = new HBoxContainer();
         box.AddChild(buttons);
-        var back = new Button { Text = "◀ frame" };
+        // Buttons, check boxes and the slider never take keyboard focus: they are mouse controls, and the keys belong to playback.
+        var back = new Button { Text = "◀ frame", FocusMode = Control.FocusModeEnum.None };
         back.Pressed += () => _playback.Step(-1);
-        _play = new Button { Text = "Pause", CustomMinimumSize = new Vector2(80, 0) };
+        _play = new Button { Text = "Pause", CustomMinimumSize = new Vector2(80, 0), FocusMode = Control.FocusModeEnum.None };
         _play.Pressed += () => _playback.Playing = !_playback.Playing;
-        var forward = new Button { Text = "frame ▶" };
+        var forward = new Button { Text = "frame ▶", FocusMode = Control.FocusModeEnum.None };
         forward.Pressed += () => _playback.Step(1);
         buttons.AddChild(back);
         buttons.AddChild(_play);
@@ -292,7 +316,7 @@ public partial class CharacterMode : Node3D
         _speed = new HSlider
         {
             MinValue = Playback.MinSpeed, MaxValue = Playback.MaxSpeed, Step = 0.1, Value = 1,
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, FocusMode = Control.FocusModeEnum.None,
         };
         _speed.ValueChanged += value =>
         {
@@ -302,10 +326,10 @@ public partial class CharacterMode : Node3D
         speedRow.AddChild(_speedLabel);
         speedRow.AddChild(_speed);
 
-        _loop = new CheckBox { Text = "Loop", ButtonPressed = true };
+        _loop = new CheckBox { Text = "Loop", ButtonPressed = true, FocusMode = Control.FocusModeEnum.None };
         _loop.Toggled += on => _playback.Loop = on;
-        _rootMotion = new CheckBox { Text = "Root motion (character travels)", ButtonPressed = true };
-        _lit = new CheckBox { Text = "Lighting (L)" };
+        _rootMotion = new CheckBox { Text = "Root motion (character travels)", ButtonPressed = true, FocusMode = Control.FocusModeEnum.None };
+        _lit = new CheckBox { Text = "Lighting (L)", FocusMode = Control.FocusModeEnum.None };
         _lit.Toggled += on => _built?.Assets.SetLit(on);
         box.AddChild(_loop);
         box.AddChild(_rootMotion);
@@ -320,6 +344,8 @@ public partial class CharacterMode : Node3D
         _ui.AddChild(infoMargin);
     }
 
+    private const float GridStep = 0.5f;
+
     /// <summary>A 10 m × 10 m grid of 0.5 m squares on the floor, with the +Z (character forward) axis in blue.</summary>
     private static MeshInstance3D FloorGrid()
     {
@@ -327,7 +353,7 @@ public partial class CharacterMode : Node3D
         var colors = new List<Color>();
         for (int i = -10; i <= 10; i++)
         {
-            float at = i * 0.5f;
+            float at = i * GridStep;
             var grey = i == 0 ? new Color(0.55f, 0.55f, 0.6f) : new Color(0.3f, 0.3f, 0.33f);
             vertices.Add(new Vector3(at, 0, -5));
             vertices.Add(new Vector3(at, 0, 5));

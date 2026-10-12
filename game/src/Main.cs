@@ -38,7 +38,7 @@ public partial class Main : Node3D
     private bool _startOnly;
     private int _screenshotCountdown = -1;
     // Uploads of the current level's characters; cleared and disposed when the level (or its characters) is unloaded.
-    private readonly Dictionary<OniTexture, ImageTexture> _characterTextures = new();
+    private Dictionary<OniTexture, ImageTexture> _characterTextures = new();
 
     public override void _Ready()
     {
@@ -238,8 +238,7 @@ public partial class Main : Node3D
             var (level, characters) = await Task.Run(() =>
             {
                 var loaded = LevelLoader.Load(data, number, new LoadOptions { Progress = p => _loading.Report(0.8f * p) });
-                var placed = LevelCharactersLoader.Load(data, number, new LoadOptions { Progress = p => _loading.Report(0.8f + 0.2f * p) });
-                return (loaded, placed);
+                return (loaded, LoadLevelCharacters(data, number));
             });
             long decodeMs = clock.ElapsedMilliseconds;
             ShowLevel(level, characters);
@@ -267,15 +266,51 @@ public partial class Main : Node3D
         }
     }
 
+    /// <summary>Lenient: format errors become issues inside the loader; any other failure loses only the characters, never the level.</summary>
+    private LevelCharacters LoadLevelCharacters(GameData data, int number)
+    {
+        try
+        {
+            return LevelCharactersLoader.Load(data, number, new LoadOptions { Progress = p => _loading.Report(0.8f + 0.2f * p) });
+        }
+        catch (Exception ex) when (ex is not ObjectDisposedException)
+        {
+            return new LevelCharacters
+            {
+                Placements = Array.Empty<CharacterPlacement>(),
+                Classes = new Dictionary<string, Character>(),
+                Unresolved = Array.Empty<CharacterPlacement>(),
+                Issues = new[] { new LoadIssue($"level {number} characters: {ex.Message}") },
+                UnresolvedPlaceholders = Array.Empty<string>(),
+            };
+        }
+    }
+
     private void ShowLevel(Level level, LevelCharacters characters)
     {
+        // Build into locals and swap only on success: a failed build keeps the previous level and its character layer
+        // intact, so no field ever points at a freed node.
+        var textures = new Dictionary<OniTexture, ImageTexture>();
+        var builtLevel = LevelBuilder.Build(level);
+        LevelCharacterLayer layer;
+        try
+        {
+            layer = LevelCharacterLayer.Build(characters, textures);
+        }
+        catch
+        {
+            builtLevel.Root.QueueFree();
+            foreach (var texture in textures.Values) texture.Dispose();
+            throw;
+        }
+
         _level?.Root.QueueFree();
         _levelCharacters?.Root.QueueFree();
         foreach (var texture in _characterTextures.Values) texture.Dispose();
-        _characterTextures.Clear();
-        _level = LevelBuilder.Build(level);
+        _characterTextures = textures;
+        _level = builtLevel;
+        _levelCharacters = layer;
         AddChild(_level.Root);
-        _levelCharacters = LevelCharacterLayer.Build(characters, _characterTextures);
         AddChild(_levelCharacters.Root);
         _levelCharacters.SetStartOnly(_startOnly);
         _levelCharacters.SetLit(_charactersLit);

@@ -14,6 +14,7 @@ public sealed class LevelCharacterLayer
 {
     private readonly List<(CharacterPlacement Placement, BuiltCharacter Built)> _placed = new();
     private readonly List<CharacterAssets> _assets = new();
+    private readonly List<string> _failedClasses = new();
     private bool _startOnly;
 
     private LevelCharacterLayer(LevelCharacters source) => Source = source;
@@ -27,7 +28,20 @@ public sealed class LevelCharacterLayer
         // The level has no lights of its own; this one only matters while the lighting toggle (F7) is on, and it lives
         // under Root so it follows the layer's visibility (hidden in the Characters mode, which has its own light).
         layer.Root.AddChild(new DirectionalLight3D { Name = "Light", RotationDegrees = new Vector3(-50, 30, 0), LightEnergy = 1.1f });
-        var assets = characters.Classes.ToDictionary(c => c.Key, c => CharacterBuilder.Prepare(c.Value, textures));
+        var assets = new Dictionary<string, CharacterAssets>();
+        foreach (var (name, character) in characters.Classes)
+        {
+            try
+            {
+                assets[name] = CharacterBuilder.Prepare(character, textures);
+            }
+            catch (System.Exception ex)
+            {
+                // One class that cannot be prepared loses its placements, not the whole layer.
+                layer._failedClasses.Add(name);
+                GD.PushWarning($"character class {name} could not be prepared: {ex.Message}");
+            }
+        }
         layer._assets.AddRange(assets.Values);
         foreach (var placement in characters.Placements)
         {
@@ -91,7 +105,8 @@ public sealed class LevelCharacterLayer
             int shown = _startOnly ? _placed.Count - notPresent : _placed.Count;
             return $"characters {(Enabled ? "on" : "off")}: {shown} shown of {Source.Placements.Count} placed " +
                    $"({notPresent} not present at start{(_startOnly ? ", hidden" : ", dimmed")}) · {Source.Unresolved.Count} unresolved" +
-                   $" · {Source.Classes.Count} classes";
+                   $" · {Source.Classes.Count} classes" +
+                   (_failedClasses.Count > 0 ? $" ({_failedClasses.Count} failed to build)" : "");
         }
     }
 }
