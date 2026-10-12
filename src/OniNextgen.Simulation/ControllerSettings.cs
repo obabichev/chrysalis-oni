@@ -15,6 +15,19 @@ public sealed record ControllerSettings
     /// <summary>R-Capsule: capsule top = this × the current pelvis height (Konoko: 17.1 tall at pelvis 9.32).</summary>
     public float HeightPerPelvis { get; init; } = 1.85f;
 
+    /// <summary>R-Turn: degrees per tick while moving (720°/s) and while turning in place (540°/s).</summary>
+    public float TurnRateMoving { get; init; } = 12f;
+    public float TurnRateStanding { get; init; } = 9f;
+
+    /// <summary>R-Turn: from standing, a turn of more than this plays the turn-in-place animation first…</summary>
+    public float TurnInPlaceAngle { get; init; } = 100f;
+
+    /// <summary>…until the facing is within this of the wanted direction.</summary>
+    public float StartAngle { get; init; } = 30f;
+
+    /// <summary>R-Sprint: releasing and pressing a direction again within this many ticks starts a sprint.</summary>
+    public int SprintTapTicks { get; init; } = 15;
+
     /// <summary>The class's body size (midpoint of its ONCC range); scales root motion and pelvis heights.</summary>
     public float BodyScale { get; init; } = 1f;
 

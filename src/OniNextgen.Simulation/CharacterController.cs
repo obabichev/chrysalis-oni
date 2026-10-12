@@ -10,15 +10,18 @@ public enum MovementMode { Standing, Moving, Airborne, Crouching, Sliding }
 
 /// <summary>
 /// One character's movement (spec §3.1, docs/formats/movement.md). <see cref="Step"/> advances exactly one 60 Hz tick:
-/// choose the next animation (state/type lookup, R-Interrupt), move by root motion through the collision world and keep
-/// the feet on the floor. Positions are the feet (floor point) in Oni units; facing is radians about +Y with
-/// forward = (sin, 0, cos).
+/// read the input, choose the next animation (state/type lookup, R-Interrupt), turn toward the input (R-Turn), move by
+/// root motion through the collision world and keep the feet on the floor. Positions are the feet (floor point) in Oni
+/// units; facing is radians about +Y with forward = (sin, 0, cos).
 /// </summary>
 public sealed class CharacterController
 {
     private readonly Random _random;
     private Vector2 _lastVelocity;
     private Vector2 _blendFromVelocity;
+    private bool _wasMoving;
+    private int _moveReleasedTick = int.MinValue / 2;
+    private bool _sprintLatched;
 
     public CharacterController(MovementSet moves, Vector3 position, float facing, ControllerSettings? settings = null)
     {
@@ -108,11 +111,31 @@ public sealed class CharacterController
         Tick++;
         PreviousPosition = Position;
         PreviousFacing = Facing;
+        ReadInput(intent);
         ChooseAnimation(WantedType(intent));
+        Turn(intent);
         if (OnFloor) MoveOnGround(world);
         Shape = ShapeFor(Animation.Heights[PoseFrame]);
         Velocity = new Vector2(Position.X - PreviousPosition.X, Position.Z - PreviousPosition.Z);
         Frame++;
+    }
+
+    private void ReadInput(MovementIntent intent)
+    {
+        bool moving = intent.Moving;
+        // R-Sprint: a direction released and pressed again quickly while standing or running starts a dash.
+        var group = Group(State);
+        if (moving && !_wasMoving && Tick - _moveReleasedTick <= Settings.SprintTapTicks
+            && group is StateGroup.Standing or StateGroup.RunStart or StateGroup.Running)
+            _sprintLatched = true;
+        if (!moving && _wasMoving)
+        {
+            _moveReleasedTick = Tick;
+            _sprintLatched = false;
+        }
+        if (intent.Walk) _sprintLatched = false;
+        _wasMoving = moving;
+        Varient = (intent.Sprint || _sprintLatched) && moving && !intent.Walk ? AnimationVarient.Sprint : AnimationVarient.None;
     }
 
     /// <summary>
@@ -131,14 +154,29 @@ public sealed class CharacterController
         switch (Group(State))
         {
             case StateGroup.Standing:
-                return move ? T.RunStart : new Request(T.Stand, Passive: true);
+                if (!move) return new Request(T.Stand, Passive: true);
+                return TurnInPlace(intent, T.StandingTurnLeft, T.StandingTurnRight) ?? (intent.Walk ? T.WalkStart : T.RunStart);
             case StateGroup.RunStart:
                 return move ? T.Run : T.OneStepStop;
             case StateGroup.Running:
-                return move ? T.Run : T.RunStop;
+                if (!move) return T.RunStop;
+                return intent.Walk ? T.Walk : T.Run;
+            case StateGroup.Walking:
+                if (!move) return T.WalkStop;
+                return intent.Walk ? T.Walk : T.Run;
             default:
                 return new Request(T.Stand, Passive: true);
         }
+    }
+
+    /// <summary>R-Turn: the turn-in-place type while the wanted direction is far off, null once she can set off.</summary>
+    private AnimationType? TurnInPlace(MovementIntent intent, AnimationType left, AnimationType right)
+    {
+        float diff = Degrees(AngleTo(intent.Direction));
+        bool turning = Animation.Type == left || Animation.Type == right;
+        if (MathF.Abs(diff) > Settings.TurnInPlaceAngle || (turning && MathF.Abs(diff) > Settings.StartAngle))
+            return diff > 0 ? left : right;
+        return null;
     }
 
     /// <summary>R-Interrupt (movement.md §3.2).</summary>
@@ -171,6 +209,27 @@ public sealed class CharacterController
         Transitions++;
     }
 
+    /// <summary>
+    /// R-Turn: facing follows the input during locomotion and idles (not during jumps, landings, rolls, slides or a
+    /// slide's follow-ups, and not in the air), at the standing rate while turning in place.
+    /// </summary>
+    private void Turn(MovementIntent intent)
+    {
+        if (!OnFloor || !intent.Moving || !Steers(Animation)) return;
+        bool inPlace = Animation.Type is T.Stand or T.StandingTurnLeft or T.StandingTurnRight or T.Crouch
+            or T.CrouchTurnLeft or T.CrouchTurnRight;
+        float rate = Radians(inPlace ? Settings.TurnRateStanding : Settings.TurnRateMoving);
+        Facing = Wrap(Facing + Math.Clamp(AngleTo(intent.Direction), -rate, rate));
+    }
+
+    private static readonly HashSet<AnimationType> SteeringTypes = new()
+    {
+        T.Stand, T.StandingTurnLeft, T.StandingTurnRight, T.RunStart, T.Run, T.RunStop, T.OneStepStop,
+        T.WalkStart, T.Walk, T.WalkStop, T.Crouch, T.CrouchRun, T.CrouchWalk, T.CrouchTurnLeft, T.CrouchTurnRight,
+    };
+
+    private static bool Steers(MoveAnimation a) => SteeringTypes.Contains(a.Type) && a.FromState != S.RunSlide;
+
     private void MoveOnGround(ICollisionWorld world)
     {
         var v = Animation.Velocities[PoseFrame];
@@ -200,6 +259,19 @@ public sealed class CharacterController
         float sin = MathF.Sin(Facing), cos = MathF.Cos(Facing);
         return new Vector2(local.X * cos + local.Y * sin, -local.X * sin + local.Y * cos);
     }
+
+    /// <summary>Signed angle from the facing to a world direction, radians in (−π, π]; positive turns left.</summary>
+    private float AngleTo(Vector2 direction) => Wrap(MathF.Atan2(direction.X, direction.Y) - Facing);
+
+    private static float Wrap(float radians)
+    {
+        while (radians > MathF.PI) radians -= 2 * MathF.PI;
+        while (radians <= -MathF.PI) radians += 2 * MathF.PI;
+        return radians;
+    }
+
+    private static float Radians(float degrees) => degrees * MathF.PI / 180f;
+    private static float Degrees(float radians) => radians * 180f / MathF.PI;
 
     private static AnimationType SettleType(AnimationState state) => Group(state) switch
     {
