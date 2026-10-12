@@ -19,7 +19,10 @@ public sealed record LevelGeometry(IReadOnlyList<SurfaceGroup> Groups, int Skipp
     public int TriangleCount => Groups.Sum(g => g.Indices.Length) / 3;
 }
 
-/// <summary>Everything read from a level's ONLV/AKEV chain, before textures are decoded.</summary>
+/// <summary>
+/// Everything read from a level's ONLV/AKEV chain, before textures are decoded. QuadGroups maps a quad index to its
+/// script group id (the id <c>env_show</c> takes); quads without a group are absent.
+/// </summary>
 public sealed record EnvironmentSource(
     string Name, InstanceRef Environment, AkevRecord Akev, EnvironmentData Data,
-    InstanceRef TextureList, int[] TextureLinks);
+    InstanceRef TextureList, int[] TextureLinks, IReadOnlyDictionary<int, int> QuadGroups);

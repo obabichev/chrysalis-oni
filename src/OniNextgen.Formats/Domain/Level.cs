@@ -25,5 +25,8 @@ public sealed class Level
     /// <summary>What characters collide with (milestone 3); empty unless the loader built it.</summary>
     public LevelCollision Collision { get; init; } = LevelCollision.Empty;
 
+    /// <summary>The env_show state the level starts with (<see cref="LevelStartScript"/>); None when no main script was found.</summary>
+    public LevelStartScript StartScript { get; init; } = LevelStartScript.None;
+
     public Texture? TextureFor(int index) => (uint)index < (uint)Textures.Count ? Textures[index] : null;
 }

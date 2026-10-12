@@ -70,13 +70,15 @@ public class TemplateTests
         var payload = new PayloadWriter().At(0x08)
             .Int32(Link.Encode(1)).Int32(Link.Encode(2)).Int32(Link.Encode(3)).Int32(Link.Encode(4))
             .Int32(Link.Encode(5)).Int32(Link.Encode(6)).Int32(Link.Encode(7)).Int32(Link.Encode(8))
+            .Int32(Link.Encode(9)).Int32(Link.Encode(10)).Int32(Link.Encode(11)).Int32(Link.Encode(12))
             .At(0x4C).Vector3(-2148, -400, -1638).Vector3(1053, 540, 1563)
             .At(0x80).ToArray();
 
         var akev = Akev.Read(Instance("AKEV", payload));
 
         Assert.Equal(new AkevRecord(Link.Encode(1), Link.Encode(2), Link.Encode(3), Link.Encode(4), Link.Encode(5),
-            Link.Encode(8), new Vector3(-2148, -400, -1638), new Vector3(1053, 540, 1563)), akev);
+            Link.Encode(8), new Vector3(-2148, -400, -1638), new Vector3(1053, 540, 1563),
+            QuadGroupList: Link.Encode(11), QuadGroupIds: Link.Encode(12)), akev);
     }
 
     [Fact]

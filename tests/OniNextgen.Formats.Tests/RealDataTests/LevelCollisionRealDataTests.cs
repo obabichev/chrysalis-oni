@@ -2,10 +2,11 @@ using System.Numerics;
 using OniNextgen.Formats.Container;
 using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Tests.Support;
+using Xunit.Abstractions;
 
 namespace OniNextgen.Formats.Tests.RealDataTests;
 
-public class LevelCollisionRealDataTests
+public class LevelCollisionRealDataTests(ITestOutputHelper output)
 {
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
     public void Collision_quad_counts_match_the_survey()
@@ -13,26 +14,43 @@ public class LevelCollisionRealDataTests
         foreach (var (set, folder) in RealData.DataSets())
         {
             using var data = GameData.Open(folder);
-            Assert.Equal(23_075, LevelLoader.Load(data, 1).Collision.QuadCount);   // 23,084 minus 9 bare Invisible
-            Assert.Equal(23_939, LevelLoader.Load(data, 19).Collision.QuadCount);  // 23,944 minus 5
+            var level1 = LevelLoader.Load(data, 1).Collision;
+            var level19 = LevelLoader.Load(data, 19).Collision;
+            // The mask alone (spec §8.1); the start script then hides some of these quads (collision.md §4.1).
+            Assert.Equal(23_084, level1.QuadCount + level1.HiddenAtStart);
+            Assert.Equal(23_944, level19.QuadCount + level19.HiddenAtStart);
+            Assert.Equal(1, level1.HiddenAtStart);
+            Assert.Equal(2_069, level19.HiddenAtStart);
+            foreach (int n in data.LevelNumbers)
+            {
+                var level = LevelLoader.Load(data, n);
+                output.WriteLine($"{set} level {n}: start script {Path.GetFileName(level.StartScript.SourcePath) ?? "none"}, " +
+                                 $"hidden groups [{string.Join(",", level.StartScript.HiddenGroups.Order())}], " +
+                                 $"{level.Collision.QuadCount} colliding quads, {level.Collision.HiddenAtStart} hidden at start");
+                Assert.NotNull(level.StartScript.SourcePath);
+            }
         }
     }
 
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
-    public void Level_1_training_partitions_do_not_collide()
+    public void Level_1_start_hides_quad_927_and_keeps_the_forcefields()
     {
-        // Quad 927 seals the start hall wall to wall; 3511 and 241 sit on the forcefield1/forcefield2 particles. The training
-        // script sends the player across all three (docs/formats/collision.md §4.1).
         foreach (var (_, folder) in RealData.DataSets())
         {
             using var data = GameData.Open(folder);
             using var files = data.OpenLevel(1);
-            var quads = LevelLoader.ReadEnvironment(files).Data.Quads;
-            foreach (int i in new[] { 927, 3511, 241 })
-            {
-                Assert.True(LevelCollisionBuilder.IsBareInvisible(quads[i].Flags));
-                Assert.False(LevelCollisionBuilder.Collides(quads[i].Flags));
-            }
+            var env = LevelLoader.ReadEnvironment(files);
+            Assert.Equal(987, env.QuadGroups.Count);
+            Assert.Equal(2010, env.QuadGroups[927]);   // the start-hall partition (env_show 2010 0 in main)
+            Assert.Equal(2011, env.QuadGroups[3511]);  // forcefield1
+            Assert.Equal(2012, env.QuadGroups[241]);   // forcefield2
+
+            var level = LevelLoader.Load(data, 1);
+            Assert.Equal(new[] { 2010 }, level.StartScript.HiddenGroups);
+            var withAll = LevelCollisionBuilder.Build(env.Data);
+            var hidden = LevelCollisionBuilder.Build(env.Data, new HashSet<int> { 927 });
+            Assert.Equal(withAll.QuadCount - 1, level.Collision.QuadCount);
+            Assert.Equal(hidden.Faces, level.Collision.Faces);   // only 927 is out; 3511 and 241 stay in
         }
     }
 

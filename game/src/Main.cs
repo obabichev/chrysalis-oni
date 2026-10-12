@@ -251,7 +251,8 @@ public partial class Main : Node3D
             GD.Print($"level {number} '{level.Name}': {decodeMs} ms parse+decode, {totalMs} ms total, " +
                      $"{level.Geometry.Groups.Count} groups, {level.Geometry.TriangleCount} triangles, " +
                      $"{level.Textures.Count} textures ({level.Textures.Count(t => t is null)} missing), " +
-                     $"{level.Collision.TriangleCount} collision triangles, " +
+                     $"{level.Collision.TriangleCount} collision triangles ({level.Collision.HiddenAtStart} quads hidden at start by " +
+                     $"{(level.StartScript.SourcePath is { } script ? System.IO.Path.GetFileName(script) : "no start script")}), " +
                      $"{issues} issues, {level.UnresolvedPlaceholders.Count} unresolved placeholders, " +
                      $"{characters.Placements.Count} characters ({characters.Classes.Count} classes, {characters.Unresolved.Count} unresolved)");
             foreach (var issue in level.Issues.Concat(characters.Issues)) GD.PushWarning(issue.Message);

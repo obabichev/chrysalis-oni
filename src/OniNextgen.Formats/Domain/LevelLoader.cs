@@ -17,7 +17,8 @@ public static class LevelLoader
             Agqg.Read(Require(files.Resolve(akevRef, akev.Quads, unresolved), akevRef, "quads (AGQG)")),
             Agqr.Read(Require(files.Resolve(akevRef, akev.QuadTextures, unresolved), akevRef, "quad textures (AGQR)")));
         var txmaRef = Require(files.Resolve(akevRef, akev.Textures, unresolved), akevRef, "texture list (TXMA)");
-        return new EnvironmentSource(onlv.Name, akevRef, akev, data, txmaRef, Txma.Read(txmaRef));
+        return new EnvironmentSource(onlv.Name, akevRef, akev, data, txmaRef, Txma.Read(txmaRef),
+            ReadQuadGroups(files, akevRef, akev, unresolved));
     }
 
     public static Level Load(GameData gameData, int number, LoadOptions? options = null)
@@ -59,7 +60,9 @@ public static class LevelLoader
 
         var geometry = LevelGeometryBuilder.Build(env.Data, files.Level.FileName,
             options.Strict ? null : message => issues.Add(new LoadIssue(message)));
-        var collision = LevelCollisionBuilder.Build(env.Data);
+        var startScript = LevelStartScript.Find(gameData.Folder, env.Name);
+        var hidden = env.QuadGroups.Where(kv => startScript.HiddenGroups.Contains(kv.Value)).Select(kv => kv.Key).ToHashSet();
+        var collision = LevelCollisionBuilder.Build(env.Data, hidden);
         options.Progress?.Invoke(1f);
 
         return new Level
@@ -72,6 +75,7 @@ public static class LevelLoader
             Issues = issues,
             UnresolvedPlaceholders = unresolved.Distinct().ToList(),
             Collision = collision,
+            StartScript = startScript,
         };
     }
 
@@ -79,6 +83,21 @@ public static class LevelLoader
     {
         using var files = gameData.OpenLevel(number);
         return Onlv.Read(FindSingle(files.Level, Onlv.Id)).Name;
+    }
+
+    /// <summary>AKEV 0x30/0x34: two parallel IDXA, quad indices and their script group ids (docs/formats/collision.md §3).</summary>
+    private static IReadOnlyDictionary<int, int> ReadQuadGroups(LevelFiles files, InstanceRef akevRef, AkevRecord akev,
+        ICollection<string>? unresolved)
+    {
+        if (akev.QuadGroupList == 0 && akev.QuadGroupIds == 0) return new Dictionary<int, int>();
+        var quads = Idxa.Read(Require(files.Resolve(akevRef, akev.QuadGroupList, unresolved), akevRef, "quad group list (IDXA)"));
+        var ids = Idxa.Read(Require(files.Resolve(akevRef, akev.QuadGroupIds, unresolved), akevRef, "quad group ids (IDXA)"));
+        if (quads.Length != ids.Length)
+            throw new OniFormatException(akevRef.File.FileName,
+                $"quad group list has {quads.Length} entries but group ids {ids.Length}", akevRef.Index, akevRef.Tag);
+        var groups = new Dictionary<int, int>(quads.Length);
+        for (int i = 0; i < quads.Length; i++) groups[(int)quads[i]] = (int)ids[i];
+        return groups;
     }
 
     private static InstanceRef FindSingle(InstanceFile file, Tag tag)

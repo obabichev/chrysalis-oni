@@ -16,9 +16,7 @@ public class LevelCollisionTests
 
     [Theory]
     [InlineData(GunkFlags.None, true)]
-    [InlineData(GunkFlags.Invisible | GunkFlags.NoObjectCollision, true)]    // blocker boxes
-    [InlineData(GunkFlags.Invisible | GunkFlags.Stairs, true)]               // hidden stair ramps
-    [InlineData(GunkFlags.Invisible | GunkFlags.Impassable, true)]           // hidden floor patches (level 9)
+    [InlineData(GunkFlags.Invisible, true)]                                  // blocker boxes, hidden stair ramps
     [InlineData(GunkFlags.Stairs, true)]                                     // the walkable ramp
     [InlineData(GunkFlags.Invisible | GunkFlags.NoObjectCollision | GunkFlags.Impassable, true)]
     [InlineData(GunkFlags.Transparent | GunkFlags.TwoSided, true)]           // glass
@@ -30,9 +28,7 @@ public class LevelCollisionTests
     [InlineData(GunkFlags.NoCollision, false)]
     [InlineData(GunkFlags.NoCharacterCollision, false)]                      // visible stair treads
     [InlineData(GunkFlags.Stairs | GunkFlags.NoCharacterCollision, false)]
-    [InlineData(GunkFlags.Invisible, false)]                                 // bare Invisible: level 1 quad 927, forcefields
-    [InlineData(GunkFlags.Invisible | GunkFlags.Vertical | GunkFlags.Triangle, false)]
-    public void The_0x880F_flags_and_bare_Invisible_keep_a_quad_out(GunkFlags flags, bool collides)
+    public void Only_the_0x880F_flags_keep_a_quad_out(GunkFlags flags, bool collides)
     {
         Assert.Equal(0x880Fu, (uint)LevelCollisionBuilder.NoCharacterCollision);
         Assert.Equal(collides, LevelCollisionBuilder.Collides(flags));
@@ -50,6 +46,15 @@ public class LevelCollisionTests
             ? new[] { p[0], p[2], p[1], p[0], p[3], p[2], p[0], p[2], p[1] }
             : new[] { p[0], p[1], p[2], p[0], p[2], p[3], p[0], p[1], p[2] };
         Assert.Equal(expected, collision.Faces);
+    }
+
+    [Fact]
+    public void Quads_hidden_at_start_are_left_out_and_counted()
+    {
+        var quads = new[] { Quad(GunkFlags.Invisible), Quad(GunkFlags.None), Quad(GunkFlags.NoCollision) };
+        var collision = LevelCollisionBuilder.Build(new EnvironmentData(Points, Uvs, quads, new ushort[3]), new HashSet<int> { 0, 2 });
+        Assert.Equal(1, collision.QuadCount);
+        Assert.Equal(1, collision.HiddenAtStart);   // quad 2 would not collide anyway
     }
 
     [Fact]
