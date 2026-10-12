@@ -24,3 +24,6 @@ obj/
 # Exports and screenshots
 out/
 *.tga
+
+# Process files (plans, reviews, reports of the agent workflow)
+.superpowers/
