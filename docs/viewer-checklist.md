@@ -61,8 +61,8 @@ How this was filled:
   `ae1-signstair-front.png`, `ae1-signstair-back.png`) and the culling is right inside and outside.
 - **Scale is a judgment call.** At 0.1 a standard AE level 1 door is 3.3 m × 3.0 m and floor-to-floor height is 5 m,
   while desks (0.9 m), keypads (0.42 m) and signs (0.43 m) are near real size. That is typical oversized game
-  architecture. A 2 m door would need Scale 0.06 and make desks 0.54 m, so 0.1 stays. Recheck once characters are
-  loaded (a Konoko of ~1.7–1.8 m would confirm it).
+  architecture. A 2 m door would need Scale 0.06 and make desks 0.54 m, so 0.1 stays. **Confirmed in milestone 2:**
+  Konoko's idle mesh is 1.71 m tall at Scale 0.1 (see the milestone 2 section below and the note on `OniSpace.Scale`).
 - **Brightness is untested against the original.** No reference screenshots from the original game were available. ×1 was
   chosen because the baked light values already use the full 0–255 range (about half the corners are 128 or above).
 - **AE level 19, default view:** a large black block sits in the centre of the canyon (camera -2.1 197.5 -88.7,
@@ -99,7 +99,7 @@ finitely, Konoko's body and five animations match OniSplit per frame.
 | Overlay over the idle (KONOKObullet_chest1) | OK | ae-konoko-overlay-bullet-chest1-f10.png, ae-konoko-overlay-bullet-chest1-f5-side.png, -f10-side.png, -f15-side.png, ae-konoko-idle-f10-side.png | Used bones only (Mid, Chest, Head, LeftShoulder, LeftArm, RightArm), so `base · overlay` throughout. From the side the chest and head are pushed back by a few centimetres against the idle at the same frame, legs unchanged: a natural recoil, no fold. |
 | Overlay with replaced bones (plan ruling) | OK | ae-konoko-overlay-draw-rif-f12.png, ae-konoko-overlay-reload-rifle-f50.png, ae-konoko-overlay-shot-small-f5.png | draw_rif and reload_rifle_o replace Mid, Head, both arms and fists (Chest used): the arms take the overlay's pose (hands together at the hip; then raised before the chest as if holding a rifle) while the legs keep the idle. shot_small (replaced Mid and LeftFist) stays close to the idle. Nothing is twisted, so the ruling (replaced bones take the overlay rotation, used bones get base · overlay) stays. |
 | Other classes (striker, ninja) | OK | ae-striker-idle.png, ae-ninja-idle.png | Striker: helmet with red goggles, armour, boots on the floor. Ninja: blue and white armour, mask. Both assembled and textured. |
-| Body size (mutantmuro 1.75, SH_dream_lab 7, striker_dream_lab 0.5) | OK, one known offset | ae-mutantmuro-idle-scale-1.75.png, ae-SH-dream-lab-idle-scale-7.png, ae-SH-dream-lab-side-pitch0.png, ae-striker-dream-lab-idle-scale-0.5.png | Mutant Muro (overlay "scale 1.745") is proportional and stands on the grid. striker_dream_lab at distance 2 appears 0.74× as tall as the striker at distance 3, as expected for half size. SH_dream_lab is uniformly 7× but floats: her feet project above the far edge of the 10 m grid, about 1.6–2 m up (see Findings). |
+| Body size (mutantmuro 1.75, SH_dream_lab 7, striker_dream_lab 0.5) | OK (scaling); Shinatama floats for another reason | ae-mutantmuro-idle-scale-1.75.png, ae-SH-dream-lab-idle-scale-7.png, ae-SH-dream-lab-side-pitch0.png, ae-striker-dream-lab-idle-scale-0.5.png | Mutant Muro (overlay "scale 1.745") is proportional and stands on the grid. striker_dream_lab at distance 2 appears 0.74× as tall as the striker at distance 3, as expected for half size. SH_dream_lab is uniformly 7× but floats: her feet project above the far edge of the 10 m grid, about 1.6–2 m up. The scaling is not the cause: `SH_generic` floats 0.23 m at scale 1, and 7 × 0.23 = 1.61 m (see Findings). |
 | Vanilla Konoko identical to AE | OK | vanilla-konoko-idle-front.png | Pixel-for-pixel the same pose and textures as the AE front view. The class list shows each class's level in vanilla ("barabus (level 2)"). Some vanilla animations are shorter (KONCOMhit_jewels 25 frames vs 71 in AE): different data, not a bug. |
 | Lighting toggle (L), play/pause, step, speed, loop, root motion, filter | pending user (needs interaction) | | Playback itself works: ae-characters-mode-fps-1500.png shows "playing" with root motion. |
 
@@ -154,9 +154,16 @@ steady-state readings.
 ## Findings
 - **No code changes.** Nothing in the decision table applied: the facings, the character frame, the limb rotations,
   floor contact, textures and texture sides are right, and the overlay composition looks natural.
-- **SH_dream_lab floats (known, not fixed).** At body scale 7 her mesh starts about 2.3 units above her idle's floor,
-  and uniform scaling multiplies that to about 16 units (1.6 m). ae-SH-dream-lab-side-pitch0.png puts her feet about
-  1.6–2 m above the grid. She appears only in the dream level; revisit with the real engine's height rule.
+- **Shinatama floats (known, not fixed; corrected after the final review).** Shinatama's body (`TRBSSH_body_high`)
+  plays Konoko's animations (`KONOKOidle1`), whose height track places the pelvis for Konoko's longer legs. Measured
+  with `onitool export-char` (AE, idle frame 0, lowest vertex): `SH_generic` at scale 1 floats 0.230 m, and
+  `SH_dream_lab` at scale 7 floats 1.611 m, exactly 7 × 0.230 (ae-SH-dream-lab-side-pitch0.png: about 1.6–2 m). Body-size
+  scaling and pose/root composition are correct: every class whose body matches its animations stands within 1.2 cm of
+  the floor at scales 0.5, 1 and 1.745. `SH_dream_lab` is placed in no level (it is spawned by script), but
+  `SH_generic` is placed 5 times per data set (once in level 10, `ShinShin`, and 4 times in level 13), and those
+  placements float 23 cm. Open question for milestone 3 (see `docs/formats/characters.md`): how the engine grounds a
+  character whose body differs from its animation set (foot-contact grounding, a per-class height correction, or
+  something else).
 - **Dimming works but is a weak cue on its own.** Characters not present at start get `DimmedBrightness` 0.35 on
   their albedo. An A/B of the same class at the same camera offset (the player Konoko against the not-present
   `konoko` placement in AE level 1: ae-level1-konoko-present-vs-dimmed-AB.png) measures face 185/149/107 against
@@ -165,10 +172,10 @@ steady-state readings.
   character in the same frame, a dimmed character just looks like a darkly dressed one in a dark room. That is why the
   reviewer could not see it. A clearer cue (desaturation, a tint, or translucency) is worth considering; no code was
   changed here.
-- **The floor grid does not follow root motion.** In the Characters mode the camera follows the pelvis, but the
-  10 m grid stays at the origin. A looping run with root motion leaves the grid after about a second.
-  ae-characters-mode-fps-1500.png shows her running with no floor visible. Consider moving the grid with the
-  character, snapped to its 0.5 m squares.
+- **The floor grid did not follow root motion (fixed after the final review).** In the Characters mode the camera
+  followed the pelvis, but the 10 m grid stayed at the origin, so a looping run left the grid after about a second
+  (ae-characters-mode-fps-1500.png). The grid now follows the pelvis x/z, snapped to its 0.5 m squares, so the lines
+  stay fixed in the world and the travel stays visible.
 - **Framing.** At distance 3.5 the orbit target (0.9 m × body scale) crops high poses such as the uppercut's raised
   fist (ae-konoko-punch-heavy-f12.png). This is cosmetic; the wheel zooms out.
 - **AE level 2 player start** is behind a counter, so her feet are hidden from the 3 m camera. Floor contact was

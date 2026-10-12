@@ -34,9 +34,12 @@ dotnet run --project src/OniNextgen.Tools -- export-char konoko_generic out/kono
 ```bash
 godot-mono --path game
 ```
-That is all you need to run it (or open `game/project.godot` in Godot .NET 4.7.2). The compiled C# in `game/` is rebuilt
-whenever the code changes (`dotnet build game/OniNextgen.Game.csproj`, with the `~/.dotnet` PATH above if you use it);
-run that build yourself only if you change code.
+That is the only command for day-to-day use (or open `game/project.godot` in Godot .NET 4.7.2).
+
+The compiled C# is not in git, so a fresh clone must build it once before the first run:
+`dotnet build game/OniNextgen.Game.csproj` (with the `~/.dotnet` PATH above if you use it). The same build is needed
+after every code change. When the assistant changes code it runs this build for you, so you only run
+`godot-mono --path game`.
 
 On first run the viewer asks for your Oni folder (or its `GameDataFolder`) and remembers it. Set `ONI_DATA` to override the
 saved folder, for example `ONI_DATA="$ONI_DATA_AE" godot-mono --path game`. Press F1 in the viewer for the controls.
