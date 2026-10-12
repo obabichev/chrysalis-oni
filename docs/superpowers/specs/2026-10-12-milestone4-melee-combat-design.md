@@ -1,7 +1,7 @@
 # Milestone 4: Hand-to-Hand Combat — Design
 
 - **Date:** 2026-10-12
-- **Status:** Draft, awaiting review
+- **Status:** Approved 2026-10-12; §7 added after the format survey
 - **Project:** oni-nextgen (working name)
 - **Builds on:** milestones [1](2026-10-12-milestone1-formats-level-viewer-design.md), [2](2026-10-12-milestone2-characters-animations-design.md) and [3](2026-10-12-milestone3-movement-design.md). Their principles, layering and error policy apply unchanged unless stated here.
 - **Roadmap change:** firearms move out of this milestone into **milestone 4b** (weapons, aiming, shooting, pickups), right after this one.
@@ -89,6 +89,16 @@
 9. Automated duels and real-data checks.
 10. Visual verification and docs.
 
-## 7. Amendments after the format survey
+## 7. Amendments after the format survey (2026-10-12)
 
-(To be filled in by the survey, before planning.)
+The survey covered every attack part, throw pair and air move in both data sets, Oni's tutorial text and the community docs. Details: `docs/formats/combat.md` and `docs/formats/throws-and-inputs.md` (rules named R-… there; test oracles in their §9). These findings take precedence over earlier sections. AE and vanilla combat data are identical except one flag on one ninja kick.
+
+1. **Hit test** (corrects §3.1): the per-frame extents and the attack ring are AI data, not the hit test. A hit is the attacking bones' spheres touching the victim's bone spheres during the part's active frames (R-HitTest). The ring and maximum reach feed the sparring brain and the soft lock.
+2. **Blocking is data-driven:** a hit is blocked only when the victim's current animation carries a block flag (combat idles, taunts, backward stops, block animations — not plain idles), the attack comes within the block angle (20°), and the attack is not unblockable or of the wrong height. A block applies the attack's block stun, half damage and block push (R-Block, R-BlockAngle, R-Half).
+3. **Reactions are derived:** the data names only head/body/foot hits and knockdowns; behind, crouching, fallen and stagger reactions follow documented rules (R-React, R-Behind > 90°, R-Stagger: hit length > 20 staggers for max(30, length)). Knockback is 0.4 × damage over 8 ticks in every attack (R-Knockback). There is no hit-stop in the data.
+4. **Health** comes from ONCC 0xC58 (plus the placement's delta): Konoko 200, strikers 40–70, comguys 35, thugs 25. There is no melee death animation: death is a forced knockdown that stays down (R-Death). Konoko's knockdowns and get-ups are invulnerable; strikers' are not.
+5. **Combos are tracked by the engine:** every combo step is Standing→Standing, so the controller remembers the last attack type and follows Oni's combo tree (P→P→P or P→P→K; K→K→K or K→K→forward+K), with presses during the current attack plus the 8-tick buffer (R-ComboGrammar, R-ComboWindow, R-ComboLink).
+6. **Throws:** a throw shares the forward/back + punch/kick input with direction attacks; it happens only when range, side, cone and the victim's state allow it, otherwise the direction attack plays (R-Throw). The victim's animation comes from the **thrower's** collection; the victim's allowed states come from that animation (e.g. the tackle only works on a running victim). Placement is X/Z plus a facing of 0 or 180°, with a short slide into place; throws into walls are rejected (R-ThrowPlace, R-ThrowSpace). Throw damage is in the victim's animation.
+7. **Double jump:** none exists in the data — no move of any class starts a jump in the air, and no air move lifts the character. What the user most likely remembers is the **jump flip** (crouch in mid-air: a somersault that tucks the feet up, clearing ledges about 0.5 m higher), or holding jump. The flip is in scope (Konoko has 5 flips and 10 jump attacks); by default it changes pose and collision shape only, with an optional setting to give it extra lift, to be decided at the feel sign-off (R-FlipPhysics).
+8. **Move unlocks:** vanilla unlocks some moves by chapter; AE unlocks all but one. The remaster enables all moves by default (R-FirstLevel).
+9. **Out of scope, confirmed:** disarm throws (milestone 4b; they also need the animation-collection merge rule revisited), unused super moves, overpower.
