@@ -185,6 +185,8 @@ steady-state readings.
 - **Not checked:** interactive keys (F4–F7, L, Space, arrows, the speed slider, the check boxes, the filter box). These
   need a user at the keyboard.
 
+**User sign-off (2026-10-12): movement feels smooth; no problems noticed.** Open question from the user: a possible double jump in the original — to be checked in the milestone 4 survey (air-to-air moves such as flips).
+
 # Viewer checklist: milestone 3 (movement)
 
 Visual judgments made by Claude from screenshots on 2026-10-12; judged by the model from screenshots; user sign-off
