@@ -49,12 +49,22 @@ public class LevelCollisionTests
     }
 
     [Fact]
-    public void Quads_hidden_at_start_are_left_out_and_counted()
+    public void Invisible_quads_hidden_at_start_are_left_out_and_counted()
     {
         var quads = new[] { Quad(GunkFlags.Invisible), Quad(GunkFlags.None), Quad(GunkFlags.NoCollision) };
         var collision = LevelCollisionBuilder.Build(new EnvironmentData(Points, Uvs, quads, new ushort[3]), new HashSet<int> { 0, 2 });
         Assert.Equal(1, collision.QuadCount);
         Assert.Equal(1, collision.HiddenAtStart);   // quad 2 would not collide anyway
+    }
+
+    [Fact]
+    public void Visible_quads_in_a_group_hidden_at_start_keep_colliding()
+    {
+        // Intro cutscenes show such groups again before the player gets control (collision.md §4.1), and they are drawn.
+        var quads = new[] { Quad(GunkFlags.None), Quad(GunkFlags.Transparent | GunkFlags.TwoSided), Quad(GunkFlags.Invisible) };
+        var collision = LevelCollisionBuilder.Build(new EnvironmentData(Points, Uvs, quads, new ushort[3]), new HashSet<int> { 0, 1, 2 });
+        Assert.Equal(2, collision.QuadCount);
+        Assert.Equal(1, collision.HiddenAtStart);
     }
 
     [Fact]

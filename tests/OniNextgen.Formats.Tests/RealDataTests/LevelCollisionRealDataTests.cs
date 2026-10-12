@@ -16,11 +16,11 @@ public class LevelCollisionRealDataTests(ITestOutputHelper output)
             using var data = GameData.Open(folder);
             var level1 = LevelLoader.Load(data, 1).Collision;
             var level19 = LevelLoader.Load(data, 19).Collision;
-            // The mask alone (spec §8.1); the start script then hides some of these quads (collision.md §4.1).
+            // The mask alone (spec §8.1); the start script then hides the invisible ones among these quads (collision.md §4.1).
             Assert.Equal(23_084, level1.QuadCount + level1.HiddenAtStart);
             Assert.Equal(23_944, level19.QuadCount + level19.HiddenAtStart);
             Assert.Equal(1, level1.HiddenAtStart);
-            Assert.Equal(2_069, level19.HiddenAtStart);
+            Assert.Equal(5, level19.HiddenAtStart);     // group 915; the drawn vehicles of groups 151..409 stay solid
             foreach (int n in data.LevelNumbers)
             {
                 var level = LevelLoader.Load(data, n);
@@ -28,6 +28,8 @@ public class LevelCollisionRealDataTests(ITestOutputHelper output)
                                  $"hidden groups [{string.Join(",", level.StartScript.HiddenGroups.Order())}], " +
                                  $"{level.Collision.QuadCount} colliding quads, {level.Collision.HiddenAtStart} hidden at start");
                 Assert.NotNull(level.StartScript.SourcePath);
+                // Visible quads of start-hidden groups (L8 doors 321..325, L9 100..104, L18 171..174) keep colliding.
+                if (n is not (1 or 19)) Assert.Equal(0, level.Collision.HiddenAtStart);
             }
         }
     }

@@ -5,8 +5,8 @@ namespace OniNextgen.Formats.Domain;
 
 /// <summary>
 /// The level triangles characters collide with, in engine space (<see cref="OniSpace"/>), three corners per triangle.
-/// <see cref="QuadCount"/> counts the quads that went in; <see cref="HiddenAtStart"/> the colliding quads left out because
-/// the level's start script hides their group.
+/// <see cref="QuadCount"/> counts the quads that went in; <see cref="HiddenAtStart"/> the colliding invisible quads left out
+/// because the level's start script hides their group.
 /// </summary>
 public sealed record LevelCollision(Vector3[] Faces, int QuadCount, int HiddenAtStart = 0)
 {
@@ -30,7 +30,9 @@ public static class LevelCollisionBuilder
     /// <summary>
     /// Triangulates the colliding quads exactly like the render geometry (Triangle flag → corners 0, 1, 2; otherwise
     /// (0, 1, 2) and (0, 2, 3), same winding). Quads with out-of-range point indices are left out; the render geometry
-    /// reports them. <paramref name="hiddenAtStart"/>: quad indices whose script group the level hides at start.
+    /// reports them. <paramref name="hiddenAtStart"/>: quad indices whose script group the level hides at start. Only
+    /// <see cref="GunkFlags.Invisible"/> quads among them are left out: visible ones are drawn, and intro cutscenes show
+    /// such groups again before the player gets control (collision.md §4.1), so what is drawn collides.
     /// </summary>
     public static LevelCollision Build(EnvironmentData env, IReadOnlySet<int>? hiddenAtStart = null)
     {
@@ -40,7 +42,7 @@ public static class LevelCollisionBuilder
         {
             var quad = env.Quads[index];
             if (!Collides(quad.Flags)) continue;
-            if (hiddenAtStart?.Contains(index) == true)
+            if ((quad.Flags & GunkFlags.Invisible) != 0 && hiddenAtStart?.Contains(index) == true)
             {
                 hidden++;
                 continue;

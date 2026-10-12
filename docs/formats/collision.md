@@ -150,12 +150,12 @@ engine-side.
 ## 4. Recommended collision mesh for milestone 3
 
 A quad goes into the character collision mesh when **none** of these bits is set:
-`DoorFrame | Ghost | StairsUp | StairsDown | NoCollision | NoCharacterCollision` (mask `0x880F`), **and** it is not a
-quad whose script group the level's start script hides (§4.1).
+`DoorFrame | Ghost | StairsUp | StairsDown | NoCollision | NoCharacterCollision` (mask `0x880F`), **and** it is not an
+`Invisible` quad whose script group the level's start script hides (§4.1).
 Do **not** exclude `Invisible`, `Stairs`, `Furniture`, `Impassable`, `NoObjectCollision`, `Transparent` or `TwoSided`.
 This differs from `LevelGeometryBuilder.NotRendered`: Invisible quads collide but are not drawn; NoCharacterCollision
 quads are drawn but do not collide. By the mask, AE level 1: 23,084 of 32,089 quads collide (level 19: 23,944 of
-31,956); at level start 1 of them (level 19: 2,069) is hidden.
+31,956); at level start 1 of them (level 19: 5) is hidden.
 
 - Triangulate exactly as for rendering (Triangle flag → corners 0,1,2; quad → (0,1,2), (0,2,3)), same `OniSpace`.
 - Enable back-face collision: blockers are two-sided boxes and one-sided shells must not be passable from behind.
@@ -172,8 +172,13 @@ quads are drawn but do not collide. By the mask, AE level 1: 23,084 of 32,089 qu
 
 Some quads belong to a script group (§3) that the level scripts switch with `env_show <group> <0|1>`; a hidden group
 is taken to be neither drawn nor collided with (level 1's training needs the player past quad 927, below). The initial collision mesh
-leaves out quads whose group the level's start script hides (`LevelStartScript`, `LevelCollisionBuilder.Build(env,
-hiddenAtStart)`).
+leaves out the **`Invisible`** quads whose group the level's start script hides (`LevelStartScript`,
+`LevelCollisionBuilder.Build(env, hiddenAtStart)`). Visible quads of such groups keep colliding (and are drawn), so what
+is drawn is what collides: `main()` often hides a group and then starts an intro cutscene, which the rule does not
+follow, that shows it again before the player gets control. Level 8: `tctf_main.bsl` runs `env_show 321..325 0`, then
+`Cut01` ends with `env_show 321..325 1` (`tctf_cutscene.bsl`, "show door gunk"); groups 323–325 are a closed door wall
+16 m from the player start. Level 9: groups 100–104 are shown again by the forked `intro` (`power_cutscene.bsl`).
+Level 18: groups 171–174 are shown again in `tctf_ii_cutscene.bsl` and `tctf2.bsl`.
 
 **Locating the start script.** The folder `IGMD/<level name>` under the GameDataFolder (ONLV name, compared
 case-insensitively: `tctf_II` → `tctf_ii`), then the first `*.bsl` in file-name order that defines `func [type] main(...)`
@@ -194,14 +199,16 @@ and `env_show 2012 0` (line 1056) when the lessons end; at level start they coll
 different thing: three TRIG `trigger_long` objects (8775/8778/8779) at (−1031.8, −310/−305/−300, −445.0), switched on by
 `trig_activate 1…3` in the slide lesson; their gunk is the emitter boxes, the beams are runtime.
 
-**Hidden at start per level** (colliding quads left out; AE = vanilla): L1 1 (group 2010), L2 12 (555), L3 1 (776, 777),
-L4 0 (10–12 hold only non-colliding quads), L6 0, L8 64 (321–325, 601, 602), L9 268 (100–104, 802, 822), L10 3 (778),
-L11 0, L12 4 (31, 41), L13 0, L14 0, L18 614 (171–174), L19 2,069 (151–159, 251–259, 401–409, 911, 914–916; mostly
-animated-vehicle gunk hidden until `env_anim`).
+**Hidden at start per level** (colliding invisible quads left out; AE = vanilla): L1 1 (quad 927, group 2010), L19 5
+(group 915), every other level 0. The groups `main()` hides (L2 555, L3 776/777, L4 10–12, L8 321–325/601/602, L9
+100–104/802/822, L10 778, L12 31/41, L18 171–174, L19 151–159/251–259/401–409/911/914–916) otherwise hold only visible
+or non-colliding quads. Before this restriction 3,036 colliding quads were left out (L2 12, L3 1, L8 64, L9 268, L10 3,
+L12 4, L18 614, L19 2,069), 3,016 of them visible.
 
 **Not covered.** Groups hidden or shown later (cutscenes, `if` branches, after a `sleep`, e.g. level 8 group 444 in
 `tctf_cutscene.bsl`) are not tracked; that needs the script runtime. The same groups also hide render geometry; the
-renderer still draws every quad (a later milestone applies the visibility there too).
+renderer still draws every quad (a later milestone applies the visibility there too), which for visible quads now
+matches collision.
 
 ## 5. Character physics constants (ONCC)
 
@@ -234,11 +241,11 @@ Derived: a tapped jump rises 1.1² / (2 × 0.06) ≈ 10 units (1 m) in ≈ 18 ti
 
 ## 6. Milestone 3 implementation and findings
 
-- **Mesh.** §4's rule (mask 0x880F, minus the quads whose script group `main()` hides at start, §4.1) is
+- **Mesh.** §4's rule (mask 0x880F, minus the invisible quads whose script group `main()` hides at start, §4.1) is
   `LevelCollisionBuilder`; one static body per level with one concave shape whose back faces collide. Collision
-  triangles per level at start (AE = vanilla, from `scripts/viewer-smoke.sh`): 1: 41,837 · 2: 23,792 · 3: 39,338 ·
-  4: 26,827 · 6: 43,859 · 8: 56,690 · 9: 54,866 · 10: 46,178 · 11: 37,529 · 12: 47,086 · 13: 8,564 · 14: 40,601 ·
-  18: 56,255 · 19: 37,925.
+  triangles per level at start (AE = vanilla, from `scripts/viewer-smoke.sh`): 1: 41,837 · 2: 23,816 · 3: 39,340 ·
+  4: 26,827 · 6: 43,859 · 8: 56,802 · 9: 55,340 · 10: 46,184 · 11: 37,529 · 12: 47,094 · 13: 8,564 · 14: 40,601 ·
+  18: 57,439 · 19: 41,495.
 - **Character.** A capsule of radius 3.5 whose bottom floats 4 units (the step-up height) above the feet, swept with
   Godot's `MoveAndCollide` and slid along what it hits. Floor: five downward rays over the 3×3-unit foot square (§3),
   the highest hit with `|normal.y| ≥ 0.5` (60°) within 4 units above or below the feet. Landing tests the whole
@@ -255,8 +262,9 @@ Derived: a tapped jump rises 1.1² / (2 × 0.06) ≈ 10 units (1 m) in ≈ 18 ti
 - **Level 1 start hall.** Quad 927 (`Invisible | Vertical`, `NONE`, group 2010, wall to wall at z = −194) is left out
   at start (§4.1), so she runs through the hall; the forcefield quads 3511 (group 2011) and 241 (group 2012) collide
   until the training script drops them, which needs the script runtime (milestone 5).
-- **Not covered.** Groups switched later by scripts (forcefields, level 18/19 vehicles hidden until `env_anim`),
-  doors and moving objects; the renderer still draws the hidden-at-start quads.
+- **Not covered.** Groups switched later by scripts (forcefields, the level 18/19 vehicles that move with `env_anim`),
+  doors and moving objects. Visible quads of groups hidden at start are drawn and collide; only invisible ones (level 1
+  quad 927, level 19 group 915) are left out.
 
 ## Reproduce
 Flag counts, stair and door measurements and the AGQC/octree checks were made with throwaway Python readers over
