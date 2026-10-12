@@ -90,6 +90,7 @@ public static class LevelBuilder
             AlbedoColor = new Color(VertexLightScale, VertexLightScale, VertexLightScale),
             TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
             CullMode = key.TwoSided ? BaseMaterial3D.CullModeEnum.Disabled : BaseMaterial3D.CullModeEnum.Back,
+            TextureRepeat = Repeats(source),
         };
 
         bool additive = source is not null && (source.Flags & TextureFlags.AdditiveBlend) != 0;
@@ -102,7 +103,7 @@ public static class LevelBuilder
         {
             material.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
         }
-        else if (source?.HasAlpha == true)
+        else if (source?.AlphaIsOpacity == true)
         {
             material.Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor;
             material.AlphaScissorThreshold = 0.5f;
@@ -110,7 +111,14 @@ public static class LevelBuilder
         return material;
     }
 
-    private static ImageTexture Checkerboard()
+    /// <summary>
+    /// TXMP wrap flags (docs/formats/textures.md). StandardMaterial3D can only repeat or clamp both axes together, so a
+    /// texture clamps only when both DisableUWrap and DisableVWrap are set. Single-axis clamping (under 100 textures,
+    /// all in level geometry) keeps repeating; exact per-axis wrap needs a custom shader (milestone 7).
+    /// </summary>
+    public static bool Repeats(OniTexture? source) => source is null || source.RepeatU || source.RepeatV;
+
+    public static ImageTexture Checkerboard()
     {
         var image = Image.CreateEmpty(64, 64, false, Image.Format.Rgba8);
         for (int y = 0; y < 64; y++)

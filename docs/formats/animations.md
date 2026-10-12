@@ -205,6 +205,28 @@ entries with the same (from state, type, varient); the exact engine rule (whethe
 group, and whether first level counts) is not verified. Vanilla TRAC parents and some entries are placeholders resolved
 in `level0`. TRACs list overlays too (recoils, hit overlays: 82 entries in AE, 52 in vanilla), but not the aiming-screen TRAMs.
 
+**Rule used by our loader (`AnimationSetLoader`, milestone 2).** The chain is merged child first. An ancestor's entry is
+dropped when a nearer collection already has an entry with the same (from state, type, varient), so a child's group
+replaces the parent's whole group; entries sharing a key inside one collection are all kept (the weighted choice).
+The TRAM header's first level field (0x17E) is read but plays no part in the merge. A parent loop is a format error; an unresolved parent ends the chain and is counted. With this
+rule AE `konoko_generic` has 569 entries from `TRACkonoko_animations > TRACkonokolev1_animations >
+TRACkonokocore_animations`. The engine's exact rule is still unverified; milestone 3's state machine may refine it.
+
+## Sampling (our pose sampler, milestone 2)
+
+`PoseSampler.SampleFrame(animation, frame, loop, rootMotion)` takes a fractional frame (time × 60):
+- Rotations: per bone, the keys around the frame are blended with the normalized linear interpolation above. When
+  looping, the frame wraps by N; in the last tick (N−1 < f < N) every bone blends from frame N−1 to frame 0. Without
+  looping the frame is clamped to 0..N−1.
+- Root: `(RootTravel[i] + v[i]·t + loops · RootTravel[N]).x/z` and the height blended between frames (in the last tick
+  towards frame 0). RealWorld animations have no heights; their root height is 0. Root motion off keeps the height only.
+- World transforms: `World[i] = World[parent] · Translate(TRTA[i]) · Rotate(q[i])`, the pelvis starting from
+  `Translate(root)`.
+- Overlays (ruling, judged visually in milestone 2's checklist): the overlay is sampled like any animation; bones in
+  its replaced mask take its rotation, bones only in its used mask get `base · overlay`, all other bones and the root
+  keep the base pose (the viewer's base is the class's idle).
+At integer frames this reproduces OniSplit's per-frame Collada samples (see "Measured agreement").
+
 ## TRAS (aiming screen)
 
 | Offset | Type | Meaning |
@@ -231,8 +253,10 @@ mono $OS -export:<name> <oniDir> <file>.dat        # <name> is a PREFIX: TRAMKON
 mono $OS -extract:xml <daeDir> -anim-body:<oniDir>/ONCCkonoko_generic.oni <oniDir>/TRAMKONCOMpunch_heavy.oni
 ```
 
-For vanilla use `-anim-body:TRBSkonoko_body_high.oni` exported from `level1_Final` (the vanilla ONCC's body is a
-placeholder and OniSplit crashes on it). The Collada files are in
+`scripts/make-reference.sh` uses `-anim-body:TRBSkonoko_body_high.oni` in both sets, exported from AE `level0_Final` and
+vanilla `level1_Final` (the vanilla ONCC's body is a placeholder and OniSplit crashes on it; with the AE ONCC, OniSplit
+also needs the TRBS/TRMA/TRAC `.oni` files next to it). The AE result is byte-identical to the ONCC-based export.
+The Collada files are in
 `reference/<set>/level0_Final/animdae/` (KONOKOidle1, KONOKOrun_lt, KONCOMpunch_heavy, KONCOMthrow_fw_p, KONCOMdraw_rif).
 
 **OniSplit XML (`TRAM*.xml`, `<Animation>`):**

@@ -41,6 +41,7 @@ public partial class FreeCamera : Camera3D
 
     public override void _UnhandledInput(InputEvent e)
     {
+        if (!Current) return;   // hidden while another mode (Characters) owns the view
         switch (e)
         {
             case InputEventMouseButton { ButtonIndex: MouseButton.Right } button:
@@ -62,6 +63,7 @@ public partial class FreeCamera : Camera3D
 
     public override void _Process(double delta)
     {
+        if (!Current) return;
         var direction = Vector3.Zero;
         if (Input.IsKeyPressed(Key.W)) direction -= Basis.Z;
         if (Input.IsKeyPressed(Key.S)) direction += Basis.Z;

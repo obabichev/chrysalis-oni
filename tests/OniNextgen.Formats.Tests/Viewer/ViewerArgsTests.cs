@@ -1,0 +1,59 @@
+using OniNextgen.Game;
+
+namespace OniNextgen.Formats.Tests.Viewer;
+
+public class ViewerArgsTests
+{
+    [Fact]
+    public void Level_arguments_parse_as_in_milestone_1()
+    {
+        var args = ViewerArgs.Parse(new[] { "--level=3", "--exit-after-load", "--camera=1,2,3,0.5,-0.25", "--screenshot=/tmp/a.png" });
+        Assert.Equal(3, args.Level);
+        Assert.True(args.ExitAfterLoad);
+        Assert.Equal(new[] { 1f, 2f, 3f, 0.5f, -0.25f }, args.Camera);
+        Assert.Equal("/tmp/a.png", args.Screenshot);
+        Assert.True(args.Batch);
+        Assert.Null(args.Character);
+        Assert.Equal(30, args.SettleFrames);
+        Assert.Equal(300, ViewerArgs.Parse(new[] { "--settle=300" }).SettleFrames);
+    }
+
+    [Fact]
+    public void Character_arguments_select_class_animation_frame_and_orbit()
+    {
+        var args = ViewerArgs.Parse(new[] { "--character=konoko_generic", "--anim=KONOKOrun_lt", "--frame=12", "--orbit=90,10,4.5" });
+        Assert.Equal("konoko_generic", args.Character);
+        Assert.Equal("KONOKOrun_lt", args.Animation);
+        Assert.Equal(12, args.Frame);
+        Assert.Equal(new[] { 90f, 10f, 4.5f }, args.Orbit);
+        Assert.False(args.AllCharacters);
+        Assert.False(args.Batch);
+    }
+
+    [Fact]
+    public void Anim_without_frame_leaves_the_frame_unset_so_it_plays()
+    {
+        var args = ViewerArgs.Parse(new[] { "--character=konoko_generic", "--anim=KONOKOrun_lt" });
+        Assert.Equal("KONOKOrun_lt", args.Animation);
+        Assert.Null(args.Frame);
+    }
+
+    [Theory]
+    [InlineData("--frame=-1")]
+    [InlineData("--frame=x")]
+    [InlineData("--orbit=1,2")]
+    [InlineData("--camera=1,2,3")]
+    [InlineData("--character=")]
+    [InlineData("--settle=0")]
+    public void Malformed_values_are_ignored(string arg)
+    {
+        var args = ViewerArgs.Parse(new[] { arg });
+        Assert.Equal(new ViewerArgs(null, false, false), args);
+    }
+
+    [Fact]
+    public void Character_all_is_the_smoke_run()
+    {
+        Assert.True(ViewerArgs.Parse(new[] { "--character=all", "--exit-after-load" }).AllCharacters);
+    }
+}

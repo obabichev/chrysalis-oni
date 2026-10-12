@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using OniNextgen.Formats.Container;
 using OniNextgen.Formats.Domain;
+using OniNextgen.Formats.Templates;
 using OniNextgen.Formats.Tests.Support;
 
 namespace OniNextgen.Formats.Tests.RealDataTests;
@@ -46,6 +47,28 @@ public class SnapshotTests
                             $"skippedInvisible={level.Geometry.SkippedInvisibleQuads} textures={level.Textures.Count} " +
                             $"missingTextures={level.Textures.Count(t => t is null)} unresolved={level.UnresolvedPlaceholders.Count}\n");
             }
+            foreach (int n in data.LevelNumbers)
+            {
+                var chars = LevelCharactersLoader.Load(data, n, new LoadOptions { Strict = true });
+                text.Append($"{set} level{n} placements={chars.Placements.Count} present={chars.Placements.Count(p => p.InitiallyPresent)} " +
+                            $"players={chars.Placements.Count(p => p.IsPlayer)} classes={chars.Classes.Count} " +
+                            $"unresolvedPlacements={chars.Unresolved.Count} unresolved={chars.UnresolvedPlaceholders.Count}\n");
+            }
+            int classes = 0, idles = 0, animations = 0, unresolvedNames = 0;
+            foreach (int n in new[] { 0 }.Concat(data.LevelNumbers))
+            {
+                using var files = data.OpenFiles(n);
+                var cache = new CharacterLoadCache();
+                foreach (var d in files.Level.Instances.Where(d => d.Tag == Oncc.Id && !d.IsPlaceholder))
+                {
+                    var c = CharacterLoader.Load(files, new InstanceRef(files.Level, d.Index), new LoadOptions { Strict = true }, cache);
+                    classes++;
+                    idles += c.Idle is null ? 0 : 1;
+                    animations += c.Animations.Entries.Count;
+                    unresolvedNames += c.UnresolvedPlaceholders.Count;
+                }
+            }
+            text.Append($"{set} characters classes={classes} idles={idles} setEntries={animations} unresolved={unresolvedNames}\n");
         }
         return text.ToString();
     }

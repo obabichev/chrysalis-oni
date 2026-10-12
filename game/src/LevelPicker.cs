@@ -7,7 +7,7 @@ namespace OniNextgen.Game;
 
 public sealed record LevelEntry(int Number, string Name);
 
-/// <summary>Centered panel listing the levels of the open data folder.</summary>
+/// <summary>The start screen: a Levels / Characters mode switch and the levels of the open data folder.</summary>
 public partial class LevelPicker : PanelContainer
 {
     private readonly Label _title = new() { Text = "Reading levels…" };
@@ -15,6 +15,7 @@ public partial class LevelPicker : PanelContainer
 
     public event Action<int>? LevelChosen;
     public event Action? ChangeFolderRequested;
+    public event Action? CharactersRequested;
 
     public override void _Ready()
     {
@@ -23,6 +24,12 @@ public partial class LevelPicker : PanelContainer
 
         var box = new VBoxContainer();
         AddChild(box);
+        var modes = new HBoxContainer();
+        box.AddChild(modes);
+        modes.AddChild(new Button { Text = "Levels", ToggleMode = true, ButtonPressed = true, Disabled = true });
+        var characters = new Button { Text = "Characters" };
+        characters.Pressed += () => CharactersRequested?.Invoke();
+        modes.AddChild(characters);
         box.AddChild(_title);
         box.AddChild(_list);
         _list.ItemActivated += index => Choose((int)index);

@@ -73,6 +73,12 @@ public sealed class GameData : IDisposable
         return new LevelFiles(InstanceFile.Open(FilePath(number)), Globals);
     }
 
+    /// <summary>
+    /// Like <see cref="OpenLevel"/>, but 0 is allowed and gives level0 on its own (Level and Globals are both level0;
+    /// disposing the result leaves level0 open). Characters live in level0 in AE and in the level files in vanilla.
+    /// </summary>
+    public LevelFiles OpenFiles(int number) => number == 0 ? new LevelFiles(Globals, Globals) : OpenLevel(number);
+
     public void Dispose() => Globals.Dispose();
 
     private static Dictionary<int, string> FindLevelFiles(string folder)

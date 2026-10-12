@@ -37,6 +37,17 @@ precision, 32-bit exactly, and DXT1 within ±8.
 every texture (meaning unknown). Other bits seen: `0x10, 0x40, 0x100, 0x200, 0x4000, 0x8000, 0x10000, 0x20000`
 (animation and effects, not needed in milestone 1).
 
+**Wrap (milestone 2).** A set `DisableUWrap`/`DisableVWrap` bit means clamp to edge along that axis (`Texture.RepeatU`,
+`RepeatV`). Godot's `StandardMaterial3D` has one repeat switch for both axes, so the viewer clamps only when both bits
+are set (2,745 vanilla / 900 AE textures); the 91 vanilla / 28 AE textures with a single bit keep repeating until
+milestone 7 adds custom shaders. No texture linked from a `TRMA` sets either bit.
+
+**Alpha of environment-mapped textures.** When a TXMP links an environment map (0x98), its alpha channel is the
+reflection mask, not transparency: Konoko's face (`TXMPIteration001/KS_face`, BGRA4444) has alpha below 128 on 92% of
+its pixels and disappears if alpha is treated as opacity. All 167 AE / 668 vanilla `TRMA` texture links with alpha have
+an environment map (they also set flag `0x200`), none has alpha without one, and no level texture has an environment
+map. Such textures render opaque (`Texture.AlphaIsOpacity` is false); reflections come with milestone 7.
+
 ## OniSplit reference exports (quirks the differential test compensates for)
 `OniSplit -extract:tga` writes one file per texture name, with these deviations from the data itself:
 - **Uncompressed TGAs have flipped rows.** OniSplit writes RLE (type 10) TGAs bottom-up as the header says, but its

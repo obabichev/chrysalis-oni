@@ -135,7 +135,9 @@ a few per triangle (58 agree + 2 disagree). Rule that reproduces OniSplit exactl
   **deduplicated** (pelvis: 142 positions vs 203 data vertices), normals and texcoords are not (one per data vertex).
   `<triangles>` use three index streams (vertex, normal, texcoord). Compare triangles by corner values, not indices.
 - Texcoords are written as `(u, 1 − v)`; the data's `v` is the DAE's `1 − v`.
-- Triangle order is the strip order; winding is corrected per face normal as described above.
+- Triangle order is the strip order; winding is corrected per face normal as described above. For a triangle flipped
+  by that rule OniSplit may start at another corner (it writes b, c, a where we keep a, c, b): same triangle, same
+  winding, so compare triangles up to a rotation of their corners.
 - Nodes nest by the hierarchy; each has `translate` = TRTA (printed `%.6f`) and three identity `rotate`s.
 - The ONCC export (`konoko_generic.dae`) contains the same geometry (index 4) plus materials linking the TRMA
   textures, saved as `images/<prefix>_<texture>.tga` (Konoko's prefix is `Iteration001`; meaning unknown).

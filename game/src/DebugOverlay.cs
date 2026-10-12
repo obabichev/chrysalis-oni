@@ -9,7 +9,8 @@ public partial class DebugOverlay : MarginContainer
 {
     private const string HelpText =
         "hold RMB look · WASD move · Q/E down/up · Shift fast · wheel speed\n" +
-        "Esc levels · F1 help · F2 wireframe · F3 material mode · F12 screenshot · 1-4 bookmark · Shift+1-4 save bookmark";
+        "Esc levels · F1 help · F2 wireframe · F3 material mode · F12 screenshot · 1-4 bookmark · Shift+1-4 save bookmark\n" +
+        "F4 characters on/off · F5 labels · F6 start only · F7 character lighting";
 
     private readonly Label _stats = new();
     private readonly Label _help = new() { Text = HelpText };
@@ -17,6 +18,7 @@ public partial class DebugOverlay : MarginContainer
     private string _data = "";
     private string _level = "no level loaded";
     private string _mode = MaterialMode.Normal.ToString();
+    private string _characters = "";
 
     public FreeCamera? Camera { get; set; }
 
@@ -39,6 +41,8 @@ public partial class DebugOverlay : MarginContainer
 
     public void SetMode(MaterialMode mode) => _mode = mode.ToString();
 
+    public void SetCharacters(string summary) => _characters = summary;
+
     public void ToggleHelp() => _help.Visible = !_help.Visible;
 
     public override void _Process(double delta)
@@ -53,6 +57,7 @@ public partial class DebugOverlay : MarginContainer
             $"{Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame):N0} primitives · " +
             $"{Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame):N0} draw calls · " +
             $"speed {speed:0.0} m/s · mode {_mode}\n" +
-            $"camera {position.X:0.0} {position.Y:0.0} {position.Z:0.0}\n{_level}\n{_data}";
+            $"camera {position.X:0.0} {position.Y:0.0} {position.Z:0.0}\n{_level}\n" +
+            (_characters.Length > 0 ? _characters + "\n" : "") + _data;
     }
 }

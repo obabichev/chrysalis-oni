@@ -6,20 +6,30 @@ namespace OniNextgen.Game;
 /// <summary>
 /// User arguments after "--": --level=N loads that level at start; --exit-after-load quits after loading
 /// (exit code 0 = no issues, 3 = issues, 2 = failure); --print-levels prints the level list and quits;
-/// --camera=x,y,z,yaw,pitch sets the camera pose after the level is framed (metres, radians);
-/// --screenshot=PATH saves a PNG of the shown level to PATH and quits (needs a window, not --headless).
+/// --camera=x,y,z,yaw,pitch sets the free camera pose after the level is framed (metres, radians);
+/// --screenshot=PATH saves a PNG of the view to PATH and quits (needs a window, not --headless); --settle=N waits N frames
+/// before taking it (default 30; use a few hundred to read a steady FPS in the overlay).
+/// Characters: --character=CLASS opens the Characters mode on that class (--character=all with --exit-after-load builds
+/// every class and quits); --anim=NAME picks an animation (default: the idle) and plays it; --frame=N shows that frame,
+/// paused; --orbit=yaw,pitch,distance sets the orbit camera (degrees, degrees, metres; yaw 0 looks at the character's front).
+/// Pure C# (no Godot types) so the tests can compile it.
 /// </summary>
-public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels, float[]? Camera = null, string? Screenshot = null)
+public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels, float[]? Camera = null, string? Screenshot = null,
+    string? Character = null, string? Animation = null, int? Frame = null, float[]? Orbit = null, int SettleFrames = 30)
 {
     /// <summary>Running unattended: never open dialogs, quit with an exit code instead.</summary>
     public bool Batch => ExitAfterLoad || PrintLevels || Screenshot is not null;
 
+    /// <summary>--character=all: build every character class (with --exit-after-load, a smoke run).</summary>
+    public bool AllCharacters => Character == "all";
+
     public static ViewerArgs Parse(string[] args)
     {
-        int? level = null;
+        int? level = null, frame = null;
+        int settle = 30;
         bool exitAfterLoad = false, printLevels = false;
-        float[]? camera = null;
-        string? screenshot = null;
+        float[]? camera = null, orbit = null;
+        string? screenshot = null, character = null, animation = null;
         foreach (var arg in args)
         {
             if (arg.StartsWith("--level=", StringComparison.Ordinal) && int.TryParse(arg["--level=".Length..], out int n))
@@ -28,21 +38,31 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 exitAfterLoad = true;
             else if (arg == "--print-levels")
                 printLevels = true;
-            else if (arg.StartsWith("--camera=", StringComparison.Ordinal) && ParsePose(arg["--camera=".Length..]) is { } pose)
+            else if (arg.StartsWith("--camera=", StringComparison.Ordinal) && ParseFloats(arg["--camera=".Length..], 5) is { } pose)
                 camera = pose;
             else if (arg.StartsWith("--screenshot=", StringComparison.Ordinal) && arg.Length > "--screenshot=".Length)
                 screenshot = arg["--screenshot=".Length..];
+            else if (arg.StartsWith("--character=", StringComparison.Ordinal) && arg.Length > "--character=".Length)
+                character = arg["--character=".Length..];
+            else if (arg.StartsWith("--anim=", StringComparison.Ordinal) && arg.Length > "--anim=".Length)
+                animation = arg["--anim=".Length..];
+            else if (arg.StartsWith("--frame=", StringComparison.Ordinal) && int.TryParse(arg["--frame=".Length..], out int f) && f >= 0)
+                frame = f;
+            else if (arg.StartsWith("--orbit=", StringComparison.Ordinal) && ParseFloats(arg["--orbit=".Length..], 3) is { } o)
+                orbit = o;
+            else if (arg.StartsWith("--settle=", StringComparison.Ordinal) && int.TryParse(arg["--settle=".Length..], out int s) && s > 0)
+                settle = s;
         }
-        return new ViewerArgs(level, exitAfterLoad, printLevels, camera, screenshot);
+        return new ViewerArgs(level, exitAfterLoad, printLevels, camera, screenshot, character, animation, frame, orbit, settle);
     }
 
-    private static float[]? ParsePose(string text)
+    private static float[]? ParseFloats(string text, int count)
     {
         var parts = text.Split(',');
-        if (parts.Length != 5) return null;
-        var pose = new float[5];
-        for (int i = 0; i < 5; i++)
-            if (!float.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out pose[i])) return null;
-        return pose;
+        if (parts.Length != count) return null;
+        var values = new float[count];
+        for (int i = 0; i < count; i++)
+            if (!float.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out values[i])) return null;
+        return values;
     }
 }

@@ -4,8 +4,22 @@ using OniNextgen.Formats.Textures;
 
 namespace OniNextgen.Formats.Domain;
 
-/// <summary>A decoded texture: RGBA8, row 0 = top.</summary>
-public sealed record Texture(string? Name, int Width, int Height, byte[] Rgba, TextureFlags Flags, bool HasAlpha);
+/// <summary>A decoded texture: RGBA8, row 0 = top. <paramref name="HasEnvironmentMap"/>: the TXMP links an environment map.</summary>
+public sealed record Texture(string? Name, int Width, int Height, byte[] Rgba, TextureFlags Flags, bool HasAlpha,
+    bool HasEnvironmentMap = false)
+{
+    /// <summary>Repeats along U; false when the TXMP sets DisableUWrap (0x4), meaning clamp to edge.</summary>
+    public bool RepeatU => (Flags & TextureFlags.DisableUWrap) == 0;
+
+    /// <summary>Repeats along V; false when the TXMP sets DisableVWrap (0x8), meaning clamp to edge.</summary>
+    public bool RepeatV => (Flags & TextureFlags.DisableVWrap) == 0;
+
+    /// <summary>
+    /// True when the alpha channel means transparency. A texture with an environment map keeps its reflection mask in
+    /// alpha instead (all such textures are character textures, e.g. Konoko's face), so it renders opaque.
+    /// </summary>
+    public bool AlphaIsOpacity => HasAlpha && !HasEnvironmentMap;
+}
 
 public static class TextureLoader
 {
@@ -24,7 +38,7 @@ public static class TextureLoader
             var pixels = raw.Read(txmp.RawOffset, size);
             var rgba = TextureDecoder.Decode(txmp.Format, pixels, txmp.Width, txmp.Height);
             return new Texture(instance.Descriptor.Name, txmp.Width, txmp.Height, rgba, txmp.Flags,
-                TextureDecoder.HasTransparency(rgba));
+                TextureDecoder.HasTransparency(rgba), txmp.EnvironmentMap != 0);
         }
         catch (NotSupportedException ex)
         {

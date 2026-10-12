@@ -79,6 +79,28 @@ variant (`Combat`, `RightPistol`, `Panic`…) are the armed/alert stands. Type `
 fidget played after the idle timers, not the stand. Result for all 124 AE classes (from OniSplit XML): COMGUYidle1 54,
 KONOKOidle1 33, STRIKEidle1 22, NINJAidle1 10, TANKERidle1 4, SHINZOMidle1 1; none without a match.
 
+Our loader (`CharacterLoader`, milestone 2) applies this rule to the merged set (`AnimationSet.FindIdle`). A class whose
+collection does not resolve (vanilla level 18 `sniper_generic` → `TRACTanker_animations`) has an empty set and no idle;
+it is shown in its rest pose and the name is counted as unresolved. `CharacterCatalog` lists each class name once, from
+the first file that has it (level0, then levels in order): 124 classes in AE, 123 distinct names among vanilla's 566
+per-level copies. The body size scale is the midpoint of 0xC60..0xC64 and applies uniformly to the whole character,
+root motion included.
+
+**Open question for milestone 3: grounding a body that differs from its animation set.** Shinatama's body
+(`TRBSSH_body_high`) plays Konoko's animations (`KONOKOidle1`). Their height track places the pelvis for Konoko's longer
+legs, so `SH_generic` floats 0.23 m at scale 1 and `SH_dream_lab` 1.61 m at scale 7 (exactly 7×). Body-size scaling and
+pose composition are not at fault: classes whose body matches their animations stand within 1.2 cm of the floor at
+scales 0.5, 1 and 1.745. Five placements per data set are affected (`SH_generic`: level 10 once, level 13 four times).
+How the original engine grounds such characters (foot-contact grounding, a per-class height correction, or neither) is
+not known and is left to milestone 3.
+
+**Expected-missing names** (the real-data tests accept exactly these as unresolved, `ExpectedMissing`): vanilla level 18
+`TRACTanker_animations` (only `ONCCsniper_generic`) and the two `striker_easy_1` placements (spec §8.2), plus nine TRAM
+placeholders that character collections list but no file contains, in both data sets: `TRAMKONPISrecoil_stand`,
+`TRAMKONCOMpunch_low_thw_tgt`, `TRAMKONCOMcrouch_block1`, `TRAMKONCOMthrow_rev`, `TRAMKONRIFturn_right`,
+`TRAMKONOKOlev18_ZomStand`, `TRAMKONOKOcorner_hide`, `TRAMKONPIScorner_hide`, `TRAMNINRIFturn_right` (OniSplit's DAE
+export logs the same "Cannot find instance" names). They are skipped when collections are merged.
+
 ### TRSC: aiming-screen collection (96 bytes) and ONCV/ONCP
 - **TRSC:** uint16 count at 0x1E, links to TRAS from 0x20 (11–14 entries). TRAS are aiming overlays for weapons:
   not needed until milestone 4. Keep the link only.

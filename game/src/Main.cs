@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -7,12 +8,19 @@ using Godot;
 using OniNextgen.Formats;
 using OniNextgen.Formats.Container;
 using OniNextgen.Formats.Domain;
+using OniTexture = OniNextgen.Formats.Domain.Texture;
 
 namespace OniNextgen.Game;
 
-/// <summary>Viewer entry point: data folder → level list → background load → fly-through with debug tools.</summary>
+/// <summary>
+/// Viewer entry point: data folder → start screen (Levels or Characters) → background load → fly-through with debug
+/// tools and placed characters, or the Characters mode.
+/// </summary>
 public partial class Main : Node3D
 {
+    /// <summary>Unattended runs (--exit-after-load, --screenshot, --print-levels) quit with exit code 4 after this long.</summary>
+    private const double BatchTimeoutSeconds = 180;
+
     private readonly Settings _settings = Settings.Load();
     private readonly ViewerArgs _args = ViewerArgs.Parse(OS.GetCmdlineUserArgs());
     private readonly Bookmarks _bookmarks = new();
@@ -21,10 +29,16 @@ public partial class Main : Node3D
     private LoadingScreen _loading = null!;
     private DebugOverlay _overlay = null!;
     private FreeCamera _camera = null!;
+    private CharacterMode _characters = null!;
     private BuiltLevel? _level;
+    private LevelCharacterLayer? _levelCharacters;
     private int _levelNumber;
     private MaterialMode _mode = MaterialMode.Normal;
+    private bool _charactersLit;
+    private bool _startOnly;
     private int _screenshotCountdown = -1;
+    // Uploads of the current level's characters; cleared and disposed when the level (or its characters) is unloaded.
+    private Dictionary<OniTexture, ImageTexture> _characterTextures = new();
 
     public override void _Ready()
     {
@@ -35,10 +49,16 @@ public partial class Main : Node3D
             {
                 BackgroundMode = Godot.Environment.BGMode.Color,
                 BackgroundColor = new Color(0.08f, 0.09f, 0.11f),
+                // Only lit materials (the characters' lighting toggle) use the ambient light; unshaded ones ignore it.
+                AmbientLightSource = Godot.Environment.AmbientSource.Color,
+                AmbientLightColor = new Color(0.5f, 0.5f, 0.55f),
             },
         });
         _camera = new FreeCamera();
         AddChild(_camera);
+        _characters = new CharacterMode();
+        AddChild(_characters);
+        _characters.ExitRequested += ShowStartScreen;
 
         var ui = new CanvasLayer();
         AddChild(ui);
@@ -50,13 +70,21 @@ public partial class Main : Node3D
         ui.AddChild(_picker);
         _picker.LevelChosen += number => _ = LoadLevelAsync(number);
         _picker.ChangeFolderRequested += AskForFolder;
+        _picker.CharactersRequested += () => _ = EnterCharactersInteractivelyAsync();
 
+        if (_args.Batch)
+            GetTree().CreateTimer(BatchTimeoutSeconds).Timeout += () =>
+            {
+                GD.PushError($"batch run did not finish within {BatchTimeoutSeconds} s");
+                GetTree().Quit(4);
+            };
         StartWithConfiguredFolder();
     }
 
     public override void _UnhandledInput(InputEvent e)
     {
         if (e is not InputEventKey { Pressed: true, Echo: false } key) return;
+        if (_characters.Visible && key.Keycode != Key.F12) return;   // the Characters mode handles its own keys
         switch (key.Keycode)
         {
             case Key.Escape:
@@ -77,6 +105,22 @@ public partial class Main : Node3D
                 _mode = MaterialModes.Next(_mode);
                 if (_level is not null) MaterialModes.Apply(_level.Slots, _mode);
                 _overlay.SetMode(_mode);
+                break;
+            case Key.F4 when _levelCharacters is not null:
+                _levelCharacters.SetEnabled(!_levelCharacters.Enabled);
+                _overlay.SetCharacters(_levelCharacters.Summary);
+                break;
+            case Key.F5 when _levelCharacters is not null:
+                _levelCharacters.SetLabels(!_levelCharacters.Labels);
+                break;
+            case Key.F6 when _levelCharacters is not null:
+                _startOnly = !_startOnly;
+                _levelCharacters.SetStartOnly(_startOnly);
+                _overlay.SetCharacters(_levelCharacters.Summary);
+                break;
+            case Key.F7 when _levelCharacters is not null:
+                _charactersLit = !_charactersLit;
+                _levelCharacters.SetLit(_charactersLit);
                 break;
             case Key.F12:
                 SaveScreenshot();
@@ -146,7 +190,8 @@ public partial class Main : Node3D
         _overlay.SetData(data.Folder, data.Edition);
         GD.Print($"data: {data.Folder} ({data.Edition}), levels {string.Join(", ", data.LevelNumbers)}");
         _ = FillPickerAsync(data);
-        if (_args.Level is int number) _ = LoadLevelAsync(number);
+        if (_args.Character is not null) _ = RunCharacterArgsAsync();
+        else if (_args.Level is int number) _ = LoadLevelAsync(number);
     }
 
     private async Task FillPickerAsync(GameData data)
@@ -157,6 +202,7 @@ public partial class Main : Node3D
             var levels = await Task.Run(() => data.LevelNumbers.Select(n => new LevelEntry(n, ReadName(data, n))).ToList());
             if (!ReferenceEquals(data, _data)) return;
             _picker.SetLevels(levels, data.Edition);
+            if (_args.Character is not null) _picker.Hide();
             if (_args.PrintLevels)
             {
                 foreach (var level in levels) GD.Print($"level {level.Number}: {level.Name}");
@@ -189,19 +235,25 @@ public partial class Main : Node3D
         var clock = Stopwatch.StartNew();
         try
         {
-            var level = await Task.Run(() => LevelLoader.Load(data, number, new LoadOptions { Progress = _loading.Report }));
+            var (level, characters) = await Task.Run(() =>
+            {
+                var loaded = LevelLoader.Load(data, number, new LoadOptions { Progress = p => _loading.Report(0.8f * p) });
+                return (loaded, LoadLevelCharacters(data, number));
+            });
             long decodeMs = clock.ElapsedMilliseconds;
-            ShowLevel(level);
+            ShowLevel(level, characters);
             long totalMs = clock.ElapsedMilliseconds;
 
+            int issues = level.Issues.Count + characters.Issues.Count;
             GD.Print($"level {number} '{level.Name}': {decodeMs} ms parse+decode, {totalMs} ms total, " +
                      $"{level.Geometry.Groups.Count} groups, {level.Geometry.TriangleCount} triangles, " +
                      $"{level.Textures.Count} textures ({level.Textures.Count(t => t is null)} missing), " +
-                     $"{level.Issues.Count} issues, {level.UnresolvedPlaceholders.Count} unresolved placeholders");
-            foreach (var issue in level.Issues) GD.PushWarning(issue.Message);
+                     $"{issues} issues, {level.UnresolvedPlaceholders.Count} unresolved placeholders, " +
+                     $"{characters.Placements.Count} characters ({characters.Classes.Count} classes, {characters.Unresolved.Count} unresolved)");
+            foreach (var issue in level.Issues.Concat(characters.Issues)) GD.PushWarning(issue.Message);
             _overlay.SetLevel(level, totalMs);
-            if (_args.ExitAfterLoad) GetTree().Quit(level.Issues.Count == 0 ? 0 : 3);
-            else if (_args.Screenshot is not null) _screenshotCountdown = 30; // let rendering settle first
+            if (_args.ExitAfterLoad) GetTree().Quit(issues == 0 ? 0 : 3);
+            else if (_args.Screenshot is not null) _screenshotCountdown = _args.SettleFrames; // let rendering settle first
         }
         catch (Exception ex)
         {
@@ -214,15 +266,137 @@ public partial class Main : Node3D
         }
     }
 
-    private void ShowLevel(Level level)
+    /// <summary>Lenient: format errors become issues inside the loader; any other failure loses only the characters, never the level.</summary>
+    private LevelCharacters LoadLevelCharacters(GameData data, int number)
     {
+        try
+        {
+            return LevelCharactersLoader.Load(data, number, new LoadOptions { Progress = p => _loading.Report(0.8f + 0.2f * p) });
+        }
+        catch (Exception ex) when (ex is not ObjectDisposedException)
+        {
+            return new LevelCharacters
+            {
+                Placements = Array.Empty<CharacterPlacement>(),
+                Classes = new Dictionary<string, Character>(),
+                Unresolved = Array.Empty<CharacterPlacement>(),
+                Issues = new[] { new LoadIssue($"level {number} characters: {ex.Message}") },
+                UnresolvedPlaceholders = Array.Empty<string>(),
+            };
+        }
+    }
+
+    private void ShowLevel(Level level, LevelCharacters characters)
+    {
+        // Build into locals and swap only on success: a failed build keeps the previous level and its character layer
+        // intact, so no field ever points at a freed node.
+        var textures = new Dictionary<OniTexture, ImageTexture>();
+        var builtLevel = LevelBuilder.Build(level);
+        LevelCharacterLayer layer;
+        try
+        {
+            layer = LevelCharacterLayer.Build(characters, textures);
+        }
+        catch
+        {
+            builtLevel.Root.QueueFree();
+            foreach (var texture in textures.Values) texture.Dispose();
+            throw;
+        }
+
         _level?.Root.QueueFree();
-        _level = LevelBuilder.Build(level);
+        _levelCharacters?.Root.QueueFree();
+        foreach (var texture in _characterTextures.Values) texture.Dispose();
+        _characterTextures = textures;
+        _level = builtLevel;
+        _levelCharacters = layer;
         AddChild(_level.Root);
+        AddChild(_levelCharacters.Root);
+        _levelCharacters.SetStartOnly(_startOnly);
+        _levelCharacters.SetLit(_charactersLit);
+        _overlay.SetCharacters(_levelCharacters.Summary);
         _levelNumber = level.Number;
         MaterialModes.Apply(_level.Slots, _mode);
         _camera.Frame(_level.Bounds);
         if (_args.Camera is [var x, var y, var z, var yaw, var pitch]) _camera.SetPose(new Vector3(x, y, z), yaw, pitch);
+    }
+
+    private async Task EnterCharactersAsync()
+    {
+        if (_data is not { } data) return;
+        _picker.Hide();
+        _overlay.Hide();
+        SetLevelVisible(false);
+        _camera.Current = false;
+        await _characters.OpenAsync(data);
+    }
+
+    private async Task EnterCharactersInteractivelyAsync()
+    {
+        try
+        {
+            await EnterCharactersAsync();
+        }
+        catch (Exception ex)
+        {
+            // The mode already shows the message in its info label; it stays open so Esc still goes back.
+            GD.PushError(ex.ToString());
+        }
+    }
+
+    private void ShowStartScreen()
+    {
+        _characters.Close();
+        _overlay.Show();
+        SetLevelVisible(true);
+        _camera.Current = true;
+        _picker.Show();
+    }
+
+    private void SetLevelVisible(bool visible)
+    {
+        if (_level is not null) _level.Root.Visible = visible;
+        if (_levelCharacters is not null) _levelCharacters.Root.Visible = visible && _levelCharacters.Enabled;
+    }
+
+    /// <summary>--character=CLASS [--anim=NAME] [--frame=N] [--orbit=...], or --character=all (smoke run).</summary>
+    private async Task RunCharacterArgsAsync()
+    {
+        try
+        {
+            await EnterCharactersAsync();
+            if (_args.AllCharacters)
+            {
+                int built = 0;
+                var failed = new List<string>();
+                foreach (var entry in _characters.Catalog)
+                    if (await _characters.ShowClassAsync(entry.Name)) built++;
+                    else failed.Add(entry.Name);
+                GD.Print($"characters: {built} built, {failed.Count} failed{(failed.Count > 0 ? ": " + string.Join(", ", failed) : "")}");
+                if (_args.ExitAfterLoad) GetTree().Quit(failed.Count == 0 ? 0 : 3);
+                return;
+            }
+
+            string name = _args.Character!;
+            if (!await _characters.ShowClassAsync(name))
+            {
+                Fail($"Could not show character class '{name}'.");
+                return;
+            }
+            if ((_args.Animation is not null || _args.Frame is not null) && !_characters.Play(_args.Animation, _args.Frame))
+            {
+                Fail($"No animation '{_args.Animation}' in {name}.");
+                return;
+            }
+            if (_args.Orbit is [var yaw, var pitch, var distance]) _characters.SetOrbit(yaw, pitch, distance);
+            if (_args.ExitAfterLoad) GetTree().Quit(0);
+            else if (_args.Screenshot is not null) _screenshotCountdown = _args.SettleFrames;
+        }
+        catch (Exception ex)
+        {
+            GD.PushError(ex.ToString());
+            Fail($"Characters mode failed:\n\n{ex.Message}");
+        }
     }
 
     public override void _Process(double delta)
@@ -245,7 +419,8 @@ public partial class Main : Node3D
         var folder = ProjectSettings.GlobalizePath("user://screenshots");
         DirAccess.MakeDirRecursiveAbsolute(folder);
         var edition = _data?.Edition.ToString() ?? "none";
-        var path = Path.Combine(folder, $"{edition}-level{_levelNumber}-{DateTime.Now:yyyyMMdd-HHmmss}.png");
+        string what = _characters.Visible ? _characters.Current?.Character.ClassName ?? "characters" : $"level{_levelNumber}";
+        var path = Path.Combine(folder, $"{edition}-{what}-{DateTime.Now:yyyyMMdd-HHmmss}.png");
         GetViewport().GetTexture().GetImage().SavePng(path);
         GD.Print($"screenshot: {path}");
     }
