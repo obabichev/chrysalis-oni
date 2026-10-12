@@ -86,6 +86,39 @@ public class CrouchAndSlideTests
     }
 
     [Fact]
+    public void A_crouch_tap_from_standing_then_a_direction_does_not_roll()
+    {
+        // The tap starts a plain crouch, which uses up the press: moving off a moment later runs, it does not roll.
+        for (int gap = 0; gap <= 9; gap++)
+        {
+            var d = Konoko().Run(Crouch, 1).Idle(gap).Run(Move(North), 30);
+            Assert.DoesNotContain(d.Played, p => p.Contains("crouch_fw") || p.Contains("slide"));
+        }
+    }
+
+    [Fact]
+    public void A_crouch_press_is_kept_for_8_ticks_but_not_longer()
+    {
+        // Pressed during the 17-tick atomic running landing (to a running state): 8 ticks before it ends the roll still
+        // comes, 9 ticks before it does not, exactly like the jump buffer.
+        ControllerDriver LandThenPress(int ticksBeforeEnd)
+        {
+            var d = Konoko().Run(Move(North), 60).Run(Move(North, jump: true), 1);
+            d.RunUntil(Move(North), c => !c.OnFloor);
+            d.RunUntil(Move(North), c => c.OnFloor);
+            d.Run(Move(North), 1);
+            Assert.Equal("KONOKOjump_fw_land_fw", d.Controller.Animation.ShortName);
+            int start = d.Played.Count;
+            d.Run(Move(North), 17 - ticksBeforeEnd - 1).Run(Move(North, crouch: true), 1).Run(Move(North), ticksBeforeEnd + 1);
+            Assert.All(d.Played.Skip(start).Take(17 - 1), p => Assert.Equal("KONOKOjump_fw_land_fw", p));
+            return d;
+        }
+        Assert.Equal("KONCOMcrouch_fw", LandThenPress(7).Controller.Animation.ShortName);
+        Assert.Equal("KONCOMcrouch_fw", LandThenPress(8).Controller.Animation.ShortName);
+        Assert.DoesNotContain(LandThenPress(9).Played, p => p.Contains("crouch_fw"));
+    }
+
+    [Fact]
     public void Holding_crouch_after_the_roll_crouch_runs()
     {
         var d = Konoko().Run(Move(North), 60).Run(Move(North, crouch: true), 80);

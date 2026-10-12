@@ -25,7 +25,10 @@ public sealed record ControllerSettings
     /// <summary>…until the facing is within this of the wanted direction.</summary>
     public float StartAngle { get; init; } = 30f;
 
-    /// <summary>R-Buffer: a jump or crouch press stays wanted for the press tick plus this many ticks.</summary>
+    /// <summary>
+    /// R-Buffer: a jump or crouch press stays wanted on the press tick and for this many ticks after it, so a press made up
+    /// to this many ticks before an animation ends is still served; starting the move (or a plain crouch) uses it up.
+    /// </summary>
     public int InputBufferTicks { get; init; } = 8;
 
     /// <summary>R-Sprint: releasing and pressing a direction again within this many ticks starts a sprint.</summary>

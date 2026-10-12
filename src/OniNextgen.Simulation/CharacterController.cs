@@ -153,7 +153,7 @@ public sealed class CharacterController
         _crouchWasHeld = intent.Crouch;
         // R-Buffer: a press made up to InputBufferTicks ticks before an animation ends is still served (the press tick itself counts as one more).
         _jumpBuffer = jumpPressed ? Settings.InputBufferTicks + 1 : Math.Max(0, _jumpBuffer - 1);
-        _crouchBuffer = crouchPressed ? Settings.InputBufferTicks : Math.Max(0, _crouchBuffer - 1);
+        _crouchBuffer = crouchPressed ? Settings.InputBufferTicks + 1 : Math.Max(0, _crouchBuffer - 1);
 
         // R-Sprint: a direction released and pressed again quickly while standing or running starts a dash.
         var group = Group(State);
@@ -281,7 +281,7 @@ public sealed class CharacterController
             _carryMomentum = Group(State) != StateGroup.Standing;
             Momentum = _carryMomentum ? Rotate(_lastVelocity * Settings.BodyScale) : Vector2.Zero;
         }
-        if (type == T.CrouchForward) _crouchBuffer = 0;
+        if (type is T.CrouchForward or T.Crouch) _crouchBuffer = 0;   // a plain crouch uses up the press (no late roll)
         if (type is T.Crouch or T.CrouchRun or T.CrouchWalk) _sprintLatched = false;
         BlendLength = MovementSet.BlendLength(choice, Animation);
         _blendFromVelocity = _lastVelocity;
