@@ -47,6 +47,7 @@ public class ViewerArgsTests
     [InlineData("--settle=0")]
     [InlineData("--spawn=1,2,3")]
     [InlineData("--input=")]
+    [InlineData("--look=1")]
     public void Malformed_values_are_ignored(string arg)
     {
         var args = ViewerArgs.Parse(new[] { arg });
@@ -72,6 +73,14 @@ public class ViewerArgsTests
         var interactive = ViewerArgs.Parse(new[] { "--level=1", "--play" });
         Assert.False(interactive.ScriptedPlay);
         Assert.False(interactive.Batch);
+    }
+
+    [Fact]
+    public void Look_turns_the_play_camera_every_frame_like_mouse_motion()
+    {
+        var args = ViewerArgs.Parse(new[] { "--level=1", "--play", "--input=wait:1s,back:5s", "--look=40,-2.5" });
+        Assert.Equal(new[] { 40f, -2.5f }, args.Look);
+        Assert.Null(ViewerArgs.Parse(new[] { "--level=1", "--play" }).Look);
     }
 
     [Fact]

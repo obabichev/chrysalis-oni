@@ -24,6 +24,9 @@ public partial class DebugOverlay : MarginContainer
 
     public FreeCamera? Camera { get; set; }
 
+    /// <summary>Play's camera: while it is the current view the camera line shows it, and the free camera's speed is left out.</summary>
+    public PlayCamera? PlayCamera { get; set; }
+
     /// <summary>The Play line (movement state, animation, floor, speed), or null when not playing.</summary>
     public Func<string?>? PlayStatus { get; set; }
 
@@ -55,14 +58,16 @@ public partial class DebugOverlay : MarginContainer
         _sinceUpdate += delta;
         if (_sinceUpdate < 0.25) return;
         _sinceUpdate = 0;
-        var position = Camera?.GlobalPosition ?? Vector3.Zero;
-        float speed = Camera?.Speed ?? 0;
+        // In Play her speed is on the play line; the free camera's speed would read as a second, contradicting one.
+        bool playView = PlayCamera is { Current: true };
+        var position = playView ? PlayCamera!.View.GlobalPosition : Camera?.GlobalPosition ?? Vector3.Zero;
+        string speed = playView ? "" : $"speed {Camera?.Speed ?? 0:0.0} m/s · ";
         _stats.Text =
             $"{Performance.GetMonitor(Performance.Monitor.TimeFps):0} FPS · " +
             $"{Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame):N0} primitives · " +
             $"{Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame):N0} draw calls · " +
-            $"speed {speed:0.0} m/s · mode {_mode}\n" +
-            $"camera {position.X:0.0} {position.Y:0.0} {position.Z:0.0}\n{_level}\n" +
+            $"{speed}mode {_mode}\n" +
+            $"{(playView ? "play camera" : "camera")} {position.X:0.0} {position.Y:0.0} {position.Z:0.0}\n{_level}\n" +
             (_characters.Length > 0 ? _characters + "\n" : "") +
             (PlayStatus?.Invoke() is { Length: > 0 } play ? play + "\n" : "") + _data;
     }

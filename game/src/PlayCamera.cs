@@ -6,6 +6,8 @@ namespace OniNextgen.Game;
 /// The third-person camera of Play (spec §3.3): it orbits a point above Konoko, a spring arm (a sphere cast from the
 /// target toward the camera) shortens when level geometry is behind it, and the target follows her smoothly. Mouse look
 /// is applied directly (no smoothing). Yaw follows Godot's convention: the camera looks along (−sin yaw, 0, −cos yaw).
+/// The arm is cast every rendered frame, after each follow step and each rotation (not Godot's SpringArm3D, which
+/// resolves at the 60 Hz physics rate and so lags the per-frame pivot and mouse look into walls for a frame).
 /// </summary>
 public partial class PlayCamera : Node3D
 {
@@ -16,12 +18,13 @@ public partial class PlayCamera : Node3D
     /// <summary>How fast the orbit point catches up with the target, per second (horizontal, vertical).</summary>
     public const float FollowRate = 18f, FollowRateVertical = 10f;
 
-    private readonly SpringArm3D _arm = new()
+    /// <summary>The arm's sphere radius and how far the camera stays in front of what the sphere hit (metres).</summary>
+    public const float ProbeRadius = 0.25f, Margin = 0.05f;
+
+    private readonly PhysicsShapeQueryParameters3D _query = new()
     {
-        Name = "SpringArm",
-        Shape = new SphereShape3D { Radius = 0.25f },
+        Shape = new SphereShape3D { Radius = ProbeRadius },
         CollisionMask = LevelBuilder.LevelLayer,
-        Margin = 0.05f,
     };
     private readonly Camera3D _camera = new() { Name = "Camera", Near = 0.05f, Far = 2000f, Fov = 70f };
     private bool _placed;
@@ -40,12 +43,11 @@ public partial class PlayCamera : Node3D
     public Camera3D View => _camera;
 
     /// <summary>How far the spring arm is extended now (shorter than <see cref="Distance"/> when a wall is behind).</summary>
-    public float ArmLength => _arm.GetHitLength();
+    public float ArmLength { get; private set; }
 
     public override void _Ready()
     {
-        AddChild(_arm);
-        _arm.AddChild(_camera);
+        AddChild(_camera);
         Apply();
     }
 
@@ -56,6 +58,7 @@ public partial class PlayCamera : Node3D
         Orbit(facing + Mathf.Pi, -0.25f, 3.5f);
         Position = target;
         _placed = true;
+        UpdateArm();
     }
 
     public void Orbit(float yaw, float pitch, float distance)
@@ -78,18 +81,41 @@ public partial class PlayCamera : Node3D
         {
             Position = target;
             _placed = true;
-            return;
         }
-        float h = 1 - Mathf.Exp(-FollowRate * (float)delta), v = 1 - Mathf.Exp(-FollowRateVertical * (float)delta);
-        Position = new Vector3(Mathf.Lerp(Position.X, target.X, h), Mathf.Lerp(Position.Y, target.Y, v), Mathf.Lerp(Position.Z, target.Z, h));
+        else
+        {
+            float h = 1 - Mathf.Exp(-FollowRate * (float)delta), v = 1 - Mathf.Exp(-FollowRateVertical * (float)delta);
+            Position = new Vector3(Mathf.Lerp(Position.X, target.X, h), Mathf.Lerp(Position.Y, target.Y, v),
+                Mathf.Lerp(Position.Z, target.Z, h));
+        }
+        UpdateArm();
     }
 
-    /// <summary>Excludes the character's own body from the spring arm's cast.</summary>
-    public void IgnoreBody(CollisionObject3D body) => _arm.AddExcludedObject(body.GetRid());
+    /// <summary>Excludes the character's own body from the arm's cast (replaces the body of an earlier Play).</summary>
+    public void IgnoreBody(CollisionObject3D body) => _query.Exclude = new Godot.Collections.Array<Rid> { body.GetRid() };
 
     private void Apply()
     {
         Rotation = new Vector3(Pitch, Yaw, 0);
-        _arm.SpringLength = Distance;
+        UpdateArm();
+    }
+
+    /// <summary>
+    /// Sweeps the arm's sphere from the orbit point toward the wanted camera position (+Z of the rotated pivot) and puts
+    /// the camera where it stops, <see cref="Margin"/> short of the hit (Godot SpringArm3D's placement).
+    /// </summary>
+    private void UpdateArm()
+    {
+        float length = Distance;
+        if (IsInsideTree() && GetWorld3D()?.DirectSpaceState is { } space)
+        {
+            var pivot = GlobalTransform;
+            _query.Transform = new Transform3D(Basis.Identity, pivot.Origin);
+            _query.Motion = pivot.Basis.Z.Normalized() * Distance;
+            float[] fractions = space.CastMotion(_query);
+            if (fractions.Length == 2) length = Distance * fractions[0];
+        }
+        ArmLength = length;
+        _camera.Position = new Vector3(0, 0, Mathf.Max(length - Margin, 0));
     }
 }

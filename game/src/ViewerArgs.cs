@@ -16,12 +16,14 @@ namespace OniNextgen.Game;
 /// scripted input (see InputScript) and makes the run unattended: when the script ends it either takes the --screenshot
 /// (the character freezes first) or reports the run, both after --settle frames. In Play, --orbit sets the play camera
 /// relative to Konoko's facing (yaw 0 = behind her); --spawn=x,y,z,facing starts her elsewhere (Oni units, degrees),
-/// e.g. at the foot of a staircase. --collision shows the level's collision triangles (F9).
+/// e.g. at the foot of a staircase; --look=dx,dy turns the play camera every rendered frame by that much mouse motion
+/// (pixels, through the same path as the mouse; for checking the camera against walls while it turns).
+/// --collision shows the level's collision triangles (F9).
 /// Pure C# (no Godot types) so the tests can compile it.
 /// </summary>
 public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels, float[]? Camera = null, string? Screenshot = null,
     string? Character = null, string? Animation = null, int? Frame = null, float[]? Orbit = null, int SettleFrames = 30,
-    bool ShowCollision = false, bool Play = false, string? Input = null, float[]? Spawn = null)
+    bool ShowCollision = false, bool Play = false, string? Input = null, float[]? Spawn = null, float[]? Look = null)
 {
     /// <summary>Running unattended: never open dialogs, quit with an exit code instead.</summary>
     public bool Batch => ExitAfterLoad || PrintLevels || Screenshot is not null || ScriptedPlay;
@@ -37,7 +39,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
         int? level = null, frame = null;
         int settle = 30;
         bool exitAfterLoad = false, printLevels = false, collision = false, play = false;
-        float[]? camera = null, orbit = null, spawn = null;
+        float[]? camera = null, orbit = null, spawn = null, look = null;
         string? screenshot = null, character = null, animation = null, input = null;
         foreach (var arg in args)
         {
@@ -69,9 +71,11 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 input = arg["--input=".Length..];
             else if (arg.StartsWith("--spawn=", StringComparison.Ordinal) && ParseFloats(arg["--spawn=".Length..], 4) is { } at)
                 spawn = at;
+            else if (arg.StartsWith("--look=", StringComparison.Ordinal) && ParseFloats(arg["--look=".Length..], 2) is { } l)
+                look = l;
         }
         return new ViewerArgs(level, exitAfterLoad, printLevels, camera, screenshot, character, animation, frame, orbit, settle,
-            collision, play, input, spawn);
+            collision, play, input, spawn, look);
     }
 
     private static float[]? ParseFloats(string text, int count)

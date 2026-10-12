@@ -51,6 +51,9 @@ public partial class PlayMode : Node3D
     public WalkCheck? Check { get; private set; }
     public InputScript? Script => _script;
 
+    /// <summary>Scripted mouse look: this much mouse motion (pixels) every rendered frame (<c>--look</c>), or null.</summary>
+    public Vector2? ScriptedLook { get; set; }
+
     public override void _Ready()
     {
         _camera = new PlayCamera { Name = "PlayCamera" };
@@ -123,6 +126,7 @@ public partial class PlayMode : Node3D
     public override void _Process(double delta)
     {
         if (_controller is null) return;
+        if (ScriptedLook is { } look) _camera.Look(look);
         Render(Paused ? 1 : (float)Engine.GetPhysicsInterpolationFraction(), delta);
     }
 

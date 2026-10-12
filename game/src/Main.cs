@@ -71,7 +71,10 @@ public partial class Main : Node3D
 
         var ui = new CanvasLayer();
         AddChild(ui);
-        _overlay = new DebugOverlay { Camera = _camera, PlayStatus = () => _play.Active ? _play.Status : null };
+        _overlay = new DebugOverlay
+        {
+            Camera = _camera, PlayCamera = _play.Camera, PlayStatus = () => _play.Active ? _play.Status : null,
+        };
         ui.AddChild(_overlay);
         _loading = new LoadingScreen();
         ui.AddChild(_loading);
@@ -362,6 +365,7 @@ public partial class Main : Node3D
             }
         }
         _play.Start(player, _characterTextures, script, _args.Play ? _args.Orbit : null, _args.Spawn);
+        _play.ScriptedLook = _args.Look is [var lookX, var lookY] ? new Vector2(lookX, lookY) : null;
         _play.SetLit(_charactersLit);
         _levelCharacters?.SetPlayerHidden(true);
         if (_levelCharacters is not null) _overlay.SetCharacters(_levelCharacters.Summary);
