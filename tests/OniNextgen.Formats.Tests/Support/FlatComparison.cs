@@ -5,7 +5,7 @@ namespace OniNextgen.Formats.Tests.Support;
 /// <summary>Compares two path → values maps (ours vs OniSplit's) and describes every difference.</summary>
 public static class FlatComparison
 {
-    /// <param name="tolerance">Allowed difference for numeric paths (relative to max(1, |value|)); null compares text exactly.</param>
+    /// <param name="tolerance">Allowed difference for numeric paths (absolute); null compares text exactly.</param>
     /// <param name="isFlagList">Paths whose values are space-separated names compared as sets.</param>
     public static IEnumerable<string> Differences(Dictionary<string, List<string>> ours, Dictionary<string, List<string>> theirs,
         Func<string, float?> tolerance, Func<string, bool> isFlagList)
@@ -37,7 +37,7 @@ public static class FlatComparison
         var x = Numbers(ours);
         var y = Numbers(theirs);
         return x is not null && y is not null && x.Length == y.Length
-               && x.Zip(y).All(p => Math.Abs(p.First - p.Second) <= tol * Math.Max(1, Math.Abs(p.Second)));
+               && x.Zip(y).All(p => Math.Abs(p.First - p.Second) <= tol);
     }
 
     private static double[]? Numbers(string text)

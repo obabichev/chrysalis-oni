@@ -150,7 +150,9 @@ public static class TramXmlProjection
         "/Attacks/Attack/Extents/Extent/MinY" or "/Attacks/Attack/Extents/Extent/MaxY" => 0.01f,
         _ when path.StartsWith("/Positions/", StringComparison.Ordinal) || path.StartsWith("/PositionOffset/", StringComparison.Ordinal)
                || path.StartsWith("/Attacks/Attack/Extents/", StringComparison.Ordinal) => 1e-4f,
-        "/FinalRotation" or "/AttackRing/Length" or "/Attacks/Attack/Knockback" or "/ThrowSource/TargetAdjustment/Position"
+        // Degrees: OniSplit's text is one float32 step (1.5e-5 at 180) from ours; the notes list no tolerance for it.
+        "/FinalRotation" => 2e-5f,
+        "/AttackRing/Length" or "/Attacks/Attack/Knockback" or "/ThrowSource/TargetAdjustment/Position"
             or "/ThrowSource/TargetAdjustment/Angle" or "/ThrowSource/Distance" => 1e-5f,
         _ => null,
     };
