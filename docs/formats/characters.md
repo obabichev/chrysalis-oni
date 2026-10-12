@@ -1,0 +1,216 @@
+# Characters: classes (ONCC), textures (TRMA), placements (BINA → OBJC → CHAR)
+
+Offsets count from the instance start, including the 8-byte instance header (for `.raw` data: from the start of the
+block, see each section). Sources: the oni2.net wiki (OBD:ONCC, OBD:TRMA, OBD:BINA/OBJC, OBD:BINA/OBJC/CHAR,
+XML:BINA/OBJC/CHAR), OniSplit XML exports and our own hex dumps, written in our own words. Verified against AE
+`level0_Final` (all 124 ONCC/TRMA), vanilla `level1`–`level19` (all 566 ONCC, 607 TRMA) and every `CHAR` object of
+both data sets (1,948) against OniSplit's XML (2026-10-12).
+
+## Where the data lives
+| | AE | vanilla |
+|---|---|---|
+| ONCC, TRMA, TRBS | `level0_Final` only (124 classes); level files hold placeholders | **level files** (each level has its own copy of the classes it needs, 29–54 per level); `level0_Final` has no ONCC/TRMA/TRBS |
+| TRAC | `level0` (23) | partly level files, partly `level0` (6: konoko/konokolev1/konokocore/striker/strikercore/comguy) |
+| TRSC, ONCV | `level0` | `level0` (via placeholders from the level ONCC) |
+| `CHAR` placements | level files (`BINACJBOCharacter`) | same; byte-identical to AE except levels 8 and 18 (below) |
+
+So "every character class" means 124 instances in AE but 566 per-level copies in vanilla.
+
+## ONCC: character class (3,232 bytes)
+Size is 0xCA0 everywhere except AE `ninjabot` and `striker_dream_lab` (0xC98, no tail padding). The last real field
+ends at 0xC98; 0xC98–0xC9F is padding (`0xDEAD` in vanilla, zero in AE). Decode only the rows marked **now**; keep
+the rest as raw bytes.
+
+### Section map (raw for milestone 2)
+| Range | Contents |
+|---|---|
+| 0x008–0x027 | jump / gravity / falling physics |
+| 0x028 | link TXMP shadow texture (vanilla: placeholder → level0) |
+| 0x02C–0x063 | shadow sizes, unused jump/cover/autofreeze settings |
+| 0x064–0x07B | hypo regeneration, LOD distances (squared) |
+| 0x07C–0x127 | hurt/death sound settings and names |
+| 0x128–0x433 | AI: options, aim prediction, 13 weapon-skill blocks of 24 bytes (0x15C–0x293), behaviour chances, vision, memory/alert timers, hearing |
+| 0x434–0x43F | links ONCV, ONCP, ONIA (below) |
+| 0x440–0xBF3 | impact modifier name (char[16] at 0x444) and 15 impact entries (128-byte name + 2 bytes runtime) |
+| 0xBF4–0xC3B | death particle name (char[64]), runtime pointers |
+| 0xC3C–0xC97 | body, timers, health, size, damage factors, animation links, flags (table below) |
+
+### Fields
+| Offset | Type | Meaning | |
+|---|---|---|---|
+| 0x434 | link | ONCV variant (always set; vanilla: placeholder → level0) | raw |
+| 0x438 | link | ONCP particles (unnamed, local) | raw |
+| 0x43C | link | ONIA impacts (unnamed; null in 36 AE / 211 vanilla classes) | raw |
+| 0xC3C | link | **TRBS** body set (always local, never null) | **now** |
+| 0xC40 | link | **TRMA** body textures (always local, never null) | **now** |
+| 0xC44 | link | CBPM body materials (unnamed) | raw |
+| 0xC48 | link | CBPI body impacts (unnamed) | raw |
+| 0xC4C | uint32 | fight-mode timer (frames, e.g. 300) | raw |
+| 0xC50 | uint32 | idle animation 1 delay (frames, e.g. 30000) | raw |
+| 0xC54 | uint32 | idle animation 2 delay | raw |
+| 0xC58 | uint32 | base health (Konoko 200) | raw |
+| 0xC5C | uint32 | feet bits (OniSplit: `LeftFoot RightFoot`) | raw |
+| 0xC60 | float | **min body size factor** | **now** |
+| 0xC64 | float | **max body size factor** | **now** |
+| 0xC68 | float[7] | damage-type factors | raw |
+| 0xC84 | float | boss shield protect amount | raw |
+| 0xC88 | link | **TRAC** animation collection | **now** |
+| 0xC8C | link | TRSC aiming screens (see below) | **now** (link only) |
+| 0xC90 | uint16 | AI rate of fire | raw |
+| 0xC92 | uint16 | death delete delay (frames) | raw |
+| 0xC94 | uint8 | weapon hand (OniSplit `WeaponHand`; wiki: left-handed) | raw |
+| 0xC95 | uint8 | has Daodan powers | raw |
+| 0xC96 | uint8 | has supershield | raw |
+| 0xC97 | uint8 | can't-touch-this (knockdown resistance) | raw |
+
+Body size factors (AE): 109 classes 0.95–1.05, 12 exactly 1 (Konoko outfits, Griffin, Muro, Shinatama), and three
+outliers that must be honoured to look right: `mutantmuro` 1.75/1.74, `SH_dream_lab` 7.0, `striker_dream_lab` 0.5.
+
+Link resolution (AE): every ONCC link is local. Vanilla: TRBS/TRMA/ONCP/CBPM/CBPI are local; ONCV, shadow TXMP and
+most TRSC are placeholders into level0; TRAC is local (321) or a level0 placeholder (244). **One TRAC placeholder
+resolves nowhere:** vanilla level 18 `ONCCsniper_generic` → `TRACTanker_animations` (AE has it in level0).
+
+### Idle animation (not in ONCC)
+ONCC has no "idle animation" field; the idle pose comes from the TRAC lookup. In the merged collection (child first,
+then parents), take the animation whose lookup has type `Stand`, from-state `Standing`, to-state `Standing` and no
+variant (OniSplit `<Varient />`; TRAM field details are in `animations.md`). Several can match (`TRAMKONOKOidle1`
+and `idle2`, `TRAMSTRIKEidle1`…`5`): the game picks by weight; we take the first match for determinism. Matches with a
+variant (`Combat`, `RightPistol`, `Panic`…) are the armed/alert stands. Type `Idle` (e.g. `KONOKOidle_spec3`) is the
+fidget played after the idle timers, not the stand. Result for all 124 AE classes (from OniSplit XML): COMGUYidle1 54,
+KONOKOidle1 33, STRIKEidle1 22, NINJAidle1 10, TANKERidle1 4, SHINZOMidle1 1; none without a match.
+
+### TRSC: aiming-screen collection (96 bytes) and ONCV/ONCP
+- **TRSC:** uint16 count at 0x1E, links to TRAS from 0x20 (11–14 entries). TRAS are aiming overlays for weapons:
+  not needed until milestone 4. Keep the link only.
+- **ONCV** (96 bytes): 0x08 link parent ONCV, 0x0C char[32] variant name, 0x2C char[32] variant name used on Hard.
+  Only used for `CHAR` flags `RandomCostume`/`UpgradeDifficulty` (random class of the same variant, harder class).
+  **Not needed for milestone 2**: we show the placement's own class.
+- **ONCP** (particles: trails, flashes, per-body-part attachments): not needed until milestone 4/7.
+
+## TRMA: body textures (128 bytes)
+| Offset | Type | Meaning |
+|---|---|---|
+| 0x08 | 22 B | padding (zero in AE, `0xDEAD` in vanilla) |
+| 0x1E | uint16 | count, always 19 |
+| 0x20 | link[19] | TXMP per body part, index = body part index |
+| 0x6C | 20 B | padding |
+
+All 2,356 AE and 10,754 vanilla entries are local, non-null TXMP links. The index order is the standard 19-part
+order (same as TRBS/TRCM, see `bodies.md`): 0 pelvis, 1–3 left thigh/calf/foot, 4–6 right thigh/calf/foot, 7 mid
+(stomach), 8 chest, 9 neck, 10 head, 11–14 left shoulder/bicep/wrist/hand, 15–18 right shoulder/bicep/wrist/hand.
+Left/right is confirmed by sided texture names: `mutantmuro` has `mutabicL`, `mutawristL`, `mutahook` at 12–14 and
+`mutabicR`, `mutawristR` at 16–17; `TCTFswat` `TCshoulderL` at 11, `TCshoulderR` at 15; `sniper` `SN_L_bicep` at 12,
+`SN_R_bicep` at 16. Most classes reuse one texture for both sides.
+
+## BINA: binary data wrapper (32 bytes)
+| Offset | Type | Meaning |
+|---|---|---|
+| 0x08 | int32 | data size in `.raw` |
+| 0x0C | uint32 | data offset in `.raw` (PC data; Mac would use `.sep`) |
+| 0x10 | 16 B | padding (zero in AE, `0xDEAD` in vanilla) |
+
+The data's first 4 bytes are a tag that, read as a little-endian uint32 and printed big-endian like instance tags,
+gives the type: `OBJC` (bytes `43 4A 42 4F`), `ONIE`, `PAR3`, `SABD`, `TMBD`. The instance name repeats it reversed
+(`BINACJBOCharacter`). Each level file has 11–14 `OBJC` BINAs, one per object type present (`BINACJBOCharacter`, `…Door`,
+`…Furniture`, `…Trigger Volume`…); level0 has only `BINACJBOCombat` and `BINACJBOMelee Profile`.
+
+## OBJC object list (in `.raw`, offsets from the block start)
+| Offset | Type | Meaning |
+|---|---|---|
+| 0x00 | uint32 | `OBJC` tag (as above) |
+| 0x04 | uint32 | bytes after this field's end, i.e. block size − 8 |
+| 0x08 | uint32 | version, 39 in all levels |
+| 0x0C | … | objects: uint32 size (excluding itself), then that many bytes; a size of 0 ends the list |
+
+The terminator ends exactly at the block size in every level of both sets.
+
+### Object header (offsets from the object start, after its size field)
+| +Offset | Type | Meaning |
+|---|---|---|
+| 0x00 | uint32 | type tag, same byte order (`CHAR` is stored `52 41 48 43`) |
+| 0x04 | uint32 | object id (OniSplit `Id`; unique per level) |
+| 0x08 | uint32 | editor flags: 0x1 locked, 0x2 placed by tool, 0x4 delete, 0x8 has gunk (seen: 0, 1); ignored |
+| 0x0C | float[3] | position, raw Oni units |
+| 0x18 | float[3] | rotation, degrees about X, Y, Z |
+
+## CHAR object (544 bytes from the type tag)
+| +Offset | Type | Meaning |
+|---|---|---|
+| 0x024 | uint32 | character flags (below) |
+| 0x028 | char[64] | class name, without the `ONCC` prefix |
+| 0x068 | char[32] | character (script) name, e.g. `char_0`, `IntroNinja` |
+| 0x088 | char[64] | weapon class name without `ONWC`; `""` or `none` = no weapon |
+| 0x0C8 | char[32][8] | script functions: spawn, die, combat, alarm, hurt, defeated, out-of-ammo, no-path |
+| 0x1C8 | int32 | extra health over the class base |
+| 0x1CC | uint32 | job: 0 none, 1 idle, 2 guard, 3 patrol, 4 team battle (seen: 0, 1, 3) |
+| 0x1D0 | int16 | patrol path id (PATR) |
+| 0x1D2 | int16[3] | combat (CMBT), melee (MELE), neutral (NEUT) behaviour ids; −1 = none |
+| 0x1D8 | uint16[10] | inventory use/drop pairs: ammo, energy cells, hypos, shields, invisibility |
+| 0x1EC | 4 B | unused (zero in all data) |
+| 0x1F0 | uint32 | team: 0 Konoko, 1 TCTF, 2 Syndicate, 3 Neutral, 4 SecurityGuard, 5 RogueKonoko, 6 Switzerland, 7 SyndicateAccessory |
+| 0x1F4 | uint32 | ammo percentage |
+| 0x1F8 | int32[4] | alert: initial, minimal, job start, investigate (0 lull … 4 combat) |
+| 0x208 | uint32 | alarm groups bitset |
+| 0x20C | int32[4] | pursuit modes (0 none, 1 forget, 2 go to, 3 wait, 4 look, 5 move, 6 hunt, 7 glance) |
+| 0x21C | int32 | lost-contact mode (0 return to job, 1 keep looking, 2 find alarm) |
+
+Flags (OniSplit names; counts over 974 AE placements): `0x1` IsPlayer (14) · `0x2` RandomCostume (187) ·
+`0x4` NotInitiallyPresent (952) · `0x8` NonCombatant (105) · `0x10` CanSpawnMultiple (42) · `0x20` Spawned (112,
+meaning unclear) · `0x40` Unkillable (14) · `0x80` InfiniteAmmo (6) · `0x100` Omniscient (17) · `0x200` HasLSI (2) ·
+`0x400` Boss (4) · `0x800` UpgradeDifficulty (114) · `0x1000` NoAutoDrop (4).
+
+Class names are resolved like placeholders: `ONCC` + name, first in the level file, then level0. AE: all 974 resolve
+in level0. Vanilla: all resolve in the level file except **level 18, 2× `striker_easy_1`** (no ONCC anywhere; AE
+renamed them `CopfemA1`/`CopfemA2`). Weapon names: all resolve to ONWC except the literal `none` (no weapon).
+
+## Coordinates and facing
+- **Position** is the point on the floor under the feet, in raw Oni units, same space as the level geometry (apply
+  `OniSpace.ToEngine`). A downward ray from 20 units above hits the floor at gap 0 for 956 of 974 placements (95th
+  percentile 0.06 units); one has no floor below.
+- **Facing** uses only the Y rotation (the wiki says so too). 884 placements have X = Z = 0 (or 360); the other 90 carry
+  editor noise such as (180, θ, 180) or arbitrary tilts (e.g. lobby strikers in level 8). Characters stand upright:
+  ignore X and Z.
+- **Direction:** forward = (sin Y, 0, cos Y) in Oni coordinates, i.e. Y = 0 faces +Z, Y = 90 faces +X; a
+  right-handed rotation of +Z about +Y, which is Godot's `Basis(Vector3.Up, deg2rad(Y))` since OniSpace keeps the axes.
+  Evidence (statistical, to be confirmed visually): casting a ray at chest height from every placement, this
+  convention gives the most open space ahead (median 145 units to the nearest wall; −Y: 114; +180°: 86; ±90°: ≈70),
+  also when only non-axis-aligned facings are counted (135 vs 99 for the next best). This assumes the body's own
+  forward is +Z at rest (to be checked against `bodies.md`).
+- Y ranges over [0, 360) in all data.
+
+## Placement statistics (AE; vanilla has the same counts)
+| Level | ONLV name | CHAR | NotInitiallyPresent | Present at start | Classes | Player (IsPlayer) |
+|---|---|---|---|---|---|---|
+| 1 | EnvWarehouse | 58 | 57 | 1 | 18 | konoko_generic `char_0` |
+| 2 | manplant | 39 | 38 | 1 | 17 | k3 `konoko` |
+| 3 | lab | 65 | 64 | 1 | 21 | konoko_generic `konoko` |
+| 4 | Airport | 50 | 48 | 2 | 25 | konoko_generic `char_0` |
+| 6 | Airport_III | 96 | 95 | 1 | 24 | konoko_generic `konoko` |
+| 8 | tctf | 138 | 136 | 2 | 36 | k4_A `char_0` |
+| 9 | power | 76 | 74 | 2 | 27 | konoko_generic `char_0` |
+| 10 | power_II | 63 | 61 | 2 | 31 | konoko_generic `char_0` |
+| 11 | state | 55 | 53 | 2 | 17 | k4_F `konoko` |
+| 12 | roof | 54 | 50 | 4 | 25 | k4_F `char_0` |
+| 13 | dream_lab | 31 | 30 | 1 | 13 | k4_G `konoko` |
+| 14 | neuro | 68 | 67 | 1 | 14 | k4_A `Konoko` |
+| 18 | tctf_II | 91 | 90 | 1 | 20 | k4_L `A_player` |
+| 19 | compound | 90 | 89 | 1 | 31 | k4_K `char_0` |
+Total 974 per data set. Every level has exactly one IsPlayer `CHAR`, and it is the player start (never
+NotInitiallyPresent). The player is not necessarily the only Konoko: level 1 also has a script-spawned
+`konoko_generic` named `konoko`. Apart from the player, only 0–3 characters per level are present at start; the rest
+are spawned by scripts (milestone 5). No level lacks placements; level0 has none.
+
+AE vs vanilla `CHAR` data is byte-identical except level 8 (7 characters: team Neutral → TCTF in AE) and level 18
+(2 characters: class `striker_easy_1` → `CopfemA1`/`CopfemA2` in AE).
+
+## Reference exports
+Outside the repository. OniSplit is `~/dev/oni-legal-data/Oni/AE/Tools/OniSplit.exe` run with mono.
+- Existing: `reference/<ae|vanilla>/level1_Final/xml/` (all of level 1, from `scripts/make-reference.sh`) and
+  `reference/ae/level0_Final/xml/` (all of AE level0: ONCC, TRMA, TRAC, TRAM…).
+- Added by this survey, `reference/<ae|vanilla>/levelN_Final/xml-chars/` for N = 1…19: `BINACJBOCharacter.xml`, plus
+  every `ONCC*.xml` and `TRMA*.xml` of the level (vanilla only; AE levels have none). Per level:
+  `mono OniSplit.exe -extract:xml <tmp> <GameDataFolder>/levelN_Final.dat`, then copy those files from `<tmp>`.
+
+OniSplit quirks: positions and rotations are printed with about 7 significant digits (compare with a tolerance of
+0.1 units / 0.01°); behaviour ids are printed signed (`-1`); flags as space-separated names; empty strings as empty
+elements; the TRAC idle check above used `<Lookup>` of the TRAM XML.

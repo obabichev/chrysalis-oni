@@ -1,7 +1,7 @@
 # Milestone 2: Characters & Animations — Design
 
 - **Date:** 2026-10-12
-- **Status:** Draft, awaiting review
+- **Status:** Approved 2026-10-12; §8 added after the format survey
 - **Project:** oni-nextgen (working name)
 - **Builds on:** [Milestone 1 spec](2026-10-12-milestone1-formats-level-viewer-design.md). Its principles (§1), reference data (§3), layering (§5.1) and error policy apply unchanged unless stated here.
 
@@ -108,6 +108,21 @@ The same three-tier approach as milestone 1.
 4. Characters and placements: `ONCC`, `TRMA`, `BINA`/`CHAR`, `onitool` commands.
 5. Viewer: character mode, characters in levels, screenshots, checklist; scale decision.
 
-## 8. Amendments after the format survey
+## 8. Amendments after the format survey (2026-10-12)
 
-(To be filled in by the survey, before planning.)
+The survey decoded every relevant instance in AE `level0` and vanilla `level0`/`level1` and matched them against OniSplit's XML, DAE and per-frame Collada exports. Detailed layouts are in `docs/formats/bodies.md`, `animations.md` and `characters.md`. These findings take precedence over earlier sections where they differ.
+
+1. **Where characters live** (corrects §2). Only AE keeps characters in `level0_Final` (124 classes). Vanilla `level0` has no `ONCC`; each vanilla level file carries its own classes, collections and animations (566 class copies in total), with placeholders into `level0`. Loading resolves level file first, then `level0` (the milestone 1 rule). Done-when 1 covers both layouts.
+2. **Expected-missing data in vanilla.** Vanilla level 18 has two placements of class `striker_easy_1` (exists nowhere; AE renamed them) and `ONCCsniper_generic` links to `TRACTanker_animations` (exists nowhere). These are counted as unresolved, never fatal; real-data tests list them as the only expected misses. AE has none.
+3. **Body assembly.** The highest detail level is `TRBS` slot 4 (of 5). `TRGA`, `TRTA` and `TRIA` are taken from the same `TRCM`. Parents come from `TRIA` first-child/next-sibling links, not its parent byte. The rest pose has **no rotations** (each part is only offset by `TRTA`), so it is an overlapping, unreadable figure: `export-char` and visual checks default to **idle frame 0**, while the rest pose remains the geometry differential test (OniSplit's DAE uses it too).
+4. **Mesh winding.** `IDXA` strips start a new strip at bit 31 and alternate winding, but about a third of triangles (whole parts, e.g. 7 of Konoko's 19) are stored reversed. A triangle is flipped when its geometric normal opposes its stored face normal. This reproduces OniSplit exactly.
+5. **Rotations** (refines §3.2). Euler keys (6 bytes, int16 × 360/65535 degrees) compose as q = qx·qy·qz, local to the parent. Quaternion keys (16 bytes, only in 118 overlay animations) are stored conjugated: read as (w, −x, −y, −z). Blending uses **normalized linear interpolation** with hemisphere correction, not spherical: it matches OniSplit to 7.6e-6, spherical misses by up to 2.6e-3.
+6. **Timeline.** Always 60 fps and 19 bones. An animation of N frames lasts N ticks; keys cover frames 0..N−1 and the last tick blends into frame 0 when looping. Root motion is per-frame x/z steps in the character's frame (+Z forward, +X left); the root height is the absolute pelvis height per frame. There is no per-frame root rotation.
+7. **Overlays.** 82 AE collection entries are overlay animations (recoils, hit reactions) that drive only some bones. The viewer marks them and plays them on top of the class's idle.
+8. **Idle animation.** `ONCC` has no idle field. The idle is the first entry of the merged collection with type Stand, from-state and to-state Standing, and no variant. This finds one for all 124 AE classes.
+9. **Body size.** `ONCC` has a body size range (most classes ≈ 1.0, but e.g. `mutantmuro` 1.75, `SH_dream_lab` 7.0, `striker_dream_lab` 0.5). The midpoint of the range is applied as a uniform scale.
+10. **Placements.** About 974 `CHAR` objects per data set. Position is the floor point under the feet; only the Y rotation is meaningful (X/Z are editor noise and ignored); forward is (sin Y, 0, cos Y) in Oni axes, to be confirmed by eye. The player start is the single placement with the player flag. 952 of 974 are "not initially present"; the viewer shows those dimmed and offers a "start only" filter.
+11. **Scale settled** (Done-when 6). Konoko's idle pose is about 18.3 units from toe to head; doors are about 33 units. The 0.1 m per unit scale gives a 1.83 m Konoko and 3.3 m doors, which is consistent, so `OniSpace.Scale` stays 0.1.
+12. **Texture wrap.** `TXMP` flags 0x4 and 0x8 disable wrapping (clamp) on U and V. No character texture sets them; they are applied to level materials.
+13. **Not needed now:** `TRAS` (aiming screens), `ONCV`, `ONCP`, and all `ONCC` fields except body, textures, collection and body size.
+14. **Reference exports** are extended (commands in the format notes, added to `scripts/make-reference.sh`): AE `level0` XML and DAE, vanilla `level0` XML, per-frame Collada samples of five Konoko animations in both sets, and level `CHAR` object XML.
