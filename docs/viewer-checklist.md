@@ -184,3 +184,109 @@ steady-state readings.
   judged on the other 13 levels.
 - **Not checked:** interactive keys (F4–F7, L, Space, arrows, the speed slider, the check boxes, the filter box). These
   need a user at the keyboard.
+
+# Viewer checklist: milestone 3 (movement)
+
+Visual judgments made by Claude from screenshots on 2026-10-12; judged by the model from screenshots; user sign-off
+pending (the feel of the controls and the camera needs a person at the keyboard).
+
+Date: 2026-10-12 · Machine: Apple M1 Max · Godot 4.7.2 · Commit: fb16871 (code under test; the docs commit follows it)
+
+Screenshots: `oni-legal-data/screenshots/m3/` (not committed). Numbers from `scripts/walk-check.sh` (windowed) and the
+real-data tests (336 tests, none skipped): all 28 player classes have every requested move or a documented fallback;
+every player start stands on a colliding floor; 28 walk checks and 2 stair climbs pass.
+
+## Player starts (Play, camera behind her)
+Every start: `--play --input=wait:30t --settle=10`. The overlay reads `play: Standing · KONOKOidle1 … · on floor ·
+0.0 m/s` in all 28. The 18–35 FPS in these shots are the first frames (shader compilation), not steady readings.
+
+| Set | Level | Stands on the floor | Faces into the screen | Notes |
+|---|---|---|---|---|
+| AE | 1 | yes (feet y −340.0) | yes | ae-level1-spawn.png; start hall |
+| AE | 2 | yes (feet y −1.0) | yes | ae-level2-spawn.png; behind the reception counter, feet visible |
+| AE | 3 | yes (feet y −27.0) | yes | ae-level3-spawn.png; next to the motorbike; arm 1.6 m (wall behind) |
+| AE | 4 | yes (feet y 180.0) | yes | ae-level4-spawn.png; roof, night |
+| AE | 6 | yes (feet y 60.0) | yes | ae-level6-spawn.png; arm 3.0 m |
+| AE | 8 | yes (feet y −1.5) | yes | ae-level8-spawn.png; car park, class k4_A |
+| AE | 9 | yes (feet y 1140.0) | yes | ae-level9-spawn.png |
+| AE | 10 | yes (feet y 171.0) | yes | ae-level10-spawn.png; catwalk grating |
+| AE | 11 | yes (feet y 0.0) | yes | ae-level11-spawn.png; class k4_F, stairs ahead to the right |
+| AE | 12 | yes (feet y −12.4) | yes | ae-level12-spawn.png |
+| AE | 13 | yes (feet y 90.9) | yes | ae-level13-spawn.png; class k4_G; arm 2.1 m |
+| AE | 14 | yes (feet y 72.0) | yes | ae-level14-spawn.png; class k4_A; arm 1.9 m |
+| AE | 18 | yes (feet y 756.0) | yes | ae-level18-spawn.png; class k4_L |
+| AE | 19 | yes (feet y 45.0) | yes | ae-level19-spawn.png; class k4_K, between barrels and crates |
+| Vanilla | 1 | yes | yes | vanilla-level1-spawn.png; same frame as AE |
+| Vanilla | 2 | yes | yes | vanilla-level2-spawn.png |
+| Vanilla | 3 | yes | yes | vanilla-level3-spawn.png |
+| Vanilla | 4 | yes | yes | vanilla-level4-spawn.png |
+| Vanilla | 6 | yes | yes | vanilla-level6-spawn.png |
+| Vanilla | 8 | yes | yes | vanilla-level8-spawn.png |
+| Vanilla | 9 | yes | yes | vanilla-level9-spawn.png |
+| Vanilla | 10 | yes | yes | vanilla-level10-spawn.png |
+| Vanilla | 11 | yes | yes | vanilla-level11-spawn.png |
+| Vanilla | 12 | yes | yes | vanilla-level12-spawn.png |
+| Vanilla | 13 | yes | yes | vanilla-level13-spawn.png |
+| Vanilla | 14 | yes | yes | vanilla-level14-spawn.png |
+| Vanilla | 18 | yes | yes | vanilla-level18-spawn.png; level line shows 2 unresolved placements (milestone 2, known) |
+| Vanilla | 19 | yes | yes | vanilla-level19-spawn.png |
+
+Vanilla feet positions equal AE's in every level.
+
+## Moves (AE level 1)
+| Move | Animation on the overlay | Looks right | Screenshot |
+|---|---|---|---|
+| Run | `Moving · KONOKOrun_rt 12/19 · 5.3 m/s` | yes: running into the screen, feet on the floor, past z −194 (quad 927 is hidden at start) | ae1-run.png |
+| Walk (Alt) | `Moving · KONOKOwalk_lt 27/30 · 1.3 m/s` | yes: walking stride, into the screen | ae1-walk.png |
+| Turn in place (> 100°) | `Standing · KONOKOturn_right 5/30` | yes: she is in profile mid-turn | ae1-turn-in-place.png |
+| Jump apex | `Airborne · KONOKOjump_fw_idle 26/110 · −0.01 u/tick · feet y −323.5` (16.5 above the floor) | yes: tucked legs, arms out | ae1-jump-apex.png |
+| Landing | 36 ticks: `Airborne · KONOKOjump_fw_idle 50/110 · on floor` (the touchdown tick); 37–44 ticks: `Moving · KONOKOjump_fw_land_fw 2/17 … 4/17` | yes: feet on the floor, then the running landing | ae1-landing.png, ae1-landing-37t.png, ae1-landing-39t.png, ae1-landing-44t.png |
+| Roll (run + crouch press) | `Sliding · KONCOMcrouch_fw 13/46 · 6.4 m/s` | yes: forward roll, upside down mid-roll | ae1-roll.png |
+| Slide (sprint + crouch press) | `Sliding · KONOKOrun_slide 14/41 · 5.6 m/s · Sprint` | yes: low feet-first slide | ae1-slide.png |
+| Crouch-run | `Crouching · KONOKOcrouch_run_rt 24/26 · 2.1 m/s` | yes: bent knees, low body | ae1-crouch-run.png |
+| Stairs (32° ramp) | `Moving · KONOKOrun_lt 4/19 · feet −521 3.5 −538` | yes: running up, feet on the second tread (within one riser of the ramp) | ae1-stairs.png |
+| Camera against a wall | `Moving · KONOKOrun_lt · 0.0 m/s · feet −1126 −340.0 −57 · arm 0.1/3.5 m` | yes: no wall interior; Konoko is hidden (arm < 0.6 m), the view looks over her into the hall | ae1-wall.png |
+| Collision view (F9) | — | yes: green edges on walls, floor and the console box; the hall ahead open | ae1-collision.png |
+
+FPS in Play (overlay after 300 frames): AE level 8 120 (1,029 draw calls, 260k primitives), vanilla level 18 120,
+AE level 1 sprinting 120 (`KONSPRrun_rt`, ae1-sprint-fps.png); windowed walk checks 119–120 (30 lines, exit 0). 120 is the
+display's vsync cap; nothing is below 60.
+
+## Pending the user (needs a person at the keyboard)
+- The feel of the controls and the camera (spec Done-when 2): WASD relative to the camera, mouse look, wheel zoom,
+  Shift sprint (and the double tap), Alt walk, Space jump (tap and hold), Ctrl/C crouch, roll and slide timing.
+- F8 (free camera and back), Esc (picker; Play pauses and the mouse is released; Esc again resumes), the Play button.
+- AE level 1: compare the start hall with the original. Quad 927 (group 2010) is hidden at start by `env_show 2010 0`
+  in `main()`, so she runs through the hall; the forcefield barriers 3511 (group 2011) and 241 (group 2012) collide
+  until the training script drops them.
+
+## Open questions (later milestones)
+- **Forcefields and lasers need scripting (milestone 5).** Level 1's forcefield quads 3511/241 stay solid because
+  only `main()`'s literal `env_show` statements before the first `sleep` are applied; the moving lasers are TRIG
+  objects switched on by `trig_activate`. Both need the script runtime.
+- **Vehicles hidden at start in levels 18/19 until scripts run.** Level 18 hides 614 colliding quads (groups 171–174)
+  and level 19 2,069 (mostly animated-vehicle gunk) from collision at start; the renderer still draws them, and they
+  move only with `env_anim` (script runtime).
+- **Shinatama hovers, faithfully.** `SH_generic` plays Konoko's animations, whose height track was made for Konoko's
+  legs; the original places her by the same heights, so she floats about 23 cm (movement.md §8). Kept faithful; an
+  optional cosmetic correction can come later.
+
+## Findings
+- **No code changes.** Nothing in the decision table applied: she stands on the floor and faces into the screen at
+  every start, runs into the screen at 5.3 m/s without visible foot sliding, the camera never showed a wall's inside,
+  the stairs keep her within one riser of the treads, and every FPS reading is 120.
+- **Landing frame.** At exactly 36 ticks after the jump key the overlay still names `jump_fw_idle` with `on floor`:
+  that is the touchdown tick, and the forced landing request starts `jump_fw_land_fw` on the next tick
+  (ae1-landing-37t.png). Not a pop: the pose at touchdown is the air pose with the feet at the floor.
+- **Level 11 (both data sets): the 28.6-unit fall is a legitimate drop, not a fall through a floor.** The walk runs
+  her from the start (y 0) up the right edge of the lower stair flight (x 91, y 7.3 at 3 s; ae11-run-3s.png); the jump
+  takes off from the steps (y about 8–10) and the carried momentum takes her over the flight's low outer side panel
+  (ae11-jump-20t.png: y 20.6 at x 102; ae11-fall-10t-collision.png: she is outside the panel, between the stairs and the
+  glass façade, with the panel's collision edges visible). The apex is y 28.4–28.6 (ae11-fall-10t.png, x 119); she
+  falls into the gap beside the stairs and lands on the ground-floor strip at y 0.0 (ae11-end.png: x 149, standing
+  between the stairs' underside and the glass). Apex 28.6 − floor 0 = the recorded fall; the run ends at the start
+  height (climbed 0.0), with 0 inside and 0 unsupported ticks. 28.6 is below the 45-unit hard-landing height, so the
+  normal running landing plays. (Side views with `--orbit=90,…` cannot be used here: the orbit turns the camera, and W
+  follows the camera, so she runs elsewhere; ae11-apex.png and ae11-falling.png show that other path.)
+- **Camera spring arm at some starts.** In levels 3, 6, 13 and 14 the arm is shorter than 3.5 m at the start (1.6–3.0
+  m) because a wall or object is behind her; she stays visible (above the 0.6 m hide distance).

@@ -232,6 +232,32 @@ Hex at 0x08 (identical in AE level0 and vanilla levels 1, 3, 9):
 Derived: a tapped jump rises 1.1² / (2 × 0.06) ≈ 10 units (1 m) in ≈ 18 ticks; holding jump for the full 20 ticks
 (net gravity 0.03) rises ≈ 16 units by tick 20 and ≈ 18 units at the apex. Terminal speed is reached ≈ 67 ticks after falling from rest.
 
+## 6. Milestone 3 implementation and findings
+
+- **Mesh.** §4's rule (mask 0x880F, minus the quads whose script group `main()` hides at start, §4.1) is
+  `LevelCollisionBuilder`; one static body per level with one concave shape whose back faces collide. Collision
+  triangles per level at start (AE = vanilla, from `scripts/viewer-smoke.sh`): 1: 41,837 · 2: 23,792 · 3: 39,338 ·
+  4: 26,827 · 6: 43,859 · 8: 56,690 · 9: 54,866 · 10: 46,178 · 11: 37,529 · 12: 47,086 · 13: 8,564 · 14: 40,601 ·
+  18: 56,255 · 19: 37,925.
+- **Character.** A capsule of radius 3.5 whose bottom floats 4 units (the step-up height) above the feet, swept with
+  Godot's `MoveAndCollide` and slid along what it hits. Floor: five downward rays over the 3×3-unit foot square (§3),
+  the highest hit with `|normal.y| ≥ 0.5` (60°) within 4 units above or below the feet. Landing tests the whole
+  segment the feet travelled in the tick, so no fall speed can pass through a floor (the terminal speed, 4 units per
+  tick, equals the step-up height).
+- **Stairs.** From the foot of AE/vanilla level 1's warehouse stairs (32° ramp, quad 2897) she climbs the full 25 units
+  without leaving the ground (`scripts/walk-check.sh`, "stairs" line). On the ramp her feet stay within one riser of
+  the visible treads (2026-10-12 screenshot: feet y 3.5 at z −538, on the second tread).
+- **Walk checks.** In all 14 levels of both data sets she stands, runs 3 s, jumps and stops with 0 ticks inside level
+  geometry and 0 grounded ticks without a floor, and ends on a floor. The longest fall is 16.2–17.0 units everywhere
+  except level 11 (28.6): there the run goes up the right edge of the lower stair flight and the jump carries her over
+  its low outer side panel into the gap between the stairs and the glass façade, onto the ground floor (y 0, the start
+  height). Screenshots with `--collision` show her outside the panel; it is a ledge drop, not a fall through a floor.
+- **Level 1 start hall.** Quad 927 (`Invisible | Vertical`, `NONE`, group 2010, wall to wall at z = −194) is left out
+  at start (§4.1), so she runs through the hall; the forcefield quads 3511 (group 2011) and 241 (group 2012) collide
+  until the training script drops them, which needs the script runtime (milestone 5).
+- **Not covered.** Groups switched later by scripts (forcefields, level 18/19 vehicles hidden until `env_anim`),
+  doors and moving objects; the renderer still draws the hidden-at-start quads.
+
 ## Reproduce
 Flag counts, stair and door measurements and the AGQC/octree checks were made with throwaway Python readers over
 `Oni/AE/GameDataFolder` and `Oni/GameDataFolder` (`levelN_Final.dat`, `level0_Final.dat`) following
