@@ -1,0 +1,208 @@
+using OniNextgen.Formats.Templates;
+using G = OniNextgen.Simulation.CharacterController.StateGroup;
+using S = OniNextgen.Formats.Templates.AnimationState;
+using T = OniNextgen.Formats.Templates.AnimationType;
+
+namespace OniNextgen.Simulation;
+
+/// <summary>A punch or kick press with the direction (relative to the facing) and crouch held when it was made.</summary>
+public readonly record struct AttackPress(bool Kick, MoveDirection Direction, bool Crouch, int Tick);
+
+/// <summary>Which attack type a press asks for (docs/formats/throws-and-inputs.md §3 and §4).</summary>
+public static class AttackInput
+{
+    /// <summary>
+    /// R-AttackInput: the type a press asks for in a lookup state, without combos or throws; null when no rule applies
+    /// (the press is dropped, R-AttackHole). Start steps and walking ask like standing (R-DirFirst looks them up there).
+    /// </summary>
+    public static AnimationType? Basic(AnimationState state, AttackPress p)
+    {
+        T Pick(T punch, T kick) => p.Kick ? kick : punch;
+        switch (CharacterController.Group(state))
+        {
+            case G.Standing or G.RunStart or G.BackStart or G.SideStart or G.Walking:
+                if (p.Crouch) return Pick(T.PunchLow, T.KickLow);
+                // Willow and Twister kicks: forward + kick out of the first back step or sidestep (§2.1).
+                if (p.Kick && p.Direction == MoveDirection.Forward && state is S.RunBackStart or S.SidestepLeftStart or S.SidestepRightStart)
+                    return T.KickForward;
+                return p.Direction switch
+                {
+                    MoveDirection.Forward => Pick(T.PunchForward, T.KickForward),
+                    MoveDirection.Back => Pick(T.PunchBack, T.KickBack),
+                    MoveDirection.Left => Pick(T.PunchLeft, T.KickLeft),
+                    MoveDirection.Right => Pick(T.PunchRight, T.KickRight),
+                    _ => Pick(T.Punch, T.Kick),
+                };
+            case G.Crouched when state == S.CrouchStart:
+                // Crouch held: the low attacks; crouch released while standing up: the heavy rising attacks.
+                return p.Crouch ? Pick(T.PunchLow, T.KickLow) : Pick(T.Punch, T.Kick);
+            case G.Crouched or G.CrouchMoving:
+                return p.Direction == MoveDirection.Forward ? Pick(T.PunchForward, T.KickForward) : Pick(T.PunchLow, T.KickLow);
+            case G.Running:
+                return Pick(T.RunPunch, T.RunKick);
+            case G.RunningBack:
+                return Pick(T.RunBackPunch, T.RunBackKick);
+            case G.Sidestepping:
+                return state is S.SidestepLeftLeftDown or S.SidestepLeftRightDown
+                    ? Pick(T.SidestepLeftPunch, T.SidestepLeftKick)
+                    : Pick(T.SidestepRightPunch, T.SidestepRightKick);
+            case G.Air:
+                return p.Direction == MoveDirection.Back ? Pick(T.PunchBack, T.KickBack) : Pick(T.Punch, T.Kick);
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// R-ComboGrammar: the next combo type after <paramref name="last"/> for a press without a direction (Kick3Fw: with
+    /// forward), or null when the press starts a new chain. Only standing combos exist.
+    /// </summary>
+    public static AnimationType? ComboStep(AnimationType last, AttackPress p) => (last, p.Kick, p.Direction) switch
+    {
+        (T.Punch, false, MoveDirection.None) => T.Punch2,
+        (T.Punch2, false, MoveDirection.None) => T.Punch3,
+        (T.Punch2, true, MoveDirection.None) => T.PPK,
+        (T.Punch3, false, MoveDirection.None) => T.Punch4,
+        (T.PPK, true, MoveDirection.None) => T.PPKK,
+        (T.PPKK, true, MoveDirection.None) => T.PPKKK,
+        (T.PPKKK, true, MoveDirection.None) => T.PPKKKK,
+        (T.Kick, true, MoveDirection.None) => T.Kick2,
+        (T.Kick2, true, MoveDirection.None) => T.Kick3,
+        (T.Kick2, true, MoveDirection.Forward) => T.Kick3Fw,
+        _ => null,
+    };
+}
+
+/// <summary>
+/// A fighter's attack input over time (throws-and-inputs.md §3–4): finds punch and kick presses, keeps them buffered,
+/// follows the combo tree, applies the pauses after attacks, and starts the attack animations on the controller.
+/// </summary>
+public sealed class AttackControl
+{
+    private readonly Fighter _fighter;
+    private bool _punchHeld, _kickHeld, _crouchHeld;
+    private int _crouchPressTick = int.MinValue / 2;
+    private int _waited;
+    private MoveAnimation? _attack;
+    private int _attackTransitions = -1, _attackStart;
+    private int _pauseUntil;
+
+    internal AttackControl(Fighter fighter) => _fighter = fighter;
+
+    /// <summary>The press waiting to be served (R-Buffer), if any.</summary>
+    public AttackPress? Pending { get; private set; }
+
+    /// <summary>The attack type of the current chain while its animation plays or its pause lasts, else null.</summary>
+    public AnimationType? LastAttack => InChain ? _attack!.Type : null;
+
+    /// <summary>R-Pause: no new attack or movement until this tick (blocking still works).</summary>
+    public bool Paused => _fighter.World.Tick < _pauseUntil;
+
+    private CharacterController C => _fighter.Controller;
+    private CombatSettings Settings => _fighter.World.Settings;
+    private int Tick => _fighter.World.Tick;
+
+    /// <summary>The chain's attack still plays, or its pause lasts (up to and including the tick it ends).</summary>
+    private bool InChain => _attack is not null
+                            && ((ReferenceEquals(C.Animation, _attack) && C.Transitions == _attackTransitions) || Tick <= _pauseUntil);
+
+    /// <summary>Forgets the chain and any buffered press (the fighter was hit, thrown or died).</summary>
+    public void Break()
+    {
+        Pending = null;
+        _attack = null;
+        _pauseUntil = 0;
+    }
+
+    /// <summary>Called once per tick before the controller moves: reads presses, ends attacks, serves the buffered press.</summary>
+    internal void Update(CombatIntent intent, MovementIntent move)
+    {
+        ReadPresses(intent, move);
+        EndAttack();
+        Serve();
+    }
+
+    private void ReadPresses(CombatIntent intent, MovementIntent move)
+    {
+        bool punch = intent.Punch && !_punchHeld, kick = intent.Kick && !_kickHeld;
+        bool crouchPress = move.Crouch && !_crouchHeld;
+        _punchHeld = intent.Punch;
+        _kickHeld = intent.Kick;
+        _crouchHeld = move.Crouch;
+        if (crouchPress && CharacterController.Group(C.State) == CharacterController.StateGroup.Standing) _crouchPressTick = Tick;
+        if (!punch && !kick) return;
+        Pending = new AttackPress(Kick: kick && !punch, MoveDirections.Of(move.Direction, C.Facing), move.Crouch, Tick);
+        _waited = 0;
+    }
+
+    /// <summary>
+    /// The attack just ended: a buffered combo press that is a direct link follows at once (R-ComboLink); otherwise the
+    /// pause applies first (R-Pause).
+    /// </summary>
+    private void EndAttack()
+    {
+        if (_attack is null || !ReferenceEquals(C.Animation, _attack) || C.Transitions != _attackTransitions) return;
+        if (C.Frame < C.Animation.FrameCount || Paused) return;
+        if (Pending is { } p && Next(p) is { } next && IsLink(next)) return;   // served below without a pause
+        int pause = _attack.HardPause + _attack.SoftPause;
+        if (pause <= 0) return;
+        _pauseUntil = Tick + pause;
+        C.Hold(pause);
+    }
+
+    private void Serve()
+    {
+        if (Pending is not { } p || C.HoldTicks > 0 || !_fighter.Alive) return;   // held (pause, block, stagger): it waits
+        if (Next(p) is not { } type)
+        {
+            Pending = null;   // R-AttackHole
+            return;
+        }
+        var (from, blend) = (default(AnimationState?), default(int?));
+        if (IsLink(type)) blend = Settings.LinkBlend;
+        bool crouchTiming = p.Tick - _crouchPressTick <= Settings.CrouchTimingTicks && type is AnimationType.PunchLow or AnimationType.KickLow;
+        if (crouchTiming) from = AnimationState.Standing;   // R-CrouchTiming: served as standing with crouch held
+        var started = C.TryStart(type, from, blend: blend);
+        if (started is null && from is null && UsesDirFirst(C.State) && C.Moves.Candidates(C.State, type, C.Varient).Count == 0
+            && C.Moves.Candidates(AnimationState.Standing, type, C.Varient).Count > 0)
+            started = C.TryStart(type, AnimationState.Standing, force: true, blend: Settings.DirFirstBlend);   // R-DirFirst
+        if (started is null)
+        {
+            if (!C.CanInterrupt) return;   // busy in an atomic animation: the press waits for its end (R-ComboWindow)
+            bool hole = C.Moves.Candidates(from ?? C.State, type, C.Varient).Count == 0;
+            if (hole || ++_waited > C.Settings.InputBufferTicks) Pending = null;   // R-AttackHole, R-Buffer
+            return;
+        }
+        Pending = null;
+        _attack = started.Animation;
+        _attackTransitions = C.Transitions;
+        _attackStart = Tick;
+        _pauseUntil = 0;
+        // R-LockSnap: an attack starts facing the soft-lock target (not the side attacks or throws, which cannot turn).
+        if (_fighter.Target is { } target && !started.Animation.Has(AnimationFlags.NoTurn) && !started.Animation.Has(AnimationFlags.ThrowSource))
+        {
+            var to = _fighter.Toward(target);
+            if (to.LengthSquared() > 1e-6f) C.SetFacing(MathF.Atan2(to.X, to.Y));
+        }
+    }
+
+    /// <summary>The type a press asks for now: the combo step when the press belongs to the chain (R-ComboWindow), else R-AttackInput.</summary>
+    private AnimationType? Next(AttackPress p)
+    {
+        if (LastAttack is { } last && C.State == AnimationState.Standing && InWindow(p)
+            && AttackInput.ComboStep(last, p) is { } step && C.Moves.Candidates(AnimationState.Standing, step, C.Varient).Count > 0)
+            return step;
+        return AttackInput.Basic(C.State, p);
+    }
+
+    /// <summary>R-ComboWindow: pressed from 8 ticks before the chain's attack started until its last frame.</summary>
+    private bool InWindow(AttackPress p) =>
+        p.Tick >= _attackStart - C.Settings.InputBufferTicks && p.Tick <= _attackStart + _attack!.FrameCount - 1;
+
+    private bool IsLink(AnimationType type) =>
+        LastAttack is not null && C.Moves.Candidates(C.State, type, C.Varient).Any(c => _attack!.DirectLinks.Contains(c.Animation.ShortName));
+
+    private static bool UsesDirFirst(AnimationState state) =>
+        CharacterController.Group(state) is CharacterController.StateGroup.RunStart or CharacterController.StateGroup.BackStart
+            or CharacterController.StateGroup.SideStart or CharacterController.StateGroup.Walking;
+}

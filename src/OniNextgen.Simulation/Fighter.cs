@@ -28,6 +28,7 @@ public sealed class Fighter
         Brain = brain;
         Team = team;
         Health = MaxHealth = health;
+        Attacks = new AttackControl(this);
     }
 
     public CombatWorld World { get; }
@@ -47,6 +48,9 @@ public sealed class Fighter
     public int Health { get; internal set; }
     public int MaxHealth { get; }
     public bool Alive => Health > 0;
+
+    /// <summary>Punch and kick presses, combos and pauses.</summary>
+    public AttackControl Attacks { get; }
 
     /// <summary>The intent of the last tick, and the soft-lock target it named (living, not itself).</summary>
     public CombatIntent Intent { get; private set; }
@@ -71,15 +75,20 @@ public sealed class Fighter
         return MathF.Acos(Math.Clamp(Vector2.Dot(Vector2.Normalize(to), Forward), -1, 1));
     }
 
-    /// <summary>The fighter's move this tick: its intent, facing its target when it has one.</summary>
-    internal void Act(CombatIntent intent)
+    private MovementIntent _move;
+
+    /// <summary>First phase of a tick: take the intent (facing the target when it has one) and serve attack input.</summary>
+    internal void Prepare(CombatIntent intent)
     {
         Intent = intent;
         Target = intent.Target is { } t && t != this && t.Alive ? t : null;
-        var move = intent.Move;
-        if (Target is { } target && move.Face is null) move = move with { Face = Toward(target) };
-        Controller.Step(move, World.Level);
+        _move = intent.Move;
+        if (Target is { } target && _move.Face is null) _move = _move with { Face = Toward(target) };
+        Attacks.Update(intent, _move);
     }
+
+    /// <summary>Second phase: the controller moves the fighter through the level.</summary>
+    internal void Move() => Controller.Step(_move, World.Level);
 
     public override string ToString() => $"{Name}#{Id}";
 }

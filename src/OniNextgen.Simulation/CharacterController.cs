@@ -659,13 +659,14 @@ public sealed class CharacterController
         _ => T.Stand,
     };
 
-    private enum StateGroup
+    /// <summary>What a lookup state means for the rules (movement and combat).</summary>
+    public enum StateGroup
     {
         Other, Standing, RunStart, Running, Walking, Crouched, CrouchMoving, RunSlide, Air, BackStart, RunningBack,
         SideStart, Sidestepping,
     }
 
-    private static StateGroup Group(AnimationState state) => state switch
+    public static StateGroup Group(AnimationState state) => state switch
     {
         S.Standing => StateGroup.Standing,
         S.RunStart => StateGroup.RunStart,

@@ -7,12 +7,23 @@ public sealed record CombatSettings
 {
     /// <summary>Separation passes per tick for character collision (each pair is resolved in turn).</summary>
     public int SeparationPasses { get; init; } = 3;
+
+    // R-Buffer's input buffer stays ControllerSettings.InputBufferTicks (one source of truth; attacks read it from there).
+
+    /// <summary>R-CrouchTiming: a press this soon after a crouch press from standing is served as standing with crouch held.</summary>
+    public int CrouchTimingTicks { get; init; } = 4;
+
+    /// <summary>R-ComboLink: blend length into a directly linked combo step.</summary>
+    public int LinkBlend { get; init; } = 2;
+
+    /// <summary>R-DirFirst: blend length when an attack replaces a first step or a walk step.</summary>
+    public int DirFirstBlend { get; init; } = 6;
 }
 
 /// <summary>
 /// Every character of a fight, stepped together at 60 Hz in a fixed order so the result is deterministic (spec §3.1):
-/// brains think (all of them, on the previous tick's world), fighters act (their controllers move them through the
-/// level), then characters are pushed apart (vertical cylinders).
+/// brains think (all of them, on the previous tick's world), fighters prepare (attack input starts attacks, so every
+/// fighter's new animation starts before anyone moves), controllers move them through the level, then characters are pushed apart (vertical cylinders).
 /// </summary>
 public sealed class CombatWorld
 {
@@ -53,7 +64,8 @@ public sealed class CombatWorld
         Tick++;
         var intents = new CombatIntent[_fighters.Count];
         for (int i = 0; i < _fighters.Count; i++) intents[i] = _fighters[i].Brain.Think(this, _fighters[i]);
-        for (int i = 0; i < _fighters.Count; i++) _fighters[i].Act(intents[i]);
+        for (int i = 0; i < _fighters.Count; i++) _fighters[i].Prepare(intents[i]);
+        foreach (var f in _fighters) f.Move();
         Separate();
     }
 
