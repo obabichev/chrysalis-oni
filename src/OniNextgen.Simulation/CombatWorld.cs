@@ -1,0 +1,103 @@
+using System.Numerics;
+
+namespace OniNextgen.Simulation;
+
+/// <summary>Tunable constants of the combat rules, in Oni units and ticks. Rule names refer to docs/formats/combat.md and throws-and-inputs.md.</summary>
+public sealed record CombatSettings
+{
+    /// <summary>Separation passes per tick for character collision (each pair is resolved in turn).</summary>
+    public int SeparationPasses { get; init; } = 3;
+}
+
+/// <summary>
+/// Every character of a fight, stepped together at 60 Hz in a fixed order so the result is deterministic (spec §3.1):
+/// brains think (all of them, on the previous tick's world), fighters act (their controllers move them through the
+/// level), then characters are pushed apart (vertical cylinders).
+/// </summary>
+public sealed class CombatWorld
+{
+    private readonly List<Fighter> _fighters = new();
+    private int _nextId = 1;
+
+    public CombatWorld(ICollisionWorld level, CombatSettings? settings = null)
+    {
+        Level = level;
+        Settings = settings ?? new CombatSettings();
+    }
+
+    public ICollisionWorld Level { get; }
+    public CombatSettings Settings { get; }
+    public IReadOnlyList<Fighter> Fighters => _fighters;
+    public int Tick { get; private set; }
+
+    /// <summary>
+    /// Adds a fighter at <paramref name="position"/> facing <paramref name="facing"/> (radians), put on the floor below
+    /// (within <paramref name="floorSearch"/> units) when there is one. Health defaults to the class's.
+    /// </summary>
+    public Fighter Spawn(FighterSetup setup, Vector3 position, float facing, IBrain brain, int team = 0, int? health = null,
+        float floorSearch = 50)
+    {
+        var settings = setup.Settings with { Seed = setup.Settings.Seed + _nextId * 7919 };
+        var controller = new CharacterController(setup.Moves, position, facing, settings);
+        controller.PlaceOnFloor(Level, floorSearch);
+        var fighter = new Fighter(this, _nextId++, setup, controller, brain, team, health ?? setup.Stats.Health);
+        _fighters.Add(fighter);
+        return fighter;
+    }
+
+    public void Remove(Fighter fighter) => _fighters.Remove(fighter);
+
+    /// <summary>Advances every fighter by one 60 Hz tick.</summary>
+    public void Step()
+    {
+        Tick++;
+        var intents = new CombatIntent[_fighters.Count];
+        for (int i = 0; i < _fighters.Count; i++) intents[i] = _fighters[i].Brain.Think(this, _fighters[i]);
+        for (int i = 0; i < _fighters.Count; i++) _fighters[i].Act(intents[i]);
+        Separate();
+    }
+
+    /// <summary>
+    /// Character collision: overlapping cylinders (radius = capsule radius, from the feet to the capsule top) are pushed
+    /// apart along the line between them, half each, through the level; what a wall stops one of them from taking, the
+    /// other takes.
+    /// </summary>
+    private void Separate()
+    {
+        for (int pass = 0; pass < Settings.SeparationPasses; pass++)
+        {
+            bool moved = false;
+            for (int i = 0; i < _fighters.Count; i++)
+            for (int j = i + 1; j < _fighters.Count; j++)
+            {
+                var a = _fighters[i];
+                var b = _fighters[j];
+                if (!a.Collides || !b.Collides || Overlap(a, b) is not { } overlap) continue;
+                var away = Away(a, b);
+                a.Controller.Push(-away * overlap / 2, Level);
+                b.Controller.Push(away * overlap / 2, Level);
+                if (Overlap(a, b) is { } left) b.Controller.Push(away * left, Level);
+                if (Overlap(a, b) is { } still) a.Controller.Push(-away * still, Level);
+                moved = true;
+            }
+            if (!moved) break;
+        }
+    }
+
+    /// <summary>How far two fighters' cylinders overlap horizontally (null: apart, or no vertical overlap).</summary>
+    public static float? Overlap(Fighter a, Fighter b)
+    {
+        float aBottom = a.Position.Y, aTop = aBottom + a.Controller.Shape.Top;
+        float bBottom = b.Position.Y, bTop = bBottom + b.Controller.Shape.Top;
+        if (aBottom >= bTop || bBottom >= aTop) return null;
+        float overlap = a.Controller.Shape.Radius + b.Controller.Shape.Radius - Vector2.Distance(a.Ground, b.Ground);
+        return overlap > 1e-3f ? overlap + 1e-3f : null;
+    }
+
+    /// <summary>The unit direction from a to b; when they stand on the same spot, a's facing decides (deterministic).</summary>
+    private static Vector2 Away(Fighter a, Fighter b)
+    {
+        var d = a.Toward(b);
+        return d.LengthSquared() > 1e-8f ? Vector2.Normalize(d) : a.Forward;
+    }
+}
