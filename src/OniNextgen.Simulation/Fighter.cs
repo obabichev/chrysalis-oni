@@ -10,7 +10,14 @@ public sealed class FighterSetup
     public CombatStats Stats { get; init; } = CombatStats.Konoko;
     public ControllerSettings Settings { get; init; } = new();
 
-    public static FighterSetup From(CombatClass c) => new() { Name = c.Name, Moves = c.Moves, Stats = c.Stats, Settings = c.Settings };
+    /// <summary>The bone spheres the hit test uses (R-HitTest).</summary>
+    public required IHitShape Shape { get; init; }
+
+    public static FighterSetup From(CombatClass c) => new()
+    {
+        Name = c.Name, Moves = c.Moves, Stats = c.Stats, Settings = c.Settings,
+        Shape = new PosedHitShape(c.Character.Body, c.Character.BodyScale),
+    };
 }
 
 /// <summary>
@@ -40,6 +47,7 @@ public sealed class Fighter
     public CombatStats Stats => Setup.Stats;
     public CharacterController Controller { get; }
     public MovementSet Moves => Controller.Moves;
+    public IHitShape Shape => Setup.Shape;
     public IBrain Brain { get; set; }
 
     /// <summary>Fighters of the same team never attack each other on purpose (brains use it; hits ignore it).</summary>
@@ -51,6 +59,9 @@ public sealed class Fighter
 
     /// <summary>Punch and kick presses, combos and pauses.</summary>
     public AttackControl Attacks { get; }
+
+    /// <summary>The last hit this fighter dealt or took, for the overlay and the hit flash.</summary>
+    public HitEvent? LastHit { get; internal set; }
 
     /// <summary>The intent of the last tick, and the soft-lock target it named (living, not itself).</summary>
     public CombatIntent Intent { get; private set; }

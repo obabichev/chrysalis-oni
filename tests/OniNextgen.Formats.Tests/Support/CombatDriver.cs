@@ -9,7 +9,7 @@ namespace OniNextgen.Formats.Tests.Support;
 /// </summary>
 public sealed class CombatDriver
 {
-    public static readonly FighterSetup Konoko = new() { Name = "konoko", Moves = CombatAnimations.Konoko() };
+    public static readonly FighterSetup Konoko = new() { Name = "konoko", Moves = CombatAnimations.Konoko(), Shape = StickHitShape.Instance };
 
     public CombatDriver(ICollisionWorld? level = null, CombatSettings? settings = null) =>
         World = new CombatWorld(level ?? BoxCollisionWorld.Flat(), settings);

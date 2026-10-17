@@ -1,4 +1,5 @@
 using System.Numerics;
+using OniNextgen.Formats.Templates;
 
 namespace OniNextgen.Simulation;
 
@@ -23,11 +24,13 @@ public sealed record CombatSettings
 /// <summary>
 /// Every character of a fight, stepped together at 60 Hz in a fixed order so the result is deterministic (spec §3.1):
 /// brains think (all of them, on the previous tick's world), fighters prepare (attack input starts attacks, so every
-/// fighter's new animation starts before anyone moves), controllers move them through the level, then characters are pushed apart (vertical cylinders).
+/// fighter's new animation starts before anyone moves), controllers move them through the level, then characters are pushed apart (vertical cylinders), and attacks land (R-HitTest).
 /// </summary>
 public sealed class CombatWorld
 {
     private readonly List<Fighter> _fighters = new();
+    private readonly HitTest _hitTest = new();
+    private readonly List<HitEvent> _hits = new();
     private int _nextId = 1;
 
     public CombatWorld(ICollisionWorld level, CombatSettings? settings = null)
@@ -40,6 +43,9 @@ public sealed class CombatWorld
     public CombatSettings Settings { get; }
     public IReadOnlyList<Fighter> Fighters => _fighters;
     public int Tick { get; private set; }
+
+    /// <summary>The hits of the last tick.</summary>
+    public IReadOnlyList<HitEvent> Hits => _hits;
 
     /// <summary>
     /// Adds a fighter at <paramref name="position"/> facing <paramref name="facing"/> (radians), put on the floor below
@@ -67,6 +73,18 @@ public sealed class CombatWorld
         for (int i = 0; i < _fighters.Count; i++) _fighters[i].Prepare(intents[i]);
         foreach (var f in _fighters) f.Move();
         Separate();
+        _hits.Clear();
+        foreach (var (attacker, victim, attack, part, frame) in _hitTest.Find(_fighters)) Apply(attacker, victim, attack, part, frame);
+    }
+
+    /// <summary>A landed part: damage (simultaneous hits all apply, R-Trade).</summary>
+    private void Apply(Fighter attacker, Fighter victim, MoveAnimation attack, TramAttack part, int frame)
+    {
+        int damage = Math.Min(part.Damage, victim.Health);
+        victim.Health -= damage;
+        var hit = new HitEvent(Tick, attacker, victim, attack, part, frame, HitOutcome.Hit, damage, null);
+        attacker.LastHit = victim.LastHit = hit;
+        _hits.Add(hit);
     }
 
     /// <summary>

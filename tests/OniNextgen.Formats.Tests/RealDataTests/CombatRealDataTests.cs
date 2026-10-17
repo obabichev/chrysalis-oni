@@ -1,3 +1,4 @@
+using System.Numerics;
 using OniNextgen.Formats.Container;
 using OniNextgen.Formats.Tests.Support;
 using OniNextgen.Simulation;
@@ -40,5 +41,51 @@ public class CombatRealDataTests
             }
             Assert.True(seen.Count > 100, $"{set}: only {seen.Count} classes placed");
         }
+    }
+
+    /// <summary>Konoko and a striker from AE level 1, loaded once for the duel oracles.</summary>
+    private static readonly Lazy<(CombatClass Konoko, CombatClass Striker)> Level1 = new(() =>
+    {
+        using var data = GameData.Open(RealData.DataSets().First().Folder);
+        var classes = CombatClassLoader.LoadPlaced(data, 1);
+        return (classes.First(c => c.Name == "konoko_generic"), classes.First(c => c.Name == "striker_easy_1"));
+    });
+
+    /// <summary>Konoko at the origin facing +Z, a striker <paramref name="distance"/> ahead (negative: behind) facing her.</summary>
+    private static (CombatWorld World, Fighter Konoko, Fighter Striker) Duel(float distance, float strikerFacing = MathF.PI)
+    {
+        var world = new CombatWorld(BoxCollisionWorld.Flat());
+        var konoko = world.Spawn(FighterSetup.From(Level1.Value.Konoko), Vector3.Zero, 0, IdleBrain.Instance, team: 0);
+        var striker = world.Spawn(FighterSetup.From(Level1.Value.Striker), new Vector3(0, 0, distance), strikerFacing, IdleBrain.Instance, team: 1);
+        return (world, konoko, striker);
+    }
+
+    private static List<HitEvent> Jab(CombatWorld world, Fighter konoko, int ticks = 30)
+    {
+        konoko.Brain = new DelegateBrain((w, _) => new CombatIntent(MovementIntent.None, Punch: w.Tick == 1));
+        var hits = new List<HitEvent>();
+        for (int i = 0; i < ticks; i++)
+        {
+            world.Step();
+            hits.AddRange(world.Hits);
+        }
+        return hits;
+    }
+
+    [RealDataFact(RealData.AeVar)]
+    public void Konokos_jab_reaches_a_striker_where_the_survey_says()
+    {
+        var (near, konoko, striker) = Duel(12);
+        var hit = Assert.Single(Jab(near, konoko));
+        Assert.Equal("KONCOMcomb_p", hit.Attack.ShortName);
+        Assert.InRange(hit.Frame, 8, 11);
+        Assert.Equal(4, hit.Damage);
+        Assert.Equal(36, striker.Health);
+
+        var (far, k2, s2) = Duel(23);
+        Assert.Empty(Jab(far, k2));
+        var (behind, k3, s3) = Duel(-12, strikerFacing: 0);
+        Assert.Empty(Jab(behind, k3));
+        Assert.Equal((40, 40), (s2.Health, s3.Health));
     }
 }
