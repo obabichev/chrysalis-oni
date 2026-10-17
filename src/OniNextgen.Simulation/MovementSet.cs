@@ -1,4 +1,5 @@
 using System.Numerics;
+using OniNextgen.Formats.Container;
 using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
 
@@ -11,7 +12,7 @@ namespace OniNextgen.Simulation;
 public sealed record MoveChoice(MoveAnimation Animation, int? ShortcutLength, bool ReplaceAtomic);
 
 /// <summary>
-/// A class's movement animations with Oni's (state, type, varient) lookup (docs/formats/movement.md §3): primary keys,
+/// A class's animations (movement and combat) with Oni's (state, type, varient) lookup (docs/formats/movement.md §3): primary keys,
 /// shortcut keys (weight 100, "Anything" matches every state), R-Varient filtering and preference, weighted random
 /// choice with the caller's seeded RNG, and R-Hole-Type for the settle types.
 /// </summary>
@@ -19,18 +20,6 @@ public sealed class MovementSet
 {
     /// <summary>Blend length of a primary-key transition when the outgoing animation sets none [W: "about 8 frames"].</summary>
     public const int DefaultBlend = 8;
-
-    /// <summary>Types the milestone 3 controller asks for (movement.md §1.2).</summary>
-    public static readonly IReadOnlySet<AnimationType> MovementTypes = new HashSet<AnimationType>
-    {
-        AnimationType.Stand, AnimationType.StandingTurnLeft, AnimationType.StandingTurnRight,
-        AnimationType.RunStart, AnimationType.Run, AnimationType.RunStop, AnimationType.OneStepStop,
-        AnimationType.WalkStart, AnimationType.Walk, AnimationType.WalkStop,
-        AnimationType.Jump, AnimationType.Fly, AnimationType.FallingFlail,
-        AnimationType.Land, AnimationType.LandForward, AnimationType.LandHard,
-        AnimationType.Crouch, AnimationType.CrouchRun, AnimationType.CrouchWalk,
-        AnimationType.CrouchTurnLeft, AnimationType.CrouchTurnRight, AnimationType.CrouchForward,
-    };
 
     /// <summary>Varient bits a candidate may carry beyond the active ones (R-Varient: Combat is always available).</summary>
     public const AnimationVarient Borrowable = AnimationVarient.Combat;
@@ -78,22 +67,37 @@ public sealed class MovementSet
         choice.ShortcutLength ?? (outgoing is { EndInterpolation: > 0 } o ? o.EndInterpolation : DefaultBlend);
 
     /// <summary>
-    /// The class's movement animations from its merged collection (decodes each TRAM, so the collection's files must
-    /// still be open). Overlays and varients with bits other than Sprint and Combat are left out.
+    /// The class's animations from its merged collection (decodes each TRAM, so the collection's files must still be
+    /// open): every type, movement and combat alike. Overlays and varients with bits other than Sprint and Combat
+    /// (weapons, panic) are left out. <paramref name="cache"/> shares decoded animations between the classes of one load.
     /// </summary>
-    public static MovementSet Load(AnimationSet set)
+    public static MovementSet Load(AnimationSet set, IDictionary<InstanceRef, Animation>? cache = null)
     {
-        var loaded = new Dictionary<string, Animation>(StringComparer.Ordinal);
+        cache ??= new Dictionary<InstanceRef, Animation>();
         var moves = new List<MoveAnimation>();
         foreach (var entry in set.Entries)
         {
-            if (!MovementTypes.Contains(entry.Type) || entry.IsOverlay) continue;
+            if (entry.IsOverlay) continue;
             if ((entry.Varient & ~(AnimationVarient.Sprint | AnimationVarient.Combat)) != 0) continue;
-            if (!loaded.TryGetValue(entry.Name, out var animation))
-                loaded[entry.Name] = animation = AnimationLoader.Load(entry.Instance);
-            moves.Add(MoveAnimation.FromAnimation(animation, entry.Weight));
+            if (!cache.TryGetValue(entry.Instance, out var animation))
+                cache[entry.Instance] = animation = AnimationLoader.Load(entry.Instance);
+            moves.Add(MoveAnimation.FromAnimation(animation, entry.Weight, LinkNames(entry.Instance, entry.Header.DirectAnimations)));
         }
         return new MovementSet(moves);
+    }
+
+    /// <summary>The short names a TRAM's raw direct links point at (placeholders keep their names).</summary>
+    private static IReadOnlyList<string> LinkNames(InstanceRef tram, int[] links)
+    {
+        var names = new List<string>();
+        foreach (int link in links)
+        {
+            if (link == 0 || (link & 0xFF) != 1) continue;
+            int index = (int)((uint)link >> 8);
+            if (index >= tram.File.Instances.Count || tram.File.Instances[index].Name is not { } name) continue;
+            names.Add(name.StartsWith("TRAM", StringComparison.Ordinal) ? name[4..] : name);
+        }
+        return names;
     }
 
     /// <summary>

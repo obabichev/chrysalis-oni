@@ -44,6 +44,9 @@ public sealed class TramWriter
     public float[]? Heights { get; set; }
     public Vector2[] Velocities { get; set; }
 
+    /// <summary>The position track (x, z, toe-to-head height, floor-to-toe offset per frame, in units); null writes zeros.</summary>
+    public TramPosition[]? Positions { get; set; }
+
     /// <summary>Euler keys of one bone as raw int16 angles (65535 = 360°). Frames must start at 0 and end at Frames − 1.</summary>
     public TramWriter EulerKeys(Bone bone, params (int Frame, short X, short Y, short Z)[] keys)
     {
@@ -101,7 +104,7 @@ public sealed class TramWriter
         U16(0x160, (ushort)(quaternions ? 16 : 6));
         if (Heights is not null) U32(0x0C, raw.Add(Floats(Heights)));
         U32(0x10, raw.Add(Floats(Velocities.SelectMany(v => new[] { v.X, v.Y }).ToArray())));
-        U32(0x30, raw.Add(new byte[8 * Frames]));
+        U32(0x30, raw.Add(Positions is null ? new byte[8 * Frames] : PositionTrack(Positions)));
         U32(0x34, raw.Add(Rotations(quaternions)));
         foreach (var (field, data) in _parts) U32(field, raw.Add(data));
         return (byte[])_header.Clone();
@@ -142,6 +145,15 @@ public sealed class TramWriter
             at += t.Length;
         }
         return table.ToArray().Concat(tracks.SelectMany(t => t)).ToArray();
+    }
+
+    private static byte[] PositionTrack(TramPosition[] positions)
+    {
+        var w = new PayloadWriter();
+        foreach (var p in positions)
+            w.Int16((short)MathF.Round(p.X * 100)).Int16((short)MathF.Round(p.Z * 100))
+                .UInt16((ushort)MathF.Round(p.Height * 100)).Int16((short)MathF.Round(p.YOffset * 100));
+        return w.ToArray();
     }
 
     private static byte[] Floats(float[] values) => values.SelectMany(BitConverter.GetBytes).ToArray();

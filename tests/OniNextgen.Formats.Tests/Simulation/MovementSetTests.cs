@@ -139,7 +139,7 @@ public class MovementSetTests
     }
 
     [Fact]
-    public void Load_decodes_the_movement_entries_of_a_merged_collection()
+    public void Load_decodes_every_non_overlay_entry_of_a_merged_collection()
     {
         var raw = new RawBlob();
         var b = new DatFileBuilder();
@@ -161,7 +161,7 @@ public class MovementSetTests
 
         var set = MovementSet.Load(AnimationSetLoader.Load(files, new InstanceRef(file, trac)));
 
-        Assert.Equal(new[] { "run", "idle", "sprint" }, set.Animations.Select(a => a.ShortName));
+        Assert.Equal(new[] { "run", "idle", "punch", "sprint" }, set.Animations.Select(a => a.ShortName));   // no overlay, panic or weapon
         var loadedRun = set.Animations[0];
         Assert.Equal(4, loadedRun.FrameCount);
         Assert.Equal(0.5f, loadedRun.Velocities[3].Y);
