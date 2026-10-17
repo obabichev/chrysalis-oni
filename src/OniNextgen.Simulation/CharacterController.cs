@@ -316,6 +316,8 @@ public sealed class CharacterController
             case StateGroup.RunSlide:
                 if (intent.Crouch) return T.Crouch;
                 return move ? T.Run : new Request(T.Stand, Passive: true);
+            case StateGroup.Fallen:
+                return GetUp(intent);
             case StateGroup.BackStart or StateGroup.SideStart:
                 return T.OneStepStop;   // the lock is gone: finish the step, then move as in milestone 3
             case StateGroup.RunningBack or StateGroup.Sidestepping:
@@ -420,6 +422,19 @@ public sealed class CharacterController
                 return null;
         }
     }
+
+    /// <summary>
+    /// Lying down (throws-and-inputs.md §2.5): a direction relative to the facing gets up that way (forward = Run, back
+    /// = RunBackwards, sides = the standing turns; with crouch held, forward and back get up crouched); nothing: lie still.
+    /// </summary>
+    private Request GetUp(MovementIntent intent) => MoveDirections.Of(intent.Direction, Facing) switch
+    {
+        MoveDirection.Forward => intent.Crouch ? T.CrouchWalk : T.Run,
+        MoveDirection.Back => intent.Crouch ? T.CrouchWalkBackwards : T.RunBackwards,
+        MoveDirection.Left => T.StandingTurnLeft,
+        MoveDirection.Right => T.StandingTurnRight,
+        _ => new Request(T.Stand, Passive: true),
+    };
 
     /// <summary>Crouch pressed with a direction: the roll, back cartwheel or side escapes (movement.md §6).</summary>
     private static AnimationType Escape(MoveDirection dir) => dir switch
@@ -549,7 +564,10 @@ public sealed class CharacterController
         T.WalkStart, T.Walk, T.WalkStop, T.Crouch, T.CrouchRun, T.CrouchWalk, T.CrouchTurnLeft, T.CrouchTurnRight,
     };
 
-    private static bool Steers(MoveAnimation a) => SteeringTypes.Contains(a.Type) && a.FromState != S.RunSlide;
+    private static bool Steers(MoveAnimation a) => SteeringTypes.Contains(a.Type) && !FixedFrom(a.FromState);
+
+    /// <summary>Animations from these states keep the facing (a slide's follow-ups, get-ups).</summary>
+    private static bool FixedFrom(AnimationState from) => from is S.RunSlide or S.FallenBack or S.FallenFront;
 
     private static readonly HashSet<AnimationType> LockSteeringTypes = new(SteeringTypes)
     {
@@ -558,7 +576,7 @@ public sealed class CharacterController
     };
 
     private static bool LockSteers(MoveAnimation a) =>
-        LockSteeringTypes.Contains(a.Type) && a.FromState != S.RunSlide && !a.Has(AnimationFlags.NoTurn);
+        LockSteeringTypes.Contains(a.Type) && !FixedFrom(a.FromState) && !a.Has(AnimationFlags.NoTurn);
 
     private void MoveOnGround(ICollisionWorld world)
     {
@@ -663,7 +681,7 @@ public sealed class CharacterController
     public enum StateGroup
     {
         Other, Standing, RunStart, Running, Walking, Crouched, CrouchMoving, RunSlide, Air, BackStart, RunningBack,
-        SideStart, Sidestepping,
+        SideStart, Sidestepping, Fallen,
     }
 
     public static StateGroup Group(AnimationState state) => state switch
@@ -679,6 +697,7 @@ public sealed class CharacterController
         S.SidestepLeftStart or S.SidestepRightStart => StateGroup.SideStart,
         S.SidestepLeftLeftDown or S.SidestepLeftRightDown or S.SidestepRightLeftDown or S.SidestepRightRightDown => StateGroup.Sidestepping,
         S.RunSlide => StateGroup.RunSlide,
+        S.FallenBack or S.FallenFront => StateGroup.Fallen,
         >= S.Flying and <= S.FallingRight => StateGroup.Air,
         _ => StateGroup.Other,
     };

@@ -48,6 +48,9 @@ public static class AttackInput
                     : Pick(T.SidestepRightPunch, T.SidestepRightKick);
             case G.Air:
                 return p.Direction == MoveDirection.Back ? Pick(T.PunchBack, T.KickBack) : Pick(T.Punch, T.Kick);
+            case G.Fallen:
+                // Getting up with an attack (§2.5): back + kick turns round, otherwise the punch or kick get-up.
+                return p.Kick && p.Direction == MoveDirection.Back ? T.GetupKickBack : Pick(T.Punch, T.Kick);
             default:
                 return null;
         }

@@ -69,7 +69,8 @@ public sealed class CombatWorld
     {
         Tick++;
         var intents = new CombatIntent[_fighters.Count];
-        for (int i = 0; i < _fighters.Count; i++) intents[i] = _fighters[i].Brain.Think(this, _fighters[i]);
+        for (int i = 0; i < _fighters.Count; i++)
+            intents[i] = _fighters[i].Alive ? _fighters[i].Brain.Think(this, _fighters[i]) : CombatIntent.None;
         for (int i = 0; i < _fighters.Count; i++) _fighters[i].Prepare(intents[i]);
         foreach (var f in _fighters) f.Move();
         Separate();
@@ -77,12 +78,12 @@ public sealed class CombatWorld
         foreach (var (attacker, victim, attack, part, frame) in _hitTest.Find(_fighters)) Apply(attacker, victim, attack, part, frame);
     }
 
-    /// <summary>A landed part: damage (simultaneous hits all apply, R-Trade).</summary>
+    /// <summary>A landed part: damage, knockback and the reaction (simultaneous hits all apply, R-Trade).</summary>
     private void Apply(Fighter attacker, Fighter victim, MoveAnimation attack, TramAttack part, int frame)
     {
-        int damage = Math.Min(part.Damage, victim.Health);
-        victim.Health -= damage;
-        var hit = new HitEvent(Tick, attacker, victim, attack, part, frame, HitOutcome.Hit, damage, null);
+        if (!victim.Alive) return;   // a second hit on the same tick finds her dead
+        var (damage, reaction) = victim.TakeHit(attacker, part);
+        var hit = new HitEvent(Tick, attacker, victim, attack, part, frame, HitOutcome.Hit, damage, reaction);
         attacker.LastHit = victim.LastHit = hit;
         _hits.Add(hit);
     }

@@ -1,4 +1,7 @@
 using System.Numerics;
+using OniNextgen.Formats.Templates;
+using T = OniNextgen.Formats.Templates.AnimationType;
+using S = OniNextgen.Formats.Templates.AnimationState;
 
 namespace OniNextgen.Simulation;
 
@@ -72,6 +75,9 @@ public sealed class Fighter
     public Vector2 Ground => new(Position.X, Position.Z);
     public Vector2 Forward => new(MathF.Sin(Facing), MathF.Cos(Facing));
 
+    /// <summary>Combat mode lasts until this tick (fight-mode timer, combat.md §4.2); a target keeps it on.</summary>
+    public bool InCombat => World.Tick < _combatUntil || Target is not null;
+
     /// <summary>Character collision (vertical cylinders): living fighters collide; the dead do not (R-Death).</summary>
     public bool Collides => Alive;
 
@@ -87,19 +93,131 @@ public sealed class Fighter
     }
 
     private MovementIntent _move;
+    private int _combatUntil;
+    private int _staggerUntil = -1;
+    private readonly List<(Vector2 Direction, float Distance, int Tick)> _knocks = new();
 
     /// <summary>First phase of a tick: take the intent (facing the target when it has one) and serve attack input.</summary>
     internal void Prepare(CombatIntent intent)
     {
+        if (!Alive) intent = CombatIntent.None;
+        // R-Stagger: when the stagger time is up she returns to standing, cutting a longer stagger animation.
+        if (World.Tick == _staggerUntil && Controller.Animation.Type is T.Stagger or T.StaggerBehind)
+            Controller.TryStart(T.Stand, S.Standing, force: true);
         Intent = intent;
         Target = intent.Target is { } t && t != this && t.Alive ? t : null;
         _move = intent.Move;
         if (Target is { } target && _move.Face is null) _move = _move with { Face = Toward(target) };
+        Controller.InCombat = InCombat;
         Attacks.Update(intent, _move);
     }
 
     /// <summary>Second phase: the controller moves the fighter through the level.</summary>
-    internal void Move() => Controller.Step(_move, World.Level);
+    internal void Move()
+    {
+        Controller.Step(_move, World.Level);
+        // R-Knockback: K units along the push, over 8 ticks with linearly falling speed (K·(15 − 2i)/64 on tick i).
+        for (int i = _knocks.Count - 1; i >= 0; i--)
+        {
+            var (direction, distance, start) = _knocks[i];
+            int k = World.Tick - start;
+            Controller.Push(direction * (distance * (15 - 2 * k) / 64f), World.Level);
+            if (k >= 7) _knocks.RemoveAt(i);
+        }
+    }
+
+    /// <summary>Takes or deals damage: combat mode for the class's fight-mode time.</summary>
+    internal void EnterCombat() => _combatUntil = World.Tick + Stats.FightModeTicks;
+
+    /// <summary>Starts a knockback of <paramref name="distance"/> units away from <paramref name="from"/> on the next 8 ticks.</summary>
+    internal void Knock(Fighter from, float distance)
+    {
+        var away = from.Toward(this);
+        if (distance <= 0 || away.LengthSquared() < 1e-8f) return;
+        _knocks.Add((Vector2.Normalize(away), distance, World.Tick + 1));
+    }
+
+    /// <summary>
+    /// An unblocked hit (combat.md §4.2, R-React): damage and knockback, then the reaction for the stance it found her in;
+    /// at zero health she dies (R-Death). Returns the damage dealt and the reaction animation's type, if one started.
+    /// </summary>
+    internal (int Damage, T? Reaction) TakeHit(Fighter attacker, TramAttack part)
+    {
+        var stance = Reactions.StanceOf(Controller);
+        bool behind = Reactions.FromBehind(this, attacker);
+        int damage = Math.Min(part.Damage, Health);
+        Health -= damage;
+        EnterCombat();
+        attacker.EnterCombat();
+        if (stance == Stance.Thrown) return (damage, null);   // R-ThrowHit: the throw goes on
+        Knock(attacker, part.Knockback);
+        Attacks.Break();
+        var type = Stats.KnockdownResistant ? Reactions.Light(part.HitType) : part.HitType;
+        if (!Alive) return (damage, Die(type, behind, stance));
+        bool knockdown = Reactions.IsKnockdown(type);
+        switch (stance)
+        {
+            case Stance.Airborne:
+                // R-AirHit / R-AirKD: no reaction in the air; a knockdown turns the landing into one.
+                if (knockdown) Controller.LandAs = (behind ? Reactions.Behind(type) : type, S.Standing);
+                return (damage, null);
+            case Stance.Fallen:
+                return (damage, React(T.HitFallen, false, FallenState(), part.HitLength));
+            case Stance.Crouching when !knockdown:
+                return (damage, React(T.HitCrouch, false, S.Crouch, part.HitLength));
+        }
+        if (knockdown) return (damage, React(type, behind, S.Standing, null));
+        if (part.HitLength > Reactions.StaggerHitLength) return (damage, Stagger(behind, Math.Max(Reactions.MinimumStagger, (int)part.HitLength)));
+        return (damage, React(type, behind, S.Standing, part.HitLength));
+    }
+
+    /// <summary>R-ForceReaction: the reaction replaces the current animation through any atomic range; hit stun ends after <paramref name="stun"/> ticks.</summary>
+    private T? React(T type, bool behind, S from, int? stun)
+    {
+        foreach (var candidate in Reactions.Candidates(type, behind))
+        {
+            if (Controller.TryStart(candidate, from, force: true) is not { } started) continue;
+            Controller.Hold(0);
+            _staggerUntil = -1;
+            if (stun is { } ticks) Controller.ReleaseAtomicAt(ticks);
+            return started.Animation.Type;
+        }
+        return null;
+    }
+
+    /// <summary>R-Stagger: the stagger animation, with no input for <paramref name="ticks"/> ticks.</summary>
+    private T? Stagger(bool behind, int ticks)
+    {
+        var started = React(T.Stagger, behind, S.Standing, null);
+        if (started is null) return null;
+        Controller.Hold(ticks);
+        _staggerUntil = World.Tick + ticks;
+        return started;
+    }
+
+    /// <summary>
+    /// R-Death: no melee death animation exists. Standing or crouching, the knockdown of the hit's zone plays; lying
+    /// down, the fallen hit; in the air, the dead landing. She then stays down for good.
+    /// </summary>
+    private T? Die(T type, bool behind, Stance stance)
+    {
+        Attacks.Break();
+        T? reaction = stance switch
+        {
+            Stance.Airborne => null,
+            Stance.Fallen => React(T.HitFallen, false, FallenState(), null),
+            Stance.Thrown => null,
+            _ => React(Reactions.Heavy(type), behind, S.Standing, null),
+        };
+        if (stance == Stance.Airborne) Controller.LandAs = (T.LandDead, null);
+        Controller.Hold(int.MaxValue);
+        _knocks.Clear();
+        return reaction;
+    }
+
+    /// <summary>The fallen state she lies in (or is getting up from).</summary>
+    private S FallenState() =>
+        Controller.Animation.FromState is S.FallenBack or S.FallenFront ? Controller.Animation.FromState : Controller.State;
 
     public override string ToString() => $"{Name}#{Id}";
 }
