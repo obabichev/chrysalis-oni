@@ -95,12 +95,14 @@ public sealed class CharacterController
         get
         {
             if (!OnFloor) return MovementMode.Airborne;
-            if (Animation.Type == T.CrouchForward || State == S.RunSlide || Animation.FromState == S.RunSlide)
+            if (Animation.Type is T.CrouchForward or T.CrouchBack or T.CrouchLeft or T.CrouchRight || State == S.RunSlide
+                || Animation.FromState == S.RunSlide)
                 return MovementMode.Sliding;
             return Group(State) switch
             {
                 StateGroup.Crouched or StateGroup.CrouchMoving => MovementMode.Crouching,
-                StateGroup.RunStart or StateGroup.Running or StateGroup.Walking => MovementMode.Moving,
+                StateGroup.RunStart or StateGroup.Running or StateGroup.Walking or StateGroup.BackStart or StateGroup.RunningBack
+                    or StateGroup.SideStart or StateGroup.Sidestepping => MovementMode.Moving,
                 StateGroup.Air => MovementMode.Airborne,
                 _ => MovementMode.Standing,
             };
@@ -189,6 +191,7 @@ public sealed class CharacterController
             return VerticalVelocity < 0 && ApexY - Position.Y > Settings.Air.SafeFallHeight
                 ? T.FallingFlail
                 : new Request(T.Fly, Passive: true);
+        if (intent.Face is not null && LockedType(intent, jump, crouchPressed) is { } locked) return locked;
         switch (Group(State))
         {
             case StateGroup.Standing:
@@ -221,12 +224,119 @@ public sealed class CharacterController
             case StateGroup.RunSlide:
                 if (intent.Crouch) return T.Crouch;
                 return move ? T.Run : new Request(T.Stand, Passive: true);
+            case StateGroup.BackStart or StateGroup.SideStart:
+                return T.OneStepStop;   // the lock is gone: finish the step, then move as in milestone 3
+            case StateGroup.RunningBack or StateGroup.Sidestepping:
+                return T.RunStop;
             case StateGroup.Air:
                 return new Request(Animation.Type, Passive: true);   // a jump start on the ground: take-off follows at its end
             default:
                 return new Request(T.Stand, Passive: true);
         }
     }
+
+    /// <summary>
+    /// R-LockMove (soft lock, spec §1): she keeps facing her target, so the move direction relative to her facing picks
+    /// Oni's own families: forward runs, backward runs, sidesteps, and their starts and stops. Null: no rule for this
+    /// state, use the milestone 3 one. Walking backward or sideways is not offered (the walk modifier only walks forward).
+    /// </summary>
+    private Request? LockedType(MovementIntent intent, bool jump, bool crouchPressed)
+    {
+        var dir = MoveDirections.Of(intent.Direction, Facing);
+        switch (Group(State))
+        {
+            case StateGroup.Standing:
+                if (jump) return T.Jump;
+                if (crouchPressed && dir != MoveDirection.None) return Escape(dir);
+                if (intent.Crouch) return T.Crouch;
+                return dir switch
+                {
+                    MoveDirection.Forward => intent.Walk ? T.WalkStart : T.RunStart,
+                    MoveDirection.Back => T.RunBackwardsStart,
+                    MoveDirection.Left => T.RunSidestepLeftStart,
+                    MoveDirection.Right => T.RunSidestepRightStart,
+                    _ => new Request(T.Stand, Passive: true),
+                };
+            case StateGroup.RunStart:
+                if (jump) return T.Jump;
+                if (crouchPressed) return T.CrouchForward;
+                return dir == MoveDirection.Forward ? T.Run : T.OneStepStop;
+            case StateGroup.Running:
+                if (jump) return T.Jump;
+                if (crouchPressed) return T.CrouchForward;
+                return dir switch
+                {
+                    MoveDirection.Forward => intent.Crouch ? T.CrouchRun : intent.Walk ? T.Walk : T.Run,
+                    MoveDirection.Back => T.RunBackwardsStart,
+                    MoveDirection.Left => T.RunSidestepLeft,
+                    MoveDirection.Right => T.RunSidestepRight,
+                    _ => T.RunStop,
+                };
+            case StateGroup.BackStart:
+                if (jump) return T.JumpBackward;
+                if (crouchPressed) return T.CrouchBack;
+                return dir == MoveDirection.Back ? T.RunBackwards : T.OneStepStop;
+            case StateGroup.RunningBack:
+                if (jump) return T.JumpBackward;
+                return dir switch
+                {
+                    MoveDirection.Back => T.RunBackwards,
+                    MoveDirection.Left => T.RunSidestepLeft,
+                    MoveDirection.Right => T.RunSidestepRight,
+                    MoveDirection.Forward => T.RunStart,
+                    _ => T.RunStop,
+                };
+            case StateGroup.SideStart:
+            {
+                bool left = State == S.SidestepLeftStart;
+                if (jump) return T.Jump;
+                var same = left ? MoveDirection.Left : MoveDirection.Right;
+                var other = left ? MoveDirection.Right : MoveDirection.Left;
+                if (dir == same) return left ? T.RunSidestepLeft : T.RunSidestepRight;
+                if (dir == other) return left ? T.RunSidestepRightStart : T.RunSidestepLeftStart;
+                return T.OneStepStop;
+            }
+            case StateGroup.Sidestepping:
+            {
+                bool left = State is S.SidestepLeftLeftDown or S.SidestepLeftRightDown;
+                if (jump) return T.Jump;
+                return dir switch
+                {
+                    MoveDirection.Left => left ? T.RunSidestepLeft : T.RunSidestepLeftStart,
+                    MoveDirection.Right => left ? T.RunSidestepRightStart : T.RunSidestepRight,
+                    MoveDirection.Forward => T.Run,
+                    _ => T.RunStop,   // back, or released: stop first
+                };
+            }
+            case StateGroup.Crouched:
+                if (!intent.Crouch) return T.Stand;
+                return dir switch
+                {
+                    MoveDirection.Forward => intent.Walk ? T.CrouchWalk : T.CrouchRun,
+                    MoveDirection.Back => T.CrouchRunBackwards,
+                    _ => new Request(T.Crouch, Passive: true),
+                };
+            case StateGroup.CrouchMoving:
+                if (!intent.Crouch) return dir == MoveDirection.Forward ? T.Run : T.Crouch;
+                return dir switch
+                {
+                    MoveDirection.Forward => intent.Walk ? T.CrouchWalk : T.CrouchRun,
+                    MoveDirection.Back => T.CrouchRunBackwards,
+                    _ => T.Crouch,
+                };
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>Crouch pressed with a direction: the roll, back cartwheel or side escapes (movement.md §6).</summary>
+    private static AnimationType Escape(MoveDirection dir) => dir switch
+    {
+        MoveDirection.Back => T.CrouchBack,
+        MoveDirection.Left => T.CrouchLeft,
+        MoveDirection.Right => T.CrouchRight,
+        _ => T.CrouchForward,
+    };
 
     /// <summary>R-Turn: the turn-in-place type while the wanted direction is far off, null once she can set off.</summary>
     private AnimationType? TurnInPlace(MovementIntent intent, AnimationType left, AnimationType right)
@@ -274,14 +384,14 @@ public sealed class CharacterController
     private void Start(MoveChoice choice)
     {
         var type = choice.Animation.Type;
-        if (type == T.Jump)
+        if (type is T.Jump or T.JumpBackward)
         {
             _jumpBuffer = 0;
             // R-Momentum: from a moving state the running speed carries through the jump; from standing the start plays.
             _carryMomentum = Group(State) != StateGroup.Standing;
             Momentum = _carryMomentum ? Rotate(_lastVelocity * Settings.BodyScale) : Vector2.Zero;
         }
-        if (type is T.CrouchForward or T.Crouch) _crouchBuffer = 0;   // a plain crouch uses up the press (no late roll)
+        if (type is T.CrouchForward or T.CrouchBack or T.CrouchLeft or T.CrouchRight or T.Crouch) _crouchBuffer = 0;   // a plain crouch uses up the press (no late roll)
         if (type is T.Crouch or T.CrouchRun or T.CrouchWalk) _sprintLatched = false;
         BlendLength = MovementSet.BlendLength(choice, Animation);
         _blendFromVelocity = _lastVelocity;
@@ -315,6 +425,14 @@ public sealed class CharacterController
     /// </summary>
     private void Turn(MovementIntent intent)
     {
+        if (intent.Face is { } face)
+        {
+            // R-LockTurn: with a target she turns toward it in every idle, locomotion or block animation, moving or not.
+            if (!OnFloor || !LockSteers(Animation)) return;
+            float lockRate = Radians(Settings.LockTurnRate);
+            Facing = Wrap(Facing + Math.Clamp(AngleTo(face), -lockRate, lockRate));
+            return;
+        }
         if (!OnFloor || !intent.Moving || !Steers(Animation)) return;
         bool inPlace = Animation.Type is T.Stand or T.StandingTurnLeft or T.StandingTurnRight or T.Crouch
             or T.CrouchTurnLeft or T.CrouchTurnRight;
@@ -330,12 +448,21 @@ public sealed class CharacterController
 
     private static bool Steers(MoveAnimation a) => SteeringTypes.Contains(a.Type) && a.FromState != S.RunSlide;
 
+    private static readonly HashSet<AnimationType> LockSteeringTypes = new(SteeringTypes)
+    {
+        T.RunBackwardsStart, T.RunBackwards, T.RunSidestepLeftStart, T.RunSidestepRightStart, T.RunSidestepLeft,
+        T.RunSidestepRight, T.CrouchRunBackwards, T.Block, T.Taunt,
+    };
+
+    private static bool LockSteers(MoveAnimation a) =>
+        LockSteeringTypes.Contains(a.Type) && a.FromState != S.RunSlide && !a.Has(AnimationFlags.NoTurn);
+
     private void MoveOnGround(ICollisionWorld world)
     {
         var v = Animation.Velocities[PoseFrame];
         if (Frame < BlendLength) v = Vector2.Lerp(_blendFromVelocity, v, (Frame + 1) / (float)BlendLength);   // R-Blend
         _lastVelocity = v;
-        var step = _carryMomentum && Animation.Type == T.Jump ? Momentum : Rotate(v * Settings.BodyScale);
+        var step = _carryMomentum && Animation.Type is T.Jump or T.JumpBackward ? Momentum : Rotate(v * Settings.BodyScale);
         var moved = world.Move(Position, new Vector3(step.X, 0, step.Y), Shape);
         if (world.FindFloor(moved.Position, Settings.StepUp, Settings.StepDown) is { } floorY)
         {
@@ -424,7 +551,11 @@ public sealed class CharacterController
         _ => T.Stand,
     };
 
-    private enum StateGroup { Other, Standing, RunStart, Running, Walking, Crouched, CrouchMoving, RunSlide, Air }
+    private enum StateGroup
+    {
+        Other, Standing, RunStart, Running, Walking, Crouched, CrouchMoving, RunSlide, Air, BackStart, RunningBack,
+        SideStart, Sidestepping,
+    }
 
     private static StateGroup Group(AnimationState state) => state switch
     {
@@ -433,7 +564,11 @@ public sealed class CharacterController
         S.RunningLeftDown or S.RunningRightDown => StateGroup.Running,
         S.WalkingLeftDown or S.WalkingRightDown => StateGroup.Walking,
         S.Crouch or S.CrouchStart => StateGroup.Crouched,
-        S.CrouchWalk or S.CrouchRunLeft or S.CrouchRunRight => StateGroup.CrouchMoving,
+        S.CrouchWalk or S.CrouchRunLeft or S.CrouchRunRight or S.CrouchRunBackLeft or S.CrouchRunBackRight => StateGroup.CrouchMoving,
+        S.RunBackStart => StateGroup.BackStart,
+        S.RunningBackLeftDown or S.RunningBackRightDown => StateGroup.RunningBack,
+        S.SidestepLeftStart or S.SidestepRightStart => StateGroup.SideStart,
+        S.SidestepLeftLeftDown or S.SidestepLeftRightDown or S.SidestepRightLeftDown or S.SidestepRightRightDown => StateGroup.Sidestepping,
         S.RunSlide => StateGroup.RunSlide,
         >= S.Flying and <= S.FallingRight => StateGroup.Air,
         _ => StateGroup.Other,

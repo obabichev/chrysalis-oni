@@ -13,9 +13,11 @@ namespace OniNextgen.Formats.Tests.Support;
 /// </summary>
 public static class MoveAnimations
 {
+    /// <param name="speed">Forward root motion per frame (+Z, negative = backward).</param>
+    /// <param name="side">Sideways root motion per frame (+X = to the character's left).</param>
     public static MoveAnimation Move(string name, T type, S from, S to, int frames, float speed = 0, float height = 9.32f,
         bool atomic = false, AnimationVarient varient = AnimationVarient.None, int weight = 100, int endInterpolation = 0,
-        params TramShortcut[] shortcuts) => new()
+        float side = 0, params TramShortcut[] shortcuts) => new()
     {
         Name = "TRAM" + name,
         Type = type,
@@ -28,7 +30,7 @@ public static class MoveAnimations
         AtomicEnd = atomic ? 0xFFFF : 0,
         EndInterpolation = endInterpolation,
         Shortcuts = shortcuts,
-        Velocities = Enumerable.Repeat(new Vector2(0, speed), frames).ToArray(),
+        Velocities = Enumerable.Repeat(new Vector2(side, speed), frames).ToArray(),
         Heights = Enumerable.Repeat(height, frames).ToArray(),
     };
 
@@ -47,7 +49,8 @@ public static class MoveAnimations
         Move("KONOKOturn_left", T.StandingTurnLeft, S.Standing, S.Standing, 30),
         Move("KONOKOturn_right", T.StandingTurnRight, S.Standing, S.Standing, 30),
 
-        Move("KONOKOrun1stepa", T.RunStart, S.Standing, S.RunStart, 13, 2.3f / 13, atomic: true),
+        Move("KONOKOrun1stepa", T.RunStart, S.Standing, S.RunStart, 13, 2.3f / 13, atomic: true,
+            shortcuts: new[] { Sc(S.RunningBackLeftDown, 10), Sc(S.RunningBackRightDown, 10) }),
         Move("KONOKOrunstart", T.Run, S.RunStart, S.RunningRightDown, 17, 11.2f / 17, shortcuts: new[] { Sc(S.CrouchRunLeft, 8), Sc(S.CrouchRunRight, 8) }),
         Move("KONOKOrun_lt", T.Run, S.RunningLeftDown, S.RunningRightDown, 19, 16.8f / 19, shortcuts: new[] { Sc(S.WalkingLeftDown, 15, true) }),
         Move("KONOKOrun_rt", T.Run, S.RunningRightDown, S.RunningLeftDown, 19, 16.8f / 19, shortcuts: new[] { Sc(S.WalkingRightDown, 15, true) }),
@@ -99,6 +102,44 @@ public static class MoveAnimations
         Move("KONOKOrun_slide_run", T.Run, S.RunSlide, S.RunningLeftDown, 29, 19.7f / 29, atomic: true, varient: Combat),
         Move("KONCOMcrouch_fw", T.CrouchForward, S.Standing, S.Standing, 46, 30.8f / 46, height: 4f, atomic: true, varient: Combat,
             endInterpolation: 6, shortcuts: new[] { Sc(S.RunningLeftDown, 6), Sc(S.RunningRightDown, 6), Sc(S.RunStart, 6, true) }),
+
+        // Backward runs and sidesteps (the soft lock's S, A and D; movement.md §1.1, real frames and distances).
+        Move("KONOKOrun_bk_1stepa", T.RunBackwardsStart, S.Standing, S.RunBackStart, 14, -2.9f / 14, atomic: true,
+            shortcuts: new[] { Sc(S.RunningLeftDown, 12), Sc(S.RunningRightDown, 12) }),
+        Move("KONOKOrun_bk_start", T.RunBackwards, S.RunBackStart, S.RunningBackRightDown, 14, -7.3f / 14),
+        Move("KONOKOrun_bk_rt", T.RunBackwards, S.RunningBackRightDown, S.RunningBackLeftDown, 19, -15.4f / 19),
+        Move("KONOKOrun_bk_lt", T.RunBackwards, S.RunningBackLeftDown, S.RunningBackRightDown, 19, -15.2f / 19),
+        Move("KONOKOrun_bk_1stepb", T.OneStepStop, S.RunBackStart, S.Standing, 14, -5.6f / 14),
+        Move("KONOKOrun_bk_stop", T.RunStop, S.None, S.Standing, 20, -3.7f / 20,
+            shortcuts: new[] { Sc(S.RunningBackLeftDown, 8), Sc(S.RunningBackRightDown, 8) }),
+        Move("KONOKOss_lt_1stepa", T.RunSidestepLeftStart, S.Standing, S.SidestepLeftStart, 10, side: 2.9f / 10, atomic: true,
+            shortcuts: new[] { Sc(S.SidestepRightLeftDown, 10), Sc(S.SidestepRightRightDown, 10), Sc(S.SidestepRightStart, 8) }),
+        Move("KONOKOss_lt_start", T.RunSidestepLeft, S.SidestepLeftStart, S.SidestepLeftLeftDown, 10, side: 5.3f / 10),
+        Move("KONOKOss_lt_lt", T.RunSidestepLeft, S.SidestepLeftLeftDown, S.SidestepLeftRightDown, 19, side: 16.4f / 19),
+        Move("KONOKOss_lt_rt", T.RunSidestepLeft, S.SidestepLeftRightDown, S.SidestepLeftLeftDown, 19, side: 15.5f / 19),
+        Move("KONOKOss_lt_1stepb", T.OneStepStop, S.SidestepLeftStart, S.Standing, 17, side: 3.0f / 17, atomic: true),
+        Move("KONOKOss_lt_stop", T.RunStop, S.None, S.Standing, 26, side: 10.2f / 26,
+            shortcuts: new[] { Sc(S.SidestepLeftLeftDown, 10), Sc(S.SidestepLeftRightDown, 10) }),
+        Move("KONOKOss_rt_1stepa", T.RunSidestepRightStart, S.Standing, S.SidestepRightStart, 10, side: -3.0f / 10, atomic: true,
+            shortcuts: new[] { Sc(S.SidestepLeftLeftDown, 10), Sc(S.SidestepLeftRightDown, 10), Sc(S.SidestepLeftStart, 8) }),
+        Move("KONOKOss_rt_start", T.RunSidestepRight, S.SidestepRightStart, S.SidestepRightRightDown, 10, side: -5.1f / 10),
+        Move("KONOKOss_rt_lt", T.RunSidestepRight, S.SidestepRightLeftDown, S.SidestepRightRightDown, 19, side: -15.5f / 19),
+        Move("KONOKOss_rt_rt", T.RunSidestepRight, S.SidestepRightRightDown, S.SidestepRightLeftDown, 19, side: -16.4f / 19),
+        Move("KONOKOss_rt_1stepb", T.OneStepStop, S.SidestepRightStart, S.Standing, 17, side: -3.1f / 17, atomic: true),
+        Move("KONOKOss_rt_stop", T.RunStop, S.None, S.Standing, 26, side: -9.4f / 26,
+            shortcuts: new[] { Sc(S.SidestepRightLeftDown, 10), Sc(S.SidestepRightRightDown, 10) }),
+        Move("KONOKOrun_ss_lt", T.RunSidestepLeft, S.None, S.SidestepLeftLeftDown, 22, 8.1f / 22, side: 9.0f / 22, atomic: true,
+            shortcuts: new[] { Sc(S.RunningLeftDown, 8), Sc(S.RunningRightDown, 8) }),
+        Move("KONOKOrun_bk_ss_lt", T.RunSidestepLeft, S.None, S.SidestepLeftLeftDown, 22, -6.0f / 22, side: 7.8f / 22, atomic: true,
+            shortcuts: new[] { Sc(S.RunningBackLeftDown, 8), Sc(S.RunningBackRightDown, 8) }),
+        Move("KONOKOss_lt_run", T.Run, S.None, S.RunningRightDown, 17, 8.7f / 17, side: 3.9f / 17,
+            shortcuts: new[] { Sc(S.SidestepLeftLeftDown, 12), Sc(S.SidestepLeftRightDown, 12) }),
+        Move("KONOKOjump_bk_start", T.JumpBackward, S.None, S.FlyingBack, 8, -5.5f / 8, atomic: true,
+            shortcuts: new[] { Sc(S.RunningBackLeftDown, 6), Sc(S.RunningBackRightDown, 6), Sc(S.RunBackStart, 6, true) }),
+        Move("KONOKOjump_bk_idle", T.Fly, S.FlyingBack, S.FallingBack, 101, height: 7.22f),
+        Move("KONOKOjump_bk_land", T.Land, S.None, S.Standing, 20, atomic: true, shortcuts: new[] { Sc(S.FallingBack, 6), Sc(S.FlyingBack, 6) }),
+        Move("KONCOMcrouch_bk", T.CrouchBack, S.Standing, S.Standing, 49, -33.7f / 49, height: 4f, atomic: true, varient: Combat,
+            endInterpolation: 6, shortcuts: new[] { Sc(S.RunBackStart, 6, true) }),
     };
 
     public static MovementSet Konoko() => new(KonokoAnimations());
