@@ -18,6 +18,8 @@ public sealed class CharacterController
 {
     private readonly Random _random;
     private AnimationType? _forced;
+    private AnimationState? _forcedFrom;
+    private int _atomicRelease = int.MaxValue;
     private Vector2 _lastVelocity;
     private Vector2 _blendFromVelocity;
     private int _jumpBuffer, _crouchBuffer;
@@ -88,6 +90,30 @@ public sealed class CharacterController
     /// <summary>The lookup state: the current animation's to state, also mid-animation (R-ToState).</summary>
     public AnimationState State => Animation.ToState;
 
+    /// <summary>Combat mode (combat.md §4.2): lookups use the Combat varient, e.g. the combat idles that can block.</summary>
+    public bool InCombat { get; set; }
+
+    /// <summary>
+    /// R-Hold: ticks left in which only <see cref="HoldType"/> plays as a passive request: no movement, no steering
+    /// (pauses, blocks, staggers, lying down, death). <see cref="int.MaxValue"/> holds for ever.
+    /// </summary>
+    public int HoldTicks { get; private set; }
+    public AnimationType HoldType { get; private set; } = T.Stand;
+
+    /// <summary>The landing to play instead of the normal one at the next touchdown, looked up from From (or the air state).</summary>
+    public (AnimationType Type, AnimationState? From)? LandAs { get; set; }
+
+    /// <summary>The facing change (radians) applied by the last transition: the ended animation's final rotation, else 0.</summary>
+    public float TransitionTurn { get; private set; }
+
+    /// <summary>The current frame is invulnerable (flag or frame range, combat.md §3).</summary>
+    public bool Invulnerable => Animation.IsInvulnerableAt(PoseFrame);
+
+    /// <summary>A new animation may replace the current one now: it has ended, or the frame is outside its atomic range.</summary>
+    public bool CanInterrupt => Frame >= Animation.FrameCount || !AtomicNow;
+
+    private bool AtomicNow => Animation.IsAtomicAt(Frame) && Frame < _atomicRelease;
+
     public Vector3 Forward => new(MathF.Sin(Facing), 0, MathF.Cos(Facing));
 
     public MovementMode Mode
@@ -144,6 +170,70 @@ public sealed class CharacterController
         UpdateShape(world);
         Velocity = new Vector2(Position.X - PreviousPosition.X, Position.Z - PreviousPosition.Z);
         Frame++;
+        if (HoldTicks is > 0 and < int.MaxValue) HoldTicks--;
+    }
+
+    /// <summary>
+    /// Starts an animation of <paramref name="type"/> looked up from <paramref name="from"/> (default: the lookup state)
+    /// when the current one may be replaced: it has ended, the frame is outside its atomic range, or the candidate comes
+    /// through a replace-atomic shortcut (R-Interrupt). <paramref name="force"/> goes through any atomic range and a
+    /// pending landing (reactions, R-ForceReaction). <paramref name="blend"/> overrides the blend length. Null: no
+    /// candidate, or not allowed now.
+    /// </summary>
+    public MoveChoice? TryStart(AnimationType type, AnimationState? from = null, bool force = false, int? blend = null)
+    {
+        if (!force && _forced is not null) return null;
+        var choice = Moves.Choose(from ?? State, type, Varient, _random);
+        if (choice is null || (!force && !CanInterrupt && !choice.ReplaceAtomic)) return null;
+        _forced = null;
+        _forcedFrom = null;
+        Start(choice, blend);
+        return choice;
+    }
+
+    /// <summary>Plays <paramref name="animation"/> at once, from any collection (a throw victim plays the thrower's).</summary>
+    public void Play(MoveAnimation animation, int blend)
+    {
+        _forced = null;
+        _forcedFrom = null;
+        Start(new MoveChoice(animation, blend, true), blend);
+    }
+
+    /// <summary>R-Hold: for <paramref name="ticks"/> ticks only <paramref name="loop"/> plays, passively; 0 releases.</summary>
+    public void Hold(int ticks, AnimationType loop = T.Stand)
+    {
+        HoldTicks = Math.Max(0, ticks);
+        HoldType = loop;
+    }
+
+    /// <summary>R-HitStun: the current animation's atomic range stops holding at <paramref name="frame"/>.</summary>
+    public void ReleaseAtomicAt(int frame) => _atomicRelease = frame;
+
+    public void SetFacing(float radians) => Facing = Wrap(radians);
+
+    /// <summary>
+    /// Moves the feet sideways by <paramref name="delta"/> (world x, z) through the level, keeping her on the floor
+    /// (knockback, characters pushing each other, a throw victim sliding into place). Off a ledge she falls.
+    /// </summary>
+    public void Push(Vector2 delta, ICollisionWorld world)
+    {
+        if (delta.LengthSquared() < 1e-10f) return;
+        var moved = world.Move(Position, new Vector3(delta.X, 0, delta.Y), Shape);
+        if (!OnFloor)
+        {
+            Position = moved.Position;
+            return;
+        }
+        if (world.FindFloor(moved.Position, Settings.StepUp, Settings.StepDown) is { } floorY)
+        {
+            Position = moved.Position with { Y = floorY };
+            return;
+        }
+        Position = moved.Position;
+        Momentum = Vector2.Zero;
+        _carryMomentum = false;
+        LeaveGround();
+        _forced = T.Fly;
     }
 
     private void ReadInput(MovementIntent intent)
@@ -169,7 +259,8 @@ public sealed class CharacterController
         }
         if (intent.Walk) _sprintLatched = false;
         _wasMoving = moving;
-        Varient = (intent.Sprint || _sprintLatched) && moving && !intent.Walk ? AnimationVarient.Sprint : AnimationVarient.None;
+        Varient = ((intent.Sprint || _sprintLatched) && moving && !intent.Walk ? AnimationVarient.Sprint : AnimationVarient.None)
+                  | (InCombat ? AnimationVarient.Combat : AnimationVarient.None);
     }
 
     /// <summary>
@@ -191,6 +282,7 @@ public sealed class CharacterController
             return VerticalVelocity < 0 && ApexY - Position.Y > Settings.Air.SafeFallHeight
                 ? T.FallingFlail
                 : new Request(T.Fly, Passive: true);
+        if (HoldTicks > 0) return new Request(HoldType, Passive: true);
         if (intent.Face is not null && LockedType(intent, jump, crouchPressed) is { } locked) return locked;
         switch (Group(State))
         {
@@ -353,8 +445,10 @@ public sealed class CharacterController
     {
         if (_forced is { } forced)
         {
+            var from = _forcedFrom ?? State;
             _forced = null;
-            var choice = Moves.Choose(State, forced, Varient, _random)
+            _forcedFrom = null;
+            var choice = Moves.Choose(from, forced, Varient, _random)
                          ?? (forced is T.LandHard or T.LandForward ? Moves.Choose(State, T.Land, Varient, _random) : null);
             if (choice is not null)
             {
@@ -374,15 +468,23 @@ public sealed class CharacterController
 
         if (wanted.Passive || wanted.Type == Animation.Type) return;
         var candidate = Moves.Choose(State, wanted.Type, Varient, _random);
-        if (candidate is not null && (!Animation.IsAtomicAt(Frame) || candidate.ReplaceAtomic)) Start(candidate);
+        if (candidate is not null && (!AtomicNow || candidate.ReplaceAtomic)) Start(candidate);
     }
 
     /// <summary>R-Hole-Type: only the settle types fall back to an entry of the type from another state.</summary>
     private MoveChoice? IgnoringState(AnimationType type) =>
         type is T.Stand or T.Crouch ? Moves.ChooseIgnoringState(type, Varient, _random) : null;
 
-    private void Start(MoveChoice choice)
+    private void Start(MoveChoice choice, int? blend = null)
     {
+        // An animation that ran to its end leaves the facing turned by its final rotation (e.g. the back get-up kick).
+        TransitionTurn = Frame >= Animation.FrameCount ? Animation.FinalRotation : 0;
+        if (TransitionTurn != 0)
+        {
+            Facing = Wrap(Facing + TransitionTurn);
+            PreviousFacing = Wrap(PreviousFacing + TransitionTurn);
+        }
+        _atomicRelease = int.MaxValue;
         var type = choice.Animation.Type;
         if (type is T.Jump or T.JumpBackward)
         {
@@ -393,7 +495,7 @@ public sealed class CharacterController
         }
         if (type is T.CrouchForward or T.CrouchBack or T.CrouchLeft or T.CrouchRight or T.Crouch) _crouchBuffer = 0;   // a plain crouch uses up the press (no late roll)
         if (type is T.Crouch or T.CrouchRun or T.CrouchWalk) _sprintLatched = false;
-        BlendLength = MovementSet.BlendLength(choice, Animation);
+        BlendLength = blend ?? MovementSet.BlendLength(choice, Animation);
         _blendFromVelocity = _lastVelocity;
         Animation = choice.Animation;
         Frame = 0;
@@ -425,6 +527,7 @@ public sealed class CharacterController
     /// </summary>
     private void Turn(MovementIntent intent)
     {
+        if (HoldTicks > 0) return;
         if (intent.Face is { } face)
         {
             // R-LockTurn: with a target she turns toward it in every idle, locomotion or block animation, moving or not.
@@ -508,6 +611,11 @@ public sealed class CharacterController
         _carryMomentum = false;
         _sprintLatched = false;
         _forced = LastFallHeight > Settings.Air.SafeFallHeight ? T.LandHard : intent.Moving ? T.LandForward : T.Land;
+        if (LandAs is { } instead)
+        {
+            (_forced, _forcedFrom) = instead;
+            LandAs = null;
+        }
     }
 
     /// <summary>R-Capsule: the capsule's top follows the pelvis height, and grows back only where it fits.</summary>
