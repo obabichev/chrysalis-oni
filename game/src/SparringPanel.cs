@@ -43,6 +43,10 @@ public partial class SparringPanel : PanelContainer
         box.AddChild(buttons);
         box.AddChild(new Label { Text = "F10 closes" });
 
+        // Mouse only: a focused control would also react to Play's Space (jump) and arrow keys (movement).
+        foreach (var control in new Control[] { _classes, _passive, _aggression, spawn, clear })
+            control.FocusMode = Control.FocusModeEnum.None;
+
         _classes.ItemSelected += index =>
         {
             if (_syncing || _play is null) return;
