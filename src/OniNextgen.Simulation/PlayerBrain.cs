@@ -7,7 +7,11 @@ namespace OniNextgen.Simulation;
 /// <see cref="MovementIntent.FromCamera"/>) and the held buttons (left mouse = punch, right mouse = kick).
 /// </summary>
 public readonly record struct PlayerInput(float Forward, float Right, float CameraYaw, bool Walk = false, bool Sprint = false,
-    bool Jump = false, bool Crouch = false, bool Punch = false, bool Kick = false);
+    bool Jump = false, bool Crouch = false, bool Punch = false, bool Kick = false)
+{
+    /// <summary>The same controls with punch and kick released (a click on a free mouse, e.g. over the F10 panel, does not attack).</summary>
+    public PlayerInput WithoutAttacks() => this with { Punch = false, Kick = false };
+}
 
 /// <summary>Soft-lock tuning (spec §1, §3.2), in Oni units, degrees and ticks.</summary>
 public sealed record LockSettings

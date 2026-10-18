@@ -32,6 +32,20 @@ public class PlayerBrainTests
     }
 
     [Fact]
+    public void Without_attacks_drops_the_held_punch_and_kick_and_keeps_the_rest()
+    {
+        // While the F10 panel frees the mouse, a click in the world must not attack (PlayMode.MouseFree).
+        var held = new PlayerInput(1, -1, 0.5f, Walk: true, Sprint: true, Jump: true, Crouch: true, Punch: true, Kick: true);
+        Assert.Equal(held with { Punch = false, Kick = false }, held.WithoutAttacks());
+
+        var (d, k, brain) = Player();
+        brain.Input = held.WithoutAttacks();
+        var intent = brain.Think(d.World, k);
+        Assert.False(intent.Punch);
+        Assert.False(intent.Kick);
+    }
+
+    [Fact]
     public void An_opponent_in_front_and_in_range_is_locked_and_WASD_become_relative_to_it()
     {
         var (d, k, brain) = Player();

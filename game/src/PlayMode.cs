@@ -267,7 +267,12 @@ public partial class PlayMode : Node3D
                     : $"'{duel}' is not placed in this level (classes: {string.Join(", ", _classes.Keys)})");
             }
         }
-        _brain.Input = _script?.Controls(_scriptTick, _camera.Yaw) ?? PlayInput.Read(_camera.Yaw, _punchClicked, _kickClicked);
+        if (_script is not null) _brain.Input = _script.Controls(_scriptTick, _camera.Yaw);
+        else
+        {
+            var held = PlayInput.Read(_camera.Yaw, _punchClicked, _kickClicked);
+            _brain.Input = MouseFree ? held.WithoutAttacks() : held;   // the F10 panel frees the mouse: a click there never attacks
+        }
         _punchClicked = _kickClicked = false;
         _world.Step();
         foreach (var view in _views) view.AfterTick();
