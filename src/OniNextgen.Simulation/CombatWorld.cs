@@ -9,6 +9,9 @@ public sealed record CombatSettings
     /// <summary>Separation passes per tick for character collision (each pair is resolved in turn).</summary>
     public int SeparationPasses { get; init; } = 3;
 
+    /// <summary>R-BlockAngle: a block holds against attackers within this many degrees of the facing (chr_block_angle as a half-angle).</summary>
+    public float BlockAngle { get; init; } = 20f;
+
     // R-Buffer's input buffer stays ControllerSettings.InputBufferTicks (one source of truth; attacks read it from there).
 
     /// <summary>R-CrouchTiming: a press this soon after a crouch press from standing is served as standing with crouch held.</summary>
@@ -78,12 +81,13 @@ public sealed class CombatWorld
         foreach (var (attacker, victim, attack, part, frame) in _hitTest.Find(_fighters)) Apply(attacker, victim, attack, part, frame);
     }
 
-    /// <summary>A landed part: damage, knockback and the reaction (simultaneous hits all apply, R-Trade).</summary>
+    /// <summary>A landed part: blocked (R-Block) or a hit with its damage, knockback and reaction (all apply, R-Trade).</summary>
     private void Apply(Fighter attacker, Fighter victim, MoveAnimation attack, TramAttack part, int frame)
     {
         if (!victim.Alive) return;   // a second hit on the same tick finds her dead
-        var (damage, reaction) = victim.TakeHit(attacker, part);
-        var hit = new HitEvent(Tick, attacker, victim, attack, part, frame, HitOutcome.Hit, damage, reaction);
+        bool blocked = Reactions.Blocks(victim, attacker, part, Settings.BlockAngle);
+        var (damage, reaction) = blocked ? victim.BlockHit(attacker, part) : victim.TakeHit(attacker, part);
+        var hit = new HitEvent(Tick, attacker, victim, attack, part, frame, blocked ? HitOutcome.Blocked : HitOutcome.Hit, damage, reaction);
         attacker.LastHit = victim.LastHit = hit;
         _hits.Add(hit);
     }

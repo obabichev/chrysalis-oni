@@ -24,12 +24,16 @@ public class ReactionTests
         return first;
     }
 
-    /// <summary>A jab that reaches 80 units (type Special1, every bone in a line), so a retreating victim stays in reach.</summary>
+    /// <summary>
+    /// An unblockable jab that reaches 80 units (type Special1, every bone in a line), so a retreating victim stays in
+    /// reach and her combat idle (which can block) does not stop it.
+    /// </summary>
     private static readonly FighterSetup LongArm = new()
     {
         Name = "long arm", Shape = StickHitShape.Instance,
         Moves = new MovementSet(CombatAnimations.Konoko().Animations.Append(CombatAnimations.Anim("long_jab", T.Special1, S.Standing,
-            S.Standing, 16, reach: 80, attacks: new[] { CombatAnimations.Part(8, 11, 4, T.HitHead, hitLength: 2, bones: Formats.Templates.BoneMask.All) }))),
+            S.Standing, 16, reach: 80, attacks: new[] { CombatAnimations.Part(8, 11, 4, T.HitHead, hitLength: 2,
+                flags: Formats.Templates.AttackFlags.Unblockable, bones: Formats.Templates.BoneMask.All) }))),
     };
 
     [Fact]

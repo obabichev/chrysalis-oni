@@ -30,6 +30,32 @@ public static class Reactions
         return Stance.Standing;
     }
 
+    /// <summary>
+    /// R-Block (combat.md §5): the hit is blocked when the part is not unblockable; the victim stands or crouches, is not
+    /// hit-stunned, staggered or in its own attack's active frames; its animation gives it a block stance (BlockHigh /
+    /// BlockLow, or the crouch idle in combat mode, R-CrouchStance) that matches the part's height (High parts get
+    /// through to a low stance, Low parts to a high one); and the attacker stands within the block angle of its facing.
+    /// </summary>
+    public static bool Blocks(Fighter victim, Fighter attacker, TramAttack part, float blockAngleDegrees)
+    {
+        if ((part.Flags & AttackFlags.Unblockable) != 0) return false;
+        var c = victim.Controller;
+        var stance = StanceOf(c);
+        if (stance is not (Stance.Standing or Stance.Crouching) || c.HoldTicks > 0 && !IsBlock(c.Animation)) return false;
+        if (c.Animation.Type is T.Stagger or T.StaggerBehind || IsReaction(c.Animation.Type) && !c.CanInterrupt) return false;
+        if (c.Animation.Attacks.Any(a => c.PoseFrame >= a.Start && c.PoseFrame <= a.End)) return false;
+        bool high = c.Animation.Has(AnimationFlags.BlockHigh);
+        bool low = c.Animation.Has(AnimationFlags.BlockLow)
+                   || (victim.InCombat && c.State == S.Crouch && c.Animation.Type == T.Crouch);
+        bool stanceMatches = (high && (part.Flags & AttackFlags.Low) == 0) || (low && (part.Flags & AttackFlags.High) == 0);
+        return stanceMatches && victim.BearingTo(attacker) * 180f / MathF.PI <= blockAngleDegrees;
+    }
+
+    private static bool IsBlock(MoveAnimation a) => a.Type == T.Block || CharacterController.Group(a.ToState) == G.Blocking;
+
+    private static bool IsReaction(T type) => type is T.HitHead or T.HitBody or T.HitFoot or T.HitHeadBehind or T.HitBodyBehind
+        or T.HitFootBehind or T.HitJewels or T.HitFootOuch or T.HitCrouch or T.HitFallen;
+
     public static bool FromBehind(Fighter victim, Fighter attacker) => victim.BearingTo(attacker) * 180f / MathF.PI > BehindAngle;
 
     public static bool IsKnockdown(T type) => type is T.KnockdownHead or T.KnockdownBody or T.KnockdownFoot;

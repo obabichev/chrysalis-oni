@@ -171,6 +171,26 @@ public sealed class Fighter
         return (damage, React(type, behind, S.Standing, part.HitLength));
     }
 
+    /// <summary>
+    /// A blocked hit (R-Block, R-Half, R-BlockPush): no damage unless the part deals half damage when blocked, half the
+    /// knockback, then the block from the current state held for the part's stun length, or a stagger for its stagger
+    /// length when it has one. Half damage can still kill (then she dies as from a hit).
+    /// </summary>
+    internal (int Damage, T? Reaction) BlockHit(Fighter attacker, TramAttack part)
+    {
+        int damage = (part.Flags & AttackFlags.HalfDamage) != 0 ? Math.Min(part.Damage / 2, Health) : 0;
+        Health -= damage;
+        EnterCombat();
+        attacker.EnterCombat();
+        Knock(attacker, part.Knockback / 2);
+        Attacks.Break();
+        if (!Alive) return (damage, Die(part.HitType, false, Reactions.StanceOf(Controller)));
+        if (part.StaggerLength > 0) return (damage, Stagger(false, part.StaggerLength));
+        var block = React(T.Block, false, Controller.State, null);
+        if (block is not null) Controller.Hold(Math.Max(1, (int)part.StunLength), T.Block);
+        return (damage, block);
+    }
+
     /// <summary>R-ForceReaction: the reaction replaces the current animation through any atomic range; hit stun ends after <paramref name="stun"/> ticks.</summary>
     private T? React(T type, bool behind, S from, int? stun)
     {

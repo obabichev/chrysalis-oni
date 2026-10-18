@@ -88,4 +88,42 @@ public class CombatRealDataTests
         Assert.Empty(Jab(behind, k3));
         Assert.Equal((40, 40), (s2.Health, s3.Health));
     }
+
+    /// <summary>Konoko attacks with <paramref name="type"/> (from <paramref name="from"/>); the striker guards (locked on her) or not.</summary>
+    private static HitEvent? Strike(Formats.Templates.AnimationType type, bool guard, Formats.Templates.AnimationState from = Formats.Templates.AnimationState.Standing,
+        float strikerTurn = 0, float distance = 12)
+    {
+        var (world, konoko, striker) = Duel(distance);
+        if (guard) striker.Brain = new DelegateBrain((_, _) => new CombatIntent(MovementIntent.None, Target: konoko));
+        for (int i = 0; i < 40; i++) world.Step();
+        if (strikerTurn != 0)
+        {
+            striker.Brain = IdleBrain.Instance;
+            striker.Controller.SetFacing(MathF.PI + strikerTurn * MathF.PI / 180);
+        }
+        konoko.Controller.TryStart(type, from, force: true);
+        for (int i = 0; i < 80; i++)
+        {
+            world.Step();
+            if (world.Hits.Count > 0) return world.Hits[0];
+        }
+        return null;
+    }
+
+    [RealDataFact(RealData.AeVar)]
+    public void A_striker_follows_the_block_rule()
+    {
+        var blocked = Strike(Formats.Templates.AnimationType.Punch, guard: true)!;
+        Assert.Equal((HitOutcome.Blocked, 0), (blocked.Outcome, blocked.Damage));
+        Assert.StartsWith("STRCOMblock", blocked.Victim.Controller.Animation.ShortName);
+        Assert.Equal(8, blocked.Part.StunLength);
+        Assert.Equal(HitOutcome.Hit, Strike(Formats.Templates.AnimationType.Punch, guard: false)!.Outcome);        // plain idle
+        Assert.Equal(HitOutcome.Hit, Strike(Formats.Templates.AnimationType.Punch, guard: true, strikerTurn: 30)!.Outcome);
+        Assert.Equal(HitOutcome.Hit, Strike(Formats.Templates.AnimationType.Kick3Fw, guard: true)!.Outcome);       // Unblockable
+        var low = Strike(Formats.Templates.AnimationType.KickLow, guard: true, Formats.Templates.AnimationState.Crouch)!;
+        Assert.Equal(("KONCOMcrouch_kick1", HitOutcome.Hit), (low.Attack.ShortName, low.Outcome));              // Low
+        var heavy = Strike(Formats.Templates.AnimationType.Punch, guard: true, Formats.Templates.AnimationState.CrouchStart, distance: 20)!;
+        Assert.Equal("KONCOMpunch_heavy", heavy.Attack.ShortName);
+        Assert.Equal((HitOutcome.Blocked, 10), (heavy.Outcome, heavy.Damage));                                   // HalfDamage
+    }
 }

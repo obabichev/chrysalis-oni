@@ -20,6 +20,7 @@ public sealed class CharacterController
     private AnimationType? _forced;
     private AnimationState? _forcedFrom;
     private int _atomicRelease = int.MaxValue;
+    private AnimationVarient _previousVarient;
     private Vector2 _lastVelocity;
     private Vector2 _blendFromVelocity;
     private int _jumpBuffer, _crouchBuffer;
@@ -130,6 +131,7 @@ public sealed class CharacterController
                 StateGroup.RunStart or StateGroup.Running or StateGroup.Walking or StateGroup.BackStart or StateGroup.RunningBack
                     or StateGroup.SideStart or StateGroup.Sidestepping => MovementMode.Moving,
                 StateGroup.Air => MovementMode.Airborne,
+                StateGroup.Blocking when State == S.CrouchBlocking1 => MovementMode.Crouching,
                 _ => MovementMode.Standing,
             };
         }
@@ -259,6 +261,7 @@ public sealed class CharacterController
         }
         if (intent.Walk) _sprintLatched = false;
         _wasMoving = moving;
+        _previousVarient = Varient;
         Varient = ((intent.Sprint || _sprintLatched) && moving && !intent.Walk ? AnimationVarient.Sprint : AnimationVarient.None)
                   | (InCombat ? AnimationVarient.Combat : AnimationVarient.None);
     }
@@ -318,6 +321,8 @@ public sealed class CharacterController
                 return move ? T.Run : new Request(T.Stand, Passive: true);
             case StateGroup.Fallen:
                 return GetUp(intent);
+            case StateGroup.Blocking:
+                return State == S.CrouchBlocking1 ? T.Crouch : T.Stand;   // the hold is over: the block's own exit, at once
             case StateGroup.BackStart or StateGroup.SideStart:
                 return T.OneStepStop;   // the lock is gone: finish the step, then move as in milestone 3
             case StateGroup.RunningBack or StateGroup.Sidestepping:
@@ -481,6 +486,14 @@ public sealed class CharacterController
             return;
         }
 
+        // R-VarientSwitch: entering or leaving combat mode swaps an idle for the other varient's at once (the combat
+        // idles can block), instead of waiting for the old idle to end.
+        if (wanted.Passive && wanted.Type == Animation.Type && Varient != _previousVarient && !AtomicNow
+            && Moves.Candidates(State, wanted.Type, Varient) is { Count: > 0 } better && better.All(c => c.Animation != Animation))
+        {
+            Start(Moves.Choose(State, wanted.Type, Varient, _random)!);
+            return;
+        }
         if (wanted.Passive || wanted.Type == Animation.Type) return;
         var candidate = Moves.Choose(State, wanted.Type, Varient, _random);
         if (candidate is not null && (!AtomicNow || candidate.ReplaceAtomic)) Start(candidate);
@@ -672,6 +685,7 @@ public sealed class CharacterController
 
     private static AnimationType SettleType(AnimationState state) => Group(state) switch
     {
+        StateGroup.Blocking => state == S.CrouchBlocking1 ? T.Crouch : T.Stand,
         StateGroup.Crouched or StateGroup.CrouchMoving => T.Crouch,
         StateGroup.Air => T.Fly,
         _ => T.Stand,
@@ -681,7 +695,7 @@ public sealed class CharacterController
     public enum StateGroup
     {
         Other, Standing, RunStart, Running, Walking, Crouched, CrouchMoving, RunSlide, Air, BackStart, RunningBack,
-        SideStart, Sidestepping, Fallen,
+        SideStart, Sidestepping, Fallen, Blocking,
     }
 
     public static StateGroup Group(AnimationState state) => state switch
@@ -698,6 +712,7 @@ public sealed class CharacterController
         S.SidestepLeftLeftDown or S.SidestepLeftRightDown or S.SidestepRightLeftDown or S.SidestepRightRightDown => StateGroup.Sidestepping,
         S.RunSlide => StateGroup.RunSlide,
         S.FallenBack or S.FallenFront => StateGroup.Fallen,
+        S.Blocking1 or S.Blocking2 or S.Blocking3 or S.CrouchBlocking1 => StateGroup.Blocking,
         >= S.Flying and <= S.FallingRight => StateGroup.Air,
         _ => StateGroup.Other,
     };
