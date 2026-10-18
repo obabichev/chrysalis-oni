@@ -2,9 +2,11 @@ namespace OniNextgen.Simulation;
 
 /// <summary>
 /// One tick of a fighter's input (spec §3.1): movement (directions in world axes), the punch and kick buttons (held
-/// states; the fighter finds presses itself) and the soft-lock target, which the fighter keeps facing.
+/// states; the fighter finds presses itself) and the soft-lock target, which the fighter keeps facing. Guard (for AI
+/// brains) raises the block animation while held, so its block flag stops attacks from the front.
 /// </summary>
-public readonly record struct CombatIntent(MovementIntent Move, bool Punch = false, bool Kick = false, Fighter? Target = null)
+public readonly record struct CombatIntent(MovementIntent Move, bool Punch = false, bool Kick = false, Fighter? Target = null,
+    bool Guard = false)
 {
     public static readonly CombatIntent None = default;
 }

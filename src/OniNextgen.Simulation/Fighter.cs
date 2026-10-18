@@ -119,6 +119,13 @@ public sealed class Fighter
         if (Target is { } target && _move.Face is null) _move = _move with { Face = Toward(target) };
         Controller.InCombat = InCombat;
         Attacks.Update(intent, _move);
+        if (intent.Guard && Alive && !Controller.Animation.IsAttack)
+        {
+            // Hold the block up: start it where the state has one, then keep its loop going for another tick.
+            if (CharacterController.Group(Controller.State) != CharacterController.StateGroup.Blocking) Controller.TryStart(T.Block);
+            if (CharacterController.Group(Controller.State) == CharacterController.StateGroup.Blocking && Controller.HoldTicks <= 1)
+                Controller.Hold(1, T.Block);
+        }
     }
 
     /// <summary>Second phase: the controller moves the fighter through the level.</summary>
