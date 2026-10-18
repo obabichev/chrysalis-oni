@@ -84,6 +84,13 @@ public class ViewerArgsTests
     }
 
     [Fact]
+    public void Flip_lift_is_off_unless_asked_for()
+    {
+        Assert.True(ViewerArgs.Parse(new[] { "--level=1", "--play", "--flip-lift" }).FlipLift);
+        Assert.False(ViewerArgs.Parse(new[] { "--level=1", "--play" }).FlipLift);
+    }
+
+    [Fact]
     public void Character_all_is_the_smoke_run()
     {
         Assert.True(ViewerArgs.Parse(new[] { "--character=all", "--exit-after-load" }).AllCharacters);

@@ -18,12 +18,14 @@ namespace OniNextgen.Game;
 /// relative to Konoko's facing (yaw 0 = behind her); --spawn=x,y,z,facing starts her elsewhere (Oni units, degrees),
 /// e.g. at the foot of a staircase; --look=dx,dy turns the play camera every rendered frame by that much mouse motion
 /// (pixels, through the same path as the mouse; for checking the camera against walls while it turns).
-/// --collision shows the level's collision triangles (F9).
+/// --collision shows the level's collision triangles (F9). --flip-lift gives Konoko's jump flip extra lift (R-FlipPhysics
+/// option, off by default).
 /// Pure C# (no Godot types) so the tests can compile it.
 /// </summary>
 public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels, float[]? Camera = null, string? Screenshot = null,
     string? Character = null, string? Animation = null, int? Frame = null, float[]? Orbit = null, int SettleFrames = 30,
-    bool ShowCollision = false, bool Play = false, string? Input = null, float[]? Spawn = null, float[]? Look = null)
+    bool ShowCollision = false, bool Play = false, string? Input = null, float[]? Spawn = null, float[]? Look = null,
+    bool FlipLift = false)
 {
     /// <summary>Running unattended: never open dialogs, quit with an exit code instead.</summary>
     public bool Batch => ExitAfterLoad || PrintLevels || Screenshot is not null || ScriptedPlay;
@@ -38,7 +40,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     {
         int? level = null, frame = null;
         int settle = 30;
-        bool exitAfterLoad = false, printLevels = false, collision = false, play = false;
+        bool exitAfterLoad = false, printLevels = false, collision = false, play = false, flipLift = false;
         float[]? camera = null, orbit = null, spawn = null, look = null;
         string? screenshot = null, character = null, animation = null, input = null;
         foreach (var arg in args)
@@ -67,6 +69,8 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 collision = true;
             else if (arg == "--play")
                 play = true;
+            else if (arg == "--flip-lift")
+                flipLift = true;
             else if (arg.StartsWith("--input=", StringComparison.Ordinal) && arg.Length > "--input=".Length)
                 input = arg["--input=".Length..];
             else if (arg.StartsWith("--spawn=", StringComparison.Ordinal) && ParseFloats(arg["--spawn=".Length..], 4) is { } at)
@@ -75,7 +79,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 look = l;
         }
         return new ViewerArgs(level, exitAfterLoad, printLevels, camera, screenshot, character, animation, frame, orbit, settle,
-            collision, play, input, spawn, look);
+            collision, play, input, spawn, look, flipLift);
     }
 
     private static float[]? ParseFloats(string text, int count)

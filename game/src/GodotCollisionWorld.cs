@@ -24,6 +24,7 @@ public sealed class GodotCollisionWorld : ICollisionWorld
     private readonly CharacterBody3D _body;
     private readonly CapsuleShape3D _capsule = new();
     private readonly CapsuleShape3D _probe = new();
+    private readonly PhysicsShapeQueryParameters3D _fits = new() { CollisionMask = LevelBuilder.LevelLayer };
 
     /// <summary>Adds the character's collision body under <paramref name="parent"/>.</summary>
     public GodotCollisionWorld(Node parent)
@@ -41,7 +42,16 @@ public sealed class GodotCollisionWorld : ICollisionWorld
 
     public CharacterBody3D Body => _body;
 
-    public void Free() => _body.QueueFree();
+    /// <summary>
+    /// Frees the body and releases the query shapes now: a query object left for the garbage collector can still hold its
+    /// shape when Godot quits, which it reports as a leaked shape (an ERROR line that fails the automated checks).
+    /// </summary>
+    public void Free()
+    {
+        _body.QueueFree();
+        _fits.Dispose();
+        _probe.Dispose();
+    }
 
     public CollisionMove Move(OniVector3 feet, OniVector3 delta, CharacterShape shape)
     {
@@ -86,13 +96,9 @@ public sealed class GodotCollisionWorld : ICollisionWorld
     public bool Fits(OniVector3 feet, CharacterShape shape)
     {
         Configure(_probe, shape);
-        var query = new PhysicsShapeQueryParameters3D
-        {
-            Shape = _probe,
-            Transform = new Transform3D(Basis.Identity, Center(feet, shape)),
-            CollisionMask = LevelBuilder.LevelLayer,
-        };
-        return _body.GetWorld3D().DirectSpaceState.IntersectShape(query, 1).Count == 0;
+        _fits.Shape = _probe;
+        _fits.Transform = new Transform3D(Basis.Identity, Center(feet, shape));
+        return _body.GetWorld3D().DirectSpaceState.IntersectShape(_fits, 1).Count == 0;
     }
 
     private static void Configure(CapsuleShape3D capsule, CharacterShape shape)

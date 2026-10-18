@@ -52,14 +52,15 @@ public sealed class CombatWorld
 
     /// <summary>
     /// Adds a fighter at <paramref name="position"/> facing <paramref name="facing"/> (radians), put on the floor below
-    /// (within <paramref name="floorSearch"/> units) when there is one. Health defaults to the class's.
+    /// (within <paramref name="floorSearch"/> units) when there is one; null leaves placing to the caller (a level whose
+    /// collision is not ready yet). Health defaults to the class's.
     /// </summary>
     public Fighter Spawn(FighterSetup setup, Vector3 position, float facing, IBrain brain, int team = 0, int? health = null,
-        float floorSearch = 50)
+        float? floorSearch = 50)
     {
         var settings = setup.Settings with { Seed = setup.Settings.Seed + _nextId * 7919 };
         var controller = new CharacterController(setup.Moves, position, facing, settings);
-        controller.PlaceOnFloor(Level, floorSearch);
+        if (floorSearch is { } below) controller.PlaceOnFloor(Level, below);
         var fighter = new Fighter(this, _nextId++, setup, controller, brain, team, health ?? setup.Stats.Health);
         _fighters.Add(fighter);
         return fighter;

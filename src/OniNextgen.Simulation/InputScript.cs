@@ -5,7 +5,8 @@ namespace OniNextgen.Simulation;
 /// <summary>
 /// Scripted input for automated play (spec §3.4 "--input=forward:3s,jump"). A script is a comma-separated list of steps
 /// <c>action[+action…][:duration]</c>. Actions: <c>wait</c>, <c>forward</c>, <c>back</c>, <c>left</c>, <c>right</c>
-/// (relative to the camera, like W/S/A/D), <c>walk</c>, <c>sprint</c>, <c>jump</c>, <c>crouch</c> (held during the step).
+/// (relative to the camera, like W/S/A/D, or to the soft-lock target), <c>walk</c>, <c>sprint</c>, <c>jump</c>,
+/// <c>crouch</c>, <c>punch</c>, <c>kick</c> (held during the step; a one-tick step is a press).
 /// Durations: <c>3s</c>, <c>0.5s</c>, <c>250ms</c> or <c>20t</c> (ticks); the default is one tick, so <c>jump</c> alone
 /// is a tap.
 /// </summary>
@@ -16,7 +17,7 @@ public sealed class InputScript
     /// <summary>The action names, in the order error messages list them.</summary>
     public static readonly IReadOnlyList<string> Actions = new[]
     {
-        "wait", "forward", "back", "left", "right", "walk", "sprint", "jump", "crouch",
+        "wait", "forward", "back", "left", "right", "walk", "sprint", "jump", "crouch", "punch", "kick",
     };
 
     private readonly List<(HashSet<string> Actions, int Ticks)> _steps;
@@ -52,11 +53,8 @@ public sealed class InputScript
         return new InputScript(steps, text);
     }
 
-    /// <summary>
-    /// The intent at <paramref name="tick"/> (0-based) with directions relative to <paramref name="cameraYaw"/>; no input
-    /// after the end.
-    /// </summary>
-    public MovementIntent At(int tick, float cameraYaw)
+    /// <summary>The player's controls at <paramref name="tick"/> (0-based), as the keyboard and mouse would give them; none after the end.</summary>
+    public PlayerInput Controls(int tick, float cameraYaw)
     {
         foreach (var (actions, ticks) in _steps)
         {
@@ -64,13 +62,23 @@ public sealed class InputScript
             {
                 float forward = (actions.Contains("forward") ? 1 : 0) - (actions.Contains("back") ? 1 : 0);
                 float right = (actions.Contains("right") ? 1 : 0) - (actions.Contains("left") ? 1 : 0);
-                return new MovementIntent(MovementIntent.FromCamera(forward, right, cameraYaw),
-                    Walk: actions.Contains("walk"), Sprint: actions.Contains("sprint"),
-                    Jump: actions.Contains("jump"), Crouch: actions.Contains("crouch"));
+                return new PlayerInput(forward, right, cameraYaw, actions.Contains("walk"), actions.Contains("sprint"),
+                    actions.Contains("jump"), actions.Contains("crouch"), actions.Contains("punch"), actions.Contains("kick"));
             }
             tick -= ticks;
         }
-        return MovementIntent.None;
+        return new PlayerInput(0, 0, cameraYaw);
+    }
+
+    /// <summary>
+    /// The movement part of <see cref="Controls"/> as an intent with directions relative to <paramref name="cameraYaw"/>
+    /// (the controller-only view of a script, used by the movement tests).
+    /// </summary>
+    public MovementIntent At(int tick, float cameraYaw)
+    {
+        var c = Controls(tick, cameraYaw);
+        return new MovementIntent(MovementIntent.FromCamera(c.Forward, c.Right, cameraYaw),
+            Walk: c.Walk, Sprint: c.Sprint, Jump: c.Jump, Crouch: c.Crouch);
     }
 
     private static int ParseDuration(string text, string step)

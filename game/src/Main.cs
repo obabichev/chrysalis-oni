@@ -364,6 +364,7 @@ public partial class Main : Node3D
                 return;
             }
         }
+        _play.FlipLift = _args.FlipLift;
         _play.Start(player, _characterTextures, script, _args.Play ? _args.Orbit : null, _args.Spawn);
         _play.ScriptedLook = _args.Look is [var lookX, var lookY] ? new Vector2(lookX, lookY) : null;
         _play.SetLit(_charactersLit);
