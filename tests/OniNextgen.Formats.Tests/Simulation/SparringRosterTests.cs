@@ -56,6 +56,29 @@ public class SparringRosterTests
         Assert.Null(SparringRoster.SpawnPoint(boxed.World, b));                              // no floor anywhere near
     }
 
+    [Fact]
+    public void A_partner_never_spawns_behind_a_wall_or_across_a_pit()
+    {
+        // A thin wall 15 units ahead: the front spot (z 25) lies beyond it, so she gets her left instead.
+        var wall = new CombatDriver(BoxCollisionWorld.Flat().Add(new Vector3(-50, 0, 15), new Vector3(50, 40, 16)));
+        var w = wall.Add(Vector3.Zero, 0);
+        AssertNear(new Vector3(25, 0, 0), SparringRoster.SpawnPoint(wall.World, w));
+
+        // Walled in on all four sides: no spot at all.
+        var cell = BoxCollisionWorld.Flat()
+            .Add(new Vector3(-50, 0, 8), new Vector3(50, 40, 9)).Add(new Vector3(-50, 0, -9), new Vector3(50, 40, -8))
+            .Add(new Vector3(8, 0, -50), new Vector3(9, 40, 50)).Add(new Vector3(-9, 0, -50), new Vector3(-8, 40, 50));
+        var c = new CombatDriver(cell);
+        Assert.Null(SparringRoster.SpawnPoint(c.World, c.Add(Vector3.Zero, 0)));
+
+        // A ledge: floor only behind her (z <= 5), 3 m below it everywhere else.
+        var ledge = new BoxCollisionWorld()
+            .Add(new Vector3(-100, -10, -100), new Vector3(100, 0, 5)).Add(new Vector3(-100, -40, 5), new Vector3(100, -30, 100));
+        var l = new CombatDriver(ledge);
+        var spot = SparringRoster.SpawnPoint(l.World, l.Add(Vector3.Zero, 0));
+        Assert.True(spot is { } p && p.Y == 0 && p.Z <= 5, $"got {spot}");
+    }
+
     private static void AssertNear(Vector3 expected, Vector3? actual) =>
         Assert.True(actual is { } a && Vector3.Distance(expected, a) < 1e-3f, $"expected {expected}, got {actual}");
 }

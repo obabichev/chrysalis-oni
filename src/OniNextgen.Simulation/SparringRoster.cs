@@ -14,6 +14,12 @@ public sealed class SparringRoster
     /// <summary>Nobody may stand within this distance of the spawn spot (units).</summary>
     public const float ClearRadius = 8f;
 
+    /// <summary>
+    /// How far below her feet the floor at a spawn spot may be (units): the controller's step-down, so a partner stands
+    /// only where she could walk (not on the floor below a railing or ledge).
+    /// </summary>
+    public static float MaxDrop(Fighter player) => player.Controller.Settings.StepDown;
+
     private int _spawned;
 
     /// <param name="classNames">The level's placed classes, in placement order.</param>
@@ -54,8 +60,8 @@ public sealed class SparringRoster
 
     /// <summary>
     /// A floor spot for a new partner: <see cref="SpawnDistance"/> in front of <paramref name="player"/>, else to her
-    /// left, right or back, else at 60% of the distance; it must have a floor (within 50 units below), room for a
-    /// standing character, and nobody within <see cref="ClearRadius"/>. Null when there is no such spot.
+    /// left, right or back, else at 60% of the distance; it must be reachable (a capsule sweep from her to the spot is not
+    /// blocked), have a floor within <see cref="MaxDrop"/> below her feet, room for a standing character, and nobody within <see cref="ClearRadius"/>. Null when there is no such spot.
     /// </summary>
     public static Vector3? SpawnPoint(CombatWorld world, Fighter player, float distance = SpawnDistance)
     {
@@ -66,7 +72,9 @@ public sealed class SparringRoster
             float angle = player.Facing + turn;
             var flat = player.Ground + new Vector2(MathF.Sin(angle), MathF.Cos(angle)) * distance * scale;
             var above = new Vector3(flat.X, player.Position.Y, flat.Y);
-            if (world.Level.FindFloor(above, player.Controller.Settings.StepUp, 50) is not { } floor) continue;
+            var reach = world.Level.Move(player.Position, above - player.Position, shape);
+            if (Vector2.Distance(new Vector2(reach.Position.X, reach.Position.Z), flat) > 0.01f) continue;
+            if (world.Level.FindFloor(above, player.Controller.Settings.StepUp, MaxDrop(player)) is not { } floor) continue;
             var spot = above with { Y = floor };
             if (!world.Level.Fits(spot, shape)) continue;
             if (world.Fighters.Any(f => Vector2.Distance(f.Ground, flat) < ClearRadius)) continue;
