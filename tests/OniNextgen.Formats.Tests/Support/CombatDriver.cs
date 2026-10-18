@@ -47,6 +47,17 @@ public sealed class CombatDriver
         return this;
     }
 
+    /// <summary>Runs until <paramref name="done"/> holds (at most <paramref name="limit"/> ticks).</summary>
+    public CombatDriver RunUntil(Func<bool> done, int limit = 2000)
+    {
+        for (int i = 0; i < limit; i++)
+        {
+            if (done()) return this;
+            World.Step();
+        }
+        throw new Xunit.Sdk.XunitException($"condition not reached in {limit} ticks");
+    }
+
     /// <summary>Gives <paramref name="fighter"/> this intent from now on.</summary>
     public CombatDriver Hold(Fighter fighter, CombatIntent intent)
     {

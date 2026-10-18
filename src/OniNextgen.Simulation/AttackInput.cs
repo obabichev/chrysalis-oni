@@ -163,6 +163,15 @@ public sealed class AttackControl
         }
         var (from, blend) = (default(AnimationState?), default(int?));
         if (IsLink(type)) blend = Settings.LinkBlend;
+        // R-Throw: forward + punch/kick standing (or in the first run step), or punch/kick while running, throws when it can.
+        bool standingThrow = type is AnimationType.PunchForward or AnimationType.KickForward
+                             && C.State is AnimationState.Standing or AnimationState.RunStart;
+        bool runningThrow = type is AnimationType.RunPunch or AnimationType.RunKick;
+        if ((standingThrow || runningThrow) && Throws.TryThrow(_fighter, p.Kick, runningThrow))
+        {
+            Pending = null;
+            return;
+        }
         bool crouchTiming = p.Tick - _crouchPressTick <= Settings.CrouchTimingTicks && type is AnimationType.PunchLow or AnimationType.KickLow;
         if (crouchTiming) from = AnimationState.Standing;   // R-CrouchTiming: served as standing with crouch held
         var started = C.TryStart(type, from, blend: blend);

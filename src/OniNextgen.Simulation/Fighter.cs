@@ -78,8 +78,14 @@ public sealed class Fighter
     /// <summary>Combat mode lasts until this tick (fight-mode timer, combat.md §4.2); a target keeps it on.</summary>
     public bool InCombat => World.Tick < _combatUntil || Target is not null;
 
-    /// <summary>Character collision (vertical cylinders): living fighters collide; the dead do not (R-Death).</summary>
-    public bool Collides => Alive;
+    /// <summary>
+    /// Character collision (vertical cylinders): living fighters collide; the dead do not (R-Death), nor does a thrown
+    /// victim until its animation ends (spec §3.1).
+    /// </summary>
+    public bool Collides => Alive && !Controller.Animation.Has(AnimationFlags.ThrowTarget);
+
+    /// <summary>Who threw this fighter, while its thrown animation plays.</summary>
+    public Fighter? ThrownBy => Controller.Animation.Has(AnimationFlags.ThrowTarget) ? _thrownBy : null;
 
     /// <summary>The horizontal direction from this fighter to <paramref name="other"/> (not normalised).</summary>
     public Vector2 Toward(Fighter other) => other.Ground - Ground;
@@ -96,6 +102,9 @@ public sealed class Fighter
     private int _combatUntil;
     private int _staggerUntil = -1;
     private readonly List<(Vector2 Direction, float Distance, int Tick)> _knocks = new();
+    private Fighter? _thrownBy;
+    private Vector2 _slide;
+    private int _slideTicks, _selfDamageTransitions = -1, _selfDamageFrame = -1;
 
     /// <summary>First phase of a tick: take the intent (facing the target when it has one) and serve attack input.</summary>
     internal void Prepare(CombatIntent intent)
@@ -116,6 +125,11 @@ public sealed class Fighter
     internal void Move()
     {
         Controller.Step(_move, World.Level);
+        if (_slideTicks > 0)
+        {
+            _slideTicks--;
+            Controller.Push(_slide, World.Level);   // R-ThrowPlace: the victim slides to its spot over the blend
+        }
         // R-Knockback: K units along the push, over 8 ticks with linearly falling speed (K·(15 − 2i)/64 on tick i).
         for (int i = _knocks.Count - 1; i >= 0; i--)
         {
@@ -124,6 +138,53 @@ public sealed class Fighter
             Controller.Push(direction * (distance * (15 - 2 * k) / 64f), World.Level);
             if (k >= 7) _knocks.RemoveAt(i);
         }
+    }
+
+    /// <summary>
+    /// Thrown (R-ThrowPlace): the target animation (from the thrower's collection) starts at once, facing the thrower's
+    /// facing plus the throw's angle, and the victim slides to its start spot over the blend.
+    /// </summary>
+    internal void BeThrown(Fighter thrower, MoveChoice target, float facing, Vector3 spot)
+    {
+        Attacks.Break();
+        Controller.Hold(0);
+        Controller.LandAs = null;
+        _knocks.Clear();
+        _staggerUntil = -1;
+        int blend = MovementSet.BlendLength(target, Controller.Animation);
+        Controller.Play(target.Animation, blend);
+        Controller.SetFacing(facing);
+        _thrownBy = thrower;
+        _slideTicks = Math.Max(1, blend);
+        _slide = new Vector2(spot.X - Position.X, spot.Z - Position.Z) / _slideTicks;
+        EnterCombat();
+    }
+
+    /// <summary>
+    /// Throw damage is in the victim's own animation (combat.md §8): each self-damage entry hurts once, on its frame.
+    /// Returns the damage dealt this tick (0 when none).
+    /// </summary>
+    internal int ApplySelfDamage()
+    {
+        var a = Controller.Animation;
+        int frame = Controller.PoseFrame;
+        if (a.SelfDamage.Count == 0 || !Alive) return 0;
+        if (Controller.Transitions == _selfDamageTransitions && frame == _selfDamageFrame) return 0;
+        _selfDamageTransitions = Controller.Transitions;
+        _selfDamageFrame = frame;
+        int total = 0;
+        foreach (var entry in a.SelfDamage)
+            if (entry.Frame == frame) total += entry.Damage;
+        total = Math.Min(total, Health);
+        if (total == 0) return 0;
+        Health -= total;
+        EnterCombat();
+        if (!Alive)
+        {
+            Attacks.Break();
+            Controller.Hold(int.MaxValue);   // R-Death: the throw goes on and she stays down
+        }
+        return total;
     }
 
     /// <summary>Takes or deals damage: combat mode for the class's fight-mode time.</summary>

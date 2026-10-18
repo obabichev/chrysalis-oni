@@ -79,6 +79,15 @@ public sealed class CombatWorld
         Separate();
         _hits.Clear();
         foreach (var (attacker, victim, attack, part, frame) in _hitTest.Find(_fighters)) Apply(attacker, victim, attack, part, frame);
+        foreach (var f in _fighters)
+        {
+            if (f.ThrownBy is not { } thrower || f.ApplySelfDamage() is not (> 0 and var damage)) continue;
+            var part = new TramAttack(BoneMask.None, 0, AttackFlags.Unblockable, (ushort)damage, (ushort)f.Controller.PoseFrame,
+                (ushort)f.Controller.PoseFrame, f.Controller.Animation.Type, 0, 0, 0, 0, 0);
+            var hit = new HitEvent(Tick, thrower, f, f.Controller.Animation, part, f.Controller.PoseFrame, HitOutcome.Thrown, damage, null);
+            thrower.LastHit = f.LastHit = hit;
+            _hits.Add(hit);
+        }
     }
 
     /// <summary>A landed part: blocked (R-Block) or a hit with its damage, knockback and reaction (all apply, R-Trade).</summary>

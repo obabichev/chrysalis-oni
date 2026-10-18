@@ -2,8 +2,8 @@ using OniNextgen.Formats.Templates;
 
 namespace OniNextgen.Simulation;
 
-/// <summary>What happened to a hit (combat.md §4–5).</summary>
-public enum HitOutcome { Hit, Blocked }
+/// <summary>What happened to a hit (combat.md §4–5); Thrown is a throw's damage from the victim's own animation (§8).</summary>
+public enum HitOutcome { Hit, Blocked, Thrown }
 
 /// <summary>One landed attack part: who, with what, on which frame, and what it did.</summary>
 public sealed record HitEvent(int Tick, Fighter Attacker, Fighter Victim, MoveAnimation Attack, TramAttack Part, int Frame,
