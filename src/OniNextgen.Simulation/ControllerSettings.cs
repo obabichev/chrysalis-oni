@@ -44,4 +44,10 @@ public sealed record ControllerSettings
     public int Seed { get; init; } = 1;
 
     public AirPhysics Air { get; init; } = AirPhysics.Konoko;
+
+    /// <summary>
+    /// R-FlipPhysics option: a flip restarts the jump-hold lift once per jump ("higher and farther", tutorial). Off: the
+    /// flip only tucks the body and the capsule (the faithful default, spec §7 item 7).
+    /// </summary>
+    public bool FlipLift { get; init; }
 }

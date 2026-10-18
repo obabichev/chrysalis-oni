@@ -30,6 +30,7 @@ public sealed class CharacterController
     private bool _carryMomentum;
     private bool _jetpack;
     private int _airTicks;
+    private bool _flipLifted;
 
     public CharacterController(MovementSet moves, Vector3 position, float facing, ControllerSettings? settings = null)
     {
@@ -282,9 +283,12 @@ public sealed class CharacterController
         bool jump = _jumpBuffer > 0;
         bool crouchPressed = _crouchBuffer > 0;
         if (!OnFloor)
+        {
+            if (crouchPressed) return T.Flip;   // the jump flip (movement.md §1.2, throws-and-inputs.md §6): only from Falling*
             return VerticalVelocity < 0 && ApexY - Position.Y > Settings.Air.SafeFallHeight
                 ? T.FallingFlail
                 : new Request(T.Fly, Passive: true);
+        }
         if (HoldTicks > 0) return new Request(HoldType, Passive: true);
         if (intent.Face is not null && LockedType(intent, jump, crouchPressed) is { } locked) return locked;
         switch (Group(State))
@@ -521,7 +525,14 @@ public sealed class CharacterController
             _carryMomentum = Group(State) != StateGroup.Standing;
             Momentum = _carryMomentum ? Rotate(_lastVelocity * Settings.BodyScale) : Vector2.Zero;
         }
-        if (type is T.CrouchForward or T.CrouchBack or T.CrouchLeft or T.CrouchRight or T.Crouch) _crouchBuffer = 0;   // a plain crouch uses up the press (no late roll)
+        if (type is T.CrouchForward or T.CrouchBack or T.CrouchLeft or T.CrouchRight or T.Crouch or T.Flip) _crouchBuffer = 0;   // a plain crouch uses up the press (no late roll)
+        if (type == T.Flip && Settings.FlipLift && !_flipLifted)
+        {
+            // R-FlipPhysics option: the flip restarts the jump-hold lift once per jump (off by default).
+            _flipLifted = true;
+            _airTicks = 0;
+            _jetpack = true;
+        }
         if (type is T.Crouch or T.CrouchRun or T.CrouchWalk) _sprintLatched = false;
         BlendLength = blend ?? MovementSet.BlendLength(choice, Animation);
         _blendFromVelocity = _lastVelocity;
@@ -543,6 +554,7 @@ public sealed class CharacterController
     private void LeaveGround()
     {
         OnFloor = false;
+        _flipLifted = false;
         ApexY = Position.Y;
         VerticalVelocity = 0;
         _airTicks = 0;
@@ -627,8 +639,10 @@ public sealed class CharacterController
         VerticalVelocity = MathF.Max(vy - air.Gravity + (jetpack ? air.JetpackAcceleration : 0), air.MaxFallSpeed);
         _airTicks++;
         if (vy > 0) return;
-        // Landing: a floor between where the feet were and where they are now.
-        if (world.FindFloor(Position, startY - Position.Y, 0) is { } floorY) Land(floorY, intent);
+        // Landing: a floor between where the feet were and where they are now; when the capsule came to rest on
+        // something (a ledge cleared with the feet tucked up, R-FlipPhysics), a floor up to its bottom.
+        float above = moved.HitFloor ? MathF.Max(startY - Position.Y, Shape.Bottom) : startY - Position.Y;
+        if (world.FindFloor(Position, above, 0) is { } floorY) Land(floorY, intent);
     }
 
     /// <summary>R-Land and R-Hard (movement.md §5.3–5.4).</summary>
@@ -649,16 +663,19 @@ public sealed class CharacterController
         }
     }
 
-    /// <summary>R-Capsule: the capsule's top follows the pelvis height, and grows back only where it fits.</summary>
+    /// <summary>
+    /// R-Capsule: the capsule's top follows the pelvis height; in the air its bottom follows the feet (R-FlipPhysics: the
+    /// flip tucks them up). It grows back (top up, bottom down) only where it fits.
+    /// </summary>
     private void UpdateShape(ICollisionWorld world)
     {
-        var wanted = ShapeFor(Animation.Heights[PoseFrame]);
-        if (wanted.Top <= Shape.Top || world.Fits(Position, wanted)) Shape = wanted;
+        var wanted = ShapeFor(Animation.Heights[PoseFrame], OnFloor ? 0 : Animation.ToeHeightAt(PoseFrame));
+        if ((wanted.Top <= Shape.Top && wanted.Bottom >= Shape.Bottom) || world.Fits(Position, wanted)) Shape = wanted;
     }
 
-    private CharacterShape ShapeFor(float pelvisHeight)
+    private CharacterShape ShapeFor(float pelvisHeight, float toeHeight = 0)
     {
-        float bottom = Settings.StepUp, radius = Settings.Radius;
+        float bottom = MathF.Max(Settings.StepUp, toeHeight * Settings.BodyScale), radius = Settings.Radius;
         float top = MathF.Max(bottom + 2 * radius, Settings.HeightPerPelvis * pelvisHeight * Settings.BodyScale);
         return new CharacterShape(radius, bottom, top);
     }
