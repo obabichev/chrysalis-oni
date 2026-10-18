@@ -1,7 +1,10 @@
 using System.Numerics;
 using OniNextgen.Formats.Container;
 using OniNextgen.Formats.Tests.Support;
+using OniNextgen.Formats.Templates;
 using OniNextgen.Simulation;
+using S = OniNextgen.Formats.Templates.AnimationState;
+using T = OniNextgen.Formats.Templates.AnimationType;
 
 namespace OniNextgen.Formats.Tests.RealDataTests;
 
@@ -96,7 +99,7 @@ public class CombatRealDataTests
     }
 
     /// <summary>Konoko attacks with <paramref name="type"/> (from <paramref name="from"/>); the striker guards (locked on her) or not.</summary>
-    private static HitEvent? Strike(Formats.Templates.AnimationType type, bool guard, Formats.Templates.AnimationState from = Formats.Templates.AnimationState.Standing,
+    private static HitEvent? Strike(Formats.Templates.AnimationType type, bool guard, Formats.Templates.AnimationState from = S.Standing,
         float strikerTurn = 0, float distance = 12)
     {
         var (world, konoko, striker) = Duel(distance);
@@ -119,16 +122,16 @@ public class CombatRealDataTests
     [RealDataFact(RealData.AeVar)]
     public void A_striker_follows_the_block_rule()
     {
-        var blocked = Strike(Formats.Templates.AnimationType.Punch, guard: true)!;
+        var blocked = Strike(T.Punch, guard: true)!;
         Assert.Equal((HitOutcome.Blocked, 0), (blocked.Outcome, blocked.Damage));
         Assert.StartsWith("STRCOMblock", blocked.Victim.Controller.Animation.ShortName);
         Assert.Equal(8, blocked.Part.StunLength);
-        Assert.Equal(HitOutcome.Hit, Strike(Formats.Templates.AnimationType.Punch, guard: false)!.Outcome);        // plain idle
-        Assert.Equal(HitOutcome.Hit, Strike(Formats.Templates.AnimationType.Punch, guard: true, strikerTurn: 30)!.Outcome);
-        Assert.Equal(HitOutcome.Hit, Strike(Formats.Templates.AnimationType.Kick3Fw, guard: true)!.Outcome);       // Unblockable
-        var low = Strike(Formats.Templates.AnimationType.KickLow, guard: true, Formats.Templates.AnimationState.Crouch)!;
+        Assert.Equal(HitOutcome.Hit, Strike(T.Punch, guard: false)!.Outcome);        // plain idle
+        Assert.Equal(HitOutcome.Hit, Strike(T.Punch, guard: true, strikerTurn: 30)!.Outcome);
+        Assert.Equal(HitOutcome.Hit, Strike(T.Kick3Fw, guard: true)!.Outcome);       // Unblockable
+        var low = Strike(T.KickLow, guard: true, S.Crouch)!;
         Assert.Equal(("KONCOMcrouch_kick1", HitOutcome.Hit), (low.Attack.ShortName, low.Outcome));              // Low
-        var heavy = Strike(Formats.Templates.AnimationType.Punch, guard: true, Formats.Templates.AnimationState.CrouchStart, distance: 20)!;
+        var heavy = Strike(T.Punch, guard: true, S.CrouchStart, distance: 20)!;
         Assert.Equal("KONCOMpunch_heavy", heavy.Attack.ShortName);
         Assert.Equal((HitOutcome.Blocked, 10), (heavy.Outcome, heavy.Damage));                                   // HalfDamage
     }
@@ -153,7 +156,7 @@ public class CombatRealDataTests
         var hit = Assert.Single(thrown);
         Assert.Equal((20, 42), (hit.Damage, hit.Frame));
         Assert.Equal(20, striker.Health);
-        Assert.Equal(Formats.Templates.AnimationState.FallenFront, striker.Controller.State);
+        Assert.Equal(S.FallenFront, striker.Controller.State);
     }
 
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
@@ -174,5 +177,124 @@ public class CombatRealDataTests
             pairs++;
         }
         Assert.True(pairs > 40, $"only {pairs} throw pairs checked");
+    }
+
+    /// <summary>
+    /// Placed classes with no standing punch or kick (civilian women, Shinatama, the zombie Shinzom): they spar by moving
+    /// and blocking only (a documented fallback; the same in AE and vanilla).
+    /// </summary>
+    private static readonly string[] NoAttackClasses =
+        { "SH_dream_lab", "SH_generic", "Shinzom_generic", "bdfem_1", "bdfem_2", "bdfem_3", "bdfem_4" };
+
+    /// <summary>Every (state, type) the reaction, block and death rules can ask for (combat.md §4–5, §7).</summary>
+    private static readonly (S State, T Type)[] Reactions =
+    {
+        (S.Standing, T.HitHead), (S.Standing, T.HitBody), (S.Standing, T.HitFoot), (S.Standing, T.HitHeadBehind),
+        (S.Standing, T.HitBodyBehind), (S.Standing, T.HitFootBehind), (S.Standing, T.KnockdownHead), (S.Standing, T.KnockdownBody),
+        (S.Standing, T.KnockdownFoot), (S.Standing, T.KnockdownHeadBehind), (S.Standing, T.KnockdownBodyBehind),
+        (S.Standing, T.KnockdownFootBehind), (S.Standing, T.Stagger), (S.Standing, T.StaggerBehind), (S.Standing, T.Block),
+        (S.Crouch, T.HitCrouch), (S.Crouch, T.Block), (S.FallenBack, T.HitFallen), (S.FallenFront, T.HitFallen),
+        (S.FallenBack, T.Stand), (S.FallenFront, T.Stand), (S.Falling, T.LandDead),
+    };
+
+    /// <summary>Each distinct class once per data set.</summary>
+    private static IEnumerable<(string Set, CombatClass Class)> EveryPlacedClass()
+    {
+        var seen = new HashSet<(string, string)>();
+        foreach (var (set, _, c) in PlacedClasses())
+            if (seen.Add((set, c.Name))) yield return (set, c);
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Every_placed_class_has_every_reaction_get_up_and_death_the_rules_ask_for()
+    {
+        var noAttacks = new SortedSet<string>(StringComparer.Ordinal);
+        int classes = 0;
+        foreach (var (set, c) in EveryPlacedClass())
+        {
+            classes++;
+            var missing = Reactions.Where(r => c.Moves.Candidates(r.State, r.Type, AnimationVarient.Combat).Count == 0)
+                .Select(r => $"{r.State}/{r.Type}").ToList();
+            foreach (var fallen in new[] { S.FallenBack, S.FallenFront })
+                if (!SparringBrain.GetupOrder.Any(t => c.Moves.Candidates(fallen, t, AnimationVarient.Combat).Count > 0))
+                    missing.Add($"{fallen}/get-up");
+            Assert.True(missing.Count == 0, $"{set} {c.Name}: no {string.Join(", ", missing)}");
+            if (c.Moves.Candidates(S.Standing, T.Punch, AnimationVarient.Combat).Count == 0
+                && c.Moves.Candidates(S.Standing, T.Kick, AnimationVarient.Combat).Count == 0)
+                noAttacks.Add(c.Name);
+        }
+        Assert.Equal(NoAttackClasses, noAttacks);
+        Assert.True(classes >= 200, $"{classes} classes in both sets");
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Every_placed_class_spars_with_Konoko_both_get_hurt_and_they_never_overlap()
+    {
+        var konoko = new Dictionary<string, CombatClass>();
+        foreach (var (set, c) in EveryPlacedClass().ToList())
+        {
+            if (!konoko.ContainsKey(set))
+            {
+                using var data = GameData.Open(RealData.DataSets().First(s => s.Set == set).Folder);
+                konoko[set] = CombatClassLoader.LoadPlaced(data, 1).First(k => k.Name == "konoko_generic");
+            }
+            var world = new CombatWorld(BoxCollisionWorld.Flat());
+            var k = world.Spawn(FighterSetup.From(konoko[set]), Vector3.Zero, 0, IdleBrain.Instance, team: 0);
+            var p = world.Spawn(FighterSetup.From(c), new Vector3(0, 0, 40), MathF.PI,
+                new SparringBrain(new SparringSettings { Aggression = 1, Seed = 2 }), team: 1, health: 1000);
+            // Konoko keeps attacking (jab, jab, jab, then a sweep), so she is not always in her blocking stance.
+            k.Brain = new DelegateBrain((w, _) =>
+            {
+                int t = w.Tick % 90;
+                return new CombatIntent(new MovementIntent(Vector2.Zero, Crouch: t == 60), Punch: t is 0 or 10 or 30, Kick: t == 60, Target: p);
+            });
+            float closest = float.MaxValue;
+            for (int i = 0; i < 1200; i++)
+            {
+                world.Step();
+                if (k.Collides && p.Collides) closest = MathF.Min(closest, Vector2.Distance(k.Ground, p.Ground));
+            }
+            string where = $"{set} {c.Name}: Konoko {k.Health}, partner {p.Health}/1000, closest {closest:0.00}";
+            Assert.True(p.Health < 1000, where);
+            Assert.True(k.Health < 200 || NoAttackClasses.Contains(c.Name), where);
+            Assert.True(closest >= 7f - 0.01f, where);
+        }
+    }
+
+    [RealDataFact(RealData.AeVar)]
+    public void Konokos_real_combos_and_special_moves_follow_the_survey_oracles()
+    {
+        List<string> Play(Func<int, CombatIntent> script, int ticks)
+        {
+            var world = new CombatWorld(BoxCollisionWorld.Flat());
+            var k = world.Spawn(FighterSetup.From(Level1.Value.Konoko), Vector3.Zero, 0, new DelegateBrain((w, _) => script(w.Tick)));
+            var played = new List<string>();
+            for (int i = 0; i < ticks; i++)
+            {
+                world.Step();
+                played.Add(k.Controller.Animation.ShortName);
+            }
+            return played;
+        }
+        static CombatIntent Press(bool kick = false, Vector2 direction = default, bool crouch = false, bool jump = false) =>
+            new(new MovementIntent(direction, Crouch: crouch, Jump: jump), Punch: !kick, Kick: kick);
+        static CombatIntent Hold(Vector2 direction = default, bool crouch = false) => new(new MovementIntent(direction, Crouch: crouch));
+        static List<string> Chain(List<string> played) => played.Distinct().Where(n => n.StartsWith("KONCOM")).ToList();
+        var north = new Vector2(0, 1);
+
+        var pp = Play(t => t is 1 or 6 ? Press() : CombatIntent.None, 40);
+        Assert.Equal(17, pp.IndexOf("KONCOMcomb_p_p") + 1);                                   // at the jab's end, linked
+        Assert.Equal(new[] { "KONCOMcomb_p", "KONCOMcomb_p_p", "KONCOMcomb_p_p_p" },
+            Chain(Play(t => t is 1 or 10 or 25 ? Press() : CombatIntent.None, 100)).Take(3));
+        Assert.Contains("KONCOMcomb_p_p_k", Play(t => t is 1 or 10 ? Press() : t == 25 ? Press(kick: true) : CombatIntent.None, 120));
+        Assert.Equal(new[] { "KONCOMcomb_k", "KONCOMcomb_k_k", "KONCOMcomb_k_k_k" },
+            Chain(Play(t => t is 1 or 20 or 45 ? Press(kick: true) : CombatIntent.None, 140)).Take(3));
+        Assert.Contains("KONCOMcomb_k_k_kfw", Play(t => t is 1 or 20 ? Press(kick: true) : t == 45 ? Press(kick: true, north) : CombatIntent.None, 160));
+        Assert.Equal("KONCOMpunch_fw", Play(t => t == 1 ? Press(direction: north) : Hold(north), 2)[0]);
+        Assert.Contains("KONCOMpunch_heavy", Play(t => t <= 30 ? Hold(crouch: true) : t == 32 ? Press() : CombatIntent.None, 40));
+        Assert.Contains("KONCOMkick_low1", Play(t => t == 3 ? Press(kick: true, crouch: true) : Hold(crouch: true), 6));
+        Assert.Contains("KONOKOjump_fw_crouch",
+            Play(t => t < 40 ? Hold(north) : t == 40 ? Press(kick: false, north, jump: true) with { Punch = false }
+                : t == 50 ? new CombatIntent(new MovementIntent(north, Crouch: true)) : Hold(north), 60));
     }
 }
