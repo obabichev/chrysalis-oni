@@ -45,6 +45,7 @@ public partial class PlayMode : Node3D
     private bool _placed, _lit;
     private bool _punchClicked, _kickClicked;
     private string? _pendingDuel;
+    private Fighter? _duelPartner;
 
     /// <summary>Raised once, on the tick the input script ends.</summary>
     public event Action? ScriptFinished;
@@ -166,6 +167,7 @@ public partial class PlayMode : Node3D
     public void Stop()
     {
         _pendingDuel = null;
+        _duelPartner = null;
         Duel = null;
         foreach (var view in _views) view.Free();
         _views.Clear();
@@ -229,6 +231,7 @@ public partial class PlayMode : Node3D
                 Name = fighter.Name, Moves = fighter.Moves, Stats = fighter.Stats, Shape = fighter.Shape,
                 Settings = fighter.Settings with { FlipLift = true },
             };
+        _brain.Reset();
         _player = _world!.Spawn(fighter, position, facing, _brain, team: 0, health: setup.Health, floorSearch: null);
         AddView(_player, setup.Character);
         _spawnTicks = 0;
@@ -263,6 +266,7 @@ public partial class PlayMode : Node3D
                     // The partner may stand to a side when something blocks the front: the scripted run looks at it.
                     var toPartner = partner.Ground - _player.Ground;
                     _camera.Reset(Target(_player.Position), MathF.Atan2(toPartner.X, toPartner.Y));
+                    _duelPartner = partner;
                     Duel = new DuelCheck(_player, partner);
                 }
             }
@@ -272,6 +276,13 @@ public partial class PlayMode : Node3D
                     ? $"no room for a '{duel}' partner in front of the player start"
                     : $"'{duel}' is not placed in this level (classes: {string.Join(", ", _classes.Keys)})");
             }
+        }
+        if (_duelPartner is { Alive: true } aim && _script is not null)
+        {
+            // There is no target lock: the scripted duel aims the camera at its partner every tick, as a player aims with
+            // the mouse, so the combat stance faces it.
+            var to = aim.Ground - _player.Ground;
+            if (to.LengthSquared() > 1e-6f) _camera.Orbit(MathF.Atan2(to.X, to.Y) + MathF.PI, _camera.Pitch, _camera.Distance);
         }
         if (_script is not null) _brain.Input = _script.Controls(_scriptTick, _camera.Yaw);
         else
@@ -329,7 +340,7 @@ public partial class PlayMode : Node3D
         return true;
     }
 
-    /// <summary>The overlay lines: movement, then combat (health, current attack, lock target, last hit), then sparring.</summary>
+    /// <summary>The overlay lines: movement, then combat (health, current attack, stance, last hit), then sparring.</summary>
     public string Status
     {
         get
@@ -343,9 +354,6 @@ public partial class PlayMode : Node3D
                           $" · feet {c.Position.X:0} {c.Position.Y:0.0} {c.Position.Z:0}" +
                           $" · arm {_camera.ArmLength:0.0}/{_camera.Distance:0.0} m{(Paused ? " · paused" : "")}";
             string attack = c.Animation.IsAttack ? c.Animation.ShortName : "-";
-            string target = _brain.LockTarget is { } t
-                ? $"{t.Name} {System.Numerics.Vector2.Distance(p.Ground, t.Ground):0} u, {t.Health}/{t.MaxHealth}"
-                : "none";
             string last = p.LastHit is { } h
                 ? $"{h.Attack.ShortName} {h.Attacker.Name} → {h.Victim.Name}: {h.Outcome.ToString().ToLowerInvariant()}, {h.Damage} dmg" +
                   (h.Reaction is { } r ? $", {r}" : "")
@@ -355,7 +363,7 @@ public partial class PlayMode : Node3D
                               $"({(Roster.Settings.Passive ? "passive" : $"aggression {Roster.Settings.Aggression:0.##}")}) · " +
                               "G spawn · [ ] class · P passive · −/= aggression · X clear · F10 panel";
             return $"{move}\nfight: health {p.Health}/{p.MaxHealth}{(p.Alive ? "" : " (dead: R respawns)")} · attack {attack} · " +
-                   $"lock {target} · last hit {last}\n{sparring}";
+                   $"{(_brain.InStance ? "combat stance" : "free movement")} · last hit {last}\n{sparring}";
         }
     }
 

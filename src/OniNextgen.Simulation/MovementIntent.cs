@@ -5,7 +5,7 @@ namespace OniNextgen.Simulation;
 /// <summary>
 /// One tick of player input (spec §3.1). <see cref="Direction"/> is where the player wants to go on the ground, in Oni
 /// world axes (x, z), length 0 to 1; zero means no move. The buttons are held states; the controller finds presses itself.
-/// <see cref="Face"/> is the soft lock (milestone 4 spec §1): a world direction she keeps facing (toward her target);
+/// <see cref="Face"/> is a world direction she keeps facing (the combat stance's camera heading, an AI's target);
 /// she then backs away and sidesteps with Oni's own back-run and sidestep animations instead of turning toward the
 /// move. Null: she turns toward where she moves (milestone 3).
 /// </summary>
@@ -26,19 +26,6 @@ public readonly record struct MovementIntent(Vector2 Direction, bool Walk = fals
         var ahead = new Vector2(-MathF.Sin(cameraYaw), -MathF.Cos(cameraYaw));
         var side = new Vector2(MathF.Cos(cameraYaw), -MathF.Sin(cameraYaw));
         var direction = ahead * forward + side * right;
-        float length = direction.Length();
-        return length > 1 ? direction / length : direction;
-    }
-
-    /// <summary>
-    /// Forward/right input relative to a world heading (x, z) instead of the camera: with the soft lock W goes toward the
-    /// target, S away from it, and A/D circle it (spec §1). Right is the heading turned clockwise seen from above.
-    /// </summary>
-    public static Vector2 FromHeading(float forward, float right, Vector2 heading)
-    {
-        if (heading.LengthSquared() < 1e-8f) return Vector2.Zero;
-        var ahead = Vector2.Normalize(heading);
-        var direction = ahead * forward + new Vector2(-ahead.Y, ahead.X) * right;
         float length = direction.Length();
         return length > 1 ? direction / length : direction;
     }

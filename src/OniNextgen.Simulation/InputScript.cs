@@ -5,7 +5,7 @@ namespace OniNextgen.Simulation;
 /// <summary>
 /// Scripted input for automated play (spec §3.4 "--input=forward:3s,jump"). A script is a comma-separated list of steps
 /// <c>action[+action…][:duration]</c>. Actions: <c>wait</c>, <c>forward</c>, <c>back</c>, <c>left</c>, <c>right</c>
-/// (relative to the camera, like W/S/A/D, or to the soft-lock target), <c>walk</c>, <c>sprint</c>, <c>jump</c>,
+/// (relative to the camera, like W/S/A/D), <c>walk</c>, <c>sprint</c>, <c>jump</c>,
 /// <c>crouch</c>, <c>punch</c>, <c>kick</c> (held during the step; a one-tick step is a press).
 /// Durations: <c>3s</c>, <c>0.5s</c>, <c>250ms</c> or <c>20t</c> (ticks); the default is one tick, so <c>jump</c> alone
 /// is a tap.

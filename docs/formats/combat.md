@@ -291,7 +291,12 @@ Running the rules against the data made these choices necessary; they are our ru
   finding a dead victim being dropped.
 - **R-VarientSwitch.** Entering or leaving combat mode replaces an idle at once with the other varient's idle (the
   combat idles carry BlockHigh), instead of waiting for the old idle to end.
-- **Combat mode** also holds while a fighter has a target (the player's soft lock, a partner's opponent).
+- **Combat mode** also holds while a fighter has a target (a partner's opponent).
+- **R-FallenOnce.** A lying fighter takes one hit per knockdown (the first one on the ground: HitFallen); later hits
+  glance off as blocked, with no damage, reaction or knockback, until it is on its feet again. Source: the user's memory
+  of the original game; neither the data nor the community docs describe it.
+- **Pushes stop at the level.** Knockback, character separation and the throw slide move a fighter only as far as it
+  still fits the level (touching allowed by 0.05 units); Godot's sweep alone could slip it a little into a corner.
 - **Block exit.** The block is held for the stun length, then its exit animation interrupts the loop at once.
 - **Death** holds the fallen idle for good; the dead have no character collision and ignore hits.
 - **Classes without attacks.** `SH_dream_lab`, `SH_generic`, `Shinzom_generic`, `bdfem_1`–`4` (AE = vanilla) have no

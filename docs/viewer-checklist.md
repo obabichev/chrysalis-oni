@@ -336,8 +336,9 @@ brought to half or less in 8 and 19); FPS 118–121. Duel FPS screenshot (AE lev
   direction attacks, crouch attacks, Rising Fury (crouch, release, punch), the Willow and Twister kicks, running and
   jumping attacks, the flip (`--flip-lift` to try the optional lift), throws (forward + punch/kick next to an opponent),
   get-ups (a direction or a button while lying), R respawn.
-- The soft lock: range 40 units, cone ±60°, S backs away and A/D circle while facing the target; the lock holds while he
-  is in range and drops 30 ticks after he leaves it.
+- The combat stance (replaced the soft lock on 2026-10-18, spec §8): after a punch or kick she faces where the camera
+  looks for about 5 s after the last exchange; W/S/A/D are her forward, back run and sidesteps. A lying opponent takes
+  one hit, then hits glance off until he is up (R-FallenOnce).
 - Sparring: G spawn, [ ] class, P passive, −/= aggression, X clear, F10 panel; how often partners guard and how hard
   they hit.
 - Knockback distance and duration (0.4 × damage over 8 ticks), the block angle (20°), Konoko's invulnerable knockdowns.

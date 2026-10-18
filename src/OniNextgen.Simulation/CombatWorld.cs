@@ -95,6 +95,14 @@ public sealed class CombatWorld
     private void Apply(Fighter attacker, Fighter victim, MoveAnimation attack, TramAttack part, int frame)
     {
         if (!victim.Alive) return;   // a second hit on the same tick finds her dead
+        if (victim.DownHitTaken && Reactions.StanceOf(victim.Controller) == Stance.Fallen)
+        {
+            // R-FallenOnce: one hit per knockdown; the rest glance off without damage, reaction or knockback.
+            var glance = new HitEvent(Tick, attacker, victim, attack, part, frame, HitOutcome.Blocked, 0, null);
+            attacker.LastHit = victim.LastHit = glance;
+            _hits.Add(glance);
+            return;
+        }
         bool blocked = Reactions.Blocks(victim, attacker, part, Settings.BlockAngle);
         var (damage, reaction) = blocked ? victim.BlockHit(attacker, part) : victim.TakeHit(attacker, part);
         var hit = new HitEvent(Tick, attacker, victim, attack, part, frame, blocked ? HitOutcome.Blocked : HitOutcome.Hit, damage, reaction);

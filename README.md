@@ -70,9 +70,11 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
     running: running attacks; in the air: jump attacks, and crouch is the jump flip. Press again during an attack for
     the combos (punch, punch, punch; punch, punch, kick; kick, kick, kick; kick, kick, forward + kick). Crouch, release,
     punch (or kick) is Rising Fury (Devil Spin). Forward + punch or kick next to an opponent throws him.
-  - Soft lock: an opponent within about 4 m in front of her becomes her target. She keeps facing him; W goes toward him,
-    S backs away (Oni's back run), A and D circle him (sidesteps). Standing in her combat stance she blocks attacks from
-    the front.
+  - Combat stance (no target lock, as in Oni): a punch or kick, or a hit dealt or taken, puts her in it for about 5 s
+    after the last exchange. In it she faces where the camera looks, so you aim with the mouse; W/S/A/D are her forward,
+    back (Oni's back run) and sidesteps, which is what makes the direction attacks and throws. Outside it she moves as
+    usual. Standing in her combat stance she blocks attacks from the front.
+  - A lying opponent takes one hit; further hits glance off (shown as blocked) until he is up again.
   - Lying down: a direction gets up that way; punch or kick gets up attacking. R: respawn at the player start.
   - Sparring partners: G spawns one in front of her (the class shown on the overlay's sparring line), [ and ] change the
     class, P makes them passive (they block and never attack), − and = change their aggression, X clears them, F10

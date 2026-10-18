@@ -46,8 +46,7 @@ public sealed class DuelCheck
         for (int i = 0; i < fighters.Count; i++)
         {
             var c = fighters[i].Controller;
-            var inner = new CharacterShape(c.Shape.Radius - ContactTolerance, c.Shape.Bottom + ContactTolerance, c.Shape.Top - ContactTolerance);
-            inside |= !level.Fits(c.Position, inner);
+            inside |= !level.Fits(c.Position, c.Shape.Inset(ContactTolerance));
             for (int j = i + 1; j < fighters.Count; j++)
                 if (fighters[i].Collides && fighters[j].Collides && CombatWorld.Overlap(fighters[i], fighters[j]) is > ContactTolerance)
                     overlap = true;
