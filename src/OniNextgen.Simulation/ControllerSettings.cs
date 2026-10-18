@@ -19,6 +19,9 @@ public sealed record ControllerSettings
     public float TurnRateMoving { get; init; } = 12f;
     public float TurnRateStanding { get; init; } = 9f;
 
+    /// <summary>R-LockTurn: degrees per tick she turns toward her soft-lock target (900°/s; Oni turns with the mouse).</summary>
+    public float LockTurnRate { get; init; } = 15f;
+
     /// <summary>R-Turn: from standing, a turn of more than this plays the turn-in-place animation first…</summary>
     public float TurnInPlaceAngle { get; init; } = 100f;
 
@@ -41,4 +44,10 @@ public sealed record ControllerSettings
     public int Seed { get; init; } = 1;
 
     public AirPhysics Air { get; init; } = AirPhysics.Konoko;
+
+    /// <summary>
+    /// R-FlipPhysics option: a flip restarts the jump-hold lift once per jump ("higher and farther", tutorial). Off: the
+    /// flip only tucks the body and the capsule (the faithful default, spec §7 item 7).
+    /// </summary>
+    public bool FlipLift { get; init; }
 }

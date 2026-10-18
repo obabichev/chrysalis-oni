@@ -11,6 +11,9 @@ namespace OniNextgen.Formats.Domain;
 public sealed record CharacterPlacement(uint Id, string ClassName, string Name, string Weapon, Vector3 Position,
     float FacingDegrees, CharacterFlags Flags, CharacterTeam Team)
 {
+    /// <summary>Health added to the class's base health (CHAR 0x1C8; docs/formats/combat.md §7).</summary>
+    public int AdditionalHealth { get; init; }
+
     public bool IsPlayer => (Flags & CharacterFlags.IsPlayer) != 0;
     public bool InitiallyPresent => (Flags & CharacterFlags.NotInitiallyPresent) == 0;
 
@@ -21,7 +24,7 @@ public sealed record CharacterPlacement(uint Id, string ClassName, string Name, 
     public Vector3 Forward => Vector3.Transform(Vector3.UnitZ, Facing);
 
     public static CharacterPlacement From(CharObject c) =>
-        new(c.Id, c.ClassName, c.Name, c.Weapon, c.Position, c.Rotation.Y, c.Flags, c.Team);
+        new(c.Id, c.ClassName, c.Name, c.Weapon, c.Position, c.Rotation.Y, c.Flags, c.Team) { AdditionalHealth = c.AdditionalHealth };
 }
 
 public static class PlacementLoader

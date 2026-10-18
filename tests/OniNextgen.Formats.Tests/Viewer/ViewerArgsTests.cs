@@ -84,6 +84,26 @@ public class ViewerArgsTests
     }
 
     [Fact]
+    public void Flip_lift_is_off_unless_asked_for()
+    {
+        Assert.True(ViewerArgs.Parse(new[] { "--level=1", "--play", "--flip-lift" }).FlipLift);
+        Assert.False(ViewerArgs.Parse(new[] { "--level=1", "--play" }).FlipLift);
+    }
+
+    [Fact]
+    public void Duel_names_the_partner_class_and_aggression_is_a_fraction()
+    {
+        var args = ViewerArgs.Parse(new[] { "--level=1", "--play", "--duel=striker_easy_1", "--aggression=0.8", "--input=wait:1s" });
+        Assert.Equal("striker_easy_1", args.Duel);
+        Assert.Equal(0.8f, args.Aggression);
+        Assert.True(args.ScriptedPlay);
+        Assert.False(args.Passive);
+        Assert.True(ViewerArgs.Parse(new[] { "--duel=comguy_1", "--passive" }).Passive);
+        Assert.Null(ViewerArgs.Parse(new[] { "--aggression=1.5" }).Aggression);
+        Assert.Null(ViewerArgs.Parse(new[] { "--duel=" }).Duel);
+    }
+
+    [Fact]
     public void Character_all_is_the_smoke_run()
     {
         Assert.True(ViewerArgs.Parse(new[] { "--character=all", "--exit-after-load" }).AllCharacters);

@@ -5,9 +5,10 @@ A non-commercial, cross-platform engine remaster for Bungie's *Oni* (2001), buil
 
 ## Layout
 - `src/OniNextgen.Formats`: reads Oni's `.dat`/`.raw` files: levels, collision, textures, characters, animations (no Godot dependency)
-- `src/OniNextgen.Simulation`: movement rules: the animation lookup, the 60 Hz character controller, pose blending (no Godot dependency)
+- `src/OniNextgen.Simulation`: movement and combat rules: the animation lookup, the 60 Hz character controller, the
+  combat world (attacks, combos, hits, blocks, throws, reactions, health), the player and sparring brains (no Godot dependency)
 - `src/OniNextgen.Tools`: `onitool`, a CLI for inspecting game data
-- `tests/OniNextgen.Formats.Tests`: unit tests (formats and movement), plus real-data tests that run when the env vars below are set
+- `tests/OniNextgen.Formats.Tests`: unit tests (formats, movement, combat), plus real-data tests that run when the env vars below are set
 - `game/`: the Godot 4 (.NET) project: level viewer, character viewer and Play
 - `docs/`: specs, plans, format notes, viewer checklists
 
@@ -65,6 +66,18 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
     everything that is drawn collides, and barriers that later scripts switch (level 1's forcefields) stay solid until
     the script runtime exists.
   - Esc: level list (Play pauses and the mouse is released; Esc again resumes). A click takes the mouse back.
+  - Left click: punch. Right click: kick. With a direction: forward, back and side attacks; crouched: low attacks;
+    running: running attacks; in the air: jump attacks, and crouch is the jump flip. Press again during an attack for
+    the combos (punch, punch, punch; punch, punch, kick; kick, kick, kick; kick, kick, forward + kick). Crouch, release,
+    punch (or kick) is Rising Fury (Devil Spin). Forward + punch or kick next to an opponent throws him.
+  - Soft lock: an opponent within about 4 m in front of her becomes her target. She keeps facing him; W goes toward him,
+    S backs away (Oni's back run), A and D circle him (sidesteps). Standing in her combat stance she blocks attacks from
+    the front.
+  - Lying down: a direction gets up that way; punch or kick gets up attacking. R: respawn at the player start.
+  - Sparring partners: G spawns one in front of her (the class shown on the overlay's sparring line), [ and ] change the
+    class, P makes them passive (they block and never attack), − and = change their aggression, X clears them, F10
+    opens the settings panel (the fight goes on; the mouse is free while it is open, a click in the world neither takes
+    it back nor attacks, and the wheel still zooms).
 
   **Roll vs slide:** press crouch while *running* and she rolls forward (`KONCOMcrouch_fw`); press it while
   *sprinting* (Shift held or double-tapped) and she slides feet first (`KONOKOrun_slide`).
@@ -83,9 +96,12 @@ Scripted runs (arguments after `--`): `--level=N`, `--exit-after-load`, `--print
 reading, since the first frames include shader compilation), `--collision`, `--character=CLASS` (or `all` with
 `--exit-after-load`), `--anim=NAME`, `--frame=N`, `--orbit=yaw,pitch,distance`. Play: `--play` (with `--level=N`),
 `--input=SCRIPT` (for example `wait:1s,forward:3s,forward+jump:20t,wait:2s`; actions `wait forward back left right walk
-sprint jump crouch`, joined with `+`, durations `s`, `ms` or `t` ticks; the run then either freezes for `--screenshot`
+sprint jump crouch punch kick`, joined with `+`, durations `s`, `ms` or `t` ticks; the run then either freezes for `--screenshot`
 or prints a walk-check line and exits 0 or 5), `--spawn=x,y,z,facing` (Oni units, degrees), `--orbit` relative to
-Konoko's facing, `--look=dx,dy` (turns the play camera by that much mouse motion, in pixels, every frame). Unattended runs give up after 180 s.
+Konoko's facing, `--look=dx,dy` (turns the play camera by that much mouse motion, in pixels, every frame),
+`--flip-lift` (the jump flip's optional extra lift). Duels: `--duel=CLASS` spawns a sparring partner of a class the level
+places in front of her; with `--input` (which also knows `punch` and `kick`) the run prints a duel-check line and exits
+0 or 6; `--aggression=0..1` and `--passive` set the partners. Unattended runs give up after 180 s.
 
 Caveats:
 - The Godot editor builds C# with the system dotnet (`/usr/local/share/dotnet`, currently 6.0) and ignores `~/.dotnet`.
@@ -106,6 +122,10 @@ Caveats:
   units up, no jump required). One line per run (30). Windowed by default (about 6 min, FPS measured after 300 frames);
   `WALK_HEADLESS=1 bash scripts/walk-check.sh` runs headless at a fixed 60 ticks per frame in about 30 s without the
   FPS check.
+- `scripts/duel-check.sh`: in levels 1, 3, 8, 11, 13 and 19 of both data sets, Konoko duels a sparring partner of a class
+  the level places (striker, comguy, tanker, ninja, red, elite) with a fixed 21-second script and checks that nobody
+  enters level geometry or another fighter, both lose health, no error is printed, at 60+ FPS. One line per duel (12).
+  Windowed by default (about 5 min); `DUEL_HEADLESS=1 bash scripts/duel-check.sh` runs headless in about 25 s.
 
 ## onitool commands
 `dotnet run --project src/OniNextgen.Tools -- [--data <folder>] <command> [args]`

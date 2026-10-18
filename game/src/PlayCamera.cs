@@ -51,6 +51,13 @@ public partial class PlayCamera : Node3D
         Apply();
     }
 
+    /// <summary>Releases the arm's query and sphere when the viewer quits (see <see cref="GodotCollisionWorld.Free"/>).</summary>
+    public override void _ExitTree()
+    {
+        _query.Shape?.Dispose();
+        _query.Dispose();
+    }
+
     /// <summary>Puts the camera behind a character facing <paramref name="facing"/> (Oni yaw: forward = (sin, 0, cos)).</summary>
     public void Reset(Vector3 target, float facing)
     {

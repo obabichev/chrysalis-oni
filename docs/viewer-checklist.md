@@ -304,3 +304,53 @@ display's vsync cap; nothing is below 60.
   geometry per run, new arm 0 in three runs (and 0 vs 2 with a pitching spin). fix-wall-spin-level-41/60/83.png: no
   wall interior; at arm 0.4 m she is hidden and the view looks along the hall; at 3.5 m she is seen from the front
   with the wall behind her. The overlay in Play now shows the play camera's position and no free-camera speed.
+
+# Viewer checklist: milestone 4 (hand-to-hand combat)
+
+Visual judgments made by Claude from screenshots on 2026-10-18; pending user review of the feel.
+
+Date: 2026-10-18 · Machine: Apple M1 Max · Godot 4.7.2 · Commit: a60e946 (code under test; the docs commit follows it)
+
+Screenshots: `oni-legal-data/screenshots/m4/` (not committed). Numbers from the real-data tests (every placed class has
+every reaction, get-up and death lookup; every placed class spars with Konoko; seven classes have no attacks), the duel
+check (12 duels) and the walk check (30 runs, movement unchanged).
+
+## Moments (AE level 1, a striker_easy_1 partner)
+| Moment | Overlay | Looks right | Screenshot |
+|---|---|---|---|
+| Combo | `KONCOMcomb_p_p_p 2/42`, `attack KONCOMcomb_p_p_p`, `lock striker_easy_1 7 u, 40/40`, last hit `KONCOMcomb_p_p … blocked, 0 dmg, Block`; 120 FPS | Yes: the two close (7 units, cylinders touching), Konoko mid-punch into his guard; the (non-passive) striker blocked the second punch, so his bar stays full | combo.png |
+| Throw mid-way (running Lariat) | `KONCOMrun_throw_fw 33/100`, last hit `KONCOMrun_throw_fw_tgt konoko_generic → striker_easy_1: thrown, 20 dmg`, `lock … 6 u, 20/40`; 97 FPS | Yes: Konoko is up on his shoulders in the leap of her running throw, the two bodies in contact at her hands and legs; his bar at half | throw.png |
+| Knockdown | `KONCOMidle1 7/60`, last hit `KONCOMpunch_lowa konoko_generic → striker_easy_1: hit, 11 dmg, KnockdownFoot`, `29/40`; 119 FPS | Yes: the striker flat on his back on the floor, his feet at hers (a lying body keeps its standing cylinder at the feet point: note only); his bar at about three quarters | knockdown.png |
+| Get-up | `KONCOMidle2`, `29/40`, last hit still the low punch; 120 FPS | Yes: lying at 205 and 215 ticks, rising (crouched, mid-get-up) at 225 and 235, standing at 250 (an extra shot; 235 is not yet standing, so the brief's "standing in the last" holds one shot later) | getup-205.png, getup-215.png, getup-225.png, getup-235.png, getup-250.png |
+| Block (blue flash) | `KONCOMcomb_p 2/16`, `attack KONCOMcomb_p`, `lock striker_easy_1 11 u, 40/40`, last hit `-` (the overlay lags up to 15 ticks; the duel line and the flash show the block); 98 FPS | Yes: the striker in his block pose, tinted blue all over, Konoko's jab on his guard; bar full | block.png |
+| Soft lock: backing away facing him | `Moving · KONOKOrun_bk_rt 4/19 · 4.0 m/s · Combat`, `lock striker_easy_1 37 u`; 99 FPS | Yes: Konoko runs backwards away from him with her face and chest toward him; the lock holds at 37 units | lock-back.png |
+| Jump flip | `Airborne · KONOKOjump_fw_crouch 14/112 · in air`, `attack KONOKOjump_fw_crouch`; 99 FPS | Yes: upside down mid-flip, legs tucked, health bar above her | flip.png |
+
+Duels (`scripts/duel-check.sh`, windowed): 12 of 12 `ok` (AE and vanilla alike: levels 1, 3, 8, 11, 13, 19 against
+striker, comguy, tanker, ninja, red, elite; 0 inside, 0 overlapping, the partner killed in levels 1, 3, 11, 13 and
+brought to half or less in 8 and 19); FPS 118–121. Duel FPS screenshot (AE level 8, tanker_easy_1, after
+`--settle=300`): 120 FPS, 262,871 primitives, 1,035 draw calls (duel-fps.png). Walk checks: 119–121 FPS (30 of 30 `ok`).
+
+## Pending the user (needs a person at the keyboard)
+- The feel of the fight (Done-when 7): left/right click punch and kick, combos (P,P,P; P,P,K; K,K,K; K,K,forward+K),
+  direction attacks, crouch attacks, Rising Fury (crouch, release, punch), the Willow and Twister kicks, running and
+  jumping attacks, the flip (`--flip-lift` to try the optional lift), throws (forward + punch/kick next to an opponent),
+  get-ups (a direction or a button while lying), R respawn.
+- The soft lock: range 40 units, cone ±60°, S backs away and A/D circle while facing the target; the lock holds while he
+  is in range and drops 30 ticks after he leaves it.
+- Sparring: G spawn, [ ] class, P passive, −/= aggression, X clear, F10 panel; how often partners guard and how hard
+  they hit.
+- Knockback distance and duration (0.4 × damage over 8 ticks), the block angle (20°), Konoko's invulnerable knockdowns.
+
+## Findings
+- No code change: no screenshot matched a row of the decision table that calls for one. Every FPS reading was 97 or more.
+- Get-up timing: the striker is still rising at 235 ticks after the low punch and standing at 250 (getup-250.png, an
+  extra shot), so the brief's four waits catch lying, lying, rising, rising. Within what a dazed time of 96–138 ticks
+  plus the get-up's length allows; not a defect.
+- Getting up next to her (getup-225.png, getup-235.png): the striker rises with his feet at hers and his crouched body
+  overlaps her shins in the picture. His cylinder is at the feet point at 7+ units (touching, not inside; the duel check
+  counts 0 overlapping), so this is the lying-body note of the decision table plus the get-up pose reaching over the
+  feet point; note only, for the feel review.
+- The overlay lags the picture by up to 15 ticks (block.png shows `last hit -` while the flash is already on).
+- The duel lines report 1388–1390 ticks windowed against 1539 headless for the same script, with identical health,
+  hit and block counts (cause not investigated; both runs pass). Note for a later look at the duel-check line.

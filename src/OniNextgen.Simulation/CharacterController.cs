@@ -18,6 +18,9 @@ public sealed class CharacterController
 {
     private readonly Random _random;
     private AnimationType? _forced;
+    private AnimationState? _forcedFrom;
+    private int _atomicRelease = int.MaxValue;
+    private AnimationVarient _previousVarient;
     private Vector2 _lastVelocity;
     private Vector2 _blendFromVelocity;
     private int _jumpBuffer, _crouchBuffer;
@@ -27,6 +30,7 @@ public sealed class CharacterController
     private bool _carryMomentum;
     private bool _jetpack;
     private int _airTicks;
+    private bool _flipLifted;
 
     public CharacterController(MovementSet moves, Vector3 position, float facing, ControllerSettings? settings = null)
     {
@@ -88,6 +92,30 @@ public sealed class CharacterController
     /// <summary>The lookup state: the current animation's to state, also mid-animation (R-ToState).</summary>
     public AnimationState State => Animation.ToState;
 
+    /// <summary>Combat mode (combat.md §4.2): lookups use the Combat varient, e.g. the combat idles that can block.</summary>
+    public bool InCombat { get; set; }
+
+    /// <summary>
+    /// R-Hold: ticks left in which only <see cref="HoldType"/> plays as a passive request: no movement, no steering
+    /// (pauses, blocks, staggers, lying down, death). <see cref="int.MaxValue"/> holds for ever.
+    /// </summary>
+    public int HoldTicks { get; private set; }
+    public AnimationType HoldType { get; private set; } = T.Stand;
+
+    /// <summary>The landing to play instead of the normal one at the next touchdown, looked up from From (or the air state).</summary>
+    public (AnimationType Type, AnimationState? From)? LandAs { get; set; }
+
+    /// <summary>The facing change (radians) applied by the last transition: the ended animation's final rotation, else 0.</summary>
+    public float TransitionTurn { get; private set; }
+
+    /// <summary>The current frame is invulnerable (flag or frame range, combat.md §3).</summary>
+    public bool Invulnerable => Animation.IsInvulnerableAt(PoseFrame);
+
+    /// <summary>A new animation may replace the current one now: it has ended, or the frame is outside its atomic range.</summary>
+    public bool CanInterrupt => Frame >= Animation.FrameCount || !AtomicNow;
+
+    private bool AtomicNow => Animation.IsAtomicAt(Frame) && Frame < _atomicRelease;
+
     public Vector3 Forward => new(MathF.Sin(Facing), 0, MathF.Cos(Facing));
 
     public MovementMode Mode
@@ -95,13 +123,16 @@ public sealed class CharacterController
         get
         {
             if (!OnFloor) return MovementMode.Airborne;
-            if (Animation.Type == T.CrouchForward || State == S.RunSlide || Animation.FromState == S.RunSlide)
+            if (Animation.Type is T.CrouchForward or T.CrouchBack or T.CrouchLeft or T.CrouchRight || State == S.RunSlide
+                || Animation.FromState == S.RunSlide)
                 return MovementMode.Sliding;
             return Group(State) switch
             {
                 StateGroup.Crouched or StateGroup.CrouchMoving => MovementMode.Crouching,
-                StateGroup.RunStart or StateGroup.Running or StateGroup.Walking => MovementMode.Moving,
+                StateGroup.RunStart or StateGroup.Running or StateGroup.Walking or StateGroup.BackStart or StateGroup.RunningBack
+                    or StateGroup.SideStart or StateGroup.Sidestepping => MovementMode.Moving,
                 StateGroup.Air => MovementMode.Airborne,
+                StateGroup.Blocking when State == S.CrouchBlocking1 => MovementMode.Crouching,
                 _ => MovementMode.Standing,
             };
         }
@@ -142,6 +173,70 @@ public sealed class CharacterController
         UpdateShape(world);
         Velocity = new Vector2(Position.X - PreviousPosition.X, Position.Z - PreviousPosition.Z);
         Frame++;
+        if (HoldTicks is > 0 and < int.MaxValue) HoldTicks--;
+    }
+
+    /// <summary>
+    /// Starts an animation of <paramref name="type"/> looked up from <paramref name="from"/> (default: the lookup state)
+    /// when the current one may be replaced: it has ended, the frame is outside its atomic range, or the candidate comes
+    /// through a replace-atomic shortcut (R-Interrupt). <paramref name="force"/> goes through any atomic range and a
+    /// pending landing (reactions, R-ForceReaction). <paramref name="blend"/> overrides the blend length. Null: no
+    /// candidate, or not allowed now.
+    /// </summary>
+    public MoveChoice? TryStart(AnimationType type, AnimationState? from = null, bool force = false, int? blend = null)
+    {
+        if (!force && _forced is not null) return null;
+        var choice = Moves.Choose(from ?? State, type, Varient, _random);
+        if (choice is null || (!force && !CanInterrupt && !choice.ReplaceAtomic)) return null;
+        _forced = null;
+        _forcedFrom = null;
+        Start(choice, blend);
+        return choice;
+    }
+
+    /// <summary>Plays <paramref name="animation"/> at once, from any collection (a throw victim plays the thrower's).</summary>
+    public void Play(MoveAnimation animation, int blend)
+    {
+        _forced = null;
+        _forcedFrom = null;
+        Start(new MoveChoice(animation, blend, true), blend);
+    }
+
+    /// <summary>R-Hold: for <paramref name="ticks"/> ticks only <paramref name="loop"/> plays, passively; 0 releases.</summary>
+    public void Hold(int ticks, AnimationType loop = T.Stand)
+    {
+        HoldTicks = Math.Max(0, ticks);
+        HoldType = loop;
+    }
+
+    /// <summary>R-HitStun: the current animation's atomic range stops holding at <paramref name="frame"/>.</summary>
+    public void ReleaseAtomicAt(int frame) => _atomicRelease = frame;
+
+    public void SetFacing(float radians) => Facing = Wrap(radians);
+
+    /// <summary>
+    /// Moves the feet sideways by <paramref name="delta"/> (world x, z) through the level, keeping her on the floor
+    /// (knockback, characters pushing each other, a throw victim sliding into place). Off a ledge she falls.
+    /// </summary>
+    public void Push(Vector2 delta, ICollisionWorld world)
+    {
+        if (delta.LengthSquared() < 1e-10f) return;
+        var moved = world.Move(Position, new Vector3(delta.X, 0, delta.Y), Shape);
+        if (!OnFloor)
+        {
+            Position = moved.Position;
+            return;
+        }
+        if (world.FindFloor(moved.Position, Settings.StepUp, Settings.StepDown) is { } floorY)
+        {
+            Position = moved.Position with { Y = floorY };
+            return;
+        }
+        Position = moved.Position;
+        Momentum = Vector2.Zero;
+        _carryMomentum = false;
+        LeaveGround();
+        _forced = T.Fly;
     }
 
     private void ReadInput(MovementIntent intent)
@@ -167,7 +262,9 @@ public sealed class CharacterController
         }
         if (intent.Walk) _sprintLatched = false;
         _wasMoving = moving;
-        Varient = (intent.Sprint || _sprintLatched) && moving && !intent.Walk ? AnimationVarient.Sprint : AnimationVarient.None;
+        _previousVarient = Varient;
+        Varient = ((intent.Sprint || _sprintLatched) && moving && !intent.Walk ? AnimationVarient.Sprint : AnimationVarient.None)
+                  | (InCombat ? AnimationVarient.Combat : AnimationVarient.None);
     }
 
     /// <summary>
@@ -186,9 +283,14 @@ public sealed class CharacterController
         bool jump = _jumpBuffer > 0;
         bool crouchPressed = _crouchBuffer > 0;
         if (!OnFloor)
+        {
+            if (crouchPressed) return T.Flip;   // the jump flip (movement.md §1.2, throws-and-inputs.md §6): only from Falling*
             return VerticalVelocity < 0 && ApexY - Position.Y > Settings.Air.SafeFallHeight
                 ? T.FallingFlail
                 : new Request(T.Fly, Passive: true);
+        }
+        if (HoldTicks > 0) return new Request(HoldType, Passive: true);
+        if (intent.Face is not null && LockedType(intent, jump, crouchPressed) is { } locked) return locked;
         switch (Group(State))
         {
             case StateGroup.Standing:
@@ -221,12 +323,136 @@ public sealed class CharacterController
             case StateGroup.RunSlide:
                 if (intent.Crouch) return T.Crouch;
                 return move ? T.Run : new Request(T.Stand, Passive: true);
+            case StateGroup.Fallen:
+                return GetUp(intent);
+            case StateGroup.Blocking:
+                return State == S.CrouchBlocking1 ? T.Crouch : T.Stand;   // the hold is over: the block's own exit, at once
+            case StateGroup.BackStart or StateGroup.SideStart:
+                return T.OneStepStop;   // the lock is gone: finish the step, then move as in milestone 3
+            case StateGroup.RunningBack or StateGroup.Sidestepping:
+                return T.RunStop;
             case StateGroup.Air:
                 return new Request(Animation.Type, Passive: true);   // a jump start on the ground: take-off follows at its end
             default:
                 return new Request(T.Stand, Passive: true);
         }
     }
+
+    /// <summary>
+    /// R-LockMove (soft lock, spec §1): she keeps facing her target, so the move direction relative to her facing picks
+    /// Oni's own families: forward runs, backward runs, sidesteps, and their starts and stops. Null: no rule for this
+    /// state, use the milestone 3 one. Walking backward or sideways is not offered (the walk modifier only walks forward).
+    /// </summary>
+    private Request? LockedType(MovementIntent intent, bool jump, bool crouchPressed)
+    {
+        var dir = MoveDirections.Of(intent.Direction, Facing);
+        switch (Group(State))
+        {
+            case StateGroup.Standing:
+                if (jump) return T.Jump;
+                if (crouchPressed && dir != MoveDirection.None) return Escape(dir);
+                if (intent.Crouch) return T.Crouch;
+                return dir switch
+                {
+                    MoveDirection.Forward => intent.Walk ? T.WalkStart : T.RunStart,
+                    MoveDirection.Back => T.RunBackwardsStart,
+                    MoveDirection.Left => T.RunSidestepLeftStart,
+                    MoveDirection.Right => T.RunSidestepRightStart,
+                    _ => new Request(T.Stand, Passive: true),
+                };
+            case StateGroup.RunStart:
+                if (jump) return T.Jump;
+                if (crouchPressed) return T.CrouchForward;
+                return dir == MoveDirection.Forward ? T.Run : T.OneStepStop;
+            case StateGroup.Running:
+                if (jump) return T.Jump;
+                if (crouchPressed) return T.CrouchForward;
+                return dir switch
+                {
+                    MoveDirection.Forward => intent.Crouch ? T.CrouchRun : intent.Walk ? T.Walk : T.Run,
+                    MoveDirection.Back => T.RunBackwardsStart,
+                    MoveDirection.Left => T.RunSidestepLeft,
+                    MoveDirection.Right => T.RunSidestepRight,
+                    _ => T.RunStop,
+                };
+            case StateGroup.BackStart:
+                if (jump) return T.JumpBackward;
+                if (crouchPressed) return T.CrouchBack;
+                return dir == MoveDirection.Back ? T.RunBackwards : T.OneStepStop;
+            case StateGroup.RunningBack:
+                if (jump) return T.JumpBackward;
+                return dir switch
+                {
+                    MoveDirection.Back => T.RunBackwards,
+                    MoveDirection.Left => T.RunSidestepLeft,
+                    MoveDirection.Right => T.RunSidestepRight,
+                    MoveDirection.Forward => T.RunStart,
+                    _ => T.RunStop,
+                };
+            case StateGroup.SideStart:
+            {
+                bool left = State == S.SidestepLeftStart;
+                if (jump) return T.Jump;
+                var same = left ? MoveDirection.Left : MoveDirection.Right;
+                var other = left ? MoveDirection.Right : MoveDirection.Left;
+                if (dir == same) return left ? T.RunSidestepLeft : T.RunSidestepRight;
+                if (dir == other) return left ? T.RunSidestepRightStart : T.RunSidestepLeftStart;
+                return T.OneStepStop;
+            }
+            case StateGroup.Sidestepping:
+            {
+                bool left = State is S.SidestepLeftLeftDown or S.SidestepLeftRightDown;
+                if (jump) return T.Jump;
+                return dir switch
+                {
+                    MoveDirection.Left => left ? T.RunSidestepLeft : T.RunSidestepLeftStart,
+                    MoveDirection.Right => left ? T.RunSidestepRightStart : T.RunSidestepRight,
+                    MoveDirection.Forward => T.Run,
+                    _ => T.RunStop,   // back, or released: stop first
+                };
+            }
+            case StateGroup.Crouched:
+                if (!intent.Crouch) return T.Stand;
+                return dir switch
+                {
+                    MoveDirection.Forward => intent.Walk ? T.CrouchWalk : T.CrouchRun,
+                    MoveDirection.Back => T.CrouchRunBackwards,
+                    _ => new Request(T.Crouch, Passive: true),
+                };
+            case StateGroup.CrouchMoving:
+                if (!intent.Crouch) return dir == MoveDirection.Forward ? T.Run : T.Crouch;
+                return dir switch
+                {
+                    MoveDirection.Forward => intent.Walk ? T.CrouchWalk : T.CrouchRun,
+                    MoveDirection.Back => T.CrouchRunBackwards,
+                    _ => T.Crouch,
+                };
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// Lying down (throws-and-inputs.md §2.5): a direction relative to the facing gets up that way (forward = Run, back
+    /// = RunBackwards, sides = the standing turns; with crouch held, forward and back get up crouched); nothing: lie still.
+    /// </summary>
+    private Request GetUp(MovementIntent intent) => MoveDirections.Of(intent.Direction, Facing) switch
+    {
+        MoveDirection.Forward => intent.Crouch ? T.CrouchWalk : T.Run,
+        MoveDirection.Back => intent.Crouch ? T.CrouchWalkBackwards : T.RunBackwards,
+        MoveDirection.Left => T.StandingTurnLeft,
+        MoveDirection.Right => T.StandingTurnRight,
+        _ => new Request(T.Stand, Passive: true),
+    };
+
+    /// <summary>Crouch pressed with a direction: the roll, back cartwheel or side escapes (movement.md §6).</summary>
+    private static AnimationType Escape(MoveDirection dir) => dir switch
+    {
+        MoveDirection.Back => T.CrouchBack,
+        MoveDirection.Left => T.CrouchLeft,
+        MoveDirection.Right => T.CrouchRight,
+        _ => T.CrouchForward,
+    };
 
     /// <summary>R-Turn: the turn-in-place type while the wanted direction is far off, null once she can set off.</summary>
     private AnimationType? TurnInPlace(MovementIntent intent, AnimationType left, AnimationType right)
@@ -243,8 +469,10 @@ public sealed class CharacterController
     {
         if (_forced is { } forced)
         {
+            var from = _forcedFrom ?? State;
             _forced = null;
-            var choice = Moves.Choose(State, forced, Varient, _random)
+            _forcedFrom = null;
+            var choice = Moves.Choose(from, forced, Varient, _random)
                          ?? (forced is T.LandHard or T.LandForward ? Moves.Choose(State, T.Land, Varient, _random) : null);
             if (choice is not null)
             {
@@ -262,28 +490,51 @@ public sealed class CharacterController
             return;
         }
 
+        // R-VarientSwitch: entering or leaving combat mode swaps an idle for the other varient's at once (the combat
+        // idles can block), instead of waiting for the old idle to end.
+        if (wanted.Passive && wanted.Type == Animation.Type && Varient != _previousVarient && !AtomicNow
+            && Moves.Candidates(State, wanted.Type, Varient) is { Count: > 0 } better && better.All(c => c.Animation != Animation))
+        {
+            Start(Moves.Choose(State, wanted.Type, Varient, _random)!);
+            return;
+        }
         if (wanted.Passive || wanted.Type == Animation.Type) return;
         var candidate = Moves.Choose(State, wanted.Type, Varient, _random);
-        if (candidate is not null && (!Animation.IsAtomicAt(Frame) || candidate.ReplaceAtomic)) Start(candidate);
+        if (candidate is not null && (!AtomicNow || candidate.ReplaceAtomic)) Start(candidate);
     }
 
     /// <summary>R-Hole-Type: only the settle types fall back to an entry of the type from another state.</summary>
     private MoveChoice? IgnoringState(AnimationType type) =>
         type is T.Stand or T.Crouch ? Moves.ChooseIgnoringState(type, Varient, _random) : null;
 
-    private void Start(MoveChoice choice)
+    private void Start(MoveChoice choice, int? blend = null)
     {
+        // An animation that ran to its end leaves the facing turned by its final rotation (e.g. the back get-up kick).
+        TransitionTurn = Frame >= Animation.FrameCount ? Animation.FinalRotation : 0;
+        if (TransitionTurn != 0)
+        {
+            Facing = Wrap(Facing + TransitionTurn);
+            PreviousFacing = Wrap(PreviousFacing + TransitionTurn);
+        }
+        _atomicRelease = int.MaxValue;
         var type = choice.Animation.Type;
-        if (type == T.Jump)
+        if (type is T.Jump or T.JumpBackward)
         {
             _jumpBuffer = 0;
             // R-Momentum: from a moving state the running speed carries through the jump; from standing the start plays.
             _carryMomentum = Group(State) != StateGroup.Standing;
             Momentum = _carryMomentum ? Rotate(_lastVelocity * Settings.BodyScale) : Vector2.Zero;
         }
-        if (type is T.CrouchForward or T.Crouch) _crouchBuffer = 0;   // a plain crouch uses up the press (no late roll)
+        if (type is T.CrouchForward or T.CrouchBack or T.CrouchLeft or T.CrouchRight or T.Crouch or T.Flip) _crouchBuffer = 0;   // a plain crouch uses up the press (no late roll)
+        if (type == T.Flip && Settings.FlipLift && !_flipLifted)
+        {
+            // R-FlipPhysics option: the flip restarts the jump-hold lift once per jump (off by default).
+            _flipLifted = true;
+            _airTicks = 0;
+            _jetpack = true;
+        }
         if (type is T.Crouch or T.CrouchRun or T.CrouchWalk) _sprintLatched = false;
-        BlendLength = MovementSet.BlendLength(choice, Animation);
+        BlendLength = blend ?? MovementSet.BlendLength(choice, Animation);
         _blendFromVelocity = _lastVelocity;
         Animation = choice.Animation;
         Frame = 0;
@@ -303,6 +554,7 @@ public sealed class CharacterController
     private void LeaveGround()
     {
         OnFloor = false;
+        _flipLifted = false;
         ApexY = Position.Y;
         VerticalVelocity = 0;
         _airTicks = 0;
@@ -315,6 +567,15 @@ public sealed class CharacterController
     /// </summary>
     private void Turn(MovementIntent intent)
     {
+        if (HoldTicks > 0) return;
+        if (intent.Face is { } face)
+        {
+            // R-LockTurn: with a target she turns toward it in every idle, locomotion or block animation, moving or not.
+            if (!OnFloor || !LockSteers(Animation)) return;
+            float lockRate = Radians(Settings.LockTurnRate);
+            Facing = Wrap(Facing + Math.Clamp(AngleTo(face), -lockRate, lockRate));
+            return;
+        }
         if (!OnFloor || !intent.Moving || !Steers(Animation)) return;
         bool inPlace = Animation.Type is T.Stand or T.StandingTurnLeft or T.StandingTurnRight or T.Crouch
             or T.CrouchTurnLeft or T.CrouchTurnRight;
@@ -328,14 +589,26 @@ public sealed class CharacterController
         T.WalkStart, T.Walk, T.WalkStop, T.Crouch, T.CrouchRun, T.CrouchWalk, T.CrouchTurnLeft, T.CrouchTurnRight,
     };
 
-    private static bool Steers(MoveAnimation a) => SteeringTypes.Contains(a.Type) && a.FromState != S.RunSlide;
+    private static bool Steers(MoveAnimation a) => SteeringTypes.Contains(a.Type) && !FixedFrom(a.FromState);
+
+    /// <summary>Animations from these states keep the facing (a slide's follow-ups, get-ups).</summary>
+    private static bool FixedFrom(AnimationState from) => from is S.RunSlide or S.FallenBack or S.FallenFront;
+
+    private static readonly HashSet<AnimationType> LockSteeringTypes = new(SteeringTypes)
+    {
+        T.RunBackwardsStart, T.RunBackwards, T.RunSidestepLeftStart, T.RunSidestepRightStart, T.RunSidestepLeft,
+        T.RunSidestepRight, T.CrouchRunBackwards, T.Block, T.Taunt,
+    };
+
+    private static bool LockSteers(MoveAnimation a) =>
+        LockSteeringTypes.Contains(a.Type) && !FixedFrom(a.FromState) && !a.Has(AnimationFlags.NoTurn);
 
     private void MoveOnGround(ICollisionWorld world)
     {
         var v = Animation.Velocities[PoseFrame];
         if (Frame < BlendLength) v = Vector2.Lerp(_blendFromVelocity, v, (Frame + 1) / (float)BlendLength);   // R-Blend
         _lastVelocity = v;
-        var step = _carryMomentum && Animation.Type == T.Jump ? Momentum : Rotate(v * Settings.BodyScale);
+        var step = _carryMomentum && Animation.Type is T.Jump or T.JumpBackward ? Momentum : Rotate(v * Settings.BodyScale);
         var moved = world.Move(Position, new Vector3(step.X, 0, step.Y), Shape);
         if (world.FindFloor(moved.Position, Settings.StepUp, Settings.StepDown) is { } floorY)
         {
@@ -366,8 +639,10 @@ public sealed class CharacterController
         VerticalVelocity = MathF.Max(vy - air.Gravity + (jetpack ? air.JetpackAcceleration : 0), air.MaxFallSpeed);
         _airTicks++;
         if (vy > 0) return;
-        // Landing: a floor between where the feet were and where they are now.
-        if (world.FindFloor(Position, startY - Position.Y, 0) is { } floorY) Land(floorY, intent);
+        // Landing: a floor between where the feet were and where they are now; when the capsule came to rest on
+        // something (a ledge cleared with the feet tucked up, R-FlipPhysics), a floor up to its bottom.
+        float above = moved.HitFloor ? MathF.Max(startY - Position.Y, Shape.Bottom) : startY - Position.Y;
+        if (world.FindFloor(Position, above, 0) is { } floorY) Land(floorY, intent);
     }
 
     /// <summary>R-Land and R-Hard (movement.md §5.3–5.4).</summary>
@@ -381,18 +656,26 @@ public sealed class CharacterController
         _carryMomentum = false;
         _sprintLatched = false;
         _forced = LastFallHeight > Settings.Air.SafeFallHeight ? T.LandHard : intent.Moving ? T.LandForward : T.Land;
+        if (LandAs is { } instead)
+        {
+            (_forced, _forcedFrom) = instead;
+            LandAs = null;
+        }
     }
 
-    /// <summary>R-Capsule: the capsule's top follows the pelvis height, and grows back only where it fits.</summary>
+    /// <summary>
+    /// R-Capsule: the capsule's top follows the pelvis height; in the air its bottom follows the feet (R-FlipPhysics: the
+    /// flip tucks them up). It grows back (top up, bottom down) only where it fits.
+    /// </summary>
     private void UpdateShape(ICollisionWorld world)
     {
-        var wanted = ShapeFor(Animation.Heights[PoseFrame]);
-        if (wanted.Top <= Shape.Top || world.Fits(Position, wanted)) Shape = wanted;
+        var wanted = ShapeFor(Animation.Heights[PoseFrame], OnFloor ? 0 : Animation.ToeHeightAt(PoseFrame));
+        if ((wanted.Top <= Shape.Top && wanted.Bottom >= Shape.Bottom) || world.Fits(Position, wanted)) Shape = wanted;
     }
 
-    private CharacterShape ShapeFor(float pelvisHeight)
+    private CharacterShape ShapeFor(float pelvisHeight, float toeHeight = 0)
     {
-        float bottom = Settings.StepUp, radius = Settings.Radius;
+        float bottom = MathF.Max(Settings.StepUp, toeHeight * Settings.BodyScale), radius = Settings.Radius;
         float top = MathF.Max(bottom + 2 * radius, Settings.HeightPerPelvis * pelvisHeight * Settings.BodyScale);
         return new CharacterShape(radius, bottom, top);
     }
@@ -419,22 +702,34 @@ public sealed class CharacterController
 
     private static AnimationType SettleType(AnimationState state) => Group(state) switch
     {
+        StateGroup.Blocking => state == S.CrouchBlocking1 ? T.Crouch : T.Stand,
         StateGroup.Crouched or StateGroup.CrouchMoving => T.Crouch,
         StateGroup.Air => T.Fly,
         _ => T.Stand,
     };
 
-    private enum StateGroup { Other, Standing, RunStart, Running, Walking, Crouched, CrouchMoving, RunSlide, Air }
+    /// <summary>What a lookup state means for the rules (movement and combat).</summary>
+    public enum StateGroup
+    {
+        Other, Standing, RunStart, Running, Walking, Crouched, CrouchMoving, RunSlide, Air, BackStart, RunningBack,
+        SideStart, Sidestepping, Fallen, Blocking,
+    }
 
-    private static StateGroup Group(AnimationState state) => state switch
+    public static StateGroup Group(AnimationState state) => state switch
     {
         S.Standing => StateGroup.Standing,
         S.RunStart => StateGroup.RunStart,
         S.RunningLeftDown or S.RunningRightDown => StateGroup.Running,
         S.WalkingLeftDown or S.WalkingRightDown => StateGroup.Walking,
         S.Crouch or S.CrouchStart => StateGroup.Crouched,
-        S.CrouchWalk or S.CrouchRunLeft or S.CrouchRunRight => StateGroup.CrouchMoving,
+        S.CrouchWalk or S.CrouchRunLeft or S.CrouchRunRight or S.CrouchRunBackLeft or S.CrouchRunBackRight => StateGroup.CrouchMoving,
+        S.RunBackStart => StateGroup.BackStart,
+        S.RunningBackLeftDown or S.RunningBackRightDown => StateGroup.RunningBack,
+        S.SidestepLeftStart or S.SidestepRightStart => StateGroup.SideStart,
+        S.SidestepLeftLeftDown or S.SidestepLeftRightDown or S.SidestepRightLeftDown or S.SidestepRightRightDown => StateGroup.Sidestepping,
         S.RunSlide => StateGroup.RunSlide,
+        S.FallenBack or S.FallenFront => StateGroup.Fallen,
+        S.Blocking1 or S.Blocking2 or S.Blocking3 or S.CrouchBlocking1 => StateGroup.Blocking,
         >= S.Flying and <= S.FallingRight => StateGroup.Air,
         _ => StateGroup.Other,
     };

@@ -8,14 +8,18 @@ namespace OniNextgen.Game;
 
 public partial class DebugOverlay : MarginContainer
 {
+    /// <summary>The free camera's keys, left out while the play camera is the view.</summary>
+    private const string FreeCameraHelp = "hold RMB look · WASD move · Q/E down/up · Shift fast · wheel speed\n";
+
     private const string HelpText =
-        "hold RMB look · WASD move · Q/E down/up · Shift fast · wheel speed\n" +
         "Esc levels · F1 help · F2 wireframe · F3 material mode · F12 screenshot · 1-4 bookmark · Shift+1-4 save bookmark\n" +
         "F4 characters on/off · F5 labels · F6 start only · F7 character lighting · F9 collision\n" +
-        "Play: WASD move (camera-relative) · mouse look · wheel zoom · Shift sprint · Alt walk · Space jump · Ctrl/C crouch · F8 free camera";
+        "Play: WASD move (camera-relative; with a target in front: toward/around/away from it) · left click punch · right click kick\n" +
+        "mouse look · wheel zoom · Shift sprint · Alt walk · Space jump · Ctrl/C crouch (in the air: flip) · R respawn · F8 free camera\n" +
+        "Sparring: G spawn a partner · [ ] partner class · P passive · −/= aggression · X clear · F10 settings panel";
 
     private readonly Label _stats = new();
-    private readonly Label _help = new() { Text = HelpText };
+    private readonly Label _help = new() { Text = FreeCameraHelp + HelpText };
     private double _sinceUpdate;
     private string _data = "";
     private string _level = "no level loaded";
@@ -62,6 +66,7 @@ public partial class DebugOverlay : MarginContainer
         bool playView = PlayCamera is { Current: true };
         var position = playView ? PlayCamera!.View.GlobalPosition : Camera?.GlobalPosition ?? Vector3.Zero;
         string speed = playView ? "" : $"speed {Camera?.Speed ?? 0:0.0} m/s · ";
+        _help.Text = (playView ? "" : FreeCameraHelp) + HelpText;
         _stats.Text =
             $"{Performance.GetMonitor(Performance.Monitor.TimeFps):0} FPS · " +
             $"{Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame):N0} primitives · " +

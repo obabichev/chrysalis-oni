@@ -34,7 +34,9 @@ public sealed class CharacterPoser
         Previous = Current;
         if (controller.Transitions != _transitions)
         {
-            _captured = Current;
+            // A final rotation turned the character frame: keep the captured body where it was in the world.
+            _captured = controller.TransitionTurn == 0 ? Current : Turned(Current, -controller.TransitionTurn);
+            Previous = controller.TransitionTurn == 0 ? Previous : Turned(Previous, -controller.TransitionTurn);
             _transitions = controller.Transitions;
         }
         var target = Sample(controller.Animation, controller.PoseFrame);
@@ -57,6 +59,15 @@ public sealed class CharacterPoser
         if (animation.Source is { } source) return PoseSampler.SampleFrame(source, frame, loop: false, rootMotion: false);
         return new Pose(Enumerable.Repeat(Quaternion.Identity, Bones.Count).ToArray(),
             new Vector3(0, animation.Heights[Math.Clamp(frame, 0, animation.FrameCount - 1)], 0));
+    }
+
+    /// <summary>The pose turned about +Y by <paramref name="radians"/> (the pelvis carries the turn, the rest is relative).</summary>
+    public static Pose Turned(Pose pose, float radians)
+    {
+        var rotations = (Quaternion[])pose.Rotations.Clone();
+        var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, radians);
+        rotations[0] = Quaternion.Normalize(turn * rotations[0]);
+        return new Pose(rotations, Vector3.Transform(pose.Root, turn));
     }
 
     /// <summary>Per-bone nlerp and a linear root between two poses.</summary>

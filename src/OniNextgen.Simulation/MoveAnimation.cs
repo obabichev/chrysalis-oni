@@ -5,8 +5,10 @@ using OniNextgen.Formats.Templates;
 namespace OniNextgen.Simulation;
 
 /// <summary>
-/// What the movement rules need of one animation (docs/formats/movement.md §1–2): its lookup key, timing, atomic range,
-/// shortcuts and root motion. <see cref="Source"/> is the decoded animation used for posing; unit tests leave it null.
+/// What the movement and combat rules need of one animation (docs/formats/movement.md §1–2, combat.md,
+/// throws-and-inputs.md): its lookup key, timing, atomic range, shortcuts, root motion and combat data (attack parts,
+/// throw, self-damage, invulnerability, pauses, direct links). <see cref="Source"/> is the decoded animation used for
+/// posing; unit tests leave it null.
 /// </summary>
 public sealed class MoveAnimation
 {
@@ -37,11 +39,57 @@ public sealed class MoveAnimation
     public AnimationFlags Flags { get; init; }
     public Animation? Source { get; init; }
 
+    /// <summary>Attack parts: active frames [Start, End], damage, hit type and lengths (combat.md §1).</summary>
+    public IReadOnlyList<TramAttack> Attacks { get; init; } = Array.Empty<TramAttack>();
+
+    /// <summary>Damage the character takes at given frames of its own animation (throw targets, combat.md §8).</summary>
+    public IReadOnlyList<TramSelfDamage> SelfDamage { get; init; } = Array.Empty<TramSelfDamage>();
+
+    /// <summary>Throw pairing of a thrower's animation: victim offset and turn, range, the victim's animation type.</summary>
+    public TramThrow? Throw { get; init; }
+
+    /// <summary>Frames [InvulnerableStart, InvulnerableEnd] are invulnerable; (0, 0) means none (R-Inv).</summary>
+    public int InvulnerableStart { get; init; }
+    public int InvulnerableEnd { get; init; }
+
+    /// <summary>Ticks after the animation without input (hard) or without a new attack (soft), unless a direct link follows (R-Pause).</summary>
+    public int HardPause { get; init; }
+    public int SoftPause { get; init; }
+
+    /// <summary>Short names of the animations that may follow without a pause (combo links, R-ComboLink).</summary>
+    public IReadOnlyList<string> DirectLinks { get; init; } = Array.Empty<string>();
+
+    /// <summary>The first level where the move is available (vanilla's chapter unlocks; R-FirstLevel).</summary>
+    public int FirstLevel { get; init; }
+
+    /// <summary>Facing change (radians, + turns left) applied when the animation ends (e.g. the back get-up kick).</summary>
+    public float FinalRotation { get; init; }
+
+    /// <summary>The attack's farthest horizontal reach and its per-10° ring (combat.md §2; for the AI and the soft lock).</summary>
+    public float MaxReach { get; init; }
+    public IReadOnlyList<float> AttackRing { get; init; } = Array.Empty<float>();
+
+    /// <summary>Floor-to-toe offset of the body per frame (position track; the flip tucks the feet up, R-FlipPhysics).</summary>
+    public IReadOnlyList<float> ToeHeights { get; init; } = Array.Empty<float>();
+
     public string ShortName => Name.StartsWith("TRAM", StringComparison.Ordinal) ? Name[4..] : Name;
 
     public bool IsAtomicAt(int frame) => frame >= AtomicStart && frame <= AtomicEnd;
 
-    public static MoveAnimation FromAnimation(Animation animation, int weight)
+    public bool Has(AnimationFlags flag) => (Flags & flag) != 0;
+
+    public bool IsAttack => Attacks.Count > 0;
+
+    /// <summary>Invulnerable by flag (whole animation) or inside the invulnerable frame range (combat.md §3 item 5).</summary>
+    public bool IsInvulnerableAt(int frame) =>
+        Has(AnimationFlags.Invulnerable)
+        || (!(InvulnerableStart == 0 && InvulnerableEnd == 0) && frame >= InvulnerableStart && frame <= InvulnerableEnd);
+
+    /// <summary>The floor-to-toe offset at a frame, 0 when the animation has no position track.</summary>
+    public float ToeHeightAt(int frame) => ToeHeights.Count == 0 ? 0 : ToeHeights[Math.Clamp(frame, 0, ToeHeights.Count - 1)];
+
+    /// <param name="directLinks">Short names of the animation's direct links (the header stores raw links).</param>
+    public static MoveAnimation FromAnimation(Animation animation, int weight, IReadOnlyList<string>? directLinks = null)
     {
         var h = animation.Header;
         return new MoveAnimation
@@ -61,6 +109,19 @@ public sealed class MoveAnimation
             Heights = animation.Heights ?? new float[animation.FrameCount],
             Flags = h.Flags,
             Source = animation,
+            Attacks = animation.Gameplay.Attacks,
+            SelfDamage = animation.Gameplay.SelfDamage,
+            Throw = animation.Gameplay.Throw,
+            InvulnerableStart = h.InvulnerableStart,
+            InvulnerableEnd = h.InvulnerableEnd,
+            HardPause = h.HardPause,
+            SoftPause = h.SoftPause,
+            DirectLinks = directLinks ?? Array.Empty<string>(),
+            FirstLevel = h.FirstLevel,
+            FinalRotation = h.FinalRotation,
+            MaxReach = h.AttackMaxReach,
+            AttackRing = h.AttackRing,
+            ToeHeights = animation.Gameplay.Positions.Select(p => p.YOffset).ToArray(),
         };
     }
 

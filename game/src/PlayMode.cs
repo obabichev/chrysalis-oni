@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using OniNextgen.Formats.Domain;
 using OniNextgen.Simulation;
@@ -8,9 +9,10 @@ using OniTexture = OniNextgen.Formats.Domain.Texture;
 namespace OniNextgen.Game;
 
 /// <summary>
-/// Play (spec §3.4): Konoko under the movement controller in a loaded level. The controller steps once per physics tick
-/// (60 Hz) with input from the input map (<see cref="PlayInput"/>) or from an <see cref="InputScript"/>; rendering
-/// interpolates between the last two ticks. A scripted run also records a <see cref="WalkCheck"/>.
+/// Play (milestone 3 spec §3.4, milestone 4 spec §3.2): a <see cref="CombatWorld"/> in a loaded level, with Konoko under
+/// the player's brain (keyboard and mouse, or an <see cref="InputScript"/>) and any sparring partners. The world steps
+/// once per physics tick (60 Hz); rendering interpolates between the last two ticks. A scripted run also records a
+/// <see cref="WalkCheck"/> of the player.
 /// </summary>
 public partial class PlayMode : Node3D
 {
@@ -26,30 +28,58 @@ public partial class PlayMode : Node3D
     /// <summary>Physics ticks to wait for the level's static body before giving up on the floor (she then falls).</summary>
     private const int SpawnTicks = 10;
 
+    private readonly PlayerBrain _brain = new();
+    private readonly List<FighterView> _views = new();
+    private readonly Dictionary<Character, CharacterAssets> _assets = new();
+    private readonly Dictionary<string, CombatClass> _classes = new(StringComparer.Ordinal);
     private PlayCamera _camera = null!;
     private PlayerSetup? _setup;
-    private CharacterController? _controller;
-    private CharacterPoser? _poser;
-    private GodotCollisionWorld? _world;
-    private BuiltCharacter? _built;
+    private CombatWorld? _world;
+    private GodotCollisionWorld? _level;
+    private Fighter? _player;
+    private Dictionary<OniTexture, ImageTexture> _textures = new();
+    private float[]? _spawn;
     private InputScript? _script;
     private int _scriptTick;
     private int _spawnTicks;
-    private bool _placed;
+    private bool _placed, _lit;
+    private bool _punchClicked, _kickClicked;
+    private string? _pendingDuel;
 
     /// <summary>Raised once, on the tick the input script ends.</summary>
     public event Action? ScriptFinished;
 
-    public bool Active => _controller is not null;
+    /// <summary>Raised when the duel's partner cannot be spawned (unknown class, no room in front of Konoko).</summary>
+    public event Action<string>? DuelFailed;
 
-    /// <summary>The character freezes (F8 free camera, the level picker, a scripted screenshot).</summary>
+    /// <summary>The duel check of a scripted duel (<c>--duel</c> with <c>--input</c>), once its partner stands.</summary>
+    public DuelCheck? Duel { get; private set; }
+
+    public bool Active => _player is not null;
+
+    /// <summary>The sparring partners' class list and settings (the level's placed classes).</summary>
+    public SparringRoster Roster { get; private set; } = new(Array.Empty<string>());
+
+    /// <summary>Raised when the roster's selection or settings change (the sparring panel follows it).</summary>
+    public event Action? RosterChanged;
+
+    /// <summary>True while a settings panel needs the free mouse: world clicks neither take it back nor punch or kick.</summary>
+    public bool MouseFree { get; set; }
+
+    /// <summary>The world freezes (F8 free camera, the level picker, a scripted screenshot).</summary>
     public bool Paused { get; set; }
 
-    public CharacterController? Controller => _controller;
+    public CombatWorld? World => _world;
+    public Fighter? Player => _player;
+    public PlayerBrain Brain => _brain;
+    public CharacterController? Controller => _player?.Controller;
     public PlayerSetup? Setup => _setup;
     public PlayCamera Camera => _camera;
     public WalkCheck? Check { get; private set; }
     public InputScript? Script => _script;
+
+    /// <summary>R-FlipPhysics option for the player (<c>--flip-lift</c>): a flip restarts the jump-hold lift once per jump.</summary>
+    public bool FlipLift { get; set; }
 
     /// <summary>Scripted mouse look: this much mouse motion (pixels) every rendered frame (<c>--look</c>), or null.</summary>
     public Vector2? ScriptedLook { get; set; }
@@ -60,6 +90,9 @@ public partial class PlayMode : Node3D
         AddChild(_camera);
     }
 
+    /// <summary>Quitting during Play frees the fighters and the collision world's shapes before Godot checks for leaks.</summary>
+    public override void _ExitTree() => Stop();
+
     /// <summary>
     /// Spawns the player at the level's player start, or at <paramref name="spawn"/> (x, y, z in Oni units, facing in degrees).
     /// <paramref name="orbit"/>: yaw relative to her facing, pitch (degrees), distance (m).
@@ -69,105 +102,271 @@ public partial class PlayMode : Node3D
     {
         Stop();
         _setup = setup;
-        _controller = spawn is [var x, var y, var z, var facing]
-            ? setup.CreateController(new System.Numerics.Vector3(x, y, z), Mathf.DegToRad(facing))
-            : setup.CreateController();
-        _world = new GodotCollisionWorld(this);
-        _camera.IgnoreBody(_world.Body);
-        _poser = new CharacterPoser(_controller);
-        _built = CharacterBuilder.Instantiate(CharacterBuilder.Prepare(setup.Character, textures));
-        _built.Root.Name = "Player";
-        AddChild(_built.Root);
+        _textures = textures;
+        _spawn = spawn;
+        _level = new GodotCollisionWorld(this);
+        _camera.IgnoreBody(_level.Body);
+        _world = new CombatWorld(_level);
+        SpawnPlayer();
         _script = script;
         _scriptTick = 0;
-        _spawnTicks = 0;
-        _placed = false;
         Check = script is null ? null : new WalkCheck(expectJump: script.Text.Contains("jump", StringComparison.Ordinal));
         Paused = false;
-        _camera.Reset(Target(_controller.Position), _controller.Facing);
+        _camera.Reset(Target(_player!.Position), _player.Facing);
         if (orbit is [var yaw, var pitch, var distance])
             _camera.Orbit(_camera.Yaw + Mathf.DegToRad(yaw), Mathf.DegToRad(pitch), distance);
         _camera.Current = true;
         Render(1, 0);
     }
 
+    /// <summary>The classes a sparring partner can be (the level's placed classes, loaded with their animations).</summary>
+    public void SetClasses(IReadOnlyList<CombatClass> classes)
+    {
+        _classes.Clear();
+        foreach (var c in classes) _classes[c.Name] = c;
+        Roster = new SparringRoster(classes.Select(c => c.Name).ToList(), _setup?.Character.ClassName);
+        RosterChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// G: a sparring partner of the roster's class in front of Konoko (or where there is room), facing her, on the other
+    /// team. Null when there is no class or no room.
+    /// </summary>
+    public Fighter? SpawnPartner(string? className = null)
+    {
+        if (_world is null || _player is null) return null;
+        if ((className ?? Roster.Selected) is not { } name || !_classes.TryGetValue(name, out var combatClass)) return null;
+        if (SparringRoster.SpawnPoint(_world, _player) is not { } spot) return null;
+        var to = _player.Ground - new System.Numerics.Vector2(spot.X, spot.Z);
+        return AddFighter(combatClass, spot, MathF.Atan2(to.X, to.Y), new SparringBrain(Roster.NextSettings()), team: 1);
+    }
+
+    /// <summary>X: removes every sparring partner (and the bodies of the dead).</summary>
+    public void ClearPartners()
+    {
+        if (_world is null) return;
+        foreach (var f in _world.Fighters.Where(f => f != _player).ToList()) RemoveFighter(f);
+    }
+
+    /// <summary>Applies the roster's passive mode and aggression to every partner (each keeps its own seed).</summary>
+    public void UpdatePartners()
+    {
+        if (_world is not null)
+            foreach (var f in _world.Fighters)
+                if (f.Brain is SparringBrain brain) brain.Settings = Roster.Settings with { Seed = brain.Settings.Seed };
+        RosterChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// <c>--duel</c>: a partner of <paramref name="className"/> is spawned in front of Konoko once she stands on the floor;
+    /// a scripted run then records a <see cref="DuelCheck"/>.
+    /// </summary>
+    public void StartDuel(string className) => _pendingDuel = className;
+
     public void Stop()
     {
-        _built?.Root.QueueFree();
-        _world?.Free();
-        _built = null;
+        _pendingDuel = null;
+        Duel = null;
+        foreach (var view in _views) view.Free();
+        _views.Clear();
+        _assets.Clear();
+        _level?.Free();
+        _level = null;
         _world = null;
-        _controller = null;
-        _poser = null;
+        _player = null;
         _setup = null;
         _script = null;
         Check = null;
         _camera.Current = false;
     }
 
-    public void SetLit(bool lit) => _built?.Assets.SetLit(lit);
+    /// <summary>R: Konoko again at the player start (or the --spawn spot) with full health; the fight goes on.</summary>
+    public void RespawnPlayer()
+    {
+        if (_world is null || _player is null) return;
+        RemoveFighter(_player);
+        SpawnPlayer();
+        _camera.Reset(Target(_player.Position), _player.Facing);
+    }
+
+    public void SetLit(bool lit)
+    {
+        _lit = lit;
+        foreach (var assets in _assets.Values) assets.SetLit(lit);
+    }
+
+    /// <summary>The player and every other fighter, with their character views.</summary>
+    public IReadOnlyList<FighterView> Views => _views;
+
+    /// <summary>Adds a fighter of <paramref name="combatClass"/> to the world with a view (sparring partners, duels).</summary>
+    public Fighter AddFighter(CombatClass combatClass, System.Numerics.Vector3 position, float facing, IBrain brain, int team)
+    {
+        var fighter = _world!.Spawn(FighterSetup.From(combatClass), position, facing, brain, team, floorSearch: SpawnSearch);
+        AddView(fighter, combatClass.Character);
+        return fighter;
+    }
+
+    public void RemoveFighter(Fighter fighter)
+    {
+        _world?.Remove(fighter);
+        var view = _views.FirstOrDefault(v => v.Fighter == fighter);
+        if (view is null) return;
+        view.Free();
+        _views.Remove(view);
+    }
+
+    private void SpawnPlayer()
+    {
+        var setup = _setup!;
+        var (position, facing) = _spawn is [var x, var y, var z, var degrees]
+            ? (new System.Numerics.Vector3(x, y, z), Mathf.DegToRad(degrees))
+            : (setup.Placement.Position, setup.Facing);
+        // Placed on the floor by the first physics ticks: the level's static body joins the space with the scene.
+        var fighter = FighterSetup.From(setup.Class);
+        if (FlipLift)
+            fighter = new FighterSetup
+            {
+                Name = fighter.Name, Moves = fighter.Moves, Stats = fighter.Stats, Shape = fighter.Shape,
+                Settings = fighter.Settings with { FlipLift = true },
+            };
+        _player = _world!.Spawn(fighter, position, facing, _brain, team: 0, health: setup.Health, floorSearch: null);
+        AddView(_player, setup.Character);
+        _spawnTicks = 0;
+        _placed = false;
+    }
+
+    private void AddView(Fighter fighter, Character character)
+    {
+        if (!_assets.TryGetValue(character, out var assets))
+        {
+            _assets[character] = assets = CharacterBuilder.Prepare(character, _textures);
+            assets.SetLit(_lit);
+        }
+        _views.Add(new FighterView(fighter, assets, this));
+    }
 
     public override void _PhysicsProcess(double delta)
     {
-        if (_controller is null || _world is null || _poser is null || Paused) return;
+        if (_world is null || _player is null || _level is null || Paused) return;
         if (!_placed)
         {
-            // The level's static body joins the physics space with the scene; give it a few ticks before deciding she falls.
-            _placed = _controller.PlaceOnFloor(_world, SpawnSearch) || ++_spawnTicks >= SpawnTicks;
+            _placed = _player.Controller.PlaceOnFloor(_level, SpawnSearch) || ++_spawnTicks >= SpawnTicks;
             if (!_placed) return;
         }
-        var intent = _script?.At(_scriptTick, _camera.Yaw) ?? PlayInput.Read(_camera.Yaw);
-        _controller.Step(intent, _world);
-        _poser.Update(_controller);
-        Check?.Record(_controller, _world);
+        if (_pendingDuel is { } duel)
+        {
+            _pendingDuel = null;
+            if (SpawnPartner(duel) is { } partner)
+            {
+                if (_script is not null)
+                {
+                    // The partner may stand to a side when something blocks the front: the scripted run looks at it.
+                    var toPartner = partner.Ground - _player.Ground;
+                    _camera.Reset(Target(_player.Position), MathF.Atan2(toPartner.X, toPartner.Y));
+                    Duel = new DuelCheck(_player, partner);
+                }
+            }
+            else
+            {
+                DuelFailed?.Invoke(_classes.ContainsKey(duel)
+                    ? $"no room for a '{duel}' partner in front of the player start"
+                    : $"'{duel}' is not placed in this level (classes: {string.Join(", ", _classes.Keys)})");
+            }
+        }
+        if (_script is not null) _brain.Input = _script.Controls(_scriptTick, _camera.Yaw);
+        else
+        {
+            var held = PlayInput.Read(_camera.Yaw, _punchClicked, _kickClicked);
+            _brain.Input = MouseFree ? held.WithoutAttacks() : held;   // the F10 panel frees the mouse: a click there never attacks
+        }
+        _punchClicked = _kickClicked = false;
+        _world.Step();
+        foreach (var view in _views) view.AfterTick();
+        Check?.Record(_player.Controller, _level);
+        Duel?.Record(_world, _level);
         if (_script is not null && ++_scriptTick == _script.TotalTicks) ScriptFinished?.Invoke();
     }
 
     public override void _Process(double delta)
     {
-        if (_controller is null) return;
-        if (ScriptedLook is { } look) _camera.Look(look);
+        if (_player is null) return;
+        if (ScriptedLook is { } look && !Paused) _camera.Look(look);
         Render(Paused ? 1 : (float)Engine.GetPhysicsInterpolationFraction(), delta);
     }
 
-    /// <summary>Mouse look and zoom while playing interactively; a click takes back a mouse released by focus loss.</summary>
+    /// <summary>
+    /// Mouse look and zoom while playing interactively; a click takes back a mouse released by focus loss, otherwise
+    /// left and right clicks are punches and kicks (latched, so a click shorter than a tick still counts).
+    /// </summary>
     public override void _UnhandledInput(InputEvent e)
     {
-        if (_controller is null || Paused || _script is not null || !_camera.Current) return;
-        if (e is InputEventMouseMotion motion && Input.MouseMode == Input.MouseModeEnum.Captured) _camera.Look(motion.Relative);
+        if (_player is null || Paused || _script is not null || !_camera.Current) return;
+        bool captured = Input.MouseMode == Input.MouseModeEnum.Captured;
+        if (e is InputEventMouseMotion motion && captured) _camera.Look(motion.Relative);
         else if (e.IsActionPressed(PlayInput.ZoomIn)) _camera.Zoom(-1);
         else if (e.IsActionPressed(PlayInput.ZoomOut)) _camera.Zoom(1);
-        else if (e is InputEventMouseButton { Pressed: true } && Input.MouseMode != Input.MouseModeEnum.Captured)
-            Input.MouseMode = Input.MouseModeEnum.Captured;
-        else return;
+        else if (MouseFree && e is InputEventMouseButton) return;
+        else if (e is InputEventMouseButton { Pressed: true } && !captured) Input.MouseMode = Input.MouseModeEnum.Captured;
+        else if (e.IsActionPressed(PlayInput.Punch)) _punchClicked = true;
+        else if (e.IsActionPressed(PlayInput.Kick)) _kickClicked = true;
+        else if (e.IsActionPressed(PlayInput.Respawn)) RespawnPlayer();
+        else if (!HandleSparringKey(e)) return;
         GetViewport().SetInputAsHandled();
     }
 
-    /// <summary>The overlay line: movement state, animation and frame, floor contact, speed.</summary>
+    /// <summary>The sparring keys (G spawn, X clear, [ ] class, P passive, − = aggression); true when one was pressed.</summary>
+    public bool HandleSparringKey(InputEvent e)
+    {
+        if (e.IsActionPressed(PlayInput.SparSpawn)) SpawnPartner();
+        else if (e.IsActionPressed(PlayInput.SparClear)) ClearPartners();
+        else if (e.IsActionPressed(PlayInput.SparPrevious)) Roster.Next(-1);
+        else if (e.IsActionPressed(PlayInput.SparNext)) Roster.Next(1);
+        else if (e.IsActionPressed(PlayInput.SparPassive)) Roster.SetPassive(!Roster.Settings.Passive);
+        else if (e.IsActionPressed(PlayInput.SparCalmer)) Roster.SetAggression(Roster.Settings.Aggression - 0.25f);
+        else if (e.IsActionPressed(PlayInput.SparFiercer)) Roster.SetAggression(Roster.Settings.Aggression + 0.25f);
+        else return false;
+        UpdatePartners();
+        return true;
+    }
+
+    /// <summary>The overlay lines: movement, then combat (health, current attack, lock target, last hit), then sparring.</summary>
     public string Status
     {
         get
         {
-            if (_controller is not { } c) return "";
+            if (_player is not { } p) return "";
+            var c = p.Controller;
             float speed = c.Velocity.Length() * OniSpace.Scale * InputScript.TicksPerSecond;
-            return $"play: {c.Mode} · {c.Animation.ShortName} {c.PoseFrame + 1}/{c.Animation.FrameCount} · " +
-                   $"{(c.OnFloor ? "on floor" : $"in air, {c.VerticalVelocity:0.00} u/tick")} · {speed:0.0} m/s" +
-                   (c.Varient != Formats.Templates.AnimationVarient.None ? $" · {c.Varient}" : "") +
-                   $" · feet {c.Position.X:0} {c.Position.Y:0.0} {c.Position.Z:0}" +
-                   $" · arm {_camera.ArmLength:0.0}/{_camera.Distance:0.0} m{(Paused ? " · paused" : "")}";
+            string move = $"play: {c.Mode} · {c.Animation.ShortName} {c.PoseFrame + 1}/{c.Animation.FrameCount} · " +
+                          $"{(c.OnFloor ? "on floor" : $"in air, {c.VerticalVelocity:0.00} u/tick")} · {speed:0.0} m/s" +
+                          (c.Varient != Formats.Templates.AnimationVarient.None ? $" · {c.Varient}" : "") +
+                          $" · feet {c.Position.X:0} {c.Position.Y:0.0} {c.Position.Z:0}" +
+                          $" · arm {_camera.ArmLength:0.0}/{_camera.Distance:0.0} m{(Paused ? " · paused" : "")}";
+            string attack = c.Animation.IsAttack ? c.Animation.ShortName : "-";
+            string target = _brain.LockTarget is { } t
+                ? $"{t.Name} {System.Numerics.Vector2.Distance(p.Ground, t.Ground):0} u, {t.Health}/{t.MaxHealth}"
+                : "none";
+            string last = p.LastHit is { } h
+                ? $"{h.Attack.ShortName} {h.Attacker.Name} → {h.Victim.Name}: {h.Outcome.ToString().ToLowerInvariant()}, {h.Damage} dmg" +
+                  (h.Reaction is { } r ? $", {r}" : "")
+                : "-";
+            var partners = _world!.Fighters.Where(f => f != p).ToList();
+            string sparring = $"sparring: {partners.Count(f => f.Alive)} up, {partners.Count(f => !f.Alive)} down · next {Roster.Selected ?? "-"} " +
+                              $"({(Roster.Settings.Passive ? "passive" : $"aggression {Roster.Settings.Aggression:0.##}")}) · " +
+                              "G spawn · [ ] class · P passive · −/= aggression · X clear · F10 panel";
+            return $"{move}\nfight: health {p.Health}/{p.MaxHealth}{(p.Alive ? "" : " (dead: R respawns)")} · attack {attack} · " +
+                   $"lock {target} · last hit {last}\n{sparring}";
         }
     }
 
     private void Render(float alpha, double delta)
     {
-        var c = _controller!;
-        var feet = OniSpace.ToEngine(c.InterpolatedPosition(alpha));
-        _built!.Root.Position = new Vector3(feet.X, feet.Y, feet.Z);
-        _built.Root.Quaternion = new Quaternion(Vector3.Up, c.InterpolatedFacing(alpha));
-        _built.Apply(_poser!.Interpolated(alpha));
-        _camera.Follow(Target(c.InterpolatedPosition(alpha)), delta);
-        // A wall right behind her pulls the camera into her body: hide her rather than show her insides.
-        _built.Root.Visible = _camera.ArmLength >= HideWithin;
+        var p = _player!;
+        var camera = _camera.Current ? _camera.View : GetViewport().GetCamera3D();
+        foreach (var view in _views)
+            // A wall right behind her pulls the camera into her body: hide her rather than show her insides.
+            view.Render(alpha, delta, camera, view.Fighter != p || _camera.ArmLength >= HideWithin);
+        _camera.Follow(Target(p.Controller.InterpolatedPosition(alpha)), delta);
     }
 
     private Vector3 Target(System.Numerics.Vector3 feet)
