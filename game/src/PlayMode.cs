@@ -258,7 +258,13 @@ public partial class PlayMode : Node3D
             _pendingDuel = null;
             if (SpawnPartner(duel) is { } partner)
             {
-                if (_script is not null) Duel = new DuelCheck(_player, partner);
+                if (_script is not null)
+                {
+                    // The partner may stand to a side when something blocks the front: the scripted run looks at it.
+                    var toPartner = partner.Ground - _player.Ground;
+                    _camera.Reset(Target(_player.Position), MathF.Atan2(toPartner.X, toPartner.Y));
+                    Duel = new DuelCheck(_player, partner);
+                }
             }
             else
             {
