@@ -32,6 +32,7 @@ public partial class Main : Node3D
     private FreeCamera _camera = null!;
     private CharacterMode _characters = null!;
     private PlayMode _play = null!;
+    private SparringPanel _sparring = null!;
     private bool _flying;
     private int _walkCountdown = -1;
     private readonly Stopwatch _batchClock = Stopwatch.StartNew();
@@ -76,6 +77,9 @@ public partial class Main : Node3D
             Camera = _camera, PlayCamera = _play.Camera, PlayStatus = () => _play.Active ? _play.Status : null,
         };
         ui.AddChild(_overlay);
+        _sparring = new SparringPanel { Name = "Sparring" };
+        ui.AddChild(_sparring);
+        _sparring.Bind(_play);
         _loading = new LoadingScreen();
         ui.AddChild(_loading);
         _picker = new LevelPicker();
@@ -103,6 +107,11 @@ public partial class Main : Node3D
                 break;
             case Key.F8 when _play.Active && !_picker.Visible:
                 SetFlying(!_flying);
+                break;
+            case Key.F10 when _play.Active && !_picker.Visible:
+                _sparring.Visible = !_sparring.Visible;
+                _sparring.Sync();
+                UpdatePlayFocus();
                 break;
             case Key.F1:
                 _overlay.ToggleHelp();
@@ -254,17 +263,19 @@ public partial class Main : Node3D
         var clock = Stopwatch.StartNew();
         try
         {
-            var (level, characters, player) = await Task.Run(() =>
+            var (level, characters, player, classes) = await Task.Run(() =>
             {
                 var loaded = LevelLoader.Load(data, number, new LoadOptions { Progress = p => _loading.Report(0.8f * p) });
-                // Play loads the player start's class once more, with its movement animations, while the files are open.
+                // Play loads the player start's class once more, with its animations, and every placed class for the
+                // sparring partners (milestone 4 spec §3.2), while the files are open.
                 var setup = play ? PlayerLoader.Load(data, number) : null;
-                return (loaded, LoadLevelCharacters(data, number), setup);
+                var placed = play ? CombatClassLoader.LoadPlaced(data, number) : null;
+                return (loaded, LoadLevelCharacters(data, number), setup, placed);
             });
             long decodeMs = clock.ElapsedMilliseconds;
             ShowLevel(level, characters);
             if (play && player is null) throw new InvalidOperationException($"level {number} has no usable player start");
-            if (player is not null) StartPlay(player);
+            if (player is not null) StartPlay(player, classes ?? Array.Empty<CombatClass>());
             long totalMs = clock.ElapsedMilliseconds;
 
             int issues = level.Issues.Count + characters.Issues.Count;
@@ -349,7 +360,7 @@ public partial class Main : Node3D
     }
 
     /// <summary>Spawns Konoko at the player start; scripted runs take their input from --input.</summary>
-    private void StartPlay(PlayerSetup player)
+    private void StartPlay(PlayerSetup player, IReadOnlyList<CombatClass> classes)
     {
         InputScript? script = null;
         if (_args.ScriptedPlay)
@@ -366,6 +377,7 @@ public partial class Main : Node3D
         }
         _play.FlipLift = _args.FlipLift;
         _play.Start(player, _characterTextures, script, _args.Play ? _args.Orbit : null, _args.Spawn);
+        _play.SetClasses(classes);
         _play.ScriptedLook = _args.Look is [var lookX, var lookY] ? new Vector2(lookX, lookY) : null;
         _play.SetLit(_charactersLit);
         _levelCharacters?.SetPlayerHidden(true);
@@ -382,6 +394,7 @@ public partial class Main : Node3D
     {
         if (!_play.Active) return;
         _play.Stop();
+        _sparring.Visible = false;
         _levelCharacters?.SetPlayerHidden(false);
         if (_levelCharacters is not null) _overlay.SetCharacters(_levelCharacters.Summary);
         _flying = false;
@@ -413,7 +426,9 @@ public partial class Main : Node3D
         if (!_play.Active) return;
         bool playing = !_picker.Visible && !_flying;
         _play.Paused = !playing;
-        if (!_args.Batch) Input.MouseMode = playing ? Input.MouseModeEnum.Captured : Input.MouseModeEnum.Visible;
+        // The sparring panel keeps the fight going but needs the mouse: a world click must not take it back.
+        _play.MouseFree = _sparring.Visible;
+        if (!_args.Batch) Input.MouseMode = playing && !_sparring.Visible ? Input.MouseModeEnum.Captured : Input.MouseModeEnum.Visible;
     }
 
     /// <summary>The input script ended: freeze for the screenshot, or let her settle and report the walk check.</summary>

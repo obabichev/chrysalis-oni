@@ -31,6 +31,7 @@ public partial class PlayMode : Node3D
     private readonly PlayerBrain _brain = new();
     private readonly List<FighterView> _views = new();
     private readonly Dictionary<Character, CharacterAssets> _assets = new();
+    private readonly Dictionary<string, CombatClass> _classes = new(StringComparer.Ordinal);
     private PlayCamera _camera = null!;
     private PlayerSetup? _setup;
     private CombatWorld? _world;
@@ -48,6 +49,15 @@ public partial class PlayMode : Node3D
     public event Action? ScriptFinished;
 
     public bool Active => _player is not null;
+
+    /// <summary>The sparring partners' class list and settings (the level's placed classes).</summary>
+    public SparringRoster Roster { get; private set; } = new(Array.Empty<string>());
+
+    /// <summary>Raised when the roster's selection or settings change (the sparring panel follows it).</summary>
+    public event Action? RosterChanged;
+
+    /// <summary>True while a settings panel needs the free mouse: world clicks neither take it back nor punch or kick.</summary>
+    public bool MouseFree { get; set; }
 
     /// <summary>The world freezes (F8 free camera, the level picker, a scripted screenshot).</summary>
     public bool Paused { get; set; }
@@ -100,6 +110,44 @@ public partial class PlayMode : Node3D
             _camera.Orbit(_camera.Yaw + Mathf.DegToRad(yaw), Mathf.DegToRad(pitch), distance);
         _camera.Current = true;
         Render(1, 0);
+    }
+
+    /// <summary>The classes a sparring partner can be (the level's placed classes, loaded with their animations).</summary>
+    public void SetClasses(IReadOnlyList<CombatClass> classes)
+    {
+        _classes.Clear();
+        foreach (var c in classes) _classes[c.Name] = c;
+        Roster = new SparringRoster(classes.Select(c => c.Name).ToList(), _setup?.Character.ClassName);
+        RosterChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// G: a sparring partner of the roster's class in front of Konoko (or where there is room), facing her, on the other
+    /// team. Null when there is no class or no room.
+    /// </summary>
+    public Fighter? SpawnPartner(string? className = null)
+    {
+        if (_world is null || _player is null) return null;
+        if ((className ?? Roster.Selected) is not { } name || !_classes.TryGetValue(name, out var combatClass)) return null;
+        if (SparringRoster.SpawnPoint(_world, _player) is not { } spot) return null;
+        var to = _player.Ground - new System.Numerics.Vector2(spot.X, spot.Z);
+        return AddFighter(combatClass, spot, MathF.Atan2(to.X, to.Y), new SparringBrain(Roster.NextSettings()), team: 1);
+    }
+
+    /// <summary>X: removes every sparring partner (and the bodies of the dead).</summary>
+    public void ClearPartners()
+    {
+        if (_world is null) return;
+        foreach (var f in _world.Fighters.Where(f => f != _player).ToList()) RemoveFighter(f);
+    }
+
+    /// <summary>Applies the roster's passive mode and aggression to every partner (each keeps its own seed).</summary>
+    public void UpdatePartners()
+    {
+        if (_world is not null)
+            foreach (var f in _world.Fighters)
+                if (f.Brain is SparringBrain brain) brain.Settings = Roster.Settings with { Seed = brain.Settings.Seed };
+        RosterChanged?.Invoke();
     }
 
     public void Stop()
@@ -216,15 +264,31 @@ public partial class PlayMode : Node3D
         if (e is InputEventMouseMotion motion && captured) _camera.Look(motion.Relative);
         else if (e.IsActionPressed(PlayInput.ZoomIn)) _camera.Zoom(-1);
         else if (e.IsActionPressed(PlayInput.ZoomOut)) _camera.Zoom(1);
+        else if (MouseFree && e is InputEventMouseButton) return;
         else if (e is InputEventMouseButton { Pressed: true } && !captured) Input.MouseMode = Input.MouseModeEnum.Captured;
         else if (e.IsActionPressed(PlayInput.Punch)) _punchClicked = true;
         else if (e.IsActionPressed(PlayInput.Kick)) _kickClicked = true;
         else if (e.IsActionPressed(PlayInput.Respawn)) RespawnPlayer();
-        else return;
+        else if (!HandleSparringKey(e)) return;
         GetViewport().SetInputAsHandled();
     }
 
-    /// <summary>The overlay lines: movement, then combat (health, current attack, lock target, last hit).</summary>
+    /// <summary>The sparring keys (G spawn, X clear, [ ] class, P passive, − = aggression); true when one was pressed.</summary>
+    public bool HandleSparringKey(InputEvent e)
+    {
+        if (e.IsActionPressed(PlayInput.SparSpawn)) SpawnPartner();
+        else if (e.IsActionPressed(PlayInput.SparClear)) ClearPartners();
+        else if (e.IsActionPressed(PlayInput.SparPrevious)) Roster.Next(-1);
+        else if (e.IsActionPressed(PlayInput.SparNext)) Roster.Next(1);
+        else if (e.IsActionPressed(PlayInput.SparPassive)) Roster.SetPassive(!Roster.Settings.Passive);
+        else if (e.IsActionPressed(PlayInput.SparCalmer)) Roster.SetAggression(Roster.Settings.Aggression - 0.25f);
+        else if (e.IsActionPressed(PlayInput.SparFiercer)) Roster.SetAggression(Roster.Settings.Aggression + 0.25f);
+        else return false;
+        UpdatePartners();
+        return true;
+    }
+
+    /// <summary>The overlay lines: movement, then combat (health, current attack, lock target, last hit), then sparring.</summary>
     public string Status
     {
         get
@@ -245,8 +309,12 @@ public partial class PlayMode : Node3D
                 ? $"{h.Attack.ShortName} {h.Attacker.Name} → {h.Victim.Name}: {h.Outcome.ToString().ToLowerInvariant()}, {h.Damage} dmg" +
                   (h.Reaction is { } r ? $", {r}" : "")
                 : "-";
+            var partners = _world!.Fighters.Where(f => f != p).ToList();
+            string sparring = $"sparring: {partners.Count(f => f.Alive)} up, {partners.Count(f => !f.Alive)} down · next {Roster.Selected ?? "-"} " +
+                              $"({(Roster.Settings.Passive ? "passive" : $"aggression {Roster.Settings.Aggression:0.##}")}) · " +
+                              "G spawn · [ ] class · P passive · −/= aggression · X clear · F10 panel";
             return $"{move}\nfight: health {p.Health}/{p.MaxHealth}{(p.Alive ? "" : " (dead: R respawns)")} · attack {attack} · " +
-                   $"lock {target} · last hit {last} · {_world!.Fighters.Count - 1} others";
+                   $"lock {target} · last hit {last}\n{sparring}";
         }
     }
 

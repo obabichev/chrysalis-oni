@@ -13,6 +13,8 @@ public static class PlayInput
     public const string Forward = "move_forward", Back = "move_back", Left = "move_left", Right = "move_right";
     public const string Sprint = "sprint", Walk = "walk", Jump = "jump", Crouch = "crouch";
     public const string Punch = "punch", Kick = "kick", Respawn = "respawn";
+    public const string SparSpawn = "spar_spawn", SparClear = "spar_clear", SparPrevious = "spar_previous", SparNext = "spar_next";
+    public const string SparPassive = "spar_passive", SparCalmer = "spar_calmer", SparFiercer = "spar_fiercer";
     public const string ZoomIn = "camera_zoom_in", ZoomOut = "camera_zoom_out";
 
     public static void Register()
@@ -26,6 +28,13 @@ public static class PlayInput
         Add(Jump, Key.Space);
         Add(Crouch, Key.Ctrl, Key.C);
         Add(Respawn, Key.R);
+        Add(SparSpawn, Key.G);
+        Add(SparClear, Key.X);
+        Add(SparPrevious, Key.Bracketleft);
+        Add(SparNext, Key.Bracketright);
+        Add(SparPassive, Key.P);
+        Add(SparCalmer, Key.Minus);
+        Add(SparFiercer, Key.Equal);
         AddButton(Punch, MouseButton.Left);
         AddButton(Kick, MouseButton.Right);
         AddButton(ZoomIn, MouseButton.WheelUp);
