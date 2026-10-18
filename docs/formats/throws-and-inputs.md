@@ -453,3 +453,26 @@ the slide-in) are named constants for the feel sign-off.
 | jump, back + P while FallingForward | `jump_bk_punch` → FlyingForward |
 | any TRAM with an air from state and type Jump* | none (no double jump) |
 | air moves | pelvis height constant (max − min < 1e-3), \|root travel\| < 2.2 |
+
+## 10. Rules added while implementing (milestone 4)
+
+- **R-LockMove.** With a soft-lock target the move direction relative to the facing picks Oni's families: forward runs,
+  back runs, sidesteps, their first steps and stops, `run_ss`, `run_bk_ss` and `ss_lt/rt_run` transitions, the back jump
+  and the crouch escapes. The walk modifier walks forward only. Without a target she finishes a back run or sidestep
+  with its stop, then moves as in milestone 3.
+- **R-LockTurn.** With a target she turns toward it at 15° per tick (900°/s) in idles, locomotion, blocks and taunts,
+  standing still too; attacks, throws and NoTurn animations keep their facing.
+- **R-LockSnap.** An attack starts facing the soft-lock target, except the NoTurn side attacks and the throws.
+- **Lock target.** The nearest living opponent within 40 units and ±60° of her facing; kept out of the cone, and for
+  30 ticks out of range (up to 1.25 × range); dropped at once when it dies or leaves the world.
+- **Getting up by input.** Lying down, a direction relative to the facing gets up that way (§2.5's types); with crouch
+  held, forward and back get up crouched; punch, kick and back + kick are the attack get-ups.
+- **Final rotation.** An animation that runs to its end turns the facing by its final rotation (`getup_kick_bk`,
+  `jump_bk_punch/kick`); the pose captured for the next blend is turned back so the body does not spin.
+- **Throws.** A victim in a block animation cannot be thrown (no target lists the Blocking states); the thrower's
+  candidate must be able to interrupt its current animation; the victim slides to its spot over the target's blend.
+- **R-FlipPhysics (made concrete).** In the air the capsule's bottom is max(4, toe offset): the flip lifts it to 8.7. A
+  capsule that comes to rest on something lands when a floor lies within its bottom. Measured with a running tap jump: a
+  plain jump clears a 14-unit ledge, a flip 19. `FlipLift` (off; `--flip-lift`) restarts the jump-hold lift once per jump.
+- **Input buffer.** R-Buffer's 8 ticks (punch and kick presses as well as jump and crouch) are one setting,
+  `ControllerSettings.InputBufferTicks`, not a combat setting.

@@ -276,3 +276,26 @@ Damage: 0 or half; knockback: half [R-BlockPush]. Out-of-combat characters (plai
 - Knockback units and duration (R-Knockback) need the user's feel check.
 - Per-frame extent lengths of side/back moves follow a convention we could not reproduce; harmless as long as only the
   ring/max reach feed the AI.
+
+## 11. Rules added while implementing (milestone 4)
+
+The combat world (`src/OniNextgen.Simulation/CombatWorld.cs`, `Fighter.cs`, `HitTest.cs`, `Reactions.cs`) follows §3–§7.
+Running the rules against the data made these choices necessary; they are our rules, tagged **[R]** like the others.
+
+- **R-HitTest (made concrete).** The geometry is the animation frame shown after the tick, without the transition
+  blend; one sphere per bone, the victim's arms included. Measured: Konoko's jab reaches a striker in his plain idle up
+  to 15 units (frame 8), her forward kick up to 20.
+- **R-Team.** Attacks hit only fighters of other teams; a thrown body (§8) hits anyone but the thrower, who is invulnerable.
+- **Order of a tick.** Brains think on the previous tick's world; every fighter's new animation starts before any
+  controller moves; characters are pushed apart; then hits land, all of them (R-Trade), a second hit on the same tick
+  finding a dead victim being dropped.
+- **R-VarientSwitch.** Entering or leaving combat mode replaces an idle at once with the other varient's idle (the
+  combat idles carry BlockHigh), instead of waiting for the old idle to end.
+- **Combat mode** also holds while a fighter has a target (the player's soft lock, a partner's opponent).
+- **Block exit.** The block is held for the stun length, then its exit animation interrupts the loop at once.
+- **Death** holds the fallen idle for good; the dead have no character collision and ignore hits.
+- **Classes without attacks.** `SH_dream_lab`, `SH_generic`, `Shinzom_generic`, `bdfem_1`–`4` (AE = vanilla) have no
+  standing punch or kick; as sparring partners they move and block only. Every placed class has every reaction, get-up
+  and death lookup of §4.
+- **AI guard.** A sparring partner raises the block animation while it guards (`CombatIntent.Guard`), deciding once per
+  opponent attack; the player blocks passively only.
