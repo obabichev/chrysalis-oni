@@ -69,6 +69,7 @@ public partial class Main : Node3D
         _play = new PlayMode { Name = "Play" };
         AddChild(_play);
         _play.ScriptFinished += OnScriptFinished;
+        _play.DuelFailed += message => Fail($"Duel: {message}");
 
         var ui = new CanvasLayer();
         AddChild(ui);
@@ -378,6 +379,9 @@ public partial class Main : Node3D
         _play.FlipLift = _args.FlipLift;
         _play.Start(player, _characterTextures, script, _args.Play ? _args.Orbit : null, _args.Spawn);
         _play.SetClasses(classes);
+        if (_args.Aggression is { } aggression) _play.Roster.SetAggression(aggression);
+        if (_args.Passive) _play.Roster.SetPassive(true);
+        if (_args.Duel is { } duel) _play.StartDuel(duel);
         _play.ScriptedLook = _args.Look is [var lookX, var lookY] ? new Vector2(lookX, lookY) : null;
         _play.SetLit(_charactersLit);
         _levelCharacters?.SetPlayerHidden(true);
@@ -445,11 +449,26 @@ public partial class Main : Node3D
         }
     }
 
-    /// <summary>Prints the walk-check line and quits: 0 passed, 5 failed (FPS is judged only with a window).</summary>
+    /// <summary>
+    /// Prints the walk-check line and quits: 0 passed, 5 failed; a duel prints its duel-check line instead and quits with
+    /// 0 or 6 (FPS is judged only with a window).
+    /// </summary>
     private void ReportWalkCheck()
     {
-        var check = _play.Check!;
         double? fps = DisplayServer.GetName() == "headless" ? null : Engine.GetFramesPerSecond();
+        if (_play.Duel is { } duel)
+        {
+            var partner = _play.World!.Fighters.FirstOrDefault(f => f != _play.Player)?.Name ?? "?";
+            GD.Print($"duel level {_levelNumber} '{_play.Setup?.Character.ClassName}' vs '{partner}': {duel.Summary(fps)}");
+            GetTree().Quit(duel.Failures(fps).Count == 0 ? 0 : 6);
+            return;
+        }
+        if (_args.Duel is not null)
+        {
+            Fail("Duel: the partner never appeared");
+            return;
+        }
+        var check = _play.Check!;
         bool onFloor = _play.Controller!.OnFloor;
         GD.Print($"walk level {_levelNumber} '{_play.Setup?.Character.ClassName}': {check.Summary(onFloor, fps)}");
         GetTree().Quit(check.Failures(onFloor, fps).Count == 0 ? 0 : 5);

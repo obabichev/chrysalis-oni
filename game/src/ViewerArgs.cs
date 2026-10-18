@@ -20,12 +20,15 @@ namespace OniNextgen.Game;
 /// (pixels, through the same path as the mouse; for checking the camera against walls while it turns).
 /// --collision shows the level's collision triangles (F9). --flip-lift gives Konoko's jump flip extra lift (R-FlipPhysics
 /// option, off by default).
+/// Duels (milestone 4): --duel=CLASS with --play spawns a sparring partner of that placed class in front of Konoko at
+/// the start; with --input the run reports a duel check (like the walk check) instead; --aggression=0..1 sets the
+/// partners' aggression (default 0.5); --passive makes them passive (they face her and block, for screenshots).
 /// Pure C# (no Godot types) so the tests can compile it.
 /// </summary>
 public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels, float[]? Camera = null, string? Screenshot = null,
     string? Character = null, string? Animation = null, int? Frame = null, float[]? Orbit = null, int SettleFrames = 30,
     bool ShowCollision = false, bool Play = false, string? Input = null, float[]? Spawn = null, float[]? Look = null,
-    bool FlipLift = false)
+    bool FlipLift = false, string? Duel = null, float? Aggression = null, bool Passive = false)
 {
     /// <summary>Running unattended: never open dialogs, quit with an exit code instead.</summary>
     public bool Batch => ExitAfterLoad || PrintLevels || Screenshot is not null || ScriptedPlay;
@@ -40,9 +43,10 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     {
         int? level = null, frame = null;
         int settle = 30;
-        bool exitAfterLoad = false, printLevels = false, collision = false, play = false, flipLift = false;
+        bool exitAfterLoad = false, printLevels = false, collision = false, play = false, flipLift = false, passive = false;
         float[]? camera = null, orbit = null, spawn = null, look = null;
-        string? screenshot = null, character = null, animation = null, input = null;
+        string? screenshot = null, character = null, animation = null, input = null, duel = null;
+        float? aggression = null;
         foreach (var arg in args)
         {
             if (arg.StartsWith("--level=", StringComparison.Ordinal) && int.TryParse(arg["--level=".Length..], out int n))
@@ -77,9 +81,15 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 spawn = at;
             else if (arg.StartsWith("--look=", StringComparison.Ordinal) && ParseFloats(arg["--look=".Length..], 2) is { } l)
                 look = l;
+            else if (arg == "--passive")
+                passive = true;
+            else if (arg.StartsWith("--duel=", StringComparison.Ordinal) && arg.Length > "--duel=".Length)
+                duel = arg["--duel=".Length..];
+            else if (arg.StartsWith("--aggression=", StringComparison.Ordinal) && ParseFloats(arg["--aggression=".Length..], 1) is [var a] && a is >= 0 and <= 1)
+                aggression = a;
         }
         return new ViewerArgs(level, exitAfterLoad, printLevels, camera, screenshot, character, animation, frame, orbit, settle,
-            collision, play, input, spawn, look, flipLift);
+            collision, play, input, spawn, look, flipLift, duel, aggression, passive);
     }
 
     private static float[]? ParseFloats(string text, int count)

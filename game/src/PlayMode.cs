@@ -44,9 +44,16 @@ public partial class PlayMode : Node3D
     private int _spawnTicks;
     private bool _placed, _lit;
     private bool _punchClicked, _kickClicked;
+    private string? _pendingDuel;
 
     /// <summary>Raised once, on the tick the input script ends.</summary>
     public event Action? ScriptFinished;
+
+    /// <summary>Raised when the duel's partner cannot be spawned (unknown class, no room in front of Konoko).</summary>
+    public event Action<string>? DuelFailed;
+
+    /// <summary>The duel check of a scripted duel (<c>--duel</c> with <c>--input</c>), once its partner stands.</summary>
+    public DuelCheck? Duel { get; private set; }
 
     public bool Active => _player is not null;
 
@@ -150,8 +157,16 @@ public partial class PlayMode : Node3D
         RosterChanged?.Invoke();
     }
 
+    /// <summary>
+    /// <c>--duel</c>: a partner of <paramref name="className"/> is spawned in front of Konoko once she stands on the floor;
+    /// a scripted run then records a <see cref="DuelCheck"/>.
+    /// </summary>
+    public void StartDuel(string className) => _pendingDuel = className;
+
     public void Stop()
     {
+        _pendingDuel = null;
+        Duel = null;
         foreach (var view in _views) view.Free();
         _views.Clear();
         _assets.Clear();
@@ -238,11 +253,26 @@ public partial class PlayMode : Node3D
             _placed = _player.Controller.PlaceOnFloor(_level, SpawnSearch) || ++_spawnTicks >= SpawnTicks;
             if (!_placed) return;
         }
+        if (_pendingDuel is { } duel)
+        {
+            _pendingDuel = null;
+            if (SpawnPartner(duel) is { } partner)
+            {
+                if (_script is not null) Duel = new DuelCheck(_player, partner);
+            }
+            else
+            {
+                DuelFailed?.Invoke(_classes.ContainsKey(duel)
+                    ? $"no room for a '{duel}' partner in front of the player start"
+                    : $"'{duel}' is not placed in this level (classes: {string.Join(", ", _classes.Keys)})");
+            }
+        }
         _brain.Input = _script?.Controls(_scriptTick, _camera.Yaw) ?? PlayInput.Read(_camera.Yaw, _punchClicked, _kickClicked);
         _punchClicked = _kickClicked = false;
         _world.Step();
         foreach (var view in _views) view.AfterTick();
         Check?.Record(_player.Controller, _level);
+        Duel?.Record(_world, _level);
         if (_script is not null && ++_scriptTick == _script.TotalTicks) ScriptFinished?.Invoke();
     }
 

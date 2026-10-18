@@ -19,13 +19,10 @@ public sealed class CombatDriver
     /// <summary>The script of each fighter, by id: a function of the tick (1 = the first tick run).</summary>
     public Dictionary<int, Func<int, CombatIntent>> Scripts { get; } = new();
 
-    public Fighter Add(Vector3 position, float facing, int team = 0, FighterSetup? setup = null, int? health = null)
-    {
-        Fighter? self = null;
-        self = World.Spawn(setup ?? Konoko, position, facing,
-            new DelegateBrain((w, f) => Scripts.TryGetValue(f.Id, out var s) ? s(w.Tick) : CombatIntent.None), team, health);
-        return self;
-    }
+    public Fighter Add(Vector3 position, float facing, int team = 0, FighterSetup? setup = null, int? health = null,
+        float? floorSearch = 50) =>
+        World.Spawn(setup ?? Konoko, position, facing,
+            new DelegateBrain((w, f) => Scripts.TryGetValue(f.Id, out var s) ? s(w.Tick) : CombatIntent.None), team, health, floorSearch);
 
     /// <summary>Konoko at the origin facing +Z and a second fighter <paramref name="distance"/> ahead facing her.</summary>
     public static (CombatDriver Driver, Fighter A, Fighter B) Duel(float distance, ICollisionWorld? level = null,
