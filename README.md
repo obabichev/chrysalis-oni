@@ -96,7 +96,7 @@ Scripted runs (arguments after `--`): `--level=N`, `--exit-after-load`, `--print
 reading, since the first frames include shader compilation), `--collision`, `--character=CLASS` (or `all` with
 `--exit-after-load`), `--anim=NAME`, `--frame=N`, `--orbit=yaw,pitch,distance`. Play: `--play` (with `--level=N`),
 `--input=SCRIPT` (for example `wait:1s,forward:3s,forward+jump:20t,wait:2s`; actions `wait forward back left right walk
-sprint jump crouch`, joined with `+`, durations `s`, `ms` or `t` ticks; the run then either freezes for `--screenshot`
+sprint jump crouch punch kick`, joined with `+`, durations `s`, `ms` or `t` ticks; the run then either freezes for `--screenshot`
 or prints a walk-check line and exits 0 or 5), `--spawn=x,y,z,facing` (Oni units, degrees), `--orbit` relative to
 Konoko's facing, `--look=dx,dy` (turns the play camera by that much mouse motion, in pixels, every frame),
 `--flip-lift` (the jump flip's optional extra lift). Duels: `--duel=CLASS` spawns a sparring partner of a class the level
