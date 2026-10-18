@@ -1,7 +1,7 @@
 # Milestone 4b: Firearms — Design
 
 - **Date:** 2026-10-18
-- **Status:** Draft for review
+- **Status:** Approved 2026-10-18; §7 added after the format survey
 - **Project:** oni-nextgen (working name)
 - **Builds on:** milestones [3](2026-10-12-milestone3-movement-design.md) and [4](2026-10-12-milestone4-melee-combat-design.md)
   (including its §8 combat stance). Their principles, layering and error policy apply unchanged unless stated here.
@@ -12,7 +12,7 @@
 Shots are Oni's own particle classes running in a new, data-driven particle engine, so each weapon's projectile
 speed, damage, explosions and child effects come from the user's files.
 
-**Controls (decided):**
+**Controls (decided; revised in §7 item 2):**
 
 | Input | Action |
 |---|---|
@@ -144,3 +144,54 @@ Each decoder is tested against OniSplit's XML for every instance in both data se
 8. Armed sparring brain.
 9. Godot: weapon and pickup views, particle drawing, HUD, controls.
 10. Range checks, real-data checks, visual verification and docs.
+
+## 7. Amendments after the format survey (2026-10-18)
+
+The survey covered every weapon class, every particle class and every weapon/power-up/armed-character placement in both
+data sets, Oni's own key configuration and manual, and the community docs. Details: `docs/formats/weapons.md` and
+`docs/formats/particles.md` (rules named R-… there). These findings take precedence over earlier sections. AE and vanilla
+are identical for weapons, reachable particles and their tables.
+
+1. **Ten real weapons.** All 12 `ONWC` decode, but `w10_sni` is never used and `w12_ba2` is the Wave Motion Cannon's
+   beam emitter. Done-when 1 covers the 10 real ones; `w11_ba1` (Barabas's Wave Motion Cannon: no reload, no run or
+   jump, two fire modes, a 75-tick warm-up) is held by Barabas only, but Konoko can use it when she takes it.
+2. **Controls follow Oni's own layout (user's decision):** left mouse fires (punches when unarmed), right mouse kicks,
+   **F punches armed or not** (a rifle gets its butt strike), **Q** picks up or holsters/draws, **E** drops, **R**
+   reloads, respawn moves to **F5**, sparring spawn stays on **G**. This replaces §1's table.
+3. **Holstered weapons are hidden** (user's decision): the data gives no holster position.
+4. **No auto-aim is a deliberate departure:** the original aims automatically by default (90° arc, 40 units) and draws
+   the crosshair where the barrel ray hits. We keep §1's choice (no assist) and aim the barrel at the crosshair point
+   in the screen centre, which puts the shot where the crosshair is.
+5. **Weapons drive particles through events** (corrects §3.3): each emitter slot of a weapon is a persistent particle
+   attached to the gun; the weapon sends it events per shot, on trigger press and release, on draw/holster and on
+   reload. The Superball Gun's detonate-on-release, the Phase Stream's per-tick ammo drain and the Wave Motion Cannon's
+   warm-up follow from this.
+6. **The reachable particle set is 160 of 921 classes, using all 15 event types and 49 of 69 action types.** There is
+   no small bullets-only core: movement, variables, emitters, links/contrails, homing, bounce, explosions and impact
+   tables come together. Units in the data are seconds; everything converts to ticks at load. Four classes the weapons
+   name exist in neither data set: they are inert with a warning (unknown *actions* stay a load error).
+7. **Impact effects are in scope:** they need the impact-effect, impact-type, material and texture-material tables, the
+   bone materials of each class, and the level collision query must return the texture it hit.
+8. **Swept collision is mandatory:** shots move up to 100 units per tick (Mercury Bow), so particles test the segment
+   they travel each tick against the level and the bone spheres.
+9. **Being shot (corrects §3.2):** damage type 0 (pistol, SMG, phase rifle, darts) plays only an upper-body **hit
+   overlay** on top of the current animation (Konoko and Striker have one; others take damage and knockback only);
+   damage types 1–5 stun, knock down or blow up; class damage factors resist stun and knockback per type. Shots
+   cannot be blocked. Some explosions and darts hurt their own shooter. The melee pipeline gains an overlay path.
+10. **Knockdowns disarm:** every knockdown and blow-up drops the victim's gun (the data's DropWeapon flag), so melee is
+    the main way to make enemies drop weapons.
+11. **Disarm throws need the collection-merge fix:** our merge rule hides all of Konoko's disarms (and red's and the
+    swat's); throw entries become keyed by target type too (R-ThrowMerge). Disarm targets are right-handed, so
+    left-handed ninjas are disarmed through a left/right equivalence rule (R-DisarmHand). Only Konoko's family can
+    disarm rifles.
+12. **Placements:** 16 placed weapons (none in levels 1, 2, 4, 6, 13, 14), 143 power-ups (26 clips, 27 cells, 49 hypos,
+    14 shields, 25 cloaks, 2 LSI), 348 armed characters. Placed weapons have no ammo field and start full (our rule).
+    Konoko starts armed only in levels 2, 3, 4 and 18. Hypos, shields, cloaks and LSI decode and are drawn but cannot
+    be picked up until their milestones. Carry limits as in Oni: 7 clips and 7 cells; an early reload wastes the rest
+    of the magazine.
+13. **Reloads follow the data:** the overlays start from standing (the Scram Cannon's from anything), so she reloads
+    standing; the magazine refills at the overlay's action frame.
+14. **Homing and steering** (Van de Graaff, Scram Cannon, Screaming Cannon) and particle gravity, drag, bounce and
+    blast falloff are undocumented: our rules (R-…) approximate them and the feel review judges them.
+15. **Vanilla coverage:** the "every armed placement has its armed animations" check runs on our own decoder, since the
+    XML exports cover only levels 0 and 1 of vanilla. `ninjabot` has no armed stances (documented fallback).

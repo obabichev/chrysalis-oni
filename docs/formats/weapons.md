@@ -1,0 +1,458 @@
+# Weapons (ONWC, armed animations, disarms, placements)
+
+Survey for milestone 4b (spec `docs/superpowers/specs/2026-10-18-milestone4b-firearms-design.md`). Particle classes
+(`BINA 3RAP`) are a separate survey; this page only names the classes the weapons reference. Byte layouts of TRAM/TRAC
+are in `animations.md`, ONCC/CHAR/OBJC in `characters.md`, hit reactions and throws in `combat.md` and
+`throws-and-inputs.md`.
+
+Evidence tags: **[W]** oni2.net wiki (OBD:ONWC, XML:ONWC, OBD:BINA/OBJC/WEAP, …/PWRU, …/CHAR, OBD:TRAM, OBD:TRAS,
+XML:ONCC, BSL:Variables, BSL:Functions, BSL:Inventory management, Gameplay, Seven, Cheats, Quotes/Manual), **[D]**
+measured on the data (OniSplit XML of AE level0/level1, our own Python decoding of the `.dat`/`.raw` of every level
+of both sets, our pose sampler), **[K]** the game's own `key_config.txt` (AE), **[B]** a BSL variable's documented
+default, **[R-…]** a rule we define because the data cannot decide it. Units: 1 unit ≈ 10 cm, 1 tick = 1/60 s,
+angles in radians unless stated.
+
+**AE = vanilla for weapons [D].** All 12 `ONWC` are byte-identical in both sets except link values, the 4 padding
+bytes at 0x71C, and the off-hand IK block 0x9C–0xBF, which AE zeroes and vanilla fills for the rifles (§2.3). The
+OniSplit XML of all 12 is identical. Weapon/power-up/character placements are identical too (§5). The armed TRAMs both
+sets share differ only in disarm-target shortcuts (AE adds `Stunned/6` to every pistol/rifle `_tgt`).
+
+## 1. ONWC: weapon class (0x720 = 1,824 bytes, all in level0)
+
+All 12 live in `level0_Final`; levels 3, 8, 13, 14, 18, 19 carry size-0 placeholders for the ones they place [D].
+Offsets include the 8-byte instance header. Verified against OniSplit's XML for all 12 weapons in both sets [D].
+
+| Offset | Type | OniSplit XML | Meaning |
+|---|---|---|---|
+| 0x008 | float[3] | `LaserSight/Origin` | Laser origin, weapon space [W] |
+| 0x014 | float[3] | `Stiffness`, `AdditionalAzimuth`, `AdditionalElevation` | **Laser direction vector** (unit length). OniSplit's names are misleading: the three floats always equal firing mode 0's `Direction` (to 1e-4) [D] |
+| 0x020 | float | `LaserMaxLength` | 5000 (w7_scc: 50) |
+| 0x024 | 4 B | `LaserColor` | B, G, R, A (red `00 00 FF FF`; w3_phr blue, w8_mbo green) |
+| 0x028 / 0x02C / 0x030 | link, RGBA, float | `Normal*` | Crosshair TXMP, tint, scale |
+| 0x034 / 0x038 / 0x03C | link, RGBA, float | `Locked*` | Crosshair while the aim ray is on a character [W] |
+| 0x040 / 0x044 / 0x048 | link, RGBA, float | `Tunnel*` | "Tunnel" crosshair series |
+| 0x04C / 0x050 | uint32, float | `TunnelCount`, `TunnelSpacing` | 15 and 10 in all |
+| 0x054 / 0x058 / 0x05C | link ×3 | `AmmoMeter` Icon / Empty / Fill | HUD ammo meter textures |
+| 0x060 | link | `Geometry` | M3GM of the weapon |
+| 0x064 | char[32] | `Name` | `w1_tap` … |
+| 0x084 | float | `MouseSensitivity` | Aim speed multiplier while held (also AI) [W] |
+| 0x088–0x098 | float ×5 | `Recoil` Base, Max, Factor, ReturnSpeed, FiringReturnSpeed | §6.1 |
+| 0x09C | float[9] | — (not exported) | Off-hand IK: second-hand vector, up vector, position; "disabled" [W]; zero in AE, set in vanilla rifles (§2.3) |
+| 0x0C0 | uint16 | — | freeTime, always 0 |
+| 0x0C2 / 0x0C4 | uint16 | `RecoilAnimationType`, `ReloadAnimationType` | TRAMType 149–156 / 164–171 |
+| 0x0C6 | uint16 | `PauseAfterReload` | ticks |
+| 0x0C8 | uint16 | `MaxShots` | magazine, in ammo units |
+| 0x0CA / 0x0CC | uint16 | `ParticleCount`, `FiringModeCount` | slots used (of 16 / 2) |
+| 0x0CE | uint16 | `PauseBeforeReload` | ticks |
+| 0x0D0 | uint16 | `ReleaseDelay` | ticks the weapon keeps firing after release [W] |
+| 0x0D4 | uint32 | `Flags` | table below |
+| 0x0D8, 0x158 | 2 × 0x80 | `FiringModes/AIFiringMode` | AI firing modes, below |
+| 0x1D8 | 16 × 0x50 | `Particles/ONWCParticle` | emitter slots, below |
+| 0x6D8 | char[32] | `EmptyWeaponSound` | `weapon_empty` (w1, w2 only) |
+| 0x6F8 | uint32 | — | runtime |
+| 0x6FC / 0x700 | link ×2 | `Glow`, `GlowAmmo` | Floor glow under a dropped weapon (empty / loaded) [W] |
+| 0x704 | float[2] | `GlowTextureScale` | 1×1 pistols, 0.6×0.6 rifles |
+| 0x70C | float[3] | `PickupHandleOffset` | Pickup point offset, **applied on world axes** [W] |
+| 0x718 | float | `HoveringHeight` | Height a dropped weapon floats at (−1.5 … 0.8) |
+| 0x71C | 4 B | — | padding (junk in vanilla) |
+
+**Flags (0x0D4)** [W names = OniSplit names, D counts]:
+
+| Bit | Name | Weapons | Meaning |
+|---|---|---|---|
+| 0x2 | NoHolster | w11 | cannot be holstered |
+| 0x4 | UsesCells | w3 w4 w6 w9 w10 w11 w12 | reloads with energy cells (else ballistic clips) |
+| 0x8 | TwoHanded | w3 w5 w7 w8 w9 w11 | **rifle**: RightRifle/LeftRifle varient; others are pistols |
+| 0x10 | RecoilAffectsAiming | w1 w2 | aim stays raised after firing [W] |
+| 0x20 | Automatic | all but w4 w5 w11 | hold to keep firing at the shot delay |
+| 0x80 / 0x100 | StunSwitcher / KnockdownSwitcher | w6 / w4 | AI goes to melee on a stunned / knocked-down target for the fight timer [W] |
+| 0x200 | Explosive | w5 w11 | |
+| 0x400 | SecondaryFire | w11 | fire2 enabled |
+| 0x800 | BarabbasWeapon | w11 | no reload; `ai2_barabbas_retrievegun` [W] |
+| 0x1000 | Heavy | w11 | no run, jump or creep [W] |
+| 0x2000 | AutoRelease | w11 | |
+| 0x4000 | HasReleaseDelay | w1 w2 | use 0x0D0 |
+| 0x8000 | HasLaserSight | w1 w3 | draw the laser line |
+| 0x20000 | ScaleCrosshair | w1 w2 w3 w8 | crosshair scales with distance |
+| 0x80000 | NoFade | w11 | a dropped weapon never fades |
+| 0x100000 | DrainAmmo | w4 | drains ammo continuously |
+
+**AI firing mode (0x80 bytes)** [W, XML:ONWC]: +0x00 flags (`0x1` NoWildShots: no deliberately wide first shot;
+w5, w9), +0x04 inverse targeting matrix (4×3, unused), +0x34 `Direction` (barrel direction, weapon space), +0x40
+`Origin` (a point of the barrel line at x = 0 [D]: its y, z equal the shot emitter's), +0x4C `PredictionSpeed`,
++0x50 `MaxInaccuracyAngle` (degrees in practice: w1/w2 = 10), +0x54 `AimRadius` (always 2.5), +0x58 `AISoundRadius`,
++0x5C `MinShootingDistance` (a **diameter**: the AI keeps half of it [W]), +0x60 `MaxShootingDistance` (0 = no limit),
++0x64 uint16 `MaxStartleMisses` (unused), +0x66 uint16 `SkillIndex`, +0x68 uint32 `FightTimer`, +0x6C
+`ProjectileSpeed` and +0x70 `ProjectileGravity` (AI lead for slow shots; 0 = instant), +0x74/0x78/0x7C fire spread
+length, width, skew. **SkillIndex is an index** into the ONCC's 13 `AIWeaponSkill` blocks (1 = w1 … 12 = w12), not
+the bitmask the wiki describes [D]. Only w11 uses mode 1 (fire2).
+
+**Particle slot (0x50 bytes)** [W, D]: +0x00 3×3 matrix and +0x24 position (OniSplit `Transform`: rows = images
+of the particle's X, Y, Z axes, then the translation, all in weapon space), +0x30 char[16] particle class, +0x40
+runtime, +0x44 uint16 `UsedAmmo`, +0x46 `ShotDelay` (ticks), +0x48 `RoughJusticeShotDelay` (ticks, used only under
+the `roughjustice` cheat, "guns fire X times faster" [W: Cheats]), +0x4A `ActiveFrames` (minimum firing duration,
+w4/w11), +0x4C int16 `TriggeredBy` (0 fire1, 1 fire2, −1 both; on the 12 weapons −1 marks every **non-ammo** slot:
+flashes, shells, smoke), +0x4E `DelayBeforeFiring` (w11 warm-up 75). A slot with `UsedAmmo` > 0 is a **shot**
+emitter; the others fire alongside it (muzzle flash, shell casings at the ejection port, smoke).
+
+### 1.1 The twelve weapons (AE = vanilla)
+
+Names from the manual [W: Quotes/Manual]. "Delay" = shot delay of the ammo slot, ticks; the rate checks the manual's
+figure. Reload = PauseBefore / reload overlay (Konoko) frames, action frame / PauseAfter.
+
+| Class | Name | Kind | Ammo | MaxShots | Delay (rate) | Release | Reload | Recoil base/max | Flags of note | Shot class (+ others) | AI min/max dist |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| w1_tap | Campbell Equalizer | pistol | clip | 10 | 12 (5/s ✓) | 4 | 10 / 70, 50 / 25 | 0.0419 / 0.2618 | Auto, laser, RecoilAffectsAiming | `w1_tap_e01` (+e02 flash, 2×e03 shells, e04, e05) | 12 / 900 |
+| w2_sap | Hughes Black Adder SMG | pistol | clip | 30 | 5 (12/s ✓) | 2 | 13 / 70, 50 / 25 | 0.0105 / 0.0349 | Auto | `w2_sap_e01` (+6×e02, e03, e04) | 12 / 450 |
+| w3_phr | SML3 Plasma Rifle | rifle | cell | 10 | 55 (1.09/s ✓) | 0 | 13 / 100, 75 / 30 | 0 | Auto, laser | `w3_phr_e01` (+e03–e06) | 16 / – |
+| w4_psm | Phase Stream Projector | pistol | cell | 300 | 3, active 30 | 0 | 10 / 70, 50 / 25 | 0 | DrainAmmo, KnockdownSwitcher | `w4_psm_e01` (+e02, e04, e03) | 20 / 180 |
+| w5_sbg | Superball Gun | rifle | clip | 4 | 120 (1 per 2 s ✓) | 0 | 25 / 96, 70 / 35 | 0 | Explosive, not Auto | `w5_sbg_e01` | 70 / – |
+| w6_vdg | Van de Graaff pistol | pistol | cell | 5 | 200 (3.3 s; manual 3.1) | 0 | 13 / 70, 45 / 30 | 0 | Auto, StunSwitcher | `w6_vdg_e01` (+e02) | 16 / 50 |
+| w7_scc | Scram Cannon | rifle | clip | 5 | 150 (2.5 s ✓) | 0 | 25 / 100, 80 / 35 | 0 | Auto | `w7_scc_e01` (+e02, 6×e03, e05) | 18 / 200 |
+| w8_mbo | Mercury Bow | rifle | clip | 2 | 300 (5 s ✓) | 0 | 15 / 100, 75 / 33 | 0 | Auto | `w8_mbo_e01` (+e02–e06) | 12 / – |
+| w9_scr | Screaming Cannon | rifle | cell | 6 | 600 (10 s ✓) | 0 | 25 / 110, 85 / 30 | 0 | Auto | `w9_scr_e01` | 80 / 350 |
+| w10_sni | (unused) | pistol | cell | 9999 | 15 | 0 | 25 / – / 30 | 0 | Auto; no laser, glow or meter | `w10_sni_e01` | – |
+| w11_ba1 | Wave Motion Cannon | rifle | cell | 20 | fire1 150 (3 ammo, warm-up 75, active 120); fire2 60 (1 ammo) | 0 | – (BarabbasWeapon) | 0 | NoHolster, Heavy, SecondaryFire, NoFade | fire1 `w12_ba2_e02` (+`w12_ba2_e03`); fire2 `w11_ba1_e01` | 20 / – ; fire2 70 / – |
+| w12_ba2 | (WMC beam, internal) | pistol | cell | 9999 | 400 | 0 | – | 0 | Auto | `w12_ba2_e01` | – |
+
+Other per-weapon values: `MouseSensitivity` w1/w2 1, w3/w9 0.7, w4/w6 0.9, w5/w7/w8 0.55, w11 0.25. Recoil Factor 5
+(w1), 2.5 (w2), 1.05 elsewhere; ReturnSpeed / FiringReturnSpeed 0.00384 / 0.00175 (w1), 0.0183 / 0.0183 (w2), 0.01745
+elsewhere (w3: 0). AI `PredictionSpeed` 60 (w9) … 10,000 (w8); `FightTimer` 240 (w4), 200 (w6); w5 projectile speed
+150, gravity 0.5; w11 fire2 160 / 0.3. Recoil animation types: AutopistolRecoil (w1, w2), PhaseRifle, PhaseStream,
+Superball, Vandegraf, ScramCannon, MercuryBow, Screamer (w9, w10, w11, w12); reload types likewise (ReloadPistol for
+w1/w2).
+
+**Only 10 weapons are real** [D]: w10_sni is never placed or carried and has no glow, laser or meter; w12_ba2 is
+never placed or carried either: its `w12_ba2_e02/e03` classes are the WMC's fire1 emitters. Ballistic clips feed
+w1 w2 w5 w7 w8; energy cells feed w3 w4 w6 w9 (and w11).
+
+## 2. Where the weapon sits
+
+### 2.1 In the hand [D]
+
+- The weapon is held by the **fist bone of the class's weapon hand**: ONCC `WeaponHand` (0xC94) 0 = right
+  (`right_handfist`, bone 18), 1 = left (`left_handfist`, 14). Only ninjas (`ninja_*`, `super_ninja`, `ninjabot`) are
+  left-handed [W, D]. Their armed TRAMs use the `LeftPistol`/`LeftRifle` varients (one quirk: `NINRIFrun_fire_arc`
+  is RightRifle).
+- **The grip transform is the identity.** Weapon space is X forward (barrel), Y left, Z up, origin at the grip [W].
+  Sampling Konoko's `KONPISidle1` and `KONRIFidle1` (frame 0, our pose sampler), `right_handfist`'s local X axis maps
+  to (0.00, 0.01, 1.00) = the character's forward (+Z) and its Z axis to (0.20, 0.98, 0.00) / (0, 1, 0) = up, its Y
+  axis to the character's left. So the weapon mesh drops into the fist bone's frame without any extra rotation or
+  offset. Mesh bounds agree: w1_tap spans x 0.31…3.37 (grip just ahead of the pivot, muzzle at 3.37 = the shot
+  emitter's x), w3_phr −2.29…6.86 (stock behind the hand).
+- **Muzzle:** world transform of a shot = `World(fist) · ParticleTransform` (§1 slot, weapon space). On every
+  weapon the shot slot's matrix row 2 (the particle's **local Y axis**) equals the firing-mode `Direction` and the
+  laser direction exactly (dot product 1.000) [D]: the barrel axis is the particle's +Y, slightly off weapon X on
+  the two pistols (w1: 3° to the right, w2: 2.5° right and 0.5° down), matching the hand's pose. The
+  particle survey decides which local axis a particle moves along; this page only fixes the frame.
+- Muzzle positions (weapon space, x forward): w1 3.37, w2 2.57, w3 7.43, w4 3.27, w5 6.22, w6 4.58, w7 5.37,
+  w8 9.01, w9 6.54, w11 fire1 15.72 / fire2 8.17.
+
+### 2.2 Holstered, dropped, picked up
+
+- **Holster position: not in the data, and the community docs are silent [D, W].** The `Holster`/`Draw*` animations
+  are upper-body overlays; at their action frames (`KONPISholster` 13, `KONRIFholster` 15, `KONOKOdraw_pis` 10,
+  `draw_rif` 8) Konoko's right fist is in front of her waist (≈ (−0.2, 11.1, 2.2) for the pistol, (−1.4, 10.0, 1.3)
+  for the rifle, character frame), not at a hip or the back. Where the original draws a holstered weapon (if at all)
+  must come from the user's memory: [R-HolsterView] below.
+- **Dropped weapon:** floats at `HoveringHeight` above the floor with the `Glow`/`GlowAmmo` texture on the floor
+  under its bounding box [W]; it fades after a while unless NoFade (`wp_fadetime` 360 "free time for powerups" [B],
+  `wp_disable_fade` 0 [B]; the wiki says `wp_fade_time` has no visible effect).
+- **Pickup point:** weapon position + `PickupHandleOffset` on **world** axes (a documented original bug that makes the
+  WMC hard to pick up [W]); the tolerance is hard-coded and unknown [W].
+
+### 2.3 Off-hand (vanilla only)
+
+Vanilla stores an off-hand frame at 0x9C for the rifles (w3, w5, w7, w8, w9, w11), e.g. w3_phr second-hand vector
+(0.893, 0.430, −0.135), up (0.423, −0.694, 0.583), position (2.53, 0.44, −0.14); AE zeroes it, and the wiki calls the
+feature disabled. The rifle animations already place the left hand; ignore it (useful only for a later IK polish).
+
+## 3. Armed animations
+
+### 3.1 What exists (Konoko, merged `konoko > konokolev1 > konokocore`; AE = vanilla) [D]
+
+Weapon TRAMs are `KONPIS*` (pistol, RightPistol) and `KONRIF*` (rifle, RightRifle), almost all in `konokocore`.
+
+| Group | Pistol | Rifle | Notes |
+|---|---|---|---|
+| Stand / turn / crouch idle | `KONPISidle1/2`, `turn_left/right`, `crouch_idle`, crouch↔idle | `KONRIFidle1`, `turn_lt/rt`, `crouch_idle`, … | `DoAim` |
+| Walk, run, run back, sidestep, stops, starts | full set (also walk sidesteps, crouch walk) | full set except walk sidesteps, crouch walk | Run speed: pistol = unarmed (0.882 u/tick), **rifle 0.804** (−9%); walk equal (0.225) |
+| Crouch run (fw/back), jumps, flies, lands, flips, slides | yes | yes | `run_slide` is a Low attack (5 dmg) with CanPickup |
+| Watch, startles | yes | yes | |
+| Recoil overlay (type = ONWC 0x0C2) | `recoil_autopistol` 12 f (right arm only), `recoil_p_stream` 12, `recoil_vandegraf` 35 | `recoil_phase_rif` 16, `recoil_superball` 35, `recoil_scram` 16, `recoil_mercury` 30, `recoil_screamer` 35 | from **Anything**; Overlay; upper-body used bones |
+| Reload overlay (type = ONWC 0x0C4) | `reload_autopis_o` 70 f (action 50), `reload_stream_o` 70 (50), `reload_vdgf_o` 70 (45) | `reload_rifle_o` 100 (75), `reload_super_o` 96 (70), `reload_scram_o` 100 (80), `reload_merc_o` 100 (75), `reload_scream_o` 110 (85) | from **Standing** (scram: Anything), to Anything; replaces arms, head, Mid |
+| Holster (varient = weapon) | `KONPISholster` 21 f, action 13 | `KONRIFholster` 22, action 15 | Atomic overlay |
+| Draw (varient plain or Combat) | `KONOKO/KONCOMdraw_pis` 25, action 10 | `draw_rif` 25, action 8 | |
+| Pick up a weapon (unarmed) | `PickupPistol`: `KONPISpickup_pis_stand` 39 (action 15, Standing→Crouch), `_cr` 30 (9); `PickupPistolMid` `KONPISpickup_mid` 35 (15) | `PickupRifle` `pickup_rif_stand`/`_cr`, `PickupRifleMid` | Atomic |
+| Pick up an item (power-up) | `PickupObject` + RightPistol: `KONPISpickup_stand` 45 (19), `_cr` 30 (15) | RightRifle: `KONRIFpickup_stand`, `_cr` | unarmed: `KONOKOpickup_stand` (20), `_cr`, `_mid` |
+| Aiming screens (TRSC → TRAS) | `KONPISstand/crouch/run/ss_lt/ss_rt_fire_arc` | `KONRIFstand/crouch/run_fire_arc` (+ STR crouch_r) | §3.2 |
+| Being shot | `KONOKObullet_chest1–3` (HitOverlay, 27 f, from Anything), `KONOKOshot_small` (10 f) | same | §3.4 |
+
+**Armed melee** [D + W]: the data has almost no armed attacks. Konoko's set holds `KONRIFcomb_p` (type **PunchRifle**,
+Standing, RightRifle, 15 dmg KnockdownHead, frames 18–24: a rifle-butt strike), `KONRIFkick_heavy` (Kick, rifle, only
+via the CrouchStart shortcut) and `KONPISss_rt_punch` (sidestep-right punch, pistol). Everything else comes from the
+Combat set: with R-Varient (`movement.md` §3.3) an active RightPistol varient admits plain and Combat candidates, so
+an armed Konoko keeps every KONCOM punch, kick, combo and throw. The original has separate keys: `mousebutton1 → fire1`,
+`mousebutton2 → fire2`, `mousebutton3 → fire3`, `f → punch`, `c → kick` [K], and "you can also use the punch and kick
+keys … to perform melee with a loaded weapon in hand"; "wielding a rifle-type weapon will change some of your moves"
+[W: Gameplay]. So **punch is not replaced by fire**: fire and punch are different inputs that share the left mouse
+button only while unarmed. Unused armed attack TRAMs exist outside any TRAC (`KONPISrun_kick_lt/rt`,
+`KONPISrun_jump_kick`).
+
+### 3.2 Aiming screens [W + D]
+
+A TRAS is a pose grid in a TRAM (type AimingOverlay, flags Overlay DoAim): frames ordered high-left, high,
+high-right, left, centre, right, low-left, low, low-right (centre = frame 4), the last frame duplicated [W: OBD:TRAS].
+Pistol and unarmed screens: 3×3, yaw step π/2 (±90°), pitch step π/3 (±60°), 10 frames. Rifle screens: 5×3, yaw
+step π/4 ×2 each side, 16 frames; crouched rifles pitch ±30°. The screen is chosen by the TRAM's from state
+(Anything = stand, Crouch, Run, RunSidestep*, CrouchRun, Prone, RunBackwards) and varient, from the class's TRSC
+(`konoko_screens` has 13 links, incl. unarmed `KONOKO/KONCOMstand_fire_arc`). It applies while the base animation has
+`DoAim` and not `DontAim` (aiming type None also disables it) [W]. Used bones: whole body for stand screens, upper body
+for run/sidestep ones.
+
+### 3.3 Coverage: every placed class (AE, 124 classes, 974 placements) [D]
+
+With each class's TRAC chain merged (all entries), every armed placement (348) has, for its own hand and weapon
+kind: a Standing stand, a run, the weapon's recoil overlay and its reload overlay; and every placed class has holster,
+draw, pickup, HitOverlay, Blownup and Stun animations, **except `ninjabot`** (no pistol/rifle stances at all; never
+placed armed). Families: konoko-based (Konoko outfits, CopfemA, gen_f, Shinatama, Shinzom, red* via konokocore)
+have 4 HitOverlays and 3 Blownups; strikercore-based (striker, comguy, thug, elite, TCTF, tanker, ninja, muro,
+doctors, security, griffin, barabus) 2 and 2. Vanilla keeps its TRACs per level; our XML exports cover only level0/1
+there, so the same check must run on our own decoder for vanilla (§8).
+
+### 3.4 Being shot [D; mapping R]
+
+There is no "shot" reaction type distinct from melee except **HitOverlay** (type 57): short upper-body flinches from
+state Anything (`KONOKObullet_chest1–3` 27 f, `KONOKOshot_small` 10 f; `STRIKEbullet_chest1–2` 15 f) layered over
+whatever the victim is doing. `HitOverlayAI` (232) has no TRAM. Heavier gunfire effects reuse melee/explosion types:
+**Blownup / BlownupBehind** (Standing → Fallen*, DropWeapon, 76–85 f), **Stun** (Stunned loop, `KONCOMstun2/3`
+120/60 f, `STRCOMstun1–3`), and the Knockdown types. The particle's `DamageChar`/`DamageBlast` action carries a damage
+type (0–6 occur in the weapon particles; e.g. `w1_tap_p01` type 0, `w5_sbg` blast type 5); mapping the types to these
+reactions is part of the particle survey.
+
+**DropWeapon flag** (the victim drops its weapon): every Blownup/BlownupBehind, every standing knockdown
+(`KONOKOknockdown*`, `STRIKEknockdown*`: all 23 collections reach only these, so every class drops its gun when
+knocked down), and the plain throw targets Thrown1–6 [D]. The
+disarm targets (Thrown11–16) do **not** carry it: the thrower takes the weapon instead (§4).
+
+## 4. Disarm throws
+
+**Data [D].** Disarms are ordinary throws whose target type is Thrown11–16; the **thrower** animation has the
+**Combat** varient and the same key as the plain throw; the **target** carries the victim's weapon varient.
+
+| Class | Thrower TRAM | Type (input) | Range | Victim start (x, z), angle | Target (type, frames, self-dmg @frame, end) | Action frame |
+|---|---|---|---|---|---|---|
+| Konoko | `KONPISthrow_fw_p` | ThrowForwardPunch | 15 | (−1.00, 11.66), π | `KONPISthrow_fw_p_tgt` Thrown11, 175 f, 20 @80, FallenBack | 97 |
+| Konoko | `KONPISthrow_fw_k` | ThrowForwardKick | 15 | (−0.67, 11.74), π | Thrown12, 98 f, 20 @41, FallenBack | 28 |
+| Konoko | `KONPISthrow_bk` | ThrowBackwardPunch | 15 | (−0.12, 8.86), 0 | Thrown13, 210 f, 20 @66, FallenFront | 120 |
+| Konoko | `KONRIFthrow_fw_p` | ThrowForwardPunch | 15 | (−0.87, 11.70), π | Thrown15 (RightRifle), 99 f, 20 @45, FallenBack | 42 |
+| Konoko | `KONRIFthrow_bk_p` | ThrowBackwardPunch | 20 | (−0.31, 9.49), 0 | Thrown16, 89 f, 10 @66, **Standing** | 36 |
+| Striker family | `STRPISthrow_fw` / `_bk` | Fw/Bk Punch | 15 | (−1.28, 14.65) / (−0.09, 9.58) | Thrown11 85 f 15 @28 / Thrown13 120 f 20 @45 | 27 / 61 |
+| Comguy family | `COMPISthrow_fw` | ThrowForwardPunch | 15 | (−1.11, 13.14) | Thrown11, 116 f, 15 @78 | 58 |
+| Elite, Ninja, Red, Tanker | `ELIPIS*`, `NINPIS*`, `REDPIS*`, `TANPIS*` fw + bk | Fw/Bk Punch | 15–16 | | Thrown11 / Thrown13 | 29–82 |
+
+Pistol disarms exist for every fighting family; **rifle disarms only for Konoko's family** (Konoko, CopfemA, gen_f,
+Shinatama, red). Thrown14 and Thrown17 are unused. No backward-kick or running disarm exists. Targets start from
+Standing, Crouch(/10) and Stunned(/6) (backward ones also Walking*), are Invulnerable and atomic.
+
+**What happens to the weapon** [W + R]: the thrower's **action frame** is "when weapon theft occurs in a disarm anim"
+[W: OBD:TRAM]. Rule R-Disarm below moves the weapon from the victim's hand to the thrower's at that frame.
+
+**The merge-rule problem, measured [D].** Our loader's rule (`animations.md`: a nearer collection's group hides an
+ancestor's whole `(state, type, varient)` group) **drops all five of Konoko's disarms**: `konoko_animations` holds
+`KONCOMthrow_fw_p`, `throw_fw_k`, `throw_bk`, `throw_bk_k` (Standing, Combat) and `konokolev1` another
+`throw_fw_k`, which hide konokocore's `KONPIS/KONRIF*` throwers of the same keys. The same happens to `red_*`
+(red_animations hides konokocore's) and `TCTF_swat*` (TCTFswat_animations hides striker's `STRPISthrow_fw/_bk`).
+Striker, comguy, ninja, elite and tanker keep theirs because their plain and disarm throwers sit in the **same**
+collection (where both are kept and chosen by weight). Fix: R-ThrowMerge.
+
+**Left-handed victims.** All disarm targets use **Right**Pistol/RightRifle, including the ninjas'
+(`NINPISthrow_fw_p_tgt` is RightPistol). A ninja holds LeftPistol, so a strict varient match never lets anyone
+disarm a ninja: R-DisarmHand.
+
+## 5. Placements
+
+### 5.1 Layouts (OBJC objects; header as in `characters.md`) [W + D]
+
+- **WEAP** (68 bytes from the type tag): header (tag, id, flags, position, rotation in degrees) + 0x24 char[32] weapon
+  class name. **No ammo field**: a placed weapon's magazine state is not in the data (R-PlacedAmmo). All 16 placed
+  weapons have rotation (0, 0, 0) and flags 0, except one w5_sbg in level 10 (flags 1 = locked, editor-only).
+- **PWRU** (40 bytes): header + 0x24 four ASCII bytes in reading order (unlike the reversed object tags):
+  `AMMB` ballistic clip (OniSplit `Ammo`, red), `AMME` energy cell (`EnergyCell`, green), `HYPO`, `SHLD` force shield,
+  `INVI` phase cloak, `ALSI` LSI [W].
+- **CHAR** (`characters.md`): 0x088 weapon name (`""`/`none` = unarmed), 0x1D8 five use/drop uint16 pairs (ballistic
+  clips, cells, hypos, shields, cloak), 0x1F4 ammo percentage ("fullness of current ammo clip" [W]), flags
+  InfiniteAmmo 0x80, NoAutoDrop 0x1000 (keeps used shield, cloak and LSI on death), HasLSI 0x200; out-of-ammo script
+  (0xC8 + 6×32) "called when the character runs out of ammo by reloading with the last available clip" [W]. "Use" =
+  stock the character can consume (spare clips/cells), "drop" = what it leaves on death [W].
+
+### 5.2 Counts (AE = vanilla, byte-identical) [D]
+
+| Level | WEAP | PWRU (AMMB/AMME/HYPO/SHLD/INVI/ALSI) | Armed CHAR / all | Starting weapons |
+|---|---|---|---|---|
+| 1 | – | 4/2/1/–/–/1 | 12/58 | tap 1, sap 4, phr 7 |
+| 2 | – | 1/1/–/–/–/– | 15/39 | tap 1, sap 9, phr 4, scc 1 |
+| 3 | phr | 2/4/5/–/1/– | 23/65 | tap 4, sap 11, phr 5, scc 2, ba1 1 |
+| 4 | – | 2/3/2/1/–/– | 20/50 | tap 2, sap 6, phr 7, vdg 1, scc 4 |
+| 6 | – | 1/5/–/3/2/1 | 47/96 | tap 2, sap 13, phr 15, sbg 4, vdg 6, scc 7 |
+| 8 | phr, mbo ×2 | 2/–/–/1/5/– | 44/138 | tap 8, sap 20, phr 9, scc 4, mbo 2, ba1 1 |
+| 9 | sbg, mbo ×2 | 2/1/4/1/3/– | 27/76 | sap 10, phr 8, psm 2, scc 6, mbo 1 |
+| 10 | sbg | 1/1/5/1/–/– | 17/63 | sap 5, phr 3, psm 2, vdg 4, scc 2, mbo 1 |
+| 11 | sbg | 1/1/3/–/–/– | 23/55 | tap 10, phr 5, psm 1, vdg 1, mbo 6 |
+| 12 | sbg | 1/2/11/3/3/– | 21/54 | sap 4, phr 7, psm 2, vdg 1, scc 2, mbo 4, scr 1 |
+| 13 | – | –/1/2/–/1/– | 4/31 | sap 1, sbg 1, vdg 1, scr 1 |
+| 14 | – | 1/–/1/–/2/– | 33/68 | tap 12, phr 10, psm 2, sbg 2, vdg 4, mbo 2, scr 1 |
+| 18 | sap, vdg, scr ×2 | 3/1/6/3/1/– | 28/91 | tap 9, sap 2, phr 10, psm 1, sbg 1, mbo 4, scr 1 |
+| 19 | psm, sbg | 5/5/9/1/7/– | 34/90 | tap 1, sap 5, phr 10, psm 1, vdg 6, scc 4, mbo 5, scr 2 |
+| **Total** | **16** | **26/27/49/14/25/2 = 143** | **348/974** | w4 11, w5 8, w11 2 (Barabas), w10/w12 0 |
+
+The **player** starts with `w1_tap` in levels 2, 3, 4 and 18 (levels 2: 1 spare clip, 1 hypo; 3, 4: 1 clip), unarmed
+elsewhere. Character inventories: spare clips 1–100 (64 characters with 1), cells 1–100, hypo drops on 190; ammo
+percentage of armed characters 100 (285), 50 (37), 25 (13), 0 (7), others 5–75; InfiniteAmmo on 6 armed characters
+(levels 3, 8, 12, 19); one out-of-ammo script in the whole game.
+
+### 5.3 Pickup and inventory rules (documented) [W, K]
+
+- One weapon at a time, holstered or not; picking up a weapon while holding one **exchanges** them [W: Gameplay].
+- Keys (original): `q` swap = pick up weapon/item **and** holster/draw, `e` drop, `r` reload, `tab` hypo, `ctrl`
+  action (doors, consoles) [K, W: manual]. Items are picked up with the key, also during any animation flagged
+  CanPickup (slides, rolls: 40 TRAMs) [W: OBD:TRAM]; `NoAIPickup` blocks AIs (Striker's dive).
+- Carry limit: "7 hypos, 7 ammo clips, and 7 energy cells (if you count the ones in use)" [W: Seven].
+- Ballistic clips reload any ballistic weapon, cells any cell weapon [W: manual]; reloading early **wastes** the rest
+  of the magazine [W: Gameplay]; a reload can be interrupted (disarm, hit) "which can cause you to lose a clip".
+- `weapon_reset` "resets all unheld weapons to their starting state"; `chr_givepowerup` amounts: ammo/cell/hypo counts,
+  shield in percent, invis in frames [W: BSL].
+- AI: `GoForGunChance` (ONCC; Konoko 55, strikers 30–50) to run for a weapon, `RunPickupChance` (60) for a running
+  pickup [W: XML:ONCC]; Barabas's teammates refill a weapon they pick up (the "reload by handing it over" trick [W]).
+
+## 6. Aim, recoil, inaccuracy
+
+### 6.1 Player
+
+- **Crosshair:** the ONWC crosshair texture, `Locked` variant when the aim ray is on a character; with ScaleCrosshair
+  it scales with distance (`wp_pow_adjustment` 0.3, `wp_scale_adjustment` 1 [B]). The laser (w1, w3) is drawn from
+  the laser origin along the laser direction up to `LaserMaxLength`, `fx_laser_width` 0.2 [B]. The original draws the
+  crosshair **where the laser/barrel ray hits** (hence "scales with distance"), not at the screen centre.
+- **Aim** comes from the mouse (`aim_LR`, `aim_UD` [K]); the body turns to it and the aiming screen bends the upper body
+  by up to ±90° yaw and ±60° pitch (§3.2). Camera canter while aiming `cm_canter_weapon` 7° [B]; `chr_aim_width` 70°.
+- **Auto-aim exists and is on by default:** `chr_weapon_auto_aim` 1, `chr_auto_aim_arc` 90°, `chr_auto_aim_dist`
+  40 units [B]. What it does exactly is undocumented.
+- **Recoil** [W]: "Recoil makes the aim travel upwards as the trigger is held down"; RecoilAffectsAiming (w1, w2) keeps
+  the aim raised after firing; without the flag there is still recoil. Values are radians (w1 max 0.2618 = 15°, base
+  0.0419 = 2.4°), return speeds radians per tick. Only w1 and w2 have non-zero base/max. Factor's exact use is
+  undocumented (`recoil_edit` lets testers tune base, factor, max, return speed [B]). Rule R-Recoil.
+- The **player has no random spread** in ONWC; any spread is in the particle classes' emitters.
+
+### 6.2 AI
+
+Per weapon (ONWC firing mode) and per class (ONCC 13 `AIWeaponSkill` blocks, indexed by SkillIndex) [W: XML:ONCC]:
+`RecoilCompensation` (0–1; 1 = no recoil for this AI), `BestAimingAngle` (radian floor of inaccuracy),
+`ShotGroupError` (error fraction applied to the final aim), `ShotGroupDecay` (0–1: how fast the starting error
+shrinks), `ShootingInaccuracyMultiplier`, `MinShotDelay`/`MaxShotDelay` (ticks between trigger pulls). Examples
+(w1 / w3): striker_easy_1 comp 0.3, error 0.4 decay 0.4, inaccuracy 3, delay 30–45 / angle 0.0105, error 0.05,
+inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 4 / 3. ONCC targeting:
+`StartleMissAngle` 0.5 × distance (max `StartleMissDistance` 25) for the wild first shot (skipped with NoWildShots),
+`PredictDelayFrames` 5, `PredictVelocityFrames` 15, `PredictTrendFrames` 60, `PredictAmount` 1. The weapon side:
+`MaxInaccuracyAngle` (re-aim threshold), fire spread (length/width/skew: w1 180/3/0.105, w2 150/3/0.209, w4 120/10/0),
+`PredictionSpeed`, shooting distance band. `AIRateOfFire` (ONCC) is unused [W]. AI flags `EnableMeleeFireDodge`,
+`ShootDodge` ("face the shooter and shoot back while dodging").
+
+## 7. Rules we must define
+
+- **R-Grip.** The weapon's transform = the weapon-hand fist bone's world transform (identity grip, §2.1); body scale
+  applies. A shot's start = that × the slot transform.
+- **R-AimPoint (spec §3.3).** Konoko's facing follows the camera (combat stance); the aiming-screen yaw/pitch is the
+  direction from the muzzle to the camera ray's first hit (or 5000 units along it), clamped to the screen's range
+  (pistol ±90°/±60°, rifle ±90°/±60°, crouched rifle ±30° pitch); the shot direction is the barrel axis of the posed
+  weapon, then corrected to point exactly at that hit point (so posing errors never miss the crosshair). Laser and
+  crosshair use the same point. Auto-aim off (spec decision; the original's is on, §6.1).
+- **R-Fire.** On fire1 down (or held, if Automatic): if not reloading, not in a pause and the slot's cooldown is 0
+  and magazine ≥ UsedAmmo → spawn every slot with TriggeredBy 0 or −1 (fire1), subtract UsedAmmo of the ammo slots,
+  start the cooldown = ShotDelay, play the recoil overlay (restart it each shot). Non-Automatic: one shot per press.
+  HasReleaseDelay: after release keep firing for ReleaseDelay ticks (w1 4, w2 2: a tap fires at least one shot and a
+  short burst ends cleanly). ActiveFrames: once started, fire for at least that many ticks (w4 30). DelayBeforeFiring:
+  wait that long after the press before the first shot (w11 75). DrainAmmo (w4): spend 1 per shot tick while held.
+- **R-Magazine.** A new weapon from a CHAR starts at ⌊MaxShots × AmmoPercentage / 100⌋ (rounded down to a multiple of
+  UsedAmmo); InfiniteAmmo never decrements. **R-PlacedAmmo:** a placed or spawned weapon starts full; a dropped
+  weapon keeps its count.
+- **R-Reload.** Requires a spare of the weapon's kind (clip or cell; BarabbasWeapon: never). On R (or fire with an
+  empty magazine and a spare: auto-reload): wait PauseBeforeReload, play the reload overlay; at its **action frame**
+  consume one spare and set the magazine to MaxShots (the rest is wasted); firing is allowed again
+  PauseAfterReload ticks after the action frame. Measured: action + pause-after lands 5–9 ticks after the overlay's
+  end for every Konoko reload (pistol 50 + 25 vs 70, rifle 75 + 30 vs 100, screamer 85 + 30 vs 110), so it reads as
+  "until the overlay ends". A hit reaction, throw or knockdown before the action frame cancels it, clip kept
+  [R-ReloadCancel]. Overlays from Standing apply while standing/walking; running reload: allowed with the same overlay
+  [R-ReloadMove].
+- **R-Recoil.** Recoil angle r (pitch up, radians) per weapon: each shot r ← min(Max, r + Base); each tick
+  r ← max(0, r − (firing ? FiringReturnSpeed : ReturnSpeed)). With RecoilAffectsAiming the player's aim pitch is
+  raised by r permanently (the mouse must pull it down); without it r only offsets the shot. Factor unused until a
+  feel test says otherwise (w1: +0.042 per shot, −0.021 between shots → ≈ 0.2 rad at the end of a 10-shot burst).
+  AI: multiply Base by (1 − RecoilCompensation).
+- **R-Inventory.** Spares per kind (clips, cells, hypos) capped at 7 [W]; a pickup beyond the cap is refused and the
+  item stays. Power-ups are picked up with the pickup key within the pickup radius (R-PickupRadius: 6 units around
+  the item, or the weapon's handle point, horizontally; 4 vertically), also during CanPickup animations.
+- **R-Pickup.** Unarmed: PickupPistol/PickupRifle (Standing, Crouch; Mid when the item is 6–14 units above the feet);
+  the weapon attaches at the action frame. Armed + item: PickupObject with the weapon varient. Armed + weapon (swap):
+  drop the held one at the hand, then PickupPistol/Rifle; the new weapon attaches at the action frame.
+- **R-Holster.** Holster (Q): `Holster` overlay with the weapon varient; at its action frame the weapon leaves the hand.
+  Draw: `DrawPistol`/`DrawRifle` (plain or Combat); attaches at the action frame. NoHolster weapons cannot be holstered.
+  Holstered = unarmed varient and unarmed melee; speed: rifle armed runs 9% slower by its animations, nothing else.
+- **R-HolsterView.** Pistol at the right hip, rifle on the back, offsets chosen by eye (the data has none; ask the user
+  what the original showed; hiding it is the fallback).
+- **R-Drop.** Drop key or a DropWeapon animation start (knockdowns, blown-ups, plain throw targets) or death: the
+  weapon leaves the hand at its current transform, falls to the floor, then hovers at HoveringHeight; it fades after
+  360 ticks unless NoFade or the sandbox disables fading.
+- **R-ArmedMelee.** Armed: fire1 (left mouse) fires, punch key (F in Oni) punches, kick key kicks. Punch with a rifle
+  asks for PunchRifle first, then Punch; everything else uses R-Varient with the weapon bit (Combat moves are
+  admitted). Spec's controls give armed punches no key: see the amendments.
+- **R-ThrowMerge.** When merging a TRAC chain, a throw entry (ThrowSource with a throw record) is keyed by
+  `(state, type, varient, target type)`; a nearer collection hides an ancestor's throw only when the target type is
+  the same. Restores Konoko's 5 disarms, red's and TCTF's.
+- **R-DisarmHand.** For the victim lookup, Left/Right pistol and rifle bits are equivalent (a ninja's LeftPistol
+  matches a RightPistol target). R-Throw's step 4 (most specific victim varient wins) then prefers the disarm.
+- **R-Disarm.** A disarm throw needs an armed victim whose weapon is drawn and an unarmed (or holstered) thrower; at
+  the thrower's action frame the weapon moves to the thrower's hand, keeping its magazine. A holstered weapon cannot be
+  stolen ("holster before close combat to avoid being disarmed" [W]).
+- **R-ShotReaction.** A particle hit with a light damage type plays the class's HitOverlay (random, weight) on top of
+  the current animation, with no hit stun; heavier types map to Stun, Knockdown or Blownup via `combat.md` §4.2 (exact
+  mapping from the particle survey).
+- **R-AIWeapon.** The armed sparring brain keeps distance in [MinShootingDistance/2, MaxShootingDistance or ∞], aims
+  with prediction (PredictionSpeed / ProjectileSpeed) plus error from the class's AIWeaponSkill and the weapon's
+  fire spread, waits Min–MaxShotDelay between trigger pulls, reloads when empty, and switches to melee inside the min
+  distance or (Stun/KnockdownSwitcher) for FightTimer ticks on a stunned/knocked-down target.
+
+## 8. Test oracles
+
+- ONWC decoder vs OniSplit XML, all 12 × 2 sets: e.g. w1_tap MaxShots 10, ParticleCount 6, ReleaseDelay 4,
+  PauseBefore/After 10/25, flags `0x0002C030`, recoil 0.0418879 / 0.2617994 / 5 / 0.00383972 / 0.00174533, slot 0
+  `w1_tap_e01` ammo 1 delay 12 rough-justice 4, triggered-by 0, others −1; w11_ba1 flags `0x00083E0E`, 2 firing modes,
+  slot 0 ammo 3 delay 150 active 120 delay-before 75, slot 2 TriggeredBy 1; w4_psm `0x00100104`, active 30.
+- Laser direction == firing-mode Direction (all 12, 1e-4); shot slot matrix row 2 · Direction = 1.000 (all 12).
+- Shot cadence at 60 Hz with the trigger held: w1 fires at ticks 0, 12, 24 … (10 shots in 109 ticks, then empty);
+  w2 30 shots every 5 ticks; w3 every 55; w5 one shot per press; w8 2 shots per magazine.
+- w1 tap released after 1 tick still fires exactly 1 shot; held for 13 ticks and released fires 2 (release delay 4).
+- Reload w1 with one spare clip: magazine full at 10 + 50 = tick 60 after the key, fire possible from tick 85; spare
+  count 1 → 0; reloading at 3 rounds left leaves 10, not 13.
+- Grip: `KONPISidle1` frame 0 (no root motion), `right_handfist` at (−2.07, 13.16, 4.54), X axis → (0.00, 0.01,
+  1.00), Y → (0.98, −0.20, 0.00), Z → (0.20, 0.98, −0.01); so the w1 muzzle (3.37, −0.02, 0.67) lies at about
+  (−1.96, 13.85, 7.90) in the character frame (within 0.1).
+- Placements: 16 WEAP, 143 PWRU, 348 armed CHAR in each set (per-level table §5.2); every weapon name resolves.
+- Animation coverage: every armed placement's class has Stand (its hand, Standing), recoil and reload of its weapon;
+  ninjabot has no armed stand. With R-ThrowMerge, `konoko_generic`'s ThrowForwardPunch/Combat from Standing has 2+
+  candidates incl. `KONPISthrow_fw_p` (target Thrown11) and `KONRIFthrow_fw_p` (Thrown15); with the old rule only
+  `KONCOMthrow_fw_p`.
+- Disarm: Konoko vs a striker holding w1_tap, facing, 12 units: `KONPISthrow_fw_p` + `KONPISthrow_fw_p_tgt`; the
+  weapon changes hands at Konoko's frame 97; victim takes 20 at its frame 80 and ends FallenBack.
+- DropWeapon: `STRIKEblownup1`, `KONOKOknockdown1` have it, `KONPISthrow_fw_p_tgt` does not.
+
+## 9. Open questions
+
+- Where the original shows a holstered weapon (hip/back/hidden); what auto-aim does; what Recoil Factor does.
+- Exact pickup radius and Mid-height threshold (hard-coded in the engine [W]).
+- Whether a reload overlay may play while running (only scram's starts from Anything).
+- How fire2/fire3 behave on single-mode weapons (kick? nothing?) and whether the unarmed left/right mouse are
+  fire1/fire2 mapped to punch/kick (the key config binds the mouse only to fire1–3).
+- Damage-type → reaction mapping (particle survey).
+
+Scripts (outside the repo, scratchpad of the survey session): ONWC binary and XML dumps, TRAM/TRAC caches, OBJC
+decoding of every level, class coverage, and a C# pose probe over a copy of `OniNextgen.Formats`.

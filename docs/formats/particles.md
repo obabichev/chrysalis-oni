@@ -1,0 +1,542 @@
+# Particle classes (BINA `3RAP`) as used by weapons
+
+Survey for milestone 4b (spec `docs/superpowers/specs/2026-10-18-milestone4b-firearms-design.md` §3.2, §6 step 1).
+It covers the binary layout of a particle class, what every event and action means, emitters, collision, damage,
+the impact-effect tables, and the exact subset of the 921 classes that the 12 weapons can reach.
+
+Evidence tags: **[W]** oni2.net wiki (XML:BINA/PAR3, OBD:BINA/PAR3, Particle damage types, XML:BINA/ONIE,
+OBD:ONWC, XML:ONCC), **[O]** OniSplit's own reader/writer (enums, record sizes, XML names; decompiled from the
+OniSplit.exe shipped with AE, community tool), **[D]** measured on the data (OniSplit XML of all 921 classes in AE
+and vanilla `level0_Final`, hand-decoded `.raw` records), **[R-…]** a rule we define because the data is silent.
+Units: 1 unit ≈ 10 cm, 1 tick = 1/60 s. **Particle data is in seconds and units per second** (§2.1); convert
+at load time.
+
+**Where the classes live.** All 921 classes are in `level0_Final` in both data sets; no other level file has a
+`3RAP` [D]. The impact-effect table (`BINA` `EINO` "impact_effects"), the texture→material table (`BINA` `DBMT`
+"TextureMaterials"), 94 `Impt` and 30 `Mtrl` instances are in level0 too.
+
+**AE = vanilla for weapons.** Of the 921 classes exactly one differs between the sets (`mad_p04`, a Mad Bomber
+class: Decorative, AI radii, property flags), and it is not reachable from a weapon. The impact-effect and
+texture-material tables are identical, all `Impt`/`Mtrl` are identical, and the 12 `ONWC` differ only in instance
+ids and geometry file names [D]. One decoder, one set of tests.
+
+## 1. Binary layout
+
+Sources: OniSplit's `Oni.Particles` and `Oni.Xml.ParticleXml*` (reader, exporter, `eventActionInfoTable`) [O];
+OBD:BINA/PAR3 and OBD:BINA [W]. **Verified [D]:** a Python decoder written from this section reproduces OniSplit's
+XML field for field (float32 compare) for all 921 AE and all 921 vanilla classes (`par3.py`, scratchpad).
+All little-endian, both sets.
+
+### 1.1 BINA wrapper
+
+The `.dat` BINA instance holds int32 data size at 0x08 and int32 offset into the level's `.raw` at 0x0C
+(instance offsets as in `dat-container.md`). The raw block starts with the 4-byte tag, reversed on disk (`3RAP` =
+PAR3; likewise `EINO` = ONIE, `DBMT` = TMBD), then int32 size − 8. The class name is the instance name minus
+`BINA3RAP`. level0 has 921 `3RAP`, 1 `EINO`, 1 `DBMT` in both sets.
+
+### 1.2 Class header (offsets from the tag)
+
+| Off | Type | Field |
+|---|---|---|
+| 0x00 | char[4] | `3RAP` |
+| 0x04 | int32 | size from 0x08 to the end |
+| 0x08 | uint16 | same size again |
+| 0x0A | uint16 | version, **18** everywhere |
+| 0x0C | uint32 | flags1 (below) |
+| 0x10 | uint32 | flags2 (below) |
+| 0x14 | uint32 | action disable mask [W]; non-zero junk in 102 classes; OniSplit drops it. Ignore |
+| 0x18 / 0x1A / 0x1C | uint16 ×3 | variable count, **action** count, **emitter** count |
+| 0x1E | uint16 | 256 (max particles, unused) |
+| 0x20 | 16 × (uint16 first, uint16 end) | action range per event type (§2.3 index), half-open into the action array; first = end ⇒ no event |
+| 0x60 | Value | Lifetime |
+| 0x7C | Value | CollisionRadius |
+| 0x98 / 0x9C | float ×2 | AIDodgeRadius, AIAlertRadius |
+| 0xA0 | char[16] | FlyBySoundName |
+| 0xB0 | Value ×4 | Scale, YScale, Rotation, Alpha |
+| 0x120 | char[32] | TexGeom (TXMP or M3GM name, no prefix) |
+| 0x140 | Value ×7 | XOffset, XShorten, Tint, EdgeFadeMin, EdgeFadeMax, MaxContrailDistance, LensFlareDistance |
+| 0x204 | int16 ×4 | LensFlareFadeInFrames, LensFlareFadeOutFrames, MaxDecals, DecalFadeFrames |
+| 0x20C | Value | DecalWrapAngle |
+| 0x228 | int32 | Attractor Target: None 0, Link 1, Class 2, Tag 3, Characters 4, Hostiles 5, EmittedTowards 6, ParentAttractor 7, AllCharacters 8 |
+| 0x22C | int32 | Attractor Selector: Distance 0, Angle 1 |
+| 0x234 | char[64] | Attractor Class |
+| 0x274 | Value ×5 | MaxDistance, MaxAngle, AngleSelectMin, AngleSelectMax, AngleSelectWeight |
+| 0x300 | 12 B | runtime pointers |
+| 0x30C | records | variables (52 B each), then **actions** (424 B each), then emitters (444 B each); the class ends there (AE `mad_p04` has 4 extra zero bytes) |
+
+**flags1:** `0x1` Decorative · `0x8` UseSeparateYScale · bits 5–7 sprite mode · `0x100` Geometry · `0x200`
+CollideWithWalls · `0x400` CollideWithChars · `0x800` ScaleToVelocity · from `0x1000` doubling: HasVelocity,
+HasOrientation, HasPositionOffset, HasAttachmentMatrix, HasUnknown, HasDecalState, HasTextureStartTick,
+HasTextureTick, HasDamageOwner, HasContrailData, HasLensFlareState, HasAttractor, HasCollisionCache (`0x1000000`).
+
+**flags2:** `0x1` UseSpecialTint · `0x2` DontAttractThroughWalls · `0x8` ExpireOnCutscene · `0x10` DieOnCutscene ·
+bits 5–6 DisableDetailLevel (Never 0, Medium 1, Low 3) · `0x100000` DrawAsSky · `0x200000` DecalFullBrightness ·
+`0x800000` Decal · `0x1000000` InitiallyHidden · `0x2000000` Invisible · `0x4000000` FadeOutOnEdge · `0x8000000`
+Vector · `0x10000000` LockPositionToLink · `0x20000000` IsContrailEmitter · `0x40000000` LensFlare · `0x80000000`
+OneSidedEdgeFade.
+
+**DisplayType** = Geometry if flags1 `0x100`; else Vector if flags2 Vector (no TexGeom written); else Decal if
+flags2 Decal; else sprite mode `(flags1 >> 5) & 7`: Sprite 0, RotatedSprite 1, Beam 2, Arrow 3, Flat 4,
+OrientedContrail 5, Contrail 6, Discus 7.
+
+### 1.3 Value (28 bytes)
+
+int32 type, payload, zero padding to 28.
+
+| Type | Payload | XML |
+|---|---|---|
+| 0 Variable | char[16] name (+ runtime type/offset) | bare name as text; **empty name = no value, element omitted** |
+| 1 Int16, 2 Int16Random | uint16 (×2) | dropped by OniSplit; never in the data |
+| 3 Float | float | number |
+| 4 FloatRandom | min, max | `<Random Min Max/>` |
+| 5 FloatBellCurve | mean, stddev | `<BellCurve Mean StdDev/>` |
+| 6 InstanceName | char[16] | text (sounds, impact types, class names) |
+| 7 Color | uint32 0xAARRGGBB (bytes B G R A) | `"R G B"` (+ ` A` when A ≠ 255) |
+| 8 ColorRandom, 9 ColorBellCurve | 2 colours | `<Random…/>`, `<BellCurve…/>` |
+| 10 Int32 | int32 | integer (enums, indices, booleans) |
+| 11 TimeCycle | length, scale | `<TimeCycle Length Scale/>` |
+
+**Variable (52 B):** char[16] name, uint32 storage type (2 Float, 8 Color, 0x1000 PingPongState), uint32 runtime
+offset (ignore), Value (initial value).
+
+### 1.4 Action (424 B)
+
+int32 type (§3 numbers), 4 runtime bytes, 8 **variable-reference slots** of 24 B at +0x08 (char[16] name + 8
+runtime), 8 **Value slots** at +0xC8. Parameters are named positionally: first the non-empty reference slots
+(outputs, e.g. AnimateToValue.Target), then the non-null values, in the per-type order of the §3 tables (OniSplit's
+`eventActionInfoTable`; "out" counts: Animate* 1, AnimatePingPong/AnimateAccelerated 2, ColorInterpolate 1,
+MoveSpiral 1, SetVariable 1, RandomSwirl 1, SuperParticle 1, AvoidWalls 5 but the data stores only 4 refs). An
+**input** can also name a variable (Value type 0). Slots never have gaps [D]. Enum-like parameters (Emitter,
+Action, DamageType, SelfImmune, Space, Orientation, ImpactModifier, …) are Int32 values; FallOff is a float.
+
+Events are written in type order; each event's actions are the contiguous slice given by the range table. Action
+indices in EnableNow/DisableNow/EnableAtTime/DisableAtTime are **indices into the class's action array**; Update is
+event 0, so they coincide with positions in the Update list [W: "action X in the Update section"].
+
+### 1.5 Emitter (444 B)
+
+| Off | Type | Field |
+|---|---|---|
+| 0x00 | char[64] | Class |
+| 0x44 | int32 | Flags (§5.1 bits) |
+| 0x48 | int16 | TurnOffTreshold |
+| 0x4A | uint16 | Probability × 65535 (XML shows /65535) |
+| 0x4C | float | Copies |
+| 0x50 | int32 | LinkTo: 0 none (empty), 1 `this`, 10 `link`, n ≥ 2 ⇒ emitter n − 2 (XML `0..7`) |
+| 0x54–0x68 | int32 ×6 | Rate, Position, Direction, Speed, Orientation, OrientationUp type codes |
+| 0x6C | Value ×12 | parameters p0–p11 |
+
+| Kind | Codes (parameters → slots) |
+|---|---|
+| Rate | 0 Continous (Interval p0) · 1 Random (MinInterval p0, MaxInterval p1) · 2 Instant · 3 Distance (p0) · 4 Attractor (RechargeTime p0, CheckInterval p1) |
+| Position | 0 Point · 1 Line (Radius p2) · 2 Circle (Inner p2, Outer p3) · 3 Sphere (Inner p2, Outer p3) · 4 Offset (X,Y,Z p2–p4) · 5 Cylinder (Height p2, Inner p3, Outer p4) · 6 BodySurface (OffsetRadius p2) · 7 BodyBones (OffsetRadius p2) |
+| Direction | 0 Straight · 1 Random · 2 Cone (Angle p5, CenterBias p6) · 3 Ring (Angle p5, Offset p6) · 4 Offset (X,Y,Z p5–p7) · 5 Inaccurate (BaseAngle p5, Inaccuracy p6, CenterBias p7) · 6 Attractor |
+| Speed | 0 Uniform (Speed p8) · 1 Stratified (Speed1 p8, Speed2 p9) |
+| Orientation, OrientationUp | LocalPosX 0, LocalNegX 1, LocalPosY 2, LocalNegY 3, LocalPosZ 4, LocalNegZ 5, WorldPosX 6 … WorldNegZ 11, Velocity 12, ReverseVelocity 13, TowardsEmitter 14, AwayFromEmitter 15 |
+
+OniSplit applies **no unit conversion** on export (angles, rates, speeds are raw floats); its only transforms are
+Probability /65535 and the LinkTo mapping [O, D].
+
+### 1.6 Impact tables
+
+- **`Impt` / `Mtrl`** (.dat): +0x10 link to the parent impact / material; identity = name.
+- **`EINO`** (ONIE) raw: 36-byte header (tag, size, version 2, six int32 counts: impacts 94, materials 30, particles
+  84, sounds 288, effects 361, material nodes 223, same in both sets), then tables: impact names (132 B: char[128]
+  without `Impt`), material names (132 B), impact lookup (8 B: int16 impact, int16 node count, int32 first node),
+  particles (84 B: char[64] class, 4 runtime, int32 Orientation @0x44, int32 Location @0x48, 8 B data: Location 1
+  float Offset, Location 4 two bool bytes Decal1/Decal2), sounds (48 B: char[32], 8 runtime, int16 AICanHear,
+  int16 AISoundType, float radius), effects (20 B: int16 impact, int16 material, int16 Component, int16 Modifier,
+  int16 particle count, 2 pad, int32 sound index (−1 none), int32 first particle), material nodes (8 B: int16
+  material, int16 effect count, int32 first effect).
+- **`DBMT`** (TMBD) raw: tag, size, int32 1, int32 count (1637), entries of char[32] material + char[32] texture.
+  Unlisted textures are Default.
+- `ONIA` is a per-character animation→impact table (melee), not used by particles.
+
+## 2. Semantics
+
+### 2.1 Time and units [W + D]
+
+| Quantity | Unit in the data | Evidence |
+|---|---|---|
+| Lifetime, FadeOut.TimeToDie, SetLifetime.Time, EnableAtTime/DisableAtTime.Lifetime, FindAttractor.DelayTime, SuperBallTrigger.FuseTime | seconds; Lifetime 0 = lives forever | [W] "seconds, 0 means forever" |
+| Emitter Rate intervals (Continous.Interval, Random.Min/MaxInterval, Attractor.RechargeTime/CheckInterval) | seconds between emissions | [W] |
+| Emitter Speed, SetVelocity.Speed, StopIfSlow.Speed, MoveResistance.MinimumVelocity | units per second | [W] "units per second"; [D] w1_tap emits at 900 = AI `PredictionSpeed` 900 of its ONWC |
+| Animate*.Rate | variable change per second | [D] `w1_tap_p01` shortening 1→0 at −22.5 ⇒ 0.044 s (≈3 ticks): a beam that grows out of the muzzle; per tick it would be meaningless |
+| RotateX/Y/Z.Rate, AttractHoming.TurnSpeed, AvoidWalls.TurningSpeed, emitter Cone/Ring/Inaccurate angles, attractor angles | degrees (per second for rates) | [W] attractor angles in degrees; [D] SBG ball spins 360/s |
+| Distances (CollisionRadius, DamageBlast.Radius, emitter radii, Rate Distance, KnockBack) | units | [W] |
+| Lens-flare and decal fades | frames (ticks) | [W] |
+| Emitter Offset position/direction | units in the emitter's local frame | [D] |
+
+So every time quantity in a class is converted at load: `ticks = seconds × 60`, `per tick = per second / 60`.
+Fractional intervals are common (0.04 s = 2.4 ticks, 0.047 s, 0.025 s): **[R-EmitAccum]** each emitter accumulates
+elapsed time and emits `floor(acc / interval)` particles per tick, keeping the remainder; Interval 0 means one per
+tick.
+
+### 2.2 Values and variables
+
+A parameter is a constant, a random draw, or a variable reference [W, O]. Variables are per-particle, typed Float,
+Color or PingPongState, initialised from their own value (constant or random) when the particle is created [W].
+
+- **Random(Min, Max)**: uniform. **BellCurve(Mean, StdDev)**: normal. Both are drawn **each time the action reads
+  the parameter** [R-Draw] (a DamageChar Random 8–10 gives a new number per hit); a variable's initial value is
+  drawn once at creation. Clamp nothing (BellCurve knockback `w4_psm_p01a` 2±3 can go negative: negative knockback
+  pulls [W]; keep it).
+- **Variable reference**: the action reads/writes the named variable. In the reachable set variables drive
+  appearance (Scale ×56, Alpha ×15, Rotation ×15, YScale ×8, Tint ×6, XShorten ×2), animation targets, SetVelocity
+  speed (`w3_phr_p01` speed, `w10_sni_p01` vel), MoveSpiral, AvoidWalls state, RotateY rate, and **emitter
+  intervals** (`w12_ba2_e03` rate, `w8_mbo_e03` max_emit) [D]. A variable can stand anywhere a value can.
+- Only Float, Color (shade) and PingPong variables are writable [W].
+
+### 2.3 Lifecycle and events
+
+A particle lives until its lifetime runs out, a Die/Chop action, or its owner removes it. Per tick, in order
+[R-TickOrder]: (1) run the **Update** action list; (2) move by velocity (only when MoveLine is in Update, see §3);
+(3) sweep for collisions (§4) and run HitWall/HitCharacter; (4) count down lifetime and run **Lifetime** when it
+reaches 0; (5) run emitters (§5).
+
+| Event (OniSplit index) | Fires when | Reached by weapons |
+|---|---|---|
+| Update (0) | every tick while alive [W] | 99 classes |
+| Pulse (1) | the owning weapon fires a shot [W] | 21 |
+| Start (2) / Stop (3) | the weapon starts / stops firing (trigger press/release; the `Stop` action also fires it) [W] | 11 / 10 |
+| BackgroundFxStart (4) / BackgroundFxStop (5) | the weapon's ambient effect switches on/off: picked up / drawn, reload with ammo, put away [W] | 12 / 15 |
+| HitWall (6) / HitCharacter (7) | collision with level / character; needs CollideWithWalls / CollideWithChars [W]; superseded by Explode when primed (§3, SuperBallTrigger) | 29 / 22 |
+| Lifetime (8) | lifetime ran out [W]. If the list does not kill the particle, it lingers [R-LifetimeDie]: we kill it after the list unless the list ran FadeOut/SetLifetime/EnableNow | 93 |
+| Explode (9) | the `Explode` action, or a primed collision [W] | 6 |
+| BrokenLink (10) | the particle's link (§5.3) died [W] | 8 |
+| Create (11) | right after creation and attractor setup [W] | 9 |
+| Die (12) | the particle is being killed by `Die` (not by `Chop`) [W] | 9 |
+| NewAttractor (13) | a new attractor was acquired [W] | 0 (unused by all 921) |
+| DelayStart (14) / DelayStop (15) | the owner starts/ends a delay or recharge period [W] (w6_vdg recharge, w8_mbo charge) | 2 / 1 |
+
+Events that a particle does not list are ignored. Events are only sent by the engine (weapon, collision, timers) or by
+the four event-raising actions (Die, Explode, Stop, and indirectly Chop which suppresses Die).
+
+### 2.4 How a weapon drives its particles [W + R-WeaponParticles]
+
+Each used `ONWC` particle slot (max 16) names a class and a transform relative to the weapon. Every slot class
+in the data has Lifetime 0 (immortal) and is an **emitter shell**: it does nothing until the weapon sends events.
+Rule: when the weapon is created we create one persistent particle per used slot, attached to the weapon at that
+transform (it follows the posed hand each tick), owned (damage owner) by the carrier. Then:
+
+- each shot: **Pulse** to the slots whose `TriggeredBy` matches the firing mode (0 = primary, 1 = secondary,
+  −1 = both) [W: ONWC]; the slot with `UsedAmmo` > 0 is the one whose `ShotDelay` paces fire;
+- trigger pressed / released: **Start** / **Stop** (AutoRelease weapons stop after `ActiveFrames`);
+- weapon becomes "live" in the hand (drawn, picked up, reload finished with ammo) / goes away (holstered, dropped,
+  empty): **BackgroundFxStart** / **BackgroundFxStop**;
+- reload or recharge pause begins / ends: **DelayStart** / **DelayStop**.
+
+The weapon's slot list also names four classes that exist in **neither** data set (`w2_sap_e04`, `w6_vdg_e02`,
+`w7_scc_e05` and, from `w3_phr_e01`'s emitter 4, `w3_phr_p08`) [D]. **[R-MissingClass]**: a missing class makes
+that slot/emitter inert; it is a warning, not an error (same policy as missing placeholders).
+
+## 3. Actions
+
+Index = OniSplit's `EventActionType` value [O] (gaps 7, 19, 24, 25, 32, 36, 41–46, 61, 66–69, 76 are unnamed).
+"Reached" = occurrences in the 160 reachable classes / all 921 [D].
+
+### 3.1 Movement and orientation
+
+| # | Action | Params | Meaning | Reached |
+|---|---|---|---|---|
+| 47 | MoveLine | – | Integrate position by velocity this tick. Without it a particle does **not** move, even with a velocity [R-MoveLine; D: every moving class has it] | 72 / 369 |
+| 48 | MoveGravity | Fraction | Add `Fraction × g` downward to velocity. Negative = rises (smoke). **[R-PartGravity]** g = 0.06 u/tick² (Oni's character gravity, `movement.md`); fits the SBG's AI `ProjectileGravity` 0.5 = its Fraction 0.5 | 20 / 103 |
+| 50 | MoveResistance | Resistance, MinimumVelocity | Drag. **[R-Drag]** `speed -= speed × Resistance × dt`, never below MinimumVelocity (u/s) | 23 / 111 |
+| 49 | MoveSpiral | Theta, Radius, RotateSpeed | Offset the drawn/collided position on a circle of Radius around the line of flight, Theta advancing RotateSpeed °/s (Theta is usually a variable) [R-Spiral] | 4 / 17 |
+| 52 | SetVelocity | Speed, Space (0 local / 1 world), NoSideways | Set speed along the current direction (`w3_phr_p01`: speed variable ramps 0→10000 at 3000/s: an accelerating bolt) [R] | 3 / 12 |
+| 33–35 | RotateX/Y/Z | Space, Rate (°/s), RotateVelocity | Spin the orientation; RotateVelocity 1 also turns the velocity | 11 / 83 |
+| 57 | Bounce | ElasticDirect, ElasticGlancing | On HitWall/HitCharacter: reflect velocity about the hit normal, scaling the normal part by ElasticDirect and the tangential part by ElasticGlancing [R-Bounce] | 13 / 51 |
+| 56 | StickToWall | – | Velocity 0, attach to the hit surface (casings, SBG fragments) | 2 / 4 |
+| 82 | StopIfSlow | Speed | If speed < Speed: velocity 0 and stop moving [R] (SBG ball comes to rest) | 1 / 1 |
+| 37 | FindAttractor | DelayTime | (Re)select an attractor per the class's Attractor block every DelayTime s [W] | 3 / 10 |
+| 39 | AttractHoming | TurnSpeed (°/s), PredictPosition, HorizontalOnly | Turn velocity toward the attractor (target's aim point; predicted when 1) at most TurnSpeed | 3 / 9 |
+| 40 | AttractSpring | AccelRate, MaxAccel, DesiredDistance | Spring acceleration toward the attractor, capped [R] (w9_scr warhead) | 1 / 5 |
+| 79 | AvoidWalls | AxisX/Y/Z, CurrentAngle (state vars), TimeUntilCheck, SenseDistance, TurningSpeed, TurningDecay | Steer away from walls sensed by a ray SenseDistance ahead [R-AvoidWalls: approximate] | 2 / 3 |
+| 80 | RandomSwirl | SwirlAngle, SwirlBaseRate, SwirlDeltaRate, SwirlSpeed | Random sideways wobble [R: approximate, visual] | 1 / 2 |
+| 81, 51, 53, 54 | FloatAbovePlayer, MoveDrift, SpiralTangent, KillBeyondPoint | | | **not reached** |
+
+### 3.2 Lifetime, events, visibility, variables
+
+| # | Action | Params | Meaning | Reached |
+|---|---|---|---|---|
+| 8 | FadeOut | TimeToDie | Fade alpha to 0 over TimeToDie s, then die [W] | 86 / 403 |
+| 11 | Die | – | Fire Die, then remove [W] | 38 / 114 |
+| 59 | Chop | – | Remove **without** Die [W] (w1_tap/w2_sap bullets) | 4 / 5 |
+| 28 | Explode | – | Fire Explode [W] | 14 / 21 |
+| 31 | Stop | – | Fire Stop on itself [W] | 4 / 6 |
+| 12 | SetLifetime | Time | Remaining lifetime := Time s (0 ⇒ Lifetime event now) [W] | 3 / 8 |
+| 62 / 63 | Show / Hide | – | Hidden particles are not drawn and **do not collide with characters**, but emitters run [W] | 14 / 16 |
+| 9 / 10 | EnableAtTime / DisableAtTime | Action, Lifetime | Hold Update action #Action off / on until remaining lifetime ≤ Lifetime s [W] | 2 / 1 |
+| 74 / 75 | EnableNow / DisableNow | Action | Switch Update action #Action on/off [W]. Index = position in the **Update** list | 3 / 2 |
+| 70 | SetVariable | Target, Value | [W] | 4 / 20 |
+| 0 | AnimateLinear | Target, Rate | `v += Rate·dt` | 24 / 175 |
+| 5 | AnimateToValue | Target, Rate, Value | Move v toward Value at |Rate|/s, stop there | 62 / 244 |
+| 2 | AnimateRandom | Target, Min, Max, Rate | Jump to a random value in [Min,Max] Rate times/s [R] | 1 / 7 |
+| 3 | AnimatePingPong | Target, State, Min, Max, Rate | Bounce between Min and Max; State holds direction [W] | 1 / 37 |
+| 4 | AnimateLoop | Target, Min, Max, Rate | Sawtooth Min→Max, wrap | 1 / 7 |
+| 6 | ColorInterpolate | Target, Color0, Color1, Amount | Target = lerp(Color0, Color1, Amount) [W] | 5 / 44 |
+| 71 | RecalculateAll | – | Re-draw all variables' initial values [R] | 1 / 1 |
+| 20 / 21 / 23 | AmbientSound / EndAmbientSound / ImpulseSound | Sound | Kept as names, not played (4b out of scope) | 18 / 20 / 27 |
+| 1, 64, 65, 72, 73, 83–86, 22 | AnimateAccelerated, SetTextureTick, RandomTextureFrame, EnableAbove/Below, SuperParticle, StopLink, CheckLink, BreakLink, XXSoundVolume | | | **not reached** |
+
+### 3.3 Emitter control
+
+| # | Action | Params | Meaning | Reached |
+|---|---|---|---|---|
+| 15 | EmitParticles | Emitter, Particles | Emit Particles particles from emitter #Emitter now (× Copies), regardless of its on/off state [W] | 43 / 107 |
+| 13 / 14 | EmitActivate / EmitDeactivate | Emitter | Turn a rate-driven emitter on/off [W] | 12 / 20 |
+| 17 | KillLastEmitted | Emitter | Kill (Chop) the particle this emitter emitted last [R] (muzzle flash replaced on each shot) | 3 / 3 |
+| 77 | SuperBallTrigger | Emitter, FuseTime | On trigger release: if the particle last emitted by #Emitter is younger than FuseTime s, **prime** it: its next HitWall/HitCharacter becomes Explode [W: "explodes only when the SBG is clicked rather than held"; R-Prime] | 1 / 1 |
+| 16, 18 | ChangeClass, ExplodeLastEmitted | | | **not reached** |
+
+### 3.4 Collision effects and damage
+
+| # | Action | Params | Meaning | Reached |
+|---|---|---|---|---|
+| 26 | DamageChar | Damage, StunDamage, KnockBack, DamageType, SelfImmune, CanHitMultiple | Damage the character hit (§6) | 12 / 27 |
+| 27 | DamageBlast | Damage, StunDamage, KnockBack, Radius, FallOff, DamageType, SelfImmune, DamageEnvironment | Area damage around the particle (§6) | 7 / 19 |
+| 29 | DamageEnvironment | Damage | Damage the hit level object (glass, consoles): **milestone 5**; parse, no effect in 4b | 4 / 4 |
+| 30 | GlassCharge | BlastVelocity, Radius | Glass-shard push | **not reached** |
+| 78 | StopIfBreakable | – | In HitWall: if the hit surface is breakable (glass), skip the rest of the list and keep flying [W]. 4b: nothing breaks, so always "not breakable" | 1 / 1 |
+| 60 | ImpactEffect | ImpactType, ImpactModifier | Spawn the impact table's effects for (type, hit material, modifier) (§7) | 25 / 32 |
+| 55 | CollisionEffect | Effect (class), WallOffset, Orientation, Attach | Create class Effect at the hit point, pushed WallOffset off the surface, oriented per Orientation (same codes as §7), attached to the surface/character when Attach = 1 [W + R] | 10 / 68 |
+| 58 | XXXCreateDecal | | | unused |
+
+## 4. Collision [W + R-PartCollide]
+
+Options: CollideWithWalls (29 reached classes), CollideWithChars (23), CollisionRadius (0 in all reached
+classes except `w9_scr_p02a` = 20), HasCollisionCache (11, a runtime cache) [D]. The data says nothing about the
+test itself. Rules:
+
+- **Sweep, never sample.** Fast shots move far per tick (`w8_mbo_p01` 6000 u/s = 100 u/tick, `w1_tap_p01`
+  15 u/tick against characters ~2–4 units wide): test the segment from last to new position. Radius 0 ⇒ ray;
+  radius r ⇒ sphere sweep of radius r (one new `ICollisionWorld` query: first hit point, normal, material/texture).
+- **Characters:** the same segment against the milestone 4 bone spheres of every character except the damage owner
+  when SelfImmune applies [R-OwnerSkip: the owner is skipped for the first 3 ticks in any case, so shots leaving the
+  muzzle inside its own spheres do not hit it]. The hit bone gives the material for §7 (ONCC `BodyMaterials`, one
+  Mtrl per bone; Konoko: Cloth/Armor) [W: XML:ONCC].
+- **Order:** the earliest hit along the segment wins; the particle is moved to the hit point before the event runs.
+  If the event list neither kills nor bounces it, it continues from there next tick and cannot hit the same
+  character again unless CanHitMultiple [R-OncePerChar].
+- Hidden particles do not hit characters [W]. A dead character is not hit (combat.md §7).
+- `w9_scr_p02a` (r 20, lifetime 0.05 s, no walls) is a proximity damage puff: sphere overlap against characters.
+
+## 5. Emitters [W + O + D]
+
+Up to 8 per class, each: Class, Flags, TurnOffTreshold, Probability, Copies, LinkTo, Rate, Position, Direction,
+Speed, Orientation, OrientationUp. Emitters create particles **in the emitting particle's frame** (its position and
+orientation, or the weapon slot's transform for a slot particle).
+
+### 5.1 Fields
+
+| Field | Meaning | Reached set |
+|---|---|---|
+| Flags `0x1` InitiallyOn | Rate-driven emission runs from creation | 71 |
+| `0x2` IncreaseParticleCount, `0x4` TurnOffAtTreshold | Count emitted particles; turn off when the count reaches TurnOffTreshold (`thr` 1 + Instant = "emit exactly one") [W] | 46 / 48 |
+| `0x10` EmitWithParentVelocity | Add the emitter's velocity to the child's | 3 |
+| `0x20` Unknown0020 | unknown; ignore [R] | 4 |
+| `0x40` OrientToVelocity | Child orientation follows its velocity | 22 |
+| `0x80` InheritTint, `0x100` OnePerAttractor, `0x200` AtLeastOne, `0x400` CycleAttractors | tint from parent; one child per attractor found (at least one even with none) | 0 / 1 / 1 / 0 |
+| Probability | chance per emission [W]; 1 everywhere in the reached set | |
+| Copies | identical children per emission (0 = none) [W]: `w7_scc_e01` 10 darts, `w5_sbg_e02` 6 fragments | |
+| LinkTo | none, `this` (child linked to the emitting particle), or `0..7` (child linked to the particle last emitted by emitter #n of the same parent: how contrails chain) [W] | none 89, this 11, 0 ×9, 1 ×3, 2 ×1 |
+
+### 5.2 Shapes (counts = reached set)
+
+| Kind | Types (params) |
+|---|---|
+| Rate | Instant 54 (all at once when turned on / EmitParticles), Continous 51 (Interval s), Random 4 (MinInterval, MaxInterval s), Distance 4 (one per Distance units moved); Attractor (RechargeTime, CheckInterval) not reached |
+| Position | Point 83, Sphere 13 (Inner/OuterRadius), Circle 12 (Inner/OuterRadius, in the local XZ plane [R]), Offset 3 (X,Y,Z local), Line 2 (Radius: along local Y ±Radius [R]); Cylinder, BodySurface, BodyBones not reached |
+| Direction | Straight 49 (local +Y), Cone 28 (Angle°, CenterBias), Random 24 (uniform sphere), Inaccurate 6 (BaseAngle°, Inaccuracy, CenterBias: cone of BaseAngle + Inaccuracy × shooter skill × difficulty multiplier [W]), Ring 4 (Angle°, Offset: evenly spaced around a cone of half-angle Angle), Offset 1 (X,Y,Z), Attractor 1 (toward the attractor) |
+| Speed | Uniform 112 (Speed u/s), Stratified 1 (Speed1, Speed2: copies spread evenly between them [R]) |
+| Orientation / Up | LocalPosY 91 / Velocity 22; Up LocalPosZ 102, AwayFromEmitter 5, TowardsEmitter 4, LocalPosY 2 |
+
+"Local +Y is forward" [D]: the weapon slot transforms put the barrel along the particle's local Y (all shot emitters
+use Straight/Cone/Inaccurate around +Y and `Orientation LocalPosY`).
+
+### 5.3 Links and contrails
+
+A linked child keeps a reference to its link. `LockPositionToLink` (16 reached) makes it follow the link's position;
+Contrail/OrientedContrail display draws a ribbon from the particle to its link [W]; when the link dies the child gets
+**BrokenLink** (8 reached; usually FadeOut/Die). Children are otherwise independent: killing a parent does not kill
+its children [R-Orphans].
+
+## 6. Damage and hit reactions
+
+### 6.1 DamageChar / DamageBlast fields [W]
+
+- **Damage**: hit points (float; integers in practice). Applied through the combat hit pipeline with the particle's
+  **damage owner** as attacker. Ownership passes from the weapon's slot particle to every descendant that has
+  `HasDamageOwner` (29 reached classes; the chain must be unbroken) [W].
+- **SelfImmune**: 1 = the owner is never hurt. 0 occurs on the SBG blasts and fragments, the scram-cannon darts
+  and their blasts (`w5_sbg_*`, `w7_scc_p01`): you can hurt yourself with them [D].
+- **CanHitMultiple**: 1 only on `w8_mbo_p01` (absent = 0) [D].
+- **KnockBack**: distance in units, "within about 0.1 units of the value" (100 ⇒ 99.9) [W]. Direction:
+  DamageChar along the particle's velocity, DamageBlast away from the blast centre (horizontal) [R-KBDir].
+  Negative pulls.
+- **DamageBlast**: every character within Radius (≤) of the particle [W]; distance to the character's nearest bone
+  sphere surface [R-BlastDist]; FallOff 1 scales damage, stun and knockback by `(Radius − d) / Radius` [W]; no
+  line-of-sight test (none in the data) [R-BlastLOS: setting, default off]. DamageEnvironment flag ignored in 4b.
+- Victim side: ONCC `DamageFactors[DamageType]` (7 floats) is a **resistance** to StunDamage and KnockBack of that
+  type, `× (1 − factor)`; 1.0 cancels; Damage itself is never reduced [W]. Konoko: MajorStun 0.5, MinorKnockdown
+  0.25. `BossShieldProtectAmount` multiplies all incoming damage (boss shield on only; milestone 5).
+
+### 6.2 DamageType → reaction [W "Particle damage types"; mapping to combat.md §4]
+
+| Type | Reaction in Oni | Our mapping |
+|---|---|---|
+| 0 Normal | **HitOverlay** animation only; damage + knockback | Play the class's HitOverlay TRAM as an overlay (only Konoko: `KONOKObullet_chest1–3`, `shot_small`; Striker: `STRIKEbullet_chest1–2`), no state change, no hit stun [R-Overlay: classes without one get none]. Death still per combat.md R-Death |
+| 1 MinorStun | Stun loop until StunDamage (ticks) runs out; re-hit restarts | Stun type for StunDamage ticks |
+| 2 MajorStun | First 30 frames of Stagger/StaggerBehind, then Stun loop until StunDamage expires (< 30 ⇒ stagger only) | as stated |
+| 3 MinorKnockdown | Running knockback sum (decays): < 2.2 nothing; 2.2–4.1 first 22 frames of Stagger; ≥ 4.1 Knockdown | as stated, with [R-KDSum] decay: sum × 0.95 per tick (the wiki says "non-linear", no numbers) |
+| 4 MajorKnockdown | KnockdownHead / KnockdownHeadBehind | as stated |
+| 5 Blownup | Blownup / BlownupBehind | as stated |
+| 6 Pickup | Fly → FallingFlail (gravity-gun pickup) | **not reached** (1 class in all 921, not a weapon's) |
+
+Knockback in Oni "stacks and fades exponentially" [W], unlike our melee R-Knockback (linear over 8 ticks); we keep
+the melee rule for one feel across both, total distance = KnockBack [R-KnockbackShared]. Blocking does not apply to
+particles [R-NoBlock: no block data exists for shots]. "Behind" uses the shot's direction, not the owner's position.
+
+Reached DamageTypes (19 damage actions): 0 Normal ×11 (all small-arms bolts, darts, phase rifle, sniper blast),
+1 ×1 (`w9_scr_p02a`), 2 ×1 (`w6_vdg_p01`), 3 ×2 (`w4_psm_p01a`, `w12_ba2_p01`), 4 ×1 (`w8_mbo_p01`), 5 ×3
+(`w11_ba1_p01`, `w5_sbg_p01`, `w5_sbg_p04`, all DamageBlast) [D]. **So the answer to "what does a bullet do":** the
+pistol, SMG, phase rifle and darts cause no reaction animation at all, only damage, knockback and (Konoko/Striker)
+a hit overlay; only the special weapons stun, stagger, knock down or blow up.
+
+## 7. Impact effects (ImpactEffect action)
+
+Tables [W + O + D]:
+
+- **`Impt`** (94): impact types, each with a `ParentImpact` (`w1_tap` → Bullet → Projectile → Damaging).
+- **`Mtrl`** (30): materials with `ParentMaterial` (Metal → Hard → Solid → Default; Armor → Character).
+- **`BINA EINO`** impact_effects: per impact type, per material, a list of effects: Component (0 Impact, 1 Damage,
+  2 Projectile), Modifier (**0 Any, 1 Heavy, 2 Medium, 3 Light** [O]), a sound and up to N particles, each with
+  Name (class), Orientation, Location (+ Offset when Location 1, Decal1/2 flags when 4).
+- **`BINA DBMT`** TextureMaterials: material → list of level texture names; a wall's material is its texture's.
+
+Particle Orientation [W, both pages marked tentative and they disagree]: OBD:BINA/ONIE says 0 unchanged, 1 reversed,
+2 reflected, 3 along the surface normal; XML:BINA/ONIE says 0 projectile orientation, 1 reversed, 2 perpendicular,
+3 along velocity. **[R-ImpactOrient]** use the OBD reading (3 = along the normal is what the data needs: all wall
+flashes and CollisionEffects use 3). Location: 0 impact point, 1 impact point + normal × Offset, 3 find wall,
+4 decal, 5 attached to the character hit. Reached: Orientation 0/1/2/3, Location 0/1/4/5.
+
+**Lookup [W + R-Impact]:** ImpactType selects the impact; the hit material comes from the wall texture (DBMT) or the
+character's bone (CBPM). If the material has no entry, walk ParentMaterial up to Default (XML:Mtrl); if the impact
+has no content at all, walk ParentImpact (XML:Impt). The wiki itself calls the order and the modifier rule
+unconfirmed. Rule: material chain first, then the impact chain; spawn every entry whose Modifier is Any or equals
+the action's. In the reachable set the impact-parent fallback adds **no** class (checked) [D]. Component Damage entries (decals, glass
+cracks) are spawned too but may be skipped by the renderer (decals are milestone 7).
+
+Impact types reached: `w1_tap`(Light), `w2_sap`(Light), `w3_phr`(Any), `w4_psm`(Light), `w5_sbg`(Heavy),
+`w6_vdg`(Light), `w7_scc`(Any/Medium/Light), `w8_mbo`(Heavy/Medium), `w10_sni`(Any), `w11_ba1`(Heavy),
+`w12_ba2`(Heavy), `Weapon_Bounce`(Any, has no entries). Bullet-type hit flashes on characters come from them:
+`hitfle_e01` (flesh/cloth), `hitarm_e01` (armor), `hitshi_e01`, `hitsupshi_e01` (shields) [D].
+
+## 8. Appearance (reached set, 160 classes) and placeholder drawing
+
+| DisplayType | Reached | What it is [W] | 4b placeholder |
+|---|---|---|---|
+| Sprite | 79 | camera-facing quad, size Scale | billboard quad (MultiMesh), texture if it decodes, Tint × Alpha, additive |
+| RotatedSprite | 13 | facing quad rotated by Rotation | same + rotation |
+| Flat | 15 | quad fixed in the particle's frame | oriented quad |
+| Beam | 12 | quad stretched along the particle's Y, faces camera around that axis; `ScaleToVelocity` stretches with speed; `XOffset`/`XShorten` shorten from the tail (bullets' growing beam) | camera-aligned stretched quad, length = Scale × (ScaleToVelocity ? speed/60 : 1) × XShorten |
+| Arrow | 3 | quad along the velocity | as Beam |
+| Discus | 3 | flat disc facing the particle's Y | oriented quad |
+| Contrail | 14 | ribbon from the particle to its link | line/ribbon strip between linked pairs |
+| OrientedContrail | 4 | ribbon in the particle's plane (`w8_mbo_p01` beam) | same |
+| Geometry | 11 | an `M3GM` model (grenade, darts, SBG balls, warhead, shells) | the M3GM if the existing mesh decoder loads it, else a small box |
+| Decal | 6 | projected onto the wall (`d__BULLETHOLE`, `d__GLASSCRACK`, `d__PHASEBURN`…) | small flat quad on the surface, or skip (milestone 7) |
+| Vector | 0 | | not reached |
+
+Other appearance bits reached: Invisible 37 (emitter shells: never draw), LensFlare 25 (draw as plain sprite, flare
+logic milestone 7), UseSeparateYScale 17, IsContrailEmitter 11, FadeOutOnEdge 7, ScaleToVelocity 6 [D]. All
+TexGeom names exist as `TXMP`/`M3GM` except `w4_psm_e02` ("case", missing; it is a shell anyway) and the
+`notfoundtex` placeholder texture used by 3 classes [D].
+
+## 9. The reachable set [D]
+
+Roots = `ONWC` slot classes; edges = emitter Class, CollisionEffect Effect, impact-table particles of every
+ImpactType (all materials, impact parents included), attractor Class, any action parameter naming a class.
+Script: `reach.py` (scratchpad); AE and vanilla give the **same 160 classes** (of 921).
+
+| Weapon | Roots | Reachable | Damaging classes (action) |
+|---|---|---|---|
+| w1_tap | 5 | 27 | `w1_tap_p01` beam bolt (DamageChar) |
+| w2_sap | 4 (+1 missing) | 23 | `w2_sap_p01` (DamageChar) |
+| w3_phr | 5 | 18 | `w3_phr_p01` (DamageChar + Explode→DamageBlast) |
+| w4_psm | 4 | 10 | `w4_psm_p01a` (DamageChar MinorKnockdown); `p01`/`p02` visual spirals |
+| w5_sbg | 1 | 14 | `w5_sbg_p01` ball, 6× `w5_sbg_p04` fragments (DamageBlast Blownup), `w5_sbg_f05` (DamageChar) |
+| w6_vdg | 2 (+1 missing) | 20 | `w6_vdg_p01` homing arc (DamageChar MajorStun) |
+| w7_scc | 4 (+1 missing) | 24 | 10× `w7_scc_p00` darts (DamageChar), `w7_scc_p01` homing dart (DamageChar/DamageBlast) |
+| w8_mbo | 6 | 23 | `w8_mbo_p01` (DamageChar MajorKnockdown) |
+| w9_scr | 1 | 18 | `w9_scr_p01` warhead → `w9_scr_f01`, `w9_scr_p02a` (DamageChar) |
+| w10_sni | 1 | 12 | `w10_sni_p01` homing, bouncing (DamageBlast) |
+| w11_ba1 | 3 | 18 | `w11_ba1_p01` grenade (DamageBlast Blownup) + the w12_ba2 beam on primary fire |
+| w12_ba2 | 1 | 8 | `w12_ba2_p01` (DamageChar MinorKnockdown) |
+
+Shared: `hitfle/hitarm/hitshi/hitsupshi_e01/_p01` (8 hit flashes), 6 decals, `w1_tap_f0*/x0*` (w2_sap reuses the
+pistol's impacts), `w5_sbg_f01/x01` (w7_scc), `w8_mbo_f01/x01` (w6_vdg), all of `w12_ba2` (w11_ba1).
+
+**Events reached (class occurrences): all 15 that occur in the data** — Update 99, Lifetime 93, HitWall 29,
+HitCharacter 22, Pulse 21, BackgroundFxStop 15, BackgroundFxStart 12, Start 11, Stop 10, Create 9, Die 9,
+BrokenLink 8, Explode 6, DelayStart 2, DelayStop 1. NewAttractor is used by no class at all.
+
+**Actions reached: 49 types** — FadeOut 86, MoveLine 72, AnimateToValue 62, EmitParticles 43, Die 38,
+ImpulseSound 27, ImpactEffect 25, AnimateLinear 24, MoveResistance 23, MoveGravity 20, EndAmbientSound 20,
+EmitDeactivate 20, AmbientSound 18, Hide 16, Show 14, Explode 14, Bounce 13, DamageChar 12, EmitActivate 12,
+RotateY 10, CollisionEffect 10, DamageBlast 7, ColorInterpolate 5, DamageEnvironment 4, Chop 4, SetVariable 4,
+MoveSpiral 4, Stop 4, KillLastEmitted 3, FindAttractor 3, AttractHoming 3, SetVelocity 3, SetLifetime 3,
+EnableNow 3, StickToWall 2, DisableNow 2, AvoidWalls 2, EnableAtTime 2, SuperBallTrigger 1, AttractSpring 1,
+RotateX 1, AnimatePingPong 1, StopIfBreakable 1, DisableAtTime 1, StopIfSlow 1, AnimateLoop 1, RandomSwirl 1,
+AnimateRandom 1, RecalculateAll 1. Only AnimateToValue, FadeOut, ImpactEffect and MoveLine occur in every weapon.
+
+**Used in the data but not reached (milestone 7):** RotateZ 10, MoveDrift 23, SuperParticle 12, SetTextureTick 4,
+GlassCharge 12, AttractGravity 3, SpiralTangent 1, KillBeyondPoint 1. **Never used by any class:**
+AnimateAccelerated, ChangeClass, ExplodeLastEmitted, XXSoundVolume, XXXCreateDecal, RandomTextureFrame,
+EnableAbove, EnableBelow, FloatAbovePlayer, StopLink, CheckLink, BreakLink. Not reached emitter kinds: Rate
+Attractor; Position Cylinder, BodySurface, BodyBones; display Vector; DamageType 6 Pickup.
+
+## 10. Rules we must define (summary)
+
+| Rule | Proposal |
+|---|---|
+| R-TickOrder | Update → move → sweep/hit events → lifetime → emitters, particles in creation order, after characters move (spec §3.2) |
+| R-EmitAccum | fractional-interval accumulator per emitter |
+| R-Draw | Random/BellCurve drawn per read, from the world's seeded RNG; variable initials drawn at creation |
+| R-MoveLine | no movement without MoveLine |
+| R-PartGravity | g = 0.06 u/tick² × Fraction |
+| R-Drag | `v -= v·Resistance·dt`, floor MinimumVelocity |
+| R-Bounce | normal × ElasticDirect, tangent × ElasticGlancing, reflected |
+| R-Spiral, R-AvoidWalls, RandomSwirl, AttractSpring | approximations; visual parity judged by eye |
+| R-Prime | SuperBallTrigger primes the last ball if younger than FuseTime |
+| R-LifetimeDie | particle dies after its Lifetime list unless the list extended it |
+| R-PartCollide | segment sweep (ray / sphere by CollisionRadius) vs level and bone spheres; earliest hit wins |
+| R-OwnerSkip, R-OncePerChar | owner skipped while SelfImmune; one hit per character unless CanHitMultiple |
+| R-KBDir, R-KnockbackShared | knockback along shot / away from blast; melee knockback curve |
+| R-BlastDist, R-BlastLOS | distance to nearest bone sphere; no LOS check (setting) |
+| R-Overlay, R-KDSum | Normal hits = HitOverlay only; MinorKnockdown sum decays 0.95/tick |
+| R-NoBlock | particles cannot be blocked |
+| R-Impact | material chain first, then impact chain; Any or equal modifier |
+| R-WeaponParticles | slot particles persistent, attached to the weapon; event mapping §2.4 |
+| R-MissingClass | missing classes inert + warning |
+| R-Orphans | children outlive parents |
+
+## 11. Test oracles [D]
+
+Values straight from the data (seconds/u·s⁻¹ converted to ticks/u·tick⁻¹):
+
+| Case | Expected |
+|---|---|
+| `w1_tap` shot | `w1_tap_e01` Pulse → 1× `w1_tap_p01`, speed 900 u/s = **15 u/tick**, Cone 0.1°, lifetime 30 s = **1800 ticks** (max range 27,000 u); HitCharacter: damage ∈ [8, 10], knockback ∈ [0.6, 1.7], type Normal, owner immune, then Chop (no Die event); HitWall: env damage 13, ImpactEffect `w1_tap` Light, Chop. Beam shortening 1 → 0 in 0.044 s (≈ 2.7 ticks) |
+| `w2_sap` shot | 850 u/s = 14.17 u/tick, Inaccurate base 4°; damage 3–4, stun 1, knockback 0.65–0.75 |
+| `w8_mbo` bolt | 6000 u/s = **100 u/tick**, lifetime 0.75 s = 45 ticks (range 4500 u); damage 60–80, stun 40–60, knockback 30–40, MajorKnockdown, CanHitMultiple; env 50 then StopIfBreakable |
+| `w5_sbg` ball | 150 u/s = 2.5 u/tick, MoveGravity 0.5, spin 360°/s, Bounce 0.64/0.713, StopIfSlow 8 u/s, lifetime 30 s; Explode: blast r 10, damage 30–32, stun 30, KB 25, Blownup, **not** self-immune; 6 fragments `w5_sbg_p04` on a 45° ring at 50 u/s, each blast r 40 same damage |
+| `w11_ba1` grenade | 160 u/s, Inaccurate 5°, gravity 0.3, lifetime 10 s; explodes on wall, char or lifetime: blast r 20, 12–30, stun 20, KB 20, Blownup |
+| `w3_phr` bolt | speed variable 0 → 10000 at 3000 u/s² (after 1 s: 3000 u/s); hit: damage N(10,1), stun 10, KB 3–5, then Explode: blast r 15 damage 10 |
+| `w6_vdg` arc | emitted toward attractor at 500 u/s, life 0.15 s = 9 ticks, homing 2000°/s; Explode: damage 1, stun 200 ticks, KB 15, MajorStun |
+| `w7_scc` spread | 10 `w7_scc_p00` darts on a 9° ring at 250 u/s, damage 3, KB 1, drag 5 to min 15 u/s |
+| `w4_psm` stream | while firing: `w4_psm_p01a` every 0.25 s = 15 ticks at 300 u/s (5 u/tick), damage 4, stun 60–120, MinorKnockdown; visual spirals every 0.05 s = 3 ticks |
+| `w12_ba2` beam | `w12_ba2_p01` every 0.04 s = 2.4 ticks at 700 u/s, damage 2–8, KB 0.5, MinorKnockdown; beam on for 0.71 s |
+| Emit accumulator | Continous 0.04 s over 60 ticks emits exactly 25 |
+| Decoder | 921 classes decode in both sets; field-by-field equal to OniSplit XML; the reachable set has 160 classes, 4 missing references |
+| Damage factor | Konoko hit by `w6_vdg_p01`: stun 200 × (1 − 0.5) = 100 ticks |
