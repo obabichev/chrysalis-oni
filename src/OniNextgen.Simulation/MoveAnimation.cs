@@ -65,7 +65,7 @@ public sealed class MoveAnimation
     /// <summary>Facing change (radians, + turns left) applied when the animation ends (e.g. the back get-up kick).</summary>
     public float FinalRotation { get; init; }
 
-    /// <summary>The attack's farthest horizontal reach and its per-10° ring (combat.md §2; for the AI and the soft lock).</summary>
+    /// <summary>The attack's farthest horizontal reach and its per-10° ring (combat.md §2; for the AI).</summary>
     public float MaxReach { get; init; }
     public IReadOnlyList<float> AttackRing { get; init; } = Array.Empty<float>();
 

@@ -216,27 +216,47 @@ public sealed class CharacterController
 
     /// <summary>
     /// Moves the feet sideways by <paramref name="delta"/> (world x, z) through the level, keeping her on the floor
-    /// (knockback, characters pushing each other, a throw victim sliding into place). Off a ledge she falls.
+    /// (knockback, characters pushing each other, a throw victim sliding into place). Off a ledge she falls. Where the
+    /// sweep would leave her inside the level (it can slip a little into a corner), she moves only as far as she fits.
     /// </summary>
     public void Push(Vector2 delta, ICollisionWorld world)
     {
         if (delta.LengthSquared() < 1e-10f) return;
-        var moved = world.Move(Position, new Vector3(delta.X, 0, delta.Y), Shape);
-        if (!OnFloor)
+        var (target, floorY) = PushTarget(delta, world);
+        var inner = Shape.Inset(PushContactTolerance);
+        if (!world.Fits(target, inner) && world.Fits(Position, inner))
         {
-            Position = moved.Position;
-            return;
+            float fits = 0, fails = 1;
+            (Vector3, float?)? best = null;
+            for (int i = 0; i < PushRefineSteps; i++)
+            {
+                float f = (fits + fails) / 2;
+                var candidate = PushTarget(delta * f, world);
+                if (world.Fits(candidate.Target, inner)) (fits, best) = (f, candidate);
+                else fails = f;
+            }
+            if (best is not { } b) return;
+            (target, floorY) = b;
         }
-        if (world.FindFloor(moved.Position, Settings.StepUp, Settings.StepDown) is { } floorY)
-        {
-            Position = moved.Position with { Y = floorY };
-            return;
-        }
-        Position = moved.Position;
+        Position = target;
+        if (!OnFloor || floorY is not null) return;
         Momentum = Vector2.Zero;
         _carryMomentum = false;
         LeaveGround();
         _forced = T.Fly;
+    }
+
+    /// <summary>A push may end touching the level (the sweep stops in contact); deeper than this counts as inside.</summary>
+    private const float PushContactTolerance = 0.05f;
+
+    /// <summary>Halvings of a push that would end inside the level (6: within 1/64 of it).</summary>
+    private const int PushRefineSteps = 6;
+
+    private (Vector3 Target, float? FloorY) PushTarget(Vector2 delta, ICollisionWorld world)
+    {
+        var moved = world.Move(Position, new Vector3(delta.X, 0, delta.Y), Shape).Position;
+        float? floorY = OnFloor ? world.FindFloor(moved, Settings.StepUp, Settings.StepDown) : null;
+        return (floorY is { } y ? moved with { Y = y } : moved, floorY);
     }
 
     private void ReadInput(MovementIntent intent)
@@ -290,7 +310,7 @@ public sealed class CharacterController
                 : new Request(T.Fly, Passive: true);
         }
         if (HoldTicks > 0) return new Request(HoldType, Passive: true);
-        if (intent.Face is not null && LockedType(intent, jump, crouchPressed) is { } locked) return locked;
+        if (intent.Face is not null && FacingType(intent, jump, crouchPressed) is { } facing) return facing;
         switch (Group(State))
         {
             case StateGroup.Standing:
@@ -328,7 +348,7 @@ public sealed class CharacterController
             case StateGroup.Blocking:
                 return State == S.CrouchBlocking1 ? T.Crouch : T.Stand;   // the hold is over: the block's own exit, at once
             case StateGroup.BackStart or StateGroup.SideStart:
-                return T.OneStepStop;   // the lock is gone: finish the step, then move as in milestone 3
+                return T.OneStepStop;   // the facing is gone: finish the step, then move as in milestone 3
             case StateGroup.RunningBack or StateGroup.Sidestepping:
                 return T.RunStop;
             case StateGroup.Air:
@@ -339,11 +359,11 @@ public sealed class CharacterController
     }
 
     /// <summary>
-    /// R-LockMove (soft lock, spec §1): she keeps facing her target, so the move direction relative to her facing picks
+    /// R-FaceMove (combat stance, spec §8): she keeps facing the camera heading (an AI: its target), so the move direction relative to her facing picks
     /// Oni's own families: forward runs, backward runs, sidesteps, and their starts and stops. Null: no rule for this
     /// state, use the milestone 3 one. Walking backward or sideways is not offered (the walk modifier only walks forward).
     /// </summary>
-    private Request? LockedType(MovementIntent intent, bool jump, bool crouchPressed)
+    private Request? FacingType(MovementIntent intent, bool jump, bool crouchPressed)
     {
         var dir = MoveDirections.Of(intent.Direction, Facing);
         switch (Group(State))
@@ -570,10 +590,10 @@ public sealed class CharacterController
         if (HoldTicks > 0) return;
         if (intent.Face is { } face)
         {
-            // R-LockTurn: with a target she turns toward it in every idle, locomotion or block animation, moving or not.
-            if (!OnFloor || !LockSteers(Animation)) return;
-            float lockRate = Radians(Settings.LockTurnRate);
-            Facing = Wrap(Facing + Math.Clamp(AngleTo(face), -lockRate, lockRate));
+            // R-FaceTurn: with a facing she turns toward it in every idle, locomotion or block animation, moving or not.
+            if (!OnFloor || !FaceSteers(Animation)) return;
+            float faceRate = Radians(Settings.FaceTurnRate);
+            Facing = Wrap(Facing + Math.Clamp(AngleTo(face), -faceRate, faceRate));
             return;
         }
         if (!OnFloor || !intent.Moving || !Steers(Animation)) return;
@@ -594,14 +614,14 @@ public sealed class CharacterController
     /// <summary>Animations from these states keep the facing (a slide's follow-ups, get-ups).</summary>
     private static bool FixedFrom(AnimationState from) => from is S.RunSlide or S.FallenBack or S.FallenFront;
 
-    private static readonly HashSet<AnimationType> LockSteeringTypes = new(SteeringTypes)
+    private static readonly HashSet<AnimationType> FaceSteeringTypes = new(SteeringTypes)
     {
         T.RunBackwardsStart, T.RunBackwards, T.RunSidestepLeftStart, T.RunSidestepRightStart, T.RunSidestepLeft,
         T.RunSidestepRight, T.CrouchRunBackwards, T.Block, T.Taunt,
     };
 
-    private static bool LockSteers(MoveAnimation a) =>
-        LockSteeringTypes.Contains(a.Type) && !FixedFrom(a.FromState) && !a.Has(AnimationFlags.NoTurn);
+    private static bool FaceSteers(MoveAnimation a) =>
+        FaceSteeringTypes.Contains(a.Type) && !FixedFrom(a.FromState) && !a.Has(AnimationFlags.NoTurn);
 
     private void MoveOnGround(ICollisionWorld world)
     {

@@ -1,7 +1,7 @@
 # Milestone 4: Hand-to-Hand Combat — Design
 
 - **Date:** 2026-10-12
-- **Status:** Approved 2026-10-12; §7 added after the format survey
+- **Status:** Approved 2026-10-12; §7 added after the format survey; §8 after the first feel test (2026-10-18)
 - **Project:** oni-nextgen (working name)
 - **Builds on:** milestones [1](2026-10-12-milestone1-formats-level-viewer-design.md), [2](2026-10-12-milestone2-characters-animations-design.md) and [3](2026-10-12-milestone3-movement-design.md). Their principles, layering and error policy apply unchanged unless stated here.
 - **Roadmap change:** firearms move out of this milestone into **milestone 4b** (weapons, aiming, shooting, pickups), right after this one.
@@ -10,7 +10,7 @@
 
 **Goal:** the player fights spawned sparring partners with Oni's real hand-to-hand moves — combos, direction moves, specials, throws, blocking, hit reactions, knockdowns and get-ups — with health, death and character collision, all driven by the original animations and their combat data.
 
-**Controls (decided):** left mouse = punch, right mouse = kick (as in Oni). **Soft lock:** in combat range, Konoko turns toward the nearest opponent in front of her when attacking, blocking or moving, and W/A/S/D become relative to that opponent, so Oni's direction + attack moves work as designed. The camera stays free. Out of combat, movement is as in milestone 3.
+**Controls (decided):** left mouse = punch, right mouse = kick (as in Oni). **Soft lock** (superseded by §8: combat stance, no lock): in combat range, Konoko turns toward the nearest opponent in front of her when attacking, blocking or moving, and W/A/S/D become relative to that opponent, so Oni's direction + attack moves work as designed. The camera stays free. Out of combat, movement is as in milestone 3.
 
 | In scope | Out of scope |
 |---|---|
@@ -102,3 +102,18 @@ The survey covered every attack part, throw pair and air move in both data sets,
 7. **Double jump:** none exists in the data — no move of any class starts a jump in the air, and no air move lifts the character. What the user most likely remembers is the **jump flip** (crouch in mid-air: a somersault that tucks the feet up, clearing ledges about 0.5 m higher), or holding jump. The flip is in scope (Konoko has 5 flips and 10 jump attacks); by default it changes pose and collision shape only, with an optional setting to give it extra lift, to be decided at the feel sign-off (R-FlipPhysics).
 8. **Move unlocks:** vanilla unlocks some moves by chapter; AE unlocks all but one. The remaster enables all moves by default (R-FirstLevel).
 9. **Out of scope, confirmed:** disarm throws (milestone 4b; they also need the animation-collection merge rule revisited), unused super moves, overpower.
+
+## 8. Amendments after the user's first feel test (2026-10-18)
+
+The user's verdict: the soft lock breaks movement and, without explicit targeting, makes fighting unusable; Oni's
+untargeted fighting is essential to its feel. These changes take precedence over §1 and §3.2.
+
+1. **No soft lock.** The player has no target. Instead, a **combat stance**: a punch or kick press, or a hit dealt or
+   taken, starts it; it lasts while her combat mode does (the class's fight-mode timer, 300 ticks for Konoko). In the
+   stance she faces where the camera looks (turning at 15° per tick, an attack snapping to it), so the camera aims and
+   W/S/A/D are her forward, back run and sidesteps, as Oni's mouse-turned controls were. Combos, direction attacks and
+   throws are unchanged: they only need directions relative to her facing. Outside the stance movement is as in
+   milestone 3. An explicit lock (Dark Souls style) may come back later as an option.
+2. **One hit on the ground (R-FallenOnce).** A lying character takes one hit per knockdown; further hits glance off as
+   blocked until it is up again. This follows the user's memory of the original.
+3. **Automated duels** aim the camera at the partner every tick, as a player aims with the mouse.

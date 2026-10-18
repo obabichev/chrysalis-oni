@@ -142,6 +142,26 @@ public class ControllerCombatHooksTests
         Assert.Equal("KONOKOjump_idle", e.Controller.Animation.ShortName);
     }
 
+    /// <summary>A level whose sweep lets her slip into the walls (the real engine's can, by a little, in a corner).</summary>
+    private sealed class SlipperyWorld(BoxCollisionWorld inner) : ICollisionWorld
+    {
+        public CollisionMove Move(Vector3 feet, Vector3 delta, CharacterShape shape) => new(feet + delta, false, false, false);
+        public float? FindFloor(Vector3 feet, float above, float below) => inner.FindFloor(feet, above, below);
+        public bool Fits(Vector3 feet, CharacterShape shape) => inner.Fits(feet, shape);
+    }
+
+    [Fact]
+    public void A_push_that_would_end_inside_the_level_stops_where_she_still_fits()
+    {
+        var world = new SlipperyWorld(BoxCollisionWorld.Flat().Add(new Vector3(10, 0, -50), new Vector3(20, 30, 50)));
+        var d = Konoko(world).Idle(1);
+        d.Controller.Push(new Vector2(8, 0), world);                                             // her edge would be 1.5 into the wall
+        Assert.InRange(d.Controller.Position.X, 6.5f - 8f / 64, 6.5f);                         // stopped at the wall, within 1/64 of the push
+        float x = d.Controller.Position.X;
+        d.Controller.Push(new Vector2(-5, 0), world);                                            // away from the wall: all of it
+        Assert.Equal(x - 5, d.Controller.Position.X, 3);
+    }
+
     [Fact]
     public void Invulnerability_follows_the_current_frame()
     {

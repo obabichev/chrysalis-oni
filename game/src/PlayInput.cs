@@ -42,8 +42,8 @@ public static class PlayInput
     }
 
     /// <summary>
-    /// The held controls, with directions relative to the camera yaw (the player brain turns them toward a soft-lock
-    /// target). <paramref name="punchClicked"/>/<paramref name="kickClicked"/> count a click shorter than a tick.
+    /// The held controls, with directions relative to the camera yaw (in the combat stance she faces the camera
+    /// heading, so they are also hers). <paramref name="punchClicked"/>/<paramref name="kickClicked"/> count a click shorter than a tick.
     /// </summary>
     public static PlayerInput Read(float cameraYaw, bool punchClicked = false, bool kickClicked = false) => new(
         Input.GetActionStrength(Forward) - Input.GetActionStrength(Back),

@@ -123,6 +123,36 @@ public class ReactionTests
     }
 
     [Fact]
+    public void A_lying_victim_takes_one_hit_and_further_hits_are_blocked_until_she_is_up_again()
+    {
+        var d = new CombatDriver();                                         // the long arm reaches her wherever she slides
+        var a = d.Add(Vector3.Zero, 0, setup: LongArm);
+        var b = d.Add(new Vector3(0, 0, 12), MathF.PI, team: 1);
+        b.Controller.TryStart(T.KnockdownFoot, force: true);
+        d.Run(55);
+        var first = Attack(d, a, T.Special1);
+        Assert.Equal(HitOutcome.Hit, first.Outcome);
+        Assert.Equal(T.HitFallen, first.Reaction);
+        Assert.True(b.DownHitTaken);
+        int health = b.Health;
+
+        var second = Attack(d, a, T.Special1);                            // R-FallenOnce
+        Assert.Equal(HitOutcome.Blocked, second.Outcome);
+        Assert.Equal(0, second.Damage);
+        Assert.Null(second.Reaction);
+        Assert.Equal(health, b.Health);
+        Assert.Equal(S.FallenBack, b.Controller.State);
+
+        d.Press(b, direction: North);                                       // she faces −Z: gets up backward, toward a
+        d.Run(100);
+        Assert.Equal(Stance.Standing, Reactions.StanceOf(b.Controller));
+        Assert.False(b.DownHitTaken);
+        b.Controller.TryStart(T.KnockdownFoot, force: true);               // a new knockdown allows one more hit
+        d.Run(55);
+        Assert.Equal(HitOutcome.Hit, Attack(d, a, T.Special1).Outcome);
+    }
+
+    [Fact]
     public void Knockback_pushes_the_victim_0_4_times_the_damage_over_8_ticks()
     {
         // A victim with no reaction animations, so nothing but the knockback moves her.

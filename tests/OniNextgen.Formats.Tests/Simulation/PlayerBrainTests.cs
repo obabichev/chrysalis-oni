@@ -4,9 +4,12 @@ using OniNextgen.Simulation;
 
 namespace OniNextgen.Formats.Tests.Simulation;
 
-/// <summary>The player's brain and the soft lock (spec §1, §3.2).</summary>
+/// <summary>The player's brain and the combat stance (spec §3.2, §8): no target lock, she faces the camera while fighting.</summary>
 public class PlayerBrainTests
 {
+    /// <summary>Camera yaws (Godot's convention): looking along +Z (her spawn facing) and along +X.</summary>
+    private const float LookNorth = MathF.PI, LookEast = -MathF.PI / 2;
+
     private static (CombatDriver D, Fighter Konoko, PlayerBrain Brain) Player()
     {
         var d = new CombatDriver();
@@ -16,19 +19,30 @@ public class PlayerBrainTests
         return (d, k, brain);
     }
 
+    /// <summary>Feeds the brain <paramref name="input"/> (by tick, 1 = the first one run) for <paramref name="ticks"/> world steps.</summary>
+    private static void Play(CombatDriver d, PlayerBrain brain, Func<int, PlayerInput> input, int ticks)
+    {
+        for (int t = 1; t <= ticks; t++)
+        {
+            brain.Input = input(t);
+            d.Run(1);
+        }
+    }
+
     private static void AssertClose(Vector2 expected, Vector2 actual) =>
         Assert.True(Vector2.Distance(expected, actual) < 1e-3f, $"expected {expected}, got {actual}");
 
     [Fact]
-    public void Without_an_opponent_in_range_the_controls_are_camera_relative()
+    public void Outside_a_fight_the_controls_are_camera_relative_and_she_turns_toward_her_move()
     {
         var (d, k, brain) = Player();
-        d.Add(new Vector3(0, 0, 60), MathF.PI, team: 1);                    // out of range
-        brain.Input = new PlayerInput(Forward: 1, Right: 0, CameraYaw: MathF.PI / 2, Punch: true);
+        d.Add(new Vector3(0, 0, 15), MathF.PI, team: 1);                    // an opponent close in front locks nothing
+        brain.Input = new PlayerInput(Forward: 1, Right: 0, CameraYaw: MathF.PI / 2);
         var intent = brain.Think(d.World, k);
         Assert.Null(intent.Target);
+        Assert.Null(intent.Move.Face);
+        Assert.False(brain.InStance);
         AssertClose(MovementIntent.FromCamera(1, 0, MathF.PI / 2), intent.Move.Direction);
-        Assert.True(intent.Punch);
     }
 
     [Fact]
@@ -46,90 +60,85 @@ public class PlayerBrainTests
     }
 
     [Fact]
-    public void An_opponent_in_front_and_in_range_is_locked_and_WASD_become_relative_to_it()
+    public void A_press_starts_the_stance_she_attacks_toward_the_camera_heading_and_the_stance_ends_with_the_fight_mode_timer()
     {
-        var (d, k, brain) = Player();
-        var foe = d.Add(new Vector3(20, 0, 20), 0, team: 1);                // 45° to her left, 28 away
-        brain.Input = new PlayerInput(1, 0, CameraYaw: 1.3f);              // the camera does not matter now
-        var toward = brain.Think(d.World, k);
-        Assert.Same(foe, toward.Target);
-        AssertClose(Vector2.Normalize(new Vector2(1, 1)), toward.Move.Direction);
-        brain.Input = new PlayerInput(-1, 0, 1.3f);
-        AssertClose(-Vector2.Normalize(new Vector2(1, 1)), brain.Think(d.World, k).Move.Direction);
-        brain.Input = new PlayerInput(0, 1, 1.3f);                          // D circles clockwise seen from above
-        AssertClose(Vector2.Normalize(new Vector2(-1, 1)), brain.Think(d.World, k).Move.Direction);
+        var (d, k, brain) = Player();                                       // she faces +Z, the camera looks along +X
+        Play(d, brain, t => new PlayerInput(0, 0, LookEast, Punch: t == 1), 1);
+        Assert.True(brain.InStance);
+        Assert.Equal("KONCOMcomb_p", k.Controller.Animation.ShortName);
+        Assert.Equal(MathF.PI / 2, k.Facing, 4);                           // the jab starts facing the camera heading
+
+        Play(d, brain, _ => new PlayerInput(0, 0, LookEast), CombatStats.Konoko.FightModeTicks - 2);
+        Assert.True(brain.InStance);
+        Play(d, brain, _ => new PlayerInput(0, 0, LookEast), 2);
+        Assert.False(brain.InStance);                                       // 300 ticks after the press, nothing since
+        Assert.Null(brain.Think(d.World, k).Move.Face);
     }
 
     [Fact]
-    public void Opponents_behind_her_far_away_dead_or_on_her_team_are_not_locked_and_the_nearest_wins()
+    public void In_the_stance_W_S_A_D_with_an_attack_are_her_own_direction_attacks()
     {
+        // The first press counts relative to the camera heading even before she has turned (R-StanceInput).
         var (d, k, brain) = Player();
-        d.Add(new Vector3(0, 0, -15), 0, team: 1);                          // behind
-        d.Add(new Vector3(0, 0, 45), MathF.PI, team: 1);                    // beyond 40
-        d.Add(new Vector3(5, 0, 15), MathF.PI, team: 0);                    // a teammate
-        var dead = d.Add(new Vector3(0, 0, 10), MathF.PI, team: 1, health: 0);
-        Assert.False(dead.Alive);
-        Assert.Null(brain.Think(d.World, k).Target);
+        Play(d, brain, t => new PlayerInput(-1, 0, LookEast, Kick: t == 1), 1);
+        Assert.Equal("KONCOMkick_bk", k.Controller.Animation.ShortName);
+        Assert.Equal(MathF.PI / 2, k.Facing, 4);
 
-        var far = d.Add(new Vector3(-10, 0, 30), MathF.PI, team: 1);
-        var near = d.Add(new Vector3(8, 0, 20), MathF.PI, team: 1);
-        Assert.Same(near, brain.Think(d.World, k).Target);
-        Assert.NotSame(far, brain.LockTarget);
+        var (d2, k2, brain2) = Player();
+        Play(d2, brain2, t => new PlayerInput(1, 0, LookEast, Punch: t == 1), 1);
+        Assert.Equal("KONCOMpunch_fw", k2.Controller.Animation.ShortName);
+
+        var (d3, k3, brain3) = Player();
+        Play(d3, brain3, t => new PlayerInput(0, -1, LookNorth, Punch: t == 1), 1);
+        Assert.Equal("KONCOMpunch_lt", k3.Controller.Animation.ShortName);
     }
 
     [Fact]
-    public void A_lock_is_kept_out_of_the_cone_and_for_a_moment_out_of_range_then_dropped()
+    public void Combos_need_no_target()
     {
         var (d, k, brain) = Player();
-        var foe = d.Add(new Vector3(0, 0, 30), MathF.PI, team: 1);
-        Assert.Same(foe, brain.Think(d.World, k).Target);
-        k.Controller.SetFacing(MathF.PI);                                   // turned away: still locked
-        Assert.Same(foe, brain.Think(d.World, k).Target);
-
-        d.Hold(foe, new CombatIntent(new MovementIntent(new Vector2(0, 1))));   // it runs away
-        k.Brain = IdleBrain.Instance;
-        int ticks = 0;
-        while (Vector2.Distance(k.Ground, foe.Ground) <= 40) { d.Run(1); ticks++; }
-        Assert.Same(foe, brain.Think(d.World, k).Target);                   // just out of range: kept
-        bool dropped = false;
-        for (int i = 0; i < 40 && !dropped; i++)
+        var played = new List<string>();
+        for (int t = 1; t <= 100; t++)
         {
+            brain.Input = new PlayerInput(0, 0, LookEast, Punch: t is 1 or 10 or 25);
             d.Run(1);
-            dropped = brain.Think(d.World, k).Target is null;
+            played.Add(k.Controller.Animation.ShortName);
         }
-        Assert.True(dropped, "the lock should drop once the target is gone for a while");
+        Assert.Equal(new[] { "KONCOMcomb_p", "KONCOMcomb_p_p", "KONCOMcomb_p_p_p" },
+            played.Distinct().Where(n => n.StartsWith("KONCOMcomb")).ToList());
     }
 
     [Fact]
-    public void Locked_on_she_faces_the_target_and_S_backs_away_from_it()
+    public void Forward_and_punch_next_to_an_opponent_ahead_throws_him()
     {
         var (d, k, brain) = Player();
-        var foe = d.Add(new Vector3(20, 0, 20), MathF.PI, team: 1);
-        brain.Input = new PlayerInput(-1, 0, 0);
-        d.Run(30);
-        Assert.Same(foe, brain.LockTarget);
-        Assert.InRange(k.Facing, MathF.PI / 4 - 0.03f, MathF.PI / 4 + 0.03f);   // facing the foe at about 45° (the back run drifts a little)
+        var v = d.Add(new Vector3(0, 0, 10), MathF.PI, team: 1);
+        Play(d, brain, _ => new PlayerInput(0, 0, LookNorth), 2);
+        Play(d, brain, t => new PlayerInput(1, 0, LookNorth, Punch: t == 1), 1);
+        Assert.Equal("KONCOMthrow_fw_p", k.Controller.Animation.ShortName);
+        Assert.Same(k, v.ThrownBy);
+    }
+
+    [Fact]
+    public void In_the_stance_she_turns_to_the_camera_heading_and_S_backs_away_with_the_back_run()
+    {
+        var (d, k, brain) = Player();
+        Play(d, brain, t => new PlayerInput(0, 0, LookEast, Punch: t == 1), 60);   // a jab, then let it end
+        Play(d, brain, _ => new PlayerInput(-1, 0, LookEast), 40);
+        Assert.InRange(k.Facing, MathF.PI / 2 - 0.05f, MathF.PI / 2 + 0.05f);
         Assert.StartsWith("KONOKOrun_bk", k.Controller.Animation.ShortName);
-        Assert.True(Vector2.Distance(k.Ground, foe.Ground) > 33);            // from 28, straight away from it
+        Assert.True(k.Position.X < -5, $"she should back away along −X, at {k.Position}");
     }
 
     [Fact]
-    public void A_target_removed_from_the_world_is_dropped_at_once()
+    public void Reset_leaves_the_stance_started_by_a_press()
     {
         var (d, k, brain) = Player();
-        var foe = d.Add(new Vector3(0, 0, 20), MathF.PI, team: 1);
-        Assert.Same(foe, brain.Think(d.World, k).Target);
-        d.World.Remove(foe);                                                // cleared (X) while locked on
-        Assert.Null(brain.Think(d.World, k).Target);
-        Assert.Null(brain.LockTarget);
-    }
-
-    [Fact]
-    public void The_lock_can_be_switched_off()
-    {
-        var (d, k, brain) = Player();
-        d.Add(new Vector3(0, 0, 20), MathF.PI, team: 1);
-        brain.Settings = new LockSettings { Enabled = false };
-        Assert.Null(brain.Think(d.World, k).Target);
+        Play(d, brain, t => new PlayerInput(0, 0, LookEast, Punch: t == 1), 1);
+        Assert.False(k.InCombat);                                           // a jab into the air deals no hit
+        brain.Reset();
+        Assert.False(brain.InStance);
+        brain.Input = new PlayerInput(0, 0, LookEast);
+        Assert.Null(brain.Think(d.World, k).Move.Face);
     }
 }

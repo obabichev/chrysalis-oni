@@ -145,8 +145,9 @@ StandingTurnLeft/Right (`getup_lt/rt`), crouch + forward/back = CrouchWalk / Cro
 
 ## 3. Input → attack type [R-AttackInput]
 
-Oni's attacks are relative to the character's facing. Under the soft lock, facing = toward the target, so W/A/S/D
-are forward/left/back/right relative to the opponent (spec §1). `dir` = the held move direction relative to facing,
+Oni's attacks are relative to the character's facing. In the combat stance she faces the camera heading, so W/A/S/D
+are her forward/left/back/right (milestone 4 spec §8); a press counts relative to the facing she is turning to
+[R-StanceInput]. `dir` = the held move direction relative to facing,
 reduced to one of None, Fwd, Back, Left, Right (a diagonal counts as its forward/back component [R]). `crouch` =
 crouch held. `P`/`K` = a punch/kick press (buffered for R-Buffer's 8 ticks).
 
@@ -316,8 +317,8 @@ On a request for a throw-capable type (§3: fwd + P/K from Standing/RunStart; P/
 3. **Candidates** = the thrower's entries for `(state, kind)` that pass R-Varient and R-FirstLevel, keeping parent
    entries that share the key (see Disarms). For each candidate and opponent check:
    - horizontal distance between the two character positions ≤ the candidate's `distance` [W];
-   - the opponent is in front of the thrower: bearing within ±45° of the thrower's facing [R-ThrowCone]. The soft lock
-     has already turned Konoko toward her target;
+   - the opponent is in front of the thrower: bearing within ±45° of the thrower's facing [R-ThrowCone]. The player
+     aims with the camera (the combat stance turns Konoko to it);
    - vertical: both on the ground, floor heights within the step height (4 units) [R];
    - the victim's current lookup state has a candidate for the target type in the **thrower's** collection, under the
      victim's own varient (this filters by stance, running, weapon) [D-backed];
@@ -456,15 +457,18 @@ the slide-in) are named constants for the feel sign-off.
 
 ## 10. Rules added while implementing (milestone 4)
 
-- **R-LockMove.** With a soft-lock target the move direction relative to the facing picks Oni's families: forward runs,
+- **R-FaceMove.** With a facing to keep (the player's combat stance: the camera heading; an AI: its target) the move
+  direction relative to the facing picks Oni's families: forward runs,
   back runs, sidesteps, their first steps and stops, `run_ss`, `run_bk_ss` and `ss_lt/rt_run` transitions, the back jump
-  and the crouch escapes. The walk modifier walks forward only. Without a target she finishes a back run or sidestep
+  and the crouch escapes. The walk modifier walks forward only. Without a facing she finishes a back run or sidestep
   with its stop, then moves as in milestone 3.
-- **R-LockTurn.** With a target she turns toward it at 15° per tick (900°/s) in idles, locomotion, blocks and taunts,
+- **R-FaceTurn.** With a facing she turns toward it at 15° per tick (900°/s) in idles, locomotion, blocks and taunts,
   standing still too; attacks, throws and NoTurn animations keep their facing.
-- **R-LockSnap.** An attack starts facing the soft-lock target, except the NoTurn side attacks and the throws.
-- **Lock target.** The nearest living opponent within 40 units and ±60° of her facing; kept out of the cone, and for
-  30 ticks out of range (up to 1.25 × range); dropped at once when it dies or leaves the world.
+- **R-FaceSnap.** An attack starts facing the facing she is turning to, except the NoTurn side attacks and the throws.
+- **Combat stance (replaces the soft lock, spec §8).** There is no player target. A punch or kick press starts the
+  stance, which lasts while her combat mode does (the class's fight-mode timer, 300 ticks for Konoko, renewed by every
+  press and every hit dealt or taken). In it her facing is the camera heading.
+- **R-StanceInput.** A press's direction is relative to the facing she is turning to, not to how far she has turned.
 - **Getting up by input.** Lying down, a direction relative to the facing gets up that way (§2.5's types); with crouch
   held, forward and back get up crouched; punch, kick and back + kick are the attack get-ups.
 - **Final rotation.** An animation that runs to its end turns the facing by its final rotation (`getup_kick_bk`,

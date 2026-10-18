@@ -7,7 +7,11 @@ namespace OniNextgen.Simulation;
 /// <see cref="Radius"/> from <see cref="Bottom"/> to <see cref="Top"/> above the feet. The bottom floats at the step-up
 /// height, so ledges lower than that pass under it and the floor probe steps onto them (R-Step).
 /// </summary>
-public readonly record struct CharacterShape(float Radius, float Bottom, float Top);
+public readonly record struct CharacterShape(float Radius, float Bottom, float Top)
+{
+    /// <summary>The shape shrunk by <paramref name="by"/> on every side: tests with it let touching surfaces pass.</summary>
+    public CharacterShape Inset(float by) => new(Radius - by, Bottom + by, Top - by);
+}
 
 /// <summary>Where a move ended, and what stopped it.</summary>
 public readonly record struct CollisionMove(Vector3 Position, bool HitWall, bool HitCeiling, bool HitFloor);

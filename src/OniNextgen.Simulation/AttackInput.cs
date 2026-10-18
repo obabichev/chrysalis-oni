@@ -1,3 +1,4 @@
+using System.Numerics;
 using OniNextgen.Formats.Templates;
 using G = OniNextgen.Simulation.CharacterController.StateGroup;
 using S = OniNextgen.Formats.Templates.AnimationState;
@@ -89,6 +90,7 @@ public sealed class AttackControl
     private MoveAnimation? _attack;
     private int _attackTransitions = -1, _attackStart;
     private int _pauseUntil;
+    private Vector2? _face;
 
     internal AttackControl(Fighter fighter) => _fighter = fighter;
 
@@ -120,6 +122,7 @@ public sealed class AttackControl
     /// <summary>Called once per tick before the controller moves: reads presses, ends attacks, serves the buffered press.</summary>
     internal void Update(CombatIntent intent, MovementIntent move)
     {
+        _face = move.Face is { } f && f.LengthSquared() > 1e-8f ? f : null;
         ReadPresses(intent, move);
         EndAttack();
         Serve();
@@ -134,7 +137,10 @@ public sealed class AttackControl
         _crouchHeld = move.Crouch;
         if (crouchPress && CharacterController.Group(C.State) == CharacterController.StateGroup.Standing) _crouchPressTick = Tick;
         if (!punch && !kick) return;
-        Pending = new AttackPress(Kick: kick && !punch, MoveDirections.Of(move.Direction, C.Facing), move.Crouch, Tick);
+        // R-StanceInput: a direction counts relative to where she is turning to face (the combat stance's camera
+        // heading, an AI's target), so a press does not depend on how far her turn has got.
+        float facing = _face is { } face ? MathF.Atan2(face.X, face.Y) : C.Facing;
+        Pending = new AttackPress(Kick: kick && !punch, MoveDirections.Of(move.Direction, facing), move.Crouch, Tick);
         _waited = 0;
     }
 
@@ -190,12 +196,9 @@ public sealed class AttackControl
         _attackTransitions = C.Transitions;
         _attackStart = Tick;
         _pauseUntil = 0;
-        // R-LockSnap: an attack starts facing the soft-lock target (not the side attacks or throws, which cannot turn).
-        if (_fighter.Target is { } target && !started.Animation.Has(AnimationFlags.NoTurn) && !started.Animation.Has(AnimationFlags.ThrowSource))
-        {
-            var to = _fighter.Toward(target);
-            if (to.LengthSquared() > 1e-6f) C.SetFacing(MathF.Atan2(to.X, to.Y));
-        }
+        // R-FaceSnap: an attack starts facing where she is turning to face (not the side attacks or throws, which cannot turn).
+        if (_face is { } face && !started.Animation.Has(AnimationFlags.NoTurn) && !started.Animation.Has(AnimationFlags.ThrowSource))
+            C.SetFacing(MathF.Atan2(face.X, face.Y));
     }
 
     /// <summary>The type a press asks for now: the combo step when the press belongs to the chain (R-ComboWindow), else R-AttackInput.</summary>

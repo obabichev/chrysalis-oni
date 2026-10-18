@@ -66,7 +66,7 @@ public sealed class Fighter
     /// <summary>The last hit this fighter dealt or took, for the overlay and the hit flash.</summary>
     public HitEvent? LastHit { get; internal set; }
 
-    /// <summary>The intent of the last tick, and the soft-lock target it named (living, not itself).</summary>
+    /// <summary>The intent of the last tick, and the target it named (living, not itself).</summary>
     public CombatIntent Intent { get; private set; }
     public Fighter? Target { get; private set; }
 
@@ -74,6 +74,12 @@ public sealed class Fighter
     public float Facing => Controller.Facing;
     public Vector2 Ground => new(Position.X, Position.Z);
     public Vector2 Forward => new(MathF.Sin(Facing), MathF.Cos(Facing));
+
+    /// <summary>
+    /// R-FallenOnce: she has taken her one hit while lying down. Further hits count as blocked (no damage, reaction or
+    /// knockback) until she is on her feet again; a new knockdown then allows one more.
+    /// </summary>
+    public bool DownHitTaken { get; private set; }
 
     /// <summary>Combat mode lasts until this tick (fight-mode timer, combat.md §4.2); a target keeps it on.</summary>
     public bool InCombat => World.Tick < _combatUntil || Target is not null;
@@ -113,6 +119,7 @@ public sealed class Fighter
         // R-Stagger: when the stagger time is up she returns to standing, cutting a longer stagger animation.
         if (World.Tick == _staggerUntil && Controller.Animation.Type is T.Stagger or T.StaggerBehind)
             Controller.TryStart(T.Stand, S.Standing, force: true);
+        if (DownHitTaken && Reactions.StanceOf(Controller) != Stance.Fallen) DownHitTaken = false;
         Intent = intent;
         Target = intent.Target is { } t && t != this && t.Alive ? t : null;
         _move = intent.Move;
@@ -230,6 +237,7 @@ public sealed class Fighter
                 if (knockdown) Controller.LandAs = (behind ? Reactions.Behind(type) : type, S.Standing);
                 return (damage, null);
             case Stance.Fallen:
+                DownHitTaken = true;
                 return (damage, React(T.HitFallen, false, FallenState(), part.HitLength));
             case Stance.Crouching when !knockdown:
                 return (damage, React(T.HitCrouch, false, S.Crouch, part.HitLength));

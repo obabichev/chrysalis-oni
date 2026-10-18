@@ -13,80 +13,37 @@ public readonly record struct PlayerInput(float Forward, float Right, float Came
     public PlayerInput WithoutAttacks() => this with { Punch = false, Kick = false };
 }
 
-/// <summary>Soft-lock tuning (spec §1, §3.2), in Oni units, degrees and ticks.</summary>
-public sealed record LockSettings
-{
-    public bool Enabled { get; init; } = true;
-
-    /// <summary>Combat range: an opponent this close (horizontally) can be locked (the farthest running attacks reach about 35).</summary>
-    public float Range { get; init; } = 40f;
-
-    /// <summary>A new target must be within this many degrees of her facing ("in front of her").</summary>
-    public float ConeDegrees { get; init; } = 60f;
-
-    /// <summary>A locked target is kept up to this multiple of the range…</summary>
-    public float KeepRangeFactor { get; init; } = 1.25f;
-
-    /// <summary>…and for this many ticks after it left it (the lock is kept for a short time once chosen).</summary>
-    public int KeepTicks { get; init; } = 30;
-
-    /// <summary>Targets more than this far above or below her feet are ignored (another floor).</summary>
-    public float MaxHeightDifference { get; init; } = 20f;
-}
-
 /// <summary>
-/// The player's brain (spec §3.2): turns the controls into a combat intent. Without a target, directions are relative to
-/// the camera (milestone 3). With the soft lock, the nearest living opponent in combat range and in front of her becomes
-/// the target: she faces it, and W/A/S/D go toward it, around it and away from it, so Oni's direction attacks and throws
-/// work as designed.
+/// The player's brain (spec §3.2, §8): turns the controls into a combat intent. There is no target lock: directions are
+/// always relative to the camera. Outside a fight she turns toward where she moves (milestone 3). In the combat stance
+/// she faces where the camera looks, as Oni's mouse turned her, so W/S/A/D are her forward, back and sides and Oni's
+/// direction attacks, combos and throws work as designed. The stance starts with a punch or kick press and lasts as long
+/// as her combat mode (the class's fight-mode timer, renewed by every press and every hit dealt or taken).
 /// </summary>
-public sealed class PlayerBrain(LockSettings? settings = null) : IBrain
+public sealed class PlayerBrain : IBrain
 {
-    private int _outOfRangeTicks;
-
-    public LockSettings Settings { get; set; } = settings ?? new LockSettings();
+    private int _stanceUntil = int.MinValue;
 
     /// <summary>The controls of the next tick (the host sets them before each world step).</summary>
     public PlayerInput Input { get; set; }
 
-    /// <summary>The current soft-lock target, if any.</summary>
-    public Fighter? LockTarget { get; private set; }
+    /// <summary>Whether the last tick was in the combat stance.</summary>
+    public bool InStance { get; private set; }
 
     public CombatIntent Think(CombatWorld world, Fighter self)
     {
-        LockTarget = Settings.Enabled ? ChooseTarget(world, self) : null;
         var i = Input;
-        var direction = LockTarget is { } target
-            ? MovementIntent.FromHeading(i.Forward, i.Right, self.Toward(target))
-            : MovementIntent.FromCamera(i.Forward, i.Right, i.CameraYaw);
-        return new CombatIntent(new MovementIntent(direction, i.Walk, i.Sprint, i.Jump, i.Crouch), i.Punch, i.Kick, LockTarget);
+        if (i.Punch || i.Kick) _stanceUntil = world.Tick + self.Stats.FightModeTicks;
+        InStance = self.Alive && (self.InCombat || world.Tick < _stanceUntil);
+        var direction = MovementIntent.FromCamera(i.Forward, i.Right, i.CameraYaw);
+        Vector2? face = InStance ? MovementIntent.FromCamera(1, 0, i.CameraYaw) : null;
+        return new CombatIntent(new MovementIntent(direction, i.Walk, i.Sprint, i.Jump, i.Crouch, face), i.Punch, i.Kick);
     }
 
-    private Fighter? ChooseTarget(CombatWorld world, Fighter self)
+    /// <summary>Leaves the combat stance at once (respawn).</summary>
+    public void Reset()
     {
-        if (LockTarget is { } kept && Lockable(world, self, kept))
-        {
-            float distance = Vector2.Distance(self.Ground, kept.Ground);
-            _outOfRangeTicks = distance <= Settings.Range ? 0 : _outOfRangeTicks + 1;
-            if (distance <= Settings.Range * Settings.KeepRangeFactor && _outOfRangeTicks <= Settings.KeepTicks) return kept;
-        }
-        _outOfRangeTicks = 0;
-        Fighter? best = null;
-        float bestDistance = float.MaxValue;
-        foreach (var other in world.Fighters)
-        {
-            if (!Lockable(world, self, other)) continue;
-            float distance = Vector2.Distance(self.Ground, other.Ground);
-            if (distance > Settings.Range || distance >= bestDistance) continue;
-            if (self.BearingTo(other) * 180f / MathF.PI > Settings.ConeDegrees) continue;
-            best = other;
-            bestDistance = distance;
-        }
-        return best;
+        _stanceUntil = int.MinValue;
+        InStance = false;
     }
-
-    /// <summary>A living opponent still in the world (a cleared partner drops out at once), on about the same floor.</summary>
-    private bool Lockable(CombatWorld world, Fighter self, Fighter other) =>
-        other != self && other.Alive && other.Team != self.Team && world.Fighters.Contains(other)
-        && MathF.Abs(other.Position.Y - self.Position.Y) <= Settings.MaxHeightDifference;
 }

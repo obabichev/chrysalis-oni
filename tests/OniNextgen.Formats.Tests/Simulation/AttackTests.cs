@@ -209,12 +209,12 @@ public class AttackTests
     }
 
     [Fact]
-    public void An_attack_starts_facing_the_soft_lock_target()
+    public void An_attack_starts_facing_where_she_is_turning_to_face()
     {
         var d = new CombatDriver();
         var k = d.Add(Vector3.Zero, 0);
-        var other = d.Add(new Vector3(20, 0, 0), 0, team: 1);   // to her left (+X), 90° off her facing
-        d.Scripts[k.Id] = t => new CombatIntent(MovementIntent.None, Punch: t == 1, Target: other);
+        var east = new Vector2(1, 0);                             // to her left (+X), 90° off her facing
+        d.Scripts[k.Id] = t => new CombatIntent(new MovementIntent(Vector2.Zero, Face: east), Punch: t == 1);
         d.Run(1);
         Assert.Equal("KONCOMcomb_p", k.Controller.Animation.ShortName);
         Assert.Equal(MathF.PI / 2, k.Facing, 4);
