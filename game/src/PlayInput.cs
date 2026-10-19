@@ -4,15 +4,18 @@ using OniNextgen.Simulation;
 namespace OniNextgen.Game;
 
 /// <summary>
-/// The Play input actions (spec §3.4, §8.10; milestone 4 spec §1), registered in the project's input map at startup so a
-/// gamepad can be bound to the same names later. Keys are physical (WASD stays put on other layouts). Mouse look is raw
-/// mouse motion (an action cannot carry a delta); zoom, punch (left button) and kick (right button) are mouse actions.
+/// The Play input actions (spec §3.4, §8.10; milestone 4 spec §1; milestone 4b spec §7.2: Oni's own layout), registered
+/// in the project's input map at startup so a gamepad can be bound to the same names later. Keys are physical (WASD
+/// stays put on other layouts). Mouse look is raw mouse motion (an action cannot carry a delta); zoom, fire (left
+/// button), the secondary fire (middle button) and kick (right button) are mouse actions; F punches, Q picks up or
+/// holsters and draws, E drops, R reloads, F5 respawns.
 /// </summary>
 public static class PlayInput
 {
     public const string Forward = "move_forward", Back = "move_back", Left = "move_left", Right = "move_right";
     public const string Sprint = "sprint", Walk = "walk", Jump = "jump", Crouch = "crouch";
-    public const string Punch = "punch", Kick = "kick", Respawn = "respawn";
+    public const string Fire = "fire", AltFire = "fire2", Punch = "punch", Kick = "kick";
+    public const string Swap = "swap", DropWeapon = "drop_weapon", Reload = "reload", Respawn = "respawn";
     public const string SparSpawn = "spar_spawn", SparClear = "spar_clear", SparPrevious = "spar_previous", SparNext = "spar_next";
     public const string SparPassive = "spar_passive", SparCalmer = "spar_calmer", SparFiercer = "spar_fiercer";
     public const string ZoomIn = "camera_zoom_in", ZoomOut = "camera_zoom_out";
@@ -27,7 +30,11 @@ public static class PlayInput
         Add(Walk, Key.Alt);
         Add(Jump, Key.Space);
         Add(Crouch, Key.Ctrl, Key.C);
-        Add(Respawn, Key.R);
+        Add(Punch, Key.F);
+        Add(Swap, Key.Q);
+        Add(DropWeapon, Key.E);
+        Add(Reload, Key.R);
+        Add(Respawn, Key.F5);
         Add(SparSpawn, Key.G);
         Add(SparClear, Key.X);
         Add(SparPrevious, Key.Bracketleft);
@@ -35,7 +42,8 @@ public static class PlayInput
         Add(SparPassive, Key.P);
         Add(SparCalmer, Key.Minus);
         Add(SparFiercer, Key.Equal);
-        AddButton(Punch, MouseButton.Left);
+        AddButton(Fire, MouseButton.Left);
+        AddButton(AltFire, MouseButton.Middle);
         AddButton(Kick, MouseButton.Right);
         AddButton(ZoomIn, MouseButton.WheelUp);
         AddButton(ZoomOut, MouseButton.WheelDown);
@@ -43,13 +51,17 @@ public static class PlayInput
 
     /// <summary>
     /// The held controls, with directions relative to the camera yaw (in the combat stance she faces the camera
-    /// heading, so they are also hers). <paramref name="punchClicked"/>/<paramref name="kickClicked"/> count a click shorter than a tick.
+    /// heading, so they are also hers) and the camera's centre ray <paramref name="aim"/>. The <c>clicked</c> flags count
+    /// a press shorter than a tick (latched by the caller).
     /// </summary>
-    public static PlayerInput Read(float cameraYaw, bool punchClicked = false, bool kickClicked = false) => new(
+    public static PlayerInput Read(float cameraYaw, AimRay? aim, bool fireClicked = false, bool altFireClicked = false,
+        bool punchClicked = false, bool kickClicked = false) => new(
         Input.GetActionStrength(Forward) - Input.GetActionStrength(Back),
         Input.GetActionStrength(Right) - Input.GetActionStrength(Left),
         cameraYaw, Input.IsActionPressed(Walk), Input.IsActionPressed(Sprint), Input.IsActionPressed(Jump),
-        Input.IsActionPressed(Crouch), Input.IsActionPressed(Punch) || punchClicked, Input.IsActionPressed(Kick) || kickClicked);
+        Input.IsActionPressed(Crouch), Input.IsActionPressed(Punch) || punchClicked, Input.IsActionPressed(Kick) || kickClicked,
+        Input.IsActionPressed(Fire) || fireClicked, Input.IsActionPressed(AltFire) || altFireClicked,
+        Input.IsActionPressed(Reload), Input.IsActionPressed(Swap), Input.IsActionPressed(DropWeapon), aim);
 
     private static void Add(string action, params Key[] keys)
     {

@@ -13,7 +13,8 @@ namespace OniNextgen.Game;
 /// the player's brain (keyboard and mouse, or an <see cref="InputScript"/>) and any sparring partners. The world steps
 /// once per physics tick (60 Hz); rendering interpolates between the last two ticks. A scripted run also records a
 /// <see cref="WalkCheck"/> of the player. Milestone 4b: the data set's <see cref="Armory"/> runs the world's particles,
-/// the level's placed weapons and power-ups lie in it, the player and the partners carry their starting weapons.
+/// the level's placed weapons and power-ups lie in it, the player and the partners carry their starting weapons; the
+/// player aims along the camera's centre ray and the <see cref="WeaponHud"/> shows her crosshair, laser and ammo.
 /// </summary>
 public partial class PlayMode : Node3D
 {
@@ -48,7 +49,8 @@ public partial class PlayMode : Node3D
     private int _scriptTick;
     private int _spawnTicks;
     private bool _placed, _lit;
-    private bool _punchClicked, _kickClicked;
+    private bool _fireClicked, _altFireClicked, _punchClicked, _kickClicked;
+    private WeaponHud? _hud;
     private string? _pendingDuel;
     private Fighter? _duelPartner;
 
@@ -98,6 +100,7 @@ public partial class PlayMode : Node3D
     {
         _camera = new PlayCamera { Name = "PlayCamera" };
         AddChild(_camera);
+        _hud = new WeaponHud(this);
     }
 
     /// <summary>Quitting during Play frees the fighters and the collision world's shapes before Godot checks for leaks.</summary>
@@ -247,9 +250,10 @@ public partial class PlayMode : Node3D
         _script = null;
         Check = null;
         _camera.Current = false;
+        _hud?.Hide();
     }
 
-    /// <summary>R: Konoko again at the player start (or the --spawn spot) with full health; the fight goes on.</summary>
+    /// <summary>F5: Konoko again at the player start (or the --spawn spot) with full health; the fight goes on.</summary>
     public void RespawnPlayer()
     {
         if (_world is null || _player is null) return;
@@ -353,13 +357,15 @@ public partial class PlayMode : Node3D
             var to = aim.Ground - _player.Ground;
             if (to.LengthSquared() > 1e-6f) _camera.Orbit(MathF.Atan2(to.X, to.Y) + MathF.PI, _camera.Pitch, _camera.Distance);
         }
-        if (_script is not null) _brain.Input = _script.Controls(_scriptTick, _camera.Yaw);
+        // The weapon aims where the camera's centre ray first meets the level or a character (R-AimPoint).
+        var aimRay = _camera.CentreRay();
+        if (_script is not null) _brain.Input = _script.Controls(_scriptTick, _camera.Yaw) with { Aim = aimRay };
         else
         {
-            var held = PlayInput.Read(_camera.Yaw, _punchClicked, _kickClicked);
+            var held = PlayInput.Read(_camera.Yaw, aimRay, _fireClicked, _altFireClicked, _punchClicked, _kickClicked);
             _brain.Input = MouseFree ? held.WithoutAttacks() : held;   // the F10 panel frees the mouse: a click there never attacks
         }
-        _punchClicked = _kickClicked = false;
+        _fireClicked = _altFireClicked = _punchClicked = _kickClicked = false;
         _world.Step();
         foreach (var view in _views) view.AfterTick();
         Check?.Record(_player.Controller, _level);
@@ -376,7 +382,8 @@ public partial class PlayMode : Node3D
 
     /// <summary>
     /// Mouse look and zoom while playing interactively; a click takes back a mouse released by focus loss, otherwise
-    /// left and right clicks are punches and kicks (latched, so a click shorter than a tick still counts).
+    /// the left, middle and right buttons fire, fire the secondary mode and kick, and F punches (latched, so a press
+    /// shorter than a tick still counts); F5 respawns.
     /// </summary>
     public override void _UnhandledInput(InputEvent e)
     {
@@ -387,6 +394,8 @@ public partial class PlayMode : Node3D
         else if (e.IsActionPressed(PlayInput.ZoomOut)) _camera.Zoom(1);
         else if (MouseFree && e is InputEventMouseButton) return;
         else if (e is InputEventMouseButton { Pressed: true } && !captured) Input.MouseMode = Input.MouseModeEnum.Captured;
+        else if (e.IsActionPressed(PlayInput.Fire)) _fireClicked = true;
+        else if (e.IsActionPressed(PlayInput.AltFire)) _altFireClicked = true;
         else if (e.IsActionPressed(PlayInput.Punch)) _punchClicked = true;
         else if (e.IsActionPressed(PlayInput.Kick)) _kickClicked = true;
         else if (e.IsActionPressed(PlayInput.Respawn)) RespawnPlayer();
@@ -409,7 +418,10 @@ public partial class PlayMode : Node3D
         return true;
     }
 
-    /// <summary>The overlay lines: movement, then combat (health, current attack, stance, last hit), then sparring.</summary>
+    /// <summary>
+    /// The overlay lines: movement, then combat (health, current attack, stance, last hit), the weapon (state, aim
+    /// target, last shot taken), the particles, then sparring.
+    /// </summary>
     public string Status
     {
         get
@@ -431,11 +443,17 @@ public partial class PlayMode : Node3D
             string sparring = $"sparring: {partners.Count(f => f.Alive)} up, {partners.Count(f => !f.Alive)} down · next {Roster.Selected ?? "-"} " +
                               $"({(Roster.Settings.Passive ? "passive" : $"aggression {Roster.Settings.Aggression:0.##}")}) · " +
                               "G spawn · [ ] class · P passive · −/= aggression · X clear · F10 panel";
+            string aimed = _brain.AimTarget is { } target ? $"{target.Name}#{target.Id}" : "-";
+            string shot = p.LastShot is { } s
+                ? $"{s.ParticleClass} {s.Owner?.Name ?? "?"} → {s.Victim.Name}: {s.Damage} dmg{(s.Reaction is { } sr ? $", {sr}" : s.Overlay ? ", overlay" : "")}"
+                : "-";
+            string weapon = $"weapon: {p.WeaponState} · aim {aimed} · last shot {shot} · " +
+                            "LMB fire · MMB fire2 · R reload · Q pick up/holster · E drop";
             var particles = _world.Particles;
             string shots = $"particles {particles.Particles.Count} (dropped {particles.Dropped}) · drawn {_particles?.Drawn ?? 0} " +
                            $"in {_particles?.DrawCalls ?? 0} draw calls";
-            return $"{move}\nfight: health {p.Health}/{p.MaxHealth}{(p.Alive ? "" : " (dead: R respawns)")} · attack {attack} · " +
-                   $"{(_brain.InStance ? "combat stance" : "free movement")} · last hit {last}\n{shots}\n{sparring}";
+            return $"{move}\nfight: health {p.Health}/{p.MaxHealth}{(p.Alive ? "" : " (dead: F5 respawns)")} · attack {attack} · " +
+                   $"{(_brain.InStance ? "combat stance" : "free movement")} · last hit {last}\n{weapon}\n{shots}\n{sparring}";
         }
     }
 
@@ -449,6 +467,25 @@ public partial class PlayMode : Node3D
         RenderItems(alpha);
         if (camera is not null) _particles?.Render(alpha, camera);
         _camera.Follow(Target(p.Controller.InterpolatedPosition(alpha)), delta);
+        RenderHud();
+    }
+
+    /// <summary>
+    /// The weapon HUD from the camera's centre ray as it is now (after the follow): the point it meets and whether that
+    /// is a character; hidden while the free camera is the view.
+    /// </summary>
+    private void RenderHud()
+    {
+        if (_hud is null) return;
+        if (!_camera.Current || _world is null || _player is null)
+        {
+            _hud.Hide();
+            return;
+        }
+        var ray = _camera.CentreRay();
+        var (point, character) = _world.Aim(ray, _player);
+        var gun = _views.FirstOrDefault(v => v.Fighter == _player)?.Weapon.GunTransform;
+        _hud.Render(_player, ray, point, character is not null, _weaponAssets, gun, _camera.View);
     }
 
     /// <summary>Items lying in the world: a view for each new one, the views of the gone ones freed.</summary>

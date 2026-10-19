@@ -26,6 +26,9 @@ public sealed class WeaponView
 
     public Fighter Fighter { get; }
 
+    /// <summary>The drawn weapon's global transform (engine space, weapon space scaled by 0.1), null when none is shown.</summary>
+    public Transform3D? GunTransform => _mesh.Visible && _mesh.IsVisibleInTree() ? _mesh.GlobalTransform : null;
+
     /// <summary>Shows the weapon in her hand while it is drawn: the mesh follows the weapon and the hand it is held in.</summary>
     public void Render()
     {
