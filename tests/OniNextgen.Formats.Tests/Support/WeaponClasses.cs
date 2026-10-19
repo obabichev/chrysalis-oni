@@ -13,7 +13,8 @@ namespace OniNextgen.Formats.Tests.Support;
 /// <summary>
 /// Synthetic weapon classes for the weapon tests, shaped like real ones (docs/formats/weapons.md §1.1): a w1-like
 /// <see cref="Pistol"/>, a w2-like <see cref="Smg"/>, a w8-like <see cref="Rifle"/>, a w5-like <see cref="Superball"/>,
-/// a w4-like <see cref="PhaseStream"/> and a w11-like <see cref="WaveMotion"/>. Every slot is a counting shell
+/// a w4-like <see cref="PhaseStream"/>, a w6-like <see cref="VanDeGraaff"/> and a w11-like <see cref="WaveMotion"/>, with
+/// their real AI firing modes where the sparring tests need them (<see cref="Mode"/>). Every slot is a counting shell
 /// (<see cref="Counter"/>): it counts the weapon events it gets in variables; a shot slot's Pulse also emits one
 /// <see cref="Shot"/> bolt at 900 u/s along its +Y.
 /// </summary>
@@ -35,19 +36,30 @@ public static class WeaponClasses
         new(new Matrix4x4(0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, muzzle, 0, height, 1), className, usedAmmo, shotDelay, 0,
             activeFrames, triggeredBy, delayBeforeFiring);
 
-    /// <summary>A weapon class from its gameplay numbers; the HUD, laser, AI and floor fields are plain.</summary>
+    /// <summary>
+    /// An AI firing mode along the barrel (weapons.md §1): prediction speed (u/s), MaxInaccuracyAngle (degrees), the
+    /// shooting distances (the minimum a diameter, 0 = no maximum), the skill index, the fight timer, the projectile's
+    /// speed and gravity for the lead, and the fire spread. The defaults are w1_tap's.
+    /// </summary>
+    public static OnwcFiringMode Mode(float predictionSpeed = 900, float maxInaccuracy = 10, float minDistance = 12,
+        float maxDistance = 900, ushort skill = 1, uint fightTimer = 0, float projectileSpeed = 0, float projectileGravity = 0,
+        float spreadWidth = 3, uint flags = 0) =>
+        new(flags, Vector3.UnitX, Vector3.Zero, predictionSpeed, maxInaccuracy, 2.5f, 300, minDistance, maxDistance, skill,
+            fightTimer, projectileSpeed, projectileGravity, 180, spreadWidth, 0.10471976f);
+
+    /// <summary>A weapon class from its gameplay numbers; the HUD, laser and floor fields are plain, the AI mode w1's unless given.</summary>
     public static WeaponClass Make(string name, ushort maxShots, W flags, OnwcParticleSlot[] slots, int modes = 1,
         ushort releaseDelay = 0, ushort pauseBefore = 10, ushort pauseAfter = 25, float recoilBase = 0, float recoilMax = 0,
         float recoilReturn = 0.01745f, float recoilFiringReturn = 0.01745f, T recoil = T.AutopistolRecoil,
-        T reload = T.ReloadPistol, float hoveringHeight = 0.5f, Vector3 handle = default)
+        T reload = T.ReloadPistol, float hoveringHeight = 0.5f, Vector3 handle = default, OnwcFiringMode? mode = null)
     {
-        var mode = new OnwcFiringMode(0, Vector3.UnitX, Vector3.Zero, 900, 10, 2.5f, 300, 12, 900, 1, 240, 0, 0, 180, 3, 0.1f);
+        var firing = mode ?? Mode();
         var crosshair = new OnwcCrosshair(0, 0xFFFFFFFF, 1);
         return new WeaponClass
         {
             Data = new OnwcRecord(name, Vector3.Zero, Vector3.UnitX, 5000, 0xFFFF0000, crosshair, crosshair, crosshair, 0, 0, 0, 0,
                 1, recoilBase, recoilMax, 1.05f, recoilReturn, recoilFiringReturn, recoil, reload, pauseAfter, maxShots,
-                pauseBefore, releaseDelay, flags, Enumerable.Repeat(mode, modes).ToArray(), slots, "", 0, 0, Vector2.One,
+                pauseBefore, releaseDelay, flags, Enumerable.Repeat(firing, modes).ToArray(), slots, "", 0, 0, Vector2.One,
                 handle, hoveringHeight),
         };
     }
@@ -68,15 +80,22 @@ public static class WeaponClasses
         new[] { Slot("rifle_e01", 9.01f, usedAmmo: 1, shotDelay: 300, triggeredBy: 0) }, pauseBefore: 15, pauseAfter: 33,
         recoil: T.MercuryBowRecoil, reload: T.ReloadMercuryBow);
 
-    /// <summary>w5_sbg: not automatic, 4 balls, 120 ticks between them.</summary>
+    /// <summary>w5_sbg: not automatic, 4 balls, 120 ticks between them; the AI keeps 35 units away and leads 150 u/s balls.</summary>
     public static WeaponClass Superball() => Make("superball", 4, W.TwoHanded | W.Explosive,
         new[] { Slot("superball_e01", 6.22f, usedAmmo: 1, shotDelay: 120, triggeredBy: 0) }, pauseBefore: 25, pauseAfter: 35,
-        recoil: T.SuperballRecoil, reload: T.ReloadSuperball);
+        recoil: T.SuperballRecoil, reload: T.ReloadSuperball,
+        mode: Mode(150, 0, 70, 0, skill: 5, projectileSpeed: 150, projectileGravity: 0.5f, spreadWidth: 0, flags: 1));
 
-    /// <summary>w4_psm: DrainAmmo, 300 rounds, a shot tick every 3 ticks, active for at least 30 ticks.</summary>
+    /// <summary>w4_psm: DrainAmmo, 300 rounds, a shot tick every 3 ticks, active for at least 30 ticks; KnockdownSwitcher.</summary>
     public static WeaponClass PhaseStream() => Make("stream", 300, W.UsesCells | W.KnockdownSwitcher | W.DrainAmmo,
         new[] { Slot("stream_e01", 3.27f, usedAmmo: 1, shotDelay: 3, triggeredBy: 0, activeFrames: 30) },
-        recoil: T.PhaseStreamRecoil, reload: T.ReloadPhaseStream);
+        recoil: T.PhaseStreamRecoil, reload: T.ReloadPhaseStream,
+        mode: Mode(300, 0, 20, 180, skill: 4, fightTimer: 240, spreadWidth: 10));
+
+    /// <summary>w6_vdg: 5 cells, one bolt every 200 ticks; StunSwitcher: the AI fights a stunned target hand to hand for 200 ticks.</summary>
+    public static WeaponClass VanDeGraaff() => Make("vdg", 5, W.UsesCells | W.Automatic | W.StunSwitcher,
+        new[] { Slot("vdg_e01", 3.3f, usedAmmo: 1, shotDelay: 200, triggeredBy: 0) }, pauseBefore: 13, pauseAfter: 30,
+        recoil: T.VandegrafRecoil, reload: T.ReloadVandegraf, mode: Mode(1200, 0, 16, 50, skill: 6, fightTimer: 200, spreadWidth: 0));
 
     /// <summary>
     /// w11_ba1: fire1 waits 75 ticks, fires 3 rounds once and auto-releases after 120 ticks (shot delay 150), with a
@@ -92,7 +111,7 @@ public static class WeaponClasses
         }, modes: 2, pauseBefore: 25, pauseAfter: 30, recoil: T.ScreamerRecoil, reload: T.ReloadScreamer);
 
     public static IReadOnlyList<WeaponClass> All() =>
-        new[] { Pistol(), Smg(), Rifle(), Superball(), PhaseStream(), WaveMotion() };
+        new[] { Pistol(), Smg(), Rifle(), Superball(), PhaseStream(), VanDeGraaff(), WaveMotion() };
 
     /// <summary>
     /// An immortal invisible slot shell that adds 1 to a variable per event it gets (<see cref="Counted"/>); with

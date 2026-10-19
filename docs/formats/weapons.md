@@ -485,6 +485,22 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
   with prediction (PredictionSpeed / ProjectileSpeed) plus error from the class's AIWeaponSkill and the weapon's
   fire spread, waits Min–MaxShotDelay between trigger pulls, reloads when empty, and switches to melee inside the min
   distance or (Stun/KnockdownSwitcher) for FightTimer ticks on a stunned/knocked-down target.
+  Implemented (milestone 4b, `SparringBrain`, firing mode 0 and the class's skill block for it; judged at the feel
+  sign-off): beyond the maximum it closes in (sprinting 60 units further out); inside the minimum it fights hand to
+  hand when one of its standing attacks reaches, else backs away; in the band it stands, faces the opponent and aims
+  at its chest where it will be after the flight time (ProjectileSpeed, else PredictionSpeed, u/s; × PredictAmount),
+  raised by ½ · 0.06 · ProjectileGravity · t² for falling shots, lowered by the weapon's recoil × RecoilCompensation.
+  Each pull misses by a uniform point of a cone of BestAimingAngle + the group error across the line of fire, plus
+  ±SpreadWidth/2 units sideways; the group error starts at ShotGroupError × MaxInaccuracyAngle (degrees → radians;
+  so only w1 and w2 have one) and is multiplied by 1 − ShotGroupDecay after each pull; a new group starts with a new
+  opponent or after any other activity. A pull starts when the weapon is Ready, she faces within 45° and the wait
+  is over; automatic weapons with a shot delay ≤ 15 (w1, w2) hold the trigger for 1–3 shots, the others press it for
+  one tick; then it waits MinShotDelay…MaxShotDelay ticks (at least 1). ShootingInaccuracyMultiplier scales the
+  shots' Inaccurate emitter cones (`Fighter.Inaccuracy`). Empty with a spare it reloads, without one it fights hand
+  to hand with the gun drawn. Switchers fight hand to hand for FightTimer ticks from the moment the opponent is
+  stunned (w6) or lying down (w4). Unarmed, it picks up a weapon that is the nearest item in reach (never during a
+  NoAIPickup animation: the striker and elite run slides); it does not walk to guns (GoForGunChance is not done).
+  Measured: 56 classes per set are placed armed; each fires, reloads (w11_ba1: never) and is hit at 45 units.
 
 ## 8. Test oracles
 

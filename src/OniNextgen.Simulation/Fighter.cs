@@ -102,6 +102,12 @@ public sealed class Fighter
     /// <summary>What her weapon did on the last tick (shots, a dry pull).</summary>
     public WeaponTick LastFire { get; private set; }
 
+    /// <summary>
+    /// The multiplier of her shots' Inaccurate emitter cones: 1 for the player; a sparring brain sets its class's
+    /// ShootingInaccuracyMultiplier for the weapon (R-AIWeapon).
+    /// </summary>
+    public float Inaccuracy { get; internal set; } = 1;
+
     /// <summary>A pickup animation plays; the item is taken at its action frame (R-Pickup).</summary>
     public bool PickingUp => _pickup is not null;
 
@@ -321,7 +327,7 @@ public sealed class Fighter
                     && Reactions.StanceOf(Controller) is not (Stance.Thrown or Stance.Fallen);
         Aim = Armed && AimPoint is { } point ? AnglesTo(point) : null;
         var input = able ? new WeaponInput(Intent.Fire, Intent.AltFire) : default;
-        LastFire = weapon.Step(input, Grip(), Armed ? AimPoint : null);
+        LastFire = weapon.Step(input, Grip(), Armed ? AimPoint : null, Inaccuracy);
         if (LastFire.Shots > 0)
         {
             Controller.StartOverlay(weapon.Class.Data.RecoilAnimation, OverlaySlot.Weapon);   // R-Recoil: restarts each shot

@@ -4,7 +4,7 @@ namespace OniNextgen.Simulation;
 
 /// <summary>
 /// The sparring partners' class list and settings (spec §3.2): which class the next partner is (cycled with keys), its
-/// passive mode and aggression, and where in front of the player it can stand.
+/// passive mode, aggression and weapon, and where in front of the player it can stand.
 /// </summary>
 public sealed class SparringRoster
 {
@@ -24,14 +24,22 @@ public sealed class SparringRoster
 
     /// <param name="classNames">The level's placed classes, in placement order.</param>
     /// <param name="playerClass">The player's class: the list starts at the first other class.</param>
-    public SparringRoster(IReadOnlyList<string> classNames, string? playerClass = null)
+    /// <param name="weapons">The weapon classes a partner may be given (Play passes the ten real ones).</param>
+    public SparringRoster(IReadOnlyList<string> classNames, string? playerClass = null, IReadOnlyList<string>? weapons = null)
     {
         ClassNames = classNames;
         int first = classNames.ToList().FindIndex(n => n != playerClass);
         Index = first < 0 ? 0 : first;
+        Weapons = new[] { NoWeapon }.Concat(weapons ?? Array.Empty<string>()).ToList();
     }
 
+    /// <summary>The weapon choice that leaves a partner unarmed.</summary>
+    public const string NoWeapon = "none";
+
     public IReadOnlyList<string> ClassNames { get; }
+
+    /// <summary>The weapons a partner can be given: <see cref="NoWeapon"/> first, then the weapon class names.</summary>
+    public IReadOnlyList<string> Weapons { get; }
     public int Index { get; private set; }
     public string? Selected => ClassNames.Count == 0 ? null : ClassNames[Index];
     public SparringSettings Settings { get; private set; } = new();
@@ -52,6 +60,26 @@ public sealed class SparringRoster
     }
 
     public void SetPassive(bool passive) => Settings = Settings with { Passive = passive };
+
+    /// <summary>
+    /// Steps the partner's weapon through the class's own weapon (null), then <see cref="Weapons"/> in order, wrapping
+    /// at both ends.
+    /// </summary>
+    public void NextWeapon(int step)
+    {
+        int count = Weapons.Count + 1;
+        int at = Settings.Weapon is { } name ? Weapons.ToList().IndexOf(name) + 1 : 0;
+        int next = ((at + step) % count + count) % count;
+        Settings = Settings with { Weapon = next == 0 ? null : Weapons[next - 1] };
+    }
+
+    /// <summary>Chooses the partner's weapon: null for the class's own, else one of <see cref="Weapons"/> (false: unknown, unchanged).</summary>
+    public bool SetWeapon(string? name)
+    {
+        if (name is not null && !Weapons.Contains(name)) return false;
+        Settings = Settings with { Weapon = name };
+        return true;
+    }
 
     public void SetAggression(float aggression) => Settings = Settings with { Aggression = MathF.Round(Math.Clamp(aggression, 0, 1), 2) };
 

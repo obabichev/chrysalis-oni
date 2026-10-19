@@ -38,6 +38,29 @@ public class SparringRosterTests
     }
 
     [Fact]
+    public void The_weapon_list_starts_with_none_and_cycles_through_the_class_weapon()
+    {
+        var roster = new SparringRoster(new[] { "a" }, weapons: new[] { "w1_tap", "w3_phr" });
+        Assert.Equal(new[] { "none", "w1_tap", "w3_phr" }, roster.Weapons);
+        Assert.Null(roster.Settings.Weapon);                 // the class's own placement weapon, else unarmed
+        roster.NextWeapon(1);
+        Assert.Equal("none", roster.Settings.Weapon);
+        roster.NextWeapon(2);
+        Assert.Equal("w3_phr", roster.Settings.Weapon);
+        roster.NextWeapon(1);
+        Assert.Null(roster.Settings.Weapon);                 // wraps back to the class's weapon
+        roster.NextWeapon(-1);
+        Assert.Equal("w3_phr", roster.Settings.Weapon);
+        Assert.True(roster.SetWeapon("w1_tap"));
+        Assert.Equal("w1_tap", roster.NextSettings().Weapon);
+        Assert.False(roster.SetWeapon("w99_none"));
+        Assert.Equal("w1_tap", roster.Settings.Weapon);
+        Assert.True(roster.SetWeapon(null));
+        Assert.Null(roster.Settings.Weapon);
+        Assert.Equal(new[] { "none" }, new SparringRoster(new[] { "a" }).Weapons);
+    }
+
+    [Fact]
     public void A_partner_spawns_in_front_of_the_player_or_where_there_is_room()
     {
         var d = new CombatDriver();
