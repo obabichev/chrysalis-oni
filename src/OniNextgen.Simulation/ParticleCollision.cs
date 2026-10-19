@@ -12,11 +12,48 @@ namespace OniNextgen.Simulation;
 public readonly record struct ParticleHit(Vector3 Point, Vector3 Normal, string Material, Fighter? Victim, int Bone);
 
 /// <summary>
-/// Collision of particles with the level and the effects of hits (docs/formats/particles.md §4, §7). R-PartCollide: a
-/// particle that collides with walls sweeps the segment from where it was (drawn and collided, with its spiral offset)
-/// to where it is now, never samples; every reached wall-colliding class has CollisionRadius 0, so the sweep is a ray
-/// (<see cref="ICollisionWorld.Cast"/> against the shot geometry, R-ShotGeometry). At the first hit the particle moves to
-/// the hit point (a hair off the surface) and runs HitWall, or Explode when it is primed (R-Prime).
+/// Swept spheres against a segment (R-PartCollide): the first sphere a sphere of <c>radius</c> touches while it moves
+/// from <c>from</c> to <c>to</c>, and the fraction of the segment where it first touches (0 when it touches already at
+/// the start: a proximity puff that never moves hits by overlap).
+/// </summary>
+public static class SweptSpheres
+{
+    public static (float Fraction, int Index)? First(Vector3 from, Vector3 to, float radius, ReadOnlySpan<Sphere> spheres)
+    {
+        var d = to - from;
+        float a = d.LengthSquared();
+        (float Fraction, int Index)? best = null;
+        for (int i = 0; i < spheres.Length; i++)
+        {
+            float r = spheres[i].Radius + radius;
+            var m = from - spheres[i].Center;
+            float c = m.LengthSquared() - r * r;
+            float t;
+            if (c <= 0) t = 0;   // touching at the start
+            else
+            {
+                float b = Vector3.Dot(m, d);
+                if (a < 1e-12f || b >= 0) continue;   // not moving, or moving away
+                float disc = b * b - a * c;
+                if (disc < 0) continue;
+                t = (-b - MathF.Sqrt(disc)) / a;
+                if (t > 1) continue;
+            }
+            if (best is null || t < best.Value.Fraction) best = (t, i);
+        }
+        return best;
+    }
+}
+
+/// <summary>
+/// Collision of particles with the level and the characters, and the effects of hits (docs/formats/particles.md §4,
+/// §7). R-PartCollide: a particle sweeps the segment from where it was (drawn and collided, with its spiral offset) to
+/// where it is now, never samples. Walls: every reached wall-colliding class has CollisionRadius 0, so the sweep is a
+/// ray (<see cref="ICollisionWorld.Cast"/> against the shot geometry, R-ShotGeometry). Characters: a sphere of
+/// CollisionRadius swept against every other living fighter's bone spheres, unless the particle is hidden; its owner
+/// is skipped during its first ticks (R-OwnerSkip), and a character it hit once is never hit again (R-OncePerChar).
+/// The earliest hit along the segment wins (a wall on a tie): the particle moves to the hit point (a hair off a wall)
+/// and runs HitWall or HitCharacter, or Explode when it is primed (R-Prime).
 /// </summary>
 public static class ParticleCollision
 {
@@ -25,12 +62,42 @@ public static class ParticleCollision
 
     internal static void Sweep(ParticleWorld w, Particle p, Vector3 from)
     {
-        if (!p.Class.CollidesWithWalls) return;
         var to = p.Position + p.Offset;
-        if (Vector3.DistanceSquared(from, to) < 1e-10f || w.Level.Cast(from, to) is not { } hit) return;
+        var wall = p.Class.CollidesWithWalls && Vector3.DistanceSquared(from, to) >= 1e-10f ? w.Level.Cast(from, to) : null;
+        var body = p.Class.CollidesWithCharacters && !p.Hidden ? FirstCharacter(w, p, from, to) : null;
+        if (body is { } b && (wall is not { } first || b.Fraction < first.Fraction))
+        {
+            var point = Vector3.Lerp(from, to, b.Fraction);
+            var away = point - b.Victim.HitSpheres()[b.Bone].Center;
+            var normal = away.LengthSquared() > 1e-10f ? Vector3.Normalize(away)
+                : Vector3.DistanceSquared(from, to) > 1e-10f ? Vector3.Normalize(from - to) : Vector3.UnitY;
+            var materials = b.Victim.Setup.Shooter.BodyMaterials;
+            p.Position = point - p.Offset;
+            p.LastHit = new ParticleHit(point, normal, b.Bone < materials.Count ? materials[b.Bone] : ImpactData.DefaultMaterial,
+                b.Victim, b.Bone);
+            (p.Struck ??= new List<Fighter>()).Add(b.Victim);
+            Raise(w, p, ParticleEvent.HitCharacter);
+            return;
+        }
+        if (wall is not { } hit) return;
         p.Position = hit.Point + hit.Normal * SurfaceGap - p.Offset;
         p.LastHit = new ParticleHit(hit.Point, hit.Normal, w.Library.Impacts.MaterialOf(hit.Texture), null, -1);
         Raise(w, p, ParticleEvent.HitWall);
+    }
+
+    /// <summary>The first character the particle's sphere touches along the segment (fighter order breaks ties).</summary>
+    private static (float Fraction, Fighter Victim, int Bone)? FirstCharacter(ParticleWorld w, Particle p, Vector3 from, Vector3 to)
+    {
+        float radius = MathF.Max(0, p.Class.CollisionRadius.Read(p, w.Random));
+        (float Fraction, Fighter Victim, int Bone)? best = null;
+        foreach (var f in w.Fighters)
+        {
+            if (!f.Alive || p.Struck is { } struck && struck.Contains(f)) continue;   // the dead; R-OncePerChar
+            if (f == p.Owner && p.Age <= w.Settings.OwnerSkipTicks) continue;        // R-OwnerSkip
+            if (SweptSpheres.First(from, to, radius, f.HitSpheres()) is { } hit && (best is null || hit.Fraction < best.Value.Fraction))
+                best = (hit.Fraction, f, hit.Index);
+        }
+        return best;
     }
 
     /// <summary>Runs a hit event, or Explode instead when the particle is primed (once).</summary>

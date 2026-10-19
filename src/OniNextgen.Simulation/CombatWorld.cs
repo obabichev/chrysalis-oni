@@ -31,6 +31,9 @@ public sealed record CombatSettings
 
     /// <summary>R-PartGravity: MoveGravity's g in units per tick² (Oni's character gravity); the action scales it by its Fraction.</summary>
     public float ParticleGravity { get; init; } = 0.06f;
+
+    /// <summary>R-OwnerSkip: a particle does not collide with its damage owner during its first this many ticks.</summary>
+    public int OwnerSkipTicks { get; init; } = 3;
 }
 
 /// <summary>
@@ -50,7 +53,7 @@ public sealed class CombatWorld
     {
         Level = level;
         Settings = settings ?? new CombatSettings();
-        Particles = new ParticleWorld(particles ?? ParticleLibrary.Empty, level, Settings);
+        Particles = new ParticleWorld(particles ?? ParticleLibrary.Empty, level, Settings, _fighters);
     }
 
     public ICollisionWorld Level { get; }
@@ -97,6 +100,7 @@ public sealed class CombatWorld
         for (int i = 0; i < _fighters.Count; i++) _fighters[i].Prepare(intents[i]);
         foreach (var f in _fighters) f.Move();
         Separate();
+        foreach (var f in _fighters) f.Moved();
         Particles.Step();
         _hits.Clear();
         foreach (var (attacker, victim, attack, part, frame) in _hitTest.Find(_fighters)) Apply(attacker, victim, attack, part, frame);

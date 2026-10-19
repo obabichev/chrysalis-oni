@@ -99,6 +99,23 @@ public sealed class Fighter
     /// <summary>Who threw this fighter, while its thrown animation plays.</summary>
     public Fighter? ThrownBy => Controller.Animation.Has(AnimationFlags.ThrowTarget) ? _thrownBy : null;
 
+    /// <summary>
+    /// The bone spheres of this tick's pose (R-HitTest), posed once after the characters moved and pushed apart, for the
+    /// particles' character sweeps (R-PartCollide).
+    /// </summary>
+    internal ReadOnlySpan<Sphere> HitSpheres()
+    {
+        if (!_spheresPosed)
+        {
+            Shape.Spheres(Controller, _spheres);
+            _spheresPosed = true;
+        }
+        return _spheres;
+    }
+
+    /// <summary>The characters have moved this tick: the bone spheres are posed anew when next asked for.</summary>
+    internal void Moved() => _spheresPosed = false;
+
     /// <summary>The horizontal direction from this fighter to <paramref name="other"/> (not normalised).</summary>
     public Vector2 Toward(Fighter other) => other.Ground - Ground;
 
@@ -111,6 +128,8 @@ public sealed class Fighter
     }
 
     private MovementIntent _move;
+    private readonly Sphere[] _spheres = new Sphere[Bones.Count];
+    private bool _spheresPosed;
     private int _combatUntil;
     private int _staggerUntil = -1;
     private readonly List<(Vector2 Direction, float Distance, int Tick)> _knocks = new();

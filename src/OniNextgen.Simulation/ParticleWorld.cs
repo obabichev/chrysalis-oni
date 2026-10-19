@@ -24,11 +24,12 @@ public sealed class ParticleWorld
     private int _live, _depth, _nextId = 1;
     private bool _stepping;
 
-    internal ParticleWorld(ParticleLibrary library, ICollisionWorld level, CombatSettings settings)
+    internal ParticleWorld(ParticleLibrary library, ICollisionWorld level, CombatSettings settings, IReadOnlyList<Fighter> fighters)
     {
         Library = library;
         Level = level;
         Settings = settings;
+        Fighters = fighters;
         Random = new Random(settings.ParticleSeed);
         _warnings = new List<string>(library.Warnings);
     }
@@ -48,6 +49,9 @@ public sealed class ParticleWorld
     public IReadOnlyList<string> Warnings => _warnings;
 
     internal ICollisionWorld Level { get; }
+
+    /// <summary>The combat world's fighters (the characters particles hit, R-PartCollide).</summary>
+    internal IReadOnlyList<Fighter> Fighters { get; }
     internal CombatSettings Settings { get; }
     internal Random Random { get; }
 

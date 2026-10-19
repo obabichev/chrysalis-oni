@@ -113,6 +113,9 @@ public sealed class Particle
     /// <summary>RandomSwirl's sideways drift (R-Swirl).</summary>
     internal Vector3 Swirl { get; set; }
 
+    /// <summary>The characters this particle has hit (R-OncePerChar); null until the first.</summary>
+    internal List<Fighter>? Struck { get; set; }
+
     internal float[] Floats { get; }
     internal uint[] Colors { get; }
 
