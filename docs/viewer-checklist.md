@@ -355,3 +355,89 @@ brought to half or less in 8 and 19); FPS 118–121. Duel FPS screenshot (AE lev
 - The overlay lags the picture by up to 15 ticks (block.png shows `last hit -` while the flash is already on).
 - The duel lines report 1388–1390 ticks windowed against 1539 headless for the same script, with identical health,
   hit and block counts (cause not investigated; both runs pass). Note for a later look at the duel-check line.
+
+# Viewer checklist: milestone 4b (firearms)
+
+Visual judgments made by Claude from screenshots on 2026-10-19; pending user review of the feel.
+
+Date: 2026-10-19 · Machine: Apple M1 Max · Godot 4.7.2 · Commit: 25e4ff6 (code under test, on top of 105d5fb; the docs commit follows it)
+
+Screenshots: `oni-legal-data/screenshots/m4b/` (not committed), AE data. Taken with scripted ranges
+(`--range=CLASS --weapon=NAME --passive`: the partner never shoots back, so the moment is Konoko's) and
+`--freeze-orbit=80,-8,5` (or `-80,-8,5`) for a side view of the frozen moment; the overlay text lags the picture by up
+to 15 ticks and its FPS is Godot's one-second average, which still includes the level load in runs shorter than about
+two seconds (pickup.png 83, reload.png 80: not a frame-rate reading). Numbers from the real-data tests (every weapon
+and the 160 reachable particle classes load in both sets; every placed armed class fires, reloads and is hit), the range
+check (22 runs), the duel check (12) and the walk check (30).
+
+## Weapons firing (Konoko, AE)
+| Weapon | Level, partner | Overlay | Looks right | Screenshot |
+|---|---|---|---|---|
+| w1_tap Defender | 1, striker_easy_1 | `w1_tap 9/10 +2 clips`, `KONPISidle1`, `RightPistol`; 120 FPS | Yes: muzzle flash at her pistol, the bolt on its way, the red laser from the gun to the striker (it ends on his thighs: the laser follows the barrel, the shots the crosshair point) | fire-w1_tap.png |
+| w2_sap SMG | 3, comguy_1 | `w2_sap 29/30 +2 clips` (the meter already reads `27/30`: the overlay lags the picture); 120 FPS | Yes: muzzle flash, yellow tracers reaching the comguy, impact sparks at his feet | fire-w2_sap.png |
+| w3_phr phase rifle | 8, tanker_easy_1 | `w3_phr 9/10 +2 cells`, `RightRifle`; 120 FPS | Yes: blue beam from the muzzle to the tanker with energy rings along it and the yellow bolt; a thin white streak below the muzzle (a short-lived particle drawn as a long beam; placeholder look, milestone 7) | fire-w3_phr.png |
+| w4_psm phase stream | 9, red_easy_1 | `w4_psm 292/300 +2 cells`, last shot `w4_psm_p01a konoko_generic → red_easy_1: 4 dmg`; 120 FPS | Yes: cyan glow at the muzzle, the stream's pale panels drifting to the red | fire-w4_psm.png |
+| w5_sbg superball gun | 11, ninja_easy_1 | `w5_sbg 3/4 +2 clips`; 120 FPS | Yes: the ball in flight with its smoke trail and spin stripes, low toward the ninja (gravity) | fire-w5_sbg.png |
+| w6_vdg Van de Graaff | 19, elite_med_1 | `w6_vdg 4/5 +2 cells`; 120 FPS | Yes: blue-white arcs crossing to the elite and crackling on his gun arm | fire-w6_vdg.png |
+| w7_scc scram cannon | 1, striker_easy_1 | `w7_scc 4/5 +2 clips`; 120 FPS | Yes: the ring of ten darts halfway to the striker | fire-w7_scc.png |
+| w8_mbo mercury bow | 3, comguy_1 | `w8_mbo 1/2 +2 clips`, last shot `w8_mbo_p01 … comguy_1: 63 dmg, KnockdownHead`; 120 FPS | Yes: the bolt's white-blue impact flash at the comguy, who is going down; his own rifle hangs in the air beside him (dropped at the knockdown's start, R-Drop) | fire-w8_mbo.png |
+| w9_scr screamer | 8, tanker_easy_1 | `w9_scr 5/6 +2 cells`; 120 FPS | Yes: the warhead's smoke trail and its flash at the tanker | fire-w9_scr.png |
+| w11_ba1 Wave Motion Cannon | 9, red_easy_1 | `w11_ba1 17/20 +3 cells`; 72 FPS (a 1.5 s run: the load is still in Godot's average, not a frame-rate reading) | Yes: after the 75-tick warm-up the grenade's fireball at the red with orange sparks spraying out | fire-w11_ba1.png |
+
+## Moments (AE)
+| Moment | Overlay | Looks right | Screenshot |
+|---|---|---|---|
+| Explosion (w5_sbg, level 11) | `w5_sbg 3/4 +2 clips`; 120 FPS | Yes: the ball's yellow-orange blast at the ninja's feet; his superball gun flies off (blown up, R-Drop) | explosion-w5_sbg.png |
+| Explosion (w11_ba1, level 9) | `w11_ba1 20/20 +3 cells` (the meter `17/20`); 74 FPS (short run, load included) | Yes: fireball and sparks at the red, five ticks after fire-w11_ba1.png | explosion-w11_ba1.png |
+| Homing (w6_vdg, level 19) | `w6_vdg 5/5 +2 cells` (the meter `4/5`); 120 FPS | Yes: the arcs leave her gun as separate blue bolts heading for the elite's chest | homing-w6_vdg.png |
+| Homing (w9_scr, level 8) | `w9_scr 5/6 +2 cells`; 120 FPS | Yes: the warhead in flight on its smoke trail, short of the tanker | homing-w9_scr.png |
+| Disarm mid-way (level 1, her pistol holstered) | `KONPISthrow_fw_p 47/150`, `w1_tap 9/10 +3 clips holstered`, meter `9/10  +3  holstered`; 120 FPS | Yes: Konoko has his gun arm, the striker bent toward her | disarm.png |
+| Disarm done | `KONPISthrow_fw_p 140/150`, `w1_tap 10/10 +3 clips` (his full pistol), last hit `KONPISthrow_fw_p_tgt … thrown, 20 dmg`; 120 FPS | Yes: Konoko aims his pistol (laser on), the striker on his back; her own holstered pistol lies at her feet | disarm-after.png |
+| Knockdown drops the gun (level 1) | `KONCOMpunch_lowa 24/30`, last hit `… KnockdownFoot`; 120 FPS | Yes: the sweep takes the striker off his feet (red hit flash) and his pistol falls behind him | knockdown-drop.png |
+| Pickup (level 1, E then Q) | `weapon: unarmed` (the overlay lags); 80 FPS (short run, load included); the pickup pose | Yes: Konoko crouched over her dropped pistol on the floor, hand at it | pickup.png |
+| Reload (level 1) | `w1_tap 9/10 +3 clips reloading`; the meter reads `9/10  +3  reloading`, ending at its right edge; 80 FPS (short run, load included) | Yes: the reload overlay raises the gun to her face (the laser points up with the barrel) | reload.png |
+| HUD (level 1, camera behind her) | `w1_tap 8/10 +2 clips`, `aim striker_easy_1#2`, last shot `… 9 dmg, overlay`; 120 FPS | Yes: the green crosshair at the screen centre (the locked one: the ray is on the striker), the meter bottom right `7/10  +2` with its ring; but the crosshair sits on the back of her head and the striker stands behind her (see Findings) | hud.png |
+| Heavy fire (level 19, her w4_psm vs three w2_sap) | `particles 200 (dropped 0) · drawn 170 in 6 draw calls`, last shot `w4_psm_p01a k4_K → elite_med_1: 4 dmg, Stagger`, health 49/200; 120 FPS | Yes: an elite firing at her from close by, the stream's glow at her gun and tracer sparks around them; 120 FPS with 200 live particles | heavy-fire.png |
+
+Final windowed checks (2026-10-19, on 25e4ff6 plus docs): `dotnet test` 692 passed, 0 skipped (689 in the plan, +2 from the Task 14 fix and +1 from the Task 24 fix). Range checks (`scripts/range-check.sh`): 22 of 22 `ok`, exit 0 (the ten real weapons in levels 1, 3, 8, 9, 11, 19 of both sets plus the heavy-fire run; 0 tunnelled, 0 dropped; peaks 45–1079 live particles). FPS at the end (the average over the settle frames): 119–120 in 20 runs, 103 (vanilla heavy fire), 113 (vanilla w9_scr) and 68 (AE w5_sbg), all above 60; the lowest reading while 200+ particles lived: 115–120 in 8 runs and 78 in one (vanilla w9_scr), never 120 consecutive frames below 60, so no run failed the gate. The three low end readings and the 78 are not explained here (the first and last runs of a series, a shared machine, Godot's one-second average); each stayed above 60 on average and below it for fewer than 120 consecutive frames. Duels: 12 of 12 `ok`, 117–120 FPS. Walk checks: 30 of 30 `ok`, 120–145 FPS. Baseline (headless, before the screenshots): the same 22 + 12 + 30 `ok` lines and `scripts/viewer-smoke.sh` 30 lines, exit 0.
+
+## Pending the user (needs a person at the keyboard)
+- The feel of every weapon (Done-when 7): rates, recoil (w1 pitches up about 0.2 rad over a 10-shot burst), the phase
+  stream's stun, the superball's bounce and fuse (tap to explode on impact, hold to bounce), the scram cannon's spread,
+  the mercury bow's knockdown, the screamer's and the Van de Graaff's homing, blast falloff, knockback, the wave motion
+  cannon's warm-up.
+- The controls: left click fire (punch unarmed), F punch, right click kick, middle click fire2, R reload, Q pick up or
+  holster/draw, E drop, F5 respawn, G spawn; auto-reload when firing on empty (also with the trigger held).
+- Aiming without assist: the crosshair is the screen centre, so with the default camera (behind her, pitch −0.25 rad)
+  it sits on the back of her head and the target is hidden behind her at 4 m (hud.png). Proposal for the feel review,
+  not done: an over-the-shoulder offset of the play camera (about 0.4 m to her right) while a weapon is drawn.
+- The pickup reach (6 units around, Mid from 6 to 14 above the feet), the hit overlays, whether holstered weapons
+  should show (they are hidden), self-damage from the SBG's fragments (blast radius 40: a ball exploding 4 m away blows
+  the shooter up and she drops her gun).
+- Sparring with guns: the F10 panel's partner weapon, how often they shoot, their accuracy and reloads.
+
+## Findings
+- Fix (Task 25): the ammo line above the meter ran off the screen's right edge when it said `holstered` or `reloading`
+  (`9/10 +3 holster`, `9/10 +3 reloadi`; before: disarm-before.png and reload-before.png, taken at 105d5fb). It is now right-aligned
+  to the meter's right edge, 320 px wide (`WeaponHud.RoundsWidth`); after: reload.png (`9/10  +3  reloading`), disarm.png (`9/10  +3  holstered`), both ending at the meter's right edge. Godot-only (no unit
+  test reaches the HUD layout).
+- Fix (Task 24): with the trigger held through a burst's last shot, the pistol stayed at `0/10 +1 clips`; holding the
+  trigger on an empty magazine now reloads (R-Reload's auto-reload, weapons.md §10).
+- The laser sight follows the barrel, which in the stand pose points a little below and beside the crosshair point
+  (fire-w1_tap.png: the laser ends on the striker's thighs, the bolts go to the crosshair point). Note for the feel
+  review.
+- fire-w3_phr.png: a thin white streak below the phase rifle's muzzle, a short-lived particle drawn as a long beam by
+  the placeholder look (R-BeamLength); left for milestone 7's particle look.
+- `--orbit` cannot give a side view of an armed Konoko (the combat stance turns her to the camera); `--freeze-orbit`
+  (Task 24) moves the camera when the scripted run freezes. The scripts must run under bash: zsh does not split an
+  unquoted `$side`, and the first take silently ignored `--passive --freeze-orbit` (the plan's snippets use arrays).
+- The range check's partners hold their fire until Konoko has reloaded and fired (Task 24, weapons.md §10); a fair
+  fight with the disabling weapons (w4 stun, w8 knockdown, w5 self-blast) keeps her from the reload and fire cycle,
+  which is Oni's behaviour, not a defect.
+- The frame-rate gate of the windowed range check is sustained (Task 24 fix, weapons.md §10): 120 consecutive frames
+  below 60 while 200+ particles live fail a run, and the average over the settle frames must be 60 or more. Every
+  particle batch is created when Play starts (`ParticleView.Prewarm`, particles.md §12). Overlay FPS in runs under about
+  two seconds (fire-w11_ba1 72, explosion-w11_ba1 74, pickup 80, reload 80) still includes the load; they are not
+  readings of the frame rate.
+- A shot gives no Hit overlay to a fallen or airborne victim (Task 14 fix, weapons.md §10): the hit flash and knockback
+  of the knockdowns (knockdown-drop.png) are the reaction, not the overlay.

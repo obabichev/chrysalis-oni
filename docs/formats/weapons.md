@@ -538,3 +538,55 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
 
 Scripts (outside the repo, scratchpad of the survey session): ONWC binary and XML dumps, TRAM/TRAC caches, OBJC
 decoding of every level, class coverage, and a C# pose probe over a copy of `OniNextgen.Formats`.
+
+## 10. Rules added while implementing (milestone 4b)
+
+The weapon rules as built (`src/OniNextgen.Simulation/Weapon.cs`, `Fighter.cs`, `Items.cs`, `Throws.cs`,
+`SparringBrain.cs`, `RangeCheck.cs`; `game/src/PlayInput.cs`, `WeaponHud.cs`). §7 holds the rules the data needs; these
+are the choices running them made necessary, tagged **[R]** like the others. The particle side is particles.md §12.
+
+- **Controls [R].** Left mouse fires while a weapon is drawn and punches otherwise; right mouse kicks; F punches (armed
+  or not; with a rifle PunchRifle first, R-ArmedMelee); **middle mouse fires the secondary mode** (only `w11_ba1` has
+  one; Oni binds fire2 to a mouse button, the spec gave it no key); R reloads; Q picks up the item in reach, else
+  holsters or draws; E drops; F5 respawns in Play (in the free viewer it still toggles labels); G spawns a partner.
+- **Auto-reload (R-Reload, made concrete).** In the shooting phase a dry pull (a press on an empty magazine) **or the
+  trigger held while the magazine is empty** starts a reload when she has a spare, under the same conditions as R
+  (drawn, on the floor, not holstering, picking up, thrown or lying). Without it a held burst ended at `0/10 +1 clips`
+  until the trigger was pressed again.
+- **R-WeaponVarient.** In R-Varient's preference a shared weapon bit counts twice: RightPistol | Combat takes
+  `KONPISidle1` over `KONCOMidle1`, and Combat animations play only where no armed one exists. Aiming screens use the
+  same preference.
+- **Aiming screens by aiming type.** A TRAS answers base animations whose aiming type (TRAM 0x164) equals its type,
+  else the Anything screen; it is applied relative to its centre frame (pose · centre⁻¹ · aimed, bilinear between grid
+  frames). Measured barrels follow the aim: pistol stand 54°/110° for 45°/90°, rifle 44°/84°, pitch ±60°.
+- **R-AimPoint as built.** The camera's centre ray meets the level or a fighter's bone spheres (else 5000 units out);
+  the fighter faces the camera (combat stance), the aiming screen bends her toward the point, and each shot slot turns
+  to it only when it lies within `Weapon.MaxAimTurn` = 45° of the barrel (a muzzle through a wall shoots along the
+  barrel). The laser sight follows the barrel, not the aim point, so it can end a little off the crosshair (w1 at a
+  standing partner: on his thighs while the shots go to the crosshair point); during a reload it points where the
+  reload pose holds the gun.
+- **Grip pose.** The weapon sits in the weapon-hand fist of the pose without the transition blend (animation frame,
+  weapon and hit overlays, aiming screen), so muzzles and drawn guns agree except during blends (≤ 8 ticks).
+- **R-OverlayPose.** Replaced bones take the overlay's rotation; used-but-not-replaced bones add the overlay's rotation
+  relative to its first frame. Two tracks: Weapon (recoil, reload, holster, draw) and Hit; a recoil restarts each shot
+  and never replaces a reload. A Normal (or Pickup) shot starts the Hit overlay only on a victim who is neither fallen nor
+  airborne: such a victim takes the damage and knockback without it (`Fighter.ShotReaction`).
+- **Holster and draw.** Played as an overlay when the class has one, else as a full-body animation when the current one
+  may be replaced (the striker family: `STRPISholster`, `STRRIFholster`, `STR*draw_*` have no Overlay flag), else at
+  once; the weapon moves at the action frame. **Holstered weapons are not drawn** (R-HolsterView not implemented).
+- **Pickups.** Handle point within 6 units horizontally and from 4 below to 14 above the feet (Mid from 6); landed items
+  only; fighters served in id order, so two reaching one weapon on one tick: the lower id gets it.
+- **R-Drop as built.** DropWeapon is per animation (Konoko's `KONCOMthrow_fw_p_tgt` and most running-throw targets lack
+  it); a DropWeapon animation drops only a drawn weapon, on the tick it starts; death drops drawn or holstered, except
+  while a disarm of her plays. Seen in Play: a running punch (`KnockdownBody`) or a sweep (`KnockdownFoot`) knocks an
+  armed striker down and his pistol falls beside him; a thrower carrying a holstered weapon drops it at her feet when she
+  takes the victim's (`KONPISthrow_fw_p`, the weapon changes hands with its magazine).
+- **Range checks [R].** `scripts/range-check.sh`: Konoko starts one shot short of full (a weapon that cannot reload
+  starts full), the partners (500 health) hold their fire until she has reloaded and fired, then fight with the same
+  weapon. Why: with partners firing from their first tick the disabling weapons kept her from the fire–reload cycle (a
+  w8_mbo knockdown before her first shot, three w4_psm streams stunning her, reaction hits cancelling reloads, R-ReloadCancel),
+  and her own w5_sbg ball exploding at a partner 40 units away blew her up (fragments' blast radius 40, not
+  self-immune) so she dropped the gun. Those are correct rules, so the check orders the script instead. The windowed frame-rate gate is sustained, not instantaneous: Godot's frame
+  rate is a one-second average, so a single stall reads low for dozens of frames. A run fails when the reading stays
+  below 60 for `RangeCheck.SustainedFrames` = 120 consecutive frames while 200+ particles live (the lowest reading is
+  still reported), or when the average over the `--settle` frames at the end is below 60.

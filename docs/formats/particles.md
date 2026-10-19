@@ -566,3 +566,46 @@ Values straight from the data (seconds/u·s⁻¹ converted to ticks/u·tick⁻¹
 | Emit accumulator | Continous 0.04 s over 60 ticks emits exactly 25 |
 | Decoder | 921 classes decode in both sets; field-by-field equal to OniSplit XML; the reachable set has 160 classes, 4 missing references |
 | Damage factor | Konoko hit by `w6_vdg_p01`: stun 200 × (1 − 0.5) = 100 ticks |
+
+## 12. Rules added while implementing (milestone 4b)
+
+The particle engine as built (`src/OniNextgen.Simulation/Particle*.cs`, `ShotDamage.cs`; `game/src/ParticleView.cs`).
+The rules of §10 are implemented as stated there; these are the ones running the data added, tagged **[R]**.
+
+- **R-Units.** A class converts every parameter once, at load, by the unit class of its field (§2.1): time s → ticks,
+  rates per s → per tick, angles degrees → radians (angular rates per tick), speeds u/s → u/tick; distances and
+  lens-flare/decal frames unchanged. A variable reference is converted at its read site with the same factor. Lifetime
+  0 = immortal.
+- **Int16 values are filler.** Value kinds 1/2 occur only as zero filler after an action's last input (2705 slots per
+  set; OniSplit drops them) and read as no input (= 0).
+- **R-ParticleCap [R].** At most 4096 live particles (`CombatSettings.MaxParticles`); a creation beyond it is dropped and
+  counted (overlay, range check); weapon slot particles are never dropped. Measured: real fire peaks at 1079 live
+  particles (a w9_scr warhead's smoke and blast), the heavy-fire range run at 290; nothing was ever dropped.
+- **R-ShotGeometry [R].** Particles collide with every level quad except NoCollision, Ghost, Invisible and the
+  StairsUp/StairsDown portal panels (mask 0x280E): drawn walls, floors, treads, consoles and crates stop shots;
+  invisible character blockers and ramps let them through. The character collision mesh is unchanged. The hit returns
+  the level texture of the triangle (no TXMP prefix, exact case): the DBMT texture → material table is case-sensitive
+  (258 names occur twice in different case with different materials).
+- **Wall sweeps are rays.** Every reached wall-colliding class has CollisionRadius 0; CollisionRadius applies only to
+  characters (`w9_scr_p02a`, r 20).
+- **R-MuzzleSweep [R].** A shot emitted by a weapon slot sweeps its first tick from the grip (the fist bone) to its
+  position, so a muzzle poking through a thin wall (w3 7.4, w8 9.0 units ahead of the hand) hits the wall's near side.
+- **Weapon events per slot.** Start goes to each slot of the firing mode after its own DelayBeforeFiring (the WMC's
+  charge-up at 0, its beam at 75), Stop when firing ends; only shot slots turn toward the aim point. `w12_ba2` fires
+  nothing that hurts (never placed or carried).
+- **Self-damage is real.** The SBG's blasts and fragments and the scram cannon's darts are not self-immune (§6): a
+  w5_sbg ball exploding at a partner 4 m away hurts the shooter with its fragments (blast radius 40) and blows her up,
+  which drops her gun (R-Drop). Kept as the data says; noted for the feel review.
+- **Placeholder drawing (R-BeamLength) [R].** Every quad-shaped display type (sprites, rotated sprites, flats, discs,
+  beams, arrows, contrail segments) is a unit quad in its texture's `MultiMesh`, transforms computed on the CPU,
+  additive blending, tint × alpha; geometry is a `MultiMesh` of its M3GM (a small box when it does not load); decals,
+  the Invisible flag and lens flares' final look are not done. A ScaleToVelocity beam is Scale × speed (u/tick) ÷ 10
+  long (w1's bolt 30 units, judged by eye), spans [XOffset, XOffset + 1] lengths along its axis, XShorten pulls the tail
+  in. Measured: 1290 drawn quads hold 120 FPS; the heavy-fire screenshot draws 220 quads in 8 draw calls.
+- **Batches are created when Play starts.** `ParticleView.Prewarm` creates the batch of every class that has art (texture
+  upload, material, `MultiMesh`, geometry mesh; decals and vectors have none) before the first tick, with the instance
+  hidden until it holds a particle, so no GPU resource is created in the middle of a fight; the first shot of each
+  weapon no longer stalls the frame rate. Godot still compiles a material's shader pipeline on its first draw.
+- **The tunnel test (range check).** For every live wall-colliding particle that did not hit a wall this tick, the
+  segment from where it was drawn last tick to where it is now is cast against the level; any hit is a particle that
+  crossed a wall. Slot particles and particles locked to their link are skipped. 0 in all 22 range runs.
