@@ -142,6 +142,71 @@ public class ArmedAnimationRealDataTests
     }
 
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Konoko_screens()
+    {
+        foreach (var (set, konoko) in Konokos.Value)
+        {
+            var screens = konoko.Screens.Screens;
+            Assert.Equal(new[]
+            {
+                "KONPISrun_fire_arc", "KONPISss_lt_fire_arc", "KONPISss_rt_fire_arc", "KONPIScrouch_fire_arc", "KONPISstand_fire_arc",
+                "KONOKOstand_fire_arc", "KONOKOcrouch_fire_arc", "KONRIFstand_fire_arc", "KONRIFcrouch_fire_arc",
+                "STRRIFcrouch_r_fire_arc", "KONRIFrun_fire_arc", "STRPIScrouch_r_fire_arc", "KONCOMstand_fire_arc",
+            }, screens.Select(s => s.Animation.Name[4..]));
+            var pistol = screens.Single(s => s.Animation.Name == "TRAMKONPISstand_fire_arc");
+            Assert.Equal((10, 3, 3, T.Anything, AnimationVarient.RightPistol), (pistol.Animation.FrameCount, pistol.Columns, pistol.Rows, pistol.Type, pistol.Varient));
+            Assert.Equal((MathF.PI / 2, MathF.PI / 3), (pistol.LeftStep, pistol.UpStep));
+            var rifle = screens.Single(s => s.Animation.Name == "TRAMKONRIFstand_fire_arc");
+            Assert.Equal((16, 5, 3, 2), (rifle.Animation.FrameCount, rifle.Columns, rifle.Rows, rifle.LeftFrames));
+            Assert.Equal(MathF.PI / 4, rifle.RightStep, 6);
+            Assert.Equal(MathF.PI / 2, rifle.MaxRight, 5);
+            Assert.Same(pistol, konoko.Screens.For(T.Stand, AnimationVarient.RightPistol | AnimationVarient.Combat));
+            Assert.Equal("TRAMKONRIFrun_fire_arc", konoko.Screens.For(T.Run, AnimationVarient.RightRifle)!.Animation.Name);
+
+            // The bent idles point the barrel (the weapon fist's X axis) where she aims (weapons.md §3.2, measured).
+            foreach (var (idle, bit) in new[] { ("KONPISidle1", AnimationVarient.RightPistol), ("KONRIFidle1", AnimationVarient.RightRifle),
+                         ("KONPISrun_lt", AnimationVarient.RightPistol) })
+            {
+                var animation = konoko.Moves.Animations.Single(a => a.ShortName == idle);
+                var screen = konoko.Screens.For(animation.AimingType, bit)!;
+                (float Yaw, float Pitch) Barrel(float yaw, float pitch)
+                {
+                    var pose = AimingScreens.Apply(CharacterPoser.Sample(animation, 0), screen, new AimAngles(yaw, pitch));
+                    var x = System.Numerics.Vector3.Transform(System.Numerics.Vector3.UnitX, pose.World(konoko.Character.Body)[(int)Bone.RightFist].Rotation);
+                    return (MathF.Atan2(x.X, x.Z) * 180 / MathF.PI, MathF.Asin(x.Y) * 180 / MathF.PI);
+                }
+                string where = $"{set} {idle}";
+                var centre = Barrel(0, 0);
+                Assert.True(MathF.Abs(centre.Yaw) < 1.5f && MathF.Abs(centre.Pitch) < 1.5f, $"{where}: centre {centre}");
+                Assert.InRange(Barrel(MathF.PI / 4, 0).Yaw, 35, 55);
+                Assert.InRange(Barrel(MathF.PI / 2, 0).Yaw, 80, 115);
+                Assert.InRange(Barrel(-MathF.PI / 2, 0).Yaw, -115, -80);
+                Assert.InRange(Barrel(0, MathF.PI / 3).Pitch, 58, 62);
+                Assert.InRange(Barrel(0, -MathF.PI / 3).Pitch, -62, -58);
+            }
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Every_armed_placement_has_a_stand_screen_for_its_hand()
+    {
+        var armed = new Dictionary<string, int>();
+        foreach (var (set, level, classes, placements, weapons) in Levels())
+        foreach (var p in placements.Where(p => p.HasWeapon))
+        {
+            var c = classes[p.ClassName];
+            var bit = WeaponVarients.For(weapons[p.Weapon].IsRifle, c.Shooter.LeftHanded);
+            var stand = c.Moves.Choose(S.Standing, T.Stand, bit, new Random(1))!.Animation;
+            var screen = c.Screens.For(stand.AimingType, bit);
+            string where = $"{set} level {level} {p.ClassName} {p.Weapon} {stand.ShortName}";
+            Assert.True(stand.Has(AnimationFlags.DoAim) && !stand.Has(AnimationFlags.DontAim), $"{where}: not aimed");
+            Assert.True(screen is not null && (screen.Varient & bit) != 0, $"{where}: screen {screen?.Animation.Name}");
+            armed[set] = armed.GetValueOrDefault(set) + 1;
+        }
+        Assert.All(armed.Values, n => Assert.Equal(348, n));
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
     public void DropWeapon_flags()
     {
         foreach (var (set, folder) in RealData.DataSets())

@@ -16,12 +16,15 @@ public sealed class FighterSetup
     /// <summary>Weapon hand, damage factors, AI weapon skills and body materials (R-Grip, particles.md §6.1).</summary>
     public ShooterStats Shooter { get; init; } = ShooterStats.Default;
 
+    /// <summary>The aiming screens that bend the pose toward the aim (weapons.md §3.2).</summary>
+    public AimingScreens Screens { get; init; } = AimingScreens.None;
+
     /// <summary>The bone spheres the hit test uses (R-HitTest).</summary>
     public required IHitShape Shape { get; init; }
 
     public static FighterSetup From(CombatClass c) => new()
     {
-        Name = c.Name, Moves = c.Moves, Stats = c.Stats, Settings = c.Settings, Shooter = c.Shooter,
+        Name = c.Name, Moves = c.Moves, Stats = c.Stats, Settings = c.Settings, Shooter = c.Shooter, Screens = c.Screens,
         Shape = new PosedHitShape(c.Character.Body, c.Character.BodyScale),
     };
 }

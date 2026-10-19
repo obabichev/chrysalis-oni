@@ -54,6 +54,9 @@ public sealed class CombatClass
     /// <summary>Weapon hand, damage factors, AI weapon skills and body materials.</summary>
     public ShooterStats Shooter { get; init; } = ShooterStats.Default;
 
+    /// <summary>The class's aiming screens (TRSC, weapons.md §3.2).</summary>
+    public AimingScreens Screens { get; init; } = AimingScreens.None;
+
     /// <summary>The class name without the ONCC prefix.</summary>
     public string Name => Character.ClassName;
 
@@ -79,6 +82,7 @@ public static class CombatClassLoader
             Air = AirPhysics.From(Oncc.ReadAir(oncc)),
             Stats = CombatStats.From(Oncc.ReadCombat(oncc)),
             Shooter = LoadShooter(files, oncc),
+            Screens = new AimingScreens(AimingScreenLoader.Load(files, oncc)),
         };
     }
 

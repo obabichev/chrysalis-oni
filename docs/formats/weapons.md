@@ -210,6 +210,19 @@ step π/4 ×2 each side, 16 frames; crouched rifles pitch ±30°. The screen is 
 `DoAim` and not `DontAim` (aiming type None also disables it) [W]. Used bones: whole body for stand screens, upper body
 for run/sidestep ones.
 
+**Measured in milestone 4b [D, OniSplit's TRAS layout].** TRAS: TRAM link 0x08, left step 0x0C, right step 0x10 (radians
+per column), left frames 0x14, right frames 0x16 (uint16), down step 0x18, up step 0x1C, down frames 0x20, up frames
+0x22; TRSC: uint16 count at 0x1E, TRAS links from 0x20. The screen TRAM's **type** field (not its from state, which is
+None) is the key: Anything (stand), Crouch, Run, RunSidestepRight (both sidestep screens say Right), CrouchRun; it
+answers base animations whose **aiming type** (TRAM 0x164; equal to the type in Konoko's set) is that type, else the
+Anything screen, under R-Varient with the weapon bit counted twice (`KONPISidle1`, aiming type Stand → the
+`KONPISstand_fire_arc` screen). The grid frames are full poses in their own pelvis frame, so the screen is applied
+relative to its centre frame: pose · centre⁻¹ · aimed on every used or replaced bone, aimed = bilinear blend of the four
+grid frames around the aim. Frames run high-left → low-right with + yaw = the character's left: bending `KONPISidle1`
+frame 0 turns the right fist's X axis (the barrel) to yaw 54° / 110° / −106° for aims of 45° / 90° / −90° and to pitch
+±60° for ±60°; `KONRIFidle1` 44° / 84° / −91°; `KONPISrun_lt` 44° / 89° / −89°. Every armed placement's stand (both
+sets) has DoAim and a screen with its own weapon bit.
+
 ### 3.3 Coverage: every placed class (AE, 124 classes, 974 placements) [D]
 
 With each class's TRAC chain merged (all entries), every armed placement (348) has, for its own hand and weapon

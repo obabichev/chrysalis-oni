@@ -78,6 +78,9 @@ public sealed class MoveAnimation
     /// </summary>
     public int ActionFrame { get; init; } = -1;
 
+    /// <summary>The type whose aiming screen bends this animation (weapons.md §3.2; None: no screen).</summary>
+    public AnimationType AimingType { get; init; }
+
     /// <summary>An overlay's bones: used bones add the overlay's rotation, replaced bones take it (R-OverlayPose).</summary>
     public BoneMask UsedBones { get; init; }
     public BoneMask ReplacedBones { get; init; }
@@ -139,6 +142,7 @@ public sealed class MoveAnimation
             AttackRing = h.AttackRing,
             ToeHeights = animation.Gameplay.Positions.Select(p => p.YOffset).ToArray(),
             ActionFrame = h.ActionFrame == NoActionFrame ? -1 : h.ActionFrame,
+            AimingType = h.AimingType,
             UsedBones = h.UsedBones,
             ReplacedBones = h.ReplacedBones,
         };
