@@ -64,8 +64,11 @@ public static class WeaponClasses
         };
     }
 
-    /// <summary>w1_tap: 10 rounds, a shot every 12 ticks while held, release delay 4, w1's recoil, a flash slot.</summary>
-    public static WeaponClass Pistol() => Make("pistol", 10,
+    /// <summary>
+    /// w1_tap: 10 rounds, a shot every 12 ticks while held, release delay 4, w1's recoil, a flash slot; named
+    /// <paramref name="name"/> (w1_tap for the player's R-SemiAuto).
+    /// </summary>
+    public static WeaponClass Pistol(string name = "pistol") => Make(name, 10,
         W.RecoilAffectsAiming | W.Automatic | W.HasReleaseDelay | W.HasLaserSight,
         new[] { Slot("pistol_e01", 3.37f, usedAmmo: 1, shotDelay: 12, triggeredBy: 0), Slot("pistol_e02", 5.11f) },
         releaseDelay: 4, recoilBase: 0.0418879f, recoilMax: 0.2617994f, recoilReturn: 0.00383972f,

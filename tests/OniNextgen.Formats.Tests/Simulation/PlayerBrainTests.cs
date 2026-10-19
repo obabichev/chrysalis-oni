@@ -203,4 +203,56 @@ public class PlayerBrainTests
         Play(d, brain, t => new PlayerInput(0, 0, LookNorth, Reload: t == 1), 1);   // R: the WMC never reloads
         Assert.False(k.Reloading);
     }
+
+    /// <summary>The ticks (1 = the first one run) on which the weapon fired over <paramref name="ticks"/> world steps.</summary>
+    private static List<int> ShotTicks(CombatDriver d, PlayerBrain brain, Fighter k, Func<int, bool> fire, int ticks)
+    {
+        var shots = new List<int>();
+        for (int t = 1; t <= ticks; t++)
+        {
+            brain.Input = new PlayerInput(0, 0, LookNorth, Fire: fire(t));
+            int before = k.Weapon!.ShotsFired;
+            d.Run(1);
+            if (k.Weapon.ShotsFired > before) shots.Add(t);
+        }
+        return shots;
+    }
+
+    [Fact]
+    public void Semi_automatic_w1_held_by_the_player_fires_once_per_press()
+    {
+        Assert.True(SemiAutomatic.Applies(WeaponClasses.Pistol("w1_tap")));
+        Assert.False(SemiAutomatic.Applies(WeaponClasses.Pistol()));
+
+        var (d, k, brain) = ArmedPlayer(WeaponClasses.Pistol("w1_tap"));
+        Assert.Equal(new[] { 1 }, ShotTicks(d, brain, k, _ => true, 60));   // held: one shot, not five
+
+        var (d2, k2, brain2) = ArmedPlayer(WeaponClasses.Pistol("w1_tap"));
+        Assert.Equal(new[] { 1, 21 }, ShotTicks(d2, brain2, k2, t => t is >= 1 and <= 5 or >= 21 and <= 25, 60));
+    }
+
+    [Fact]
+    public void Semi_automatic_press_during_the_cooldown_fires_when_it_ends()
+    {
+        var (d, k, brain) = ArmedPlayer(WeaponClasses.Pistol("w1_tap"));
+        // Shot delay 12: a press on tick 6 waits and fires on tick 13, the first tick the weapon can fire again.
+        Assert.Equal(new[] { 1, 13 }, ShotTicks(d, brain, k, t => t is 1 or 2 or 6, 40));
+    }
+
+    [Fact]
+    public void Automatic_weapons_and_non_player_holders_keep_the_data_behaviour()
+    {
+        var (d, k, brain) = ArmedPlayer(WeaponClasses.Smg());   // w2 as the player: still automatic
+        Assert.Equal(new[] { 1, 6, 11, 16, 21 }, ShotTicks(d, brain, k, t => t <= 21, 21));
+
+        var (d2, k2, brain2) = ArmedPlayer(WeaponClasses.Pistol());   // a w1-like pistol of another name: automatic
+        Assert.Equal(new[] { 1, 13, 25, 37, 49 }, ShotTicks(d2, brain2, k2, _ => true, 60));
+
+        var d3 = new CombatDriver(null, null, WeaponClasses.Library());   // w1_tap under a non-player brain: automatic
+        var ai = d3.Add(Vector3.Zero, 0, setup: CombatDriver.KonokoArmed);
+        ai.Arm(new Weapon(WeaponClasses.Pistol("w1_tap"), 10));
+        d3.Scripts[ai.Id] = _ => new CombatIntent(MovementIntent.None, Fire: true);
+        d3.Run(60);
+        Assert.Equal(5, ai.Weapon!.ShotsFired);
+    }
 }

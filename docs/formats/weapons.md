@@ -403,6 +403,14 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
   weapons (today only w11) the warm-up runs to its shot once pulled, even if the trigger is let go (for any other weapon
   the shot after a warm-up needs the trigger still held, or its ActiveFrames); both firing modes share one cooldown; fire2 needs SecondaryFire and a second firing mode. A
   pull on an empty magazine is a dry pull (no Start). The particle events: particles.md §2.4.
+- **R-SemiAuto [R] (remaster, after the M4b feel test).** Original: w1_tap is Automatic (held, it fires every 12
+  ticks = 5 shots/s). Remaster: the player's w1 fires one shot per press, as a modern semi-automatic pistol (and as
+  the user remembers it). A press is one tick of trigger, so the release delay still runs; a press while the last
+  shot is under way (firing or its cooldown, `Weapon.TriggerBusy`) is buffered and fires on the first tick the weapon
+  can fire again (a press 5 ticks after a shot fires 12 ticks after it). Holding the trigger through the last round
+  does not auto-reload a semi-automatic weapon; a press on the empty magazine does (dry pull). Only the player's brain
+  applies it (`PlayerBrain`, classes in `SemiAutomatic.Classes`: `w1_tap`); AI holders and every other weapon (w2
+  automatic pistol included) keep the data's behaviour.
 - **R-FireGate [R].** She fires and starts a reload only when alive and able to act: not thrown or lying down, not
   stunned or staggered (no controller hold except a block's), not in a knockdown, blow-up or dead landing, not in a hit
   reaction before its hit stun ends, and not in a melee attack animation (punch, kick, throw); a pickup, holster or

@@ -78,7 +78,8 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
   - A lying opponent takes one hit; further hits glance off (shown as blocked) until he is up again.
   - Lying down: a direction gets up that way; punch or kick gets up attacking. F5: respawn at the player start (full
     health, her starting weapon; the fight goes on).
-  - Weapons (Oni's layout): left click fires while a weapon is drawn (hold for automatic weapons), middle click fires
+  - Weapons (Oni's layout): left click fires while a weapon is drawn (hold for automatic weapons; the Campbell
+    Equalizer, `w1_tap`, fires one shot per click), middle click fires
     the secondary mode (only Barabas's Wave Motion Cannon, `w11_ba1`, has one), R reloads (a spare clip or energy cell
     is spent; firing on an empty magazine, or holding the trigger through the last shot, reloads too), Q picks up the
     weapon or ammo she stands next to (a held weapon is dropped for it), otherwise holsters or draws her weapon, E drops

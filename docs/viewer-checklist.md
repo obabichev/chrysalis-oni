@@ -441,3 +441,10 @@ Final windowed checks (2026-10-19, on 25e4ff6 plus docs): `dotnet test` 692 pass
   readings of the frame rate.
 - A shot gives no Hit overlay to a fallen or airborne victim (Task 14 fix, weapons.md §10): the hit flash and knockback
   of the knockdowns (knockdown-drop.png) are the reaction, not the overlay.
+
+## M4b feel-test follow-ups (branch `m4b-feel`, pending the user)
+- Dropped weapons stay (R-Drop, remaster): drop a gun (E) or knock an armed partner down and wait well over 90 s: the
+  gun still lies there. With `--weapon-fade` it lies 80 s, then fades out over 10 s and is gone (placed guns never fade).
+- R-SemiAuto: with `w1_tap` (level 1's start) each left click fires one shot, holding fires one shot only, and a click
+  during the shot delay fires as soon as it ends (no lost click when tapping fast); `w2_sap` still fires while held, and
+  partners with `w1_tap` still fire short bursts.
