@@ -86,7 +86,7 @@ int32 type, payload, zero padding to 28.
 | Type | Payload | XML |
 |---|---|---|
 | 0 Variable | char[16] name (+ runtime type/offset) | bare name as text; **empty name = no value, element omitted** |
-| 1 Int16, 2 Int16Random | uint16 (×2) | dropped by OniSplit; never in the data |
+| 1 Int16, 2 Int16Random | uint16 (×2) | dropped by OniSplit; occur only as zero filler after an action's last input (2705 slots, both sets): read as no value |
 | 3 Float | float | number |
 | 4 FloatRandom | min, max | `<Random Min Max/>` |
 | 5 FloatBellCurve | mean, stddev | `<BellCurve Mean StdDev/>` |
