@@ -173,16 +173,17 @@ public static class CombatAnimations
         // Shot reactions (particles.md §6.2): the stun loop entered through its shortcuts, the blow-ups, the bullet flinch.
         Anim("KONCOMstun2", T.Stun, S.Stunned, S.Stunned, 120, atomic: false, flags: F.NoTurn,
             shortcuts: new[] { Sc(S.Standing, 6), Sc(S.Crouch, 6) }),
-        Anim("KONOKOblownup1", T.Blownup, S.Standing, S.FallenBack, 76, Fw(-30f), varient: Plain),
-        Anim("KONOKOblownup_bk1", T.BlownupBehind, S.Standing, S.FallenFront, 85, Fw(30f), varient: Plain),
+        Anim("KONOKOblownup1", T.Blownup, S.Standing, S.FallenBack, 76, Fw(-30f), varient: Plain, flags: F.DropWeapon),
+        Anim("KONOKOblownup_bk1", T.BlownupBehind, S.Standing, S.FallenFront, 85, Fw(30f), varient: Plain, flags: F.DropWeapon),
         MoveAnimations.Overlay("KONOKObullet_chest2", T.HitOverlay, S.Anything, S.None, 27,
             used: BoneMask.Mid | BoneMask.Chest | BoneMask.Head | BoneMask.LeftShoulder | BoneMask.LeftArm | BoneMask.RightArm),
-        Anim("KONOKOknockdown1", T.KnockdownHead, S.Standing, S.FallenBack, 43, Fw(-13.5f), varient: Plain, flags: F.Invulnerable),
-        Anim("KONOKOknockdown2", T.KnockdownBody, S.Standing, S.FallenBack, 43, Fw(-19.4f), varient: Plain, flags: F.Invulnerable),
-        Anim("KONOKOknockdown_foot1", T.KnockdownFoot, S.Standing, S.FallenBack, 50, Fw(-3.6f), varient: Plain, flags: F.Invulnerable),
-        Anim("KONOKOknockdown_bk1", T.KnockdownHeadBehind, S.Standing, S.FallenFront, 65, Fw(26.6f), flags: F.Invulnerable),
-        Anim("KONOKOknockdown_bk2", T.KnockdownBodyBehind, S.Standing, S.FallenFront, 65, Fw(26.6f), flags: F.Invulnerable),
-        Anim("KONOKOknockdown_foot_bk", T.KnockdownFootBehind, S.Standing, S.FallenBack, 50, Fw(-3.6f), varient: Plain, flags: F.Invulnerable),
+        Anim("KONOKOknockdown1", T.KnockdownHead, S.Standing, S.FallenBack, 43, Fw(-13.5f), varient: Plain, flags: F.Invulnerable | F.DropWeapon),
+        Anim("KONOKOknockdown2", T.KnockdownBody, S.Standing, S.FallenBack, 43, Fw(-19.4f), varient: Plain, flags: F.Invulnerable | F.DropWeapon),
+        Anim("KONOKOknockdown_foot1", T.KnockdownFoot, S.Standing, S.FallenBack, 50, Fw(-3.6f), varient: Plain, flags: F.Invulnerable | F.DropWeapon),
+        Anim("KONOKOknockdown_bk1", T.KnockdownHeadBehind, S.Standing, S.FallenFront, 65, Fw(26.6f), flags: F.Invulnerable | F.DropWeapon),
+        Anim("KONOKOknockdown_bk2", T.KnockdownBodyBehind, S.Standing, S.FallenFront, 65, Fw(26.6f), flags: F.Invulnerable | F.DropWeapon),
+        Anim("KONOKOknockdown_foot_bk", T.KnockdownFootBehind, S.Standing, S.FallenBack, 50, Fw(-3.6f), varient: Plain,
+            flags: F.Invulnerable | F.DropWeapon),
         Anim("KONCOMfallen_back", T.Stand, S.FallenBack, S.FallenBack, 6, height: 1.16f, atomic: false),
         Anim("KONCOMfallen_front", T.Stand, S.FallenFront, S.FallenFront, 10, height: 1.22f, atomic: false),
         Anim("KONCOMland_dead", T.LandDead, S.None, S.FallenFront, 49, Fw(8.7f), endInterpolation: 6,
@@ -225,18 +226,18 @@ public static class CombatAnimations
         Anim("KONCOMthrow_fw_k", T.ThrowForwardKick, S.Standing, S.Standing, 87, Fw(-15f), flags: F.Invulnerable | F.ThrowSource,
             endInterpolation: 6, throwInfo: new TramThrow(new Vector3(-1.01f, 1.45f, 9.68f), MathF.PI, 15, T.Thrown2),
             shortcuts: Sc(S.RunStart, 6, true)),
-        Anim("KONCOMthrow_fw_k_tgt", T.Thrown2, S.Standing, S.FallenBack, 115, Fw(52.4f), flags: F.Invulnerable | F.ThrowTarget,
+        Anim("KONCOMthrow_fw_k_tgt", T.Thrown2, S.Standing, S.FallenBack, 115, Fw(52.4f), flags: F.Invulnerable | F.ThrowTarget | F.DropWeapon,
             selfDamage: new[] { new TramSelfDamage(20, 41) }, shortcuts: new[] { Sc(S.Crouch, 10, true), Sc(S.Stunned, 6, true) }),
         Anim("KONCOMthrow_bk", T.ThrowBackwardPunch, S.Standing, S.Standing, 160, Fw(5f), flags: F.Invulnerable | F.ThrowSource,
             endInterpolation: 6, throwInfo: new TramThrow(new Vector3(-0.12f, 1.41f, 8.98f), 0, 10, T.Thrown3),
             shortcuts: Sc(S.RunStart, 6, true)),
-        Anim("KONCOMthrow_bk_tgt", T.Thrown3, S.Standing, S.FallenFront, 160, Fw(-23.6f), flags: F.Invulnerable | F.ThrowTarget,
+        Anim("KONCOMthrow_bk_tgt", T.Thrown3, S.Standing, S.FallenFront, 160, Fw(-23.6f), flags: F.Invulnerable | F.ThrowTarget | F.DropWeapon,
             selfDamage: new[] { new TramSelfDamage(30, 70) },
             shortcuts: new[] { Sc(S.Crouch, 10, true), Sc(S.WalkingLeftDown, 6, true), Sc(S.WalkingRightDown, 6, true), Sc(S.Stunned, 6, true) }),
         Anim("KONCOMrun_thw_fw_k", T.RunThrowForwardKick, S.None, S.RunningLeftDown, 104, Fw(47.6f), flags: F.Invulnerable | F.ThrowSource,
             throwInfo: new TramThrow(new Vector3(-0.67f, 1.45f, 15.9f), MathF.PI, 15, T.Thrown6),
             shortcuts: new[] { Sc(S.RunningLeftDown, 6), Sc(S.RunningRightDown, 6) }),
-        Anim("KONCOMrun_thw_fw_k_tgt", T.Thrown6, S.Standing, S.FallenFront, 150, Fw(-59.5f), flags: F.ThrowTarget, endInterpolation: 5,
+        Anim("KONCOMrun_thw_fw_k_tgt", T.Thrown6, S.Standing, S.FallenFront, 150, Fw(-59.5f), flags: F.ThrowTarget | F.DropWeapon, endInterpolation: 5,
             selfDamage: new[] { new TramSelfDamage(10, 27) },
             shortcuts: new[] { Sc(S.RunningLeftDown, 6), Sc(S.RunningRightDown, 6), Sc(S.WalkingLeftDown, 6, true), Sc(S.WalkingRightDown, 6, true) }),
         Anim("KONCOMrun_tkl_bk_p", T.RunThrowBackwardPunch, S.None, S.Standing, 80, Fw(20.5f), flags: F.Invulnerable | F.ThrowSource,
@@ -256,11 +257,19 @@ public static class CombatAnimations
     /// The armed animations the weapon tests need beyond <see cref="MoveAnimations.KonokoArmedAnimations"/> (weapons.md
     /// §3.1, frames and action frames as in Konoko's set): the mercury bow's recoil (30 frames, from Anything) and reload
     /// (100 frames, action frame 75, from Standing); the weapon pickups (unarmed, atomic, standing ones end crouched),
-    /// the power-up pickups (unarmed and with the pistol), the rifle's holster and draw overlays, and the rifle-butt
-    /// strike PunchRifle (frames 18–24, 15 damage, KnockdownHead).
+    /// the power-up pickups (unarmed and with the pistol), the rifle's holster and draw overlays, the rifle-butt
+    /// strike PunchRifle (frames 18–24, 15 damage, KnockdownHead), and the forward pistol disarm (weapons.md §4: the
+    /// Combat thrower reaches 15, theft at its action frame 97; the RightPistol target takes 20 at frame 80 and ends
+    /// FallenBack).
     /// </summary>
     public static List<MoveAnimation> KonokoArmedCombat() => new()
     {
+        Anim("KONPISthrow_fw_p", T.ThrowForwardPunch, S.Standing, S.Standing, 150, new Vector2(-1.57f, 17.58f),
+            flags: F.Invulnerable | F.ThrowSource, endInterpolation: 6, actionFrame: 97,
+            throwInfo: new TramThrow(new Vector3(-1.00f, 2.06f, 11.66f), MathF.PI, 15, T.Thrown11), shortcuts: Sc(S.RunStart, 6, true)),
+        Anim("KONPISthrow_fw_p_tgt", T.Thrown11, S.Standing, S.FallenBack, 175, new Vector2(-1.27f, -37.66f),
+            varient: AnimationVarient.RightPistol, flags: F.Invulnerable | F.ThrowTarget, selfDamage: new[] { new TramSelfDamage(20, 80) },
+            shortcuts: new[] { Sc(S.Crouch, 10, true), Sc(S.Stunned, 6, true) }),
         Anim("KONPISpickup_pis_stand", T.PickupPistol, S.Standing, S.Crouch, 39, varient: Plain, actionFrame: 15),
         Anim("KONPISpickup_pis_cr", T.PickupPistol, S.Crouch, S.Crouch, 30, height: 5f, varient: Plain, actionFrame: 9),
         Anim("KONRIFpickup_rif_stand", T.PickupRifle, S.Standing, S.Crouch, 39, varient: Plain, actionFrame: 15),

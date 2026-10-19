@@ -159,6 +159,70 @@ public class CombatRealDataTests
         Assert.Equal(S.FallenFront, striker.Controller.State);
     }
 
+    [RealDataFact(RealData.AeVar)]
+    public void Konoko_disarms_a_striker_holding_w1_tap()
+    {
+        // weapons.md §8: facing, 12 units: KONPISthrow_fw_p + KONPISthrow_fw_p_tgt; the weapon changes hands at Konoko's
+        // frame 97; the victim takes 20 at its frame 80 and ends FallenBack.
+        using var data = GameData.Open(RealData.DataSets().First().Folder);
+        var armory = Armory.Load(data);
+        var world = new CombatWorld(BoxCollisionWorld.Flat(), null, armory.Particles);
+        var konoko = world.Spawn(FighterSetup.From(Level1.Value.Konoko), Vector3.Zero, 0, IdleBrain.Instance, team: 0);
+        var striker = world.Spawn(FighterSetup.From(Level1.Value.Striker), new Vector3(0, 0, 12), MathF.PI, IdleBrain.Instance, team: 1);
+        var gun = armory.Create("w1_tap");
+        striker.Arm(gun);
+        konoko.Brain = new DelegateBrain((w, _) => new CombatIntent(new MovementIntent(new Vector2(0, 1)), Punch: w.Tick == 3));
+        for (int i = 0; i < 3; i++) world.Step();
+        Assert.Equal("KONPISthrow_fw_p", konoko.Controller.Animation.ShortName);
+        Assert.Equal("KONPISthrow_fw_p_tgt", striker.Controller.Animation.ShortName);
+        konoko.Brain = IdleBrain.Instance;
+        var thrown = new List<HitEvent>();
+        int? stolenAt = null;
+        for (int i = 0; i < 250; i++)
+        {
+            world.Step();
+            thrown.AddRange(world.Hits.Where(h => h.Outcome == HitOutcome.Thrown));
+            if (stolenAt is null && konoko.Weapon is not null) stolenAt = konoko.Controller.Frame;
+        }
+        Assert.Equal(97, stolenAt);
+        Assert.Same(gun, konoko.Weapon);
+        Assert.Equal(gun.Class.Data.MaxShots, gun.Magazine);
+        Assert.Null(striker.Weapon);
+        var hit = Assert.Single(thrown);
+        Assert.Equal((20, 80), (hit.Damage, hit.Frame));
+        Assert.Equal(S.FallenBack, striker.Controller.State);
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Rifle_disarms_exist_only_for_Konokos_family()
+    {
+        // weapons.md §4: pistol disarms for every fighting family, rifle disarms (KONRIFthrow_fw_p, KONRIFthrow_bk_p)
+        // only in Konoko's collection (Konoko, CopfemA, the generic women, Shinatama, red, ...): 31 placed classes per set.
+        foreach (var group in EveryPlacedClass().GroupBy(x => x.Set))
+        {
+            var rifle = new SortedSet<string>(StringComparer.Ordinal);
+            int classes = 0;
+            foreach (var (set, c) in group)
+            {
+                classes++;
+                List<string> Disarms(AnimationVarient hand) => c.Moves.Animations
+                    .Where(a => a.Throw is { } t && c.Moves.Animations.Any(x => x.Type == t.TargetType
+                        && x.Has(AnimationFlags.ThrowTarget) && (x.Varient & hand) != 0))
+                    .Select(a => a.ShortName).Distinct().OrderBy(n => n, StringComparer.Ordinal).ToList();
+                Assert.NotEmpty(Disarms(AnimationVarient.RightPistol | AnimationVarient.LeftPistol));
+                var rifles = Disarms(AnimationVarient.RightRifle | AnimationVarient.LeftRifle);
+                if (rifles.Count == 0) continue;
+                Assert.Equal(new[] { "KONRIFthrow_bk_p", "KONRIFthrow_fw_p" }, rifles);
+                rifle.Add(c.Name);
+            }
+            Assert.Equal(31, rifle.Count);
+            Assert.Contains("konoko_generic", rifle);
+            Assert.Contains("red_easy_1", rifle);
+            Assert.DoesNotContain("striker_easy_1", rifle);
+            Assert.True(classes > 100, $"{group.Key}: {classes} classes");
+        }
+    }
+
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
     public void Every_throw_pair_puts_both_fighters_on_one_floor_and_turns_the_victim_by_0_or_180_degrees()
     {

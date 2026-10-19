@@ -105,6 +105,9 @@ public sealed class Fighter
     /// <summary>A pickup animation plays; the item is taken at its action frame (R-Pickup).</summary>
     public bool PickingUp => _pickup is not null;
 
+    /// <summary>While her disarm throw plays: the victim whose weapon she takes at the throw's action frame (R-Disarm).</summary>
+    public Fighter? Disarming { get; private set; }
+
     /// <summary>The weapon line of the overlay: <c>w1_tap 7/10 +2 clips</c>, then <c>reloading</c> or <c>holstered</c>; <c>unarmed</c>.</summary>
     public string WeaponState
     {
@@ -191,6 +194,8 @@ public sealed class Fighter
     private MoveAnimation? _pickupAnimation, _holsterAnimation;
     private int _actionTransitions;
     private bool _drawing;
+    private MoveAnimation? _disarmAnimation;
+    private int _disarmTransitions, _dropTransitions = -1;
 
     /// <summary>First phase of a tick: take the intent (facing the target when it has one) and serve attack input.</summary>
     internal void Prepare(CombatIntent intent)
@@ -293,13 +298,17 @@ public sealed class Fighter
     public Matrix4x4 Grip() => Shape.BoneTransform(Controller, CharacterPoser.Frame(Controller, Setup.Screens, Aim), _handBone);
 
     /// <summary>
-    /// The world's shooting phase (R-WorldOrder), after everyone moved: the aim toward the intent's point, the weapon's
-    /// tick at the grip (the triggers count only while it is drawn and she is on her feet), a recoil overlay per shot,
-    /// an empty pull reloading when she has a spare (R-Reload), and the reload's overlay: started when the pause before
-    /// it is over, the magazine full at its action frame (one spare spent); a jump before that cancels it (R-ReloadCancel).
+    /// The world's shooting phase (R-WorldOrder), after everyone moved: a DropWeapon animation started since the last
+    /// check or death drops the weapon (R-Drop), the action frames are served (pickups, holster and draw, disarms), then
+    /// the aim toward the intent's point, the weapon's tick at the grip (the triggers count only while it is drawn and
+    /// she is on her feet), a recoil overlay per shot, an empty pull reloading when she has a spare (R-Reload), and the
+    /// reload's overlay: started when the pause before it is over, the magazine full at its action frame (one spare
+    /// spent); a jump before that cancels it (R-ReloadCancel).
     /// </summary>
     internal void Shoot()
     {
+        DropOnStart();
+        if (!Alive) DropOnDeath();
         ServeActionFrames();
         if (Weapon is not { } weapon)
         {
@@ -384,6 +393,46 @@ public sealed class Fighter
     }
 
     /// <summary>
+    /// R-Drop: an animation with the DropWeapon flag (knockdowns, blow-ups, plain throw targets) drops a drawn weapon as
+    /// it starts (checked whenever her animation changed); a holstered one stays with her.
+    /// </summary>
+    private void DropOnStart()
+    {
+        if (Controller.Transitions == _dropTransitions) return;
+        _dropTransitions = Controller.Transitions;
+        if (Armed && Controller.Animation.Has(AnimationFlags.DropWeapon)) Drop();
+    }
+
+    /// <summary>
+    /// R-Drop: the dead drop what they carry, drawn or holstered; a victim being disarmed keeps it for the thrower's
+    /// action frame (it drops when the throw ends without the theft).
+    /// </summary>
+    private void DropOnDeath()
+    {
+        if (Weapon is not null && !(ThrownBy is { } thief && thief.Disarming == this)) Drop();
+    }
+
+    /// <summary>R-Disarm: her throw takes <paramref name="victim"/>'s weapon at its action frame (null: a plain throw).</summary>
+    internal void StartDisarm(Fighter? victim)
+    {
+        Disarming = victim;
+        _disarmAnimation = victim is null ? null : Controller.Animation;
+        _disarmTransitions = Controller.Transitions;
+    }
+
+    /// <summary>
+    /// R-Disarm at the action frame: the victim's drawn weapon moves to her hand, drawn, keeping its magazine (a weapon
+    /// she carried holstered drops at her hand); nothing when the victim no longer holds it drawn or has left.
+    /// </summary>
+    private void Steal(Fighter victim)
+    {
+        if (victim.Weapon is not { } weapon || victim.Holstered || !World.Fighters.Contains(victim)) return;
+        victim.ReleaseWeapon();
+        if (Weapon is not null) Drop();
+        Arm(weapon);
+    }
+
+    /// <summary>
     /// R-Pickup on the pickup key with an item in reach: during a CanPickup animation (slides, rolls) it is taken at
     /// once; otherwise a weapon swaps (the held one is dropped at the hand) and the unarmed PickupPistol/PickupRifle
     /// (the Mid one for a high item) plays, a power-up plays PickupObject (with her weapon's varient; over the carry
@@ -464,9 +513,18 @@ public sealed class Fighter
         if (!_drawing) Aim = null;
     }
 
-    /// <summary>The pickup, holster and draw animations reach their action frames (or were cut short: nothing happens).</summary>
+    /// <summary>The pickup, holster, draw and disarm animations reach their action frames (or were cut short: nothing happens).</summary>
     private void ServeActionFrames()
     {
+        if (Disarming is { } victim && _disarmAnimation is { } disarm)
+        {
+            if (!Alive || Controller.Animation != disarm || Controller.Transitions != _disarmTransitions) Disarming = null;
+            else if (Controller.Frame >= ActionFrame(disarm))
+            {
+                Disarming = null;
+                Steal(victim);
+            }
+        }
         if (_pickup is { } item && _pickupAnimation is { } pickup)
         {
             if (Controller.Animation != pickup || Controller.Transitions != _actionTransitions) _pickup = null;
@@ -518,6 +576,7 @@ public sealed class Fighter
         _stunAfterStagger = 0;
         int blend = MovementSet.BlendLength(target, Controller.Animation);
         Controller.Play(target.Animation, blend);
+        DropOnStart();   // R-Drop: plain throw targets carry DropWeapon, disarm targets do not
         Controller.SetFacing(facing);
         _thrownBy = thrower;
         _slideTicks = Math.Max(1, blend);
@@ -548,6 +607,7 @@ public sealed class Fighter
         {
             Attacks.Break();
             Controller.Hold(int.MaxValue);   // R-Death: the throw goes on and she stays down
+            DropOnDeath();
         }
         return total;
     }
@@ -733,6 +793,7 @@ public sealed class Fighter
         foreach (var candidate in Reactions.Candidates(type, behind))
         {
             if (Controller.TryStart(candidate, from, force: true) is not { } started) continue;
+            DropOnStart();
             Controller.Hold(0);
             _staggerUntil = -1;
             _stunAfterStagger = 0;
@@ -754,11 +815,12 @@ public sealed class Fighter
 
     /// <summary>
     /// R-Death: no melee death animation exists. Standing or crouching, the knockdown of the hit's zone plays; lying
-    /// down, the fallen hit; in the air, the dead landing. She then stays down for good.
+    /// down, the fallen hit; in the air, the dead landing. She then stays down for good, and her weapon drops (R-Drop).
     /// </summary>
     private T? Die(T type, bool behind, Stance stance)
     {
         Attacks.Break();
+        DropOnDeath();   // R-Drop, from the hand where it is before she falls
         T? reaction = stance switch
         {
             Stance.Airborne => null,

@@ -442,6 +442,12 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
   360 ticks unless NoFade or the sandbox disables fading.
   Implemented (milestone 4b): the item starts at the grip point and falls at 0.06 u/tick² (R-PartGravity) to the
   floor below plus HoveringHeight; the 360 ticks count from the drop; placed weapons and power-ups never fade.
+  The DropWeapon flag is read per animation, not per type: of the plain throw targets Konoko's `KONCOMthrow_fw_p_tgt`
+  (Thrown1) and most running ones (Konoko's Thrown7 and Thrown10, the striker and ninja families' Thrown5–7 and
+  Thrown10) lack it, so their victims keep the gun.
+  A DropWeapon animation drops a **drawn** weapon at the tick it starts (a holstered one stays); death drops whatever
+  she carries, drawn or holstered, except while a disarm of her plays (the thrower takes it at the action frame; if
+  the throw is cut, it drops then).
 - **R-ArmedMelee.** Armed: fire1 (left mouse) fires, punch key (F in Oni) punches, kick key kicks. Punch with a rifle
   asks for PunchRifle first, then Punch; everything else uses R-Varient with the weapon bit (Combat moves are
   admitted). Spec's controls give armed punches no key: see the amendments.
@@ -461,9 +467,17 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
   does (punches, kicks, throws).
 - **R-DisarmHand.** For the victim lookup, Left/Right pistol and rifle bits are equivalent (a ninja's LeftPistol
   matches a RightPistol target). R-Throw's step 4 (most specific victim varient wins) then prefers the disarm.
+  Implemented (milestone 4b): the target is looked up with the victim's varient and with its weapon bits mirrored;
+  of one victim's throw candidates the one whose target shares the most weapon bits wins (ties: the first), so
+  `KONPISthrow_fw_p` (reach 15) beats `KONCOMthrow_fw_p` (reach 12) on an armed victim.
 - **R-Disarm.** A disarm throw needs an armed victim whose weapon is drawn and an unarmed (or holstered) thrower; at
   the thrower's action frame the weapon moves to the thrower's hand, keeping its magazine. A holstered weapon cannot be
   stolen ("holster before close combat to avoid being disarmed" [W]).
+  Implemented (milestone 4b): a disarm is a throw whose target has a weapon varient bit; it is skipped for an armed
+  thrower or a victim without a drawn weapon (the plain throw then plays). At the action frame (counted like the
+  pickups': `KONPISthrow_fw_p` 97 = its 97th tick) the weapon goes to the thrower drawn; a weapon the thrower carried
+  holstered drops at her hand. Measured: 31 placed classes per set have rifle disarms, all with Konoko's
+  `KONRIFthrow_fw_p`/`KONRIFthrow_bk_p`; every placed class has pistol disarms.
 - **R-ShotReaction.** A particle hit with a light damage type plays the class's HitOverlay (random, weight) on top of
   the current animation, with no hit stun; heavier types map to Stun, Knockdown or Blownup via `combat.md` §4.2 (exact
   mapping from the particle survey).
