@@ -329,6 +329,15 @@ public sealed class Weapon
         return InfiniteAmmo ? 0 : used;
     }
 
+    /// <summary>
+    /// R-FireGate: the shooter cannot use the weapon (stunned, hit, thrown, attacking): firing under way stops at once,
+    /// with no release-delay tail, minimum active frames or warm-up left to run; the cooldown goes on.
+    /// </summary>
+    public void Interrupt()
+    {
+        if (_mode >= 0) StopFiring();
+    }
+
     /// <summary>Firing ends: Stop to the slots that were started; cooling down or ready.</summary>
     private void StopFiring()
     {

@@ -5,8 +5,11 @@ using S = OniNextgen.Formats.Templates.AnimationState;
 
 namespace OniNextgen.Simulation;
 
-/// <summary>What a fighter is made of: its animations, combat numbers and controller settings.</summary>
-public sealed class FighterSetup
+/// <summary>
+/// What a fighter is made of: its animations, combat numbers and controller settings. A record, so a changed copy
+/// (<c>setup with { … }</c>) keeps every other field.
+/// </summary>
+public sealed record FighterSetup
 {
     public required string Name { get; init; }
     public required MovementSet Moves { get; init; }
@@ -159,7 +162,8 @@ public sealed class Fighter
 
     /// <summary>
     /// The bone spheres of this tick's pose (R-HitTest), posed once after the characters moved and pushed apart, for the
-    /// particles' character sweeps (R-PartCollide).
+    /// particles' character sweeps (R-PartCollide). A reaction started later in the tick (a hit, a shot) does not re-pose
+    /// them: they keep this tick's pose until the next tick's <see cref="Moved"/> (deterministic either way).
     /// </summary>
     internal ReadOnlySpan<Sphere> HitSpheres()
     {
@@ -223,6 +227,8 @@ public sealed class Fighter
         Intent = intent;
         Target = intent.Target is { } t && t != this && t.Alive ? t : null;
         _move = intent.Move;
+        // R-Heavy (spec §7.1): with a Heavy weapon drawn (w11_ba1) she walks; no run, sprint or jump.
+        if (Armed && (Weapon!.Class.Data.Flags & WeaponFlags.Heavy) != 0) _move = _move with { Walk = true, Sprint = false, Jump = false };
         if (Target is { } target && _move.Face is null) _move = _move with { Face = Toward(target) };
         Controller.InCombat = InCombat;
         AimPoint = intent.AimPoint;
@@ -326,8 +332,9 @@ public sealed class Fighter
             return;
         }
         if (Reloading && !Controller.OnFloor) InterruptReload();
-        bool able = Alive && Armed && _pickup is null && _holsterAnimation is null
-                    && Reactions.StanceOf(Controller) is not (Stance.Thrown or Stance.Fallen);
+        bool usable = CanUseWeapon();
+        if (!usable) weapon.Interrupt();   // R-FireGate: a stun or hit cuts a burst or a warm-up at once
+        bool able = Armed && _pickup is null && _holsterAnimation is null && usable;
         Aim = Armed && AimPoint is { } point ? AnglesTo(point) : null;
         var input = able ? new WeaponInput(Intent.Fire, Intent.AltFire) : default;
         LastFire = weapon.Step(input, Grip(), Armed ? AimPoint : null, Inaccuracy);
@@ -354,11 +361,24 @@ public sealed class Fighter
     /// <summary>Begins a reload when the weapon is drawn, not full, she has a spare of its kind and stands (R-Reload).</summary>
     private void TryReload()
     {
-        if (!Alive || !Armed || Weapon is not { } weapon || !Controller.OnFloor || _holsterAnimation is not null || _pickup is not null) return;
-        if (Reactions.StanceOf(Controller) is Stance.Thrown or Stance.Fallen) return;
+        if (!Armed || Weapon is not { } weapon || !Controller.OnFloor || _holsterAnimation is not null || _pickup is not null) return;
+        if (!CanUseWeapon()) return;
         if (!weapon.CanReload(Inventory.Spares(weapon.Class.UsesCells)) || !weapon.BeginReload()) return;
         _reloadStarted = false;
         _reloadOverlay = null;
+    }
+
+    /// <summary>
+    /// R-FireGate: she can pull the trigger or start a reload only when alive, not thrown or lying down, not stunned,
+    /// staggered or held by a reaction (a block's hold does not count), not in a hit, knockdown or blow-up reaction (a
+    /// hit reaction until its hit stun ends) and not in a melee attack. The Normal shot's hit overlay does not stop her.
+    /// </summary>
+    private bool CanUseWeapon()
+    {
+        var c = Controller;
+        if (!Alive || Reactions.StanceOf(c) is Stance.Thrown or Stance.Fallen) return false;
+        if (c.HoldTicks > 0 && !Reactions.IsBlock(c.Animation)) return false;
+        return !c.Animation.IsAttack && !Reactions.Disables(c);
     }
 
     private void CompleteReload(Weapon weapon)
@@ -670,6 +690,7 @@ public sealed class Fighter
             if (!Alive) reaction = Die(shot.Type == ParticleDamageType.Blownup ? T.Blownup : T.KnockdownHead, behind, stance);
             else (reaction, overlay) = ShotReaction(shot.Type, stun, knockback, behind, stance);
         }
+        else if (!Alive) reaction = Die(T.KnockdownHead, behind, stance);   // R-Death: the throw goes on, then she stays down
         if (reaction is not null) InterruptReload();   // R-ReloadCancel: a reaction, not a flinch
         var e = new ShotEvent(World.Tick, shot.Owner, this, shot.ParticleClass, shot.Type, damage, reaction, overlay);
         LastShot = e;
