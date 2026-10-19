@@ -79,6 +79,41 @@ public class ParticleDamageTests
     }
 
     [Fact]
+    public void Fallen_victim_takes_a_normal_shot_as_damage_and_knockback_only()
+    {
+        var d = Range(Bolt("ko", F(1), 0, F(0), ParticleDamageType.MajorKnockdown), Bolt("tap", F(9), 0, F(1.2f), ParticleDamageType.Normal));
+        var victim = d.Add(new Vector3(0, 0, 40), MathF.PI, team: 1, health: 100);
+        Fire(d, "ko", 0);
+        d.RunUntil(() => victim.LastShot is not null).Run(30);
+        Assert.Equal(Stance.Fallen, Reactions.StanceOf(victim.Controller));
+        int health = victim.Health;
+        float z = victim.Position.Z;
+
+        Fire(d, "tap", 0);
+        d.RunUntil(() => victim.LastShot!.ParticleClass == "tap");
+        Assert.Equal((health - 9, false, (T?)null), (victim.Health, victim.LastShot!.Overlay, victim.LastShot.Reaction));
+        Assert.False(victim.Controller.Overlay(OverlaySlot.Hit).Active);
+        d.Run(8);
+        Assert.True(victim.Position.Z > z + 0.5f);
+    }
+
+    [Fact]
+    public void Airborne_victim_takes_a_normal_shot_as_damage_and_knockback_only()
+    {
+        var d = Range(Bolt("tap", F(9), 0, F(1.2f), ParticleDamageType.Normal));
+        var victim = d.Add(new Vector3(0, 0, 40), MathF.PI, team: 1, health: 100);
+        d.Hold(victim, new CombatIntent(new MovementIntent(Vector2.Zero, Jump: true)));
+        d.Run(10);
+        d.Hold(victim, CombatIntent.None);
+        Assert.False(victim.Controller.OnFloor);
+        Fire(d, "tap", 0, victim.Position.Z - 40);
+
+        d.RunUntil(() => victim.LastShot is not null);
+        Assert.Equal((91, false, (T?)null), (victim.Health, victim.LastShot!.Overlay, victim.LastShot.Reaction));
+        Assert.False(victim.Controller.Overlay(OverlaySlot.Hit).Active);
+    }
+
+    [Fact]
     public void Class_without_HitOverlay_takes_damage_and_knockback_only()
     {
         var plain = new MovementSet(MoveAnimations.KonokoAnimations().Concat(CombatAnimations.KonokoCombat().Where(a => a.Type != T.HitOverlay)));

@@ -305,7 +305,8 @@ public sealed class Fighter
     private (T? Reaction, bool Overlay) ShotReaction(ParticleDamageType type, float stun, float knockback, bool behind, Stance stance)
     {
         if (type is ParticleDamageType.Normal or ParticleDamageType.Pickup)
-            return (null, Controller.StartOverlay(T.HitOverlay, OverlaySlot.Hit) is not null);
+            return stance is Stance.Fallen or Stance.Airborne ? (null, false)   // damage and knockback only
+                : (null, Controller.StartOverlay(T.HitOverlay, OverlaySlot.Hit) is not null);
         T? fall = type switch
         {
             ParticleDamageType.MajorKnockdown => T.KnockdownHead,
