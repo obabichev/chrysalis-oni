@@ -44,7 +44,13 @@ public sealed class WeaponHud
         ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
         MouseFilter = Control.MouseFilterEnum.Ignore,
     };
-    private readonly Label _rounds = new() { MouseFilter = Control.MouseFilterEnum.Ignore };
+    /// <summary>The rounds line's width in pixels: right-aligned above the meter, so "holstered" or "reloading" stays on screen.</summary>
+    public const float RoundsWidth = 320;
+
+    private readonly Label _rounds = new()
+    {
+        MouseFilter = Control.MouseFilterEnum.Ignore, HorizontalAlignment = HorizontalAlignment.Right,
+    };
     private readonly MeshInstance3D _laser = new()
     {
         Name = "Laser", Mesh = new QuadMesh { Size = Vector2.One }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
@@ -128,7 +134,8 @@ public sealed class WeaponHud
         _rounds.Visible = true;
         _rounds.Text = $"{weapon.Magazine}/{data.MaxShots}  +{player.Inventory.Spares(weapon.Class.UsesCells)}" +
                        (player.Holstered ? "  holstered" : player.Reloading ? "  reloading" : "");
-        _rounds.Position = corner + new Vector2(0, -28);
+        _rounds.Size = new Vector2(RoundsWidth, 24);
+        _rounds.Position = corner + new Vector2(MeterSize - RoundsWidth, -28);
 
         // Laser: from the drawn gun's laser origin toward the aim point (the barrel within MaxAimTurn), to the first hit.
         LaserEnd = null;
