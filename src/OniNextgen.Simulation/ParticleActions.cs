@@ -215,6 +215,22 @@ internal static class ParticleActions
                 ParticleDamage.Blast(w, p, a);
                 break;
 
+            case A.FindAttractor:
+                // Look again every DelayTime ticks (the first run looks at once).
+                if (--p.AttractorCheckIn > 0) break;
+                p.AttractorCheckIn = Math.Max(1, (int)MathF.Round(Read(w, p, a, 0)));
+                p.Attractor = ParticleAttractors.Best(w, p);
+                break;
+            case A.AttractHoming:
+                ParticleAttractors.Home(p, Read(w, p, a, 0), Read(w, p, a, 1) != 0, Read(w, p, a, 2) != 0);
+                break;
+            case A.AttractSpring:
+                ParticleAttractors.Spring(p, Read(w, p, a, 0), Read(w, p, a, 1), Read(w, p, a, 2));
+                break;
+            case A.AvoidWalls:
+                ParticleAttractors.AvoidWalls(w, p, a, Read(w, p, a, 1), Read(w, p, a, 2), Read(w, p, a, 3));
+                break;
+
             case A.StopIfSlow:
                 if (p.Velocity.Length() < Read(w, p, a, 0))
                 {
@@ -250,5 +266,155 @@ internal static class ParticleActions
     {
         int index = (int)MathF.Round(Read(w, p, a, 0));
         return index >= 0 && index < p.Class.Actions.Length ? index : null;
+    }
+}
+
+/// <summary>
+/// Attractors and steering (docs/formats/particles.md §3.1, §5.2). R-AttractSelect: the candidates of a class's
+/// attractor block are the living characters it names (Characters: everyone but its shooter; Hostiles: everyone on
+/// another team than the shooter's, everyone without a shooter; AllCharacters: everyone; EmittedTowards: the one an
+/// Attractor-direction emitter aimed it at; ParentAttractor: its parent's; Link, Class and Tag are not reached and find
+/// nothing) whose chest is within MaxDistance and MaxAngle of the particle's forward and, with DontAttractThroughWalls,
+/// in sight. The Distance selector prefers the nearest; the Angle selector the smallest angle, angles under
+/// AngleSelectMin counting as equal, then the nearest (AngleSelectMax and AngleSelectWeight are not used: approximate).
+/// </summary>
+internal static class ParticleAttractors
+{
+    /// <summary>The point homing particles aim at: the centre of the chest's bone sphere.</summary>
+    public static Vector3 AimPoint(Fighter f) => f.HitSpheres()[(int)Bone.Chest].Center;
+
+    /// <summary>The best candidate of the particle's attractor block (null when none qualifies).</summary>
+    public static Fighter? Best(ParticleWorld w, Particle p)
+    {
+        var all = Candidates(w, p);
+        return all.Count > 0 ? all[0] : null;
+    }
+
+    /// <summary>Every candidate of the particle's attractor block, best first (R-AttractSelect).</summary>
+    public static List<Fighter> Candidates(ParticleWorld w, Particle p)
+    {
+        var block = p.Class.Data.Attractor;
+        var found = new List<(Fighter Fighter, float Angle, float Distance)>();
+        if (block.Target == AttractorTarget.None) return new List<Fighter>();
+        float maxDistance = p.Class.AttractorDistance.Read(p, w.Random), maxAngle = p.Class.AttractorAngle.Read(p, w.Random);
+        float angleFloor = p.Class.AttractorAngleSelectMin.Read(p, w.Random);
+        bool sight = (p.Class.Data.Flags2 & ParticleFlags2.DontAttractThroughWalls) != 0;
+        var position = p.Position + p.Offset;
+        var forward = p.Forward;
+        foreach (var f in Named(w, p, block.Target))
+        {
+            if (!f.Alive) continue;
+            var to = AimPoint(f) - position;
+            float distance = to.Length();
+            if (distance > maxDistance) continue;
+            float angle = distance > 1e-6f ? MathF.Acos(Math.Clamp(Vector3.Dot(to / distance, forward), -1, 1)) : 0;
+            if (angle > maxAngle) continue;
+            if (sight && w.Level.Cast(position, position + to) is not null) continue;
+            found.Add((f, block.Selector == AttractorSelector.Angle ? MathF.Max(angle, angleFloor) : 0, distance));
+        }
+        return found.OrderBy(c => c.Angle).ThenBy(c => c.Distance).Select(c => c.Fighter).ToList();
+    }
+
+    private static IEnumerable<Fighter> Named(ParticleWorld w, Particle p, AttractorTarget target)
+    {
+        switch (target)
+        {
+            case AttractorTarget.Characters:
+                return w.Fighters.Where(f => f != p.Shooter);
+            case AttractorTarget.Hostiles:
+                return w.Fighters.Where(f => p.Shooter is not { } shooter || f.Team != shooter.Team);
+            case AttractorTarget.AllCharacters:
+                return w.Fighters;
+            case AttractorTarget.EmittedTowards:
+                return p.EmittedTowards is { } towards ? new[] { towards } : Array.Empty<Fighter>();
+            case AttractorTarget.ParentAttractor:
+                return p.Parent?.Attractor is { } inherited ? new[] { inherited } : Array.Empty<Fighter>();
+            default:
+                return Array.Empty<Fighter>();
+        }
+    }
+
+    /// <summary>
+    /// R-Homing (AttractHoming): the velocity (and the particle's frame) turns toward the attractor's chest by at most
+    /// <paramref name="turn"/> radians this tick, its speed kept; with <paramref name="predict"/> it aims where the
+    /// target will be when the particle gets there at its speed; <paramref name="horizontal"/> turns about world up only.
+    /// </summary>
+    public static void Home(Particle p, float turn, bool predict, bool horizontal)
+    {
+        if (p.Attractor is not { Alive: true } target || p.Stopped) return;
+        var position = p.Position + p.Offset;
+        var aim = AimPoint(target);
+        float speed = p.Velocity.Length();
+        if (predict && speed > 1e-6f)
+            aim += (target.Position - target.Controller.PreviousPosition) * (Vector3.Distance(position, aim) / speed);
+        var heading = speed > 1e-6f ? p.Velocity / speed : p.Forward;
+        var want = aim - position;
+        if (horizontal)
+        {
+            want.Y = 0;
+            heading = new Vector3(heading.X, 0, heading.Z);
+        }
+        if (want.LengthSquared() < 1e-10f || heading.LengthSquared() < 1e-10f) return;
+        want = Vector3.Normalize(want);
+        heading = Vector3.Normalize(heading);
+        float angle = MathF.Acos(Math.Clamp(Vector3.Dot(heading, want), -1, 1));
+        if (angle < 1e-6f) return;
+        var axis = horizontal ? Vector3.UnitY * MathF.Sign(Vector3.Cross(heading, want).Y) : Vector3.Cross(heading, want);
+        if (axis.LengthSquared() < 1e-12f) axis = p.Up;
+        Turn(p, Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), MathF.Min(angle, turn)));
+    }
+
+    /// <summary>
+    /// R-Spring (AttractSpring, approximate): the velocity gains AccelRate × (distance − DesiredDistance) toward the
+    /// attractor's chest this tick (away when nearer than DesiredDistance), at most MaxAccel.
+    /// </summary>
+    public static void Spring(Particle p, float rate, float max, float desired)
+    {
+        if (p.Attractor is not { Alive: true } target || p.Stopped) return;
+        var to = AimPoint(target) - (p.Position + p.Offset);
+        float distance = to.Length();
+        if (distance < 1e-6f) return;
+        p.Velocity += to / distance * Math.Clamp(rate * (distance - desired), -max, max);
+    }
+
+    /// <summary>
+    /// R-AvoidWalls (approximate, judged by eye): every tick a ray SenseDistance ahead along the velocity; when it hits a
+    /// wall the particle turns away from it (about velocity × normal, the axis kept in AxisX/Y/Z) at TurningSpeed,
+    /// kept in CurrentAngle; with nothing ahead the turning rate falls by TurningDecay per tick (at once without one).
+    /// TimeUntilCheck is not used.
+    /// </summary>
+    public static void AvoidWalls(ParticleWorld w, Particle p, CompiledAction a, float sense, float speed, float decay)
+    {
+        if (p.Stopped || p.Velocity.LengthSquared() < 1e-12f) return;
+        var heading = Vector3.Normalize(p.Velocity);
+        var position = p.Position + p.Offset;
+        var axis = new Vector3(Get(p, a.Out(0)), Get(p, a.Out(1)), Get(p, a.Out(2)));
+        float rate = Get(p, a.Out(3));
+        if (sense > 0 && w.Level.Cast(position, position + heading * sense) is { } wall)
+        {
+            var away = Vector3.Cross(heading, wall.Normal);
+            axis = away.LengthSquared() > 1e-8f ? Vector3.Normalize(away) : Vector3.Transform(Vector3.UnitX, p.Orientation);
+            rate = speed;
+        }
+        else rate = decay > 0 ? MathF.Max(0, rate - decay) : 0;
+        Set(p, a.Out(0), axis.X);
+        Set(p, a.Out(1), axis.Y);
+        Set(p, a.Out(2), axis.Z);
+        Set(p, a.Out(3), rate);
+        if (rate > 0 && axis.LengthSquared() > 1e-8f) Turn(p, Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), rate));
+    }
+
+    /// <summary>Turns the velocity and the particle's frame together.</summary>
+    private static void Turn(Particle p, Quaternion turn)
+    {
+        p.Velocity = Vector3.Transform(p.Velocity, turn);
+        p.Orientation = Quaternion.Normalize(turn * p.Orientation);
+    }
+
+    private static float Get(Particle p, int variable) => variable >= 0 ? p.Floats[variable] : 0;
+
+    private static void Set(Particle p, int variable, float value)
+    {
+        if (variable >= 0) p.Floats[variable] = value;
     }
 }

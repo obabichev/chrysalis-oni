@@ -17,6 +17,8 @@ internal enum ParticleUnit
     AngularRate,
     /// <summary>Units per second → units per tick (÷ 60).</summary>
     Speed,
+    /// <summary>Degrees per second per second → radians per tick per tick (AvoidWalls' TurningDecay).</summary>
+    AngularAcceleration,
 }
 
 /// <summary>
@@ -181,6 +183,10 @@ public sealed class ParticleClass
             [ParticleActionType.RotateZ] = new[] { ParticleUnit.None, ParticleUnit.AngularRate, ParticleUnit.None },
             [ParticleActionType.FindAttractor] = new[] { ParticleUnit.Time },
             [ParticleActionType.AttractHoming] = new[] { ParticleUnit.AngularRate, ParticleUnit.None, ParticleUnit.None },
+            // R-Spring: AccelRate per second of distance beyond DesiredDistance, capped at MaxAccel u/s, per tick.
+            [ParticleActionType.AttractSpring] = new[] { ParticleUnit.Rate, ParticleUnit.Speed, ParticleUnit.None },
+            // TimeUntilCheck (a state variable or a constant; we sense every tick), SenseDistance, TurningSpeed, TurningDecay.
+            [ParticleActionType.AvoidWalls] = new[] { ParticleUnit.None, ParticleUnit.None, ParticleUnit.AngularRate, ParticleUnit.AngularAcceleration },
             // Theta stays in degrees (a variable the class may animate itself); RotateSpeed advances it per tick.
             [ParticleActionType.MoveSpiral] = new[] { ParticleUnit.None, ParticleUnit.Rate },
             [ParticleActionType.MoveResistance] = new[] { ParticleUnit.Rate, ParticleUnit.Speed },
@@ -207,6 +213,9 @@ public sealed class ParticleClass
         Tint = Input(data.Tint, ParticleUnit.None);
         XOffset = Input(data.XOffset, ParticleUnit.None);
         XShorten = Input(data.XShorten, ParticleUnit.None);
+        AttractorDistance = Input(data.Attractor.MaxDistance, ParticleUnit.None);
+        AttractorAngle = Input(data.Attractor.MaxAngle, ParticleUnit.Angle);
+        AttractorAngleSelectMin = Input(data.Attractor.AngleSelectMin, ParticleUnit.Angle);
         VariableInitials = data.Variables.Select(v => Input(v.Initial, ParticleUnit.None)).ToArray();
         Actions = data.Actions.Select((a, i) => new CompiledAction
         {
@@ -246,7 +255,7 @@ public sealed class ParticleClass
 
     /// <summary>
     /// R-OwnerSkip: the class's character hit damages with SelfImmune (a DamageChar or DamageBlast of its HitCharacter
-    /// list, or of the Explode list that one raises), so it never collides with its damage owner.
+    /// list, or of the Explode list that one raises), so it never collides with its shooter.
     /// </summary>
     internal bool SelfImmune { get; }
 
@@ -263,6 +272,11 @@ public sealed class ParticleClass
     internal ParticleInput Tint { get; }
     internal ParticleInput XOffset { get; }
     internal ParticleInput XShorten { get; }
+
+    /// <summary>The attractor block's MaxDistance (units), MaxAngle and AngleSelectMin (radians).</summary>
+    internal ParticleInput AttractorDistance { get; }
+    internal ParticleInput AttractorAngle { get; }
+    internal ParticleInput AttractorAngleSelectMin { get; }
     internal ParticleInput[] VariableInitials { get; }
     internal CompiledAction[] Actions { get; }
     internal CompiledEmitter[] Emitters { get; }
@@ -284,6 +298,7 @@ public sealed class ParticleClass
         ParticleUnit.Rate or ParticleUnit.Speed => 1f / 60f,
         ParticleUnit.Angle => MathF.PI / 180f,
         ParticleUnit.AngularRate => MathF.PI / 180f / 60f,
+        ParticleUnit.AngularAcceleration => MathF.PI / 180f / 3600f,
         _ => 1f,
     };
 

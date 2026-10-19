@@ -64,9 +64,12 @@ public sealed class ParticleWorld
         Fighter? owner, Particle? link = null, bool slot = false) =>
         Create(particleClass, position, orientation, velocity, owner, link, slot, parent: null);
 
-    /// <summary>A creation by <paramref name="parent"/> (an emitter or an effect): the child knows it and inherits its inaccuracy before its Create list runs.</summary>
+    /// <summary>
+    /// A creation by <paramref name="parent"/> (an emitter or an effect): the child knows it and inherits its inaccuracy
+    /// before its Create list runs; <paramref name="towards"/> is the character an Attractor-direction emitter aimed it at.
+    /// </summary>
     internal Particle? Create(ParticleClass particleClass, Vector3 position, Quaternion orientation, Vector3 velocity,
-        Fighter? owner, Particle? link, bool slot, Particle? parent)
+        Fighter? owner, Particle? link, bool slot, Particle? parent, Fighter? towards = null)
     {
         if (!slot && _live >= Settings.MaxParticles)
         {
@@ -78,12 +81,15 @@ public sealed class ParticleWorld
         _live++;
         _particles.Add(p);
         p.Parent = parent;
+        p.Shooter = parent is not null ? parent.Shooter : owner;
         if (parent is not null) p.Inaccuracy = parent.Inaccuracy;
         InitialiseVariables(p);
         float life = particleClass.Lifetime.Read(p, Random);
         p.Immortal = life <= 0;
         p.LifeLeft = p.Immortal ? float.PositiveInfinity : life;
         p.Hidden = (particleClass.Data.Flags2 & ParticleFlags2.InitiallyHidden) != 0;
+        p.EmittedTowards = towards;
+        if (particleClass.Data.Attractor.Target != AttractorTarget.None) p.Attractor = ParticleAttractors.Best(this, p);
         Send(p, ParticleEvent.Create);
         return p.Alive ? p : null;
     }
@@ -151,11 +157,16 @@ public sealed class ParticleWorld
             c.Rotation.Peek(p), alpha, c.Tint.PeekColor(p), c.XOffset.Peek(p), c.XShorten.Peek(p), link);
     }
 
-    /// <summary>The fighter left the world: its particles keep flying with no damage owner.</summary>
+    /// <summary>The fighter left the world: its particles keep flying with no damage owner, and nothing homes on it any more.</summary>
     public void ForgetOwner(Fighter fighter)
     {
         foreach (var p in _particles)
+        {
             if (p.Owner == fighter) p.Owner = null;
+            if (p.Shooter == fighter) p.Shooter = null;
+            if (p.Attractor == fighter) p.Attractor = null;
+            if (p.EmittedTowards == fighter) p.EmittedTowards = null;
+        }
     }
 
     /// <summary>Removes every particle (no events).</summary>

@@ -37,13 +37,13 @@ internal static class ParticleDamage
 {
     /// <summary>
     /// DamageChar (Damage, StunDamage, KnockBack, DamageType, SelfImmune, CanHitMultiple): the character the particle
-    /// hit this tick, along the particle's velocity; nothing without a character hit or when SelfImmune spares the owner.
+    /// hit this tick, along the particle's velocity; nothing without a character hit or when SelfImmune spares the shooter.
     /// Random parameters draw per hit (R-Draw).
     /// </summary>
     public static void Char(ParticleWorld w, Particle p, CompiledAction a)
     {
         if (p.LastHit is not { Victim: { } victim }) return;
-        if (Read(w, p, a, 4) != 0 && victim == p.Owner) return;
+        if (Read(w, p, a, 4) != 0 && victim == p.Shooter) return;
         float damage = Read(w, p, a, 0), stun = Read(w, p, a, 1), knockback = Read(w, p, a, 2);
         var direction = p.Velocity.LengthSquared() > 1e-12f ? p.Velocity : p.Forward;
         victim.TakeShot(new ShotDamage(p.Owner, p.Class.Name, damage, stun, knockback, Type(w, p, a, 3), direction));
@@ -66,7 +66,7 @@ internal static class ParticleDamage
         for (int i = 0; i < fighters.Count; i++)
         {
             var f = fighters[i];
-            if (!f.Alive || selfImmune && f == p.Owner) continue;
+            if (!f.Alive || selfImmune && f == p.Shooter) continue;
             var (distance, nearest) = Nearest(centre, f.HitSpheres());
             if (distance > radius) continue;
             if (w.Settings.BlastLineOfSight && w.Level.Cast(centre, nearest) is not null) continue;

@@ -15,7 +15,10 @@ public sealed class ParticleLibrary
     private readonly Dictionary<string, ParticleClass> _classes;
     private readonly Dictionary<(string, string, ImpactModifier), IReadOnlyList<ImpactEffectParticle>> _impactParticles = new();
 
-    /// <summary>The action types the engine runs; sounds and DamageEnvironment are accepted and do nothing in 4b.</summary>
+    /// <summary>
+    /// The action types the engine runs: exactly the 49 the weapons reach (particles.md §9); sounds and DamageEnvironment
+    /// are accepted and do nothing in 4b.
+    /// </summary>
     public static IReadOnlySet<ParticleActionType> Implemented { get; } = new HashSet<ParticleActionType>
     {
         ParticleActionType.AnimateLinear, ParticleActionType.AnimateToValue, ParticleActionType.AnimateRandom,
@@ -34,6 +37,8 @@ public sealed class ParticleLibrary
         ParticleActionType.Bounce, ParticleActionType.StickToWall, ParticleActionType.StopIfBreakable,
         ParticleActionType.CollisionEffect, ParticleActionType.ImpactEffect,
         ParticleActionType.DamageChar, ParticleActionType.DamageBlast,
+        ParticleActionType.FindAttractor, ParticleActionType.AttractHoming, ParticleActionType.AttractSpring,
+        ParticleActionType.AvoidWalls,
     };
 
     private ParticleLibrary(Dictionary<string, ParticleClass> classes, IReadOnlyList<string> warnings, ImpactData impacts)

@@ -50,7 +50,7 @@ public static class SweptSpheres
 /// §7). R-PartCollide: a particle sweeps the segment from where it was (drawn and collided, with its spiral offset) to
 /// where it is now, never samples. Walls: every reached wall-colliding class has CollisionRadius 0, so the sweep is a
 /// ray (<see cref="ICollisionWorld.Cast"/> against the shot geometry, R-ShotGeometry). Characters: a sphere of
-/// CollisionRadius swept against every other living fighter's bone spheres, unless the particle is hidden; its owner
+/// CollisionRadius swept against every other living fighter's bone spheres, unless the particle is hidden; its shooter
 /// is skipped during its first ticks, and for good when its damage is self-immune (R-OwnerSkip), and a character it hit
 /// once is never hit again unless its DamageChar has CanHitMultiple (R-OncePerChar).
 /// The earliest hit along the segment wins (a wall on a tie): the particle moves to the hit point (a hair off a wall)
@@ -94,7 +94,7 @@ public static class ParticleCollision
         foreach (var f in w.Fighters)
         {
             if (!f.Alive || !p.Class.CanHitMultiple && p.Struck is { } struck && struck.Contains(f)) continue;   // the dead; R-OncePerChar
-            if (f == p.Owner && (p.Class.SelfImmune || p.Age <= w.Settings.OwnerSkipTicks)) continue;          // R-OwnerSkip
+            if (f == p.Shooter && (p.Class.SelfImmune || p.Age <= w.Settings.OwnerSkipTicks)) continue;        // R-OwnerSkip
             if (SweptSpheres.First(from, to, radius, f.HitSpheres()) is { } hit && (best is null || hit.Fraction < best.Value.Fraction))
                 best = (hit.Fraction, f, hit.Index);
         }

@@ -71,6 +71,13 @@ public sealed class Particle
     /// <summary>The damage owner: the fighter its damage is attributed to (null when it has none or the owner left).</summary>
     public Fighter? Owner { get; internal set; }
 
+    /// <summary>
+    /// The character whose weapon the particle comes from, passed to every child and effect whatever its HasDamageOwner
+    /// (w11_ba1_p01, w12_ba2_p01 and the w9_scr puffs have none): R-OwnerSkip and SelfImmune spare this one. Null when it
+    /// left the world.
+    /// </summary>
+    public Fighter? Shooter { get; internal set; }
+
     /// <summary>The particle this one is linked to (particles.md §5.3); null when none or after the link died.</summary>
     public Particle? Link { get; internal set; }
 
@@ -88,6 +95,15 @@ public sealed class Particle
 
     /// <summary>The particle that emitted this one (null for slots, impact effects of no particle, and test particles).</summary>
     public Particle? Parent { get; internal set; }
+
+    /// <summary>
+    /// The character it is attracted to (homing, springs, Attractor emitters): chosen by the class's attractor block when
+    /// it is made and again by FindAttractor (R-AttractSelect); null when none qualifies.
+    /// </summary>
+    public Fighter? Attractor { get; internal set; }
+
+    /// <summary>Ticks until FindAttractor looks again (0: at its next run).</summary>
+    public int AttractorCheckIn { get; internal set; }
 
     /// <summary>The hit of the last tick's step (wall or character), null when it hit nothing.</summary>
     public ParticleHit? LastHit { get; internal set; }
@@ -112,6 +128,9 @@ public sealed class Particle
 
     /// <summary>RandomSwirl's sideways drift (R-Swirl).</summary>
     internal Vector3 Swirl { get; set; }
+
+    /// <summary>The character an Attractor-direction emitter aimed it at (the EmittedTowards target).</summary>
+    internal Fighter? EmittedTowards { get; set; }
 
     /// <summary>The characters this particle has hit (R-OncePerChar); null until the first.</summary>
     internal List<Fighter>? Struck { get; set; }

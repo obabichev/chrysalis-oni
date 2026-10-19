@@ -515,7 +515,7 @@ Attractor; Position Cylinder, BodySurface, BodyBones; display Vector; DamageType
 | R-Prime | SuperBallTrigger primes the last ball if younger than FuseTime |
 | R-LifetimeDie | particle dies after its Lifetime list unless the list extended it or its class is immortal; SetLifetime 0 = immortal |
 | R-PartCollide | segment sweep (ray / sphere by CollisionRadius) vs level and bone spheres; earliest hit wins |
-| R-OwnerSkip, R-OncePerChar | owner skipped while SelfImmune; one hit per character unless CanHitMultiple |
+| R-OwnerSkip, R-OncePerChar | the shooter (the character whose weapon the chain comes from, passed to every child and effect whatever its HasDamageOwner: `w11_ba1_p01`, `w12_ba2_p01`, `w5_sbg_f05`, `w9_scr_f01` and `w9_scr_p02a` have none) is skipped for a particle's first 3 ticks and for good when its HitCharacter damage (or the Explode list that raises) is SelfImmune; SelfImmune spares the shooter; one hit per character unless CanHitMultiple |
 | R-KBDir, R-KnockbackShared | knockback along shot / away from blast; melee knockback curve |
 | R-BlastDist, R-BlastLOS | distance to nearest bone sphere; no LOS check (setting) |
 | R-Overlay, R-KDSum | Normal hits = HitOverlay only; MinorKnockdown sum decays 0.95/tick |
@@ -528,6 +528,10 @@ Attractor; Position Cylinder, BodySurface, BodyBones; display Vector; DamageType
 | R-Swirl | RandomSwirl (approximate): a sideways drift at SwirlSpeed whose direction turns by SwirlBaseRate + SwirlDeltaRate (°/s; the angle variable is in radians), decaying ×0.9 per tick; added to the drawn and collided position like MoveSpiral's offset |
 | R-Instant | an Instant emitter that is on emits all its emissions at once up to its TurnOffTreshold (threshold 0 = one); without TurnOffAtTreshold one emission per tick while on. Emission count (not copies) counts toward the threshold; EmitActivate restarts the count |
 | R-Cone | Cone and Inaccurate directions are uniform over the cap of the half-angle; CenterBias is ignored |
+| R-AttractSelect | attractor candidates: living characters named by the Target (Characters: all but the shooter; Hostiles: other teams than the shooter's, everyone without a shooter; AllCharacters; EmittedTowards: the one an Attractor-direction emitter aimed it at; ParentAttractor; Link, Class, Tag not reached: none) whose chest sphere centre is within MaxDistance and MaxAngle of the particle's forward and, with DontAttractThroughWalls, in sight. Distance selector: nearest; Angle selector: smallest angle (below AngleSelectMin counts as equal), then nearest; AngleSelectMax/Weight unused (approximate). Chosen when the particle is made and again by FindAttractor every DelayTime; OnePerAttractor emits Copies per candidate (AtLeastOne: one straight when none) |
+| R-Homing | AttractHoming turns the velocity and the frame toward the attractor's chest by at most TurnSpeed per tick, speed kept; PredictPosition leads by the target's last-tick motion × time to reach it; HorizontalOnly turns about world up only |
+| R-Spring | AttractSpring (approximate): velocity += AccelRate × (distance − DesiredDistance) per tick toward the chest (away when nearer), capped at MaxAccel; rates per second ÷ 60 |
+| R-AvoidWalls | (approximate) every tick a ray SenseDistance ahead along the velocity; on a wall the velocity and frame turn about velocity × normal at TurningSpeed (axis and rate kept in AxisX/Y/Z and CurrentAngle); with nothing ahead the rate falls by TurningDecay (°/s²) per tick, at once without one; TimeUntilCheck unused |
 | R-SurfaceGap | a particle that hits a wall is moved to the hit point 0.05 units off the surface, so its next sweep starts in front of it; a CollisionEffect/ImpactEffect without a hit this tick uses the particle's position with world up as the normal and the Default material |
 
 ## 11. Test oracles [D]

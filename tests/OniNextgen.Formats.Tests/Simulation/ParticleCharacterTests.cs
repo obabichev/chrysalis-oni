@@ -92,6 +92,33 @@ public class ParticleCharacterTests
     }
 
     [Fact]
+    public void Shots_without_a_damage_owner_still_skip_their_shooter()
+    {
+        // w11_ba1_p01, w12_ba2_p01 and the w9_scr puffs have no HasDamageOwner: R-OwnerSkip keys on the shooter, passed down.
+        var stray = New("stray").Life(30).Flags(Chars).Var("bodies", F(0))
+            .On(E.HitCharacter, A.AnimateLinear, new[] { "bodies" }, F(60)).Build();
+        var immune = New("immune").Life(30).Flags(Chars).Var("bodies", F(0))
+            .On(E.HitCharacter, A.AnimateLinear, new[] { "bodies" }, F(60))
+            .On(E.HitCharacter, A.DamageChar, F(1), F(0), F(0), I(0), I(1)).Build();
+        var d = Range(null, stray, immune, Shell("shell", "stray", speed: 0), Shell("immune shell", "immune", speed: 0));
+        var shooter = d.Add(Vector3.Zero, 0);
+        var children = new[] { "shell", "immune shell" }.Select(name =>
+        {
+            var shell = d.World.Spawn(name, new Vector3(0, 10, 0), forward: Vector3.UnitZ, owner: shooter, slot: true);
+            d.World.Particles.Send(shell, E.Pulse);
+            return d.World.Particles.Particles.Last();
+        }).ToList();
+        Assert.All(children, c => Assert.Equal(((Fighter?)null, shooter), (c.Owner, c.Shooter)));
+
+        d.Run(3);
+        Assert.All(children, c => Assert.Equal(0f, c.Float("bodies")));
+        d.Run(5);
+        Assert.Equal(1f, children[0].Float("bodies"));   // after the skip it may hit its shooter, once
+        Assert.Equal(0f, children[1].Float("bodies"));   // self-immune: never
+        Assert.Equal(200, shooter.Health);
+    }
+
+    [Fact]
     public void Same_character_is_hit_only_once()
     {
         // A slow pin passes through two fighters, several ticks inside each: one hit on each.

@@ -135,11 +135,15 @@ internal static class ParticleEmitters
                 return Math.Min(n, MaxPerTick);
             }
             default:
-                return 0;   // Attractor rate: not reached by the weapons
+                return 0;   // Attractor rate: not reached by the weapons (particles.md §5.2)
         }
     }
 
-    /// <summary>One emission: counts towards the threshold, then (by Probability) creates Copies children.</summary>
+    /// <summary>
+    /// One emission: counts towards the threshold, then (by Probability) creates Copies children. OnePerAttractor: Copies
+    /// children for every candidate of the emitting particle's attractor block (R-AttractSelect), each aimed at its own
+    /// with the Attractor direction; with AtLeastOne and no candidate, one emission aimed straight.
+    /// </summary>
     private static int EmitOnce(ParticleWorld w, Particle p, int index)
     {
         var e = p.Class.Emitters[index];
@@ -150,13 +154,23 @@ internal static class ParticleEmitters
         if (data.Probability < 1 && w.Random.NextSingle() >= data.Probability) return 0;
         var cls = p.Class.EmitterClasses[index];
         if (cls is null) return 0;   // R-MissingClass: inert
+        IReadOnlyList<Fighter?> targets = new Fighter?[] { null };
+        if ((data.Flags & EmitterFlags.OnePerAttractor) != 0)
+        {
+            targets = ParticleAttractors.Candidates(w, p);
+            if (targets.Count == 0 && (data.Flags & EmitterFlags.AtLeastOne) != 0) targets = new Fighter?[] { null };
+        }
+        else if (data.Direction == EmitterDirection.Attractor)
+            targets = new[] { p.Attractor is { Alive: true } current ? current : ParticleAttractors.Best(w, p) };
         int copies = (int)MathF.Round(data.Copies), created = 0;
-        for (int copy = 0; copy < copies; copy++)
-            if (Child(w, p, e, s, cls, copy, copies) is not null) created++;
+        foreach (var target in targets)
+            for (int copy = 0; copy < copies; copy++)
+                if (Child(w, p, e, s, cls, copy, copies, target) is not null) created++;
         return created;
     }
 
-    private static Particle? Child(ParticleWorld w, Particle p, CompiledEmitter e, EmitterState s, ParticleClass cls, int copy, int copies)
+    private static Particle? Child(ParticleWorld w, Particle p, CompiledEmitter e, EmitterState s, ParticleClass cls, int copy, int copies,
+        Fighter? target)
     {
         var data = e.Data;
         var prm = e.Parameters;
@@ -178,7 +192,7 @@ internal static class ParticleEmitters
             EmitterDirection.Offset => new Vector3(Read(5), Read(6), Read(7)) is var d && d.LengthSquared() > 1e-12f
                 ? Vector3.Normalize(d) : Vector3.UnitY,
             EmitterDirection.Inaccurate => Cone(w, Read(5) + Read(6) * p.Inaccuracy),
-            _ => Vector3.UnitY,   // Straight (and Attractor until an attractor is found)
+            _ => Vector3.UnitY,   // Straight, and Attractor without an attractor
         };
         float speed = Read(8);
         if (data.Speed == EmitterSpeed.Stratified && copies > 1) speed += (Read(9) - speed) * copy / (copies - 1);
@@ -186,6 +200,9 @@ internal static class ParticleEmitters
         var q = p.Orientation;
         var position = p.Position + Vector3.Transform(localPosition, q);
         var direction = Vector3.Transform(localDirection, q);
+        if (data.Direction == EmitterDirection.Attractor && target is not null
+            && ParticleAttractors.AimPoint(target) - position is var toward && toward.LengthSquared() > 1e-10f)
+            direction = Vector3.Normalize(toward);
         var velocity = direction * speed;
         if ((data.Flags & EmitterFlags.EmitWithParentVelocity) != 0) velocity += p.Velocity;
 
@@ -202,7 +219,7 @@ internal static class ParticleEmitters
         };
         if (link is { Alive: false }) link = null;
         var child = w.Create(cls, position, ParticleMath.Frame(forward, up), velocity, cls.HasDamageOwner ? p.Owner : null,
-            link, slot: false, parent: p);
+            link, slot: false, parent: p, towards: target);
         if (child is not null) s.LastEmitted = child;
         return child;
     }
