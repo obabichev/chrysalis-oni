@@ -67,6 +67,48 @@ public class LevelCollisionTests
         Assert.Equal(1, collision.HiddenAtStart);
     }
 
+    [Theory]
+    [InlineData(GunkFlags.None, true)]
+    [InlineData(GunkFlags.NoCharacterCollision, true)]                       // visible stair treads, console detail
+    [InlineData(GunkFlags.Stairs | GunkFlags.NoCharacterCollision, true)]
+    [InlineData(GunkFlags.TwoSided | GunkFlags.NoCharacterCollision, true)]  // cover crates' detail
+    [InlineData(GunkFlags.Impassable, true)]                                 // crates
+    [InlineData(GunkFlags.Transparent | GunkFlags.TwoSided, true)]           // glass
+    [InlineData(GunkFlags.Stairs, true)]                                     // a visible ramp
+    [InlineData(GunkFlags.Invisible, false)]                                 // blocker boxes, hidden ramps
+    [InlineData(GunkFlags.Invisible | GunkFlags.NoObjectCollision | GunkFlags.Impassable, false)]
+    [InlineData(GunkFlags.NoCollision, false)]
+    [InlineData(GunkFlags.Ghost, false)]
+    [InlineData(GunkFlags.StairsUp, false)]
+    [InlineData(GunkFlags.StairsDown, false)]
+    [InlineData(GunkFlags.DoorFrame | GunkFlags.Ghost, false)]
+    public void Shots_skip_NoCollision_Ghost_and_Invisible_but_keep_NoCharacterCollision(GunkFlags flags, bool stops)
+    {
+        Assert.Equal(0x280Eu, (uint)LevelCollisionBuilder.NoShotCollision);
+        Assert.Equal(stops, LevelCollisionBuilder.StopsShots(flags));
+        var shots = LevelCollisionBuilder.BuildShots(new EnvironmentData(Points, Uvs, new[] { Quad(flags) }, new ushort[1]), new[] { "TXMPWALL" });
+        Assert.Equal(stops ? 2 : 0, shots.TriangleCount);
+    }
+
+    [Fact]
+    public void Every_shot_triangle_has_its_quad_texture()
+    {
+        var quads = new[] { Quad(GunkFlags.None), Quad(GunkFlags.Triangle, last: 2), Quad(GunkFlags.Invisible), Quad(GunkFlags.None), Quad(GunkFlags.None),
+            Quad(GunkFlags.None) };
+        var names = new[] { "TXMPfloor_01", "TXMPWH_Asphalt", null, "NOPREFIX" };
+        var env = new EnvironmentData(Points, Uvs, quads, new ushort[] { 1, 0, 1, 2, 9, 3 });
+
+        var shots = LevelCollisionBuilder.BuildShots(env, names);
+
+        // Exact case, no prefix; a missing name or an out-of-range slot gives null.
+        Assert.Equal(new[] { "WH_Asphalt", "WH_Asphalt", "floor_01", null, null, null, null, "NOPREFIX", "NOPREFIX" }, shots.FaceTextures);
+        Assert.Equal(shots.FaceTextures.Length, shots.TriangleCount);
+        var p = Points.Select(OniSpace.ToEngine).ToArray();
+        Assert.Equal(OniSpace.ReverseWinding ? new[] { p[0], p[2], p[1], p[0], p[3], p[2] } : new[] { p[0], p[1], p[2], p[0], p[2], p[3] },
+            shots.Faces.Take(6));                                                    // triangulated like the character mesh
+        Assert.Equal(0, ShotCollision.Empty.TriangleCount);
+    }
+
     [Fact]
     public void A_quad_with_an_out_of_range_point_is_left_out()
     {

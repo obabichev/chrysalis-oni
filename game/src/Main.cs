@@ -377,7 +377,7 @@ public partial class Main : Node3D
             }
         }
         _play.FlipLift = _args.FlipLift;
-        _play.Start(player, _characterTextures, script, _args.Play ? _args.Orbit : null, _args.Spawn);
+        _play.Start(player, _characterTextures, script, _args.Play ? _args.Orbit : null, _args.Spawn, _level?.ShotSource);
         _play.SetClasses(classes);
         if (_args.Aggression is { } aggression) _play.Roster.SetAggression(aggression);
         if (_args.Passive) _play.Roster.SetPassive(true);

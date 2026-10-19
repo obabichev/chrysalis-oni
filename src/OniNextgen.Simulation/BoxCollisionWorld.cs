@@ -2,13 +2,13 @@ using System.Numerics;
 
 namespace OniNextgen.Simulation;
 
-/// <summary>An axis-aligned box of level geometry; its top is a floor.</summary>
-public readonly record struct Box(Vector3 Min, Vector3 Max);
+/// <summary>An axis-aligned box of level geometry; its top is a floor. <see cref="Texture"/> is what <see cref="BoxCollisionWorld.Cast"/> reports.</summary>
+public readonly record struct Box(Vector3 Min, Vector3 Max, string? Texture = null);
 
 /// <summary>
 /// A collision world made of axis-aligned boxes, for unit tests (spec §3.1 "a fake implementation backs the unit tests").
 /// The character is approximated by the box around its capsule; moves are swept one axis at a time (x, z, then y), which
-/// slides along walls. Every box top is a walkable floor.
+/// slides along walls. Every box top is a walkable floor, and every box stops shots (<see cref="Cast"/>).
 /// </summary>
 public sealed class BoxCollisionWorld : ICollisionWorld
 {
@@ -19,9 +19,9 @@ public sealed class BoxCollisionWorld : ICollisionWorld
 
     public List<Box> Boxes { get; } = new();
 
-    public BoxCollisionWorld Add(Vector3 min, Vector3 max)
+    public BoxCollisionWorld Add(Vector3 min, Vector3 max, string? texture = null)
     {
-        Boxes.Add(new Box(min, max));
+        Boxes.Add(new Box(min, max, texture));
         return this;
     }
 
@@ -66,6 +66,47 @@ public sealed class BoxCollisionWorld : ICollisionWorld
         var hi = new Vector3(feet.X + shape.Radius, feet.Y + shape.Top, feet.Z + shape.Radius);
         return !Boxes.Any(b => Overlaps(b, lo, hi, -1));
     }
+
+    /// <summary>
+    /// The nearest box the segment enters (slab test, no tunnelling at any length). A segment starting inside a box hits
+    /// it at fraction 0 with the normal facing back along the segment.
+    /// </summary>
+    public SurfaceHit? Cast(Vector3 from, Vector3 to)
+    {
+        var d = to - from;
+        if (d.LengthSquared() < 1e-12f) return null;
+        SurfaceHit? best = null;
+        foreach (var b in Boxes)
+        {
+            float near = float.NegativeInfinity, far = float.PositiveInfinity;
+            int nearAxis = -1;
+            bool miss = false;
+            for (int axis = 0; axis < 3 && !miss; axis++)
+            {
+                float o = Get(from, axis), v = Get(d, axis), lo = Get(b.Min, axis), hi = Get(b.Max, axis);
+                if (MathF.Abs(v) < 1e-12f)
+                {
+                    miss = o < lo || o > hi;
+                    continue;
+                }
+                float t1 = (lo - o) / v, t2 = (hi - o) / v;
+                if (t1 > t2) (t1, t2) = (t2, t1);
+                if (t1 > near) (near, nearAxis) = (t1, axis);
+                far = MathF.Min(far, t2);
+                miss = near > far || far < 0 || near > 1;
+            }
+            if (miss) continue;
+            float fraction = MathF.Max(0, near);
+            if (best is { } bh && bh.Fraction <= fraction) continue;
+            var normal = near < 0 || nearAxis < 0
+                ? -Vector3.Normalize(d)
+                : Axis(nearAxis) * -MathF.Sign(Get(d, nearAxis));
+            best = new SurfaceHit(from + d * fraction, normal, fraction, b.Texture);
+        }
+        return best;
+    }
+
+    private static Vector3 Axis(int axis) => axis switch { 0 => Vector3.UnitX, 1 => Vector3.UnitY, _ => Vector3.UnitZ };
 
     /// <summary>How far the box [lo, hi] can move along <paramref name="axis"/> (0 x, 1 y, 2 z) before touching a box.</summary>
     private float Sweep(int axis, float d, Vector3 lo, Vector3 hi)

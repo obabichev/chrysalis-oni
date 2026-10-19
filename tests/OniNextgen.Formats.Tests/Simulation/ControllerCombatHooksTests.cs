@@ -148,6 +148,7 @@ public class ControllerCombatHooksTests
         public CollisionMove Move(Vector3 feet, Vector3 delta, CharacterShape shape) => new(feet + delta, false, false, false);
         public float? FindFloor(Vector3 feet, float above, float below) => inner.FindFloor(feet, above, below);
         public bool Fits(Vector3 feet, CharacterShape shape) => inner.Fits(feet, shape);
+        public SurfaceHit? Cast(Vector3 from, Vector3 to) => inner.Cast(from, to);
     }
 
     [Fact]

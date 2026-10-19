@@ -13,6 +13,14 @@ public readonly record struct CharacterShape(float Radius, float Bottom, float T
     public CharacterShape Inset(float by) => new(Radius - by, Bottom + by, Top - by);
 }
 
+/// <summary>
+/// The first level surface a segment touches (<see cref="ICollisionWorld.Cast"/>): the point and the surface normal
+/// facing the segment's start (Oni units, world space), the fraction of the segment travelled (0 = at its start, also
+/// when it starts inside geometry) and the hit triangle's level texture (name without the TXMP prefix, exact case, for
+/// the texture → material table; null when unknown).
+/// </summary>
+public readonly record struct SurfaceHit(Vector3 Point, Vector3 Normal, float Fraction, string? Texture);
+
 /// <summary>Where a move ended, and what stopped it.</summary>
 public readonly record struct CollisionMove(Vector3 Position, bool HitWall, bool HitCeiling, bool HitFloor);
 
@@ -33,4 +41,11 @@ public interface ICollisionWorld
 
     /// <summary>True when the shape at <paramref name="feet"/> overlaps no geometry.</summary>
     bool Fits(Vector3 feet, CharacterShape shape);
+
+    /// <summary>
+    /// The first hit of the segment from <paramref name="from"/> to <paramref name="to"/> against the shot geometry
+    /// (R-ShotGeometry: what is drawn and solid, not the invisible character blockers), null when it hits nothing.
+    /// Characters are never hit (their bone spheres are tested separately).
+    /// </summary>
+    SurfaceHit? Cast(Vector3 from, Vector3 to);
 }

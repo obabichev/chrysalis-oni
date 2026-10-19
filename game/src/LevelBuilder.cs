@@ -19,6 +19,10 @@ public sealed class BuiltLevel
     public required StaticBody3D Collision { get; init; }
     public required LevelCollision CollisionSource { get; init; }
 
+    /// <summary>The static body shots collide with (<see cref="LevelBuilder.ShotLayer"/>) and its triangles' textures.</summary>
+    public required StaticBody3D ShotCollision { get; init; }
+    public required ShotCollision ShotSource { get; init; }
+
     private MeshInstance3D? _collisionView;
 
     public bool CollisionVisible => _collisionView?.Visible == true;
@@ -89,9 +93,12 @@ public static class LevelBuilder
 
         var collision = CollisionBody(level.Collision);
         root.AddChild(collision);
+        var shots = TriangleBody("ShotCollision", ShotLayer, level.ShotCollision.Faces);
+        root.AddChild(shots);
         return new BuiltLevel
         {
             Root = root, Bounds = bounds ?? new Aabb(), Slots = slots, Collision = collision, CollisionSource = level.Collision,
+            ShotCollision = shots, ShotSource = level.ShotCollision,
         };
     }
 
@@ -99,15 +106,27 @@ public static class LevelBuilder
     public const uint LevelLayer = 1;
 
     /// <summary>
+    /// Physics layer of the shot geometry (R-ShotGeometry): only <see cref="GodotCollisionWorld.Cast"/> queries it, so it
+    /// never blocks characters or the camera.
+    /// </summary>
+    public const uint ShotLayer = 4;
+
+    /// <summary>
     /// One static body with one concave shape of all colliding triangles. Back faces collide: blocker boxes are two-sided
     /// and one-sided shells must not be passable from behind (docs/formats/collision.md §4).
     /// </summary>
-    public static StaticBody3D CollisionBody(LevelCollision collision)
+    public static StaticBody3D CollisionBody(LevelCollision collision) => TriangleBody("Collision", LevelLayer, collision.Faces);
+
+    /// <summary>
+    /// A static body on <paramref name="layer"/> with one two-sided concave shape of <paramref name="triangles"/> (engine
+    /// space, three corners each); a ray's face index is the triangle's index.
+    /// </summary>
+    private static StaticBody3D TriangleBody(string name, uint layer, System.Numerics.Vector3[] triangles)
     {
-        var body = new StaticBody3D { Name = "Collision", CollisionLayer = LevelLayer, CollisionMask = 0 };
-        if (collision.TriangleCount == 0) return body;
-        var faces = new Vector3[collision.Faces.Length];
-        for (int i = 0; i < faces.Length; i++) faces[i] = new Vector3(collision.Faces[i].X, collision.Faces[i].Y, collision.Faces[i].Z);
+        var body = new StaticBody3D { Name = name, CollisionLayer = layer, CollisionMask = 0 };
+        if (triangles.Length < 3) return body;
+        var faces = new Vector3[triangles.Length];
+        for (int i = 0; i < faces.Length; i++) faces[i] = new Vector3(triangles[i].X, triangles[i].Y, triangles[i].Z);
         var shape = new ConcavePolygonShape3D { BackfaceCollision = true };
         shape.SetFaces(faces);
         body.AddChild(new CollisionShape3D { Shape = shape, Name = "Triangles" });

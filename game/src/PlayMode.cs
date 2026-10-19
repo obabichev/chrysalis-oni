@@ -99,13 +99,13 @@ public partial class PlayMode : Node3D
     /// <paramref name="orbit"/>: yaw relative to her facing, pitch (degrees), distance (m).
     /// </summary>
     public void Start(PlayerSetup setup, Dictionary<OniTexture, ImageTexture> textures, InputScript? script, float[]? orbit = null,
-        float[]? spawn = null)
+        float[]? spawn = null, ShotCollision? shots = null)
     {
         Stop();
         _setup = setup;
         _textures = textures;
         _spawn = spawn;
-        _level = new GodotCollisionWorld(this);
+        _level = new GodotCollisionWorld(this) { Shots = shots ?? ShotCollision.Empty };
         _camera.IgnoreBody(_level.Body);
         _world = new CombatWorld(_level);
         SpawnPlayer();

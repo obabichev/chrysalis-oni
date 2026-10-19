@@ -63,6 +63,7 @@ public static class LevelLoader
         var startScript = LevelStartScript.Find(gameData.Folder, env.Name);
         var hidden = env.QuadGroups.Where(kv => startScript.HiddenGroups.Contains(kv.Value)).Select(kv => kv.Key).ToHashSet();
         var collision = LevelCollisionBuilder.Build(env.Data, hidden);
+        var shots = LevelCollisionBuilder.BuildShots(env.Data, names);
         options.Progress?.Invoke(1f);
 
         return new Level
@@ -75,6 +76,7 @@ public static class LevelLoader
             Issues = issues,
             UnresolvedPlaceholders = unresolved.Distinct().ToList(),
             Collision = collision,
+            ShotCollision = shots,
             StartScript = startScript,
         };
     }
