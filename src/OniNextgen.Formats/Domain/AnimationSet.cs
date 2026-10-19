@@ -17,6 +17,12 @@ public sealed record AnimationSetEntry(string Name, InstanceRef Instance, TramHe
     public AnimationVarient Varient => Header.Varient;
     public bool IsOverlay => Header.IsOverlay;
 
+    /// <summary>
+    /// The victim's animation type of a throw (a ThrowSource entry with a throw part), null for every other entry: part
+    /// of the merge key (R-ThrowMerge, docs/formats/weapons.md §4).
+    /// </summary>
+    public AnimationType? ThrowTarget { get; init; }
+
     /// <summary>The name without the TRAM prefix, e.g. KONOKOidle1.</summary>
     public string ShortName => Name.StartsWith("TRAM", StringComparison.Ordinal) ? Name[4..] : Name;
 }
@@ -40,18 +46,19 @@ public sealed class AnimationSet
 
     /// <summary>
     /// Merges collections given child first. An ancestor's entry is dropped when a nearer collection already has an
-    /// entry with the same (from state, type, varient): the child's group replaces the parent's whole group.
+    /// entry with the same (from state, type, varient): the child's group replaces the parent's whole group. Throws are
+    /// keyed by their target type too (R-ThrowMerge): a nearer plain throw does not hide an ancestor's disarm.
     /// </summary>
     public static AnimationSet Merge(IReadOnlyList<(string Collection, IReadOnlyList<AnimationSetEntry> Entries)> chain)
     {
         var merged = new List<AnimationSetEntry>();
-        var taken = new HashSet<(AnimationState, AnimationType, AnimationVarient)>();
+        var taken = new HashSet<(AnimationState, AnimationType, AnimationVarient, AnimationType?)>();
         foreach (var (_, entries) in chain)
         {
-            var keys = new HashSet<(AnimationState, AnimationType, AnimationVarient)>();
+            var keys = new HashSet<(AnimationState, AnimationType, AnimationVarient, AnimationType?)>();
             foreach (var entry in entries)
             {
-                var key = (entry.FromState, entry.Type, entry.Varient);
+                var key = (entry.FromState, entry.Type, entry.Varient, entry.ThrowTarget);
                 if (taken.Contains(key)) continue;
                 merged.Add(entry);
                 keys.Add(key);
@@ -101,8 +108,12 @@ public static class AnimationSetLoader
                 if (files.Resolve(trac, e.Animation, unresolved) is not { } tram) continue;
                 if (tram.Tag != Tram.Id)
                     throw new OniFormatException(trac.File.FileName, $"entry links a {tram.Tag}, expected TRAM", trac.Index, trac.Tag);
+                var header = Tram.ReadHeader(tram);
                 entries.Add(new AnimationSetEntry(tram.Descriptor.Name ?? $"{tram.File.FileName} #{tram.Index}", tram,
-                    Tram.ReadHeader(tram), e.Weight, name, chain.Count));
+                    header, e.Weight, name, chain.Count)
+                {
+                    ThrowTarget = (header.Flags & AnimationFlags.ThrowSource) != 0 ? Tram.ReadThrow(tram, header)?.TargetType : null,
+                });
             }
             chain.Add((name, entries));
             current = files.Resolve(trac, record.Parent, unresolved);

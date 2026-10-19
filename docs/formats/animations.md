@@ -211,6 +211,9 @@ replaces the parent's whole group; entries sharing a key inside one collection a
 The TRAM header's first level field (0x17E) is read but plays no part in the merge. A parent loop is a format error; an unresolved parent ends the chain and is counted. With this
 rule AE `konoko_generic` has 569 entries from `TRACkonoko_animations > TRACkonokolev1_animations >
 TRACkonokocore_animations`. The engine's exact rule is still unverified; milestone 3's state machine may refine it.
+**Milestone 4b (R-ThrowMerge, `weapons.md` §4):** a throw entry (ThrowSource with a throw part) is keyed by its
+target type too, so a nearer plain throw no longer hides an ancestor's disarm; AE's 124 classes gain 116 entries
+(65,135 in all), vanilla's 566 gain 410.
 
 ## Sampling (our pose sampler, milestone 2)
 

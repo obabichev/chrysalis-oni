@@ -765,7 +765,7 @@ ae level13 placements=31 present=1 players=1 classes=13 unresolvedPlacements=0 u
 ae level14 placements=68 present=1 players=1 classes=14 unresolvedPlacements=0 unresolved=8
 ae level18 placements=91 present=1 players=1 classes=20 unresolvedPlacements=0 unresolved=8
 ae level19 placements=90 present=1 players=1 classes=31 unresolvedPlacements=0 unresolved=9
-ae characters classes=124 idles=124 setEntries=65019 unresolved=234
+ae characters classes=124 idles=124 setEntries=65135 unresolved=234
 vanilla edition=Vanilla
 vanilla level0_Final.dat BINA 979 placeholders=0
 vanilla level0_Final.dat CONS 4 placeholders=0
@@ -1819,4 +1819,4 @@ vanilla level13 placements=31 present=1 players=1 classes=13 unresolvedPlacement
 vanilla level14 placements=68 present=1 players=1 classes=14 unresolvedPlacements=0 unresolved=8
 vanilla level18 placements=91 present=1 players=1 classes=19 unresolvedPlacements=2 unresolved=9
 vanilla level19 placements=90 present=1 players=1 classes=31 unresolvedPlacements=0 unresolved=9
-vanilla characters classes=566 idles=565 setEntries=292731 unresolved=897
+vanilla characters classes=566 idles=565 setEntries=293141 unresolved=897

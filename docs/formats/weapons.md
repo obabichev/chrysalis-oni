@@ -214,8 +214,14 @@ for run/sidestep ones.
 
 With each class's TRAC chain merged (all entries), every armed placement (348) has, for its own hand and weapon
 kind: a Standing stand, a run, the weapon's recoil overlay and its reload overlay; and every placed class has holster,
-draw, pickup, HitOverlay, Blownup and Stun animations, **except `ninjabot`** (no pistol/rifle stances at all; never
-placed armed). Families: konoko-based (Konoko outfits, CopfemA, gen_f, Shinatama, Shinzom, red* via konokocore)
+draw, pickup, HitOverlay, Blownup and Stun animations. Measured again on our decoder (milestone 4b, both sets, every
+level's own TRACs; `ArmedAnimationRealDataTests`): all 348 armed placements per set pass, with the weapon bit counted
+twice in R-Varient (R-WeaponVarient: RightPistol | Combat picks `KONPISidle1`, not `KONCOMidle1`). Two corrections:
+**the striker family's holster and draw are full-body animations** (`STRPISholster`, `STRRIFholster`,
+`STRIKE/STRCOMdraw_pis/_rif`: no Overlay flag; 22 placed classes per set have no holster overlay at all: striker_*,
+elite_*, TCTF_swat*, barabus), so holstering and drawing must play them as base animations when the class has no
+overlay of the type; and **`ninjabot`** is left-handed but its (comguy) collection has only Right* stances (never
+placed armed; armed, it needs the mirrored varient). Families: konoko-based (Konoko outfits, CopfemA, gen_f, Shinatama, Shinzom, red* via konokocore)
 have 4 HitOverlays and 3 Blownups; strikercore-based (striker, comguy, thug, elite, TCTF, tanker, ninja, muro,
 doctors, security, griffin, barabus) 2 and 2. Vanilla keeps its TRACs per level; our XML exports cover only level0/1
 there, so the same check must run on our own decoder for vanilla (§8).
@@ -407,7 +413,12 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
   admitted). Spec's controls give armed punches no key: see the amendments.
 - **R-ThrowMerge.** When merging a TRAC chain, a throw entry (ThrowSource with a throw record) is keyed by
   `(state, type, varient, target type)`; a nearer collection hides an ancestor's throw only when the target type is
-  the same. Restores Konoko's 5 disarms, red's and TCTF's.
+  the same. Restores Konoko's 5 disarms, red's and TCTF's. Implemented in milestone 4b (`AnimationSetEntry.ThrowTarget`):
+  `konoko_generic`'s (Standing, ThrowForwardPunch, Combat) candidates are `KONCOMthrow_fw_p` (Thrown1),
+  `KONPISthrow_fw_p` (Thrown11) and `KONRIFthrow_fw_p` (Thrown15), in that order.
+- **R-WeaponVarient (milestone 4b).** In R-Varient's preference a shared weapon bit counts twice, so an armed fighter in
+  combat mode takes the weapon's animation over the Combat one when both exist, and Combat moves where no armed one
+  does (punches, kicks, throws).
 - **R-DisarmHand.** For the victim lookup, Left/Right pistol and rifle bits are equivalent (a ninja's LeftPistol
   matches a RightPistol target). R-Throw's step 4 (most specific victim varient wins) then prefers the disarm.
 - **R-Disarm.** A disarm throw needs an armed victim whose weapon is drawn and an unarmed (or holstered) thrower; at
