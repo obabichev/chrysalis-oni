@@ -247,4 +247,23 @@ public static class CombatAnimations
 
     /// <summary>Konoko's movement set (<see cref="MoveAnimations"/>) plus her combat set.</summary>
     public static MovementSet Konoko() => new(MoveAnimations.KonokoAnimations().Concat(KonokoCombat()));
+
+    private const BoneMask RifleArms = BoneMask.Mid | BoneMask.Head | BoneMask.LeftShoulder | BoneMask.LeftArm | BoneMask.LeftWrist
+                                       | BoneMask.LeftFist | BoneMask.RightShoulder | BoneMask.RightArm | BoneMask.RightWrist | BoneMask.RightFist;
+
+    /// <summary>
+    /// The armed overlays the weapon tests need beyond <see cref="MoveAnimations.KonokoArmedAnimations"/>: the mercury
+    /// bow's recoil (30 frames, from Anything) and reload (100 frames, action frame 75, from Standing) (weapons.md §3.1).
+    /// </summary>
+    public static List<MoveAnimation> KonokoArmedCombat() => new()
+    {
+        MoveAnimations.Overlay("KONRIFrecoil_mercury", T.MercuryBowRecoil, S.Anything, S.Anything, 30, AnimationVarient.RightRifle,
+            used: BoneMask.Mid | BoneMask.Chest | BoneMask.Head | BoneMask.RightArm | BoneMask.RightWrist | BoneMask.RightFist),
+        MoveAnimations.Overlay("KONRIFreload_merc_o", T.ReloadMercuryBow, S.Standing, S.Anything, 100, AnimationVarient.RightRifle,
+            BoneMask.Chest, RifleArms, actionFrame: 75),
+    };
+
+    /// <summary>Konoko's movement and combat sets with her pistol and rifle stances and overlays.</summary>
+    public static MovementSet KonokoArmed() =>
+        new(MoveAnimations.KonokoArmedAnimations().Concat(KonokoCombat()).Concat(KonokoArmedCombat()));
 }

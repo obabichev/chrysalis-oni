@@ -1,4 +1,5 @@
 using System.Numerics;
+using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Tests.Support;
 using OniNextgen.Simulation;
 
@@ -140,5 +141,66 @@ public class PlayerBrainTests
         Assert.False(brain.InStance);
         brain.Input = new PlayerInput(0, 0, LookEast);
         Assert.Null(brain.Think(d.World, k).Move.Face);
+    }
+
+    /// <summary>The player armed with a drawn (or holstered) weapon of <paramref name="weapon"/>'s class.</summary>
+    private static (CombatDriver D, Fighter Konoko, PlayerBrain Brain) ArmedPlayer(WeaponClass weapon, bool drawn = true)
+    {
+        var d = new CombatDriver(null, null, WeaponClasses.Library());
+        var k = d.Add(Vector3.Zero, 0, setup: CombatDriver.KonokoArmed);
+        k.Arm(new Weapon(weapon, weapon.Data.MaxShots), drawn);
+        var brain = new PlayerBrain();
+        k.Brain = brain;
+        return (d, k, brain);
+    }
+
+    [Fact]
+    public void Left_mouse_fires_when_armed_and_punches_when_not()
+    {
+        var (d, k, brain) = Player();
+        brain.Input = new PlayerInput(0, 0, LookNorth, Fire: true);
+        var unarmed = brain.Think(d.World, k);
+        Assert.Equal((true, false), (unarmed.Punch, unarmed.Fire));
+
+        var (d2, armed, brain2) = ArmedPlayer(WeaponClasses.Pistol());
+        var partner = d2.Add(new Vector3(0, 0, 40), MathF.PI, team: 1);
+        var eye = new Vector3(0, 12, -20);
+        brain2.Input = new PlayerInput(0, 0, LookNorth, Fire: true, Aim: new AimRay(eye, partner.Position + new Vector3(0, 10, 0) - eye));
+        var intent = brain2.Think(d2.World, armed);
+        Assert.Equal((false, true), (intent.Punch, intent.Fire));
+        Assert.True(brain2.InStance);   // drawn: the combat stance without a press
+        Assert.Same(partner, brain2.AimTarget);
+        Assert.NotNull(intent.AimPoint);
+        Play(d2, brain2, _ => brain2.Input, 1);
+        Assert.Equal(1, armed.Weapon!.ShotsFired);
+
+        var (d3, holstered, brain3) = ArmedPlayer(WeaponClasses.Pistol(), drawn: false);   // holstered: unarmed melee
+        brain3.Input = new PlayerInput(0, 0, LookNorth, Fire: true);
+        Assert.Equal((true, false), (brain3.Think(d3.World, holstered).Punch, brain3.Think(d3.World, holstered).Fire));
+    }
+
+    [Fact]
+    public void F_punches_armed()
+    {
+        var (d, k, brain) = ArmedPlayer(WeaponClasses.Pistol());
+        brain.Input = new PlayerInput(0, 0, LookNorth, Punch: true);
+        var intent = brain.Think(d.World, k);
+        Assert.Equal((true, false), (intent.Punch, intent.Fire));
+        Play(d, brain, t => new PlayerInput(0, 0, LookNorth, Punch: t == 1), 2);
+        Assert.Equal(0, k.Weapon!.ShotsFired);
+        Assert.True(k.Controller.Animation.IsAttack);
+    }
+
+    [Fact]
+    public void Middle_mouse_fires_the_secondary_mode()
+    {
+        var (d, k, brain) = ArmedPlayer(WeaponClasses.WaveMotion());
+        Play(d, brain, t => new PlayerInput(0, 0, LookNorth, AltFire: t == 1), 2);
+        Assert.Equal(19, k.Weapon!.Magazine);   // fire2: one round, no warm-up
+        Assert.Equal(1f, k.Weapon.SlotParticles[2]!.Float("pulses"));
+        Assert.Equal(0f, k.Weapon.SlotParticles[0]!.Float("starts"));
+
+        Play(d, brain, t => new PlayerInput(0, 0, LookNorth, Reload: t == 1), 1);   // R: the WMC never reloads
+        Assert.False(k.Reloading);
     }
 }
