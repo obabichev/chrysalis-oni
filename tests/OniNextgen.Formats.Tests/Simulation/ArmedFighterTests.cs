@@ -196,6 +196,25 @@ public class ArmedFighterTests
     }
 
     [Fact]
+    public void Holding_the_trigger_through_the_last_shot_reloads()
+    {
+        // R-Reload (auto-reload, ruled in Task 24): the trigger held when the magazine runs dry counts as an empty pull.
+        var (d, k) = Armed(magazine: 2, clips: 1);
+        d.Hold(k, new CombatIntent(MovementIntent.None, Fire: true));
+        d.RunUntil(() => k.Weapon!.Magazine == 0, 40);
+        Assert.Equal(2, k.Weapon!.ShotsFired);
+        Assert.True(k.Reloading);
+        d.RunUntil(() => k.Weapon.Magazine == 10, 70);
+        Assert.Equal(0, k.Inventory.Clips);
+        d.RunUntil(() => k.Weapon.ShotsFired == 3, 40);   // still held: fires again after the pause
+
+        var (d2, dry) = Armed(magazine: 2);   // no spare: it stays empty and ready
+        d2.Hold(dry, new CombatIntent(MovementIntent.None, Fire: true));
+        d2.Run(60);
+        Assert.Equal((0, false, WeaponPhase.Ready), (dry.Weapon!.Magazine, dry.Reloading, dry.Weapon.Phase));
+    }
+
+    [Fact]
     public void Firing_empty_without_spares_dry_fires()
     {
         var (d, k) = Armed(magazine: 0);

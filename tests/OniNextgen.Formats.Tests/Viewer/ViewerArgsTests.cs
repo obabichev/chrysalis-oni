@@ -104,6 +104,30 @@ public class ViewerArgsTests
     }
 
     [Fact]
+    public void Range_arguments_parse()
+    {
+        var args = ViewerArgs.Parse(new[] { "--level=19", "--range=elite_med_1", "--weapon=w2_sap", "--partner-weapon=w4_psm", "--partners=3" });
+        Assert.Equal(("elite_med_1", "w2_sap", "w4_psm", 3), (args.Range, args.Weapon, args.PartnerWeapon, args.Partners));
+        Assert.True(args.Play);   // --range plays the level
+        var plain = ViewerArgs.Parse(new[] { "--level=1", "--play" });
+        Assert.Equal((null, null, null, 1), (plain.Range, plain.Weapon, plain.PartnerWeapon, plain.Partners));
+        Assert.Equal(1, ViewerArgs.Parse(new[] { "--partners=0" }).Partners);
+        Assert.Equal(1, ViewerArgs.Parse(new[] { "--partners=9" }).Partners);
+        Assert.Null(ViewerArgs.Parse(new[] { "--range=" }).Range);
+        Assert.Equal(new[] { 90f, -10f, 3f }, ViewerArgs.Parse(new[] { "--freeze-orbit=90,-10,3" }).FreezeOrbit);
+        Assert.Null(plain.FreezeOrbit);
+    }
+
+    [Fact]
+    public void Range_with_input_is_batch()
+    {
+        var scripted = ViewerArgs.Parse(new[] { "--level=1", "--range=striker_easy_1", "--weapon=w1_tap", "--input=wait:1s,fire:3s" });
+        Assert.True(scripted.ScriptedPlay);
+        Assert.True(scripted.Batch);
+        Assert.False(ViewerArgs.Parse(new[] { "--level=1", "--range=striker_easy_1", "--weapon=w1_tap" }).Batch);   // watched by hand
+    }
+
+    [Fact]
     public void Character_all_is_the_smoke_run()
     {
         Assert.True(ViewerArgs.Parse(new[] { "--character=all", "--exit-after-load" }).AllCharacters);

@@ -52,7 +52,10 @@ public partial class PlayMode : Node3D
     private bool _fireClicked, _altFireClicked, _punchClicked, _kickClicked;
     private WeaponHud? _hud;
     private string? _pendingDuel;
-    private Fighter? _duelPartner;
+    private (string Class, string Weapon, string? PartnerWeapon, int Partners)? _pendingRange;
+    // A scripted duel or range turns the camera to the nearest of these every tick (there is no target lock).
+    private List<Fighter> _scriptTargets = new();
+    private bool _rangeHoldsFire;
 
     /// <summary>Raised once, on the tick the input script ends.</summary>
     public event Action? ScriptFinished;
@@ -62,6 +65,24 @@ public partial class PlayMode : Node3D
 
     /// <summary>The duel check of a scripted duel (<c>--duel</c> with <c>--input</c>), once its partner stands.</summary>
     public DuelCheck? Duel { get; private set; }
+
+    /// <summary>Raised when a range cannot begin (unknown weapon or class, no room ahead of Konoko).</summary>
+    public event Action<string>? RangeFailed;
+
+    /// <summary>The range check of a scripted range (<c>--range</c> with <c>--input</c>), once its partners stand.</summary>
+    public RangeCheck? Range { get; private set; }
+
+    /// <summary>How far ahead of Konoko the range's partners stand (units).</summary>
+    public const float RangeDistance = 40;
+
+    /// <summary>The spare clips or cells Konoko gets for a range.</summary>
+    public const int RangeSpares = 3;
+
+    /// <summary>
+    /// A range partner's health: enough to outlast Konoko's first magazine of any weapon (a striker has 40, one w8_mbo
+    /// shot takes more), so it is still there to shoot back once the range is engaged.
+    /// </summary>
+    public const int RangePartnerHealth = 500;
 
     public bool Active => _player is not null;
 
@@ -172,16 +193,18 @@ public partial class PlayMode : Node3D
     /// <summary>
     /// G: a sparring partner of the roster's class in front of Konoko (or where there is room), facing her, on the other
     /// team, armed by <paramref name="weapon"/> (else the roster's choice): null is the class's starting weapon in this
-    /// level, <see cref="SparringRoster.NoWeapon"/> unarmed. Null when there is no class or no room.
+    /// level, <see cref="SparringRoster.NoWeapon"/> unarmed; <paramref name="distance"/> units away, with
+    /// <paramref name="health"/> (null: the class's). Null when there is no class or no room.
     /// </summary>
-    public Fighter? SpawnPartner(string? className = null, string? weapon = null)
+    public Fighter? SpawnPartner(string? className = null, string? weapon = null, float distance = SparringRoster.SpawnDistance,
+        int? health = null)
     {
         if (_world is null || _player is null) return null;
         if ((className ?? Roster.Selected) is not { } name || !_classes.TryGetValue(name, out var combatClass)) return null;
-        if (SparringRoster.SpawnPoint(_world, _player) is not { } spot) return null;
+        if (SparringRoster.SpawnPoint(_world, _player, distance) is not { } spot) return null;
         var to = _player.Ground - new System.Numerics.Vector2(spot.X, spot.Z);
         var settings = Roster.NextSettings();
-        var partner = AddFighter(combatClass, spot, MathF.Atan2(to.X, to.Y), new SparringBrain(settings), team: 1);
+        var partner = AddFighter(combatClass, spot, MathF.Atan2(to.X, to.Y), new SparringBrain(settings), team: 1, health);
         ArmPartner(partner, weapon ?? settings.Weapon);
         return partner;
     }
@@ -230,11 +253,24 @@ public partial class PlayMode : Node3D
     /// </summary>
     public void StartDuel(string className) => _pendingDuel = className;
 
+    /// <summary>
+    /// <c>--range</c>: once Konoko stands on the floor she is given <paramref name="weapon"/> (one shot short of full,
+    /// <see cref="RangeSpares"/> spares) and <paramref name="partners"/> sparring partners of <paramref name="className"/>
+    /// (with <see cref="RangePartnerHealth"/>) stand <see cref="RangeDistance"/> ahead (then to her sides), armed with
+    /// <paramref name="partnerWeapon"/> or the same weapon; a scripted run then records a <see cref="RangeCheck"/> (heavy
+    /// fire with more than one partner), its partners holding their fire until she has reloaded and fired.
+    /// </summary>
+    public void StartRange(string className, string weapon, string? partnerWeapon, int partners) =>
+        _pendingRange = (className, weapon, partnerWeapon, partners);
+
     public void Stop()
     {
         _pendingDuel = null;
-        _duelPartner = null;
+        _pendingRange = null;
+        _scriptTargets = new List<Fighter>();
         Duel = null;
+        Range = null;
+        _rangeHoldsFire = false;
         foreach (var view in _views) view.Free();
         _views.Clear();
         foreach (var item in _items.Values) item.Free();
@@ -251,6 +287,16 @@ public partial class PlayMode : Node3D
         Check = null;
         _camera.Current = false;
         _hud?.Hide();
+    }
+
+    /// <summary>
+    /// The play camera orbits Konoko at <paramref name="yawDegrees"/> from behind her (her facing now), pitch
+    /// <paramref name="pitchDegrees"/>, <paramref name="distance"/> metres (<c>--freeze-orbit</c> on a frozen scripted run).
+    /// </summary>
+    public void OrbitPlayer(float yawDegrees, float pitchDegrees, float distance)
+    {
+        if (_player is null) return;
+        _camera.Orbit(_player.Facing + Mathf.Pi + Mathf.DegToRad(yawDegrees), Mathf.DegToRad(pitchDegrees), distance);
     }
 
     /// <summary>F5: Konoko again at the player start (or the --spawn spot) with full health; the fight goes on.</summary>
@@ -272,9 +318,10 @@ public partial class PlayMode : Node3D
     public IReadOnlyList<FighterView> Views => _views;
 
     /// <summary>Adds a fighter of <paramref name="combatClass"/> to the world with a view (sparring partners, duels).</summary>
-    public Fighter AddFighter(CombatClass combatClass, System.Numerics.Vector3 position, float facing, IBrain brain, int team)
+    public Fighter AddFighter(CombatClass combatClass, System.Numerics.Vector3 position, float facing, IBrain brain, int team,
+        int? health = null)
     {
-        var fighter = _world!.Spawn(FighterSetup.From(combatClass), position, facing, brain, team, floorSearch: SpawnSearch);
+        var fighter = _world!.Spawn(FighterSetup.From(combatClass), position, facing, brain, team, health, SpawnSearch);
         AddView(fighter, combatClass.Character);
         return fighter;
     }
@@ -336,10 +383,7 @@ public partial class PlayMode : Node3D
             {
                 if (_script is not null)
                 {
-                    // The partner may stand to a side when something blocks the front: the scripted run looks at it.
-                    var toPartner = partner.Ground - _player.Ground;
-                    _camera.Reset(Target(_player.Position), MathF.Atan2(toPartner.X, toPartner.Y));
-                    _duelPartner = partner;
+                    LookAt(partner);
                     Duel = new DuelCheck(_player, partner);
                 }
             }
@@ -350,10 +394,18 @@ public partial class PlayMode : Node3D
                     : $"'{duel}' is not placed in this level (classes: {string.Join(", ", _classes.Keys)})");
             }
         }
-        if (_duelPartner is { Alive: true } aim && _script is not null)
+        if (_pendingRange is { } range)
         {
-            // There is no target lock: the scripted duel aims the camera at its partner every tick, as a player aims with
-            // the mouse, so the combat stance faces it.
+            _pendingRange = null;
+            if (BeginRange(range.Class, range.Weapon, range.PartnerWeapon, range.Partners) is { } failure)
+                RangeFailed?.Invoke(failure);
+        }
+        var player = _player;
+        if (_script is not null && _scriptTargets.Where(f => f.Alive)
+                .OrderBy(f => System.Numerics.Vector2.Distance(f.Ground, player.Ground)).FirstOrDefault() is { } aim)
+        {
+            // There is no target lock: a scripted duel or range aims the camera at its nearest living partner every tick,
+            // as a player aims with the mouse, so the combat stance and the shots face it.
             var to = aim.Ground - _player.Ground;
             if (to.LengthSquared() > 1e-6f) _camera.Orbit(MathF.Atan2(to.X, to.Y) + MathF.PI, _camera.Pitch, _camera.Distance);
         }
@@ -370,6 +422,12 @@ public partial class PlayMode : Node3D
         foreach (var view in _views) view.AfterTick();
         Check?.Record(_player.Controller, _level);
         Duel?.Record(_world, _level);
+        Range?.Record(_world);
+        if (_rangeHoldsFire && Range is { Engaged: true })
+        {
+            _rangeHoldsFire = false;
+            UpdatePartners();   // the roster's settings again: they fight
+        }
         if (_script is not null && ++_scriptTick == _script.TotalTicks) ScriptFinished?.Invoke();
     }
 
@@ -377,6 +435,8 @@ public partial class PlayMode : Node3D
     {
         if (_player is null) return;
         if (ScriptedLook is { } look && !Paused) _camera.Look(look);
+        if (Range is { } check && _world is not null && !Paused && DisplayServer.GetName() != "headless")
+            check.RecordFps(Engine.GetFramesPerSecond(), _world.Particles.Particles.Count);
         Render(Paused ? 1 : (float)Engine.GetPhysicsInterpolationFraction(), delta);
     }
 
@@ -401,6 +461,52 @@ public partial class PlayMode : Node3D
         else if (e.IsActionPressed(PlayInput.Respawn)) RespawnPlayer();
         else if (!HandleSparringKey(e)) return;
         GetViewport().SetInputAsHandled();
+    }
+
+    /// <summary>
+    /// Arms Konoko and spawns the range's partners (<see cref="StartRange"/>); the reason when it cannot: an unknown
+    /// weapon, a class the level does not place, or no room for every partner.
+    /// </summary>
+    private string? BeginRange(string className, string weapon, string? partnerWeapon, int count)
+    {
+        var player = _player!;
+        foreach (var name in new[] { weapon, partnerWeapon })
+            if (name is not null && Armory.Find(name) is null)
+                return $"no weapon '{name}' (weapons: {string.Join(", ", PartnerWeapons(Armory))})";
+        if (!_classes.ContainsKey(className))
+            return $"'{className}' is not placed in this level (classes: {string.Join(", ", _classes.Keys)})";
+        // One shot short of full, so the range begins with a reload (a weapon that cannot reload starts full).
+        var weaponClass = Armory.Find(weapon)!;
+        var data = weaponClass.Data;
+        bool reloads = (data.Flags & Formats.Templates.WeaponFlags.BarabbasWeapon) == 0;
+        var held = new Weapon(weaponClass, reloads ? data.MaxShots - Weapon.UsedAmmo(data, 0) : data.MaxShots);
+        player.Arm(held);
+        if (held.Class.UsesCells) player.Inventory.Cells = RangeSpares;
+        else player.Inventory.Clips = RangeSpares;
+        var partners = new List<Fighter>();
+        for (int i = 0; i < count; i++)
+            if (SpawnPartner(className, partnerWeapon ?? weapon, RangeDistance, RangePartnerHealth) is { } partner)
+                partners.Add(partner);
+        if (partners.Count < count) return $"room for {partners.Count} of {count} '{className}' partners around the player start";
+        if (_script is null) return null;
+        LookAt(partners[0]);
+        Range = new RangeCheck(player, partners, heavyFire: count > 1);
+        // The partners hold their fire (passive) until she has reloaded and fired (RangeCheck.Engaged).
+        foreach (var partner in partners)
+            if (partner.Brain is SparringBrain brain) brain.Settings = brain.Settings with { Passive = true };
+        _rangeHoldsFire = true;
+        return null;
+    }
+
+    /// <summary>
+    /// A scripted duel or range: the camera turns to <paramref name="partner"/> (it may stand to a side when something
+    /// blocks the front); from then on it aims at the nearest living partner.
+    /// </summary>
+    private void LookAt(Fighter partner)
+    {
+        var to = partner.Ground - _player!.Ground;
+        _camera.Reset(Target(_player.Position), MathF.Atan2(to.X, to.Y));
+        _scriptTargets = _world!.Fighters.Where(f => f != _player).ToList();
     }
 
     /// <summary>The sparring keys (G spawn, X clear, [ ] class, P passive, − = aggression); true when one was pressed.</summary>

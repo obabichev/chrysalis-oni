@@ -23,12 +23,19 @@ namespace OniNextgen.Game;
 /// Duels (milestone 4): --duel=CLASS with --play spawns a sparring partner of that placed class in front of Konoko at
 /// the start; with --input the run reports a duel check (like the walk check) instead; --aggression=0..1 sets the
 /// partners' aggression (default 0.5); --passive makes them passive (they face her and block, for screenshots).
+/// Ranges (milestone 4b): --range=CLASS plays the level and gives Konoko --weapon=NAME (one shot short of full, 3
+/// spares) against --partners=N (1–8, default 1) armed sparring partners of that placed class 40 units ahead, holding the
+/// same weapon or --partner-weapon=NAME; with --input the run reports a range check (like the duel check) instead, its
+/// partners holding their fire until she has reloaded and fired. --freeze-orbit=yaw,pitch,distance: when a scripted run
+/// freezes for its --screenshot, the play camera moves to that orbit around Konoko (as --orbit: degrees, degrees, metres,
+/// yaw 0 = behind her), e.g. a side view of a scripted range, whose camera otherwise looks past her at the partner.
 /// Pure C# (no Godot types) so the tests can compile it.
 /// </summary>
 public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels, float[]? Camera = null, string? Screenshot = null,
     string? Character = null, string? Animation = null, int? Frame = null, float[]? Orbit = null, int SettleFrames = 30,
     bool ShowCollision = false, bool Play = false, string? Input = null, float[]? Spawn = null, float[]? Look = null,
-    bool FlipLift = false, string? Duel = null, float? Aggression = null, bool Passive = false)
+    bool FlipLift = false, string? Duel = null, float? Aggression = null, bool Passive = false, string? Range = null,
+    string? Weapon = null, string? PartnerWeapon = null, int Partners = 1, float[]? FreezeOrbit = null)
 {
     /// <summary>Running unattended: never open dialogs, quit with an exit code instead.</summary>
     public bool Batch => ExitAfterLoad || PrintLevels || Screenshot is not null || ScriptedPlay;
@@ -42,10 +49,11 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     public static ViewerArgs Parse(string[] args)
     {
         int? level = null, frame = null;
-        int settle = 30;
+        int settle = 30, partners = 1;
         bool exitAfterLoad = false, printLevels = false, collision = false, play = false, flipLift = false, passive = false;
-        float[]? camera = null, orbit = null, spawn = null, look = null;
+        float[]? camera = null, orbit = null, spawn = null, look = null, freezeOrbit = null;
         string? screenshot = null, character = null, animation = null, input = null, duel = null;
+        string? range = null, weapon = null, partnerWeapon = null;
         float? aggression = null;
         foreach (var arg in args)
         {
@@ -87,9 +95,21 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 duel = arg["--duel=".Length..];
             else if (arg.StartsWith("--aggression=", StringComparison.Ordinal) && ParseFloats(arg["--aggression=".Length..], 1) is [var a] && a is >= 0 and <= 1)
                 aggression = a;
+            else if (arg.StartsWith("--range=", StringComparison.Ordinal) && arg.Length > "--range=".Length)
+                range = arg["--range=".Length..];
+            else if (arg.StartsWith("--weapon=", StringComparison.Ordinal) && arg.Length > "--weapon=".Length)
+                weapon = arg["--weapon=".Length..];
+            else if (arg.StartsWith("--partner-weapon=", StringComparison.Ordinal) && arg.Length > "--partner-weapon=".Length)
+                partnerWeapon = arg["--partner-weapon=".Length..];
+            else if (arg.StartsWith("--partners=", StringComparison.Ordinal) && int.TryParse(arg["--partners=".Length..], out int count)
+                     && count is >= 1 and <= 8)
+                partners = count;
+            else if (arg.StartsWith("--freeze-orbit=", StringComparison.Ordinal) && ParseFloats(arg["--freeze-orbit=".Length..], 3) is { } fo)
+                freezeOrbit = fo;
         }
         return new ViewerArgs(level, exitAfterLoad, printLevels, camera, screenshot, character, animation, frame, orbit, settle,
-            collision, play, input, spawn, look, flipLift, duel, aggression, passive);
+            collision, play || range is not null, input, spawn, look, flipLift, duel, aggression, passive, range, weapon,
+            partnerWeapon, partners, freezeOrbit);
     }
 
     private static float[]? ParseFloats(string text, int count)

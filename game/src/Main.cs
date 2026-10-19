@@ -72,6 +72,7 @@ public partial class Main : Node3D
         AddChild(_play);
         _play.ScriptFinished += OnScriptFinished;
         _play.DuelFailed += message => Fail($"Duel: {message}");
+        _play.RangeFailed += message => Fail($"Range: {message}");
 
         var ui = new CanvasLayer();
         AddChild(ui);
@@ -408,6 +409,15 @@ public partial class Main : Node3D
         if (_args.Aggression is { } aggression) _play.Roster.SetAggression(aggression);
         if (_args.Passive) _play.Roster.SetPassive(true);
         if (_args.Duel is { } duel) _play.StartDuel(duel);
+        if (_args.Range is { } range)
+        {
+            if (_args.Weapon is not { } weapon)
+            {
+                Fail("--range needs --weapon=NAME");
+                return;
+            }
+            _play.StartRange(range, weapon, _args.PartnerWeapon, _args.Partners);
+        }
         _play.ScriptedLook = _args.Look is [var lookX, var lookY] ? new Vector2(lookX, lookY) : null;
         _play.SetLit(_charactersLit);
         _levelCharacters?.SetPlayerHidden(true);
@@ -462,12 +472,16 @@ public partial class Main : Node3D
         if (!_args.Batch) Input.MouseMode = playing && !_sparring.Visible ? Input.MouseModeEnum.Captured : Input.MouseModeEnum.Visible;
     }
 
-    /// <summary>The input script ended: freeze for the screenshot, or let her settle and report the walk check.</summary>
+    /// <summary>
+    /// The input script ended: freeze for the screenshot (the camera moved to --freeze-orbit when given), or let her
+    /// settle and report the walk check.
+    /// </summary>
     private void OnScriptFinished()
     {
         if (_args.Screenshot is not null)
         {
             _play.Paused = true;
+            if (_args.FreezeOrbit is [var yaw, var pitch, var distance]) _play.OrbitPlayer(yaw, pitch, distance);
             _screenshotCountdown = _args.SettleFrames;
         }
         else
@@ -478,11 +492,24 @@ public partial class Main : Node3D
 
     /// <summary>
     /// Prints the walk-check line and quits: 0 passed, 5 failed; a duel prints its duel-check line instead and quits with
-    /// 0 or 6 (FPS is judged only with a window).
+    /// 0 or 6, a range its range-check line and 0 or 7 (FPS is judged only with a window).
     /// </summary>
     private void ReportWalkCheck()
     {
         double? fps = DisplayServer.GetName() == "headless" ? null : Engine.GetFramesPerSecond();
+        if (_play.Range is { } range)
+        {
+            bool windowed = fps is not null;
+            GD.Print($"range level {_levelNumber} '{_play.Setup?.Character.ClassName}' {_args.Weapon} vs {_args.Partners} × " +
+                     $"'{_args.Range}' {_args.PartnerWeapon ?? _args.Weapon}: {range.Summary(windowed)}");
+            GetTree().Quit(range.Failures(windowed).Count == 0 ? 0 : 7);
+            return;
+        }
+        if (_args.Range is not null)
+        {
+            Fail("Range: the partners never appeared");
+            return;
+        }
         if (_play.Duel is { } duel)
         {
             var partner = _play.World!.Fighters.FirstOrDefault(f => f != _play.Player)?.Name ?? "?";

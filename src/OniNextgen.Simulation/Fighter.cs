@@ -310,9 +310,9 @@ public sealed class Fighter
     /// The world's shooting phase (R-WorldOrder), after everyone moved: a DropWeapon animation started since the last
     /// check or death drops the weapon (R-Drop), the action frames are served (pickups, holster and draw, disarms), then
     /// the aim toward the intent's point, the weapon's tick at the grip (the triggers count only while it is drawn and
-    /// she is on her feet), a recoil overlay per shot, an empty pull reloading when she has a spare (R-Reload), and the
-    /// reload's overlay: started when the pause before it is over, the magazine full at its action frame (one spare
-    /// spent); a jump before that cancels it (R-ReloadCancel).
+    /// she is on her feet), a recoil overlay per shot, an empty pull or a trigger held on an empty magazine reloading when
+    /// she has a spare (R-Reload), and the reload's overlay: started when the pause before it is over, the magazine full
+    /// at its action frame (one spare spent); a jump before that cancels it (R-ReloadCancel).
     /// </summary>
     internal void Shoot()
     {
@@ -336,7 +336,9 @@ public sealed class Fighter
             Controller.StartOverlay(weapon.Class.Data.RecoilAnimation, OverlaySlot.Weapon);   // R-Recoil: restarts each shot
             EnterCombat();
         }
-        if (LastFire.Dry && able) TryReload();
+        // R-Reload's auto-reload: a dry pull, or the trigger still held when the magazine is empty (the last shot of a
+        // held burst), starts a reload when she has a spare.
+        if (able && (LastFire.Dry || Intent.Fire && weapon.Empty)) TryReload();
         if (!weapon.ReloadPauseOver) return;
         var track = Controller.Overlay(OverlaySlot.Weapon);
         if (!_reloadStarted)

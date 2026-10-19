@@ -294,7 +294,8 @@ public sealed class Weapon
 
     private bool InReload => Phase is WeaponPhase.ReloadPause or WeaponPhase.Reloading or WeaponPhase.AfterReload;
 
-    private static int UsedAmmo(OnwcRecord data, int mode) =>
+    /// <summary>The ammo one shot of firing mode <paramref name="mode"/> spends: the UsedAmmo of its shot slots.</summary>
+    public static int UsedAmmo(OnwcRecord data, int mode) =>
         data.Slots.Where(s => s.IsShot && (s.TriggeredBy == mode || s.TriggeredBy == -1)).Sum(s => s.UsedAmmo);
 
     private bool InMode(int slot, int mode) => Data.Slots[slot].TriggeredBy is var t && (t == mode || t == -1);
