@@ -28,6 +28,8 @@ public sealed class ParticleLibrary
         ParticleActionType.MoveLine, ParticleActionType.MoveGravity, ParticleActionType.MoveResistance,
         ParticleActionType.SetVelocity, ParticleActionType.MoveSpiral, ParticleActionType.RotateX,
         ParticleActionType.RotateY, ParticleActionType.StopIfSlow, ParticleActionType.RandomSwirl,
+        ParticleActionType.EmitParticles, ParticleActionType.EmitActivate, ParticleActionType.EmitDeactivate,
+        ParticleActionType.KillLastEmitted, ParticleActionType.SuperBallTrigger,
     };
 
     private ParticleLibrary(Dictionary<string, ParticleClass> classes, IReadOnlyList<string> warnings, ImpactData impacts)

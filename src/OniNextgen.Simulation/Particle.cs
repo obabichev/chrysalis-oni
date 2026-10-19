@@ -30,6 +30,9 @@ public sealed class Particle
         DisableBelow = new float[actions];
         Array.Fill(EnableBelow, float.NaN);
         Array.Fill(DisableBelow, float.NaN);
+        Emitters = particleClass.Data.Emitters
+            .Select(e => new EmitterState { On = (e.Flags & EmitterFlags.InitiallyOn) != 0, LastPosition = position })
+            .ToArray();
     }
 
     public int Id { get; }
@@ -73,6 +76,18 @@ public sealed class Particle
 
     /// <summary>A weapon's persistent slot particle: never dropped by the cap.</summary>
     public bool IsSlot { get; }
+
+    /// <summary>One state per emitter of the class.</summary>
+    public IReadOnlyList<EmitterState> Emitters { get; }
+
+    /// <summary>R-Prime (SuperBallTrigger): the next wall or character hit raises Explode instead of HitWall/HitCharacter.</summary>
+    public bool Primed { get; internal set; }
+
+    /// <summary>The shooter's multiplier for Inaccurate emitter directions (1 for the player), passed to every child.</summary>
+    public float Inaccuracy { get; internal set; } = 1;
+
+    /// <summary>The particle that emitted this one (null for slots, impact effects of no particle, and test particles).</summary>
+    public Particle? Parent { get; internal set; }
 
     /// <summary>The particle's local +Y in world space.</summary>
     public Vector3 Forward => Vector3.Transform(Vector3.UnitY, Orientation);

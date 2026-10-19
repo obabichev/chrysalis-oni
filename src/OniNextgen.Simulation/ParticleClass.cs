@@ -215,6 +215,7 @@ public sealed class ParticleClass
             Outputs = a.Outputs.Select(VariableIndex).ToArray(),
             Inputs = a.Inputs.Select((v, k) => Input(v, UnitOf(a.Type, k))).ToArray(),
         }).ToArray();
+        Emitters = data.Emitters.Select(e => new CompiledEmitter(e, this)).ToArray();
         EmitterClasses = new ParticleClass?[data.Emitters.Count];
     }
 
@@ -246,6 +247,7 @@ public sealed class ParticleClass
     internal ParticleInput XShorten { get; }
     internal ParticleInput[] VariableInitials { get; }
     internal CompiledAction[] Actions { get; }
+    internal CompiledEmitter[] Emitters { get; }
 
     public bool HasEvent(ParticleEvent e) => _events[(int)e].End > _events[(int)e].First;
 

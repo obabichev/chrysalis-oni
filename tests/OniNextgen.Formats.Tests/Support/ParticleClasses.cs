@@ -47,6 +47,28 @@ public static class ParticleClasses
     public static ParticleValue V(string variable) => ParticleValue.Variable(variable);
     public static ParticleValue N(string name) => ParticleValue.Instance(name);
 
+    /// <summary>An emitter: rate, position, direction and speed codes with their parameters given by slot (p0–p11).</summary>
+    public static ParticleEmitter Emitter(string className, EmitterRate rate = EmitterRate.Instant,
+        EmitterDirection direction = EmitterDirection.Straight, float speed = 0, EmitterFlags flags = EmitterFlags.None,
+        short threshold = 0, float probability = 1, float copies = 1, EmitterLink? link = null,
+        EmitterPosition position = EmitterPosition.Point, EmitterSpeed speedKind = EmitterSpeed.Uniform,
+        EmitterOrientation orientation = EmitterOrientation.LocalPosY,
+        EmitterOrientation up = EmitterOrientation.LocalPosZ, params (int Slot, ParticleValue Value)[] parameters)
+    {
+        var p = new ParticleValue[Par3.EmitterParameters];
+        p[8] = F(speed);
+        foreach (var (slot, value) in parameters) p[slot] = value;
+        return new ParticleEmitter(className, flags, threshold, probability, copies,
+            link ?? new EmitterLink(EmitterLinkKind.None, -1), rate, position, direction, speedKind, orientation, up, p);
+    }
+
+    /// <summary>An immortal emitter shell: Pulse emits one particle of <paramref name="child"/> from emitter 0 (w1_tap_e01).</summary>
+    public static ParticleClassRecord Shell(string name, string child, float speed = 900) => New(name)
+        .Flags2(ParticleFlags2.Invisible)
+        .Emit(Emitter(child, direction: EmitterDirection.Straight, speed: speed))
+        .On(ParticleEvent.Pulse, ParticleActionType.EmitParticles, I(0), I(1))
+        .Build();
+
     /// <summary>
     /// A w1_tap_p01-like bolt: 30 s life, MoveLine and the beam's shortening (1 → 0 at −22.5/s) in Update, Chop on
     /// HitWall, collides with walls and characters and carries the damage owner.

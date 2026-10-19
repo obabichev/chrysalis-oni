@@ -7,8 +7,8 @@ namespace OniNextgen.Simulation;
 /// Every live particle of a combat world, stepped once per tick after the characters move (spec §3.2, R-WorldOrder).
 /// A particle class runs as data: its variables, its event lists and their actions (<see cref="ParticleActions"/>).
 /// Each tick every particle that existed at the start of the step runs, in creation order (R-TickOrder): the Update
-/// list, the sweep against the level and its hit events, the lifetime countdown and the Lifetime event, then its
-/// emitters. Particles created during the step run from the next tick. Random numbers come from one generator seeded by
+/// list (after BrokenLink when its link died, and following the link with LockPositionToLink), the sweep against the
+/// level and its hit events, the lifetime countdown and the Lifetime event, then its emitters. Particles created during the step run from the next tick. Random numbers come from one generator seeded by
 /// <see cref="CombatSettings.ParticleSeed"/>, drawn in creation and action order (R-Draw), so a world replays exactly.
 /// </summary>
 public sealed class ParticleWorld
@@ -57,7 +57,12 @@ public sealed class ParticleWorld
     /// and counted (R-ParticleCap) unless it is a weapon's slot particle; null when dropped or killed by its Create list.
     /// </summary>
     public Particle? Create(ParticleClass particleClass, Vector3 position, Quaternion orientation, Vector3 velocity,
-        Fighter? owner, Particle? link = null, bool slot = false)
+        Fighter? owner, Particle? link = null, bool slot = false) =>
+        Create(particleClass, position, orientation, velocity, owner, link, slot, parent: null);
+
+    /// <summary>A creation by <paramref name="parent"/> (an emitter or an effect): the child knows it and inherits its inaccuracy before its Create list runs.</summary>
+    internal Particle? Create(ParticleClass particleClass, Vector3 position, Quaternion orientation, Vector3 velocity,
+        Fighter? owner, Particle? link, bool slot, Particle? parent)
     {
         if (!slot && _live >= Settings.MaxParticles)
         {
@@ -68,6 +73,8 @@ public sealed class ParticleWorld
         Created++;
         _live++;
         _particles.Add(p);
+        p.Parent = parent;
+        if (parent is not null) p.Inaccuracy = parent.Inaccuracy;
         InitialiseVariables(p);
         float life = particleClass.Lifetime.Read(p, Random);
         p.Immortal = life <= 0;
@@ -100,6 +107,9 @@ public sealed class ParticleWorld
             _depth--;
         }
     }
+
+    /// <summary>EmitParticles: <paramref name="count"/> emissions of emitter #<paramref name="emitter"/> now, whether it is on or not; the particles created.</summary>
+    public int Emit(Particle parent, int emitter, int count) => ParticleEmitters.Emit(this, parent, emitter, count);
 
     /// <summary>Puts a particle (a weapon's slot) at a new place and frame; its velocity is unchanged.</summary>
     public void Place(Particle particle, Vector3 position, Quaternion orientation)
@@ -177,11 +187,19 @@ public sealed class ParticleWorld
     private void StepParticle(Particle p)
     {
         p.Age++;
+        if (p.Link is { Alive: false })
+        {
+            p.Link = null;
+            Send(p, ParticleEvent.BrokenLink);
+            if (!p.Alive) return;
+        }
+        if (p.Link is { } link && (p.Class.Data.Flags2 & ParticleFlags2.LockPositionToLink) != 0) p.Position = link.Position;
         p.PreviousPosition = p.Position;
         p.Offset = Vector3.Zero;
         Send(p, ParticleEvent.Update);
         if (!p.Alive) return;
         CountDown(p);
+        if (p.Alive) ParticleEmitters.Run(this, p);
     }
 
     /// <summary>

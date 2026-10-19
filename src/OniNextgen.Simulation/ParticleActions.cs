@@ -174,6 +174,24 @@ internal static class ParticleActions
                 if (turnVelocity) p.Velocity = Vector3.Transform(p.Velocity, turn);
                 break;
             }
+            case A.EmitParticles:
+                w.Emit(p, Index(w, p, a, 0), (int)MathF.Round(Read(w, p, a, 1)));
+                break;
+            case A.EmitActivate:
+                if (Emitter(w, p, a) is { } on) on.Restart(p.Position);
+                break;
+            case A.EmitDeactivate:
+                if (Emitter(w, p, a) is { } off) off.On = false;
+                break;
+            case A.KillLastEmitted:
+                // The previous flash goes when the next shot comes (Chop: no Die event).
+                if (Emitter(w, p, a)?.LastEmitted is { Alive: true } last) w.Kill(last, raiseDie: false);
+                break;
+            case A.SuperBallTrigger:
+                // R-Prime: on release, the emitter's last particle explodes on its next hit if it is younger than FuseTime.
+                if (Emitter(w, p, a)?.LastEmitted is { Alive: true } ball && ball.Age < Read(w, p, a, 1)) ball.Primed = true;
+                break;
+
             case A.StopIfSlow:
                 if (p.Velocity.Length() < Read(w, p, a, 0))
                 {
@@ -197,6 +215,12 @@ internal static class ParticleActions
     {
         if (variable >= 0) p.Floats[variable] = value;
     }
+
+    private static int Index(ParticleWorld w, Particle p, CompiledAction a, int input) => (int)MathF.Round(Read(w, p, a, input));
+
+    /// <summary>The emitter an action names by its first input, null when out of range.</summary>
+    private static EmitterState? Emitter(ParticleWorld w, Particle p, CompiledAction a) =>
+        Index(w, p, a, 0) is var i && i >= 0 && i < p.Emitters.Count ? p.Emitters[i] : null;
 
     /// <summary>The action index an Enable/Disable action names (an index into the class's action array), null when out of range.</summary>
     private static int? ActionIndex(ParticleWorld w, Particle p, CompiledAction a)
