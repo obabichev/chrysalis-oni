@@ -149,7 +149,8 @@ Probability /65535 and the LinkTo mapping [O, D].
   int16 particle count, 2 pad, int32 sound index (−1 none), int32 first particle), material nodes (8 B: int16
   material, int16 effect count, int32 first effect).
 - **`DBMT`** (TMBD) raw: tag, size, int32 1, int32 count (1637), entries of char[32] material + char[32] texture.
-  Unlisted textures are Default.
+  Unlisted textures are Default. Names are case-sensitive: 258 textures occur twice in different case with different
+  materials (`COVCRATE_4` Soft, `covcrate_4` Cloth); level TXMP names match exactly as often as case-insensitively.
 - `ONIA` is a per-character animation→impact table (melee), not used by particles.
 
 ## 2. Semantics
@@ -423,8 +424,11 @@ flashes and CollisionEffects use 3). Location: 0 impact point, 1 impact point + 
 **Lookup [W + R-Impact]:** ImpactType selects the impact; the hit material comes from the wall texture (DBMT) or the
 character's bone (CBPM). If the material has no entry, walk ParentMaterial up to Default (XML:Mtrl); if the impact
 has no content at all, walk ParentImpact (XML:Impt). The wiki itself calls the order and the modifier rule
-unconfirmed. Rule: material chain first, then the impact chain; spawn every entry whose Modifier is Any or equals
-the action's. In the reachable set the impact-parent fallback adds **no** class (checked) [D]. Component Damage entries (decals, glass
+unconfirmed. Rule: **per component** (Impact, Damage, Projectile), walk the impact chain and, for each impact, the
+material chain (material chain first, then the impact chain); the first pair with an entry of that component whose
+Modifier is Any or equals the action's spawns every such entry; an entry without particles (a sound) still ends the
+walk. Per component because the data needs it: `w1_tap` on Metal has a sound-only Impact entry on Metal, and its
+bullet hole and wall flash (`d__BULLETHOLE`, `w1_tap_x01`) only as a Damage entry on Solid [D]. In the reachable set the impact-parent fallback adds **no** class (checked) [D]. Component Damage entries (decals, glass
 cracks) are spawned too but may be skipped by the renderer (decals are milestone 7).
 
 Impact types reached: `w1_tap`(Light), `w2_sap`(Light), `w3_phr`(Any), `w4_psm`(Light), `w5_sbg`(Heavy),
@@ -516,7 +520,7 @@ Attractor; Position Cylinder, BodySurface, BodyBones; display Vector; DamageType
 | R-BlastDist, R-BlastLOS | distance to nearest bone sphere; no LOS check (setting) |
 | R-Overlay, R-KDSum | Normal hits = HitOverlay only; MinorKnockdown sum decays 0.95/tick |
 | R-NoBlock | particles cannot be blocked |
-| R-Impact | material chain first, then impact chain; Any or equal modifier |
+| R-Impact | per component: material chain first, then impact chain; Any or equal modifier |
 | R-WeaponParticles | slot particles persistent, attached to the weapon; event mapping §2.4 |
 | R-MissingClass | missing classes inert + warning |
 | R-Orphans | children outlive parents |
