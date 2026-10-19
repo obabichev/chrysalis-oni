@@ -11,14 +11,11 @@ namespace OniNextgen.Game;
 /// (barrel along its facing, weapon +Z up) at its position, which hovers at HoveringHeight, with the Glow texture
 /// (GlowAmmo while loaded) on the floor under its bounding box once it has landed, a square as long as the weapon
 /// scaled by GlowTextureScale; a power-up is a
-/// placeholder box coloured by kind (the PWRU object names no geometry). Both fade out over the last
-/// <see cref="FadeTicks"/> ticks before a dropped weapon disappears.
+/// placeholder box coloured by kind (the PWRU object names no geometry). A fading dropped weapon turns transparent
+/// with its <see cref="WorldItem.Opacity"/> (R-Drop: over its last <see cref="Pickups.FadeTicks"/> ticks).
 /// </summary>
 public sealed class ItemView
 {
-    /// <summary>A fading item becomes transparent over its last this many ticks.</summary>
-    public const float FadeTicks = 60;
-
     /// <summary>The glow lies this far above the floor (units), against z-fighting.</summary>
     public const float GlowLift = 0.05f;
 
@@ -111,7 +108,7 @@ public sealed class ItemView
         var at = OniSpace.ToEngine(System.Numerics.Vector3.Lerp(item.PreviousPosition, item.Position, Math.Clamp(alpha, 0, 1)));
         _root.Position = new Vector3(at.X, at.Y, at.Z);
         _root.Rotation = new Vector3(0, item.Facing, 0);
-        float fade = float.IsFinite(item.FadeLeft) ? Math.Clamp(item.FadeLeft / FadeTicks, 0, 1) : 1;
+        float fade = item.Opacity;
         _body.Transparency = 1 - fade;
         if (_glow is null) return;
         _glow.Visible = item.Landed;

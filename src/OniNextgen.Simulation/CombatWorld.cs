@@ -47,8 +47,11 @@ public sealed record CombatSettings
     /// <summary>R-BlastLOS: a blast hurts only characters it can see (the data has no such test; off).</summary>
     public bool BlastLineOfSight { get; init; }
 
-    /// <summary>R-Drop: dropped weapons never fade (wp_disable_fade).</summary>
-    public bool DisableFade { get; init; }
+    /// <summary>
+    /// R-Drop: dropped weapons never fade (wp_disable_fade). On by default, a remaster choice: in the original (false) a
+    /// dropped weapon lies <see cref="Pickups.FreeTicks"/> and fades out over <see cref="Pickups.FadeTicks"/>.
+    /// </summary>
+    public bool DisableFade { get; init; } = true;
 }
 
 /// <summary>
@@ -92,13 +95,14 @@ public sealed class CombatWorld
 
     /// <summary>
     /// Puts a weapon in the world at <paramref name="position"/> (it falls from there): placed weapons and NoFade ones
-    /// never fade, dropped ones after <see cref="Pickups.FadeTicks"/> unless <see cref="CombatSettings.DisableFade"/>.
+    /// never fade; dropped ones are gone after <see cref="Pickups.FreeTicks"/> + <see cref="Pickups.FadeTicks"/> when
+    /// <see cref="CombatSettings.DisableFade"/> is off (on by default: they stay).
     /// The weapon must be detached (no fighter holds it).
     /// </summary>
     public WorldItem AddItem(Weapon weapon, Vector3 position, bool placed = false)
     {
         bool fades = !placed && !Settings.DisableFade && (weapon.Class.Data.Flags & WeaponFlags.NoFade) == 0;
-        var item = new WorldItem(_nextItemId++, weapon, null, position, fades ? Pickups.FadeTicks : float.PositiveInfinity);
+        var item = new WorldItem(_nextItemId++, weapon, null, position, fades ? Pickups.FreeTicks + Pickups.FadeTicks : float.PositiveInfinity);
         _items.Add(item);
         return item;
     }

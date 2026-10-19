@@ -1,4 +1,5 @@
 using System.Numerics;
+using OniNextgen.Formats.Domain;
 
 namespace OniNextgen.Simulation;
 
@@ -28,11 +29,13 @@ public readonly record struct PlayerInput(float Forward, float Right, float Came
 /// taken), and for as long as a weapon is drawn. Left mouse fires a drawn weapon and punches otherwise; F always
 /// punches (R-ArmedMelee); the weapon aims where the camera's centre ray first meets the level or a character (R-AimPoint).
 /// Q (swap) picks up the item in reach, else holsters or draws the weapon; E drops it (R-Pickup, R-Holster, R-Drop).
+/// Her <see cref="SemiAutomatic"/> weapons fire once per press (R-SemiAuto).
 /// </summary>
 public sealed class PlayerBrain : IBrain
 {
     private int _stanceUntil = int.MinValue;
-    private bool _swapHeld;
+    private bool _swapHeld, _fireHeld, _fireBuffered;
+    private int _fireBlocked;
 
     /// <summary>The controls of the next tick (the host sets them before each world step).</summary>
     public PlayerInput Input { get; set; }
@@ -48,6 +51,30 @@ public sealed class PlayerBrain : IBrain
         var i = Input;
         bool armed = self.Armed;
         bool punch = i.Punch || !armed && i.Fire;
+        bool fire = armed && i.Fire;
+        bool firePressed = i.Fire && !_fireHeld;
+        _fireHeld = i.Fire;
+        if (armed && self.Weapon is { } held && SemiAutomatic.Applies(held.Class))
+        {
+            // R-SemiAuto: a press is one tick of trigger. One made while the last shot is under way waits for it as
+            // long as that takes; one she cannot use (draw, pickup, stun, melee, reload) waits at most the input buffer.
+            if (firePressed)
+            {
+                _fireBuffered = true;
+                _fireBlocked = 0;
+            }
+            fire = false;
+            if (_fireBuffered && !held.TriggerBusy)
+            {
+                if (self.CanPullTrigger)
+                {
+                    fire = true;
+                    _fireBuffered = false;
+                }
+                else if (++_fireBlocked > self.Controller.Settings.InputBufferTicks) _fireBuffered = false;
+            }
+        }
+        else _fireBuffered = false;
         if (punch || i.Kick) _stanceUntil = world.Tick + self.Stats.FightModeTicks;
         InStance = self.Alive && (self.InCombat || world.Tick < _stanceUntil || armed);
         Vector3? aimPoint = null;
@@ -60,7 +87,7 @@ public sealed class PlayerBrain : IBrain
         var direction = MovementIntent.FromCamera(i.Forward, i.Right, i.CameraYaw);
         Vector2? face = InStance ? MovementIntent.FromCamera(1, 0, i.CameraYaw) : null;
         return new CombatIntent(new MovementIntent(direction, i.Walk, i.Sprint, i.Jump, i.Crouch, face), punch, i.Kick,
-            Fire: armed && i.Fire, AltFire: armed && i.AltFire, Reload: i.Reload, PickUp: pickUp, Holster: holster,
+            Fire: fire, AltFire: armed && i.AltFire, Reload: i.Reload, PickUp: pickUp, Holster: holster,
             Drop: i.DropWeapon, AimPoint: aimPoint);
     }
 
@@ -68,7 +95,23 @@ public sealed class PlayerBrain : IBrain
     public void Reset()
     {
         _stanceUntil = int.MinValue;
+        _fireHeld = _fireBuffered = false;
         InStance = false;
         AimTarget = null;
     }
+}
+
+/// <summary>
+/// R-SemiAuto (remaster): weapon classes the player fires once per press, though their data says Automatic (hold to
+/// repeat). Original: w1_tap is Automatic (5 shots/s held); remaster: the player's w1 fires one shot per press, a press
+/// during the shot delay firing as soon as it ends, a press she cannot use yet (<see cref="Fighter.CanPullTrigger"/>)
+/// waiting at most the input buffer (ControllerSettings.InputBufferTicks). Other holders (AI) and other classes keep
+/// the data's behaviour.
+/// </summary>
+public static class SemiAutomatic
+{
+    /// <summary>The class names (ONWC names) the player's brain fires semi-automatically.</summary>
+    public static readonly IReadOnlySet<string> Classes = new HashSet<string>(StringComparer.Ordinal) { "w1_tap" };
+
+    public static bool Applies(WeaponClass weaponClass) => Classes.Contains(weaponClass.Name);
 }

@@ -407,10 +407,11 @@ Final windowed checks (2026-10-19, on 25e4ff6 plus docs): `dotnet test` 692 pass
   the mercury bow's knockdown, the screamer's and the Van de Graaff's homing, blast falloff, knockback, the wave motion
   cannon's warm-up.
 - The controls: left click fire (punch unarmed), F punch, right click kick, middle click fire2, R reload, Q pick up or
-  holster/draw, E drop, F5 respawn, G spawn; auto-reload when firing on empty (also with the trigger held).
+  holster/draw, E drop, F5 respawn, G spawn; auto-reload when firing on empty (also with the trigger held, except the player's semi-automatic `w1_tap`, R-SemiAuto:
+  it reloads on the next click on the empty magazine).
 - Aiming without assist: the crosshair is the screen centre, so with the default camera (behind her, pitch −0.25 rad)
-  it sits on the back of her head and the target is hidden behind her at 4 m (hud.png). Proposal for the feel review,
-  not done: an over-the-shoulder offset of the play camera (about 0.4 m to her right) while a weapon is drawn.
+  it sat on the back of her head and the target was hidden behind her at 4 m (hud.png). Done after the feel test:
+  R-ShoulderCam (below).
 - The pickup reach (6 units around, Mid from 6 to 14 above the feet), the hit overlays, whether holstered weapons
   should show (they are hidden), self-damage from the SBG's fragments (blast radius 40: a ball exploding 4 m away blows
   the shooter up and she drops her gun).
@@ -441,3 +442,22 @@ Final windowed checks (2026-10-19, on 25e4ff6 plus docs): `dotnet test` 692 pass
   readings of the frame rate.
 - A shot gives no Hit overlay to a fallen or airborne victim (Task 14 fix, weapons.md §10): the hit flash and knockback
   of the knockdowns (knockdown-drop.png) are the reaction, not the overlay.
+
+## M4b feel-test follow-ups (branch `m4b-feel`, pending the user)
+- Dropped weapons stay (R-Drop, remaster): drop a gun (E) or knock an armed partner down and wait well over 90 s: the
+  gun still lies there. With `--weapon-fade` it lies 80 s, then fades out over 10 s and is gone (placed guns never fade).
+- R-SemiAuto: with `w1_tap` (level 2's start, or from the B rack) each left click fires one shot, holding fires one shot only, and a click
+  during the shot delay fires as soon as it ends; a click while she cannot fire (drawing, picking up, stunned, punching,
+  reloading) waits at most 8 ticks for the trigger to connect, then is dropped; `w2_sap` still fires while held, and
+  partners with `w1_tap` still fire short bursts.
+- Weapon rack: B (or `--armory`) lays w1…w9 and w11 in a row 3 m in front of Konoko, 1.75 m apart, w1 on her left, each
+  with two clips (red boxes) or cells (green) just beyond it; all fall to the floor; Q picks each up, full; B again
+  replaces the row (what she picked up stays hers). In a narrow room some land beyond walls or on a floor below.
+- R-ShoulderCam: draw a weapon (Q) and the camera glides (about a quarter second) over her right shoulder, 2 m
+  behind: Konoko left of the centre, the crosshair clear of her body, the laser (w1, w3) ending at the crosshair on a
+  standing partner; holster, drop or die and it glides back behind her; a closer zoom (wheel) is kept. Turn with a wall
+  at her right: the camera slides in toward her (over about 0.05 s, not in one frame) instead of entering the wall, and
+  slides back out when it ends (the status line's `side` shows the offset). Seen by Claude (2026-10-19, AE level 1,
+  `--range=striker_easy_1 --weapon=w1_tap --passive`): Konoko left of centre, the locked crosshair on the striker, the
+  laser ending at its ring; arm 2.1 m. A wall behind her (arm 0.9 m) keeps the camera outside it. The wall-on-the-right
+  case is still not screenshot-checked: no scripted set-up put a wall within 0.85 m of her right side (fix round 1).

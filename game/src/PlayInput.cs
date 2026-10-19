@@ -8,7 +8,7 @@ namespace OniNextgen.Game;
 /// in the project's input map at startup so a gamepad can be bound to the same names later. Keys are physical (WASD
 /// stays put on other layouts). Mouse look is raw mouse motion (an action cannot carry a delta); zoom, fire (left
 /// button), the secondary fire (middle button) and kick (right button) are mouse actions; F punches, Q picks up or
-/// holsters and draws, E drops, R reloads, F5 respawns.
+/// holsters and draws, E drops, R reloads, F5 respawns, B lays out the weapon rack (a testing aid).
 /// </summary>
 public static class PlayInput
 {
@@ -16,6 +16,7 @@ public static class PlayInput
     public const string Sprint = "sprint", Walk = "walk", Jump = "jump", Crouch = "crouch";
     public const string Fire = "fire", AltFire = "fire2", Punch = "punch", Kick = "kick";
     public const string Swap = "swap", DropWeapon = "drop_weapon", Reload = "reload", Respawn = "respawn";
+    public const string WeaponRack = "weapon_rack";
     public const string SparSpawn = "spar_spawn", SparClear = "spar_clear", SparPrevious = "spar_previous", SparNext = "spar_next";
     public const string SparPassive = "spar_passive", SparCalmer = "spar_calmer", SparFiercer = "spar_fiercer";
     public const string ZoomIn = "camera_zoom_in", ZoomOut = "camera_zoom_out";
@@ -35,6 +36,7 @@ public static class PlayInput
         Add(DropWeapon, Key.E);
         Add(Reload, Key.R);
         Add(Respawn, Key.F5);
+        Add(WeaponRack, Key.B);
         Add(SparSpawn, Key.G);
         Add(SparClear, Key.X);
         Add(SparPrevious, Key.Bracketleft);

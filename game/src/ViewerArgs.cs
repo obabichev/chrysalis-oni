@@ -29,13 +29,16 @@ namespace OniNextgen.Game;
 /// partners holding their fire until she has reloaded and fired. --freeze-orbit=yaw,pitch,distance: when a scripted run
 /// freezes for its --screenshot, the play camera moves to that orbit around Konoko (as --orbit: degrees, degrees, metres,
 /// yaw 0 = behind her), e.g. a side view of a scripted range, whose camera otherwise looks past her at the partner.
+/// --weapon-fade turns the original fade of dropped weapons back on (R-Drop; by default they stay). --armory lays out the
+/// weapon rack (B in Play: every real weapon with two spares, in a row in front of Konoko) once she stands on the floor.
 /// Pure C# (no Godot types) so the tests can compile it.
 /// </summary>
 public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels, float[]? Camera = null, string? Screenshot = null,
     string? Character = null, string? Animation = null, int? Frame = null, float[]? Orbit = null, int SettleFrames = 30,
     bool ShowCollision = false, bool Play = false, string? Input = null, float[]? Spawn = null, float[]? Look = null,
     bool FlipLift = false, string? Duel = null, float? Aggression = null, bool Passive = false, string? Range = null,
-    string? Weapon = null, string? PartnerWeapon = null, int Partners = 1, float[]? FreezeOrbit = null)
+    string? Weapon = null, string? PartnerWeapon = null, int Partners = 1, float[]? FreezeOrbit = null,
+    bool WeaponFade = false, bool LayOutWeapons = false)
 {
     /// <summary>Running unattended: never open dialogs, quit with an exit code instead.</summary>
     public bool Batch => ExitAfterLoad || PrintLevels || Screenshot is not null || ScriptedPlay;
@@ -51,6 +54,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
         int? level = null, frame = null;
         int settle = 30, partners = 1;
         bool exitAfterLoad = false, printLevels = false, collision = false, play = false, flipLift = false, passive = false;
+        bool weaponFade = false, layOutWeapons = false;
         float[]? camera = null, orbit = null, spawn = null, look = null, freezeOrbit = null;
         string? screenshot = null, character = null, animation = null, input = null, duel = null;
         string? range = null, weapon = null, partnerWeapon = null;
@@ -83,6 +87,10 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 play = true;
             else if (arg == "--flip-lift")
                 flipLift = true;
+            else if (arg == "--weapon-fade")
+                weaponFade = true;
+            else if (arg == "--armory")
+                layOutWeapons = true;
             else if (arg.StartsWith("--input=", StringComparison.Ordinal) && arg.Length > "--input=".Length)
                 input = arg["--input=".Length..];
             else if (arg.StartsWith("--spawn=", StringComparison.Ordinal) && ParseFloats(arg["--spawn=".Length..], 4) is { } at)
@@ -109,7 +117,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
         }
         return new ViewerArgs(level, exitAfterLoad, printLevels, camera, screenshot, character, animation, frame, orbit, settle,
             collision, play || range is not null, input, spawn, look, flipLift, duel, aggression, passive, range, weapon,
-            partnerWeapon, partners, freezeOrbit);
+            partnerWeapon, partners, freezeOrbit, weaponFade, layOutWeapons);
     }
 
     private static float[]? ParseFloats(string text, int count)

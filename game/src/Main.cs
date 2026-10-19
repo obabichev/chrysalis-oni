@@ -403,12 +403,14 @@ public partial class Main : Node3D
             }
         }
         _play.FlipLift = _args.FlipLift;
+        _play.WeaponFade = _args.WeaponFade;
         _play.SetArmory(_weapons ?? new WeaponAssets(Armory.Empty), placements);
         _play.Start(player, _characterTextures, script, _args.Play ? _args.Orbit : null, _args.Spawn, _level?.ShotSource);
         _play.SetClasses(classes);
         if (_args.Aggression is { } aggression) _play.Roster.SetAggression(aggression);
         if (_args.Passive) _play.Roster.SetPassive(true);
         if (_args.Duel is { } duel) _play.StartDuel(duel);
+        if (_args.LayOutWeapons) _play.LayOutWeaponsWhenPlaced();
         if (_args.Range is { } range)
         {
             if (_args.Weapon is not { } weapon)

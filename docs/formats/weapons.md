@@ -9,8 +9,8 @@ Evidence tags: **[W]** oni2.net wiki (OBD:ONWC, XML:ONWC, OBD:BINA/OBJC/WEAP, �
 XML:ONCC, BSL:Variables, BSL:Functions, BSL:Inventory management, Gameplay, Seven, Cheats, Quotes/Manual), **[D]**
 measured on the data (OniSplit XML of AE level0/level1, our own Python decoding of the `.dat`/`.raw` of every level
 of both sets, our pose sampler), **[K]** the game's own `key_config.txt` (AE), **[B]** a BSL variable's documented
-default, **[R-…]** a rule we define because the data cannot decide it. Units: 1 unit ≈ 10 cm, 1 tick = 1/60 s,
-angles in radians unless stated.
+default, **[L]** behaviour read from the original engine (described in our own words), **[R-…]** a rule we define
+because the data cannot decide it. Units: 1 unit ≈ 10 cm, 1 tick = 1/60 s, angles in radians unless stated.
 
 **AE = vanilla for weapons [D].** All 12 `ONWC` are byte-identical in both sets except link values, the 4 padding
 bytes at 0x71C, and the off-hand IK block 0x9C–0xBF, which AE zeroes and vanilla fills for the rifles (§2.3). The
@@ -156,8 +156,11 @@ w1 w2 w5 w7 w8; energy cells feed w3 w4 w6 w9 (and w11).
   for the rifle, character frame), not at a hip or the back. Where the original draws a holstered weapon (if at all)
   must come from the user's memory: [R-HolsterView] below.
 - **Dropped weapon:** floats at `HoveringHeight` above the floor with the `Glow`/`GlowAmmo` texture on the floor
-  under its bounding box [W]; it fades after a while unless NoFade (`wp_fadetime` 360 "free time for powerups" [B],
-  `wp_disable_fade` 0 [B]; the wiki says `wp_fade_time` has no visible effect).
+  under its bounding box [W]. It lies 4800 ticks (80 s), then its alpha fades out over 600 ticks (10 s) and it is
+  removed; a player's and a killed enemy's alike; picking it up starts the timers again on the next drop [L]. The class
+  flag NoFade or `wp_disable_fade` (0 [B]) keeps it forever [L]. `wp_fadetime` (360, "free time for powerups" [B]) is
+  registered but nothing reads it [L], which is why the wiki finds it has no visible effect. (Earlier versions of this
+  page took the 360 as the fade time.)
 - **Pickup point:** weapon position + `PickupHandleOffset` on **world** axes (a documented original bug that makes the
   WMC hard to pick up [W]); the tolerance is hard-coded and unknown [W].
 
@@ -400,6 +403,19 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
   weapons (today only w11) the warm-up runs to its shot once pulled, even if the trigger is let go (for any other weapon
   the shot after a warm-up needs the trigger still held, or its ActiveFrames); both firing modes share one cooldown; fire2 needs SecondaryFire and a second firing mode. A
   pull on an empty magazine is a dry pull (no Start). The particle events: particles.md §2.4.
+- **R-SemiAuto [R] (remaster, after the M4b feel test).** Original: w1_tap is Automatic (held, it fires every 12
+  ticks = 5 shots/s). Remaster: the player's w1 fires one shot per press, as a modern semi-automatic pistol (and as
+  the user remembers it). A press is one tick of trigger, so the release delay still runs; a press while the last
+  shot is under way (firing or its cooldown, `Weapon.TriggerBusy`) is buffered and fires on the first tick the weapon
+  can fire again (a press 5 ticks after a shot fires 12 ticks after it), however long that takes. A press while the
+  trigger cannot reach the weapon (`Fighter.CanPullTrigger` false: a draw, holster or pickup playing, R-FireGate's stun,
+  hit, throw or melee attack, or a reload phase including the pauses before and after it) stays buffered for at most
+  the controller's input buffer (`ControllerSettings.InputBufferTicks`, 8 ticks, counted while it is blocked): a press
+  5 ticks before the trigger connects again fires on that tick, one 20 ticks before is dropped. A press emitted on a
+  tick whose own world step then closes the gate (a hit landing that tick) is still lost. Holding the trigger through
+  the last round does not auto-reload a semi-automatic weapon; a press on the empty magazine does (dry pull). Only the
+  player's brain applies it (`PlayerBrain`, classes in `SemiAutomatic.Classes`: `w1_tap`); AI holders and every other
+  weapon (w2 automatic pistol included) keep the data's behaviour.
 - **R-FireGate [R].** She fires and starts a reload only when alive and able to act: not thrown or lying down, not
   stunned or staggered (no controller hold except a block's), not in a knockdown, blow-up or dead landing, not in a hit
   reaction before its hit stun ends, and not in a melee attack animation (punch, kick, throw); a pickup, holster or
@@ -448,10 +464,14 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
 - **R-HolsterView.** Pistol at the right hip, rifle on the back, offsets chosen by eye (the data has none; ask the user
   what the original showed; hiding it is the fallback).
 - **R-Drop.** Drop key or a DropWeapon animation start (knockdowns, blown-ups, plain throw targets) or death: the
-  weapon leaves the hand at its current transform, falls to the floor, then hovers at HoveringHeight; it fades after
-  360 ticks unless NoFade or the sandbox disables fading.
-  Implemented (milestone 4b): the item starts at the grip point and falls at 0.06 u/tick² (R-PartGravity) to the
-  floor below plus HoveringHeight; the 360 ticks count from the drop; placed weapons and power-ups never fade.
+  weapon leaves the hand at its current transform, falls to the floor, then hovers at HoveringHeight; original: it lies
+  4800 ticks, fades out over 600 and is gone, unless NoFade or `wp_disable_fade` [L] (§2.2).
+  **Remaster: dropped weapons stay** (the user's choice, the modern convention): `CombatSettings.DisableFade` is on by
+  default; `--weapon-fade` (Play) turns the original fade back on.
+  Implemented (milestone 4b, fade corrected after the feel test): the item starts at the grip point and falls at
+  0.06 u/tick² (R-PartGravity) to the floor below plus HoveringHeight; with fading on, the 4800 + 600 ticks count from
+  the drop (`Pickups.FreeTicks`, `Pickups.FadeTicks`) and the view's alpha falls linearly over the last 600
+  (`WorldItem.Opacity`); placed weapons and power-ups never fade.
   The DropWeapon flag is read per animation, not per type: of the plain throw targets Konoko's `KONCOMthrow_fw_p_tgt`
   (Thrown1) and most running ones (Konoko's Thrown7 and Thrown10, the striker and ninja families' Thrown5–7 and
   Thrown10) lack it, so their victims keep the gun.
@@ -559,6 +579,11 @@ are the choices running them made necessary, tagged **[R]** like the others. The
   or not; with a rifle PunchRifle first, R-ArmedMelee); **middle mouse fires the secondary mode** (only `w11_ba1` has
   one; Oni binds fire2 to a mouse button, the spec gave it no key); R reloads; Q picks up the item in reach, else
   holsters or draws; E drops; F5 respawns in Play (in the free viewer it still toggles labels); G spawns a partner.
+- **Weapon rack [R] (testing aid, after the M4b feel test).** B in Play (`--armory` once at the start) lays every real
+  weapon (`Armory.RealWeapons`: w1–w9 and w11; not w10_sni or w12_ba2) in a row across Konoko's facing, 30 units ahead,
+  17.5 apart, w1 on her left, each full, with two spare clips or cells (by `UsesCells`) 6 units beyond it; everything
+  starts 8 units above her feet and falls to the floor below it, and never fades. B again first takes away what is left
+  of the previous row (`WeaponRack`).
 - **Auto-reload (R-Reload, made concrete).** In the shooting phase a dry pull (a press on an empty magazine) **or the
   trigger held while the magazine is empty** starts a reload when she has a spare, under the same conditions as R
   (drawn, on the floor, not holstering, picking up, thrown or lying). Without it a held burst ended at `0/10 +1 clips`
@@ -572,9 +597,25 @@ are the choices running them made necessary, tagged **[R]** like the others. The
 - **R-AimPoint as built.** The camera's centre ray meets the level or a fighter's bone spheres (else 5000 units out);
   the fighter faces the camera (combat stance), the aiming screen bends her toward the point, and each shot slot turns
   to it only when it lies within `Weapon.MaxAimTurn` = 45° of the barrel (a muzzle through a wall shoots along the
-  barrel). The laser sight follows the barrel, not the aim point, so it can end a little off the crosshair (w1 at a
-  standing partner: on his thighs while the shots go to the crosshair point); during a reload it points where the
-  reload pose holds the gun.
+  barrel). The laser sight follows the barrel, not the aim point. With the camera straight behind her it ended a little
+  off the crosshair (w1 at a standing partner: on his thighs while the shots went to the crosshair point); with
+  R-ShoulderCam (below) it ends at the crosshair ring in the same set-up. During a reload it points where the reload
+  pose holds the gun.
+- **R-ShoulderCam [R] (after the M4b feel test).** With the camera straight behind her the centre ray (the crosshair)
+  ran through her head and hid the target. While she has a weapon drawn (not holstered, not unarmed, alive) the play
+  camera blends, eased over 0.25 s and independent of the frame rate, to an over-the-shoulder framing (like Genshin
+  Impact's aiming mode): 0.6 m to the camera's right of the pivot and 2.0 m behind that point (or the user's zoom when
+  closer); the pivot stays at 1.45 m × body scale above her feet, already her shoulder height (Konoko is 1.71 m), so
+  she stands left of the screen centre and the crosshair is clear of her body. It blends back on holster, drop,
+  death; a respawn or a reset starts from the plain orbit. Collision: the sphere is swept sideways from the pivot to
+  the shoulder point first, then backward from the free shoulder point. A wall on the right limits the offset (`Margin`
+  short of where the sphere touches it); the applied offset moves in toward that limit at 0.6 m per 0.05 s
+  (`SideShrinkSeconds`) rather than in one frame, but never lags more than `SideSlack` (0.15 m, less than the sphere's
+  radius less the margin) beyond it, so the camera never enters the wall: only a wall appearing that close within one
+  frame clamps it at once. When the wall ends it grows back no faster than the aim blend (status line: `side`).
+  Mouse look stays direct. A scripted range or duel turns the camera so the centre ray, not the pivot's line, crosses
+  its partner (`PlayCamera.YawToward`: asin(offset / distance) to the left). Seen (w1 at a standing partner, level 1):
+  the laser now ends at the crosshair ring on him (before: on his thighs). `game/src/PlayCamera.cs`.
 - **Grip pose.** The weapon sits in the weapon-hand fist of the pose without the transition blend (animation frame,
   weapon and hit overlays, aiming screen), so muzzles and drawn guns agree except during blends (≤ 8 ticks).
 - **R-OverlayPose.** Replaced bones take the overlay's rotation; used-but-not-replaced bones add the overlay's rotation

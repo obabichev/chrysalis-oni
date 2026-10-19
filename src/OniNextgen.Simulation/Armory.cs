@@ -40,6 +40,19 @@ public sealed class Armory
     public WeaponClass? Find(string name) => Weapons.GetValueOrDefault(name);
 
     /// <summary>
+    /// The weapons a character can really use (milestone 4b spec §7.1): every class but w10_sni (never used) and w12_ba2
+    /// (the Wave Motion Cannon's beam), in weapon number order (w11_ba1 last).
+    /// </summary>
+    public IReadOnlyList<string> RealWeapons => Weapons.Keys
+        .Where(n => n is not ("w10_sni" or "w12_ba2"))
+        .OrderBy(Number).ThenBy(n => n, StringComparer.Ordinal)
+        .ToList();
+
+    /// <summary>The weapon number of a class name (w11_ba1 → 11; int.MaxValue when it has none).</summary>
+    public static int Number(string name) =>
+        name.Length > 1 && int.TryParse(name.AsSpan(1, Math.Max(name.IndexOf('_') - 1, 0)), out int number) ? number : int.MaxValue;
+
+    /// <summary>
     /// A placed character's starting weapon and spares (weapons.md §5.1, R-Magazine, R-Inventory): the CHAR's weapon at
     /// its ammo percentage (InfiniteAmmo kept), drawn; its spare clips and cells, capped at <see cref="Inventory.Cap"/>
     /// for the player and uncapped for the others. An unarmed placement or an unknown weapon name gives no weapon.

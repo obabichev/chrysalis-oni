@@ -16,6 +16,7 @@ public partial class DebugOverlay : MarginContainer
         "F4 characters on/off · F5 labels (free view) · F6 start only · F7 character lighting · F9 collision\n" +
         "Play: WASD move (camera-relative; with a target in front: toward/around/away from it) · F punch · right click kick\n" +
         "left click fire (punch when unarmed) · middle click fire2 · R reload · Q pick up, else holster/draw · E drop\n" +
+        "B lay out every weapon (full, two spares each) in front of her; again replaces the row\n" +
         "mouse look (aims) · wheel zoom · Shift sprint · Alt walk · Space jump · Ctrl/C crouch (in the air: flip) · F5 respawn · F8 free camera\n" +
         "Sparring: G spawn a partner · [ ] partner class · P passive · −/= aggression · X clear · F10 settings panel";
 

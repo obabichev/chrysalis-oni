@@ -91,6 +91,20 @@ public class ViewerArgsTests
     }
 
     [Fact]
+    public void Weapon_fade_is_off_unless_asked_for()
+    {
+        Assert.True(ViewerArgs.Parse(new[] { "--level=1", "--play", "--weapon-fade" }).WeaponFade);
+        Assert.False(ViewerArgs.Parse(new[] { "--level=1", "--play" }).WeaponFade);
+    }
+
+    [Fact]
+    public void Armory_lays_out_the_weapon_rack_once()
+    {
+        Assert.True(ViewerArgs.Parse(new[] { "--level=1", "--play", "--armory" }).LayOutWeapons);
+        Assert.False(ViewerArgs.Parse(new[] { "--level=1", "--play" }).LayOutWeapons);
+    }
+
+    [Fact]
     public void Duel_names_the_partner_class_and_aggression_is_a_fraction()
     {
         var args = ViewerArgs.Parse(new[] { "--level=1", "--play", "--duel=striker_easy_1", "--aggression=0.8", "--input=wait:1s" });

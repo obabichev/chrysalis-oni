@@ -84,6 +84,12 @@ public sealed class Weapon
     /// <summary>The particle world the slots live in (null when detached).</summary>
     public ParticleWorld? Particles => _particles;
 
+    /// <summary>
+    /// The last pull is still under way: firing (warm-up, release delay, active frames) or a shot's cooldown that does not
+    /// end on the next tick, so a trigger pressed next tick would not fire (R-SemiAuto buffers the press until it clears).
+    /// </summary>
+    public bool TriggerBusy => _mode >= 0 || _cooldown > 1;
+
     /// <summary>The pause before the reload is over: the fighter may start the reload overlay.</summary>
     public bool ReloadPauseOver => Phase == WeaponPhase.Reloading;
 
