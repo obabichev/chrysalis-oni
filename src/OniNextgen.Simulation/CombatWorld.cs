@@ -46,13 +46,16 @@ public sealed record CombatSettings
 
     /// <summary>R-BlastLOS: a blast hurts only characters it can see (the data has no such test; off).</summary>
     public bool BlastLineOfSight { get; init; }
+
+    /// <summary>R-Drop: dropped weapons never fade (wp_disable_fade).</summary>
+    public bool DisableFade { get; init; }
 }
 
 /// <summary>
 /// Every character of a fight, stepped together at 60 Hz in a fixed order so the result is deterministic (spec §3.1):
 /// brains think (all of them, on the previous tick's world), fighters prepare (attack input starts attacks, so every
 /// fighter's new animation starts before anyone moves), controllers move them through the level, then characters are pushed apart (vertical cylinders), the fighters shoot (each weapon places its slot particles at the posed grip and fires), the particles step
-/// (R-WorldOrder), and attacks land (R-HitTest).
+/// (R-WorldOrder), attacks land (R-HitTest), and the items lying in the world fall, rest and fade.
 /// </summary>
 public sealed class CombatWorld
 {
@@ -60,7 +63,8 @@ public sealed class CombatWorld
     private readonly HitTest _hitTest = new();
     private readonly List<HitEvent> _hits = new();
     private readonly List<ShotEvent> _shots = new();
-    private int _nextId = 1;
+    private readonly List<WorldItem> _items = new();
+    private int _nextId = 1, _nextItemId = 1;
 
     public CombatWorld(ICollisionWorld level, CombatSettings? settings = null, ParticleLibrary? particles = null)
     {
@@ -82,6 +86,37 @@ public sealed class CombatWorld
 
     /// <summary>The shots that hurt someone in the last tick (particle damage, in the order it was dealt).</summary>
     public IReadOnlyList<ShotEvent> Shots => _shots;
+
+    /// <summary>The weapons and power-ups lying in the world, in creation order.</summary>
+    public IReadOnlyList<WorldItem> Items => _items;
+
+    /// <summary>
+    /// Puts a weapon in the world at <paramref name="position"/> (it falls from there): placed weapons and NoFade ones
+    /// never fade, dropped ones after <see cref="Pickups.FadeTicks"/> unless <see cref="CombatSettings.DisableFade"/>.
+    /// The weapon must be detached (no fighter holds it).
+    /// </summary>
+    public WorldItem AddItem(Weapon weapon, Vector3 position, bool placed = false)
+    {
+        bool fades = !placed && !Settings.DisableFade && (weapon.Class.Data.Flags & WeaponFlags.NoFade) == 0;
+        var item = new WorldItem(_nextItemId++, weapon, null, position, fades ? Pickups.FadeTicks : float.PositiveInfinity);
+        _items.Add(item);
+        return item;
+    }
+
+    /// <summary>Puts a power-up in the world (placed: it never fades).</summary>
+    public WorldItem AddItem(PowerUpKind kind, Vector3 position)
+    {
+        var item = new WorldItem(_nextItemId++, null, kind, position, float.PositiveInfinity);
+        _items.Add(item);
+        return item;
+    }
+
+    /// <summary>Takes an item out of the world (picked up).</summary>
+    public void RemoveItem(WorldItem item)
+    {
+        item.Gone = true;
+        _items.Remove(item);
+    }
 
     /// <summary>
     /// Adds a fighter at <paramref name="position"/> facing <paramref name="facing"/> (radians), put on the floor below
@@ -155,6 +190,8 @@ public sealed class CombatWorld
             thrower.LastHit = f.LastHit = hit;
             _hits.Add(hit);
         }
+        foreach (var item in _items) item.Step(Level, Settings);
+        _items.RemoveAll(i => i.Gone);
     }
 
     internal void RecordShot(ShotEvent shot) => _shots.Add(shot);

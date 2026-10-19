@@ -425,14 +425,23 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
 - **R-Pickup.** Unarmed: PickupPistol/PickupRifle (Standing, Crouch; Mid when the item is 6–14 units above the feet);
   the weapon attaches at the action frame. Armed + item: PickupObject with the weapon varient. Armed + weapon (swap):
   drop the held one at the hand, then PickupPistol/Rifle; the new weapon attaches at the action frame.
+  Implemented (milestone 4b): reach = the handle point within 6 units horizontally and from 4 below to 14 above the
+  feet (Mid from 6 up), only once the item has landed; the item is taken when the animation's frame count reaches the
+  action frame (`KONPISpickup_pis_stand` 15: the 15th tick of the animation), fighters served in id order (a later
+  one finds nothing); during a CanPickup animation it is taken at once; a power-up over the carry limit starts nothing.
 - **R-Holster.** Holster (Q): `Holster` overlay with the weapon varient; at its action frame the weapon leaves the hand.
   Draw: `DrawPistol`/`DrawRifle` (plain or Combat); attaches at the action frame. NoHolster weapons cannot be holstered.
   Holstered = unarmed varient and unarmed melee; speed: rifle armed runs 9% slower by its animations, nothing else.
+  Implemented (milestone 4b): the overlay when the class has one, else the full-body animation of the type (the
+  striker family) when the current animation may be replaced, else (no such animation at all) at once; holstering
+  cancels a reload before its action frame; no firing while a holster, draw or pickup plays.
 - **R-HolsterView.** Pistol at the right hip, rifle on the back, offsets chosen by eye (the data has none; ask the user
   what the original showed; hiding it is the fallback).
 - **R-Drop.** Drop key or a DropWeapon animation start (knockdowns, blown-ups, plain throw targets) or death: the
   weapon leaves the hand at its current transform, falls to the floor, then hovers at HoveringHeight; it fades after
   360 ticks unless NoFade or the sandbox disables fading.
+  Implemented (milestone 4b): the item starts at the grip point and falls at 0.06 u/tick² (R-PartGravity) to the
+  floor below plus HoveringHeight; the 360 ticks count from the drop; placed weapons and power-ups never fade.
 - **R-ArmedMelee.** Armed: fire1 (left mouse) fires, punch key (F in Oni) punches, kick key kicks. Punch with a rifle
   asks for PunchRifle first, then Punch; everything else uses R-Varient with the weapon bit (Combat moves are
   admitted). Spec's controls give armed punches no key: see the amendments.

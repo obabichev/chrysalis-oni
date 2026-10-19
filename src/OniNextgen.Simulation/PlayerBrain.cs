@@ -27,10 +27,12 @@ public readonly record struct PlayerInput(float Forward, float Right, float Came
 /// and lasts as long as her combat mode (the class's fight-mode timer, renewed by every press and every hit dealt or
 /// taken), and for as long as a weapon is drawn. Left mouse fires a drawn weapon and punches otherwise; F always
 /// punches (R-ArmedMelee); the weapon aims where the camera's centre ray first meets the level or a character (R-AimPoint).
+/// Q (swap) picks up the item in reach, else holsters or draws the weapon; E drops it (R-Pickup, R-Holster, R-Drop).
 /// </summary>
 public sealed class PlayerBrain : IBrain
 {
     private int _stanceUntil = int.MinValue;
+    private bool _swapHeld;
 
     /// <summary>The controls of the next tick (the host sets them before each world step).</summary>
     public PlayerInput Input { get; set; }
@@ -51,10 +53,15 @@ public sealed class PlayerBrain : IBrain
         Vector3? aimPoint = null;
         AimTarget = null;
         if (i.Aim is { } ray) (aimPoint, AimTarget) = world.Aim(ray, self);
+        bool swap = i.Swap && !_swapHeld;
+        _swapHeld = i.Swap;
+        bool pickUp = swap && Pickups.Nearest(world, self) is not null;
+        bool holster = swap && !pickUp && self.Weapon is not null;
         var direction = MovementIntent.FromCamera(i.Forward, i.Right, i.CameraYaw);
         Vector2? face = InStance ? MovementIntent.FromCamera(1, 0, i.CameraYaw) : null;
         return new CombatIntent(new MovementIntent(direction, i.Walk, i.Sprint, i.Jump, i.Crouch, face), punch, i.Kick,
-            Fire: armed && i.Fire, AltFire: armed && i.AltFire, Reload: i.Reload, AimPoint: aimPoint);
+            Fire: armed && i.Fire, AltFire: armed && i.AltFire, Reload: i.Reload, PickUp: pickUp, Holster: holster,
+            Drop: i.DropWeapon, AimPoint: aimPoint);
     }
 
     /// <summary>Leaves the combat stance at once (respawn).</summary>

@@ -102,6 +102,22 @@ public sealed class Fighter
     /// <summary>What her weapon did on the last tick (shots, a dry pull).</summary>
     public WeaponTick LastFire { get; private set; }
 
+    /// <summary>A pickup animation plays; the item is taken at its action frame (R-Pickup).</summary>
+    public bool PickingUp => _pickup is not null;
+
+    /// <summary>The weapon line of the overlay: <c>w1_tap 7/10 +2 clips</c>, then <c>reloading</c> or <c>holstered</c>; <c>unarmed</c>.</summary>
+    public string WeaponState
+    {
+        get
+        {
+            if (Weapon is not { } w) return "unarmed";
+            bool cells = w.Class.UsesCells;
+            int spares = Inventory.Spares(cells);
+            string state = $"{w.Class.Name} {w.Magazine}/{w.Class.Data.MaxShots} +{spares} {(cells ? "cells" : "clips")}";
+            return Holstered ? state + " holstered" : Reloading ? state + " reloading" : state;
+        }
+    }
+
     /// <summary>The intent of the last tick, and the target it named (living, not itself).</summary>
     public CombatIntent Intent { get; private set; }
     public Fighter? Target { get; private set; }
@@ -170,7 +186,11 @@ public sealed class Fighter
     private int _handBone;
     private AnimationVarient _weaponVarient;
     private MoveAnimation? _reloadOverlay;
-    private bool _reloadStarted, _reloadHeld;
+    private bool _reloadStarted, _reloadHeld, _pickUpHeld, _holsterHeld, _dropHeld;
+    private WorldItem? _pickup;
+    private MoveAnimation? _pickupAnimation, _holsterAnimation;
+    private int _actionTransitions;
+    private bool _drawing;
 
     /// <summary>First phase of a tick: take the intent (facing the target when it has one) and serve attack input.</summary>
     internal void Prepare(CombatIntent intent)
@@ -193,7 +213,13 @@ public sealed class Fighter
         Controller.InCombat = InCombat;
         AimPoint = intent.AimPoint;
         if (intent.Reload && !_reloadHeld) TryReload();   // R-Reload
+        if (intent.Drop && !_dropHeld) Drop();   // R-Drop
+        if (intent.Holster && !_holsterHeld) StartHolster();   // R-Holster
+        if (intent.PickUp && !_pickUpHeld) StartPickUp();   // R-Pickup
         _reloadHeld = intent.Reload;
+        _dropHeld = intent.Drop;
+        _holsterHeld = intent.Holster;
+        _pickUpHeld = intent.PickUp;
         Attacks.Update(intent, _move);
         if (intent.Guard && Alive && !Controller.Animation.IsAttack)
         {
@@ -254,6 +280,7 @@ public sealed class Fighter
         weapon.Detach();
         Weapon = null;
         Holstered = false;
+        _holsterAnimation = null;
         Aim = null;
         Controller.WeaponVarient = AnimationVarient.None;
         return weapon;
@@ -273,6 +300,7 @@ public sealed class Fighter
     /// </summary>
     internal void Shoot()
     {
+        ServeActionFrames();
         if (Weapon is not { } weapon)
         {
             Aim = null;
@@ -280,7 +308,8 @@ public sealed class Fighter
             return;
         }
         if (Reloading && !Controller.OnFloor) InterruptReload();
-        bool able = Alive && Armed && Reactions.StanceOf(Controller) is not (Stance.Thrown or Stance.Fallen);
+        bool able = Alive && Armed && _pickup is null && _holsterAnimation is null
+                    && Reactions.StanceOf(Controller) is not (Stance.Thrown or Stance.Fallen);
         Aim = Armed && AimPoint is { } point ? AnglesTo(point) : null;
         var input = able ? new WeaponInput(Intent.Fire, Intent.AltFire) : default;
         LastFire = weapon.Step(input, Grip(), Armed ? AimPoint : null);
@@ -305,7 +334,7 @@ public sealed class Fighter
     /// <summary>Begins a reload when the weapon is drawn, not full, she has a spare of its kind and stands (R-Reload).</summary>
     private void TryReload()
     {
-        if (!Alive || !Armed || Weapon is not { } weapon || !Controller.OnFloor) return;
+        if (!Alive || !Armed || Weapon is not { } weapon || !Controller.OnFloor || _holsterAnimation is not null || _pickup is not null) return;
         if (Reactions.StanceOf(Controller) is Stance.Thrown or Stance.Fallen) return;
         if (!weapon.CanReload(Inventory.Spares(weapon.Class.UsesCells)) || !weapon.BeginReload()) return;
         _reloadStarted = false;
@@ -339,6 +368,137 @@ public sealed class Fighter
         return new AimAngles(MathF.Atan2(Vector3.Dot(d, left), Vector3.Dot(d, forward)),
             MathF.Atan2(d.Y, MathF.Sqrt(d.X * d.X + d.Z * d.Z)));
     }
+
+    /// <summary>
+    /// R-Drop: the weapon leaves her hand where the hand is and falls (a holstered one from her hand too); null when she
+    /// has none.
+    /// </summary>
+    internal WorldItem? Drop()
+    {
+        if (Weapon is null) return null;
+        var at = Grip().Translation;
+        var weapon = ReleaseWeapon()!;
+        var item = World.AddItem(weapon, at);
+        item.Facing = Facing;
+        return item;
+    }
+
+    /// <summary>
+    /// R-Pickup on the pickup key with an item in reach: during a CanPickup animation (slides, rolls) it is taken at
+    /// once; otherwise a weapon swaps (the held one is dropped at the hand) and the unarmed PickupPistol/PickupRifle
+    /// (the Mid one for a high item) plays, a power-up plays PickupObject (with her weapon's varient; over the carry
+    /// limit nothing happens); the item is taken at the animation's action frame.
+    /// </summary>
+    private void StartPickUp()
+    {
+        if (!Alive || _pickup is not null || !Controller.OnFloor || Pickups.Nearest(World, this) is not { } item) return;
+        if (Controller.Animation.Has(AnimationFlags.CanPickup))
+        {
+            Take(item);
+            return;
+        }
+        if (item.PowerUp is { } kind && !CanCarry(kind)) return;
+        bool mid = Pickups.IsMid(this, item);
+        T type = item.Weapon is { } w
+            ? (w.Class.IsRifle ? (mid ? T.PickupRifleMid : T.PickupRifle) : (mid ? T.PickupPistolMid : T.PickupPistol))
+            : mid ? T.PickupObjectMid : T.PickupObject;
+        if (!Controller.CanInterrupt || Reactions.StanceOf(Controller) is not (Stance.Standing or Stance.Crouching)) return;
+        if (Controller.Moves.Candidates(Controller.State, type, Controller.Varient).Count == 0) return;
+        if (item.Weapon is not null) Drop();   // a swap: the held weapon goes first
+        if (Controller.TryStart(type) is not { } started) return;
+        _pickup = item;
+        _pickupAnimation = started.Animation;
+        _actionTransitions = Controller.Transitions;
+        Attacks.Break();
+    }
+
+    private bool CanCarry(PowerUpKind kind) => kind switch
+    {
+        PowerUpKind.Ammo => Inventory.Uncapped || Inventory.Clips < Inventory.Cap,
+        PowerUpKind.EnergyCell => Inventory.Uncapped || Inventory.Cells < Inventory.Cap,
+        _ => false,
+    };
+
+    /// <summary>Takes an item that is still there: a weapon into her hand (drawn), a power-up into the inventory.</summary>
+    private void Take(WorldItem item)
+    {
+        if (item.Gone) return;   // someone else got it first (fighters are served in id order)
+        if (item.Weapon is { } weapon)
+        {
+            if (Weapon is not null) Drop();
+            World.RemoveItem(item);
+            Arm(weapon);
+        }
+        else if (item.PowerUp is { } kind && Inventory.TryAdd(kind)) World.RemoveItem(item);
+    }
+
+    /// <summary>
+    /// R-Holster on the holster key: a drawn weapon is put away (not NoHolster; a reload is cancelled), a holstered one
+    /// drawn, by the class's Holster or DrawPistol/DrawRifle overlay, else its full-body animation (the striker family,
+    /// when the current animation may be replaced), else at once; the weapon moves at the animation's action frame.
+    /// </summary>
+    private void StartHolster()
+    {
+        if (!Alive || Weapon is not { } weapon || _holsterAnimation is not null || _pickup is not null) return;
+        _drawing = Holstered;
+        if (!_drawing && (weapon.Class.Data.Flags & WeaponFlags.NoHolster) != 0) return;
+        if (!_drawing) InterruptReload();
+        var type = _drawing ? (weapon.Class.IsRifle ? T.DrawRifle : T.DrawPistol) : T.Holster;
+        var animation = Controller.StartOverlay(type, OverlaySlot.Weapon) ?? Controller.TryStart(type)?.Animation;
+        if (animation is null)
+        {
+            // A class with neither animation holsters or draws at once; one that has them but cannot start them now does nothing.
+            if (!Moves.Overlays.Any(o => o.Type == type) && !Moves.Animations.Any(a => a.Type == type)) ToggleHolster();
+            return;
+        }
+        _holsterAnimation = animation;
+        _actionTransitions = Controller.Transitions;
+    }
+
+    private void ToggleHolster()
+    {
+        if (Weapon is not { } weapon) return;
+        Holstered = !_drawing;
+        weapon.SetLive(_drawing);
+        Controller.WeaponVarient = _drawing ? _weaponVarient : AnimationVarient.None;
+        if (!_drawing) Aim = null;
+    }
+
+    /// <summary>The pickup, holster and draw animations reach their action frames (or were cut short: nothing happens).</summary>
+    private void ServeActionFrames()
+    {
+        if (_pickup is { } item && _pickupAnimation is { } pickup)
+        {
+            if (Controller.Animation != pickup || Controller.Transitions != _actionTransitions) _pickup = null;
+            else if (Controller.Frame >= ActionFrame(pickup))
+            {
+                _pickup = null;
+                Take(item);
+            }
+        }
+        if (_holsterAnimation is not { } holster) return;
+        bool reached, playing;
+        if (holster.IsOverlay)
+        {
+            var track = Controller.Overlay(OverlaySlot.Weapon);
+            playing = track.Animation == holster;
+            reached = playing && track.Frame >= ActionFrame(holster);
+        }
+        else
+        {
+            playing = Controller.Animation == holster && Controller.Transitions == _actionTransitions;
+            reached = playing && Controller.Frame >= ActionFrame(holster);
+        }
+        if (reached)
+        {
+            _holsterAnimation = null;
+            ToggleHolster();
+        }
+        else if (!playing) _holsterAnimation = null;
+    }
+
+    /// <summary>The frame an action happens on: the animation's action frame, its last frame when it has none.</summary>
+    private static int ActionFrame(MoveAnimation a) => a.ActionFrame >= 0 ? a.ActionFrame : a.FrameCount - 1;
 
     private bool HasArmedStand(AnimationVarient varient) =>
         Moves.Animations.Any(a => a.Type == T.Stand && (a.Varient & varient & WeaponVarients.Mask) != 0);

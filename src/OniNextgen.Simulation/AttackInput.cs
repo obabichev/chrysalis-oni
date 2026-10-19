@@ -201,13 +201,20 @@ public sealed class AttackControl
             C.SetFacing(MathF.Atan2(face.X, face.Y));
     }
 
-    /// <summary>The type a press asks for now: the combo step when the press belongs to the chain (R-ComboWindow), else R-AttackInput.</summary>
+    /// <summary>
+    /// The type a press asks for now: the combo step when the press belongs to the chain (R-ComboWindow), else
+    /// R-AttackInput; with a drawn rifle a plain punch asks for the rifle-butt PunchRifle first (R-ArmedMelee).
+    /// </summary>
     private AnimationType? Next(AttackPress p)
     {
         if (LastAttack is { } last && C.State == AnimationState.Standing && InWindow(p)
             && AttackInput.ComboStep(last, p) is { } step && C.Moves.Candidates(AnimationState.Standing, step, C.Varient).Count > 0)
             return step;
-        return AttackInput.Basic(C.State, p);
+        var type = AttackInput.Basic(C.State, p);
+        if (type == T.Punch && _fighter is { Armed: true, Weapon.Class.IsRifle: true }
+            && C.Moves.Candidates(C.State, T.PunchRifle, C.Varient).Count > 0)
+            return T.PunchRifle;
+        return type;
     }
 
     /// <summary>R-ComboWindow: pressed from 8 ticks before the chain's attack started until its last frame.</summary>

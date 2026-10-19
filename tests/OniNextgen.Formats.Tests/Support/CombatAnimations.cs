@@ -32,7 +32,7 @@ public static class CombatAnimations
         bool atomic = true, AnimationVarient varient = AnimationVarient.Combat, F flags = F.None, int endInterpolation = 0,
         TramAttack[]? attacks = null, int softPause = 0, string[]? links = null, int invulnerableStart = 0,
         int invulnerableEnd = 0, TramThrow? throwInfo = null, TramSelfDamage[]? selfDamage = null, float finalRotation = 0,
-        float reach = 0, float[]? toeHeights = null, params TramShortcut[] shortcuts) => new()
+        float reach = 0, float[]? toeHeights = null, int actionFrame = -1, params TramShortcut[] shortcuts) => new()
     {
         Name = "TRAM" + name,
         Type = type,
@@ -58,6 +58,7 @@ public static class CombatAnimations
         MaxReach = reach,
         AttackRing = Enumerable.Repeat(reach, 36).ToArray(),
         ToeHeights = toeHeights ?? Array.Empty<float>(),
+        ActionFrame = actionFrame,
     };
 
     private static TramShortcut Sc(S from, int length, bool replaceAtomic = false) => new(from, (ushort)length, replaceAtomic);
@@ -252,11 +253,26 @@ public static class CombatAnimations
                                        | BoneMask.LeftFist | BoneMask.RightShoulder | BoneMask.RightArm | BoneMask.RightWrist | BoneMask.RightFist;
 
     /// <summary>
-    /// The armed overlays the weapon tests need beyond <see cref="MoveAnimations.KonokoArmedAnimations"/>: the mercury
-    /// bow's recoil (30 frames, from Anything) and reload (100 frames, action frame 75, from Standing) (weapons.md §3.1).
+    /// The armed animations the weapon tests need beyond <see cref="MoveAnimations.KonokoArmedAnimations"/> (weapons.md
+    /// §3.1, frames and action frames as in Konoko's set): the mercury bow's recoil (30 frames, from Anything) and reload
+    /// (100 frames, action frame 75, from Standing); the weapon pickups (unarmed, atomic, standing ones end crouched),
+    /// the power-up pickups (unarmed and with the pistol), the rifle's holster and draw overlays, and the rifle-butt
+    /// strike PunchRifle (frames 18–24, 15 damage, KnockdownHead).
     /// </summary>
     public static List<MoveAnimation> KonokoArmedCombat() => new()
     {
+        Anim("KONPISpickup_pis_stand", T.PickupPistol, S.Standing, S.Crouch, 39, varient: Plain, actionFrame: 15),
+        Anim("KONPISpickup_pis_cr", T.PickupPistol, S.Crouch, S.Crouch, 30, height: 5f, varient: Plain, actionFrame: 9),
+        Anim("KONRIFpickup_rif_stand", T.PickupRifle, S.Standing, S.Crouch, 39, varient: Plain, actionFrame: 15),
+        Anim("KONPISpickup_mid", T.PickupPistolMid, S.Standing, S.Standing, 35, varient: Plain, actionFrame: 15),
+        Anim("KONOKOpickup_stand", T.PickupObject, S.Standing, S.Crouch, 45, varient: Plain, actionFrame: 20),
+        Anim("KONPISpickup_stand", T.PickupObject, S.Standing, S.Crouch, 45, varient: AnimationVarient.RightPistol, actionFrame: 19),
+        MoveAnimations.Overlay("KONRIFholster", T.Holster, S.Standing, S.Standing, 22, AnimationVarient.RightRifle, BoneMask.Chest,
+            RifleArms, actionFrame: 15, flags: F.Atomic),
+        MoveAnimations.Overlay("KONOKOdraw_rif", T.DrawRifle, S.Standing, S.Standing, 25, used: BoneMask.Chest, replaced: RifleArms,
+            actionFrame: 8, flags: F.Atomic),
+        Anim("KONRIFcomb_p", T.PunchRifle, S.Standing, S.Standing, 55, varient: AnimationVarient.RightRifle, reach: 14f,
+            attacks: new[] { Part(18, 24, 15, T.KnockdownHead, hitLength: 10) }),
         MoveAnimations.Overlay("KONRIFrecoil_mercury", T.MercuryBowRecoil, S.Anything, S.Anything, 30, AnimationVarient.RightRifle,
             used: BoneMask.Mid | BoneMask.Chest | BoneMask.Head | BoneMask.RightArm | BoneMask.RightWrist | BoneMask.RightFist),
         MoveAnimations.Overlay("KONRIFreload_merc_o", T.ReloadMercuryBow, S.Standing, S.Anything, 100, AnimationVarient.RightRifle,

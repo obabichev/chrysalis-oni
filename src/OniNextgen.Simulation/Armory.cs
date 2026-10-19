@@ -40,6 +40,21 @@ public sealed class Armory
     public WeaponClass? Find(string name) => Weapons.GetValueOrDefault(name);
 
     /// <summary>
+    /// A placed character's starting weapon and spares (weapons.md §5.1, R-Magazine, R-Inventory): the CHAR's weapon at
+    /// its ammo percentage (InfiniteAmmo kept), drawn; its spare clips and cells, capped at <see cref="Inventory.Cap"/>
+    /// for the player and uncapped for the others. An unarmed placement or an unknown weapon name gives no weapon.
+    /// </summary>
+    public void Equip(Fighter fighter, CharacterPlacement placement, bool player)
+    {
+        var inventory = fighter.Inventory;
+        inventory.Uncapped = !player;
+        inventory.Clips = player ? Math.Min(placement.SpareClips, Inventory.Cap) : placement.SpareClips;
+        inventory.Cells = player ? Math.Min(placement.SpareCells, Inventory.Cap) : placement.SpareCells;
+        if (!placement.HasWeapon || Find(placement.Weapon) is null) return;
+        fighter.Arm(Create(placement.Weapon, placement.AmmoPercentage, placement.InfiniteAmmo));
+    }
+
+    /// <summary>
     /// A new weapon of the class <paramref name="name"/>: full (a placed or spawned weapon, R-PlacedAmmo), or a
     /// character's at its ammo percentage (R-Magazine).
     /// </summary>
