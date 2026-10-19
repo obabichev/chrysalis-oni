@@ -275,10 +275,10 @@ public partial class Main : Node3D
                 // sparring partners (milestone 4 spec §3.2), while the files are open; the data set's armory once.
                 var setup = play ? PlayerLoader.Load(data, number) : null;
                 var placed = play ? CombatClassLoader.LoadPlaced(data, number) : null;
-                var weapons = play && armory is null ? LoadArmory(data) : null;
+                (Armory Armory, IReadOnlyDictionary<string, ParticleArt> Art)? weapons = play && armory is null ? LoadArmory(data) : null;
                 return (loaded, LoadLevelCharacters(data, number), setup, placed, weapons);
             });
-            if (loadedArmory is not null && ReferenceEquals(data, _data)) _weapons = new WeaponAssets(loadedArmory);
+            if (loadedArmory is { } fresh && ReferenceEquals(data, _data)) _weapons = new WeaponAssets(fresh.Armory, fresh.Art);
             long decodeMs = clock.ElapsedMilliseconds;
             ShowLevel(level, characters);
             if (play && player is null) throw new InvalidOperationException($"level {number} has no usable player start");
@@ -310,15 +310,20 @@ public partial class Main : Node3D
         }
     }
 
-    /// <summary>The data set's weapons, the particle classes they reach and the impact tables (milestone 4b), timed.</summary>
-    private static Armory LoadArmory(GameData data)
+    /// <summary>
+    /// The data set's weapons, the particle classes they reach and the impact tables (milestone 4b), and the particles'
+    /// decoded textures and geometries, timed.
+    /// </summary>
+    private static (Armory Armory, IReadOnlyDictionary<string, ParticleArt> Art) LoadArmory(GameData data)
     {
         var clock = Stopwatch.StartNew();
         var armory = Armory.Load(data);
-        GD.Print($"armory: {armory.Weapons.Count} weapons, {armory.Particles.Classes.Count} particle classes in {clock.ElapsedMilliseconds} ms");
+        var art = WeaponAssets.DecodeParticleArt(data, armory.Particles);
+        GD.Print($"armory: {armory.Weapons.Count} weapons, {armory.Particles.Classes.Count} particle classes, " +
+                 $"{art.Count} particle textures and geometries in {clock.ElapsedMilliseconds} ms");
         // Expected (R-MissingClass): four classes the weapons name exist in neither data set; printed, not pushed.
         foreach (var warning in armory.Particles.Warnings) GD.Print($"armory: {warning}");
-        return armory;
+        return (armory, art);
     }
 
     /// <summary>Lenient: format errors become issues inside the loader; any other failure loses only the characters, never the level.</summary>

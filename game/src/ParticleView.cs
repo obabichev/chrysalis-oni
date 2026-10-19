@@ -1,0 +1,258 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using OniNextgen.Formats.Domain;
+using OniNextgen.Formats.Templates;
+using OniNextgen.Simulation;
+using NVector3 = System.Numerics.Vector3;
+
+namespace OniNextgen.Game;
+
+/// <summary>
+/// Placeholder drawing of every live particle (milestone 4b spec §3.4, particles.md §8, Rulings: Placeholder visuals),
+/// batched: one <see cref="MultiMesh"/> of unit quads per texture (sprites, rotated sprites, lens flares, flats, discs,
+/// beams, arrows and contrail segments, all additive, tint × alpha) and one per geometry (its M3GM, or a small box).
+/// Positions are interpolated between the last two ticks; the quads' transforms are computed on the CPU each frame
+/// (camera-facing ones from the camera's basis). Decals, Vector particles, the Invisible flag and hidden particles are
+/// not drawn. Sizes (units): a sprite is 2·Scale wide and 2·YScale high; a beam or arrow is 2·YScale wide and
+/// <see cref="BeamLength"/> long; a contrail segment runs from the particle to its link, 2·Scale wide; a geometry is its
+/// mesh × Scale.
+/// </summary>
+public sealed class ParticleView
+{
+    /// <summary>Floats per instance in a multimesh buffer: a 3×4 transform, then the colour.</summary>
+    private const int Stride = 16;
+
+    private static readonly QuadMesh UnitQuad = new() { Size = Vector2.One };
+    private static readonly BoxMesh Box = new() { Size = Vector3.One * 0.2f };
+
+    private readonly ParticleWorld _particles;
+    private readonly WeaponAssets _assets;
+    private readonly Node3D _root = new() { Name = "Particles" };
+    private readonly Dictionary<(bool Geometry, string TexGeom), Batch> _batches = new();
+
+    public ParticleView(ParticleWorld particles, WeaponAssets assets, Node parent)
+    {
+        _particles = particles;
+        _assets = assets;
+        parent.AddChild(_root);
+    }
+
+    /// <summary>Batches drawn in the last frame (one draw call each).</summary>
+    public int DrawCalls { get; private set; }
+
+    /// <summary>Particles drawn in the last frame.</summary>
+    public int Drawn { get; private set; }
+
+    /// <summary>
+    /// A beam's or arrow's length in units (particles.md §8): with ScaleToVelocity, Scale × the speed in units per tick
+    /// ÷ <see cref="BeamSpeedDivisor"/> (judged by eye: w1_tap's bolt, Scale 20 at 15 u/tick, is a 30-unit tracer),
+    /// otherwise 2·Scale.
+    /// </summary>
+    public static float BeamLength(ParticleLook look, bool scaleToVelocity) =>
+        scaleToVelocity ? look.Scale * look.Velocity.Length() / BeamSpeedDivisor : 2 * look.Scale;
+
+    /// <summary>See <see cref="BeamLength"/>.</summary>
+    public const float BeamSpeedDivisor = 10;
+
+    /// <summary>Fills the batches with every visible particle between the previous tick (0) and the last one (1).</summary>
+    public void Render(float alpha, Camera3D camera)
+    {
+        foreach (var batch in _batches.Values) batch.Count = 0;
+        alpha = Math.Clamp(alpha, 0, 1);
+        var eye = camera.GlobalPosition;
+        var camera3 = camera.GlobalBasis;
+        int drawn = 0;
+        foreach (var p in _particles.Particles)
+        {
+            var c = p.Class;
+            if (!p.Alive || p.Hidden || (c.Data.Flags2 & ParticleFlags2.Invisible) != 0) continue;
+            if (c.Display is ParticleDisplayType.Decal or ParticleDisplayType.Vector) continue;
+            var look = _particles.Look(p);
+            var at = Engine(look.Position - (p.Position - p.PreviousPosition) * (1 - alpha));
+            var colour = Colour(look.Tint, look.Alpha);
+            if (c.Display == ParticleDisplayType.Geometry)
+            {
+                var basis = new Basis(ToGodot(look.Orientation)).Scaled(Vector3.One * look.Scale);
+                BatchOf(true, look.TexGeom).Add(basis, at, Colors.White);
+                drawn++;
+                continue;
+            }
+            if (colour.A <= 0) continue;
+            if (QuadOf(c, look, at, eye, camera3) is not { } quad) continue;
+            BatchOf(false, look.TexGeom).Add(quad.Basis, quad.Origin, colour);
+            drawn++;
+        }
+        int calls = 0;
+        foreach (var batch in _batches.Values) calls += batch.Commit();
+        DrawCalls = calls;
+        Drawn = drawn;
+    }
+
+    public void Free()
+    {
+        _root.QueueFree();
+        _batches.Clear();
+    }
+
+    /// <summary>The unit quad's transform for a particle, null when it has no extent.</summary>
+    private static Transform3D? QuadOf(ParticleClass c, ParticleLook look, Vector3 at, Vector3 eye, Basis camera)
+    {
+        float s = look.Scale * OniSpace.Scale, ys = look.YScale * OniSpace.Scale;
+        switch (c.Display)
+        {
+            case ParticleDisplayType.Flat or ParticleDisplayType.Discus:
+            {
+                // In the particle's X–Z plane, facing its +Y.
+                var frame = new Basis(ToGodot(look.Orientation));
+                return new Transform3D(new Basis(frame.X * 2 * s, frame.Z * 2 * ys, frame.Y), at);
+            }
+            case ParticleDisplayType.Beam or ParticleDisplayType.Arrow:
+            {
+                // A beam lies along the particle's +Y, an arrow along its velocity (its +Y when it stands still).
+                var axis = ToGodot(NVector3.Transform(NVector3.UnitY, look.Orientation));
+                if (c.Display == ParticleDisplayType.Arrow && look.Velocity.LengthSquared() > 1e-12f)
+                    axis = ToGodot(NVector3.Normalize(look.Velocity));
+                bool stretch = (c.Data.Flags1 & ParticleFlags1.ScaleToVelocity) != 0;
+                float length = BeamLength(look, stretch) * OniSpace.Scale;
+                // The beam spans [XOffset, XOffset + 1] lengths along its axis; XShorten pulls its tail toward the head.
+                float shorten = Math.Clamp(look.XShorten, 0, 1);
+                float from = look.XOffset * length + shorten * length, to = (look.XOffset + 1) * length;
+                if (to - from <= 1e-5f) return null;
+                return Facing(at + axis * ((from + to) / 2), axis, to - from, 2 * ys, eye, camera);
+            }
+            case ParticleDisplayType.Contrail or ParticleDisplayType.OrientedContrail:
+            {
+                if (look.LinkPosition is not { } link) return null;
+                var tail = Engine(link);
+                var span = at - tail;
+                float length = span.Length();
+                if (length < 1e-5f) return null;
+                var axis = span / length;
+                if (c.Display == ParticleDisplayType.OrientedContrail)
+                {
+                    // In the particle's plane: the ribbon's width runs along its X.
+                    var side = ToGodot(NVector3.Transform(NVector3.UnitX, look.Orientation)) * 2 * s;
+                    return new Transform3D(new Basis(axis * length, side, axis.Cross(side).Normalized()), (at + tail) / 2);
+                }
+                return Facing((at + tail) / 2, axis, length, 2 * s, eye, camera);
+            }
+            default:
+            {
+                // Sprite, RotatedSprite (and lens flares): facing the camera, turned by Rotation about the view axis.
+                var right = camera.X;
+                var up = camera.Y;
+                if (c.Display == ParticleDisplayType.RotatedSprite && look.Rotation != 0)
+                {
+                    float sin = MathF.Sin(look.Rotation), cos = MathF.Cos(look.Rotation);
+                    (right, up) = (right * cos + up * sin, up * cos - right * sin);
+                }
+                return new Transform3D(new Basis(right * 2 * s, up * 2 * ys, camera.Z), at);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A quad along <paramref name="axis"/> turned about it toward the eye (a camera-aligned stretched quad); the texture's
+    /// U runs along the axis (the beam textures are horizontal streaks, XOffset and XShorten act along X).
+    /// </summary>
+    private static Transform3D Facing(Vector3 centre, Vector3 axis, float length, float width, Vector3 eye, Basis camera)
+    {
+        var view = eye - centre;
+        var side = axis.Cross(view);
+        side = side.LengthSquared() > 1e-10f ? side.Normalized() : camera.X;
+        var normal = axis.Cross(side).Normalized();
+        return new Transform3D(new Basis(axis * length, side * width, normal), centre);
+    }
+
+    private Batch BatchOf(bool geometry, string texGeom)
+    {
+        if (_batches.TryGetValue((geometry, texGeom), out var batch)) return batch;
+        var (texture, mesh) = _assets.Particle(texGeom, geometry);
+        Material material;
+        if (geometry)
+        {
+            material = mesh is null
+                ? new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.8f, 0.8f, 0.8f) }
+                : mesh.SurfaceGetMaterial(0);
+        }
+        else
+        {
+            material = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+                VertexColorUseAsAlbedo = true,
+                AlbedoTexture = texture,
+            };
+        }
+        batch = new Batch(geometry ? mesh ?? Box : UnitQuad, material, _root, $"{(geometry ? "M3GM" : "TXMP")}{texGeom}");
+        _batches[(geometry, texGeom)] = batch;
+        return batch;
+    }
+
+    private static Vector3 Engine(NVector3 p)
+    {
+        var e = OniSpace.ToEngine(p);
+        return new Vector3(e.X, e.Y, e.Z);
+    }
+
+    private static Vector3 ToGodot(NVector3 v) => new(v.X, v.Y, v.Z);
+
+    private static Quaternion ToGodot(System.Numerics.Quaternion q) => new(q.X, q.Y, q.Z, q.W);
+
+    /// <summary>An ARGB tint (particles.md §1.3) times the particle's alpha.</summary>
+    private static Color Colour(uint argb, float alpha) => new(
+        ((argb >> 16) & 0xFF) / 255f, ((argb >> 8) & 0xFF) / 255f, (argb & 0xFF) / 255f,
+        Math.Clamp((argb >> 24) / 255f * alpha, 0, 1));
+
+    /// <summary>One multimesh: instances written into a float buffer each frame, its capacity doubling as needed.</summary>
+    private sealed class Batch
+    {
+        private readonly MultiMesh _multimesh;
+        private readonly MultiMeshInstance3D _instance;
+        private float[] _buffer = Array.Empty<float>();
+
+        public Batch(Mesh mesh, Material material, Node3D parent, string name)
+        {
+            _multimesh = new MultiMesh
+            {
+                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = mesh,
+                // Particles fly anywhere in the level: never culled as a whole (recomputing the bounds every frame costs more).
+                CustomAabb = new Aabb(-Vector3.One * 1e5f, Vector3.One * 2e5f),
+            };
+            _instance = new MultiMeshInstance3D
+            {
+                Name = name, Multimesh = _multimesh, MaterialOverride = material,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            };
+            parent.AddChild(_instance);
+        }
+
+        public int Count { get; set; }
+
+        public void Add(Basis basis, Vector3 origin, Color colour)
+        {
+            if ((Count + 1) * Stride > _buffer.Length) Array.Resize(ref _buffer, Math.Max(64, _buffer.Length * 2));
+            int i = Count++ * Stride;
+            _buffer[i + 0] = basis.X.X; _buffer[i + 1] = basis.Y.X; _buffer[i + 2] = basis.Z.X; _buffer[i + 3] = origin.X;
+            _buffer[i + 4] = basis.X.Y; _buffer[i + 5] = basis.Y.Y; _buffer[i + 6] = basis.Z.Y; _buffer[i + 7] = origin.Y;
+            _buffer[i + 8] = basis.X.Z; _buffer[i + 9] = basis.Y.Z; _buffer[i + 10] = basis.Z.Z; _buffer[i + 11] = origin.Z;
+            _buffer[i + 12] = colour.R; _buffer[i + 13] = colour.G; _buffer[i + 14] = colour.B; _buffer[i + 15] = colour.A;
+        }
+
+        /// <summary>Uploads this frame's instances; 1 when it draws, else 0.</summary>
+        public int Commit()
+        {
+            int capacity = _buffer.Length / Stride;
+            if (_multimesh.InstanceCount != capacity) _multimesh.InstanceCount = capacity;
+            _multimesh.VisibleInstanceCount = Count;
+            _instance.Visible = Count > 0;
+            if (Count == 0) return 0;
+            RenderingServer.MultimeshSetBuffer(_multimesh.GetRid(), _buffer);
+            return 1;
+        }
+    }
+}

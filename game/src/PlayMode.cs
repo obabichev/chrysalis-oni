@@ -36,6 +36,7 @@ public partial class PlayMode : Node3D
     private readonly Dictionary<WorldItem, ItemView> _items = new();
     private IReadOnlyList<CharacterPlacement> _placements = Array.Empty<CharacterPlacement>();
     private WeaponAssets _weaponAssets = new(Armory.Empty);
+    private ParticleView? _particles;
     private PlayCamera _camera = null!;
     private PlayerSetup? _setup;
     private CombatWorld? _world;
@@ -127,6 +128,7 @@ public partial class PlayMode : Node3D
         _camera.IgnoreBody(_level.Body);
         _world = new CombatWorld(_level, null, Armory.Particles);
         LevelItems.Populate(_world, setup.Weapons, setup.PowerUps, Armory);
+        _particles = new ParticleView(_world.Particles, _weaponAssets, this);
         SpawnPlayer();
         _script = script;
         _scriptTick = 0;
@@ -234,6 +236,8 @@ public partial class PlayMode : Node3D
         _views.Clear();
         foreach (var item in _items.Values) item.Free();
         _items.Clear();
+        _particles?.Free();
+        _particles = null;
         _assets.Clear();
         _level?.Free();
         _level = null;
@@ -427,8 +431,11 @@ public partial class PlayMode : Node3D
             string sparring = $"sparring: {partners.Count(f => f.Alive)} up, {partners.Count(f => !f.Alive)} down · next {Roster.Selected ?? "-"} " +
                               $"({(Roster.Settings.Passive ? "passive" : $"aggression {Roster.Settings.Aggression:0.##}")}) · " +
                               "G spawn · [ ] class · P passive · −/= aggression · X clear · F10 panel";
+            var particles = _world.Particles;
+            string shots = $"particles {particles.Particles.Count} (dropped {particles.Dropped}) · drawn {_particles?.Drawn ?? 0} " +
+                           $"in {_particles?.DrawCalls ?? 0} draw calls";
             return $"{move}\nfight: health {p.Health}/{p.MaxHealth}{(p.Alive ? "" : " (dead: R respawns)")} · attack {attack} · " +
-                   $"{(_brain.InStance ? "combat stance" : "free movement")} · last hit {last}\n{sparring}";
+                   $"{(_brain.InStance ? "combat stance" : "free movement")} · last hit {last}\n{shots}\n{sparring}";
         }
     }
 
@@ -440,6 +447,7 @@ public partial class PlayMode : Node3D
             // A wall right behind her pulls the camera into her body: hide her rather than show her insides.
             view.Render(alpha, delta, camera, view.Fighter != p || _camera.ArmLength >= HideWithin);
         RenderItems(alpha);
+        if (camera is not null) _particles?.Render(alpha, camera);
         _camera.Follow(Target(p.Controller.InterpolatedPosition(alpha)), delta);
     }
 
