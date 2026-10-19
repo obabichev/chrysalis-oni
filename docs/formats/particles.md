@@ -227,6 +227,19 @@ transform (it follows the posed hand each tick), owned (damage owner) by the car
   empty): **BackgroundFxStart** / **BackgroundFxStop**;
 - reload or recharge pause begins / ends: **DelayStart** / **DelayStop**.
 
+**Implemented in milestone 4b (measured on the 12 weapons).** Events go to the **slot particles only**; what a slot
+emitted runs on its own (R-Orphans). Start/Stop are per slot: when firing begins (a pull the weapon can serve, ready
+and loaded) each slot of the firing mode gets **Start after its own `DelayBeforeFiring`** and Stop when firing ends.
+This is what the wave motion cannon needs: its fire1 slots are `w12_ba2_e03` (the charge-up, delay 0: spirals and a
+flare from the pull) and `w12_ba2_e02` (the beam, delay 75), and the first Pulse at tick 75 stops the charge
+(`w12_ba2_e03` Pulse → Stop) while Start switches the 0.71 s beam on. The SBG fires its ball on Start
+(`w5_sbg_e01`), so Start comes with the first shot of a pull, never on a pull the weapon cannot serve. DelayStart is
+sent with every shot whose ShotDelay is non-zero (the cooldown: `w6_vdg_e01` dims and recharges, `w8_mbo_e03` restarts
+its charge) and when a reload begins; DelayStop when the cooldown and any reload pause are both over.
+BackgroundFxStart/Stop follow "live" = attached, drawn and loaded for a primary shot. **`w12_ba2` (never placed or
+carried) fires nothing that hurts:** its only slot `w12_ba2_e01` emits a hidden `w12_ba2_e03` on Pulse, which gets no
+events of its own and whose beam emitter (#1) nothing turns on.
+
 The weapon's slot list also names four classes that exist in **neither** data set (`w2_sap_e04`, `w6_vdg_e02`,
 `w7_scc_e05` and, from `w3_phr_e01`'s emitter 4, `w3_phr_p08`) [D]. **[R-MissingClass]**: a missing class makes
 that slot/emitter inert; it is a warning, not an error (same policy as missing placeholders).

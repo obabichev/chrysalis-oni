@@ -384,13 +384,21 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
   direction from the muzzle to the camera ray's first hit (or 5000 units along it), clamped to the screen's range
   (pistol ±90°/±60°, rifle ±90°/±60°, crouched rifle ±30° pitch); the shot direction is the barrel axis of the posed
   weapon, then corrected to point exactly at that hit point (so posing errors never miss the crosshair). Laser and
-  crosshair use the same point. Auto-aim off (spec decision; the original's is on, §6.1).
+  crosshair use the same point. Auto-aim off (spec decision; the original's is on, §6.1). Milestone 4b: only shot
+  slots are turned, and only when the point is ahead of the muzzle within 45° of the barrel (`Weapon.MaxAimTurn`);
+  otherwise (a muzzle through a wall, an aim beyond the screen's range) the shot leaves along the barrel. The recoil
+  pitches the corrected direction up.
 - **R-Fire.** On fire1 down (or held, if Automatic): if not reloading, not in a pause and the slot's cooldown is 0
   and magazine ≥ UsedAmmo → spawn every slot with TriggeredBy 0 or −1 (fire1), subtract UsedAmmo of the ammo slots,
   start the cooldown = ShotDelay, play the recoil overlay (restart it each shot). Non-Automatic: one shot per press.
   HasReleaseDelay: after release keep firing for ReleaseDelay ticks (w1 4, w2 2: a tap fires at least one shot and a
   short burst ends cleanly). ActiveFrames: once started, fire for at least that many ticks (w4 30). DelayBeforeFiring:
   wait that long after the press before the first shot (w11 75). DrainAmmo (w4): spend 1 per shot tick while held.
+  Implemented (milestone 4b): DrainAmmo weapons repeat like Automatic ones (w4: a shot tick every 3 ticks, 300 rounds
+  = 15 s of stream; a tap streams for its 30 active frames); AutoRelease stops firing exactly ActiveFrames ticks
+  after the first shot even while held (w11 fire1: shot at 75, Stop at 195), a new pull is needed; the warm-up runs to
+  its shot once pulled; both firing modes share one cooldown; fire2 needs SecondaryFire and a second firing mode. A
+  pull on an empty magazine is a dry pull (no Start). The particle events: particles.md §2.4.
 - **R-Magazine.** A new weapon from a CHAR starts at ⌊MaxShots × AmmoPercentage / 100⌋ (rounded down to a multiple of
   UsedAmmo); InfiniteAmmo never decrements. **R-PlacedAmmo:** a placed or spawned weapon starts full; a dropped
   weapon keeps its count.

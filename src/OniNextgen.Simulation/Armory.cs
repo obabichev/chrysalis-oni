@@ -1,0 +1,52 @@
+using OniNextgen.Formats;
+using OniNextgen.Formats.Container;
+using OniNextgen.Formats.Domain;
+
+namespace OniNextgen.Simulation;
+
+/// <summary>
+/// A data set's weapons (docs/formats/weapons.md §1): the 12 weapon classes of level0, the particle classes their slots
+/// reach (compiled once, particles.md §9) and the impact tables, loaded once per data set; it makes weapons by name.
+/// </summary>
+public sealed class Armory
+{
+    public static readonly Armory Empty = new(new Dictionary<string, WeaponClass>(), ParticleLibrary.Empty);
+
+    public Armory(IReadOnlyDictionary<string, WeaponClass> weapons, ParticleLibrary particles)
+    {
+        Weapons = weapons;
+        Particles = particles;
+    }
+
+    public IReadOnlyDictionary<string, WeaponClass> Weapons { get; }
+
+    /// <summary>The particle classes the weapons reach, with the impact tables.</summary>
+    public ParticleLibrary Particles { get; }
+
+    public ImpactData Impacts => Particles.Impacts;
+
+    /// <summary>
+    /// Loads the weapon classes, the particle classes and the impact tables of level0. Missing particle classes are
+    /// warnings of the library (R-MissingClass); an unimplemented action in a reached class throws (spec §7.6).
+    /// </summary>
+    public static Armory Load(GameData data, LoadOptions? options = null)
+    {
+        var weapons = WeaponCatalog.Load(data, options);
+        var roots = weapons.Values.SelectMany(w => w.Data.Slots).Select(s => s.ClassName).Distinct(StringComparer.Ordinal).ToList();
+        var particles = ParticleLibrary.Load(ParticleCatalog.Load(data.Globals), roots, ImpactDataLoader.Load(data.Globals));
+        return new Armory(weapons, particles);
+    }
+
+    public WeaponClass? Find(string name) => Weapons.GetValueOrDefault(name);
+
+    /// <summary>
+    /// A new weapon of the class <paramref name="name"/>: full (a placed or spawned weapon, R-PlacedAmmo), or a
+    /// character's at its ammo percentage (R-Magazine).
+    /// </summary>
+    /// <exception cref="ArgumentException">No weapon class of that name.</exception>
+    public Weapon Create(string name, uint ammoPercentage = 100, bool infiniteAmmo = false)
+    {
+        var weaponClass = Find(name) ?? throw new ArgumentException($"no weapon class '{name}'", nameof(name));
+        return new Weapon(weaponClass, Weapon.StartingMagazine(weaponClass.Data, ammoPercentage), infiniteAmmo);
+    }
+}
