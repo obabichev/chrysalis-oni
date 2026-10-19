@@ -204,8 +204,8 @@ button only while unarmed. Unused armed attack TRAMs exist outside any TRAC (`KO
 A TRAS is a pose grid in a TRAM (type AimingOverlay, flags Overlay DoAim): frames ordered high-left, high,
 high-right, left, centre, right, low-left, low, low-right (centre = frame 4), the last frame duplicated [W: OBD:TRAS].
 Pistol and unarmed screens: 3×3, yaw step π/2 (±90°), pitch step π/3 (±60°), 10 frames. Rifle screens: 5×3, yaw
-step π/4 ×2 each side, 16 frames; crouched rifles pitch ±30°. The screen is chosen by the TRAM's from state
-(Anything = stand, Crouch, Run, RunSidestep*, CrouchRun, Prone, RunBackwards) and varient, from the class's TRSC
+step π/4 ×2 each side, 16 frames; crouched rifles pitch ±30°. The screen is chosen by the base animation's aiming
+type (Anything = stand, Crouch, Run, RunSidestep*, CrouchRun, Prone, RunBackwards; measured below) and varient, from the class's TRSC
 (`konoko_screens` has 13 links, incl. unarmed `KONOKO/KONCOMstand_fire_arc`). It applies while the base animation has
 `DoAim` and not `DontAim` (aiming type None also disables it) [W]. Used bones: whole body for stand screens, upper body
 for run/sidestep ones.
@@ -396,9 +396,19 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
   wait that long after the press before the first shot (w11 75). DrainAmmo (w4): spend 1 per shot tick while held.
   Implemented (milestone 4b): DrainAmmo weapons repeat like Automatic ones (w4: a shot tick every 3 ticks, 300 rounds
   = 15 s of stream; a tap streams for its 30 active frames); AutoRelease stops firing exactly ActiveFrames ticks
-  after the first shot even while held (w11 fire1: shot at 75, Stop at 195), a new pull is needed; the warm-up runs to
-  its shot once pulled; both firing modes share one cooldown; fire2 needs SecondaryFire and a second firing mode. A
+  after the first shot even while held (w11 fire1: shot at 75, Stop at 195), a new pull is needed; for AutoRelease
+  weapons (today only w11) the warm-up runs to its shot once pulled, even if the trigger is let go (for any other weapon
+  the shot after a warm-up needs the trigger still held, or its ActiveFrames); both firing modes share one cooldown; fire2 needs SecondaryFire and a second firing mode. A
   pull on an empty magazine is a dry pull (no Start). The particle events: particles.md §2.4.
+- **R-FireGate [R].** She fires and starts a reload only when alive and able to act: not thrown or lying down, not
+  stunned or staggered (no controller hold except a block's), not in a knockdown, blow-up or dead landing, not in a hit
+  reaction before its hit stun ends, and not in a melee attack animation (punch, kick, throw); a pickup, holster or
+  draw also blocks it (R-Holster). The Normal shot's hit overlay does not (it changes no state). When she becomes
+  unable, firing under way stops at once (Stop to the started slots: no release-delay tail, active-frame minimum or
+  warm-up is left to run); the cooldown runs on. Why: the stun weapons (w4, w6, StunSwitcher/KnockdownSwitcher) make
+  the victim helpless for melee; a stunned enemy shooting back defeats them. Firing in the air stays allowed.
+- **R-Heavy [R].** With a Heavy weapon drawn (w11_ba1) she walks: the movement intent loses run (Walk forced on),
+  sprint and jump. Crouching stays possible (crouch movement is the crouch walk).
 - **R-Magazine.** A new weapon from a CHAR starts at ⌊MaxShots × AmmoPercentage / 100⌋ (rounded down to a multiple of
   UsedAmmo); InfiniteAmmo never decrements. **R-PlacedAmmo:** a placed or spawned weapon starts full; a dropped
   weapon keeps its count.

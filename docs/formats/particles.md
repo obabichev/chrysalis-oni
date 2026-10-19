@@ -438,7 +438,8 @@ flashes and CollisionEffects use 3). Location: 0 impact point, 1 impact point + 
 character's bone (CBPM). If the material has no entry, walk ParentMaterial up to Default (XML:Mtrl); if the impact
 has no content at all, walk ParentImpact (XML:Impt). The wiki itself calls the order and the modifier rule
 unconfirmed. Rule: **per component** (Impact, Damage, Projectile), walk the impact chain and, for each impact, the
-material chain (material chain first, then the impact chain); the first pair with an entry of that component whose
+material chain (impact chain on the outside, material chain inside: the whole material chain is tried for the
+hit's impact before its parent impact); the first pair with an entry of that component whose
 Modifier is Any or equals the action's spawns every such entry; an entry without particles (a sound) still ends the
 walk. Per component because the data needs it: `w1_tap` on Metal has a sound-only Impact entry on Metal, and its
 bullet hole and wall flash (`d__BULLETHOLE`, `w1_tap_x01`) only as a Damage entry on Solid [D]. In the reachable set the impact-parent fallback adds **no** class (checked) [D]. Component Damage entries (decals, glass
@@ -533,7 +534,7 @@ Attractor; Position Cylinder, BodySurface, BodyBones; display Vector; DamageType
 | R-BlastDist, R-BlastLOS | distance to nearest bone sphere; no LOS check (setting) |
 | R-Overlay, R-KDSum | Normal hits = HitOverlay only; MinorKnockdown sum decays 0.95/tick |
 | R-NoBlock | particles cannot be blocked |
-| R-Impact | per component: material chain first, then impact chain; Any or equal modifier |
+| R-Impact | per component: impact chain outside, material chain inside; Any or equal modifier |
 | R-WeaponParticles | slot particles persistent, attached to the weapon; event mapping §2.4 |
 | R-MissingClass | missing classes inert + warning |
 | R-Orphans | children outlive parents |
