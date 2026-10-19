@@ -384,6 +384,7 @@ public sealed class Weapon
             var z = new Vector3(m.M31, m.M32, m.M33);
             _particles.Place(p, m.Translation, ParticleMath.Frame(y, z));
             p.Inaccuracy = inaccuracy;
+            p.SweepOrigin = grip.Translation;   // R-MuzzleSweep
         }
     }
 

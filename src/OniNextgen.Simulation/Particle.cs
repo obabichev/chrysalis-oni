@@ -114,6 +114,9 @@ public sealed class Particle
     /// </summary>
     public Vector3? StartSweepAt { get; internal set; }
 
+    /// <summary>A weapon slot's grip point (R-MuzzleSweep): its children's first sweep starts there.</summary>
+    internal Vector3? SweepOrigin { get; set; }
+
     /// <summary>The particle's local +Y in world space.</summary>
     public Vector3 Forward => Vector3.Transform(Vector3.UnitY, Orientation);
 

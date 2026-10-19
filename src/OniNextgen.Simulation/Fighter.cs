@@ -78,6 +78,30 @@ public sealed class Fighter
     /// <summary>R-KDSum: MinorKnockdown shots' knockback, summed and decaying every tick.</summary>
     public float KnockdownSum { get; private set; }
 
+    /// <summary>The weapon she carries (one at a time, drawn or holstered), null when unarmed.</summary>
+    public Weapon? Weapon { get; private set; }
+
+    /// <summary>She carries a weapon but it is put away: unarmed animations and melee (R-Holster).</summary>
+    public bool Holstered { get; private set; }
+
+    /// <summary>A weapon is drawn: the armed varient, the trigger fires it.</summary>
+    public bool Armed => Weapon is not null && !Holstered;
+
+    /// <summary>Spare clips and cells, hypos, shields and cloaks (R-Inventory).</summary>
+    public Inventory Inventory { get; } = new();
+
+    /// <summary>The point the weapon aims at (the intent's, R-AimPoint), null when none.</summary>
+    public Vector3? AimPoint { get; private set; }
+
+    /// <summary>The aim relative to her facing from the weapon hand, for the aiming screens; null when not aiming a drawn weapon.</summary>
+    public AimAngles? Aim { get; private set; }
+
+    /// <summary>A reload has begun and not reached the reload overlay's action frame (R-ReloadCancel can still stop it).</summary>
+    public bool Reloading => Weapon?.Phase is WeaponPhase.ReloadPause or WeaponPhase.Reloading;
+
+    /// <summary>What her weapon did on the last tick (shots, a dry pull).</summary>
+    public WeaponTick LastFire { get; private set; }
+
     /// <summary>The intent of the last tick, and the target it named (living, not itself).</summary>
     public CombatIntent Intent { get; private set; }
     public Fighter? Target { get; private set; }
@@ -143,6 +167,10 @@ public sealed class Fighter
     private Fighter? _thrownBy;
     private Vector2 _slide;
     private int _slideTicks, _selfDamageTransitions = -1, _selfDamageFrame = -1;
+    private int _handBone;
+    private AnimationVarient _weaponVarient;
+    private MoveAnimation? _reloadOverlay;
+    private bool _reloadStarted, _reloadHeld;
 
     /// <summary>First phase of a tick: take the intent (facing the target when it has one) and serve attack input.</summary>
     internal void Prepare(CombatIntent intent)
@@ -163,6 +191,9 @@ public sealed class Fighter
         _move = intent.Move;
         if (Target is { } target && _move.Face is null) _move = _move with { Face = Toward(target) };
         Controller.InCombat = InCombat;
+        AimPoint = intent.AimPoint;
+        if (intent.Reload && !_reloadHeld) TryReload();   // R-Reload
+        _reloadHeld = intent.Reload;
         Attacks.Update(intent, _move);
         if (intent.Guard && Alive && !Controller.Animation.IsAttack)
         {
@@ -193,12 +224,133 @@ public sealed class Fighter
     }
 
     /// <summary>
+    /// Arms her with <paramref name="weapon"/>, drawn or holstered (a weapon she held before is detached first): its slot
+    /// particles join the world, owned by her, live when drawn. The weapon sits in the fist of her weapon hand (R-Grip),
+    /// or of the other hand when her class has armed stands only for that one (ninjabot).
+    /// </summary>
+    public void Arm(Weapon weapon, bool drawn = true)
+    {
+        if (Weapon is { } held && held != weapon) ReleaseWeapon();
+        Weapon = weapon;
+        Holstered = !drawn;
+        var varient = WeaponVarients.For(weapon.Class.IsRifle, Setup.Shooter.LeftHanded);
+        _handBone = Setup.Shooter.WeaponHandBone;
+        if (!HasArmedStand(varient) && HasArmedStand(WeaponVarients.Mirror(varient)))
+        {
+            varient = WeaponVarients.Mirror(varient);
+            _handBone = (int)(_handBone == (int)Bone.LeftFist ? Bone.RightFist : Bone.LeftFist);
+        }
+        _weaponVarient = varient;
+        weapon.Attach(World.Particles, this);
+        weapon.SetLive(drawn);
+        Controller.WeaponVarient = drawn ? varient : AnimationVarient.None;
+    }
+
+    /// <summary>Takes the weapon out of her hands (dropped, stolen, she left): any reload is cancelled, its slot particles go.</summary>
+    internal Weapon? ReleaseWeapon()
+    {
+        if (Weapon is not { } weapon) return null;
+        InterruptReload();
+        weapon.Detach();
+        Weapon = null;
+        Holstered = false;
+        Aim = null;
+        Controller.WeaponVarient = AnimationVarient.None;
+        return weapon;
+    }
+
+    /// <summary>
+    /// The weapon's world transform this tick (R-Grip): the weapon-hand fist of the pose without the transition blend,
+    /// bent by the aiming screen toward <see cref="Aim"/> (<see cref="CharacterPoser.Frame"/>).
+    /// </summary>
+    public Matrix4x4 Grip() => Shape.BoneTransform(Controller, CharacterPoser.Frame(Controller, Setup.Screens, Aim), _handBone);
+
+    /// <summary>
+    /// The world's shooting phase (R-WorldOrder), after everyone moved: the aim toward the intent's point, the weapon's
+    /// tick at the grip (the triggers count only while it is drawn and she is on her feet), a recoil overlay per shot,
+    /// an empty pull reloading when she has a spare (R-Reload), and the reload's overlay: started when the pause before
+    /// it is over, the magazine full at its action frame (one spare spent); a jump before that cancels it (R-ReloadCancel).
+    /// </summary>
+    internal void Shoot()
+    {
+        if (Weapon is not { } weapon)
+        {
+            Aim = null;
+            LastFire = default;
+            return;
+        }
+        if (Reloading && !Controller.OnFloor) InterruptReload();
+        bool able = Alive && Armed && Reactions.StanceOf(Controller) is not (Stance.Thrown or Stance.Fallen);
+        Aim = Armed && AimPoint is { } point ? AnglesTo(point) : null;
+        var input = able ? new WeaponInput(Intent.Fire, Intent.AltFire) : default;
+        LastFire = weapon.Step(input, Grip(), Armed ? AimPoint : null);
+        if (LastFire.Shots > 0)
+        {
+            Controller.StartOverlay(weapon.Class.Data.RecoilAnimation, OverlaySlot.Weapon);   // R-Recoil: restarts each shot
+            EnterCombat();
+        }
+        if (LastFire.Dry && able) TryReload();
+        if (!weapon.ReloadPauseOver) return;
+        var track = Controller.Overlay(OverlaySlot.Weapon);
+        if (!_reloadStarted)
+        {
+            _reloadStarted = true;
+            _reloadOverlay = Controller.StartOverlay(weapon.Class.Data.ReloadAnimation, OverlaySlot.Weapon);
+            if (_reloadOverlay is null) CompleteReload(weapon);   // a class without the overlay reloads at once
+        }
+        else if (track.ActionNow && track.Animation == _reloadOverlay) CompleteReload(weapon);
+        else if (track.Animation != _reloadOverlay) InterruptReload();   // the overlay was replaced or cut
+    }
+
+    /// <summary>Begins a reload when the weapon is drawn, not full, she has a spare of its kind and stands (R-Reload).</summary>
+    private void TryReload()
+    {
+        if (!Alive || !Armed || Weapon is not { } weapon || !Controller.OnFloor) return;
+        if (Reactions.StanceOf(Controller) is Stance.Thrown or Stance.Fallen) return;
+        if (!weapon.CanReload(Inventory.Spares(weapon.Class.UsesCells)) || !weapon.BeginReload()) return;
+        _reloadStarted = false;
+        _reloadOverlay = null;
+    }
+
+    private void CompleteReload(Weapon weapon)
+    {
+        if (Inventory.TrySpend(weapon.Class.UsesCells)) weapon.CompleteReload();
+        else weapon.CancelReload();
+        _reloadOverlay = null;
+    }
+
+    /// <summary>R-ReloadCancel: a reload before its action frame stops (hit, thrown, jump, holster); the clip is kept.</summary>
+    internal void InterruptReload()
+    {
+        if (Weapon is not { } weapon || !Reloading) return;
+        weapon.CancelReload();
+        var track = Controller.Overlay(OverlaySlot.Weapon);
+        if (_reloadOverlay is not null && track.Animation == _reloadOverlay) track.Stop();
+        _reloadOverlay = null;
+    }
+
+    /// <summary>The direction to <paramref name="point"/> from the weapon hand of the unbent pose, relative to her facing.</summary>
+    private AimAngles AnglesTo(Vector3 point)
+    {
+        var from = Shape.BoneTransform(Controller, CharacterPoser.Frame(Controller), _handBone).Translation;
+        var d = point - from;
+        var forward = new Vector3(MathF.Sin(Facing), 0, MathF.Cos(Facing));
+        var left = new Vector3(MathF.Cos(Facing), 0, -MathF.Sin(Facing));
+        return new AimAngles(MathF.Atan2(Vector3.Dot(d, left), Vector3.Dot(d, forward)),
+            MathF.Atan2(d.Y, MathF.Sqrt(d.X * d.X + d.Z * d.Z)));
+    }
+
+    private bool HasArmedStand(AnimationVarient varient) =>
+        Moves.Animations.Any(a => a.Type == T.Stand && (a.Varient & varient & WeaponVarients.Mask) != 0);
+
+    /// <summary>
     /// Thrown (R-ThrowPlace): the target animation (from the thrower's collection) starts at once, facing the thrower's
     /// facing plus the throw's angle, and the victim slides to its start spot over the blend.
     /// </summary>
     internal void BeThrown(Fighter thrower, MoveChoice target, float facing, Vector3 spot)
     {
         Attacks.Break();
+        InterruptReload();
         Controller.Hold(0);
         Controller.LandAs = null;
         _knocks.Clear();
@@ -287,6 +439,7 @@ public sealed class Fighter
             if (!Alive) reaction = Die(shot.Type == ParticleDamageType.Blownup ? T.Blownup : T.KnockdownHead, behind, stance);
             else (reaction, overlay) = ShotReaction(shot.Type, stun, knockback, behind, stance);
         }
+        if (reaction is not null) InterruptReload();   // R-ReloadCancel: a reaction, not a flinch
         var e = new ShotEvent(World.Tick, shot.Owner, this, shot.ParticleClass, shot.Type, damage, reaction, overlay);
         LastShot = e;
         if (shot.Owner is { } owner) owner.LastShot = e;
@@ -370,6 +523,7 @@ public sealed class Fighter
         Health -= damage;
         EnterCombat();
         attacker.EnterCombat();
+        InterruptReload();   // R-ReloadCancel
         if (stance == Stance.Thrown) return (damage, null);   // R-ThrowHit: the throw goes on
         Knock(attacker, part.Knockback);
         Attacks.Break();

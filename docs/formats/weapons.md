@@ -409,7 +409,11 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
   end for every Konoko reload (pistol 50 + 25 vs 70, rifle 75 + 30 vs 100, screamer 85 + 30 vs 110), so it reads as
   "until the overlay ends". A hit reaction, throw or knockdown before the action frame cancels it, clip kept
   [R-ReloadCancel]. Overlays from Standing apply while standing/walking; running reload: allowed with the same overlay
-  [R-ReloadMove].
+  [R-ReloadMove]. Implemented (milestone 4b): R or an empty pull (with a spare) starts the pause on the floor while the
+  weapon is drawn; the overlay starts in the shooting phase of the tick the pause ends, so with the key on tick 1 the
+  w1 magazine is full on tick 60 and fires again on tick 85; one spare is spent at the action frame (none left: the
+  reload is cancelled); a class without the overlay reloads at once. Cancelled before the action frame by any melee
+  hit, a throw, a shot that plays a reaction (not a flinch), death, leaving the floor, or the overlay being replaced.
 - **R-Recoil.** Recoil angle r (pitch up, radians) per weapon: each shot r ← min(Max, r + Base); each tick
   r ← max(0, r − (firing ? FiringReturnSpeed : ReturnSpeed)). With RecoilAffectsAiming the player's aim pitch is
   raised by r permanently (the mouse must pull it down); without it r only offsets the shot. Factor unused until a

@@ -81,6 +81,7 @@ public sealed class ParticleWorld
         _live++;
         _particles.Add(p);
         p.Parent = parent;
+        p.StartSweepAt = parent?.SweepOrigin;   // R-MuzzleSweep: a slot's shot sweeps its first tick from the grip
         p.Shooter = parent is not null ? parent.Shooter : owner;
         if (parent is not null) p.Inaccuracy = parent.Inaccuracy;
         InitialiseVariables(p);

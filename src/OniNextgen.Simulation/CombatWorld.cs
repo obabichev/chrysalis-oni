@@ -51,7 +51,7 @@ public sealed record CombatSettings
 /// <summary>
 /// Every character of a fight, stepped together at 60 Hz in a fixed order so the result is deterministic (spec §3.1):
 /// brains think (all of them, on the previous tick's world), fighters prepare (attack input starts attacks, so every
-/// fighter's new animation starts before anyone moves), controllers move them through the level, then characters are pushed apart (vertical cylinders), the particles step
+/// fighter's new animation starts before anyone moves), controllers move them through the level, then characters are pushed apart (vertical cylinders), the fighters shoot (each weapon places its slot particles at the posed grip and fires), the particles step
 /// (R-WorldOrder), and attacks land (R-HitTest).
 /// </summary>
 public sealed class CombatWorld
@@ -99,11 +99,35 @@ public sealed class CombatWorld
         return fighter;
     }
 
-    /// <summary>Takes a fighter out of the fight; particles it owns keep flying without an owner.</summary>
+    /// <summary>Takes a fighter out of the fight; its weapon's slot particles go, particles it owns keep flying without an owner.</summary>
     public void Remove(Fighter fighter)
     {
+        fighter.ReleaseWeapon();
         _fighters.Remove(fighter);
         Particles.ForgetOwner(fighter);
+    }
+
+    /// <summary>
+    /// R-AimPoint: where <paramref name="ray"/> first meets the level (shot geometry) or the bone spheres of a living
+    /// fighter other than <paramref name="ignore"/>, else the point <paramref name="maxDistance"/> units along it; and
+    /// the fighter it met, if any (the crosshair's Locked look).
+    /// </summary>
+    public (Vector3 Point, Fighter? Character) Aim(AimRay ray, Fighter? ignore, float maxDistance = 5000)
+    {
+        var direction = ray.Direction.LengthSquared() > 1e-12f ? Vector3.Normalize(ray.Direction) : Vector3.UnitZ;
+        var end = ray.Origin + direction * maxDistance;
+        float best = Level.Cast(ray.Origin, end) is { } wall ? wall.Fraction : 1;
+        Fighter? character = null;
+        foreach (var f in _fighters)
+        {
+            if (f == ignore || !f.Alive || SweptSpheres.First(ray.Origin, end, 0, f.HitSpheres()) is not { } hit) continue;
+            if (hit.Fraction < best)
+            {
+                best = hit.Fraction;
+                character = f;
+            }
+        }
+        return (Vector3.Lerp(ray.Origin, end, best), character);
     }
 
     /// <summary>Advances every fighter by one 60 Hz tick.</summary>
@@ -117,6 +141,7 @@ public sealed class CombatWorld
         foreach (var f in _fighters) f.Move();
         Separate();
         foreach (var f in _fighters) f.Moved();
+        foreach (var f in _fighters) f.Shoot();
         _shots.Clear();
         Particles.Step();
         _hits.Clear();
