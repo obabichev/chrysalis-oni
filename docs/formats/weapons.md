@@ -9,8 +9,8 @@ Evidence tags: **[W]** oni2.net wiki (OBD:ONWC, XML:ONWC, OBD:BINA/OBJC/WEAP, �
 XML:ONCC, BSL:Variables, BSL:Functions, BSL:Inventory management, Gameplay, Seven, Cheats, Quotes/Manual), **[D]**
 measured on the data (OniSplit XML of AE level0/level1, our own Python decoding of the `.dat`/`.raw` of every level
 of both sets, our pose sampler), **[K]** the game's own `key_config.txt` (AE), **[B]** a BSL variable's documented
-default, **[R-…]** a rule we define because the data cannot decide it. Units: 1 unit ≈ 10 cm, 1 tick = 1/60 s,
-angles in radians unless stated.
+default, **[L]** behaviour read from the original engine (described in our own words), **[R-…]** a rule we define
+because the data cannot decide it. Units: 1 unit ≈ 10 cm, 1 tick = 1/60 s, angles in radians unless stated.
 
 **AE = vanilla for weapons [D].** All 12 `ONWC` are byte-identical in both sets except link values, the 4 padding
 bytes at 0x71C, and the off-hand IK block 0x9C–0xBF, which AE zeroes and vanilla fills for the rifles (§2.3). The
@@ -156,8 +156,11 @@ w1 w2 w5 w7 w8; energy cells feed w3 w4 w6 w9 (and w11).
   for the rifle, character frame), not at a hip or the back. Where the original draws a holstered weapon (if at all)
   must come from the user's memory: [R-HolsterView] below.
 - **Dropped weapon:** floats at `HoveringHeight` above the floor with the `Glow`/`GlowAmmo` texture on the floor
-  under its bounding box [W]; it fades after a while unless NoFade (`wp_fadetime` 360 "free time for powerups" [B],
-  `wp_disable_fade` 0 [B]; the wiki says `wp_fade_time` has no visible effect).
+  under its bounding box [W]. It lies 4800 ticks (80 s), then its alpha fades out over 600 ticks (10 s) and it is
+  removed; a player's and a killed enemy's alike; picking it up starts the timers again on the next drop [L]. The class
+  flag NoFade or `wp_disable_fade` (0 [B]) keeps it forever [L]. `wp_fadetime` (360, "free time for powerups" [B]) is
+  registered but nothing reads it [L], which is why the wiki finds it has no visible effect. (Earlier versions of this
+  page took the 360 as the fade time.)
 - **Pickup point:** weapon position + `PickupHandleOffset` on **world** axes (a documented original bug that makes the
   WMC hard to pick up [W]); the tolerance is hard-coded and unknown [W].
 
@@ -448,10 +451,14 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
 - **R-HolsterView.** Pistol at the right hip, rifle on the back, offsets chosen by eye (the data has none; ask the user
   what the original showed; hiding it is the fallback).
 - **R-Drop.** Drop key or a DropWeapon animation start (knockdowns, blown-ups, plain throw targets) or death: the
-  weapon leaves the hand at its current transform, falls to the floor, then hovers at HoveringHeight; it fades after
-  360 ticks unless NoFade or the sandbox disables fading.
-  Implemented (milestone 4b): the item starts at the grip point and falls at 0.06 u/tick² (R-PartGravity) to the
-  floor below plus HoveringHeight; the 360 ticks count from the drop; placed weapons and power-ups never fade.
+  weapon leaves the hand at its current transform, falls to the floor, then hovers at HoveringHeight; original: it lies
+  4800 ticks, fades out over 600 and is gone, unless NoFade or `wp_disable_fade` [L] (§2.2).
+  **Remaster: dropped weapons stay** (the user's choice, the modern convention): `CombatSettings.DisableFade` is on by
+  default; `--weapon-fade` (Play) turns the original fade back on.
+  Implemented (milestone 4b, fade corrected after the feel test): the item starts at the grip point and falls at
+  0.06 u/tick² (R-PartGravity) to the floor below plus HoveringHeight; with fading on, the 4800 + 600 ticks count from
+  the drop (`Pickups.FreeTicks`, `Pickups.FadeTicks`) and the view's alpha falls linearly over the last 600
+  (`WorldItem.Opacity`); placed weapons and power-ups never fade.
   The DropWeapon flag is read per animation, not per type: of the plain throw targets Konoko's `KONCOMthrow_fw_p_tgt`
   (Thrown1) and most running ones (Konoko's Thrown7 and Thrown10, the striker and ninja families' Thrown5–7 and
   Thrown10) lack it, so their victims keep the gun.

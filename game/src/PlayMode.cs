@@ -114,6 +114,12 @@ public partial class PlayMode : Node3D
     /// <summary>R-FlipPhysics option for the player (<c>--flip-lift</c>): a flip restarts the jump-hold lift once per jump.</summary>
     public bool FlipLift { get; set; }
 
+    /// <summary>
+    /// R-Drop (<c>--weapon-fade</c>): dropped weapons fade out as in the original (4800 ticks, then 600 of fading);
+    /// by default they stay (<see cref="CombatSettings.DisableFade"/>). Read by <see cref="Start"/>.
+    /// </summary>
+    public bool WeaponFade { get; set; }
+
     /// <summary>Scripted mouse look: this much mouse motion (pixels) every rendered frame (<c>--look</c>), or null.</summary>
     public Vector2? ScriptedLook { get; set; }
 
@@ -150,7 +156,7 @@ public partial class PlayMode : Node3D
         _spawn = spawn;
         _level = new GodotCollisionWorld(this) { Shots = shots ?? ShotCollision.Empty };
         _camera.IgnoreBody(_level.Body);
-        _world = new CombatWorld(_level, null, Armory.Particles);
+        _world = new CombatWorld(_level, new CombatSettings { DisableFade = !WeaponFade }, Armory.Particles);
         LevelItems.Populate(_world, setup.Weapons, setup.PowerUps, Armory);
         _particles = new ParticleView(_world.Particles, _weaponAssets, this);
         _particles.Prewarm(Armory.Particles.Classes);   // every texture and mesh uploaded now, not on the first shot

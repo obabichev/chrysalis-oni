@@ -115,7 +115,8 @@ reading, since the first frames include shader compilation), `--collision`, `--c
 sprint jump crouch punch kick`, joined with `+`, durations `s`, `ms` or `t` ticks; the run then either freezes for `--screenshot`
 or prints a walk-check line and exits 0 or 5), `--spawn=x,y,z,facing` (Oni units, degrees), `--orbit` relative to
 Konoko's facing, `--look=dx,dy` (turns the play camera by that much mouse motion, in pixels, every frame),
-`--flip-lift` (the jump flip's optional extra lift). Duels: `--duel=CLASS` spawns a sparring partner of a class the level
+`--flip-lift` (the jump flip's optional extra lift), `--weapon-fade` (dropped weapons fade out as in the original:
+after 80 s they fade over 10 s and are gone; by default they stay). Duels: `--duel=CLASS` spawns a sparring partner of a class the level
 places in front of her; with `--input` (which also knows `punch` and `kick`) the run prints a duel-check line and exits
 0 or 6; `--aggression=0..1` and `--passive` set the partners. Ranges: `--range=CLASS --weapon=NAME` (implies `--play`)
 gives Konoko the weapon (one shot short of full, 3 spares) and spawns an armed partner of CLASS 40 units ahead with

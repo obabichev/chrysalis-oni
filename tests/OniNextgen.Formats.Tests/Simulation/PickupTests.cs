@@ -279,32 +279,45 @@ public class PickupTests
     }
 
     [Fact]
-    public void Dropped_weapon_falls_hovers_and_fades_after_360_ticks_unless_NoFade()
+    public void Dropped_weapon_stays_by_default()
     {
         var (d, k) = Konoko(WeaponClasses.Pistol());
+        Press(d, k, new CombatIntent(MovementIntent.None, Drop: true));
+        d.Run(1);
+        var item = Assert.Single(d.World.Items);
+        Assert.True(float.IsPositiveInfinity(item.FadeLeft));
+        d.Run(Pickups.FreeTicks + Pickups.FadeTicks + 100);
+        Assert.Contains(item, d.World.Items);
+        Assert.Equal(1, item.Opacity);
+    }
+
+    [Fact]
+    public void Dropped_weapon_falls_hovers_lies_4800_ticks_then_fades_over_600_unless_NoFade()
+    {
+        var fading = new CombatSettings { DisableFade = false };
+        var (d, k) = Konoko(WeaponClasses.Pistol(), fading);
         Press(d, k, new CombatIntent(MovementIntent.None, Drop: true));
         d.Run(1);
         Assert.Null(k.Weapon);
         var item = Assert.Single(d.World.Items);
         Assert.False(item.Landed);
-        Assert.Equal(359, item.FadeLeft);
+        Assert.Equal(5399, item.FadeLeft);
         d.RunUntil(() => item.Landed, 40);
         Assert.Equal(0.5f, item.Position.Y, 4);   // HoveringHeight above the floor
-        while (d.World.Tick < 359) d.Run(1);
+        while (d.World.Tick < 4800) d.Run(1);
+        Assert.Equal(1, item.Opacity);            // 4800 ticks of free time: still opaque
+        d.Run(300);
+        Assert.Equal(0.5f, item.Opacity, 3);      // half way through the 600-tick fade
+        while (d.World.Tick < 5399) d.Run(1);
         Assert.Contains(item, d.World.Items);
-        d.Run(1);   // 360 ticks after the drop
+        d.Run(1);   // 5400 ticks after the drop
         Assert.True(item.Gone);
         Assert.Empty(d.World.Items);
 
-        var (d2, heavy) = Konoko(WeaponClasses.WaveMotion());
+        var (d2, heavy) = Konoko(WeaponClasses.WaveMotion(), fading);
         Press(d2, heavy, new CombatIntent(MovementIntent.None, Drop: true));
-        d2.Run(1000);
+        d2.Run(6000);
         Assert.True(float.IsPositiveInfinity(Assert.Single(d2.World.Items).FadeLeft));
-
-        var (d3, k3) = Konoko(WeaponClasses.Pistol(), new CombatSettings { DisableFade = true });
-        Press(d3, k3, new CombatIntent(MovementIntent.None, Drop: true));
-        d3.Run(1000);
-        Assert.Single(d3.World.Items);
     }
 
     [Fact]

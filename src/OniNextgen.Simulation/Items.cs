@@ -5,8 +5,9 @@ namespace OniNextgen.Simulation;
 
 /// <summary>
 /// A weapon or power-up lying in the world (docs/formats/weapons.md §2.2, §5): placed by the level or dropped. It falls
-/// to the floor and rests there, a weapon at its class's HoveringHeight above it (R-Drop); a dropped weapon fades
-/// after <see cref="Pickups.FadeTicks"/> unless its class has NoFade or fading is off. Weapons, ballistic clips and
+/// to the floor and rests there, a weapon at its class's HoveringHeight above it (R-Drop); with fading on (off by
+/// default, <see cref="CombatSettings.DisableFade"/>) a dropped weapon lies <see cref="Pickups.FreeTicks"/>, then fades
+/// out over <see cref="Pickups.FadeTicks"/> and is gone, unless its class has NoFade. Weapons, ballistic clips and
 /// energy cells can be picked up (<see cref="Collectable"/>); hypos, shields, cloaks and LSI only lie there in 4b.
 /// </summary>
 public sealed class WorldItem
@@ -45,8 +46,11 @@ public sealed class WorldItem
     /// <summary>Weapons, ballistic clips and energy cells (R-Inventory: the others are drawn but not collectable in 4b).</summary>
     public bool Collectable => Weapon is not null || PowerUp is PowerUpKind.Ammo or PowerUpKind.EnergyCell;
 
-    /// <summary>Ticks until it fades away; +∞ for placed items, NoFade weapons and with fading off.</summary>
+    /// <summary>Ticks until it is gone (free time and fade together); +∞ for placed items, NoFade weapons and with fading off.</summary>
     public float FadeLeft { get; private set; }
+
+    /// <summary>R-Drop: 1 until its last <see cref="Pickups.FadeTicks"/>, then falling linearly to 0 as it fades out.</summary>
+    public float Opacity => float.IsFinite(FadeLeft) ? Math.Clamp(FadeLeft / Pickups.FadeTicks, 0, 1) : 1;
 
     /// <summary>Picked up or faded: it has left the world.</summary>
     public bool Gone { get; internal set; }
@@ -90,8 +94,11 @@ public static class Pickups
     /// <summary>R-Pickup: an item this far above the feet (up to <see cref="MidHigh"/>) takes the Mid pickup.</summary>
     public const float MidLow = 6, MidHigh = 14;
 
-    /// <summary>R-Drop: a dropped weapon fades after this many ticks (wp_fadetime 360).</summary>
-    public const int FadeTicks = 360;
+    /// <summary>R-Drop: a fading dropped weapon lies this many ticks before it starts to fade out [L].</summary>
+    public const int FreeTicks = 4800;
+
+    /// <summary>R-Drop: then it fades out over this many ticks and is gone [L] (wp_fadetime 360 is registered but unused).</summary>
+    public const int FadeTicks = 600;
 
     /// <summary>A falling item looks for the floor this far above and below itself.</summary>
     internal const float FloorAbove = 2, FloorBelow = 4000;
