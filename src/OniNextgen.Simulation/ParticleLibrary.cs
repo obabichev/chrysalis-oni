@@ -33,6 +33,7 @@ public sealed class ParticleLibrary
         ParticleActionType.KillLastEmitted, ParticleActionType.SuperBallTrigger,
         ParticleActionType.Bounce, ParticleActionType.StickToWall, ParticleActionType.StopIfBreakable,
         ParticleActionType.CollisionEffect, ParticleActionType.ImpactEffect,
+        ParticleActionType.DamageChar, ParticleActionType.DamageBlast,
     };
 
     private ParticleLibrary(Dictionary<string, ParticleClass> classes, IReadOnlyList<string> warnings, ImpactData impacts)

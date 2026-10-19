@@ -217,7 +217,16 @@ public sealed class ParticleClass
         }).ToArray();
         Emitters = data.Emitters.Select(e => new CompiledEmitter(e, this)).ToArray();
         EmitterClasses = new ParticleClass?[data.Emitters.Count];
+
+        var hits = data.ActionsOf(ParticleEvent.HitCharacter).ToList();
+        if (hits.Any(a => a.Type == ParticleActionType.Explode)) hits.AddRange(data.ActionsOf(ParticleEvent.Explode));
+        SelfImmune = hits.Any(a => a.Type == ParticleActionType.DamageChar && Set(a, 4) || a.Type == ParticleActionType.DamageBlast && Set(a, 6));
+        CanHitMultiple = data.Actions.Any(a => a.Type == ParticleActionType.DamageChar && Set(a, 5));
     }
+
+    /// <summary>A constant input that is set (SelfImmune, CanHitMultiple: an absent trailing input reads 0).</summary>
+    private static bool Set(ParticleAction a, int input) =>
+        input < a.Inputs.Count && a.Inputs[input].Kind is ParticleValueKind.Float or ParticleValueKind.Int32 && a.Inputs[input].A != 0;
 
     public string Name => Data.Name;
     public ParticleClassRecord Data { get; }
@@ -234,6 +243,15 @@ public sealed class ParticleClass
     public bool CollidesWithWalls => (Data.Flags1 & ParticleFlags1.CollideWithWalls) != 0;
     public bool CollidesWithCharacters => (Data.Flags1 & ParticleFlags1.CollideWithChars) != 0;
     public bool HasDamageOwner => (Data.Flags1 & ParticleFlags1.HasDamageOwner) != 0;
+
+    /// <summary>
+    /// R-OwnerSkip: the class's character hit damages with SelfImmune (a DamageChar or DamageBlast of its HitCharacter
+    /// list, or of the Explode list that one raises), so it never collides with its damage owner.
+    /// </summary>
+    internal bool SelfImmune { get; }
+
+    /// <summary>R-OncePerChar: a DamageChar of the class has CanHitMultiple (only w8_mbo_p01): it may hit a character again.</summary>
+    internal bool CanHitMultiple { get; }
 
     /// <summary>Never drawn (emitter shells); it still runs.</summary>
     public bool Invisible => (Data.Flags2 & ParticleFlags2.Invisible) != 0;

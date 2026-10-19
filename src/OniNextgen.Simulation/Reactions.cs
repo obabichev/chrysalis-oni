@@ -78,7 +78,7 @@ public static class Reactions
         _ => type,
     };
 
-    /// <summary>The Behind variant of a hit, knockdown or stagger (the special hits use their zone's).</summary>
+    /// <summary>The Behind variant of a hit, knockdown, stagger or blow-up (the special hits use their zone's).</summary>
     public static T Behind(T type) => type switch
     {
         T.HitHead => T.HitHeadBehind,
@@ -88,6 +88,7 @@ public static class Reactions
         T.KnockdownBody => T.KnockdownBodyBehind,
         T.KnockdownFoot => T.KnockdownFootBehind,
         T.Stagger => T.StaggerBehind,
+        T.Blownup => T.BlownupBehind,
         _ => type,
     };
 

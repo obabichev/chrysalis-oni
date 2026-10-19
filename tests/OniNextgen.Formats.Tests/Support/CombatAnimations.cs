@@ -168,6 +168,14 @@ public static class CombatAnimations
         Anim("KONCOMhit_fallenfront1", T.HitFallen, S.FallenFront, S.FallenFront, 40, Fw(6.6f), height: 1.22f),
         Anim("KONCOMstagger1", T.Stagger, S.Standing, S.Standing, 60, Fw(-7.8f), atomic: false, flags: F.NoTurn, endInterpolation: 8),
         Anim("KONCOMstagger_bk1", T.StaggerBehind, S.Standing, S.Standing, 55, Fw(17.8f), atomic: false, flags: F.NoTurn, endInterpolation: 8),
+
+        // Shot reactions (particles.md §6.2): the stun loop entered through its shortcuts, the blow-ups, the bullet flinch.
+        Anim("KONCOMstun2", T.Stun, S.Stunned, S.Stunned, 120, atomic: false, flags: F.NoTurn,
+            shortcuts: new[] { Sc(S.Standing, 6), Sc(S.Crouch, 6) }),
+        Anim("KONOKOblownup1", T.Blownup, S.Standing, S.FallenBack, 76, Fw(-30f), varient: Plain),
+        Anim("KONOKOblownup_bk1", T.BlownupBehind, S.Standing, S.FallenFront, 85, Fw(30f), varient: Plain),
+        MoveAnimations.Overlay("KONOKObullet_chest2", T.HitOverlay, S.Anything, S.None, 27,
+            used: BoneMask.Mid | BoneMask.Chest | BoneMask.Head | BoneMask.LeftShoulder | BoneMask.LeftArm | BoneMask.RightArm),
         Anim("KONOKOknockdown1", T.KnockdownHead, S.Standing, S.FallenBack, 43, Fw(-13.5f), varient: Plain, flags: F.Invulnerable),
         Anim("KONOKOknockdown2", T.KnockdownBody, S.Standing, S.FallenBack, 43, Fw(-19.4f), varient: Plain, flags: F.Invulnerable),
         Anim("KONOKOknockdown_foot1", T.KnockdownFoot, S.Standing, S.FallenBack, 50, Fw(-3.6f), varient: Plain, flags: F.Invulnerable),

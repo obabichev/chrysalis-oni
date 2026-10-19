@@ -72,6 +72,12 @@ public sealed class Fighter
     /// <summary>The last hit this fighter dealt or took, for the overlay and the hit flash.</summary>
     public HitEvent? LastHit { get; internal set; }
 
+    /// <summary>The last shot this fighter took or whose damage owner it was, for the overlay and the hit flash.</summary>
+    public ShotEvent? LastShot { get; internal set; }
+
+    /// <summary>R-KDSum: MinorKnockdown shots' knockback, summed and decaying every tick.</summary>
+    public float KnockdownSum { get; private set; }
+
     /// <summary>The intent of the last tick, and the target it named (living, not itself).</summary>
     public CombatIntent Intent { get; private set; }
     public Fighter? Target { get; private set; }
@@ -132,6 +138,7 @@ public sealed class Fighter
     private bool _spheresPosed;
     private int _combatUntil;
     private int _staggerUntil = -1;
+    private int _stunAfterStagger;
     private readonly List<(Vector2 Direction, float Distance, int Tick)> _knocks = new();
     private Fighter? _thrownBy;
     private Vector2 _slide;
@@ -141,9 +148,15 @@ public sealed class Fighter
     internal void Prepare(CombatIntent intent)
     {
         if (!Alive) intent = CombatIntent.None;
-        // R-Stagger: when the stagger time is up she returns to standing, cutting a longer stagger animation.
-        if (World.Tick == _staggerUntil && Controller.Animation.Type is T.Stagger or T.StaggerBehind)
-            Controller.TryStart(T.Stand, S.Standing, force: true);
+        KnockdownSum *= World.Settings.KnockdownSumDecay;
+        // R-Stagger: when the stagger (or stun) time is up she returns to standing, cutting a longer animation; a
+        // MajorStun's stagger goes on into its stun (particles.md §6.2).
+        if (World.Tick == _staggerUntil && Controller.Animation.Type is T.Stagger or T.StaggerBehind or T.Stun)
+        {
+            int stun = _stunAfterStagger;
+            _stunAfterStagger = 0;
+            if (stun <= 0 || Stun(stun) is null) Controller.TryStart(T.Stand, S.Standing, force: true);
+        }
         if (DownHitTaken && Reactions.StanceOf(Controller) != Stance.Fallen) DownHitTaken = false;
         Intent = intent;
         Target = intent.Target is { } t && t != this && t.Alive ? t : null;
@@ -190,6 +203,7 @@ public sealed class Fighter
         Controller.LandAs = null;
         _knocks.Clear();
         _staggerUntil = -1;
+        _stunAfterStagger = 0;
         int blend = MovementSet.BlendLength(target, Controller.Animation);
         Controller.Play(target.Animation, blend);
         Controller.SetFacing(facing);
@@ -235,6 +249,112 @@ public sealed class Fighter
         var away = from.Toward(this);
         if (distance <= 0 || away.LengthSquared() < 1e-8f) return;
         _knocks.Add((Vector2.Normalize(away), distance, World.Tick + 1));
+    }
+
+    /// <summary>Starts a knockback of <paramref name="distance"/> units along <paramref name="direction"/> (negative pulls) on the next 8 ticks.</summary>
+    internal void Knock(Vector2 direction, float distance)
+    {
+        if (MathF.Abs(distance) < 1e-6f || direction.LengthSquared() < 1e-8f) return;
+        _knocks.Add((Vector2.Normalize(direction), distance, World.Tick + 1));
+    }
+
+    /// <summary>
+    /// Shot (particles.md §6, spec §7.9): the damage (never reduced), then stun and knockback × (1 − the class's damage
+    /// factor for the type); knockback along the shot's horizontal direction (R-KBDir, R-KnockbackShared); the reaction
+    /// of the type (<see cref="ShotReaction"/>), or death (R-Death). Shots cannot be blocked (R-NoBlock) and keep hurting
+    /// a body on the floor (no R-FallenOnce). Null when she is already dead.
+    /// </summary>
+    internal ShotEvent? TakeShot(in ShotDamage shot)
+    {
+        if (!Alive) return null;
+        var factors = Setup.Shooter.DamageFactors;
+        int type = (int)shot.Type;
+        float resist = type < factors.Count ? 1 - factors[type] : 1;
+        float stun = shot.StunDamage * resist, knockback = shot.Knockback * resist;
+        var stance = Reactions.StanceOf(Controller);
+        var direction = new Vector2(shot.Direction.X, shot.Direction.Z);
+        // R-Behind by the shot: travelling the way she faces, it hits her back.
+        bool behind = direction.LengthSquared() > 1e-8f && Vector2.Dot(direction, Forward) > 0;
+        int damage = Math.Clamp((int)MathF.Round(shot.Damage), 0, Health);
+        Health -= damage;
+        EnterCombat();
+        shot.Owner?.EnterCombat();
+        T? reaction = null;
+        bool overlay = false;
+        if (stance != Stance.Thrown)   // R-ThrowHit: the throw goes on
+        {
+            Knock(direction, knockback);
+            if (!Alive) reaction = Die(shot.Type == ParticleDamageType.Blownup ? T.Blownup : T.KnockdownHead, behind, stance);
+            else (reaction, overlay) = ShotReaction(shot.Type, stun, knockback, behind, stance);
+        }
+        var e = new ShotEvent(World.Tick, shot.Owner, this, shot.ParticleClass, shot.Type, damage, reaction, overlay);
+        LastShot = e;
+        if (shot.Owner is { } owner) owner.LastShot = e;
+        World.RecordShot(e);
+        return e;
+    }
+
+    /// <summary>
+    /// The damage type's reaction (particles.md §6.2): Normal plays the class's HitOverlay only (R-Overlay; none when the
+    /// class has none) and changes nothing else; MinorStun stuns for the stun ticks; MajorStun staggers for 30 ticks and
+    /// then stuns for the rest; MinorKnockdown adds the knockback to the decaying sum (R-KDSum): from 2.2 a 22-tick
+    /// stagger, from 4.1 a knockdown (which spends the sum); MajorKnockdown knocks down, Blownup blows up, both from
+    /// behind by the shot's direction. Lying down she only takes damage and knockback; in the air a knockdown or blow-up
+    /// becomes her landing (R-AirKD).
+    /// </summary>
+    private (T? Reaction, bool Overlay) ShotReaction(ParticleDamageType type, float stun, float knockback, bool behind, Stance stance)
+    {
+        if (type is ParticleDamageType.Normal or ParticleDamageType.Pickup)
+            return (null, Controller.StartOverlay(T.HitOverlay, OverlaySlot.Hit) is not null);
+        T? fall = type switch
+        {
+            ParticleDamageType.MajorKnockdown => T.KnockdownHead,
+            ParticleDamageType.Blownup => T.Blownup,
+            _ => null,
+        };
+        bool stagger = false;
+        if (type == ParticleDamageType.MinorKnockdown)
+        {
+            KnockdownSum += knockback;
+            if (KnockdownSum >= World.Settings.MinorKnockdownFall)
+            {
+                KnockdownSum = 0;
+                fall = T.KnockdownHead;
+            }
+            else if (KnockdownSum >= World.Settings.MinorKnockdownStagger) stagger = true;
+            else return (null, false);
+        }
+        int ticks = (int)MathF.Round(stun);
+        if (type == ParticleDamageType.MinorStun && ticks <= 0) return (null, false);
+        switch (stance)
+        {
+            case Stance.Fallen:
+                return (null, false);
+            case Stance.Airborne:
+                if (fall is { } landing) Controller.LandAs = (behind ? Reactions.Behind(landing) : landing, S.Standing);
+                return (null, false);
+        }
+        Attacks.Break();
+        if (fall is { } knockdown) return (React(knockdown, behind, S.Standing, null), false);
+        if (stagger) return (Stagger(behind, ShotReactions.MinorKnockdownStagger), false);
+        if (type == ParticleDamageType.MajorStun)
+        {
+            var started = Stagger(behind, ShotReactions.MajorStunStagger);
+            if (started is not null) _stunAfterStagger = ticks - ShotReactions.MajorStunStagger;
+            return (started, false);
+        }
+        return (Stun(ticks), false);
+    }
+
+    /// <summary>The stun loop for <paramref name="ticks"/> ticks (a new stun restarts it), entered from her state or from standing.</summary>
+    private T? Stun(int ticks)
+    {
+        if (ticks <= 0) return null;
+        var started = React(T.Stun, false, Controller.State, null) ?? React(T.Stun, false, S.Standing, null);
+        if (started is null) return null;
+        Controller.Hold(ticks, T.Stun);
+        _staggerUntil = World.Tick + ticks;
+        return started;
     }
 
     /// <summary>
@@ -300,6 +420,7 @@ public sealed class Fighter
             if (Controller.TryStart(candidate, from, force: true) is not { } started) continue;
             Controller.Hold(0);
             _staggerUntil = -1;
+            _stunAfterStagger = 0;
             if (stun is { } ticks) Controller.ReleaseAtomicAt(ticks);
             return started.Animation.Type;
         }

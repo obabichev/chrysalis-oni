@@ -208,6 +208,13 @@ internal static class ParticleActions
                 if (a.In(0).Name is { } impact) ParticleCollision.ImpactEffect(w, p, impact, (ImpactModifier)Index(w, p, a, 1));
                 break;
 
+            case A.DamageChar:
+                ParticleDamage.Char(w, p, a);
+                break;
+            case A.DamageBlast:
+                ParticleDamage.Blast(w, p, a);
+                break;
+
             case A.StopIfSlow:
                 if (p.Velocity.Length() < Read(w, p, a, 0))
                 {

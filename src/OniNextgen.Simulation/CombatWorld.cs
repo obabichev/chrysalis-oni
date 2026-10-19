@@ -34,6 +34,18 @@ public sealed record CombatSettings
 
     /// <summary>R-OwnerSkip: a particle does not collide with its damage owner during its first this many ticks.</summary>
     public int OwnerSkipTicks { get; init; } = 3;
+
+    /// <summary>R-KDSum: the MinorKnockdown sum is multiplied by this every tick.</summary>
+    public float KnockdownSumDecay { get; init; } = 0.95f;
+
+    /// <summary>R-KDSum: from this sum a MinorKnockdown shot staggers…</summary>
+    public float MinorKnockdownStagger { get; init; } = 2.2f;
+
+    /// <summary>…and from this one it knocks down.</summary>
+    public float MinorKnockdownFall { get; init; } = 4.1f;
+
+    /// <summary>R-BlastLOS: a blast hurts only characters it can see (the data has no such test; off).</summary>
+    public bool BlastLineOfSight { get; init; }
 }
 
 /// <summary>
@@ -47,6 +59,7 @@ public sealed class CombatWorld
     private readonly List<Fighter> _fighters = new();
     private readonly HitTest _hitTest = new();
     private readonly List<HitEvent> _hits = new();
+    private readonly List<ShotEvent> _shots = new();
     private int _nextId = 1;
 
     public CombatWorld(ICollisionWorld level, CombatSettings? settings = null, ParticleLibrary? particles = null)
@@ -66,6 +79,9 @@ public sealed class CombatWorld
 
     /// <summary>The hits of the last tick.</summary>
     public IReadOnlyList<HitEvent> Hits => _hits;
+
+    /// <summary>The shots that hurt someone in the last tick (particle damage, in the order it was dealt).</summary>
+    public IReadOnlyList<ShotEvent> Shots => _shots;
 
     /// <summary>
     /// Adds a fighter at <paramref name="position"/> facing <paramref name="facing"/> (radians), put on the floor below
@@ -101,6 +117,7 @@ public sealed class CombatWorld
         foreach (var f in _fighters) f.Move();
         Separate();
         foreach (var f in _fighters) f.Moved();
+        _shots.Clear();
         Particles.Step();
         _hits.Clear();
         foreach (var (attacker, victim, attack, part, frame) in _hitTest.Find(_fighters)) Apply(attacker, victim, attack, part, frame);
@@ -114,6 +131,8 @@ public sealed class CombatWorld
             _hits.Add(hit);
         }
     }
+
+    internal void RecordShot(ShotEvent shot) => _shots.Add(shot);
 
     /// <summary>A landed part: blocked (R-Block) or a hit with its damage, knockback and reaction (all apply, R-Trade).</summary>
     private void Apply(Fighter attacker, Fighter victim, MoveAnimation attack, TramAttack part, int frame)
