@@ -13,9 +13,10 @@ public partial class DebugOverlay : MarginContainer
 
     private const string HelpText =
         "Esc levels · F1 help · F2 wireframe · F3 material mode · F12 screenshot · 1-4 bookmark · Shift+1-4 save bookmark\n" +
-        "F4 characters on/off · F5 labels · F6 start only · F7 character lighting · F9 collision\n" +
-        "Play: WASD move (camera-relative; with a target in front: toward/around/away from it) · left click punch · right click kick\n" +
-        "mouse look · wheel zoom · Shift sprint · Alt walk · Space jump · Ctrl/C crouch (in the air: flip) · R respawn · F8 free camera\n" +
+        "F4 characters on/off · F5 labels (free view) · F6 start only · F7 character lighting · F9 collision\n" +
+        "Play: WASD move (camera-relative; with a target in front: toward/around/away from it) · F punch · right click kick\n" +
+        "left click fire (punch when unarmed) · middle click fire2 · R reload · Q pick up, else holster/draw · E drop\n" +
+        "mouse look (aims) · wheel zoom · Shift sprint · Alt walk · Space jump · Ctrl/C crouch (in the air: flip) · F5 respawn · F8 free camera\n" +
         "Sparring: G spawn a partner · [ ] partner class · P passive · −/= aggression · X clear · F10 settings panel";
 
     private readonly Label _stats = new();

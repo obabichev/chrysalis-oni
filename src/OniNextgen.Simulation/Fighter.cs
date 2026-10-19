@@ -5,20 +5,29 @@ using S = OniNextgen.Formats.Templates.AnimationState;
 
 namespace OniNextgen.Simulation;
 
-/// <summary>What a fighter is made of: its animations, combat numbers and controller settings.</summary>
-public sealed class FighterSetup
+/// <summary>
+/// What a fighter is made of: its animations, combat numbers and controller settings. A record, so a changed copy
+/// (<c>setup with { … }</c>) keeps every other field.
+/// </summary>
+public sealed record FighterSetup
 {
     public required string Name { get; init; }
     public required MovementSet Moves { get; init; }
     public CombatStats Stats { get; init; } = CombatStats.Konoko;
     public ControllerSettings Settings { get; init; } = new();
 
+    /// <summary>Weapon hand, damage factors, AI weapon skills and body materials (R-Grip, particles.md §6.1).</summary>
+    public ShooterStats Shooter { get; init; } = ShooterStats.Default;
+
+    /// <summary>The aiming screens that bend the pose toward the aim (weapons.md §3.2).</summary>
+    public AimingScreens Screens { get; init; } = AimingScreens.None;
+
     /// <summary>The bone spheres the hit test uses (R-HitTest).</summary>
     public required IHitShape Shape { get; init; }
 
     public static FighterSetup From(CombatClass c) => new()
     {
-        Name = c.Name, Moves = c.Moves, Stats = c.Stats, Settings = c.Settings,
+        Name = c.Name, Moves = c.Moves, Stats = c.Stats, Settings = c.Settings, Shooter = c.Shooter, Screens = c.Screens,
         Shape = new PosedHitShape(c.Character.Body, c.Character.BodyScale),
     };
 }
@@ -66,6 +75,64 @@ public sealed class Fighter
     /// <summary>The last hit this fighter dealt or took, for the overlay and the hit flash.</summary>
     public HitEvent? LastHit { get; internal set; }
 
+    /// <summary>The last shot this fighter took or whose damage owner it was, for the overlay and the hit flash.</summary>
+    public ShotEvent? LastShot { get; internal set; }
+
+    /// <summary>R-KDSum: MinorKnockdown shots' knockback, summed and decaying every tick.</summary>
+    public float KnockdownSum { get; private set; }
+
+    /// <summary>The weapon she carries (one at a time, drawn or holstered), null when unarmed.</summary>
+    public Weapon? Weapon { get; private set; }
+
+    /// <summary>She carries a weapon but it is put away: unarmed animations and melee (R-Holster).</summary>
+    public bool Holstered { get; private set; }
+
+    /// <summary>A weapon is drawn: the armed varient, the trigger fires it.</summary>
+    public bool Armed => Weapon is not null && !Holstered;
+
+    /// <summary>The fist bone her weapon sits in (R-Grip; the other hand's for ninjabot); meaningful while she has one.</summary>
+    public int HandBone => _handBone;
+
+    /// <summary>Spare clips and cells, hypos, shields and cloaks (R-Inventory).</summary>
+    public Inventory Inventory { get; } = new();
+
+    /// <summary>The point the weapon aims at (the intent's, R-AimPoint), null when none.</summary>
+    public Vector3? AimPoint { get; private set; }
+
+    /// <summary>The aim relative to her facing from the weapon hand, for the aiming screens; null when not aiming a drawn weapon.</summary>
+    public AimAngles? Aim { get; private set; }
+
+    /// <summary>A reload has begun and not reached the reload overlay's action frame (R-ReloadCancel can still stop it).</summary>
+    public bool Reloading => Weapon?.Phase is WeaponPhase.ReloadPause or WeaponPhase.Reloading;
+
+    /// <summary>What her weapon did on the last tick (shots, a dry pull).</summary>
+    public WeaponTick LastFire { get; private set; }
+
+    /// <summary>
+    /// The multiplier of her shots' Inaccurate emitter cones: 1 for the player; a sparring brain sets its class's
+    /// ShootingInaccuracyMultiplier for the weapon (R-AIWeapon).
+    /// </summary>
+    public float Inaccuracy { get; internal set; } = 1;
+
+    /// <summary>A pickup animation plays; the item is taken at its action frame (R-Pickup).</summary>
+    public bool PickingUp => _pickup is not null;
+
+    /// <summary>While her disarm throw plays: the victim whose weapon she takes at the throw's action frame (R-Disarm).</summary>
+    public Fighter? Disarming { get; private set; }
+
+    /// <summary>The weapon line of the overlay: <c>w1_tap 7/10 +2 clips</c>, then <c>reloading</c> or <c>holstered</c>; <c>unarmed</c>.</summary>
+    public string WeaponState
+    {
+        get
+        {
+            if (Weapon is not { } w) return "unarmed";
+            bool cells = w.Class.UsesCells;
+            int spares = Inventory.Spares(cells);
+            string state = $"{w.Class.Name} {w.Magazine}/{w.Class.Data.MaxShots} +{spares} {(cells ? "cells" : "clips")}";
+            return Holstered ? state + " holstered" : Reloading ? state + " reloading" : state;
+        }
+    }
+
     /// <summary>The intent of the last tick, and the target it named (living, not itself).</summary>
     public CombatIntent Intent { get; private set; }
     public Fighter? Target { get; private set; }
@@ -93,6 +160,24 @@ public sealed class Fighter
     /// <summary>Who threw this fighter, while its thrown animation plays.</summary>
     public Fighter? ThrownBy => Controller.Animation.Has(AnimationFlags.ThrowTarget) ? _thrownBy : null;
 
+    /// <summary>
+    /// The bone spheres of this tick's pose (R-HitTest), posed once after the characters moved and pushed apart, for the
+    /// particles' character sweeps (R-PartCollide). A reaction started later in the tick (a hit, a shot) does not re-pose
+    /// them: they keep this tick's pose until the next tick's <see cref="Moved"/> (deterministic either way).
+    /// </summary>
+    internal ReadOnlySpan<Sphere> HitSpheres()
+    {
+        if (!_spheresPosed)
+        {
+            Shape.Spheres(Controller, _spheres);
+            _spheresPosed = true;
+        }
+        return _spheres;
+    }
+
+    /// <summary>The characters have moved this tick: the bone spheres are posed anew when next asked for.</summary>
+    internal void Moved() => _spheresPosed = false;
+
     /// <summary>The horizontal direction from this fighter to <paramref name="other"/> (not normalised).</summary>
     public Vector2 Toward(Fighter other) => other.Ground - Ground;
 
@@ -105,26 +190,56 @@ public sealed class Fighter
     }
 
     private MovementIntent _move;
+    private readonly Sphere[] _spheres = new Sphere[Bones.Count];
+    private bool _spheresPosed;
     private int _combatUntil;
     private int _staggerUntil = -1;
+    private int _stunAfterStagger;
     private readonly List<(Vector2 Direction, float Distance, int Tick)> _knocks = new();
     private Fighter? _thrownBy;
     private Vector2 _slide;
     private int _slideTicks, _selfDamageTransitions = -1, _selfDamageFrame = -1;
+    private int _handBone;
+    private AnimationVarient _weaponVarient;
+    private MoveAnimation? _reloadOverlay;
+    private bool _reloadStarted, _reloadHeld, _pickUpHeld, _holsterHeld, _dropHeld;
+    private WorldItem? _pickup;
+    private MoveAnimation? _pickupAnimation, _holsterAnimation;
+    private int _actionTransitions;
+    private bool _drawing;
+    private MoveAnimation? _disarmAnimation;
+    private int _disarmTransitions, _dropTransitions = -1;
 
     /// <summary>First phase of a tick: take the intent (facing the target when it has one) and serve attack input.</summary>
     internal void Prepare(CombatIntent intent)
     {
         if (!Alive) intent = CombatIntent.None;
-        // R-Stagger: when the stagger time is up she returns to standing, cutting a longer stagger animation.
-        if (World.Tick == _staggerUntil && Controller.Animation.Type is T.Stagger or T.StaggerBehind)
-            Controller.TryStart(T.Stand, S.Standing, force: true);
+        KnockdownSum *= World.Settings.KnockdownSumDecay;
+        // R-Stagger: when the stagger (or stun) time is up she returns to standing, cutting a longer animation; a
+        // MajorStun's stagger goes on into its stun (particles.md §6.2).
+        if (World.Tick == _staggerUntil && Controller.Animation.Type is T.Stagger or T.StaggerBehind or T.Stun)
+        {
+            int stun = _stunAfterStagger;
+            _stunAfterStagger = 0;
+            if (stun <= 0 || Stun(stun) is null) Controller.TryStart(T.Stand, S.Standing, force: true);
+        }
         if (DownHitTaken && Reactions.StanceOf(Controller) != Stance.Fallen) DownHitTaken = false;
         Intent = intent;
         Target = intent.Target is { } t && t != this && t.Alive ? t : null;
         _move = intent.Move;
+        // R-Heavy (spec §7.1): with a Heavy weapon drawn (w11_ba1) she walks; no run, sprint or jump.
+        if (Armed && (Weapon!.Class.Data.Flags & WeaponFlags.Heavy) != 0) _move = _move with { Walk = true, Sprint = false, Jump = false };
         if (Target is { } target && _move.Face is null) _move = _move with { Face = Toward(target) };
         Controller.InCombat = InCombat;
+        AimPoint = intent.AimPoint;
+        if (intent.Reload && !_reloadHeld) TryReload();   // R-Reload
+        if (intent.Drop && !_dropHeld) Drop();   // R-Drop
+        if (intent.Holster && !_holsterHeld) StartHolster();   // R-Holster
+        if (intent.PickUp && !_pickUpHeld) StartPickUp();   // R-Pickup
+        _reloadHeld = intent.Reload;
+        _dropHeld = intent.Drop;
+        _holsterHeld = intent.Holster;
+        _pickUpHeld = intent.PickUp;
         Attacks.Update(intent, _move);
         if (intent.Guard && Alive && !Controller.Animation.IsAttack)
         {
@@ -155,18 +270,344 @@ public sealed class Fighter
     }
 
     /// <summary>
+    /// Arms her with <paramref name="weapon"/>, drawn or holstered (a weapon she held before is detached first): its slot
+    /// particles join the world, owned by her, live when drawn. The weapon sits in the fist of her weapon hand (R-Grip),
+    /// or of the other hand when her class has armed stands only for that one (ninjabot).
+    /// </summary>
+    public void Arm(Weapon weapon, bool drawn = true)
+    {
+        if (Weapon is { } held && held != weapon) ReleaseWeapon();
+        Weapon = weapon;
+        Holstered = !drawn;
+        var varient = WeaponVarients.For(weapon.Class.IsRifle, Setup.Shooter.LeftHanded);
+        _handBone = Setup.Shooter.WeaponHandBone;
+        if (!HasArmedStand(varient) && HasArmedStand(WeaponVarients.Mirror(varient)))
+        {
+            varient = WeaponVarients.Mirror(varient);
+            _handBone = (int)(_handBone == (int)Bone.LeftFist ? Bone.RightFist : Bone.LeftFist);
+        }
+        _weaponVarient = varient;
+        weapon.Attach(World.Particles, this);
+        weapon.SetLive(drawn);
+        Controller.WeaponVarient = drawn ? varient : AnimationVarient.None;
+    }
+
+    /// <summary>Takes the weapon out of her hands (dropped, stolen, she left): any reload is cancelled, its slot particles go.</summary>
+    internal Weapon? ReleaseWeapon()
+    {
+        if (Weapon is not { } weapon) return null;
+        InterruptReload();
+        weapon.Detach();
+        Weapon = null;
+        Holstered = false;
+        _holsterAnimation = null;
+        Aim = null;
+        Controller.WeaponVarient = AnimationVarient.None;
+        return weapon;
+    }
+
+    /// <summary>
+    /// The weapon's world transform this tick (R-Grip): the weapon-hand fist of the pose without the transition blend,
+    /// bent by the aiming screen toward <see cref="Aim"/> (<see cref="CharacterPoser.Frame"/>).
+    /// </summary>
+    public Matrix4x4 Grip() => Shape.BoneTransform(Controller, CharacterPoser.Frame(Controller, Setup.Screens, Aim), _handBone);
+
+    /// <summary>
+    /// The world's shooting phase (R-WorldOrder), after everyone moved: a DropWeapon animation started since the last
+    /// check or death drops the weapon (R-Drop), the action frames are served (pickups, holster and draw, disarms), then
+    /// the aim toward the intent's point, the weapon's tick at the grip (the triggers count only while it is drawn and
+    /// she is on her feet), a recoil overlay per shot, an empty pull or a trigger held on an empty magazine reloading when
+    /// she has a spare (R-Reload), and the reload's overlay: started when the pause before it is over, the magazine full
+    /// at its action frame (one spare spent); a jump before that cancels it (R-ReloadCancel).
+    /// </summary>
+    internal void Shoot()
+    {
+        DropOnStart();
+        if (!Alive) DropOnDeath();
+        ServeActionFrames();
+        if (Weapon is not { } weapon)
+        {
+            Aim = null;
+            LastFire = default;
+            return;
+        }
+        if (Reloading && !Controller.OnFloor) InterruptReload();
+        bool usable = CanUseWeapon();
+        if (!usable) weapon.Interrupt();   // R-FireGate: a stun or hit cuts a burst or a warm-up at once
+        bool able = Armed && _pickup is null && _holsterAnimation is null && usable;
+        Aim = Armed && AimPoint is { } point ? AnglesTo(point) : null;
+        var input = able ? new WeaponInput(Intent.Fire, Intent.AltFire) : default;
+        LastFire = weapon.Step(input, Grip(), Armed ? AimPoint : null, Inaccuracy);
+        if (LastFire.Shots > 0)
+        {
+            Controller.StartOverlay(weapon.Class.Data.RecoilAnimation, OverlaySlot.Weapon);   // R-Recoil: restarts each shot
+            EnterCombat();
+        }
+        // R-Reload's auto-reload: a dry pull, or the trigger still held when the magazine is empty (the last shot of a
+        // held burst), starts a reload when she has a spare.
+        if (able && (LastFire.Dry || Intent.Fire && weapon.Empty)) TryReload();
+        if (!weapon.ReloadPauseOver) return;
+        var track = Controller.Overlay(OverlaySlot.Weapon);
+        if (!_reloadStarted)
+        {
+            _reloadStarted = true;
+            _reloadOverlay = Controller.StartOverlay(weapon.Class.Data.ReloadAnimation, OverlaySlot.Weapon);
+            if (_reloadOverlay is null) CompleteReload(weapon);   // a class without the overlay reloads at once
+        }
+        else if (track.ActionNow && track.Animation == _reloadOverlay) CompleteReload(weapon);
+        else if (track.Animation != _reloadOverlay) InterruptReload();   // the overlay was replaced or cut
+    }
+
+    /// <summary>Begins a reload when the weapon is drawn, not full, she has a spare of its kind and stands (R-Reload).</summary>
+    private void TryReload()
+    {
+        if (!Armed || Weapon is not { } weapon || !Controller.OnFloor || _holsterAnimation is not null || _pickup is not null) return;
+        if (!CanUseWeapon()) return;
+        if (!weapon.CanReload(Inventory.Spares(weapon.Class.UsesCells)) || !weapon.BeginReload()) return;
+        _reloadStarted = false;
+        _reloadOverlay = null;
+    }
+
+    /// <summary>
+    /// R-FireGate: she can pull the trigger or start a reload only when alive, not thrown or lying down, not stunned,
+    /// staggered or held by a reaction (a block's hold does not count), not in a hit, knockdown or blow-up reaction (a
+    /// hit reaction until its hit stun ends) and not in a melee attack. The Normal shot's hit overlay does not stop her.
+    /// </summary>
+    private bool CanUseWeapon()
+    {
+        var c = Controller;
+        if (!Alive || Reactions.StanceOf(c) is Stance.Thrown or Stance.Fallen) return false;
+        if (c.HoldTicks > 0 && !Reactions.IsBlock(c.Animation)) return false;
+        return !c.Animation.IsAttack && !Reactions.Disables(c);
+    }
+
+    private void CompleteReload(Weapon weapon)
+    {
+        if (Inventory.TrySpend(weapon.Class.UsesCells)) weapon.CompleteReload();
+        else weapon.CancelReload();
+        _reloadOverlay = null;
+    }
+
+    /// <summary>R-ReloadCancel: a reload before its action frame stops (hit, thrown, jump, holster); the clip is kept.</summary>
+    internal void InterruptReload()
+    {
+        if (Weapon is not { } weapon || !Reloading) return;
+        weapon.CancelReload();
+        var track = Controller.Overlay(OverlaySlot.Weapon);
+        if (_reloadOverlay is not null && track.Animation == _reloadOverlay) track.Stop();
+        _reloadOverlay = null;
+    }
+
+    /// <summary>The direction to <paramref name="point"/> from the weapon hand of the unbent pose, relative to her facing.</summary>
+    private AimAngles AnglesTo(Vector3 point)
+    {
+        var from = Shape.BoneTransform(Controller, CharacterPoser.Frame(Controller), _handBone).Translation;
+        var d = point - from;
+        var forward = new Vector3(MathF.Sin(Facing), 0, MathF.Cos(Facing));
+        var left = new Vector3(MathF.Cos(Facing), 0, -MathF.Sin(Facing));
+        return new AimAngles(MathF.Atan2(Vector3.Dot(d, left), Vector3.Dot(d, forward)),
+            MathF.Atan2(d.Y, MathF.Sqrt(d.X * d.X + d.Z * d.Z)));
+    }
+
+    /// <summary>
+    /// R-Drop: the weapon leaves her hand where the hand is and falls (a holstered one from her hand too); null when she
+    /// has none.
+    /// </summary>
+    internal WorldItem? Drop()
+    {
+        if (Weapon is null) return null;
+        var at = Grip().Translation;
+        var weapon = ReleaseWeapon()!;
+        var item = World.AddItem(weapon, at);
+        item.Facing = Facing;
+        return item;
+    }
+
+    /// <summary>
+    /// R-Drop: an animation with the DropWeapon flag (knockdowns, blow-ups, plain throw targets) drops a drawn weapon as
+    /// it starts (checked whenever her animation changed); a holstered one stays with her.
+    /// </summary>
+    private void DropOnStart()
+    {
+        if (Controller.Transitions == _dropTransitions) return;
+        _dropTransitions = Controller.Transitions;
+        if (Armed && Controller.Animation.Has(AnimationFlags.DropWeapon)) Drop();
+    }
+
+    /// <summary>
+    /// R-Drop: the dead drop what they carry, drawn or holstered; a victim being disarmed keeps it for the thrower's
+    /// action frame (it drops when the throw ends without the theft).
+    /// </summary>
+    private void DropOnDeath()
+    {
+        if (Weapon is not null && !(ThrownBy is { } thief && thief.Disarming == this)) Drop();
+    }
+
+    /// <summary>R-Disarm: her throw takes <paramref name="victim"/>'s weapon at its action frame (null: a plain throw).</summary>
+    internal void StartDisarm(Fighter? victim)
+    {
+        Disarming = victim;
+        _disarmAnimation = victim is null ? null : Controller.Animation;
+        _disarmTransitions = Controller.Transitions;
+    }
+
+    /// <summary>
+    /// R-Disarm at the action frame: the victim's drawn weapon moves to her hand, drawn, keeping its magazine (a weapon
+    /// she carried holstered drops at her hand); nothing when the victim no longer holds it drawn or has left.
+    /// </summary>
+    private void Steal(Fighter victim)
+    {
+        if (victim.Weapon is not { } weapon || victim.Holstered || !World.Fighters.Contains(victim)) return;
+        victim.ReleaseWeapon();
+        if (Weapon is not null) Drop();
+        Arm(weapon);
+    }
+
+    /// <summary>
+    /// R-Pickup on the pickup key with an item in reach: during a CanPickup animation (slides, rolls) it is taken at
+    /// once; otherwise a weapon swaps (the held one is dropped at the hand) and the unarmed PickupPistol/PickupRifle
+    /// (the Mid one for a high item) plays, a power-up plays PickupObject (with her weapon's varient; over the carry
+    /// limit nothing happens); the item is taken at the animation's action frame.
+    /// </summary>
+    private void StartPickUp()
+    {
+        if (!Alive || _pickup is not null || !Controller.OnFloor || Pickups.Nearest(World, this) is not { } item) return;
+        if (Controller.Animation.Has(AnimationFlags.CanPickup))
+        {
+            Take(item);
+            return;
+        }
+        if (item.PowerUp is { } kind && !CanCarry(kind)) return;
+        bool mid = Pickups.IsMid(this, item);
+        T type = item.Weapon is { } w
+            ? (w.Class.IsRifle ? (mid ? T.PickupRifleMid : T.PickupRifle) : (mid ? T.PickupPistolMid : T.PickupPistol))
+            : mid ? T.PickupObjectMid : T.PickupObject;
+        if (!Controller.CanInterrupt || Reactions.StanceOf(Controller) is not (Stance.Standing or Stance.Crouching)) return;
+        if (Controller.Moves.Candidates(Controller.State, type, Controller.Varient).Count == 0) return;
+        if (item.Weapon is not null) Drop();   // a swap: the held weapon goes first
+        if (Controller.TryStart(type) is not { } started) return;
+        _pickup = item;
+        _pickupAnimation = started.Animation;
+        _actionTransitions = Controller.Transitions;
+        Attacks.Break();
+    }
+
+    private bool CanCarry(PowerUpKind kind) => kind switch
+    {
+        PowerUpKind.Ammo => Inventory.Uncapped || Inventory.Clips < Inventory.Cap,
+        PowerUpKind.EnergyCell => Inventory.Uncapped || Inventory.Cells < Inventory.Cap,
+        _ => false,
+    };
+
+    /// <summary>Takes an item that is still there: a weapon into her hand (drawn), a power-up into the inventory.</summary>
+    private void Take(WorldItem item)
+    {
+        if (item.Gone) return;   // someone else got it first (fighters are served in id order)
+        if (item.Weapon is { } weapon)
+        {
+            if (Weapon is not null) Drop();
+            World.RemoveItem(item);
+            Arm(weapon);
+        }
+        else if (item.PowerUp is { } kind && Inventory.TryAdd(kind)) World.RemoveItem(item);
+    }
+
+    /// <summary>
+    /// R-Holster on the holster key: a drawn weapon is put away (not NoHolster; a reload is cancelled), a holstered one
+    /// drawn, by the class's Holster or DrawPistol/DrawRifle overlay, else its full-body animation (the striker family,
+    /// when the current animation may be replaced), else at once; the weapon moves at the animation's action frame.
+    /// </summary>
+    private void StartHolster()
+    {
+        if (!Alive || Weapon is not { } weapon || _holsterAnimation is not null || _pickup is not null) return;
+        _drawing = Holstered;
+        if (!_drawing && (weapon.Class.Data.Flags & WeaponFlags.NoHolster) != 0) return;
+        if (!_drawing) InterruptReload();
+        var type = _drawing ? (weapon.Class.IsRifle ? T.DrawRifle : T.DrawPistol) : T.Holster;
+        var animation = Controller.StartOverlay(type, OverlaySlot.Weapon) ?? Controller.TryStart(type)?.Animation;
+        if (animation is null)
+        {
+            // A class with neither animation holsters or draws at once; one that has them but cannot start them now does nothing.
+            if (!Moves.Overlays.Any(o => o.Type == type) && !Moves.Animations.Any(a => a.Type == type)) ToggleHolster();
+            return;
+        }
+        _holsterAnimation = animation;
+        _actionTransitions = Controller.Transitions;
+    }
+
+    private void ToggleHolster()
+    {
+        if (Weapon is not { } weapon) return;
+        Holstered = !_drawing;
+        weapon.SetLive(_drawing);
+        Controller.WeaponVarient = _drawing ? _weaponVarient : AnimationVarient.None;
+        if (!_drawing) Aim = null;
+    }
+
+    /// <summary>The pickup, holster, draw and disarm animations reach their action frames (or were cut short: nothing happens).</summary>
+    private void ServeActionFrames()
+    {
+        if (Disarming is { } victim && _disarmAnimation is { } disarm)
+        {
+            if (!Alive || Controller.Animation != disarm || Controller.Transitions != _disarmTransitions) Disarming = null;
+            else if (Controller.Frame >= ActionFrame(disarm))
+            {
+                Disarming = null;
+                Steal(victim);
+            }
+        }
+        if (_pickup is { } item && _pickupAnimation is { } pickup)
+        {
+            if (Controller.Animation != pickup || Controller.Transitions != _actionTransitions) _pickup = null;
+            else if (Controller.Frame >= ActionFrame(pickup))
+            {
+                _pickup = null;
+                Take(item);
+            }
+        }
+        if (_holsterAnimation is not { } holster) return;
+        bool reached, playing;
+        if (holster.IsOverlay)
+        {
+            var track = Controller.Overlay(OverlaySlot.Weapon);
+            playing = track.Animation == holster;
+            reached = playing && track.Frame >= ActionFrame(holster);
+        }
+        else
+        {
+            playing = Controller.Animation == holster && Controller.Transitions == _actionTransitions;
+            reached = playing && Controller.Frame >= ActionFrame(holster);
+        }
+        if (reached)
+        {
+            _holsterAnimation = null;
+            ToggleHolster();
+        }
+        else if (!playing) _holsterAnimation = null;
+    }
+
+    /// <summary>The frame an action happens on: the animation's action frame, its last frame when it has none.</summary>
+    private static int ActionFrame(MoveAnimation a) => a.ActionFrame >= 0 ? a.ActionFrame : a.FrameCount - 1;
+
+    private bool HasArmedStand(AnimationVarient varient) =>
+        Moves.Animations.Any(a => a.Type == T.Stand && (a.Varient & varient & WeaponVarients.Mask) != 0);
+
+    /// <summary>
     /// Thrown (R-ThrowPlace): the target animation (from the thrower's collection) starts at once, facing the thrower's
     /// facing plus the throw's angle, and the victim slides to its start spot over the blend.
     /// </summary>
     internal void BeThrown(Fighter thrower, MoveChoice target, float facing, Vector3 spot)
     {
         Attacks.Break();
+        InterruptReload();
         Controller.Hold(0);
         Controller.LandAs = null;
         _knocks.Clear();
         _staggerUntil = -1;
+        _stunAfterStagger = 0;
         int blend = MovementSet.BlendLength(target, Controller.Animation);
         Controller.Play(target.Animation, blend);
+        DropOnStart();   // R-Drop: plain throw targets carry DropWeapon, disarm targets do not
         Controller.SetFacing(facing);
         _thrownBy = thrower;
         _slideTicks = Math.Max(1, blend);
@@ -197,6 +638,7 @@ public sealed class Fighter
         {
             Attacks.Break();
             Controller.Hold(int.MaxValue);   // R-Death: the throw goes on and she stays down
+            DropOnDeath();
         }
         return total;
     }
@@ -212,6 +654,115 @@ public sealed class Fighter
         _knocks.Add((Vector2.Normalize(away), distance, World.Tick + 1));
     }
 
+    /// <summary>Starts a knockback of <paramref name="distance"/> units along <paramref name="direction"/> (negative pulls) on the next 8 ticks.</summary>
+    internal void Knock(Vector2 direction, float distance)
+    {
+        if (MathF.Abs(distance) < 1e-6f || direction.LengthSquared() < 1e-8f) return;
+        _knocks.Add((Vector2.Normalize(direction), distance, World.Tick + 1));
+    }
+
+    /// <summary>
+    /// Shot (particles.md §6, spec §7.9): the damage (never reduced), then stun and knockback × (1 − the class's damage
+    /// factor for the type); knockback along the shot's horizontal direction (R-KBDir, R-KnockbackShared); the reaction
+    /// of the type (<see cref="ShotReaction"/>), or death (R-Death). Shots cannot be blocked (R-NoBlock) and keep hurting
+    /// a body on the floor (no R-FallenOnce). Null when she is already dead.
+    /// </summary>
+    internal ShotEvent? TakeShot(in ShotDamage shot)
+    {
+        if (!Alive) return null;
+        var factors = Setup.Shooter.DamageFactors;
+        int type = (int)shot.Type;
+        float resist = type < factors.Count ? 1 - factors[type] : 1;
+        float stun = shot.StunDamage * resist, knockback = shot.Knockback * resist;
+        var stance = Reactions.StanceOf(Controller);
+        var direction = new Vector2(shot.Direction.X, shot.Direction.Z);
+        // R-Behind by the shot: travelling the way she faces, it hits her back.
+        bool behind = direction.LengthSquared() > 1e-8f && Vector2.Dot(direction, Forward) > 0;
+        int damage = Math.Clamp((int)MathF.Round(shot.Damage), 0, Health);
+        Health -= damage;
+        EnterCombat();
+        shot.Owner?.EnterCombat();
+        T? reaction = null;
+        bool overlay = false;
+        if (stance != Stance.Thrown)   // R-ThrowHit: the throw goes on
+        {
+            Knock(direction, knockback);
+            if (!Alive) reaction = Die(shot.Type == ParticleDamageType.Blownup ? T.Blownup : T.KnockdownHead, behind, stance);
+            else (reaction, overlay) = ShotReaction(shot.Type, stun, knockback, behind, stance);
+        }
+        else if (!Alive) reaction = Die(T.KnockdownHead, behind, stance);   // R-Death: the throw goes on, then she stays down
+        if (reaction is not null) InterruptReload();   // R-ReloadCancel: a reaction, not a flinch
+        var e = new ShotEvent(World.Tick, shot.Owner, this, shot.ParticleClass, shot.Type, damage, reaction, overlay);
+        LastShot = e;
+        if (shot.Owner is { } owner) owner.LastShot = e;
+        World.RecordShot(e);
+        return e;
+    }
+
+    /// <summary>
+    /// The damage type's reaction (particles.md §6.2): Normal plays the class's HitOverlay only (R-Overlay; none when the
+    /// class has none) and changes nothing else; MinorStun stuns for the stun ticks; MajorStun staggers for 30 ticks and
+    /// then stuns for the rest; MinorKnockdown adds the knockback to the decaying sum (R-KDSum): from 2.2 a 22-tick
+    /// stagger, from 4.1 a knockdown (which spends the sum); MajorKnockdown knocks down, Blownup blows up, both from
+    /// behind by the shot's direction. Lying down she only takes damage and knockback; in the air a knockdown or blow-up
+    /// becomes her landing (R-AirKD).
+    /// </summary>
+    private (T? Reaction, bool Overlay) ShotReaction(ParticleDamageType type, float stun, float knockback, bool behind, Stance stance)
+    {
+        if (type is ParticleDamageType.Normal or ParticleDamageType.Pickup)
+            return stance is Stance.Fallen or Stance.Airborne ? (null, false)   // damage and knockback only
+                : (null, Controller.StartOverlay(T.HitOverlay, OverlaySlot.Hit) is not null);
+        T? fall = type switch
+        {
+            ParticleDamageType.MajorKnockdown => T.KnockdownHead,
+            ParticleDamageType.Blownup => T.Blownup,
+            _ => null,
+        };
+        bool stagger = false;
+        if (type == ParticleDamageType.MinorKnockdown)
+        {
+            KnockdownSum += knockback;
+            if (KnockdownSum >= World.Settings.MinorKnockdownFall)
+            {
+                KnockdownSum = 0;
+                fall = T.KnockdownHead;
+            }
+            else if (KnockdownSum >= World.Settings.MinorKnockdownStagger) stagger = true;
+            else return (null, false);
+        }
+        int ticks = (int)MathF.Round(stun);
+        if (type == ParticleDamageType.MinorStun && ticks <= 0) return (null, false);
+        switch (stance)
+        {
+            case Stance.Fallen:
+                return (null, false);
+            case Stance.Airborne:
+                if (fall is { } landing) Controller.LandAs = (behind ? Reactions.Behind(landing) : landing, S.Standing);
+                return (null, false);
+        }
+        Attacks.Break();
+        if (fall is { } knockdown) return (React(knockdown, behind, S.Standing, null), false);
+        if (stagger) return (Stagger(behind, ShotReactions.MinorKnockdownStagger), false);
+        if (type == ParticleDamageType.MajorStun)
+        {
+            var started = Stagger(behind, ShotReactions.MajorStunStagger);
+            if (started is not null) _stunAfterStagger = ticks - ShotReactions.MajorStunStagger;
+            return (started, false);
+        }
+        return (Stun(ticks), false);
+    }
+
+    /// <summary>The stun loop for <paramref name="ticks"/> ticks (a new stun restarts it), entered from her state or from standing.</summary>
+    private T? Stun(int ticks)
+    {
+        if (ticks <= 0) return null;
+        var started = React(T.Stun, false, Controller.State, null) ?? React(T.Stun, false, S.Standing, null);
+        if (started is null) return null;
+        Controller.Hold(ticks, T.Stun);
+        _staggerUntil = World.Tick + ticks;
+        return started;
+    }
+
     /// <summary>
     /// An unblocked hit (combat.md §4.2, R-React): damage and knockback, then the reaction for the stance it found her in;
     /// at zero health she dies (R-Death). Returns the damage dealt and the reaction animation's type, if one started.
@@ -224,6 +775,7 @@ public sealed class Fighter
         Health -= damage;
         EnterCombat();
         attacker.EnterCombat();
+        InterruptReload();   // R-ReloadCancel
         if (stance == Stance.Thrown) return (damage, null);   // R-ThrowHit: the throw goes on
         Knock(attacker, part.Knockback);
         Attacks.Break();
@@ -273,8 +825,10 @@ public sealed class Fighter
         foreach (var candidate in Reactions.Candidates(type, behind))
         {
             if (Controller.TryStart(candidate, from, force: true) is not { } started) continue;
+            DropOnStart();
             Controller.Hold(0);
             _staggerUntil = -1;
+            _stunAfterStagger = 0;
             if (stun is { } ticks) Controller.ReleaseAtomicAt(ticks);
             return started.Animation.Type;
         }
@@ -293,11 +847,12 @@ public sealed class Fighter
 
     /// <summary>
     /// R-Death: no melee death animation exists. Standing or crouching, the knockdown of the hit's zone plays; lying
-    /// down, the fallen hit; in the air, the dead landing. She then stays down for good.
+    /// down, the fallen hit; in the air, the dead landing. She then stays down for good, and her weapon drops (R-Drop).
     /// </summary>
     private T? Die(T type, bool behind, Stance stance)
     {
         Attacks.Break();
+        DropOnDeath();   // R-Drop, from the hand where it is before she falls
         T? reaction = stance switch
         {
             Stance.Airborne => null,

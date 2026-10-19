@@ -86,7 +86,7 @@ int32 type, payload, zero padding to 28.
 | Type | Payload | XML |
 |---|---|---|
 | 0 Variable | char[16] name (+ runtime type/offset) | bare name as text; **empty name = no value, element omitted** |
-| 1 Int16, 2 Int16Random | uint16 (×2) | dropped by OniSplit; never in the data |
+| 1 Int16, 2 Int16Random | uint16 (×2) | dropped by OniSplit; occur only as zero filler after an action's last input (2705 slots, both sets): read as no value |
 | 3 Float | float | number |
 | 4 FloatRandom | min, max | `<Random Min Max/>` |
 | 5 FloatBellCurve | mean, stddev | `<BellCurve Mean StdDev/>` |
@@ -149,7 +149,8 @@ Probability /65535 and the LinkTo mapping [O, D].
   int16 particle count, 2 pad, int32 sound index (−1 none), int32 first particle), material nodes (8 B: int16
   material, int16 effect count, int32 first effect).
 - **`DBMT`** (TMBD) raw: tag, size, int32 1, int32 count (1637), entries of char[32] material + char[32] texture.
-  Unlisted textures are Default.
+  Unlisted textures are Default. Names are case-sensitive: 258 textures occur twice in different case with different
+  materials (`COVCRATE_4` Soft, `covcrate_4` Cloth); level TXMP names match exactly as often as case-insensitively.
 - `ONIA` is a per-character animation→impact table (melee), not used by particles.
 
 ## 2. Semantics
@@ -201,7 +202,7 @@ reaches 0; (5) run emitters (§5).
 | Start (2) / Stop (3) | the weapon starts / stops firing (trigger press/release; the `Stop` action also fires it) [W] | 11 / 10 |
 | BackgroundFxStart (4) / BackgroundFxStop (5) | the weapon's ambient effect switches on/off: picked up / drawn, reload with ammo, put away [W] | 12 / 15 |
 | HitWall (6) / HitCharacter (7) | collision with level / character; needs CollideWithWalls / CollideWithChars [W]; superseded by Explode when primed (§3, SuperBallTrigger) | 29 / 22 |
-| Lifetime (8) | lifetime ran out [W]. If the list does not kill the particle, it lingers [R-LifetimeDie]: we kill it after the list unless the list ran FadeOut/SetLifetime/EnableNow | 93 |
+| Lifetime (8) | lifetime ran out [W]. If the list does not kill the particle, it lingers [R-LifetimeDie]: we kill it after the list unless the list gave it a new lifetime (FadeOut, SetLifetime) or its class is immortal (Lifetime 0: the weapon slots use SetLifetime as a timer, `w12_ba2_e02` Lifetime → Stop, `w8_mbo_e03` recharge; they become immortal again). A FadeOut that runs out kills without a second Lifetime event | 93 |
 | Explode (9) | the `Explode` action, or a primed collision [W] | 6 |
 | BrokenLink (10) | the particle's link (§5.3) died [W] | 8 |
 | Create (11) | right after creation and attractor setup [W] | 9 |
@@ -225,6 +226,19 @@ transform (it follows the posed hand each tick), owned (damage owner) by the car
 - weapon becomes "live" in the hand (drawn, picked up, reload finished with ammo) / goes away (holstered, dropped,
   empty): **BackgroundFxStart** / **BackgroundFxStop**;
 - reload or recharge pause begins / ends: **DelayStart** / **DelayStop**.
+
+**Implemented in milestone 4b (measured on the 12 weapons).** Events go to the **slot particles only**; what a slot
+emitted runs on its own (R-Orphans). Start/Stop are per slot: when firing begins (a pull the weapon can serve, ready
+and loaded) each slot of the firing mode gets **Start after its own `DelayBeforeFiring`** and Stop when firing ends.
+This is what the wave motion cannon needs: its fire1 slots are `w12_ba2_e03` (the charge-up, delay 0: spirals and a
+flare from the pull) and `w12_ba2_e02` (the beam, delay 75), and the first Pulse at tick 75 stops the charge
+(`w12_ba2_e03` Pulse → Stop) while Start switches the 0.71 s beam on. The SBG fires its ball on Start
+(`w5_sbg_e01`), so Start comes with the first shot of a pull, never on a pull the weapon cannot serve. DelayStart is
+sent with every shot whose ShotDelay is non-zero (the cooldown: `w6_vdg_e01` dims and recharges, `w8_mbo_e03` restarts
+its charge) and when a reload begins; DelayStop when the cooldown and any reload pause are both over.
+BackgroundFxStart/Stop follow "live" = attached, drawn and loaded for a primary shot. **`w12_ba2` (never placed or
+carried) fires nothing that hurts:** its only slot `w12_ba2_e01` emits a hidden `w12_ba2_e03` on Pulse, which gets no
+events of its own and whose beam emitter (#1) nothing turns on.
 
 The weapon's slot list also names four classes that exist in **neither** data set (`w2_sap_e04`, `w6_vdg_e02`,
 `w7_scc_e05` and, from `w3_phr_e01`'s emitter 4, `w3_phr_p08`) [D]. **[R-MissingClass]**: a missing class makes
@@ -264,7 +278,7 @@ Index = OniSplit's `EventActionType` value [O] (gaps 7, 19, 24, 25, 32, 36, 41�
 | 59 | Chop | – | Remove **without** Die [W] (w1_tap/w2_sap bullets) | 4 / 5 |
 | 28 | Explode | – | Fire Explode [W] | 14 / 21 |
 | 31 | Stop | – | Fire Stop on itself [W] | 4 / 6 |
-| 12 | SetLifetime | Time | Remaining lifetime := Time s (0 ⇒ Lifetime event now) [W] | 3 / 8 |
+| 12 | SetLifetime | Time | Remaining lifetime := Time s [W]; **0 = immortal**, as a class Lifetime of 0 (measured: `w8_mbo_e03` sets 2.5 s on DelayStart, whose Lifetime list restarts the charge-up emitter, and 0 on BackgroundFxStop to cancel that timer; "Lifetime event now" would restart the emitter on holster) | 3 / 8 |
 | 62 / 63 | Show / Hide | – | Hidden particles are not drawn and **do not collide with characters**, but emitters run [W] | 14 / 16 |
 | 9 / 10 | EnableAtTime / DisableAtTime | Action, Lifetime | Hold Update action #Action off / on until remaining lifetime ≤ Lifetime s [W] | 2 / 1 |
 | 74 / 75 | EnableNow / DisableNow | Action | Switch Update action #Action on/off [W]. Index = position in the **Update** list | 3 / 2 |
@@ -423,8 +437,12 @@ flashes and CollisionEffects use 3). Location: 0 impact point, 1 impact point + 
 **Lookup [W + R-Impact]:** ImpactType selects the impact; the hit material comes from the wall texture (DBMT) or the
 character's bone (CBPM). If the material has no entry, walk ParentMaterial up to Default (XML:Mtrl); if the impact
 has no content at all, walk ParentImpact (XML:Impt). The wiki itself calls the order and the modifier rule
-unconfirmed. Rule: material chain first, then the impact chain; spawn every entry whose Modifier is Any or equals
-the action's. In the reachable set the impact-parent fallback adds **no** class (checked) [D]. Component Damage entries (decals, glass
+unconfirmed. Rule: **per component** (Impact, Damage, Projectile), walk the impact chain and, for each impact, the
+material chain (impact chain on the outside, material chain inside: the whole material chain is tried for the
+hit's impact before its parent impact); the first pair with an entry of that component whose
+Modifier is Any or equals the action's spawns every such entry; an entry without particles (a sound) still ends the
+walk. Per component because the data needs it: `w1_tap` on Metal has a sound-only Impact entry on Metal, and its
+bullet hole and wall flash (`d__BULLETHOLE`, `w1_tap_x01`) only as a Damage entry on Solid [D]. In the reachable set the impact-parent fallback adds **no** class (checked) [D]. Component Damage entries (decals, glass
 cracks) are spawned too but may be skipped by the renderer (decals are milestone 7).
 
 Impact types reached: `w1_tap`(Light), `w2_sap`(Light), `w3_phr`(Any), `w4_psm`(Light), `w5_sbg`(Heavy),
@@ -509,17 +527,26 @@ Attractor; Position Cylinder, BodySurface, BodyBones; display Vector; DamageType
 | R-Bounce | normal × ElasticDirect, tangent × ElasticGlancing, reflected |
 | R-Spiral, R-AvoidWalls, RandomSwirl, AttractSpring | approximations; visual parity judged by eye |
 | R-Prime | SuperBallTrigger primes the last ball if younger than FuseTime |
-| R-LifetimeDie | particle dies after its Lifetime list unless the list extended it |
+| R-LifetimeDie | particle dies after its Lifetime list unless the list extended it or its class is immortal; SetLifetime 0 = immortal |
 | R-PartCollide | segment sweep (ray / sphere by CollisionRadius) vs level and bone spheres; earliest hit wins |
-| R-OwnerSkip, R-OncePerChar | owner skipped while SelfImmune; one hit per character unless CanHitMultiple |
+| R-OwnerSkip, R-OncePerChar | the shooter (the character whose weapon the chain comes from, passed to every child and effect whatever its HasDamageOwner: `w11_ba1_p01`, `w12_ba2_p01`, `w5_sbg_f05`, `w9_scr_f01` and `w9_scr_p02a` have none) is skipped for a particle's first 3 ticks and for good when its HitCharacter damage (or the Explode list that raises) is SelfImmune; SelfImmune spares the shooter; one hit per character unless CanHitMultiple |
 | R-KBDir, R-KnockbackShared | knockback along shot / away from blast; melee knockback curve |
 | R-BlastDist, R-BlastLOS | distance to nearest bone sphere; no LOS check (setting) |
 | R-Overlay, R-KDSum | Normal hits = HitOverlay only; MinorKnockdown sum decays 0.95/tick |
 | R-NoBlock | particles cannot be blocked |
-| R-Impact | material chain first, then impact chain; Any or equal modifier |
+| R-Impact | per component: impact chain outside, material chain inside; Any or equal modifier |
 | R-WeaponParticles | slot particles persistent, attached to the weapon; event mapping §2.4 |
 | R-MissingClass | missing classes inert + warning |
 | R-Orphans | children outlive parents |
+| R-AnimateRandom | AnimateRandom jumps to a new random value with probability Rate per tick (every tick from 60/s up) |
+| R-Swirl | RandomSwirl (approximate): a sideways drift at SwirlSpeed whose direction turns by SwirlBaseRate + SwirlDeltaRate (°/s; the angle variable is in radians), decaying ×0.9 per tick; added to the drawn and collided position like MoveSpiral's offset |
+| R-Instant | an Instant emitter that is on emits all its emissions at once up to its TurnOffTreshold (threshold 0 = one); without TurnOffAtTreshold one emission per tick while on. Emission count (not copies) counts toward the threshold; EmitActivate restarts the count |
+| R-Cone | Cone and Inaccurate directions are uniform over the cap of the half-angle; CenterBias is ignored |
+| R-AttractSelect | attractor candidates: living characters named by the Target (Characters: all but the shooter; Hostiles: other teams than the shooter's, everyone without a shooter; AllCharacters; EmittedTowards: the one an Attractor-direction emitter aimed it at; ParentAttractor; Link, Class, Tag not reached: none) whose chest sphere centre is within MaxDistance and MaxAngle of the particle's forward and, with DontAttractThroughWalls, in sight. Distance selector: nearest; Angle selector: smallest angle (below AngleSelectMin counts as equal), then nearest; AngleSelectMax/Weight unused (approximate). Chosen when the particle is made and again by FindAttractor every DelayTime; OnePerAttractor emits Copies per candidate (AtLeastOne: one straight when none) |
+| R-Homing | AttractHoming turns the velocity and the frame toward the attractor's chest by at most TurnSpeed per tick, speed kept; PredictPosition leads by the target's last-tick motion × time to reach it; HorizontalOnly turns about world up only |
+| R-Spring | AttractSpring (approximate): velocity += AccelRate × (distance − DesiredDistance) per tick toward the chest (away when nearer), capped at MaxAccel; rates per second ÷ 60 |
+| R-AvoidWalls | (approximate) every tick a ray SenseDistance ahead along the velocity; on a wall the velocity and frame turn about velocity × normal at TurningSpeed (axis and rate kept in AxisX/Y/Z and CurrentAngle); with nothing ahead the rate falls by TurningDecay (°/s²) per tick, at once without one; TimeUntilCheck unused |
+| R-SurfaceGap | a particle that hits a wall is moved to the hit point 0.05 units off the surface, so its next sweep starts in front of it; a CollisionEffect/ImpactEffect without a hit this tick uses the particle's position with world up as the normal and the Default material |
 
 ## 11. Test oracles [D]
 
@@ -540,3 +567,46 @@ Values straight from the data (seconds/u·s⁻¹ converted to ticks/u·tick⁻¹
 | Emit accumulator | Continous 0.04 s over 60 ticks emits exactly 25 |
 | Decoder | 921 classes decode in both sets; field-by-field equal to OniSplit XML; the reachable set has 160 classes, 4 missing references |
 | Damage factor | Konoko hit by `w6_vdg_p01`: stun 200 × (1 − 0.5) = 100 ticks |
+
+## 12. Rules added while implementing (milestone 4b)
+
+The particle engine as built (`src/OniNextgen.Simulation/Particle*.cs`, `ShotDamage.cs`; `game/src/ParticleView.cs`).
+The rules of §10 are implemented as stated there; these are the ones running the data added, tagged **[R]**.
+
+- **R-Units.** A class converts every parameter once, at load, by the unit class of its field (§2.1): time s → ticks,
+  rates per s → per tick, angles degrees → radians (angular rates per tick), speeds u/s → u/tick; distances and
+  lens-flare/decal frames unchanged. A variable reference is converted at its read site with the same factor. Lifetime
+  0 = immortal.
+- **Int16 values are filler.** Value kinds 1/2 occur only as zero filler after an action's last input (2705 slots per
+  set; OniSplit drops them) and read as no input (= 0).
+- **R-ParticleCap [R].** At most 4096 live particles (`CombatSettings.MaxParticles`); a creation beyond it is dropped and
+  counted (overlay, range check); weapon slot particles are never dropped. Measured: real fire peaks at 1079 live
+  particles (a w9_scr warhead's smoke and blast), the heavy-fire range run at 290; nothing was ever dropped.
+- **R-ShotGeometry [R].** Particles collide with every level quad except NoCollision, Ghost, Invisible and the
+  StairsUp/StairsDown portal panels (mask 0x280E): drawn walls, floors, treads, consoles and crates stop shots;
+  invisible character blockers and ramps let them through. The character collision mesh is unchanged. The hit returns
+  the level texture of the triangle (no TXMP prefix, exact case): the DBMT texture → material table is case-sensitive
+  (258 names occur twice in different case with different materials).
+- **Wall sweeps are rays.** Every reached wall-colliding class has CollisionRadius 0; CollisionRadius applies only to
+  characters (`w9_scr_p02a`, r 20).
+- **R-MuzzleSweep [R].** A shot emitted by a weapon slot sweeps its first tick from the grip (the fist bone) to its
+  position, so a muzzle poking through a thin wall (w3 7.4, w8 9.0 units ahead of the hand) hits the wall's near side.
+- **Weapon events per slot.** Start goes to each slot of the firing mode after its own DelayBeforeFiring (the WMC's
+  charge-up at 0, its beam at 75), Stop when firing ends; only shot slots turn toward the aim point. `w12_ba2` fires
+  nothing that hurts (never placed or carried).
+- **Self-damage is real.** The SBG's blasts and fragments and the scram cannon's darts are not self-immune (§6): a
+  w5_sbg ball exploding at a partner 4 m away hurts the shooter with its fragments (blast radius 40) and blows her up,
+  which drops her gun (R-Drop). Kept as the data says; noted for the feel review.
+- **Placeholder drawing (R-BeamLength) [R].** Every quad-shaped display type (sprites, rotated sprites, flats, discs,
+  beams, arrows, contrail segments) is a unit quad in its texture's `MultiMesh`, transforms computed on the CPU,
+  additive blending, tint × alpha; geometry is a `MultiMesh` of its M3GM (a small box when it does not load); decals,
+  the Invisible flag and lens flares' final look are not done. A ScaleToVelocity beam is Scale × speed (u/tick) ÷ 10
+  long (w1's bolt 30 units, judged by eye), spans [XOffset, XOffset + 1] lengths along its axis, XShorten pulls the tail
+  in. Measured: 1290 drawn quads hold 120 FPS; the heavy-fire screenshot draws 220 quads in 8 draw calls.
+- **Batches are created when Play starts.** `ParticleView.Prewarm` creates the batch of every class that has art (texture
+  upload, material, `MultiMesh`, geometry mesh; decals and vectors have none) before the first tick, with the instance
+  hidden until it holds a particle, so no GPU resource is created in the middle of a fight; the first shot of each
+  weapon no longer stalls the frame rate. Godot still compiles a material's shader pipeline on its first draw.
+- **The tunnel test (range check).** For every live wall-colliding particle that did not hit a wall this tick, the
+  segment from where it was drawn last tick to where it is now is cast against the level; any hit is a particle that
+  crossed a wall. Slot particles and particles locked to their link are skipped. 0 in all 22 range runs.

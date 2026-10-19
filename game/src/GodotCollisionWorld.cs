@@ -8,8 +8,10 @@ namespace OniNextgen.Game;
 /// <summary>
 /// The controller's collision world on Godot physics (spec §3.2). Moves sweep a capsule body against the level's static
 /// body and slide along what they hit; the floor is found with five downward rays over the 3×3-unit square at the feet
-/// (Oni's floor test), accepting surfaces up to 60° steep (|normal.y| ≥ 0.5, the data's floor/wall split). The controller
-/// works in Oni units; this class converts with <see cref="OniSpace.Scale"/> at the boundary.
+/// (Oni's floor test), accepting surfaces up to 60° steep (|normal.y| ≥ 0.5, the data's floor/wall split). Shots cast
+/// rays against the level's shot body only (<see cref="LevelBuilder.ShotLayer"/>), and the hit face index names the
+/// texture (<see cref="Shots"/>). The controller works in Oni units; this class converts with <see cref="OniSpace.Scale"/>
+/// at the boundary.
 /// </summary>
 public sealed class GodotCollisionWorld : ICollisionWorld
 {
@@ -41,6 +43,9 @@ public sealed class GodotCollisionWorld : ICollisionWorld
     }
 
     public CharacterBody3D Body => _body;
+
+    /// <summary>The level's shot triangles (their textures by face index); empty: hits carry no texture.</summary>
+    public ShotCollision Shots { get; set; } = ShotCollision.Empty;
 
     /// <summary>
     /// Frees the body and releases the query shapes now: a query object left for the garbage collector can still hold its
@@ -99,6 +104,26 @@ public sealed class GodotCollisionWorld : ICollisionWorld
         _fits.Shape = _probe;
         _fits.Transform = new Transform3D(Basis.Identity, Center(feet, shape));
         return _body.GetWorld3D().DirectSpaceState.IntersectShape(_fits, 1).Count == 0;
+    }
+
+    public SurfaceHit? Cast(OniVector3 from, OniVector3 to)
+    {
+        var start = ToEngine(from);
+        var end = ToEngine(to);
+        if (start.DistanceSquaredTo(end) < 1e-12f) return null;
+        var query = PhysicsRayQueryParameters3D.Create(start, end, LevelBuilder.ShotLayer);
+        query.HitBackFaces = true;
+        var hit = _body.GetWorld3D().DirectSpaceState.IntersectRay(query);
+        if (hit.Count == 0) return null;
+        var position = (Vector3)hit["position"];
+        var normal = (Vector3)hit["normal"];
+        var direction = end - start;
+        if (normal.Dot(direction) > 0) normal = -normal;   // face the segment's start
+        int face = hit.TryGetValue("face_index", out var index) ? (int)index : -1;
+        string? texture = (uint)face < (uint)Shots.FaceTextures.Length ? Shots.FaceTextures[face] : null;
+        float fraction = Mathf.Clamp(start.DistanceTo(position) / direction.Length(), 0, 1);
+        return new SurfaceHit(new OniVector3(position.X, position.Y, position.Z) / OniSpace.Scale,
+            new OniVector3(normal.X, normal.Y, normal.Z), fraction, texture);
     }
 
     private static void Configure(CapsuleShape3D capsule, CharacterShape shape)

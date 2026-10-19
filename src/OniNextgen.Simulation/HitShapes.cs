@@ -14,6 +14,12 @@ public interface IHitShape
 {
     /// <summary>Fills <paramref name="world"/> (19 entries, bone order) for the controller's current animation frame and place.</summary>
     void Spheres(CharacterController controller, Span<Sphere> world);
+
+    /// <summary>
+    /// A bone's world transform in <paramref name="pose"/> at the controller's place and facing (row-vector: rows = the
+    /// bone's X, Y, Z axes scaled by the body size, then its position): the weapon hand's fist is the grip (R-Grip).
+    /// </summary>
+    Matrix4x4 BoneTransform(CharacterController controller, Pose pose, int bone);
 }
 
 /// <summary>
@@ -47,6 +53,14 @@ public sealed class PosedHitShape : IHitShape
             var centre = bones[i].Apply(_local[i].Center) * _scale;
             world[i] = new Sphere(controller.Position + Vector3.Transform(centre, turn), _local[i].Radius * _scale);
         }
+    }
+
+    public Matrix4x4 BoneTransform(CharacterController controller, Pose pose, int bone)
+    {
+        var b = pose.World(_body)[bone];
+        var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, controller.Facing);
+        return Matrix4x4.CreateScale(_scale) * Matrix4x4.CreateFromQuaternion(Quaternion.Normalize(turn * b.Rotation))
+               * Matrix4x4.CreateTranslation(controller.Position + Vector3.Transform(b.Position * _scale, turn));
     }
 
     private static Sphere Bound(Vector3[] points)

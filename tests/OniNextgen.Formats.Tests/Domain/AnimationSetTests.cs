@@ -118,6 +118,71 @@ public class AnimationSetTests
         Assert.Equal(new[] { "TRACTanker_animations" }, unresolved);
     }
 
+    private static int AddThrow(DatFileBuilder b, RawBlob raw, string name, AnimationType type, AnimationType target)
+    {
+        var tram = new TramWriter(4)
+        {
+            Type = type, Varient = AnimationVarient.Combat, Flags = AnimationFlags.ThrowSource | AnimationFlags.Atomic,
+        }.Throw(new System.Numerics.Vector3(-1, 0, 11.7f), MathF.PI, 15, target);
+        return b.Add("TRAM", name, tram.Build(raw));
+    }
+
+    /// <summary>
+    /// R-ThrowMerge chain. level0: TRACcore with TRAMcore_throw (ThrowForwardPunch → Thrown1), TRAMcore_disarm
+    /// (ThrowForwardPunch → Thrown11), TRAMcore_kick (ThrowForwardKick → Thrown2) and TRAMcore_punch (Punch); level:
+    /// TRACchild → TRACcore with TRAMchild_throw (ThrowForwardPunch → Thrown1) and TRAMchild_punch (Punch). All Combat.
+    /// </summary>
+    private static AnimationSet ThrowChain()
+    {
+        var raw0 = new RawBlob();
+        var g = new DatFileBuilder();
+        int coreThrow = AddThrow(g, raw0, "TRAMcore_throw", AnimationType.ThrowForwardPunch, AnimationType.Thrown1);
+        int coreDisarm = AddThrow(g, raw0, "TRAMcore_disarm", AnimationType.ThrowForwardPunch, AnimationType.Thrown11);
+        int coreKick = AddThrow(g, raw0, "TRAMcore_kick", AnimationType.ThrowForwardKick, AnimationType.Thrown2);
+        int corePunch = AddTram(g, raw0, "TRAMcore_punch", AnimationType.Punch, varient: AnimationVarient.Combat);
+        AddTrac(g, "TRACcore", -1, (100, coreThrow), (100, coreDisarm), (100, coreKick), (100, corePunch));
+
+        var raw1 = new RawBlob();
+        var l = new DatFileBuilder();
+        int childThrow = AddThrow(l, raw1, "TRAMchild_throw", AnimationType.ThrowForwardPunch, AnimationType.Thrown1);
+        int childPunch = AddTram(l, raw1, "TRAMchild_punch", AnimationType.Punch, varient: AnimationVarient.Combat);
+        int core = l.AddPlaceholder("TRAC", "TRACcore");
+        int child = AddTrac(l, "TRACchild", core, (100, childThrow), (100, childPunch));
+
+        var globals = InstanceFile.Parse("level0_Final.dat", g.Build(), raw0.ToRawFile("level0_Final.raw"));
+        var level = InstanceFile.Parse("level1_Final.dat", l.Build(), raw1.ToRawFile("level1_Final.raw"));
+        return AnimationSetLoader.Load(new LevelFiles(level, globals), new InstanceRef(level, child));
+    }
+
+    [Fact]
+    public void Throw_entries_with_different_targets_are_both_kept()
+    {
+        var set = ThrowChain();
+        Assert.Equal(AnimationType.Thrown1, set.Find("child_throw")!.ThrowTarget);
+        var disarm = set.Find("core_disarm")!;
+        Assert.Equal((AnimationType?)AnimationType.Thrown11, disarm.ThrowTarget);
+        Assert.Equal(1, disarm.Depth);
+    }
+
+    [Fact]
+    public void A_nearer_throw_with_the_same_target_hides_the_ancestor()
+    {
+        var set = ThrowChain();
+        Assert.Null(set.Find("core_throw"));
+        Assert.Equal(new[] { "TRAMchild_throw", "TRAMchild_punch", "TRAMcore_disarm", "TRAMcore_kick" }, set.Entries.Select(e => e.Name));
+    }
+
+    [Fact]
+    public void Non_throw_merge_is_unchanged()
+    {
+        var set = ThrowChain();
+        Assert.Null(set.Find("core_punch"));                                   // hidden by the child's (Standing, Punch, Combat)
+        Assert.Null(set.Find("child_punch")!.ThrowTarget);
+        Assert.Equal(AnimationType.Thrown2, set.Find("core_kick")!.ThrowTarget);
+        var (files, child) = Chain();
+        Assert.All(AnimationSetLoader.Load(files, child).Entries, e => Assert.Null(e.ThrowTarget));
+    }
+
     [Fact]
     public void A_parent_loop_is_a_format_error()
     {

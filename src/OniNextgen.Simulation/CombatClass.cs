@@ -16,6 +16,33 @@ public sealed record CombatStats(int Health, int FightModeTicks, int DazedMin, i
     public static CombatStats From(OnccCombat c) => new(c.Health, c.FightModeTicks, c.DazedMin, c.DazedMax, c.KnockdownResistant);
 }
 
+/// <summary>
+/// A class's firearm numbers from its ONCC (docs/formats/weapons.md §2.1, §6.2; particles.md §4, §6.1): weapon hand,
+/// the 7 damage-type factors (resistance to a shot's stun and knockback), the 13 AI weapon skills, aim prediction and
+/// the 19 body-part materials (CBPM, bone order, names without the Mtrl prefix).
+/// </summary>
+public sealed record ShooterStats(bool LeftHanded, IReadOnlyList<float> DamageFactors,
+    IReadOnlyList<OnccWeaponSkill> WeaponSkills, OnccTargeting Targeting, IReadOnlyList<string> BodyMaterials)
+{
+    /// <summary>A skill that neither helps nor hurts: no recoil compensation or error, multiplier 1, no extra delay.</summary>
+    public static readonly OnccWeaponSkill NeutralSkill = new(0, 0, 0, 1, 1, 0, 0);
+
+    /// <summary>Right-handed, no resistances, neutral skills, Konoko's aim prediction, every bone Default.</summary>
+    public static readonly ShooterStats Default = new(false, new float[Oncc.DamageTypeCount],
+        Enumerable.Repeat(NeutralSkill, Oncc.WeaponSkillCount).ToArray(), new OnccTargeting(0.5f, 25, 5, 15, 60, 1),
+        Enumerable.Repeat(ImpactData.DefaultMaterial, Bones.Count).ToArray());
+
+    public static ShooterStats From(OnccArmed armed, IReadOnlyList<string> materials) =>
+        new(armed.LeftHanded, armed.DamageFactors, armed.WeaponSkills, armed.Targeting, materials);
+
+    /// <summary>The bone that holds the weapon (R-Grip): the left fist for left-handed classes (ninjas), else the right.</summary>
+    public int WeaponHandBone => (int)(LeftHanded ? Bone.LeftFist : Bone.RightFist);
+
+    /// <summary>The skill block a firing mode uses: its SkillIndex is an index (1 = w1 … 12 = w12); out of range → neutral.</summary>
+    public OnccWeaponSkill SkillFor(OnwcFiringMode mode) =>
+        mode.SkillIndex < WeaponSkills.Count ? WeaponSkills[mode.SkillIndex] : NeutralSkill;
+}
+
 /// <summary>Everything the combat world needs about a character class: body and textures, animations, air and combat numbers.</summary>
 public sealed class CombatClass
 {
@@ -23,6 +50,12 @@ public sealed class CombatClass
     public required MovementSet Moves { get; init; }
     public required AirPhysics Air { get; init; }
     public required CombatStats Stats { get; init; }
+
+    /// <summary>Weapon hand, damage factors, AI weapon skills and body materials.</summary>
+    public ShooterStats Shooter { get; init; } = ShooterStats.Default;
+
+    /// <summary>The class's aiming screens (TRSC, weapons.md §3.2).</summary>
+    public AimingScreens Screens { get; init; } = AimingScreens.None;
 
     /// <summary>The class name without the ONCC prefix.</summary>
     public string Name => Character.ClassName;
@@ -48,7 +81,19 @@ public static class CombatClassLoader
             Moves = MovementSet.Load(character.Animations, animationCache),
             Air = AirPhysics.From(Oncc.ReadAir(oncc)),
             Stats = CombatStats.From(Oncc.ReadCombat(oncc)),
+            Shooter = LoadShooter(files, oncc),
+            Screens = new AimingScreens(AimingScreenLoader.Load(files, oncc)),
         };
+    }
+
+    /// <summary>The ONCC firearm fields; a class without a CBPM gets Default on every bone.</summary>
+    public static ShooterStats LoadShooter(LevelFiles files, InstanceRef oncc)
+    {
+        var armed = Oncc.ReadArmed(oncc);
+        var materials = files.Resolve(oncc, armed.BodyMaterials) is { } cbpm
+            ? Cbpm.ReadMaterials(files, cbpm)
+            : ShooterStats.Default.BodyMaterials;
+        return ShooterStats.From(armed, materials);
     }
 
     /// <summary>

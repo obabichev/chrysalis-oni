@@ -1,4 +1,6 @@
 using Godot;
+using OniNextgen.Formats.Domain;
+using OniNextgen.Simulation;
 
 namespace OniNextgen.Game;
 
@@ -96,6 +98,18 @@ public partial class PlayCamera : Node3D
                 Mathf.Lerp(Position.Z, target.Z, h));
         }
         UpdateArm();
+    }
+
+    /// <summary>
+    /// The camera's centre ray in Oni units (milestone 4b R-AimPoint): from the camera along its view direction, where
+    /// the crosshair sits.
+    /// </summary>
+    public AimRay CentreRay()
+    {
+        var origin = _camera.GlobalPosition / OniSpace.Scale;
+        var direction = -_camera.GlobalBasis.Z.Normalized();
+        return new AimRay(new System.Numerics.Vector3(origin.X, origin.Y, origin.Z),
+            new System.Numerics.Vector3(direction.X, direction.Y, direction.Z));
     }
 
     /// <summary>Excludes the character's own body from the arm's cast (replaces the body of an earlier Play).</summary>

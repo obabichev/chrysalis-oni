@@ -72,6 +72,19 @@ public sealed class MoveAnimation
     /// <summary>Floor-to-toe offset of the body per frame (position track; the flip tucks the feet up, R-FlipPhysics).</summary>
     public IReadOnlyList<float> ToeHeights { get; init; } = Array.Empty<float>();
 
+    /// <summary>
+    /// The frame at which the animation acts (a reload refills, a holster or draw moves the weapon, a pickup takes the
+    /// item, a disarm steals the gun; docs/formats/weapons.md §3–4); −1 when it has none (0xFFFF in the data).
+    /// </summary>
+    public int ActionFrame { get; init; } = -1;
+
+    /// <summary>The type whose aiming screen bends this animation (weapons.md §3.2; None: no screen).</summary>
+    public AnimationType AimingType { get; init; }
+
+    /// <summary>An overlay's bones: used bones add the overlay's rotation, replaced bones take it (R-OverlayPose).</summary>
+    public BoneMask UsedBones { get; init; }
+    public BoneMask ReplacedBones { get; init; }
+
     public string ShortName => Name.StartsWith("TRAM", StringComparison.Ordinal) ? Name[4..] : Name;
 
     public bool IsAtomicAt(int frame) => frame >= AtomicStart && frame <= AtomicEnd;
@@ -80,6 +93,9 @@ public sealed class MoveAnimation
 
     public bool IsAttack => Attacks.Count > 0;
 
+    /// <summary>Overlays (recoil, reload, holster, draw, hit flinches) play on top of a base animation, never as one.</summary>
+    public bool IsOverlay => Has(AnimationFlags.Overlay);
+
     /// <summary>Invulnerable by flag (whole animation) or inside the invulnerable frame range (combat.md §3 item 5).</summary>
     public bool IsInvulnerableAt(int frame) =>
         Has(AnimationFlags.Invulnerable)
@@ -87,6 +103,9 @@ public sealed class MoveAnimation
 
     /// <summary>The floor-to-toe offset at a frame, 0 when the animation has no position track.</summary>
     public float ToeHeightAt(int frame) => ToeHeights.Count == 0 ? 0 : ToeHeights[Math.Clamp(frame, 0, ToeHeights.Count - 1)];
+
+    /// <summary>The stored action frame of an animation without one.</summary>
+    public const int NoActionFrame = 0xFFFF;
 
     /// <param name="directLinks">Short names of the animation's direct links (the header stores raw links).</param>
     public static MoveAnimation FromAnimation(Animation animation, int weight, IReadOnlyList<string>? directLinks = null)
@@ -122,6 +141,10 @@ public sealed class MoveAnimation
             MaxReach = h.AttackMaxReach,
             AttackRing = h.AttackRing,
             ToeHeights = animation.Gameplay.Positions.Select(p => p.YOffset).ToArray(),
+            ActionFrame = h.ActionFrame == NoActionFrame ? -1 : h.ActionFrame,
+            AimingType = h.AimingType,
+            UsedBones = h.UsedBones,
+            ReplacedBones = h.ReplacedBones,
         };
     }
 

@@ -1,15 +1,21 @@
 using System;
+using System.Linq;
 using Godot;
 
 namespace OniNextgen.Game;
 
 /// <summary>
-/// The sparring settings panel (spec §3.2, F10 in Play): the partner class, passive mode, aggression, spawn and clear.
-/// It edits <see cref="PlayMode.Roster"/> and follows it when the keys change it.
+/// The sparring settings panel (spec §3.2, F10 in Play): the partner class, its weapon (milestone 4b: the class's own
+/// starting weapon in the level, none, or one of the real weapons), passive mode, aggression, spawn and clear. It edits
+/// <see cref="PlayMode.Roster"/> and follows it when the keys change it.
 /// </summary>
 public partial class SparringPanel : PanelContainer
 {
+    /// <summary>The weapon choice that gives a partner its class's own starting weapon (<see cref="SparringSettings.Weapon"/> null).</summary>
+    public const string OwnWeapon = "its own weapon";
+
     private readonly OptionButton _classes = new() { CustomMinimumSize = new Vector2(260, 0) };
+    private readonly OptionButton _weapons = new() { CustomMinimumSize = new Vector2(260, 0) };
     private readonly CheckBox _passive = new() { Text = "Passive (stands and blocks, never attacks)" };
     private readonly HSlider _aggression = new() { MinValue = 0, MaxValue = 1, Step = 0.05, CustomMinimumSize = new Vector2(200, 0) };
     private readonly Label _aggressionValue = new();
@@ -29,6 +35,10 @@ public partial class SparringPanel : PanelContainer
         AddChild(box);
         box.AddChild(new Label { Text = "Sparring partners" });
         box.AddChild(_classes);
+        var weaponRow = new HBoxContainer();
+        weaponRow.AddChild(new Label { Text = "Weapon" });
+        weaponRow.AddChild(_weapons);
+        box.AddChild(weaponRow);
         box.AddChild(_passive);
         var row = new HBoxContainer();
         row.AddChild(new Label { Text = "Aggression" });
@@ -44,13 +54,19 @@ public partial class SparringPanel : PanelContainer
         box.AddChild(new Label { Text = "F10 closes" });
 
         // Mouse only: a focused control would also react to Play's Space (jump) and arrow keys (movement).
-        foreach (var control in new Control[] { _classes, _passive, _aggression, spawn, clear })
+        foreach (var control in new Control[] { _classes, _weapons, _passive, _aggression, spawn, clear })
             control.FocusMode = Control.FocusModeEnum.None;
 
         _classes.ItemSelected += index =>
         {
             if (_syncing || _play is null) return;
             _play.Roster.Select(_classes.GetItemText((int)index));
+            _play.UpdatePartners();
+        };
+        _weapons.ItemSelected += index =>
+        {
+            if (_syncing || _play is null) return;
+            _play.Roster.SetWeapon(index == 0 ? null : _weapons.GetItemText((int)index));
             _play.UpdatePartners();
         };
         _passive.Toggled += on =>
@@ -85,6 +101,10 @@ public partial class SparringPanel : PanelContainer
         _classes.Clear();
         foreach (var name in roster.ClassNames) _classes.AddItem(name);
         if (roster.ClassNames.Count > 0) _classes.Select(roster.Index);
+        _weapons.Clear();
+        _weapons.AddItem(OwnWeapon);
+        foreach (var name in roster.Weapons) _weapons.AddItem(name);
+        _weapons.Select(roster.Settings.Weapon is { } weapon ? roster.Weapons.ToList().IndexOf(weapon) + 1 : 0);
         _passive.ButtonPressed = roster.Settings.Passive;
         _aggression.Value = roster.Settings.Aggression;
         _aggressionValue.Text = $"{roster.Settings.Aggression:0.00}";

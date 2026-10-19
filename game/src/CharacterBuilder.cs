@@ -84,15 +84,7 @@ public static class CharacterBuilder
         ImageTexture? checker = null;
         for (int i = 0; i < count; i++)
         {
-            var mesh = character.Body.Parts[i].Mesh.ToEngine();
-            var arrays = new Godot.Collections.Array();
-            arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = System.Array.ConvertAll(mesh.Positions, BuiltCharacter.ToGodot);
-            arrays[(int)Mesh.ArrayType.Normal] = System.Array.ConvertAll(mesh.Normals, BuiltCharacter.ToGodot);
-            arrays[(int)Mesh.ArrayType.TexUV] = System.Array.ConvertAll(mesh.Uvs, uv => new Vector2(uv.X, uv.Y));
-            arrays[(int)Mesh.ArrayType.Index] = mesh.Indices;
-            meshes[i] = new ArrayMesh();
-            if (mesh.Indices.Length > 0) meshes[i].AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            meshes[i] = BuildMesh(character.Body.Parts[i].Mesh);
 
             var source = character.Textures[i];
             Texture2D albedo = source is null ? checker ??= LevelBuilder.Checkerboard() : Upload(textures, source);
@@ -124,7 +116,22 @@ public static class CharacterBuilder
         return built;
     }
 
-    private static ImageTexture Upload(Dictionary<OniTexture, ImageTexture> cache, OniTexture source)
+    /// <summary>A part mesh (an M3GM: body parts, weapons, particle geometry) in engine space as one triangle surface.</summary>
+    internal static ArrayMesh BuildMesh(PartMesh part)
+    {
+        var mesh = part.ToEngine();
+        var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = System.Array.ConvertAll(mesh.Positions, BuiltCharacter.ToGodot);
+        arrays[(int)Mesh.ArrayType.Normal] = System.Array.ConvertAll(mesh.Normals, BuiltCharacter.ToGodot);
+        arrays[(int)Mesh.ArrayType.TexUV] = System.Array.ConvertAll(mesh.Uvs, uv => new Vector2(uv.X, uv.Y));
+        arrays[(int)Mesh.ArrayType.Index] = mesh.Indices;
+        var result = new ArrayMesh();
+        if (mesh.Indices.Length > 0) result.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        return result;
+    }
+
+    internal static ImageTexture Upload(Dictionary<OniTexture, ImageTexture> cache, OniTexture source)
     {
         if (cache.TryGetValue(source, out var existing)) return existing;
         var image = Image.CreateFromData(source.Width, source.Height, false, Image.Format.Rgba8, source.Rgba);
@@ -132,7 +139,7 @@ public static class CharacterBuilder
         return cache[source] = ImageTexture.CreateFromImage(image);
     }
 
-    private static StandardMaterial3D CreateMaterial(OniTexture? source, Texture2D albedo, Color tint)
+    internal static StandardMaterial3D CreateMaterial(OniTexture? source, Texture2D albedo, Color tint)
     {
         var material = new StandardMaterial3D
         {

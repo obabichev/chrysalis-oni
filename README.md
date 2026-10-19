@@ -6,9 +6,10 @@ A non-commercial, cross-platform engine remaster for Bungie's *Oni* (2001), buil
 ## Layout
 - `src/OniNextgen.Formats`: reads Oni's `.dat`/`.raw` files: levels, collision, textures, characters, animations (no Godot dependency)
 - `src/OniNextgen.Simulation`: movement and combat rules: the animation lookup, the 60 Hz character controller, the
-  combat world (attacks, combos, hits, blocks, throws, reactions, health), the player and sparring brains (no Godot dependency)
+  combat world (attacks, combos, hits, blocks, throws, reactions, health), weapons and the data-driven particle engine
+  (shots, impacts, explosions, homing), items, the player and sparring brains (no Godot dependency)
 - `src/OniNextgen.Tools`: `onitool`, a CLI for inspecting game data
-- `tests/OniNextgen.Formats.Tests`: unit tests (formats, movement, combat), plus real-data tests that run when the env vars below are set
+- `tests/OniNextgen.Formats.Tests`: unit tests (formats, movement, combat, weapons, particles), plus real-data tests that run when the env vars below are set
 - `game/`: the Godot 4 (.NET) project: level viewer, character viewer and Play
 - `docs/`: specs, plans, format notes, viewer checklists
 
@@ -66,7 +67,7 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
     everything that is drawn collides, and barriers that later scripts switch (level 1's forcefields) stay solid until
     the script runtime exists.
   - Esc: level list (Play pauses and the mouse is released; Esc again resumes). A click takes the mouse back.
-  - Left click: punch. Right click: kick. With a direction: forward, back and side attacks; crouched: low attacks;
+  - F (or left click with no weapon drawn): punch. Right click: kick. With a direction: forward, back and side attacks; crouched: low attacks;
     running: running attacks; in the air: jump attacks, and crouch is the jump flip. Press again during an attack for
     the combos (punch, punch, punch; punch, punch, kick; kick, kick, kick; kick, kick, forward + kick). Crouch, release,
     punch (or kick) is Rising Fury (Devil Spin). Forward + punch or kick next to an opponent throws him.
@@ -75,10 +76,23 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
     back (Oni's back run) and sidesteps, which is what makes the direction attacks and throws. Outside it she moves as
     usual. Standing in her combat stance she blocks attacks from the front.
   - A lying opponent takes one hit; further hits glance off (shown as blocked) until he is up again.
-  - Lying down: a direction gets up that way; punch or kick gets up attacking. R: respawn at the player start.
+  - Lying down: a direction gets up that way; punch or kick gets up attacking. F5: respawn at the player start (full
+    health, her starting weapon; the fight goes on).
+  - Weapons (Oni's layout): left click fires while a weapon is drawn (hold for automatic weapons), middle click fires
+    the secondary mode (only Barabas's Wave Motion Cannon, `w11_ba1`, has one), R reloads (a spare clip or energy cell
+    is spent; firing on an empty magazine, or holding the trigger through the last shot, reloads too), Q picks up the
+    weapon or ammo she stands next to (a held weapon is dropped for it), otherwise holsters or draws her weapon, E drops
+    it. F punches with a gun drawn (a rifle butt-strikes). You aim with the camera: shots go to where the crosshair at
+    the screen centre meets a wall or a character (no auto-aim); the crosshair changes shape on a character. The ammo
+    meter bottom right shows the magazine and the spares; `w1_tap` and `w3_phr` have a laser sight.
+    Holstered weapons are not drawn. A forward throw next to an armed opponent while she is unarmed or holstered takes
+    his gun (disarm); knockdowns and blow-ups make the victim drop it. Konoko starts armed in levels 2, 3, 4 and 18;
+    weapons, clips and cells lie where the levels place them (hypos, shields, cloaks and LSI are drawn but cannot be
+    picked up yet). Sounds are not played yet.
   - Sparring partners: G spawns one in front of her (the class shown on the overlay's sparring line), [ and ] change the
-    class, P makes them passive (they block and never attack), − and = change their aggression, X clears them, F10
-    opens the settings panel (the fight goes on; the mouse is free while it is open, a click in the world neither takes
+    class, P makes them passive (they block and never attack or shoot), − and = change their aggression, X clears them,
+    F10 opens the settings panel (also the partners' weapon: the class's own in this level, none, or one of the ten
+    real weapons; armed partners keep their distance, shoot, reload and fight hand to hand up close) (the fight goes on; the mouse is free while it is open, a click in the world neither takes
     it back nor attacks, and the wheel still zooms).
 
   **Roll vs slide:** press crouch while *running* and she rolls forward (`KONCOMcrouch_fw`); press it while
@@ -103,7 +117,13 @@ or prints a walk-check line and exits 0 or 5), `--spawn=x,y,z,facing` (Oni units
 Konoko's facing, `--look=dx,dy` (turns the play camera by that much mouse motion, in pixels, every frame),
 `--flip-lift` (the jump flip's optional extra lift). Duels: `--duel=CLASS` spawns a sparring partner of a class the level
 places in front of her; with `--input` (which also knows `punch` and `kick`) the run prints a duel-check line and exits
-0 or 6; `--aggression=0..1` and `--passive` set the partners. Unattended runs give up after 180 s.
+0 or 6; `--aggression=0..1` and `--passive` set the partners. Ranges: `--range=CLASS --weapon=NAME` (implies `--play`)
+gives Konoko the weapon (one shot short of full, 3 spares) and spawns an armed partner of CLASS 40 units ahead with
+the same weapon (`--partner-weapon=NAME` for another, `--partners=N` for up to 8); with `--input` (actions also `fire`,
+`fire2`, `reload`, `swap` = Q, `drop` = E; `punch` is F) the partners hold their fire until she has reloaded and fired,
+the camera aims at the nearest partner, and the run prints a range-check line and exits 0 or 7.
+`--freeze-orbit=yaw,pitch,distance` moves the camera around Konoko when a scripted run freezes for its `--screenshot`
+(a side view of a range). Unattended runs give up after 180 s.
 
 Caveats:
 - The Godot editor builds C# with the system dotnet (`/usr/local/share/dotnet`, currently 6.0) and ignores `~/.dotnet`.
@@ -128,6 +148,13 @@ Caveats:
   the level places (striker, comguy, tanker, ninja, red, elite) with a fixed 21-second script and checks that nobody
   enters level geometry or another fighter, both lose health, no error is printed, at 60+ FPS. One line per duel (12).
   Windowed by default (about 5 min); `DUEL_HEADLESS=1 bash scripts/duel-check.sh` runs headless in about 25 s.
+- `scripts/range-check.sh`: in levels 1, 3, 8, 9, 11 and 19 of both data sets, Konoko reloads and fires each of the ten
+  real weapons at an armed partner of a class the level places, who shoots back (plus one heavy-fire run per set: her
+  w4_psm against three w2_sap partners), and checks that she fired, the ammo spent matches her shots, she reloaded, both
+  sides took shot damage, no particle crossed a wall without a hit or was dropped, no error is printed, and the frame
+  rate held: the average over the final settle frames is 60+ and it never stays below 60 for 120 consecutive frames
+  while 200+ particles live. One line per run (22). Windowed by default (about 15 min);
+  `RANGE_HEADLESS=1 bash scripts/range-check.sh` runs headless in about 45 s.
 
 ## onitool commands
 `dotnet run --project src/OniNextgen.Tools -- [--data <folder>] <command> [args]`

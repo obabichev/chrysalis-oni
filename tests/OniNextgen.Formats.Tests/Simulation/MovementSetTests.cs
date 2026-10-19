@@ -138,8 +138,83 @@ public class MovementSetTests
         Assert.Equal(8, MovementSet.BlendLength(primary, null));
     }
 
+    private const AnimationVarient Pistol = AnimationVarient.RightPistol;
+
+    /// <summary>Konoko's set plus a pistol idle and run, the pistol recoil and reload overlays and a hit overlay.</summary>
+    private static readonly MovementSet Armed = new(MoveAnimations.KonokoAnimations().Concat(new[]
+    {
+        MoveAnimations.Move("KONPISidle1", T.Stand, S.Standing, S.Standing, 70, varient: Pistol, flags: AnimationFlags.DoAim),
+        MoveAnimations.Move("KONPISrun_lt", T.Run, S.RunningLeftDown, S.RunningRightDown, 19, 16.8f / 19, varient: Pistol),
+        MoveAnimations.Move("KONRIFidle1", T.Stand, S.Standing, S.Standing, 60, varient: AnimationVarient.RightRifle),
+        MoveAnimations.Move("KONPISrecoil_autopistol", T.AutopistolRecoil, S.Anything, S.Anything, 12, varient: Pistol,
+            flags: AnimationFlags.Overlay),
+        MoveAnimations.Move("KONPISreload_autopis_o", T.ReloadPistol, S.Standing, S.Anything, 70, varient: Pistol,
+            flags: AnimationFlags.Overlay),
+        MoveAnimations.Move("KONOKObullet_chest1", T.HitOverlay, S.Anything, S.None, 27, flags: AnimationFlags.Overlay),
+    }));
+
     [Fact]
-    public void Load_decodes_every_non_overlay_entry_of_a_merged_collection()
+    public void Armed_varient_prefers_the_pistol_idle()
+    {
+        string? With(AnimationVarient active, S state = S.Standing, T type = T.Stand) =>
+            Armed.Choose(state, type, active, new Random(1))?.Animation.ShortName;
+        Assert.Equal("KONPISidle1", With(Pistol));
+        Assert.Equal("KONPISidle1", With(Pistol | AnimationVarient.Combat));   // the weapon bit beats Combat
+        Assert.Equal("KONRIFidle1", With(AnimationVarient.RightRifle | AnimationVarient.Combat));
+        Assert.Equal("KONPISrun_lt", With(Pistol, S.RunningLeftDown, T.Run));
+        Assert.Equal("KONOKOrunstart", With(Pistol, S.RunStart, T.Run));          // no pistol one: the plain one
+        Assert.Equal("KONCOMcrouch_fw", With(Pistol, S.RunningLeftDown, T.CrouchForward));
+    }
+
+    [Fact]
+    public void Unarmed_lookup_never_returns_a_weapon_animation()
+    {
+        var varients = new[] { Plain, AnimationVarient.Combat, AnimationVarient.Sprint, AnimationVarient.Sprint | AnimationVarient.Combat };
+        foreach (var active in varients)
+        foreach (var a in Armed.Animations)
+        {
+            Assert.All(Armed.Candidates(a.FromState, a.Type, active), c => Assert.Equal(0, (int)(c.Animation.Varient & WeaponVarients.Mask)));
+            Assert.Equal(0, (int)((Armed.ChooseIgnoringState(a.Type, active, new Random(1))?.Animation.Varient ?? 0) & WeaponVarients.Mask));
+        }
+    }
+
+    [Fact]
+    public void Overlays_are_not_candidates_but_ChooseOverlay_finds_them()
+    {
+        Assert.Equal(new[] { "KONPISrecoil_autopistol", "KONPISreload_autopis_o", "KONOKObullet_chest1" },
+            Armed.Overlays.Select(o => o.ShortName));
+        Assert.All(Armed.Overlays, o => Assert.True(o.IsOverlay));
+        Assert.DoesNotContain(Armed.Animations, a => a.IsOverlay);
+        Assert.Empty(Armed.Candidates(S.Standing, T.AutopistolRecoil, Pistol));
+        Assert.Null(Armed.ChooseIgnoringState(T.HitOverlay, Plain, new Random(1)));
+
+        string? Overlay(T type, S state, AnimationVarient active) => Armed.ChooseOverlay(type, state, active, new Random(1))?.ShortName;
+        Assert.Equal("KONPISrecoil_autopistol", Overlay(T.AutopistolRecoil, S.RunningLeftDown, Pistol));   // from Anything
+        Assert.Equal("KONPISrecoil_autopistol", Overlay(T.AutopistolRecoil, S.Standing, Pistol | AnimationVarient.Combat));
+        Assert.Null(Overlay(T.AutopistolRecoil, S.Standing, Plain));                                       // unarmed: no pistol overlay
+        Assert.Equal("KONPISreload_autopis_o", Overlay(T.ReloadPistol, S.Standing, Pistol));
+        Assert.Null(Overlay(T.ReloadPistol, S.RunningLeftDown, Pistol));                                   // only from Standing
+        Assert.Equal("KONOKObullet_chest1", Overlay(T.HitOverlay, S.Falling, Pistol));
+    }
+
+    [Fact]
+    public void Weapon_varients_follow_the_hand_and_the_kind()
+    {
+        Assert.Equal(AnimationVarient.RightPistol | AnimationVarient.LeftPistol | AnimationVarient.RightRifle | AnimationVarient.LeftRifle,
+            WeaponVarients.Mask);
+        Assert.Equal(AnimationVarient.RightPistol, WeaponVarients.For(rifle: false, leftHanded: false));
+        Assert.Equal(AnimationVarient.LeftPistol, WeaponVarients.For(rifle: false, leftHanded: true));
+        Assert.Equal(AnimationVarient.RightRifle, WeaponVarients.For(rifle: true, leftHanded: false));
+        Assert.Equal(AnimationVarient.LeftRifle, WeaponVarients.For(rifle: true, leftHanded: true));
+        Assert.Equal(AnimationVarient.RightPistol | AnimationVarient.Combat, WeaponVarients.Mirror(AnimationVarient.LeftPistol | AnimationVarient.Combat));
+        Assert.Equal(AnimationVarient.LeftRifle, WeaponVarients.Mirror(AnimationVarient.RightRifle));
+        Assert.Equal(AnimationVarient.Sprint, WeaponVarients.Mirror(AnimationVarient.Sprint));
+        Assert.True(WeaponVarients.IsRifle(AnimationVarient.LeftRifle | AnimationVarient.Combat));
+        Assert.False(WeaponVarients.IsRifle(AnimationVarient.RightPistol));
+    }
+
+    [Fact]
+    public void Load_keeps_weapon_varients_and_puts_overlays_apart()
     {
         var raw = new RawBlob();
         var b = new DatFileBuilder();
@@ -150,18 +225,34 @@ public class MovementSetTests
         int runIndex = b.Add("TRAM", "TRAMrun", run.Build(raw));
         int idle = AnimationPayloads.AddTram(b, raw, "TRAMidle", T.Stand);
         int punch = AnimationPayloads.AddTram(b, raw, "TRAMpunch", T.Punch);
-        int overlay = AnimationPayloads.AddTram(b, raw, "TRAMrecoil", T.Stand, flags: AnimationFlags.Overlay);
+        var recoil = new TramWriter(12)
+        {
+            Type = T.AutopistolRecoil, FromState = S.Anything, ToState = S.Anything, Varient = AnimationVarient.RightPistol,
+            Flags = AnimationFlags.Overlay, UsedBones = BoneMask.RightArm | BoneMask.RightWrist | BoneMask.RightFist,
+        };
+        int overlay = b.Add("TRAM", "TRAMrecoil", recoil.Build(raw));
+        var reload = new TramWriter(70)
+        {
+            Type = T.ReloadPistol, ToState = S.Anything, Varient = AnimationVarient.RightPistol, Flags = AnimationFlags.Overlay,
+            UsedBones = BoneMask.Chest, ReplacedBones = BoneMask.Head | BoneMask.RightArm, ActionFrame = 50,
+        };
+        int reloadIndex = b.Add("TRAM", "TRAMreload", reload.Build(raw));
         int panic = AnimationPayloads.AddTram(b, raw, "TRAMpanic_idle", T.Stand, varient: AnimationVarient.Panic);
         int pistol = AnimationPayloads.AddTram(b, raw, "TRAMpistol_idle", T.Stand, varient: AnimationVarient.RightPistol);
         int sprint = AnimationPayloads.AddTram(b, raw, "TRAMsprint", T.Run, S.RunningLeftDown, S.RunningRightDown, varient: AnimationVarient.Sprint);
         int trac = AnimationPayloads.AddTrac(b, "TRACk", -1, (100, runIndex), (300, idle), (100, punch), (100, overlay),
-            (100, panic), (100, pistol), (100, sprint));
+            (100, panic), (100, pistol), (100, sprint), (100, reloadIndex));
         var file = InstanceFile.Parse("level0_Final.dat", b.Build(), raw.ToRawFile("level0_Final.raw"));
         var files = new LevelFiles(file, file);
 
         var set = MovementSet.Load(AnimationSetLoader.Load(files, new InstanceRef(file, trac)));
 
-        Assert.Equal(new[] { "run", "idle", "punch", "sprint" }, set.Animations.Select(a => a.ShortName));   // no overlay, panic or weapon
+        Assert.Equal(new[] { "run", "idle", "punch", "pistol_idle", "sprint" }, set.Animations.Select(a => a.ShortName));   // no overlay or panic
+        Assert.Equal(new[] { "recoil", "reload" }, set.Overlays.Select(a => a.ShortName));
+        var loadedReload = set.Overlays[1];
+        Assert.Equal((50, BoneMask.Chest, BoneMask.Head | BoneMask.RightArm), (loadedReload.ActionFrame, loadedReload.UsedBones, loadedReload.ReplacedBones));
+        Assert.Equal(-1, set.Overlays[0].ActionFrame);                                                         // 0xFFFF: none
+        Assert.Equal(-1, set.Animations[1].ActionFrame);
         var loadedRun = set.Animations[0];
         Assert.Equal(4, loadedRun.FrameCount);
         Assert.Equal(0.5f, loadedRun.Velocities[3].Y);

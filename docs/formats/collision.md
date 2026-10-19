@@ -210,6 +210,19 @@ L12 4, L18 614, L19 2,069), 3,016 of them visible.
 renderer still draws every quad (a later milestone applies the visibility there too), which for visible quads now
 matches collision.
 
+### 4.2 Shot geometry (milestone 4b, R-ShotGeometry)
+
+Shots (particles) use a second mesh: every quad except `Ghost`, `StairsUp`, `StairsDown`, `NoCollision` and
+`Invisible` (mask 0x280E; `DoorFrame` quads always carry one of these). So visible `NoCharacterCollision` detail
+(stair treads, console and bin detail, cover crates' detail) stops shots, and the invisible `COLLISION` blockers and
+ramps let them through: what is drawn and solid stops a shot, nothing invisible does. Quads are triangulated as in §4;
+each triangle keeps its quad's texture name without the `TXMP` prefix, in its exact case, for the texture → material
+table (`BINA DBMT`, case-sensitive, particles.md §1.6). Measured (AE = vanilla): level 1 has 52,677 shot triangles
+(41,837 character triangles), every one named, 52,271 on textures DBMT lists; every level has 85% or more listed and 9
+to 16 distinct materials; the rest are Default. In Godot the mesh is a second two-sided concave body on its own physics
+layer (`LevelBuilder.ShotLayer`), queried only by `GodotCollisionWorld.Cast`; the ray's `face_index` is the triangle
+index (Godot 4.7's default physics reports it).
+
 ## 5. Character physics constants (ONCC)
 
 ONCC has no collision radius, height, step height or slope limit. Its "air" block and a few related fields:

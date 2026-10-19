@@ -147,8 +147,7 @@ public static class Tram
             s => new TramMotionBlur((BoneMask)U32(s, 0), U16(s, 4), U16(s, 6), s[8], s[9], s[10]));
         var shortcuts = parts.Read(p.Shortcuts, 0x20, "shortcuts", p.ShortcutCount, 8,
             s => new TramShortcut((AnimationState)U16(s, 0), U16(s, 2), U32(s, 4) != 0));
-        var throwInfo = p.Throw == 0 ? null : parts.Read(p.Throw, 0x24, "throw", 1, 24, s => new TramThrow(
-            new Vector3(Float(s, 0), Float(s, 4), Float(s, 8)), Float(s, 12), Float(s, 16), (AnimationType)U16(s, 20)))[0];
+        var throwInfo = p.Throw == 0 ? null : parts.Read(p.Throw, 0x24, "throw", 1, 24, ParseThrow)[0];
         var footsteps = parts.Read(p.Footsteps, 0x28, "footsteps", p.FootstepCount, 4,
             s => new TramFootstep(U16(s, 0), (FootstepType)U16(s, 2)));
         var particles = parts.Read(p.Particles, 0x2C, "particles", p.ParticleCount, 24,
@@ -160,6 +159,22 @@ public static class Tram
         return new TramRecord(h, heights, velocities, positions, tracks, attacks, selfDamage, blur, shortcuts,
             throwInfo, footsteps, particles, sounds, extents);
     }
+
+    /// <summary>
+    /// Only the throw part of a TRAM whose header is already read (null when it has none), without decoding the rest:
+    /// the animation-set loader keys throw entries by their target type (R-ThrowMerge).
+    /// </summary>
+    public static TramThrow? ReadThrow(InstanceRef instance, TramHeader header)
+    {
+        if (header.Parts.Throw == 0) return null;
+        var raw = instance.File.Raw ?? throw new OniFormatException(instance.File.FileName,
+            $"animation data needs {Path.ChangeExtension(instance.File.FileName, ".raw")}, which is missing",
+            instance.Index, instance.Tag);
+        return new PartReader(instance, raw).Read(header.Parts.Throw, 0x24, "throw", 1, 24, ParseThrow)[0];
+    }
+
+    private static TramThrow ParseThrow(ReadOnlySpan<byte> s) => new(
+        new Vector3(Float(s, 0), Float(s, 4), Float(s, 8)), Float(s, 12), Float(s, 16), (AnimationType)U16(s, 20));
 
     /// <summary>
     /// The rotation part: uint16 track offsets (relative to the part) for the 19 bones, then per bone

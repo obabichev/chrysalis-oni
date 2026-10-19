@@ -1,0 +1,112 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using OniNextgen.Formats;
+using OniNextgen.Formats.Container;
+using OniNextgen.Formats.Domain;
+using OniNextgen.Formats.Templates;
+using OniNextgen.Simulation;
+using OniTexture = OniNextgen.Formats.Domain.Texture;
+
+namespace OniNextgen.Game;
+
+/// <summary>The decoded art of one particle TexGeom: a texture, or an M3GM with its texture (null when it does not load).</summary>
+public sealed record ParticleArt(OniTexture? Texture, PartMesh? Mesh, OniTexture? MeshTexture);
+
+/// <summary>
+/// Godot resources of a data set's weapons (milestone 4b spec §3.4), made on first use and shared by every view: each
+/// weapon class's mesh with its own texture, the uploads of its HUD and floor-glow textures, and the particles'
+/// textures and geometries by TexGeom. One per <see cref="Armory"/> (Main keeps it with the armory for the data set).
+/// </summary>
+public sealed class WeaponAssets
+{
+    private readonly Dictionary<WeaponClass, Mesh?> _meshes = new();
+    private readonly Dictionary<OniTexture, ImageTexture> _textures = new();
+    private readonly IReadOnlyDictionary<string, ParticleArt> _particleArt;
+    private readonly Dictionary<string, (Texture2D?, Mesh?)> _particles = new(StringComparer.Ordinal);
+
+    /// <param name="particleArt">The particles' decoded art by instance name (<see cref="DecodeParticleArt"/>).</param>
+    public WeaponAssets(Armory armory, IReadOnlyDictionary<string, ParticleArt>? particleArt = null)
+    {
+        Armory = armory;
+        _particleArt = particleArt ?? new Dictionary<string, ParticleArt>();
+    }
+
+    public Armory Armory { get; }
+
+    /// <summary>The weapon's M3GM in engine units with its texture (unshaded, as the characters), null when it has none.</summary>
+    public Mesh? MeshOf(WeaponClass weaponClass)
+    {
+        if (_meshes.TryGetValue(weaponClass, out var cached)) return cached;
+        Mesh? mesh = null;
+        if (weaponClass.Mesh is { } part)
+        {
+            var built = CharacterBuilder.BuildMesh(part);
+            if (built.GetSurfaceCount() > 0)
+            {
+                var albedo = TextureOf(weaponClass.MeshTexture) ?? LevelBuilder.Checkerboard();
+                built.SurfaceSetMaterial(0, CharacterBuilder.CreateMaterial(weaponClass.MeshTexture, albedo, Colors.White));
+                mesh = built;
+            }
+        }
+        return _meshes[weaponClass] = mesh;
+    }
+
+    /// <summary>A decoded texture uploaded once (mipmapped), null for null.</summary>
+    public Texture2D? TextureOf(OniTexture? texture) => texture is null ? null : CharacterBuilder.Upload(_textures, texture);
+
+    /// <summary>
+    /// A particle's TexGeom (particles.md §8): its texture (<c>TXMP</c>) or, for Geometry particles, its mesh (<c>M3GM</c>,
+    /// with the M3GM's texture as material); nulls when it does not exist or did not decode.
+    /// </summary>
+    public (Texture2D? Texture, Mesh? Mesh) Particle(string texGeom, bool geometry)
+    {
+        string key = (geometry ? M3gm.Id : Txmp.Id) + texGeom;
+        if (_particles.TryGetValue(key, out var cached)) return cached;
+        (Texture2D?, Mesh?) result = (null, null);
+        if (_particleArt.TryGetValue(key, out var art))
+        {
+            if (art.Mesh is { } part && CharacterBuilder.BuildMesh(part) is { } mesh && mesh.GetSurfaceCount() > 0)
+            {
+                var albedo = TextureOf(art.MeshTexture) ?? LevelBuilder.Checkerboard();
+                mesh.SurfaceSetMaterial(0, CharacterBuilder.CreateMaterial(art.MeshTexture, albedo, Colors.White));
+                result = (null, mesh);
+            }
+            else
+            {
+                result = (TextureOf(art.Texture), null);
+            }
+        }
+        return _particles[key] = result;
+    }
+
+    /// <summary>
+    /// Decodes the TexGeom of every particle class in <paramref name="library"/> from level0, keyed by instance name
+    /// (<c>TXMP</c>/<c>M3GM</c> + TexGeom): run off the main thread with the armory. Names that exist nowhere
+    /// (<c>w4_psm_e02</c>'s "case") are left out; undecodable ones are null art.
+    /// </summary>
+    public static IReadOnlyDictionary<string, ParticleArt> DecodeParticleArt(GameData data, ParticleLibrary library)
+    {
+        var result = new Dictionary<string, ParticleArt>(StringComparer.Ordinal);
+        using var files = data.OpenFiles(0);
+        foreach (var c in library.Classes)
+        {
+            bool geometry = c.Display == ParticleDisplayType.Geometry;
+            string key = (geometry ? M3gm.Id : Txmp.Id) + c.Data.TexGeom;
+            if (c.Data.TexGeom.Length == 0 || result.ContainsKey(key) || !files.Level.TryFind(key, out int index)) continue;
+            var instance = new InstanceRef(files.Level, index);
+            try
+            {
+                result[key] = geometry
+                    ? new ParticleArt(null, PartMeshLoader.Load(files, instance),
+                        files.Resolve(instance, M3gm.Read(instance).Texture) is { } txmp ? TextureLoader.Load(txmp) : null)
+                    : new ParticleArt(TextureLoader.Load(instance), null, null);
+            }
+            catch (OniFormatException)
+            {
+                result[key] = new ParticleArt(null, null, null);
+            }
+        }
+        return result;
+    }
+}

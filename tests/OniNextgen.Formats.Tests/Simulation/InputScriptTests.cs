@@ -25,12 +25,14 @@ public class InputScriptTests
     [Fact]
     public void Controls_give_the_axes_and_buttons_of_each_step_for_the_player_brain()
     {
-        var script = InputScript.Parse("wait:2t,forward+punch:1t,back+left+kick:1t,crouch+jump+sprint+walk:1t");
+        var script = InputScript.Parse("wait:2t,forward+punch:1t,back+left+kick:1t,crouch+jump+sprint+walk:1t,fire+fire2+reload+swap+drop:1t");
         Assert.Equal(new PlayerInput(0, 0, 0.5f), script.Controls(1, 0.5f));
         Assert.Equal(new PlayerInput(1, 0, 0.5f, Punch: true), script.Controls(2, 0.5f));
         Assert.Equal(new PlayerInput(-1, -1, 0.5f, Kick: true), script.Controls(3, 0.5f));
         Assert.Equal(new PlayerInput(0, 0, 0.5f, Walk: true, Sprint: true, Jump: true, Crouch: true), script.Controls(4, 0.5f));
-        Assert.Equal(new PlayerInput(0, 0, 0.5f), script.Controls(5, 0.5f));
+        Assert.Equal(new PlayerInput(0, 0, 0.5f, Fire: true, AltFire: true, Reload: true, Swap: true, DropWeapon: true),
+            script.Controls(5, 0.5f));
+        Assert.Equal(new PlayerInput(0, 0, 0.5f), script.Controls(6, 0.5f));
     }
 
     [Fact]
@@ -51,7 +53,7 @@ public class InputScriptTests
     }
 
     [Theory]
-    [InlineData("fly:1s", "unknown action 'fly' in step 'fly:1s' (known: wait, forward, back, left, right, walk, sprint, jump, crouch, punch, kick)")]
+    [InlineData("fly:1s", "unknown action 'fly' in step 'fly:1s' (known: wait, forward, back, left, right, walk, sprint, jump, crouch, punch, kick, fire, fire2, reload, swap, drop)")]
     [InlineData("forward:3", "duration '3' in step 'forward:3' needs a unit: s, ms or t")]
     [InlineData("forward:xs", "bad duration 'xs' in step 'forward:xs'")]
     [InlineData("forward:1ms", "duration '1ms' in step 'forward:1ms' is shorter than one tick")]

@@ -8,7 +8,8 @@ namespace OniNextgen.Formats.Tests.Support;
 /// <summary>
 /// Builds a synthetic TRAM: <see cref="Build"/> writes the variable parts into a <see cref="RawBlob"/> and returns the
 /// .dat payload (without the 8-byte instance header) for <see cref="DatFileBuilder.Add"/>. Defaults: a 3-frame Stand
-/// animation (Standing → Standing, no variant) at 60 fps with Euler keys, identity rotations, height 9 and no motion.
+/// animation (Standing → Standing, no variant) at 60 fps with Euler keys, identity rotations, height 9, no motion and
+/// no action frame (0xFFFF, as in the data).
 /// </summary>
 public sealed class TramWriter
 {
@@ -24,6 +25,7 @@ public sealed class TramWriter
         U16(0x16A, 19);
         U16(0x16C, (ushort)frames);
         U16(0x16E, (ushort)frames);
+        U16(0x17C, 0xFFFF);
         Type = AnimationType.Stand;
         FromState = AnimationState.Standing;
         ToState = AnimationState.Standing;
@@ -39,6 +41,7 @@ public sealed class TramWriter
     public AnimationFlags Flags { set => U32(0x3C, (uint)value); }
     public BoneMask UsedBones { set => U32(0x48, (uint)value); }
     public BoneMask ReplacedBones { set => U32(0x4C, (uint)value); }
+    public ushort ActionFrame { set => U16(0x17C, value); }
 
     /// <summary>Null writes a 0 heights offset (RealWorld animations).</summary>
     public float[]? Heights { get; set; }
@@ -60,6 +63,11 @@ public sealed class TramWriter
         _quaternion[(int)bone] = keys;
         return this;
     }
+
+    /// <summary>A throw part: the victim's offset and turn (character frame), the range and the victim's animation type.</summary>
+    public TramWriter Throw(Vector3 position, float angle, float distance, AnimationType target) =>
+        Part(0x24, new PayloadWriter().Single(position.X).Single(position.Y).Single(position.Z).Single(angle)
+            .Single(distance).UInt16((ushort)target).UInt16(0).ToArray());
 
     /// <summary>Puts <paramref name="data"/> in the .raw and stores its offset in the header field at <paramref name="field"/>.</summary>
     public TramWriter Part(int field, byte[] data)

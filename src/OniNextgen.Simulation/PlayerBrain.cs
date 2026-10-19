@@ -2,27 +2,37 @@ using System.Numerics;
 
 namespace OniNextgen.Simulation;
 
+/// <summary>The camera's centre ray (Oni units, world space): where the player aims (R-AimPoint).</summary>
+public readonly record struct AimRay(Vector3 Origin, Vector3 Direction);
+
 /// <summary>
-/// One tick of the player's controls: forward/right (−1..1, W/S and D/A), the camera yaw (Godot's convention, see
-/// <see cref="MovementIntent.FromCamera"/>) and the held buttons (left mouse = punch, right mouse = kick).
+/// One tick of the player's controls (spec §7.2): forward/right (−1..1, W/S and D/A), the camera yaw (Godot's
+/// convention, see <see cref="MovementIntent.FromCamera"/>) and the held buttons: punch (F), kick (right mouse), fire
+/// (left mouse: fires a drawn weapon, punches otherwise), fire2 (middle mouse), reload (R), swap (Q: pick up, holster,
+/// draw), drop (E); and the camera's centre ray.
 /// </summary>
 public readonly record struct PlayerInput(float Forward, float Right, float CameraYaw, bool Walk = false, bool Sprint = false,
-    bool Jump = false, bool Crouch = false, bool Punch = false, bool Kick = false)
+    bool Jump = false, bool Crouch = false, bool Punch = false, bool Kick = false, bool Fire = false, bool AltFire = false,
+    bool Reload = false, bool Swap = false, bool DropWeapon = false, AimRay? Aim = null)
 {
-    /// <summary>The same controls with punch and kick released (a click on a free mouse, e.g. over the F10 panel, does not attack).</summary>
-    public PlayerInput WithoutAttacks() => this with { Punch = false, Kick = false };
+    /// <summary>The same controls with punch, kick and both triggers released (a click on a free mouse, e.g. over the F10 panel, does nothing).</summary>
+    public PlayerInput WithoutAttacks() => this with { Punch = false, Kick = false, Fire = false, AltFire = false };
 }
 
 /// <summary>
-/// The player's brain (spec §3.2, §8): turns the controls into a combat intent. There is no target lock: directions are
-/// always relative to the camera. Outside a fight she turns toward where she moves (milestone 3). In the combat stance
-/// she faces where the camera looks, as Oni's mouse turned her, so W/S/A/D are her forward, back and sides and Oni's
-/// direction attacks, combos and throws work as designed. The stance starts with a punch or kick press and lasts as long
-/// as her combat mode (the class's fight-mode timer, renewed by every press and every hit dealt or taken).
+/// The player's brain (spec §3.2, §8, §7.2): turns the controls into a combat intent. There is no target lock:
+/// directions are always relative to the camera. Outside a fight she turns toward where she moves (milestone 3). In the
+/// combat stance she faces where the camera looks, as Oni's mouse turned her, so W/S/A/D are her forward, back and
+/// sides and Oni's direction attacks, combos and throws work as designed. The stance starts with a punch or kick press
+/// and lasts as long as her combat mode (the class's fight-mode timer, renewed by every press and every hit dealt or
+/// taken), and for as long as a weapon is drawn. Left mouse fires a drawn weapon and punches otherwise; F always
+/// punches (R-ArmedMelee); the weapon aims where the camera's centre ray first meets the level or a character (R-AimPoint).
+/// Q (swap) picks up the item in reach, else holsters or draws the weapon; E drops it (R-Pickup, R-Holster, R-Drop).
 /// </summary>
 public sealed class PlayerBrain : IBrain
 {
     private int _stanceUntil = int.MinValue;
+    private bool _swapHeld;
 
     /// <summary>The controls of the next tick (the host sets them before each world step).</summary>
     public PlayerInput Input { get; set; }
@@ -30,14 +40,28 @@ public sealed class PlayerBrain : IBrain
     /// <summary>Whether the last tick was in the combat stance.</summary>
     public bool InStance { get; private set; }
 
+    /// <summary>The character the aim ray was on last tick (the crosshair's Locked look), or null.</summary>
+    public Fighter? AimTarget { get; private set; }
+
     public CombatIntent Think(CombatWorld world, Fighter self)
     {
         var i = Input;
-        if (i.Punch || i.Kick) _stanceUntil = world.Tick + self.Stats.FightModeTicks;
-        InStance = self.Alive && (self.InCombat || world.Tick < _stanceUntil);
+        bool armed = self.Armed;
+        bool punch = i.Punch || !armed && i.Fire;
+        if (punch || i.Kick) _stanceUntil = world.Tick + self.Stats.FightModeTicks;
+        InStance = self.Alive && (self.InCombat || world.Tick < _stanceUntil || armed);
+        Vector3? aimPoint = null;
+        AimTarget = null;
+        if (i.Aim is { } ray) (aimPoint, AimTarget) = world.Aim(ray, self);
+        bool swap = i.Swap && !_swapHeld;
+        _swapHeld = i.Swap;
+        bool pickUp = swap && Pickups.Nearest(world, self) is not null;
+        bool holster = swap && !pickUp && self.Weapon is not null;
         var direction = MovementIntent.FromCamera(i.Forward, i.Right, i.CameraYaw);
         Vector2? face = InStance ? MovementIntent.FromCamera(1, 0, i.CameraYaw) : null;
-        return new CombatIntent(new MovementIntent(direction, i.Walk, i.Sprint, i.Jump, i.Crouch, face), i.Punch, i.Kick);
+        return new CombatIntent(new MovementIntent(direction, i.Walk, i.Sprint, i.Jump, i.Crouch, face), punch, i.Kick,
+            Fire: armed && i.Fire, AltFire: armed && i.AltFire, Reload: i.Reload, PickUp: pickUp, Holster: holster,
+            Drop: i.DropWeapon, AimPoint: aimPoint);
     }
 
     /// <summary>Leaves the combat stance at once (respawn).</summary>
@@ -45,5 +69,6 @@ public sealed class PlayerBrain : IBrain
     {
         _stanceUntil = int.MinValue;
         InStance = false;
+        AimTarget = null;
     }
 }

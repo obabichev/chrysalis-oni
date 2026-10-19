@@ -8,7 +8,8 @@ namespace OniNextgen.Formats.Tests.Support;
 
 /// <summary>One synthetic CHAR object.</summary>
 public sealed record CharSpec(uint Id, string ClassName, string Name, Vector3 Position, float FacingDegrees,
-    CharacterFlags Flags = CharacterFlags.None, CharacterTeam Team = CharacterTeam.Syndicate);
+    CharacterFlags Flags = CharacterFlags.None, CharacterTeam Team = CharacterTeam.Syndicate, string Weapon = "w1_tap",
+    ushort SpareClips = 3, ushort SpareCells = 0, uint AmmoPercentage = 100);
 
 public static class PlacementPayloads
 {
@@ -25,7 +26,7 @@ public static class PlacementPayloads
         BinaryPrimitives.WriteUInt32LittleEndian(s[0x24..], (uint)c.Flags);
         Encoding.Latin1.GetBytes(c.ClassName).CopyTo(d, 0x28);
         Encoding.Latin1.GetBytes(c.Name).CopyTo(d, 0x68);
-        Encoding.Latin1.GetBytes("w1_tap").CopyTo(d, 0x88);
+        Encoding.Latin1.GetBytes(c.Weapon).CopyTo(d, 0x88);
         Encoding.Latin1.GetBytes("you_lose").CopyTo(d, 0xC8 + 32);          // die script
         BinaryPrimitives.WriteInt32LittleEndian(s[0x1C8..], 50);
         BinaryPrimitives.WriteUInt32LittleEndian(s[0x1CC..], (uint)CharacterJob.Patrol);
@@ -33,14 +34,48 @@ public static class PlacementPayloads
         BinaryPrimitives.WriteInt16LittleEndian(s[0x1D2..], -1);
         BinaryPrimitives.WriteInt16LittleEndian(s[0x1D4..], 2);
         BinaryPrimitives.WriteInt16LittleEndian(s[0x1D6..], -1);
-        BinaryPrimitives.WriteUInt16LittleEndian(s[0x1D8..], 3);             // ammo use
+        BinaryPrimitives.WriteUInt16LittleEndian(s[0x1D8..], c.SpareClips);    // ammo use
+        BinaryPrimitives.WriteUInt16LittleEndian(s[0x1DC..], c.SpareCells);    // energy cell use
         BinaryPrimitives.WriteUInt32LittleEndian(s[0x1F0..], (uint)c.Team);
-        BinaryPrimitives.WriteUInt32LittleEndian(s[0x1F4..], 100);
+        BinaryPrimitives.WriteUInt32LittleEndian(s[0x1F4..], c.AmmoPercentage);
         BinaryPrimitives.WriteInt32LittleEndian(s[0x1FC..], (int)CharacterAlert.Low);
         BinaryPrimitives.WriteUInt32LittleEndian(s[0x208..], 0x5);
         BinaryPrimitives.WriteInt32LittleEndian(s[0x20C..], (int)CharacterPursuit.Look);
         BinaryPrimitives.WriteInt32LittleEndian(s[0x21C..], (int)CharacterLostBehavior.KeepLooking);
         return d;
+    }
+
+    /// <summary>A WEAP object (68 bytes from the type tag): header and the weapon class name.</summary>
+    public static byte[] WeaponObject(uint id, string weaponClass, Vector3 position, uint editorFlags = 0)
+    {
+        var d = new byte[WeaponObjects.Size];
+        var s = d.AsSpan();
+        BinaryPrimitives.WriteUInt32LittleEndian(s, WeaponObjects.Id.Value);
+        BinaryPrimitives.WriteUInt32LittleEndian(s[0x04..], id);
+        BinaryPrimitives.WriteUInt32LittleEndian(s[0x08..], editorFlags);
+        WriteVector(s, 0x0C, position);
+        WriteVector(s, 0x18, new Vector3(0, 90, 0));
+        Encoding.Latin1.GetBytes(weaponClass).CopyTo(d, 0x24);
+        return d;
+    }
+
+    /// <summary>A PWRU object (40 bytes from the type tag): header and the four-letter kind (AMMB, AMME, HYPO, …).</summary>
+    public static byte[] PowerUpObject(uint id, string kind, Vector3 position)
+    {
+        var d = new byte[PowerUpObjects.Size];
+        var s = d.AsSpan();
+        BinaryPrimitives.WriteUInt32LittleEndian(s, PowerUpObjects.Id.Value);
+        BinaryPrimitives.WriteUInt32LittleEndian(s[0x04..], id);
+        WriteVector(s, 0x0C, position);
+        Encoding.ASCII.GetBytes(kind).CopyTo(d, 0x24);
+        return d;
+    }
+
+    /// <summary>Adds a BINA named <paramref name="name"/> wrapping an OBJC list of the given objects (data in <paramref name="raw"/>).</summary>
+    public static int AddObjects(DatFileBuilder b, RawBlob raw, string name, params byte[][] objects)
+    {
+        var block = ObjectList(objects);
+        return b.Add("BINA", name, new PayloadWriter().At(0x08).Int32(block.Length).UInt32(raw.Add(block)).At(0x20).ToArray());
     }
 
     /// <summary>An OBJC block: tag, size, version 39, size-prefixed objects, terminator.</summary>
@@ -64,9 +99,7 @@ public static class PlacementPayloads
     /// <summary>Adds BINACJBOCharacter wrapping an OBJC list of the given characters (data in <paramref name="raw"/>).</summary>
     public static int AddCharacters(DatFileBuilder b, RawBlob raw, params CharSpec[] characters)
     {
-        var block = ObjectList(characters.Select(CharObject).ToArray());
-        return b.Add("BINA", "BINACJBOCharacter",
-            new PayloadWriter().At(0x08).Int32(block.Length).UInt32(raw.Add(block)).At(0x20).ToArray());
+        return AddObjects(b, raw, "BINACJBOCharacter", characters.Select(CharObject).ToArray());
     }
 
     private static void WriteVector(Span<byte> s, int at, Vector3 v)

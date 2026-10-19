@@ -1,12 +1,17 @@
+using System.Numerics;
+
 namespace OniNextgen.Simulation;
 
 /// <summary>
 /// One tick of a fighter's input (spec §3.1): movement (directions in world axes), the punch and kick buttons (held
 /// states; the fighter finds presses itself) and the target (AI brains), which the fighter keeps facing. Guard (for AI
-/// brains) raises the block animation while held, so its block flag stops attacks from the front.
+/// brains) raises the block animation while held, so its block flag stops attacks from the front. The weapon's
+/// triggers (fire1, fire2; held states), reload, pick up, holster/draw and drop (presses) and the point the weapon
+/// aims at (world, Oni units; R-AimPoint) come with it (spec §7.2).
 /// </summary>
 public readonly record struct CombatIntent(MovementIntent Move, bool Punch = false, bool Kick = false, Fighter? Target = null,
-    bool Guard = false)
+    bool Guard = false, bool Fire = false, bool AltFire = false, bool Reload = false, bool PickUp = false, bool Holster = false,
+    bool Drop = false, Vector3? AimPoint = null)
 {
     public static readonly CombatIntent None = default;
 }

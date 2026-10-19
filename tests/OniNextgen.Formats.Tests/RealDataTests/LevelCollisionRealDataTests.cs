@@ -35,6 +35,40 @@ public class LevelCollisionRealDataTests(ITestOutputHelper output)
     }
 
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Shot_collision_builds_for_every_level_with_named_textures()
+    {
+        var counts = new List<(int Level, int Triangles, int Listed)>();
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            ImpactData impacts;
+            using (var level0 = InstanceFile.Open(data.FilePath(0))) impacts = ImpactDataLoader.Load(level0);
+            foreach (int n in data.LevelNumbers)
+            {
+                var level = LevelLoader.Load(data, n);
+                var shots = level.ShotCollision;
+                var textures = shots.FaceTextures;
+                int unnamed = textures.Count(t => t is null);
+                int listed = textures.Count(t => t is not null && impacts.TextureMaterials.ContainsKey(t));
+                var materials = textures.Where(t => t is not null).Select(impacts.MaterialOf).Distinct().Count();
+                output.WriteLine($"{set} level {n}: {shots.TriangleCount} shot triangles (character mesh {level.Collision.TriangleCount}), " +
+                                 $"{unnamed} unnamed, {listed} in DBMT, {materials} materials");
+                Assert.Equal(shots.TriangleCount, textures.Length);
+                Assert.Equal(0, unnamed);
+                Assert.DoesNotContain(textures, t => t!.StartsWith("TXMP", StringComparison.Ordinal));
+                Assert.True(listed >= shots.TriangleCount * 0.85, $"{set} level {n}: only {listed} of {shots.TriangleCount} in DBMT");
+                Assert.True(materials >= 9, $"{set} level {n}: {materials} materials");
+                Assert.True(shots.TriangleCount > level.Collision.TriangleCount);   // treads and detail in, blockers out
+                counts.Add((n, shots.TriangleCount, listed));
+            }
+        }
+        // AE = vanilla; level 1: 52,677 shot triangles, 52,271 of them on textures DBMT lists (exact case).
+        Assert.All(counts.Where(c => c.Level == 1), c => Assert.Equal((52_677, 52_271), (c.Triangles, c.Listed)));
+        Assert.Equal(28, counts.Count);
+        Assert.Equal(counts.Take(14), counts.Skip(14));
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
     public void Level_1_start_hides_quad_927_and_keeps_the_forcefields()
     {
         foreach (var (_, folder) in RealData.DataSets())

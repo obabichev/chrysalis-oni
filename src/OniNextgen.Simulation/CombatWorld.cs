@@ -22,33 +22,101 @@ public sealed record CombatSettings
 
     /// <summary>R-DirFirst: blend length when an attack replaces a first step or a walk step.</summary>
     public int DirFirstBlend { get; init; } = 6;
+
+    /// <summary>R-Draw: the seed of the particle world's random numbers.</summary>
+    public int ParticleSeed { get; init; } = 1;
+
+    /// <summary>R-ParticleCap: live particles at most; further creations are dropped and counted (slot particles never).</summary>
+    public int MaxParticles { get; init; } = 4096;
+
+    /// <summary>R-PartGravity: MoveGravity's g in units per tick² (Oni's character gravity); the action scales it by its Fraction.</summary>
+    public float ParticleGravity { get; init; } = 0.06f;
+
+    /// <summary>R-OwnerSkip: a particle does not collide with its shooter during its first this many ticks.</summary>
+    public int OwnerSkipTicks { get; init; } = 3;
+
+    /// <summary>R-KDSum: the MinorKnockdown sum is multiplied by this every tick.</summary>
+    public float KnockdownSumDecay { get; init; } = 0.95f;
+
+    /// <summary>R-KDSum: from this sum a MinorKnockdown shot staggers…</summary>
+    public float MinorKnockdownStagger { get; init; } = 2.2f;
+
+    /// <summary>…and from this one it knocks down.</summary>
+    public float MinorKnockdownFall { get; init; } = 4.1f;
+
+    /// <summary>R-BlastLOS: a blast hurts only characters it can see (the data has no such test; off).</summary>
+    public bool BlastLineOfSight { get; init; }
+
+    /// <summary>R-Drop: dropped weapons never fade (wp_disable_fade).</summary>
+    public bool DisableFade { get; init; }
 }
 
 /// <summary>
 /// Every character of a fight, stepped together at 60 Hz in a fixed order so the result is deterministic (spec §3.1):
 /// brains think (all of them, on the previous tick's world), fighters prepare (attack input starts attacks, so every
-/// fighter's new animation starts before anyone moves), controllers move them through the level, then characters are pushed apart (vertical cylinders), and attacks land (R-HitTest).
+/// fighter's new animation starts before anyone moves), controllers move them through the level, then characters are pushed apart (vertical cylinders), the fighters shoot (each weapon places its slot particles at the posed grip and fires), the particles step
+/// (R-WorldOrder), attacks land (R-HitTest), and the items lying in the world fall, rest and fade.
 /// </summary>
 public sealed class CombatWorld
 {
     private readonly List<Fighter> _fighters = new();
     private readonly HitTest _hitTest = new();
     private readonly List<HitEvent> _hits = new();
-    private int _nextId = 1;
+    private readonly List<ShotEvent> _shots = new();
+    private readonly List<WorldItem> _items = new();
+    private int _nextId = 1, _nextItemId = 1;
 
-    public CombatWorld(ICollisionWorld level, CombatSettings? settings = null)
+    public CombatWorld(ICollisionWorld level, CombatSettings? settings = null, ParticleLibrary? particles = null)
     {
         Level = level;
         Settings = settings ?? new CombatSettings();
+        Particles = new ParticleWorld(particles ?? ParticleLibrary.Empty, level, Settings, _fighters);
     }
 
     public ICollisionWorld Level { get; }
+
+    /// <summary>The particles of this fight (shots, their effects, the weapons' slot particles).</summary>
+    public ParticleWorld Particles { get; }
     public CombatSettings Settings { get; }
     public IReadOnlyList<Fighter> Fighters => _fighters;
     public int Tick { get; private set; }
 
     /// <summary>The hits of the last tick.</summary>
     public IReadOnlyList<HitEvent> Hits => _hits;
+
+    /// <summary>The shots that hurt someone in the last tick (particle damage, in the order it was dealt).</summary>
+    public IReadOnlyList<ShotEvent> Shots => _shots;
+
+    /// <summary>The weapons and power-ups lying in the world, in creation order.</summary>
+    public IReadOnlyList<WorldItem> Items => _items;
+
+    /// <summary>
+    /// Puts a weapon in the world at <paramref name="position"/> (it falls from there): placed weapons and NoFade ones
+    /// never fade, dropped ones after <see cref="Pickups.FadeTicks"/> unless <see cref="CombatSettings.DisableFade"/>.
+    /// The weapon must be detached (no fighter holds it).
+    /// </summary>
+    public WorldItem AddItem(Weapon weapon, Vector3 position, bool placed = false)
+    {
+        bool fades = !placed && !Settings.DisableFade && (weapon.Class.Data.Flags & WeaponFlags.NoFade) == 0;
+        var item = new WorldItem(_nextItemId++, weapon, null, position, fades ? Pickups.FadeTicks : float.PositiveInfinity);
+        _items.Add(item);
+        return item;
+    }
+
+    /// <summary>Puts a power-up in the world (placed: it never fades).</summary>
+    public WorldItem AddItem(PowerUpKind kind, Vector3 position)
+    {
+        var item = new WorldItem(_nextItemId++, null, kind, position, float.PositiveInfinity);
+        _items.Add(item);
+        return item;
+    }
+
+    /// <summary>Takes an item out of the world (picked up).</summary>
+    public void RemoveItem(WorldItem item)
+    {
+        item.Gone = true;
+        _items.Remove(item);
+    }
 
     /// <summary>
     /// Adds a fighter at <paramref name="position"/> facing <paramref name="facing"/> (radians), put on the floor below
@@ -66,7 +134,36 @@ public sealed class CombatWorld
         return fighter;
     }
 
-    public void Remove(Fighter fighter) => _fighters.Remove(fighter);
+    /// <summary>Takes a fighter out of the fight; its weapon's slot particles go, particles it owns keep flying without an owner.</summary>
+    public void Remove(Fighter fighter)
+    {
+        fighter.ReleaseWeapon();
+        _fighters.Remove(fighter);
+        Particles.ForgetOwner(fighter);
+    }
+
+    /// <summary>
+    /// R-AimPoint: where <paramref name="ray"/> first meets the level (shot geometry) or the bone spheres of a living
+    /// fighter other than <paramref name="ignore"/>, else the point <paramref name="maxDistance"/> units along it; and
+    /// the fighter it met, if any (the crosshair's Locked look).
+    /// </summary>
+    public (Vector3 Point, Fighter? Character) Aim(AimRay ray, Fighter? ignore, float maxDistance = 5000)
+    {
+        var direction = ray.Direction.LengthSquared() > 1e-12f ? Vector3.Normalize(ray.Direction) : Vector3.UnitZ;
+        var end = ray.Origin + direction * maxDistance;
+        float best = Level.Cast(ray.Origin, end) is { } wall ? wall.Fraction : 1;
+        Fighter? character = null;
+        foreach (var f in _fighters)
+        {
+            if (f == ignore || !f.Alive || SweptSpheres.First(ray.Origin, end, 0, f.HitSpheres()) is not { } hit) continue;
+            if (hit.Fraction < best)
+            {
+                best = hit.Fraction;
+                character = f;
+            }
+        }
+        return (Vector3.Lerp(ray.Origin, end, best), character);
+    }
 
     /// <summary>Advances every fighter by one 60 Hz tick.</summary>
     public void Step()
@@ -78,6 +175,10 @@ public sealed class CombatWorld
         for (int i = 0; i < _fighters.Count; i++) _fighters[i].Prepare(intents[i]);
         foreach (var f in _fighters) f.Move();
         Separate();
+        foreach (var f in _fighters) f.Moved();
+        foreach (var f in _fighters) f.Shoot();
+        _shots.Clear();
+        Particles.Step();
         _hits.Clear();
         foreach (var (attacker, victim, attack, part, frame) in _hitTest.Find(_fighters)) Apply(attacker, victim, attack, part, frame);
         foreach (var f in _fighters)
@@ -89,7 +190,11 @@ public sealed class CombatWorld
             thrower.LastHit = f.LastHit = hit;
             _hits.Add(hit);
         }
+        foreach (var item in _items) item.Step(Level, Settings);
+        _items.RemoveAll(i => i.Gone);
     }
+
+    internal void RecordShot(ShotEvent shot) => _shots.Add(shot);
 
     /// <summary>A landed part: blocked (R-Block) or a hit with its damage, knockback and reaction (all apply, R-Trade).</summary>
     private void Apply(Fighter attacker, Fighter victim, MoveAnimation attack, TramAttack part, int frame)

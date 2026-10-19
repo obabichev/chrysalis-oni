@@ -11,8 +11,11 @@ public sealed class CombatDriver
 {
     public static readonly FighterSetup Konoko = new() { Name = "konoko", Moves = CombatAnimations.Konoko(), Shape = StickHitShape.Instance };
 
-    public CombatDriver(ICollisionWorld? level = null, CombatSettings? settings = null) =>
-        World = new CombatWorld(level ?? BoxCollisionWorld.Flat(), settings);
+    /// <summary>Konoko with her pistol and rifle stances and weapon overlays (<see cref="CombatAnimations.KonokoArmed"/>).</summary>
+    public static readonly FighterSetup KonokoArmed = new() { Name = "konoko", Moves = CombatAnimations.KonokoArmed(), Shape = StickHitShape.Instance };
+
+    public CombatDriver(ICollisionWorld? level = null, CombatSettings? settings = null, ParticleLibrary? particles = null) =>
+        World = new CombatWorld(level ?? BoxCollisionWorld.Flat(), settings, particles);
 
     public CombatWorld World { get; }
 

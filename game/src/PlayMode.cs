@@ -12,7 +12,9 @@ namespace OniNextgen.Game;
 /// Play (milestone 3 spec §3.4, milestone 4 spec §3.2): a <see cref="CombatWorld"/> in a loaded level, with Konoko under
 /// the player's brain (keyboard and mouse, or an <see cref="InputScript"/>) and any sparring partners. The world steps
 /// once per physics tick (60 Hz); rendering interpolates between the last two ticks. A scripted run also records a
-/// <see cref="WalkCheck"/> of the player.
+/// <see cref="WalkCheck"/> of the player. Milestone 4b: the data set's <see cref="Armory"/> runs the world's particles,
+/// the level's placed weapons and power-ups lie in it, the player and the partners carry their starting weapons; the
+/// player aims along the camera's centre ray and the <see cref="WeaponHud"/> shows her crosshair, laser and ammo.
 /// </summary>
 public partial class PlayMode : Node3D
 {
@@ -32,6 +34,10 @@ public partial class PlayMode : Node3D
     private readonly List<FighterView> _views = new();
     private readonly Dictionary<Character, CharacterAssets> _assets = new();
     private readonly Dictionary<string, CombatClass> _classes = new(StringComparer.Ordinal);
+    private readonly Dictionary<WorldItem, ItemView> _items = new();
+    private IReadOnlyList<CharacterPlacement> _placements = Array.Empty<CharacterPlacement>();
+    private WeaponAssets _weaponAssets = new(Armory.Empty);
+    private ParticleView? _particles;
     private PlayCamera _camera = null!;
     private PlayerSetup? _setup;
     private CombatWorld? _world;
@@ -43,9 +49,13 @@ public partial class PlayMode : Node3D
     private int _scriptTick;
     private int _spawnTicks;
     private bool _placed, _lit;
-    private bool _punchClicked, _kickClicked;
+    private bool _fireClicked, _altFireClicked, _punchClicked, _kickClicked;
+    private WeaponHud? _hud;
     private string? _pendingDuel;
-    private Fighter? _duelPartner;
+    private (string Class, string Weapon, string? PartnerWeapon, int Partners)? _pendingRange;
+    // A scripted duel or range turns the camera to the nearest of these every tick (there is no target lock).
+    private List<Fighter> _scriptTargets = new();
+    private bool _rangeHoldsFire;
 
     /// <summary>Raised once, on the tick the input script ends.</summary>
     public event Action? ScriptFinished;
@@ -55,6 +65,24 @@ public partial class PlayMode : Node3D
 
     /// <summary>The duel check of a scripted duel (<c>--duel</c> with <c>--input</c>), once its partner stands.</summary>
     public DuelCheck? Duel { get; private set; }
+
+    /// <summary>Raised when a range cannot begin (unknown weapon or class, no room ahead of Konoko).</summary>
+    public event Action<string>? RangeFailed;
+
+    /// <summary>The range check of a scripted range (<c>--range</c> with <c>--input</c>), once its partners stand.</summary>
+    public RangeCheck? Range { get; private set; }
+
+    /// <summary>How far ahead of Konoko the range's partners stand (units).</summary>
+    public const float RangeDistance = 40;
+
+    /// <summary>The spare clips or cells Konoko gets for a range.</summary>
+    public const int RangeSpares = 3;
+
+    /// <summary>
+    /// A range partner's health: enough to outlast Konoko's first magazine of any weapon (a striker has 40, one w8_mbo
+    /// shot takes more), so it is still there to shoot back once the range is engaged.
+    /// </summary>
+    public const int RangePartnerHealth = 500;
 
     public bool Active => _player is not null;
 
@@ -71,6 +99,10 @@ public partial class PlayMode : Node3D
     public bool Paused { get; set; }
 
     public CombatWorld? World => _world;
+
+    /// <summary>The data set's weapons, particle classes and impact tables (<see cref="Armory.Empty"/> until set).</summary>
+    public Armory Armory => _weaponAssets.Armory;
+    public WeaponAssets WeaponAssets => _weaponAssets;
     public Fighter? Player => _player;
     public PlayerBrain Brain => _brain;
     public CharacterController? Controller => _player?.Controller;
@@ -89,25 +121,39 @@ public partial class PlayMode : Node3D
     {
         _camera = new PlayCamera { Name = "PlayCamera" };
         AddChild(_camera);
+        _hud = new WeaponHud(this);
     }
 
     /// <summary>Quitting during Play frees the fighters and the collision world's shapes before Godot checks for leaks.</summary>
     public override void _ExitTree() => Stop();
 
     /// <summary>
+    /// The data set's armory with its Godot assets, and the level's character placements (the partners' starting
+    /// weapons); call before <see cref="Start"/>, which builds the world on the armory's particle library.
+    /// </summary>
+    public void SetArmory(WeaponAssets assets, IReadOnlyList<CharacterPlacement> placements)
+    {
+        _weaponAssets = assets;
+        _placements = placements;
+    }
+
+    /// <summary>
     /// Spawns the player at the level's player start, or at <paramref name="spawn"/> (x, y, z in Oni units, facing in degrees).
     /// <paramref name="orbit"/>: yaw relative to her facing, pitch (degrees), distance (m).
     /// </summary>
     public void Start(PlayerSetup setup, Dictionary<OniTexture, ImageTexture> textures, InputScript? script, float[]? orbit = null,
-        float[]? spawn = null)
+        float[]? spawn = null, ShotCollision? shots = null)
     {
         Stop();
         _setup = setup;
         _textures = textures;
         _spawn = spawn;
-        _level = new GodotCollisionWorld(this);
+        _level = new GodotCollisionWorld(this) { Shots = shots ?? ShotCollision.Empty };
         _camera.IgnoreBody(_level.Body);
-        _world = new CombatWorld(_level);
+        _world = new CombatWorld(_level, null, Armory.Particles);
+        LevelItems.Populate(_world, setup.Weapons, setup.PowerUps, Armory);
+        _particles = new ParticleView(_world.Particles, _weaponAssets, this);
+        _particles.Prewarm(Armory.Particles.Classes);   // every texture and mesh uploaded now, not on the first shot
         SpawnPlayer();
         _script = script;
         _scriptTick = 0;
@@ -125,21 +171,65 @@ public partial class PlayMode : Node3D
     {
         _classes.Clear();
         foreach (var c in classes) _classes[c.Name] = c;
-        Roster = new SparringRoster(classes.Select(c => c.Name).ToList(), _setup?.Character.ClassName);
+        Roster = new SparringRoster(classes.Select(c => c.Name).ToList(), _setup?.Character.ClassName, PartnerWeapons(Armory));
         RosterChanged?.Invoke();
     }
 
     /// <summary>
-    /// G: a sparring partner of the roster's class in front of Konoko (or where there is room), facing her, on the other
-    /// team. Null when there is no class or no room.
+    /// The weapons a partner can be given: the armory's real ones (spec §7.1: not w10_sni, never used, nor w12_ba2, the
+    /// Wave Motion Cannon's beam), in weapon number order.
     /// </summary>
-    public Fighter? SpawnPartner(string? className = null)
+    public static IReadOnlyList<string> PartnerWeapons(Armory armory) => armory.Weapons.Keys
+        .Where(n => n is not ("w10_sni" or "w12_ba2"))
+        .OrderBy(Number).ThenBy(n => n, StringComparer.Ordinal)
+        .ToList();
+
+    /// <summary>The weapon number of a class name (w11_ba1 → 11).</summary>
+    private static int Number(string name) =>
+        int.TryParse(name.AsSpan(1, Math.Max(name.IndexOf('_') - 1, 0)), out int number) ? number : int.MaxValue;
+
+    /// <summary>The spare clips or cells a partner given a weapon by name gets (R-AIWeapon reloads with them).</summary>
+    public const int PartnerSpares = 2;
+
+    /// <summary>
+    /// G: a sparring partner of the roster's class in front of Konoko (or where there is room), facing her, on the other
+    /// team, armed by <paramref name="weapon"/> (else the roster's choice): null is the class's starting weapon in this
+    /// level, <see cref="SparringRoster.NoWeapon"/> unarmed; <paramref name="distance"/> units away, with
+    /// <paramref name="health"/> (null: the class's). Null when there is no class or no room.
+    /// </summary>
+    public Fighter? SpawnPartner(string? className = null, string? weapon = null, float distance = SparringRoster.SpawnDistance,
+        int? health = null)
     {
         if (_world is null || _player is null) return null;
         if ((className ?? Roster.Selected) is not { } name || !_classes.TryGetValue(name, out var combatClass)) return null;
-        if (SparringRoster.SpawnPoint(_world, _player) is not { } spot) return null;
+        if (SparringRoster.SpawnPoint(_world, _player, distance) is not { } spot) return null;
         var to = _player.Ground - new System.Numerics.Vector2(spot.X, spot.Z);
-        return AddFighter(combatClass, spot, MathF.Atan2(to.X, to.Y), new SparringBrain(Roster.NextSettings()), team: 1);
+        var settings = Roster.NextSettings();
+        var partner = AddFighter(combatClass, spot, MathF.Atan2(to.X, to.Y), new SparringBrain(settings), team: 1, health);
+        ArmPartner(partner, weapon ?? settings.Weapon);
+        return partner;
+    }
+
+    /// <summary>
+    /// A partner's weapon (milestone 4b spec §3.2): null = the weapon, magazine and spares of the first placement of its
+    /// class in this level that carries one (unarmed when none does); <see cref="SparringRoster.NoWeapon"/> = unarmed;
+    /// a weapon name = that weapon, full, with <see cref="PartnerSpares"/> spares of its kind.
+    /// </summary>
+    private void ArmPartner(Fighter partner, string? weapon)
+    {
+        if (weapon is null)
+        {
+            if (_placements.FirstOrDefault(p => p.ClassName == partner.Name && p.HasWeapon && Armory.Find(p.Weapon) is not null)
+                is { } placement)
+                Armory.Equip(partner, placement, player: false);
+        }
+        else if (weapon != SparringRoster.NoWeapon && Armory.Find(weapon) is { } weaponClass)
+        {
+            partner.Arm(Armory.Create(weapon));
+            partner.Inventory.Uncapped = true;
+            if (weaponClass.UsesCells) partner.Inventory.Cells = PartnerSpares;
+            else partner.Inventory.Clips = PartnerSpares;
+        }
     }
 
     /// <summary>X: removes every sparring partner (and the bodies of the dead).</summary>
@@ -164,13 +254,30 @@ public partial class PlayMode : Node3D
     /// </summary>
     public void StartDuel(string className) => _pendingDuel = className;
 
+    /// <summary>
+    /// <c>--range</c>: once Konoko stands on the floor she is given <paramref name="weapon"/> (one shot short of full,
+    /// <see cref="RangeSpares"/> spares) and <paramref name="partners"/> sparring partners of <paramref name="className"/>
+    /// (with <see cref="RangePartnerHealth"/>) stand <see cref="RangeDistance"/> ahead (then to her sides), armed with
+    /// <paramref name="partnerWeapon"/> or the same weapon; a scripted run then records a <see cref="RangeCheck"/> (heavy
+    /// fire with more than one partner), its partners holding their fire until she has reloaded and fired.
+    /// </summary>
+    public void StartRange(string className, string weapon, string? partnerWeapon, int partners) =>
+        _pendingRange = (className, weapon, partnerWeapon, partners);
+
     public void Stop()
     {
         _pendingDuel = null;
-        _duelPartner = null;
+        _pendingRange = null;
+        _scriptTargets = new List<Fighter>();
         Duel = null;
+        Range = null;
+        _rangeHoldsFire = false;
         foreach (var view in _views) view.Free();
         _views.Clear();
+        foreach (var item in _items.Values) item.Free();
+        _items.Clear();
+        _particles?.Free();
+        _particles = null;
         _assets.Clear();
         _level?.Free();
         _level = null;
@@ -180,9 +287,20 @@ public partial class PlayMode : Node3D
         _script = null;
         Check = null;
         _camera.Current = false;
+        _hud?.Hide();
     }
 
-    /// <summary>R: Konoko again at the player start (or the --spawn spot) with full health; the fight goes on.</summary>
+    /// <summary>
+    /// The play camera orbits Konoko at <paramref name="yawDegrees"/> from behind her (her facing now), pitch
+    /// <paramref name="pitchDegrees"/>, <paramref name="distance"/> metres (<c>--freeze-orbit</c> on a frozen scripted run).
+    /// </summary>
+    public void OrbitPlayer(float yawDegrees, float pitchDegrees, float distance)
+    {
+        if (_player is null) return;
+        _camera.Orbit(_player.Facing + Mathf.Pi + Mathf.DegToRad(yawDegrees), Mathf.DegToRad(pitchDegrees), distance);
+    }
+
+    /// <summary>F5: Konoko again at the player start (or the --spawn spot) with full health; the fight goes on.</summary>
     public void RespawnPlayer()
     {
         if (_world is null || _player is null) return;
@@ -201,9 +319,10 @@ public partial class PlayMode : Node3D
     public IReadOnlyList<FighterView> Views => _views;
 
     /// <summary>Adds a fighter of <paramref name="combatClass"/> to the world with a view (sparring partners, duels).</summary>
-    public Fighter AddFighter(CombatClass combatClass, System.Numerics.Vector3 position, float facing, IBrain brain, int team)
+    public Fighter AddFighter(CombatClass combatClass, System.Numerics.Vector3 position, float facing, IBrain brain, int team,
+        int? health = null)
     {
-        var fighter = _world!.Spawn(FighterSetup.From(combatClass), position, facing, brain, team, floorSearch: SpawnSearch);
+        var fighter = _world!.Spawn(FighterSetup.From(combatClass), position, facing, brain, team, health, SpawnSearch);
         AddView(fighter, combatClass.Character);
         return fighter;
     }
@@ -225,14 +344,10 @@ public partial class PlayMode : Node3D
             : (setup.Placement.Position, setup.Facing);
         // Placed on the floor by the first physics ticks: the level's static body joins the space with the scene.
         var fighter = FighterSetup.From(setup.Class);
-        if (FlipLift)
-            fighter = new FighterSetup
-            {
-                Name = fighter.Name, Moves = fighter.Moves, Stats = fighter.Stats, Shape = fighter.Shape,
-                Settings = fighter.Settings with { FlipLift = true },
-            };
+        if (FlipLift) fighter = fighter with { Settings = fighter.Settings with { FlipLift = true } };
         _brain.Reset();
         _player = _world!.Spawn(fighter, position, facing, _brain, team: 0, health: setup.Health, floorSearch: null);
+        Armory.Equip(_player, setup.Placement, player: true);
         AddView(_player, setup.Character);
         _spawnTicks = 0;
         _placed = false;
@@ -245,7 +360,7 @@ public partial class PlayMode : Node3D
             _assets[character] = assets = CharacterBuilder.Prepare(character, _textures);
             assets.SetLit(_lit);
         }
-        _views.Add(new FighterView(fighter, assets, this));
+        _views.Add(new FighterView(fighter, assets, _weaponAssets, this));
     }
 
     public override void _PhysicsProcess(double delta)
@@ -259,14 +374,12 @@ public partial class PlayMode : Node3D
         if (_pendingDuel is { } duel)
         {
             _pendingDuel = null;
-            if (SpawnPartner(duel) is { } partner)
+            // The duel check is hand to hand: its partner is unarmed whatever the class carries in the level.
+            if (SpawnPartner(duel, SparringRoster.NoWeapon) is { } partner)
             {
                 if (_script is not null)
                 {
-                    // The partner may stand to a side when something blocks the front: the scripted run looks at it.
-                    var toPartner = partner.Ground - _player.Ground;
-                    _camera.Reset(Target(_player.Position), MathF.Atan2(toPartner.X, toPartner.Y));
-                    _duelPartner = partner;
+                    LookAt(partner);
                     Duel = new DuelCheck(_player, partner);
                 }
             }
@@ -277,24 +390,40 @@ public partial class PlayMode : Node3D
                     : $"'{duel}' is not placed in this level (classes: {string.Join(", ", _classes.Keys)})");
             }
         }
-        if (_duelPartner is { Alive: true } aim && _script is not null)
+        if (_pendingRange is { } range)
         {
-            // There is no target lock: the scripted duel aims the camera at its partner every tick, as a player aims with
-            // the mouse, so the combat stance faces it.
+            _pendingRange = null;
+            if (BeginRange(range.Class, range.Weapon, range.PartnerWeapon, range.Partners) is { } failure)
+                RangeFailed?.Invoke(failure);
+        }
+        var player = _player;
+        if (_script is not null && _scriptTargets.Where(f => f.Alive)
+                .OrderBy(f => System.Numerics.Vector2.Distance(f.Ground, player.Ground)).FirstOrDefault() is { } aim)
+        {
+            // There is no target lock: a scripted duel or range aims the camera at its nearest living partner every tick,
+            // as a player aims with the mouse, so the combat stance and the shots face it.
             var to = aim.Ground - _player.Ground;
             if (to.LengthSquared() > 1e-6f) _camera.Orbit(MathF.Atan2(to.X, to.Y) + MathF.PI, _camera.Pitch, _camera.Distance);
         }
-        if (_script is not null) _brain.Input = _script.Controls(_scriptTick, _camera.Yaw);
+        // The weapon aims where the camera's centre ray first meets the level or a character (R-AimPoint).
+        var aimRay = _camera.CentreRay();
+        if (_script is not null) _brain.Input = _script.Controls(_scriptTick, _camera.Yaw) with { Aim = aimRay };
         else
         {
-            var held = PlayInput.Read(_camera.Yaw, _punchClicked, _kickClicked);
+            var held = PlayInput.Read(_camera.Yaw, aimRay, _fireClicked, _altFireClicked, _punchClicked, _kickClicked);
             _brain.Input = MouseFree ? held.WithoutAttacks() : held;   // the F10 panel frees the mouse: a click there never attacks
         }
-        _punchClicked = _kickClicked = false;
+        _fireClicked = _altFireClicked = _punchClicked = _kickClicked = false;
         _world.Step();
         foreach (var view in _views) view.AfterTick();
         Check?.Record(_player.Controller, _level);
         Duel?.Record(_world, _level);
+        Range?.Record(_world);
+        if (_rangeHoldsFire && Range is { Engaged: true })
+        {
+            _rangeHoldsFire = false;
+            UpdatePartners();   // the roster's settings again: they fight
+        }
         if (_script is not null && ++_scriptTick == _script.TotalTicks) ScriptFinished?.Invoke();
     }
 
@@ -302,12 +431,15 @@ public partial class PlayMode : Node3D
     {
         if (_player is null) return;
         if (ScriptedLook is { } look && !Paused) _camera.Look(look);
+        if (Range is { } check && _world is not null && !Paused && DisplayServer.GetName() != "headless")
+            check.RecordFps(Engine.GetFramesPerSecond(), _world.Particles.Particles.Count);
         Render(Paused ? 1 : (float)Engine.GetPhysicsInterpolationFraction(), delta);
     }
 
     /// <summary>
     /// Mouse look and zoom while playing interactively; a click takes back a mouse released by focus loss, otherwise
-    /// left and right clicks are punches and kicks (latched, so a click shorter than a tick still counts).
+    /// the left, middle and right buttons fire, fire the secondary mode and kick, and F punches (latched, so a press
+    /// shorter than a tick still counts); F5 respawns.
     /// </summary>
     public override void _UnhandledInput(InputEvent e)
     {
@@ -318,11 +450,59 @@ public partial class PlayMode : Node3D
         else if (e.IsActionPressed(PlayInput.ZoomOut)) _camera.Zoom(1);
         else if (MouseFree && e is InputEventMouseButton) return;
         else if (e is InputEventMouseButton { Pressed: true } && !captured) Input.MouseMode = Input.MouseModeEnum.Captured;
+        else if (e.IsActionPressed(PlayInput.Fire)) _fireClicked = true;
+        else if (e.IsActionPressed(PlayInput.AltFire)) _altFireClicked = true;
         else if (e.IsActionPressed(PlayInput.Punch)) _punchClicked = true;
         else if (e.IsActionPressed(PlayInput.Kick)) _kickClicked = true;
         else if (e.IsActionPressed(PlayInput.Respawn)) RespawnPlayer();
         else if (!HandleSparringKey(e)) return;
         GetViewport().SetInputAsHandled();
+    }
+
+    /// <summary>
+    /// Arms Konoko and spawns the range's partners (<see cref="StartRange"/>); the reason when it cannot: an unknown
+    /// weapon, a class the level does not place, or no room for every partner.
+    /// </summary>
+    private string? BeginRange(string className, string weapon, string? partnerWeapon, int count)
+    {
+        var player = _player!;
+        foreach (var name in new[] { weapon, partnerWeapon })
+            if (name is not null && Armory.Find(name) is null)
+                return $"no weapon '{name}' (weapons: {string.Join(", ", PartnerWeapons(Armory))})";
+        if (!_classes.ContainsKey(className))
+            return $"'{className}' is not placed in this level (classes: {string.Join(", ", _classes.Keys)})";
+        // One shot short of full, so the range begins with a reload (a weapon that cannot reload starts full).
+        var weaponClass = Armory.Find(weapon)!;
+        var data = weaponClass.Data;
+        bool reloads = (data.Flags & Formats.Templates.WeaponFlags.BarabbasWeapon) == 0;
+        var held = new Weapon(weaponClass, reloads ? data.MaxShots - Weapon.UsedAmmo(data, 0) : data.MaxShots);
+        player.Arm(held);
+        if (held.Class.UsesCells) player.Inventory.Cells = RangeSpares;
+        else player.Inventory.Clips = RangeSpares;
+        var partners = new List<Fighter>();
+        for (int i = 0; i < count; i++)
+            if (SpawnPartner(className, partnerWeapon ?? weapon, RangeDistance, RangePartnerHealth) is { } partner)
+                partners.Add(partner);
+        if (partners.Count < count) return $"room for {partners.Count} of {count} '{className}' partners around the player start";
+        if (_script is null) return null;
+        LookAt(partners[0]);
+        Range = new RangeCheck(player, partners, heavyFire: count > 1);
+        // The partners hold their fire (passive) until she has reloaded and fired (RangeCheck.Engaged).
+        foreach (var partner in partners)
+            if (partner.Brain is SparringBrain brain) brain.Settings = brain.Settings with { Passive = true };
+        _rangeHoldsFire = true;
+        return null;
+    }
+
+    /// <summary>
+    /// A scripted duel or range: the camera turns to <paramref name="partner"/> (it may stand to a side when something
+    /// blocks the front); from then on it aims at the nearest living partner.
+    /// </summary>
+    private void LookAt(Fighter partner)
+    {
+        var to = partner.Ground - _player!.Ground;
+        _camera.Reset(Target(_player.Position), MathF.Atan2(to.X, to.Y));
+        _scriptTargets = _world!.Fighters.Where(f => f != _player).ToList();
     }
 
     /// <summary>The sparring keys (G spawn, X clear, [ ] class, P passive, − = aggression); true when one was pressed.</summary>
@@ -340,7 +520,10 @@ public partial class PlayMode : Node3D
         return true;
     }
 
-    /// <summary>The overlay lines: movement, then combat (health, current attack, stance, last hit), then sparring.</summary>
+    /// <summary>
+    /// The overlay lines: movement, then combat (health, current attack, stance, last hit), the weapon (state, aim
+    /// target, last shot taken), the particles, then sparring.
+    /// </summary>
     public string Status
     {
         get
@@ -362,8 +545,17 @@ public partial class PlayMode : Node3D
             string sparring = $"sparring: {partners.Count(f => f.Alive)} up, {partners.Count(f => !f.Alive)} down · next {Roster.Selected ?? "-"} " +
                               $"({(Roster.Settings.Passive ? "passive" : $"aggression {Roster.Settings.Aggression:0.##}")}) · " +
                               "G spawn · [ ] class · P passive · −/= aggression · X clear · F10 panel";
-            return $"{move}\nfight: health {p.Health}/{p.MaxHealth}{(p.Alive ? "" : " (dead: R respawns)")} · attack {attack} · " +
-                   $"{(_brain.InStance ? "combat stance" : "free movement")} · last hit {last}\n{sparring}";
+            string aimed = _brain.AimTarget is { } target ? $"{target.Name}#{target.Id}" : "-";
+            string shot = p.LastShot is { } s
+                ? $"{s.ParticleClass} {s.Owner?.Name ?? "?"} → {s.Victim.Name}: {s.Damage} dmg{(s.Reaction is { } sr ? $", {sr}" : s.Overlay ? ", overlay" : "")}"
+                : "-";
+            string weapon = $"weapon: {p.WeaponState} · aim {aimed} · last shot {shot} · " +
+                            "LMB fire · MMB fire2 · R reload · Q pick up/holster · E drop";
+            var particles = _world.Particles;
+            string shots = $"particles {particles.Particles.Count} (dropped {particles.Dropped}) · drawn {_particles?.Drawn ?? 0} " +
+                           $"in {_particles?.DrawCalls ?? 0} draw calls";
+            return $"{move}\nfight: health {p.Health}/{p.MaxHealth}{(p.Alive ? "" : " (dead: F5 respawns)")} · attack {attack} · " +
+                   $"{(_brain.InStance ? "combat stance" : "free movement")} · last hit {last}\n{weapon}\n{shots}\n{sparring}";
         }
     }
 
@@ -374,7 +566,43 @@ public partial class PlayMode : Node3D
         foreach (var view in _views)
             // A wall right behind her pulls the camera into her body: hide her rather than show her insides.
             view.Render(alpha, delta, camera, view.Fighter != p || _camera.ArmLength >= HideWithin);
+        RenderItems(alpha);
+        if (camera is not null) _particles?.Render(alpha, camera);
         _camera.Follow(Target(p.Controller.InterpolatedPosition(alpha)), delta);
+        RenderHud();
+    }
+
+    /// <summary>
+    /// The weapon HUD from the camera's centre ray as it is now (after the follow): the point it meets and whether that
+    /// is a character; hidden while the free camera is the view.
+    /// </summary>
+    private void RenderHud()
+    {
+        if (_hud is null) return;
+        if (!_camera.Current || _world is null || _player is null)
+        {
+            _hud.Hide();
+            return;
+        }
+        var ray = _camera.CentreRay();
+        var (point, character) = _world.Aim(ray, _player);
+        var gun = _views.FirstOrDefault(v => v.Fighter == _player)?.Weapon.GunTransform;
+        _hud.Render(_player, ray, point, character is not null, _weaponAssets, gun, _camera.View);
+    }
+
+    /// <summary>Items lying in the world: a view for each new one, the views of the gone ones freed.</summary>
+    private void RenderItems(float alpha)
+    {
+        foreach (var gone in _items.Keys.Where(i => i.Gone).ToList())
+        {
+            _items[gone].Free();
+            _items.Remove(gone);
+        }
+        foreach (var item in _world!.Items)
+        {
+            if (!_items.TryGetValue(item, out var view)) _items[item] = view = new ItemView(item, _weaponAssets, this);
+            view.Render(alpha);
+        }
     }
 
     private Vector3 Target(System.Numerics.Vector3 feet)

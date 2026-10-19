@@ -51,10 +51,22 @@ public static class Reactions
         return stanceMatches && victim.BearingTo(attacker) * 180f / MathF.PI <= blockAngleDegrees;
     }
 
-    private static bool IsBlock(MoveAnimation a) => a.Type == T.Block || CharacterController.Group(a.ToState) == G.Blocking;
+    internal static bool IsBlock(MoveAnimation a) => a.Type == T.Block || CharacterController.Group(a.ToState) == G.Blocking;
 
     private static bool IsReaction(T type) => type is T.HitHead or T.HitBody or T.HitFoot or T.HitHeadBehind or T.HitBodyBehind
         or T.HitFootBehind or T.HitJewels or T.HitFootOuch or T.HitCrouch or T.HitFallen;
+
+    /// <summary>
+    /// R-FireGate: the animation keeps her from using a weapon: a stun, stagger, knockdown, blow-up or dead landing, or
+    /// a hit reaction until its hit stun ends.
+    /// </summary>
+    public static bool Disables(CharacterController c) => c.Animation.Type switch
+    {
+        T.Stun or T.Stagger or T.StaggerBehind or T.Blownup or T.BlownupBehind or T.LandDead => true,
+        T.KnockdownHead or T.KnockdownBody or T.KnockdownFoot or T.KnockdownCrouch => true,
+        T.KnockdownHeadBehind or T.KnockdownBodyBehind or T.KnockdownFootBehind or T.KnockdownCrouchBehind => true,
+        var t => (IsReaction(t) || t == T.HitCrouchBehind) && !c.CanInterrupt,
+    };
 
     public static bool FromBehind(Fighter victim, Fighter attacker) => victim.BearingTo(attacker) * 180f / MathF.PI > BehindAngle;
 
@@ -78,7 +90,7 @@ public static class Reactions
         _ => type,
     };
 
-    /// <summary>The Behind variant of a hit, knockdown or stagger (the special hits use their zone's).</summary>
+    /// <summary>The Behind variant of a hit, knockdown, stagger or blow-up (the special hits use their zone's).</summary>
     public static T Behind(T type) => type switch
     {
         T.HitHead => T.HitHeadBehind,
@@ -88,6 +100,7 @@ public static class Reactions
         T.KnockdownBody => T.KnockdownBodyBehind,
         T.KnockdownFoot => T.KnockdownFootBehind,
         T.Stagger => T.StaggerBehind,
+        T.Blownup => T.BlownupBehind,
         _ => type,
     };
 
