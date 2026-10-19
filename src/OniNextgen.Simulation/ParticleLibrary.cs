@@ -13,6 +13,7 @@ namespace OniNextgen.Simulation;
 public sealed class ParticleLibrary
 {
     private readonly Dictionary<string, ParticleClass> _classes;
+    private readonly Dictionary<(string, string, ImpactModifier), IReadOnlyList<ImpactEffectParticle>> _impactParticles = new();
 
     /// <summary>The action types the engine runs; sounds and DamageEnvironment are accepted and do nothing in 4b.</summary>
     public static IReadOnlySet<ParticleActionType> Implemented { get; } = new HashSet<ParticleActionType>
@@ -30,6 +31,8 @@ public sealed class ParticleLibrary
         ParticleActionType.RotateY, ParticleActionType.StopIfSlow, ParticleActionType.RandomSwirl,
         ParticleActionType.EmitParticles, ParticleActionType.EmitActivate, ParticleActionType.EmitDeactivate,
         ParticleActionType.KillLastEmitted, ParticleActionType.SuperBallTrigger,
+        ParticleActionType.Bounce, ParticleActionType.StickToWall, ParticleActionType.StopIfBreakable,
+        ParticleActionType.CollisionEffect, ParticleActionType.ImpactEffect,
     };
 
     private ParticleLibrary(Dictionary<string, ParticleClass> classes, IReadOnlyList<string> warnings, ImpactData impacts)
@@ -50,6 +53,14 @@ public sealed class ParticleLibrary
 
     /// <summary>The compiled class of that name, null when it is not in the reachable set or missing.</summary>
     public ParticleClass? Find(string name) => _classes.GetValueOrDefault(name);
+
+    /// <summary><see cref="ImpactData.Particles"/>, remembered per (impact, material, modifier).</summary>
+    internal IReadOnlyList<ImpactEffectParticle> ImpactParticles(string impact, string material, ImpactModifier modifier)
+    {
+        if (!_impactParticles.TryGetValue((impact, material, modifier), out var list))
+            _impactParticles[(impact, material, modifier)] = list = Impacts.Particles(impact, material, modifier);
+        return list;
+    }
 
     /// <summary>
     /// Compiles the classes reachable from <paramref name="roots"/>. Throws <see cref="NotSupportedException"/> naming

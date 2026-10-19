@@ -89,6 +89,15 @@ public sealed class Particle
     /// <summary>The particle that emitted this one (null for slots, impact effects of no particle, and test particles).</summary>
     public Particle? Parent { get; internal set; }
 
+    /// <summary>The hit of the last tick's step (wall or character), null when it hit nothing.</summary>
+    public ParticleHit? LastHit { get; internal set; }
+
+    /// <summary>
+    /// Where the next sweep starts instead of the last position (consumed by it): a weapon's shot sweeps its first tick
+    /// from the grip, so a muzzle through a wall hits the wall's near side (R-MuzzleSweep).
+    /// </summary>
+    public Vector3? StartSweepAt { get; internal set; }
+
     /// <summary>The particle's local +Y in world space.</summary>
     public Vector3 Forward => Vector3.Transform(Vector3.UnitY, Orientation);
 

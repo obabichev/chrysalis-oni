@@ -194,9 +194,14 @@ public sealed class ParticleWorld
             if (!p.Alive) return;
         }
         if (p.Link is { } link && (p.Class.Data.Flags2 & ParticleFlags2.LockPositionToLink) != 0) p.Position = link.Position;
+        var from = p.StartSweepAt ?? p.Position + p.Offset;
+        p.StartSweepAt = null;
+        p.LastHit = null;
         p.PreviousPosition = p.Position;
         p.Offset = Vector3.Zero;
         Send(p, ParticleEvent.Update);
+        if (!p.Alive) return;
+        ParticleCollision.Sweep(this, p, from);
         if (!p.Alive) return;
         CountDown(p);
         if (p.Alive) ParticleEmitters.Run(this, p);

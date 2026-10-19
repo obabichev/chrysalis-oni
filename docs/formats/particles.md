@@ -524,6 +524,11 @@ Attractor; Position Cylinder, BodySurface, BodyBones; display Vector; DamageType
 | R-WeaponParticles | slot particles persistent, attached to the weapon; event mapping §2.4 |
 | R-MissingClass | missing classes inert + warning |
 | R-Orphans | children outlive parents |
+| R-AnimateRandom | AnimateRandom jumps to a new random value with probability Rate per tick (every tick from 60/s up) |
+| R-Swirl | RandomSwirl (approximate): a sideways drift at SwirlSpeed whose direction turns by SwirlBaseRate + SwirlDeltaRate (°/s; the angle variable is in radians), decaying ×0.9 per tick; added to the drawn and collided position like MoveSpiral's offset |
+| R-Instant | an Instant emitter that is on emits all its emissions at once up to its TurnOffTreshold (threshold 0 = one); without TurnOffAtTreshold one emission per tick while on. Emission count (not copies) counts toward the threshold; EmitActivate restarts the count |
+| R-Cone | Cone and Inaccurate directions are uniform over the cap of the half-angle; CenterBias is ignored |
+| R-SurfaceGap | a particle that hits a wall is moved to the hit point 0.05 units off the surface, so its next sweep starts in front of it; a CollisionEffect/ImpactEffect without a hit this tick uses the particle's position with world up as the normal and the Default material |
 
 ## 11. Test oracles [D]
 

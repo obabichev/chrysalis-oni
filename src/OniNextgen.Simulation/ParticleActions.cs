@@ -192,6 +192,22 @@ internal static class ParticleActions
                 if (Emitter(w, p, a)?.LastEmitted is { Alive: true } ball && ball.Age < Read(w, p, a, 1)) ball.Primed = true;
                 break;
 
+            case A.Bounce:
+                ParticleCollision.Bounce(p, Read(w, p, a, 0), Read(w, p, a, 1));
+                break;
+            case A.StickToWall:
+                p.Velocity = Vector3.Zero;
+                p.Stopped = true;
+                break;
+            case A.StopIfBreakable:
+                break;   // nothing breaks in 4b (milestone 5): never breakable, the list goes on
+            case A.CollisionEffect:
+                ParticleCollision.CollisionEffect(w, p, a.Target, Read(w, p, a, 1), Index(w, p, a, 2));
+                break;
+            case A.ImpactEffect:
+                if (a.In(0).Name is { } impact) ParticleCollision.ImpactEffect(w, p, impact, (ImpactModifier)Index(w, p, a, 1));
+                break;
+
             case A.StopIfSlow:
                 if (p.Velocity.Length() < Read(w, p, a, 0))
                 {
