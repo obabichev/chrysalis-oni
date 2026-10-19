@@ -104,27 +104,51 @@ public class RangeCheckTests
     }
 
     [Fact]
-    public void Fails_below_60_fps_only_when_windowed()
+    public void A_short_dip_passes_and_a_sustained_one_fails_only_when_windowed()
     {
         var (d, k, p) = Range(WeaponClasses.Pistol(), magazine: 3);
         var check = new RangeCheck(k, new[] { p });
         d.Run(150, check.Record);
         check.RecordFps(45, 10);   // few particles: not heavy fire
         Assert.Null(check.HeavyFireFps);
-        check.RecordFps(52, RangeCheck.HeavyFireParticles);
-        check.RecordFps(70, 300);
+        for (int i = 0; i < RangeCheck.SustainedFrames - 1; i++) check.RecordFps(23, RangeCheck.HeavyFireParticles);
+        check.RecordFps(120, 300);   // the stall ends: the run restarts
+        for (int i = 0; i < RangeCheck.SustainedFrames - 1; i++) check.RecordFps(30, 300);
         check.RecordFps(120, 0);
-        Assert.Equal((52.0, 120.0), (check.HeavyFireFps, check.Fps));
-        Assert.Equal(new[] { "52 FPS during heavy fire" }, check.Failures(windowed: true));
+        Assert.Equal(RangeCheck.SustainedFrames - 1, check.LowFpsFrames);
+        Assert.Equal(23.0, check.HeavyFireFps);   // the minimum is still reported
+        Assert.Empty(check.Failures(windowed: true));
+
+        for (int i = 0; i < RangeCheck.SustainedFrames; i++) check.RecordFps(52, 300);
+        check.RecordFps(120, 0);   // the end reading is fine: only the sustained dip fails
+        Assert.Equal(new[] { $"23 FPS for {RangeCheck.SustainedFrames} frames during heavy fire" }, check.Failures(windowed: true));
         Assert.Empty(check.Failures(windowed: false));
-        check.RecordFps(40, 0);
-        Assert.Equal(new[] { "52 FPS during heavy fire", "40 FPS" }, check.Failures(windowed: true));
 
         var heavy = new RangeCheck(k, new[] { p }, heavyFire: true);
         d.Run(1, heavy.Record);
         Assert.Equal(new[] { $"heavy fire peaked at {heavy.PeakParticles} particles" }, heavy.Failures(windowed: false)
             .Where(f => f.StartsWith("heavy", StringComparison.Ordinal)));
         Assert.Contains("no FPS read during heavy fire", heavy.Failures(windowed: true));
+    }
+
+    [Fact]
+    public void The_end_frame_rate_is_averaged_over_the_settle_frames()
+    {
+        var (d, k, p) = Range(WeaponClasses.Pistol(), magazine: 3);
+        var check = new RangeCheck(k, new[] { p });
+        d.Run(150, check.Record);
+        check.RecordFps(30, 0);
+        Assert.Equal(30.0, check.Fps);   // before the settle: the latest reading
+        check.BeginSettle();
+        check.RecordFps(40, 0);
+        check.RecordFps(100, 0);
+        check.RecordFps(100, 0);
+        check.RecordFps(100, 0);
+        Assert.Equal(85.0, check.Fps);   // not the last reading, not the earlier 30
+        Assert.Empty(check.Failures(windowed: true));
+        for (int i = 0; i < 6; i++) check.RecordFps(30, 0);
+        Assert.Equal(new[] { "52 FPS" }, check.Failures(windowed: true));
+        Assert.Empty(check.Failures(windowed: false));
     }
 
     [Fact]

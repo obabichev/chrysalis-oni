@@ -38,6 +38,20 @@ public sealed class ParticleView
         parent.AddChild(_root);
     }
 
+    /// <summary>
+    /// Creates the batch (texture upload, material, multimesh, instance, geometry mesh) of every particle class that has
+    /// art, with no instances, so no GPU resource is created in the middle of a fight. An empty batch is invisible and
+    /// does not draw. (The material's shader pipeline is still compiled by Godot on its first draw.)
+    /// </summary>
+    public void Prewarm(IEnumerable<ParticleClass> classes)
+    {
+        foreach (var c in classes)
+        {
+            if (c.Data.TexGeom.Length == 0 || c.Display is ParticleDisplayType.Decal or ParticleDisplayType.Vector) continue;
+            BatchOf(c.Display == ParticleDisplayType.Geometry, c.Data.TexGeom);
+        }
+    }
+
     /// <summary>Batches drawn in the last frame (one draw call each).</summary>
     public int DrawCalls { get; private set; }
 
@@ -227,6 +241,7 @@ public sealed class ParticleView
             {
                 Name = name, Multimesh = _multimesh, MaterialOverride = material,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                Visible = false,
             };
             parent.AddChild(_instance);
         }

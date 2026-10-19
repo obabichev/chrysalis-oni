@@ -9,11 +9,17 @@ namespace OniNextgen.Simulation;
 /// mode's UsedAmmo, she reloaded at least once (unless the weapon cannot reload: BarabbasWeapon), both sides took shot
 /// damage, no wall-colliding particle crossed level geometry without a hit, no particle was dropped by the cap
 /// (R-ParticleCap), a heavy-fire run reached <see cref="HeavyFireParticles"/> live particles, and (when windowed) the frame
-/// rate was 60 or more while that many lived and at the end.
+/// rate did not stay below 60 for 120 consecutive frames while that many lived, and averaged 60 or more over the settle frames.
 /// </summary>
 public sealed class RangeCheck
 {
     public const float MinimumFps = 60;
+
+    /// <summary>
+    /// Consecutive frames below <see cref="MinimumFps"/> while heavy fire lived that fail a run: Godot's frame rate is a
+    /// one-second average, so one stall of half a second reads low for dozens of frames, but a real shortfall lasts.
+    /// </summary>
+    public const int SustainedFrames = 120;
 
     /// <summary>Live particles from which the frame rate counts as measured under heavy fire.</summary>
     public const int HeavyFireParticles = 200;
@@ -25,6 +31,10 @@ public sealed class RangeCheck
     private readonly Dictionary<Particle, Vector3> _last = new();
     private Weapon? _weapon;
     private int _magazine, _expectedAmmo;
+    private int _lowRun;
+    private bool _settling;
+    private double _settleSum;
+    private int _settleFrames;
 
     /// <param name="heavyFire">The run must reach <see cref="HeavyFireParticles"/> live particles (the heavy-fire runs).</param>
     public RangeCheck(Fighter player, IReadOnlyList<Fighter> partners, bool heavyFire = false)
@@ -77,8 +87,19 @@ public sealed class RangeCheck
     /// <summary>The lowest frame rate read while <see cref="HeavyFireParticles"/> or more particles lived; null when never.</summary>
     public double? HeavyFireFps { get; private set; }
 
-    /// <summary>The latest frame rate read (at the end of a run: after the settle frames); null when never (headless).</summary>
-    public double? Fps { get; private set; }
+    /// <summary>
+    /// The frame rate at the end: the average of the readings since <see cref="BeginSettle"/> (the settle frames), or the
+    /// latest reading before it; null when never read (headless).
+    /// </summary>
+    public double? Fps => _settleFrames > 0 ? _settleSum / _settleFrames : _latest;
+
+    private double? _latest;
+
+    /// <summary>The longest run of consecutive frames below <see cref="MinimumFps"/> while heavy fire lived.</summary>
+    public int LowFpsFrames { get; private set; }
+
+    /// <summary>The script ended: the readings from here on are averaged into <see cref="Fps"/>.</summary>
+    public void BeginSettle() => _settling = true;
 
     /// <summary>Call after every world step.</summary>
     public void Record(CombatWorld world)
@@ -99,8 +120,15 @@ public sealed class RangeCheck
     /// <summary>Call once per rendered frame with the frame rate and the live particle count (windowed runs only).</summary>
     public void RecordFps(double fps, int liveParticles)
     {
-        Fps = fps;
+        _latest = fps;
+        if (_settling)
+        {
+            _settleSum += fps;
+            _settleFrames++;
+        }
         if (liveParticles >= HeavyFireParticles) HeavyFireFps = Math.Min(HeavyFireFps ?? double.MaxValue, fps);
+        _lowRun = liveParticles >= HeavyFireParticles && fps < MinimumFps ? _lowRun + 1 : 0;
+        LowFpsFrames = Math.Max(LowFpsFrames, _lowRun);
     }
 
     /// <summary>Why the run failed; empty when it passed. The frame rate is judged only when <paramref name="windowed"/>.</summary>
@@ -119,7 +147,8 @@ public sealed class RangeCheck
         if (HeavyFire && PeakParticles < HeavyFireParticles) failures.Add($"heavy fire peaked at {PeakParticles} particles");
         if (windowed)
         {
-            if (HeavyFireFps is { } heavy && heavy < MinimumFps) failures.Add($"{heavy:0} FPS during heavy fire");
+            if (LowFpsFrames >= SustainedFrames)
+                failures.Add($"{HeavyFireFps:0} FPS for {LowFpsFrames} frames during heavy fire");
             else if (HeavyFire && HeavyFireFps is null) failures.Add("no FPS read during heavy fire");
             if (Fps is { } f && f < MinimumFps) failures.Add($"{f:0} FPS");
         }

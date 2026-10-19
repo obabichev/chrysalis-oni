@@ -153,6 +153,7 @@ public partial class PlayMode : Node3D
         _world = new CombatWorld(_level, null, Armory.Particles);
         LevelItems.Populate(_world, setup.Weapons, setup.PowerUps, Armory);
         _particles = new ParticleView(_world.Particles, _weaponAssets, this);
+        _particles.Prewarm(Armory.Particles.Classes);   // every texture and mesh uploaded now, not on the first shot
         SpawnPlayer();
         _script = script;
         _scriptTick = 0;

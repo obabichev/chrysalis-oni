@@ -486,6 +486,7 @@ public partial class Main : Node3D
         }
         else
         {
+            _play.Range?.BeginSettle();
             _walkCountdown = _args.SettleFrames;
         }
     }
