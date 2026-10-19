@@ -22,12 +22,19 @@ public sealed record CombatSettings
 
     /// <summary>R-DirFirst: blend length when an attack replaces a first step or a walk step.</summary>
     public int DirFirstBlend { get; init; } = 6;
+
+    /// <summary>R-Draw: the seed of the particle world's random numbers.</summary>
+    public int ParticleSeed { get; init; } = 1;
+
+    /// <summary>R-ParticleCap: live particles at most; further creations are dropped and counted (slot particles never).</summary>
+    public int MaxParticles { get; init; } = 4096;
 }
 
 /// <summary>
 /// Every character of a fight, stepped together at 60 Hz in a fixed order so the result is deterministic (spec §3.1):
 /// brains think (all of them, on the previous tick's world), fighters prepare (attack input starts attacks, so every
-/// fighter's new animation starts before anyone moves), controllers move them through the level, then characters are pushed apart (vertical cylinders), and attacks land (R-HitTest).
+/// fighter's new animation starts before anyone moves), controllers move them through the level, then characters are pushed apart (vertical cylinders), the particles step
+/// (R-WorldOrder), and attacks land (R-HitTest).
 /// </summary>
 public sealed class CombatWorld
 {
@@ -36,13 +43,17 @@ public sealed class CombatWorld
     private readonly List<HitEvent> _hits = new();
     private int _nextId = 1;
 
-    public CombatWorld(ICollisionWorld level, CombatSettings? settings = null)
+    public CombatWorld(ICollisionWorld level, CombatSettings? settings = null, ParticleLibrary? particles = null)
     {
         Level = level;
         Settings = settings ?? new CombatSettings();
+        Particles = new ParticleWorld(particles ?? ParticleLibrary.Empty, level, Settings);
     }
 
     public ICollisionWorld Level { get; }
+
+    /// <summary>The particles of this fight (shots, their effects, the weapons' slot particles).</summary>
+    public ParticleWorld Particles { get; }
     public CombatSettings Settings { get; }
     public IReadOnlyList<Fighter> Fighters => _fighters;
     public int Tick { get; private set; }
@@ -66,7 +77,12 @@ public sealed class CombatWorld
         return fighter;
     }
 
-    public void Remove(Fighter fighter) => _fighters.Remove(fighter);
+    /// <summary>Takes a fighter out of the fight; particles it owns keep flying without an owner.</summary>
+    public void Remove(Fighter fighter)
+    {
+        _fighters.Remove(fighter);
+        Particles.ForgetOwner(fighter);
+    }
 
     /// <summary>Advances every fighter by one 60 Hz tick.</summary>
     public void Step()
@@ -78,6 +94,7 @@ public sealed class CombatWorld
         for (int i = 0; i < _fighters.Count; i++) _fighters[i].Prepare(intents[i]);
         foreach (var f in _fighters) f.Move();
         Separate();
+        Particles.Step();
         _hits.Clear();
         foreach (var (attacker, victim, attack, part, frame) in _hitTest.Find(_fighters)) Apply(attacker, victim, attack, part, frame);
         foreach (var f in _fighters)

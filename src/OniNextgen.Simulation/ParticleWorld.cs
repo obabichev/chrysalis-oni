@@ -1,0 +1,206 @@
+using System.Numerics;
+using OniNextgen.Formats.Templates;
+
+namespace OniNextgen.Simulation;
+
+/// <summary>
+/// Every live particle of a combat world, stepped once per tick after the characters move (spec §3.2, R-WorldOrder).
+/// A particle class runs as data: its variables, its event lists and their actions (<see cref="ParticleActions"/>).
+/// Each tick every particle that existed at the start of the step runs, in creation order (R-TickOrder): the Update
+/// list, the sweep against the level and its hit events, the lifetime countdown and the Lifetime event, then its
+/// emitters. Particles created during the step run from the next tick. Random numbers come from one generator seeded by
+/// <see cref="CombatSettings.ParticleSeed"/>, drawn in creation and action order (R-Draw), so a world replays exactly.
+/// </summary>
+public sealed class ParticleWorld
+{
+    /// <summary>Event lists may raise events (Explode, Stop, Die); deeper nesting than this is cut off with a warning.</summary>
+    private const int MaxEventDepth = 16;
+
+    /// <summary>Lifetimes converted from seconds are not exact (0.1 s = 6.0000001 ticks): this little left counts as none.</summary>
+    private const float LifeEpsilon = 1e-3f;
+
+    private readonly List<Particle> _particles = new();
+    private readonly List<string> _warnings;
+    private int _live, _depth, _nextId = 1;
+    private bool _stepping;
+
+    internal ParticleWorld(ParticleLibrary library, ICollisionWorld level, CombatSettings settings)
+    {
+        Library = library;
+        Level = level;
+        Settings = settings;
+        Random = new Random(settings.ParticleSeed);
+        _warnings = new List<string>(library.Warnings);
+    }
+
+    public ParticleLibrary Library { get; }
+
+    /// <summary>Every particle in creation order (during a step also the ones killed in it).</summary>
+    public IReadOnlyList<Particle> Particles => _particles;
+
+    /// <summary>Creations refused by the particle cap (R-ParticleCap).</summary>
+    public int Dropped { get; private set; }
+
+    /// <summary>Particles created so far.</summary>
+    public int Created { get; private set; }
+
+    /// <summary>The library's warnings (missing classes), then anything the engine noticed while running.</summary>
+    public IReadOnlyList<string> Warnings => _warnings;
+
+    internal ICollisionWorld Level { get; }
+    internal CombatSettings Settings { get; }
+    internal Random Random { get; }
+
+    /// <summary>
+    /// Creates a particle: its variables take their initial values (drawn now), its lifetime is drawn (0 = immortal),
+    /// then its Create list runs. Beyond <see cref="CombatSettings.MaxParticles"/> live particles a creation is dropped
+    /// and counted (R-ParticleCap) unless it is a weapon's slot particle; null when dropped or killed by its Create list.
+    /// </summary>
+    public Particle? Create(ParticleClass particleClass, Vector3 position, Quaternion orientation, Vector3 velocity,
+        Fighter? owner, Particle? link = null, bool slot = false)
+    {
+        if (!slot && _live >= Settings.MaxParticles)
+        {
+            Dropped++;
+            return null;
+        }
+        var p = new Particle(_nextId++, particleClass, position, orientation, velocity, owner, link, slot);
+        Created++;
+        _live++;
+        _particles.Add(p);
+        InitialiseVariables(p);
+        float life = particleClass.Lifetime.Read(p, Random);
+        p.Immortal = life <= 0;
+        p.LifeLeft = p.Immortal ? float.PositiveInfinity : life;
+        p.Hidden = (particleClass.Data.Flags2 & ParticleFlags2.InitiallyHidden) != 0;
+        Send(p, ParticleEvent.Create);
+        return p.Alive ? p : null;
+    }
+
+    /// <summary>Runs the particle's list for <paramref name="e"/> (nothing when it has none or is dead).</summary>
+    public void Send(Particle particle, ParticleEvent e)
+    {
+        if (!particle.Alive) return;
+        var (first, end) = particle.Class.Range(e);
+        if (first >= end) return;
+        if (_depth >= MaxEventDepth)
+        {
+            _warnings.Add($"{particle}: events nested deeper than {MaxEventDepth} at {e}; cut off");
+            return;
+        }
+        _depth++;
+        try
+        {
+            var actions = particle.Class.Actions;
+            for (int i = first; i < end && particle.Alive; i++)
+                if (e != ParticleEvent.Update || particle.Runs(i)) ParticleActions.Run(this, particle, actions[i]);
+        }
+        finally
+        {
+            _depth--;
+        }
+    }
+
+    /// <summary>Puts a particle (a weapon's slot) at a new place and frame; its velocity is unchanged.</summary>
+    public void Place(Particle particle, Vector3 position, Quaternion orientation)
+    {
+        particle.Position = position;
+        particle.Orientation = orientation;
+    }
+
+    /// <summary>Removes a particle; the Die list runs first when <paramref name="raiseDie"/> (the Die action, not Chop).</summary>
+    public void Kill(Particle particle, bool raiseDie)
+    {
+        if (!particle.Alive || particle.Dying) return;
+        if (raiseDie && particle.Class.HasEvent(ParticleEvent.Die))
+        {
+            particle.Dying = true;
+            Send(particle, ParticleEvent.Die);
+            particle.Dying = false;
+            if (!particle.Alive) return;
+        }
+        particle.Alive = false;
+        _live--;
+        if (!_stepping) _particles.Remove(particle);
+    }
+
+    /// <summary>What to draw for a particle (no random draws: random appearance values show their mean).</summary>
+    public ParticleLook Look(Particle p)
+    {
+        var c = p.Class;
+        float scale = c.Scale.Peek(p);
+        float yScale = (c.Data.Flags1 & ParticleFlags1.UseSeparateYScale) != 0 ? c.YScale.Peek(p) : scale;
+        float alpha = c.Alpha.Peek(p);
+        if (p.Fading && p.FadeTicks > 0) alpha *= Math.Clamp(p.LifeLeft / p.FadeTicks, 0, 1);
+        var link = p.Link is { Alive: true } l ? l.Position : (Vector3?)null;
+        return new ParticleLook(p.Position, p.Orientation, p.Velocity, c.Display, c.Data.TexGeom, scale, yScale,
+            c.Rotation.Peek(p), alpha, c.Tint.PeekColor(p), c.XOffset.Peek(p), c.XShorten.Peek(p), link);
+    }
+
+    /// <summary>The fighter left the world: its particles keep flying with no damage owner.</summary>
+    public void ForgetOwner(Fighter fighter)
+    {
+        foreach (var p in _particles)
+            if (p.Owner == fighter) p.Owner = null;
+    }
+
+    /// <summary>Removes every particle (no events).</summary>
+    public void Clear()
+    {
+        foreach (var p in _particles) p.Alive = false;
+        _particles.Clear();
+        _live = 0;
+    }
+
+    internal void InitialiseVariables(Particle p)
+    {
+        var variables = p.Class.Data.Variables;
+        for (int i = 0; i < variables.Count; i++)
+        {
+            var initial = p.Class.VariableInitials[i];
+            if (variables[i].Type == ParticleVariableType.Color) p.Colors[i] = initial.ReadColor(p, Random);
+            else p.Floats[i] = initial.Read(p, Random);
+        }
+    }
+
+    /// <summary>One tick of every particle that exists now (R-TickOrder), then the dead are removed.</summary>
+    internal void Step()
+    {
+        _stepping = true;
+        int count = _particles.Count;
+        for (int i = 0; i < count; i++)
+            if (_particles[i].Alive) StepParticle(_particles[i]);
+        _stepping = false;
+        _particles.RemoveAll(p => !p.Alive);
+    }
+
+    private void StepParticle(Particle p)
+    {
+        p.Age++;
+        p.PreviousPosition = p.Position;
+        Send(p, ParticleEvent.Update);
+        if (!p.Alive) return;
+        CountDown(p);
+    }
+
+    /// <summary>
+    /// R-LifetimeDie: one tick less to live; at 0 a fading particle dies, any other runs its Lifetime list and then dies
+    /// unless the list gave it a new lifetime (FadeOut, SetLifetime) or its class is immortal (a weapon slot's timer,
+    /// w12_ba2_e02: it becomes immortal again).
+    /// </summary>
+    private void CountDown(Particle p)
+    {
+        p.LifeLeft -= 1;
+        if (p.LifeLeft > LifeEpsilon) return;
+        if (p.Fading)
+        {
+            Kill(p, raiseDie: false);
+            return;
+        }
+        p.LifeSet = false;
+        Send(p, ParticleEvent.Lifetime);
+        if (!p.Alive || p.LifeSet && p.LifeLeft > 0) return;
+        if (p.Immortal) p.LifeLeft = float.PositiveInfinity;
+        else Kill(p, raiseDie: false);
+    }
+}

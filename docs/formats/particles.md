@@ -202,7 +202,7 @@ reaches 0; (5) run emitters (§5).
 | Start (2) / Stop (3) | the weapon starts / stops firing (trigger press/release; the `Stop` action also fires it) [W] | 11 / 10 |
 | BackgroundFxStart (4) / BackgroundFxStop (5) | the weapon's ambient effect switches on/off: picked up / drawn, reload with ammo, put away [W] | 12 / 15 |
 | HitWall (6) / HitCharacter (7) | collision with level / character; needs CollideWithWalls / CollideWithChars [W]; superseded by Explode when primed (§3, SuperBallTrigger) | 29 / 22 |
-| Lifetime (8) | lifetime ran out [W]. If the list does not kill the particle, it lingers [R-LifetimeDie]: we kill it after the list unless the list ran FadeOut/SetLifetime/EnableNow | 93 |
+| Lifetime (8) | lifetime ran out [W]. If the list does not kill the particle, it lingers [R-LifetimeDie]: we kill it after the list unless the list gave it a new lifetime (FadeOut, SetLifetime) or its class is immortal (Lifetime 0: the weapon slots use SetLifetime as a timer, `w12_ba2_e02` Lifetime → Stop, `w8_mbo_e03` recharge; they become immortal again). A FadeOut that runs out kills without a second Lifetime event | 93 |
 | Explode (9) | the `Explode` action, or a primed collision [W] | 6 |
 | BrokenLink (10) | the particle's link (§5.3) died [W] | 8 |
 | Create (11) | right after creation and attractor setup [W] | 9 |
@@ -265,7 +265,7 @@ Index = OniSplit's `EventActionType` value [O] (gaps 7, 19, 24, 25, 32, 36, 41�
 | 59 | Chop | – | Remove **without** Die [W] (w1_tap/w2_sap bullets) | 4 / 5 |
 | 28 | Explode | – | Fire Explode [W] | 14 / 21 |
 | 31 | Stop | – | Fire Stop on itself [W] | 4 / 6 |
-| 12 | SetLifetime | Time | Remaining lifetime := Time s (0 ⇒ Lifetime event now) [W] | 3 / 8 |
+| 12 | SetLifetime | Time | Remaining lifetime := Time s [W]; **0 = immortal**, as a class Lifetime of 0 (measured: `w8_mbo_e03` sets 2.5 s on DelayStart, whose Lifetime list restarts the charge-up emitter, and 0 on BackgroundFxStop to cancel that timer; "Lifetime event now" would restart the emitter on holster) | 3 / 8 |
 | 62 / 63 | Show / Hide | – | Hidden particles are not drawn and **do not collide with characters**, but emitters run [W] | 14 / 16 |
 | 9 / 10 | EnableAtTime / DisableAtTime | Action, Lifetime | Hold Update action #Action off / on until remaining lifetime ≤ Lifetime s [W] | 2 / 1 |
 | 74 / 75 | EnableNow / DisableNow | Action | Switch Update action #Action on/off [W]. Index = position in the **Update** list | 3 / 2 |
@@ -513,7 +513,7 @@ Attractor; Position Cylinder, BodySurface, BodyBones; display Vector; DamageType
 | R-Bounce | normal × ElasticDirect, tangent × ElasticGlancing, reflected |
 | R-Spiral, R-AvoidWalls, RandomSwirl, AttractSpring | approximations; visual parity judged by eye |
 | R-Prime | SuperBallTrigger primes the last ball if younger than FuseTime |
-| R-LifetimeDie | particle dies after its Lifetime list unless the list extended it |
+| R-LifetimeDie | particle dies after its Lifetime list unless the list extended it or its class is immortal; SetLifetime 0 = immortal |
 | R-PartCollide | segment sweep (ray / sphere by CollisionRadius) vs level and bone spheres; earliest hit wins |
 | R-OwnerSkip, R-OncePerChar | owner skipped while SelfImmune; one hit per character unless CanHitMultiple |
 | R-KBDir, R-KnockbackShared | knockback along shot / away from blast; melee knockback curve |
