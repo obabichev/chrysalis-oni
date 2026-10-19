@@ -31,6 +31,8 @@ public partial class PlayMode : Node3D
     private const int SpawnTicks = 10;
 
     private readonly PlayerBrain _brain = new();
+    private WeaponRack _rack = new();
+    private bool _pendingRack;
     private readonly List<FighterView> _views = new();
     private readonly Dictionary<Character, CharacterAssets> _assets = new();
     private readonly Dictionary<string, CombatClass> _classes = new(StringComparer.Ordinal);
@@ -120,6 +122,20 @@ public partial class PlayMode : Node3D
     /// </summary>
     public bool WeaponFade { get; set; }
 
+    /// <summary>
+    /// B: every real weapon, full, with two spares each, laid in a row in front of Konoko (<see cref="WeaponRack"/>; the
+    /// previous rack's items still lying are taken away first). Not to be confused with <see cref="Armory"/>, the data
+    /// set's weapon classes.
+    /// </summary>
+    public void LayOutWeapons()
+    {
+        if (_world is null || _player is null) return;
+        _rack.Lay(_world, Armory, _player);
+    }
+
+    /// <summary><c>--armory</c>: <see cref="LayOutWeapons"/> once Konoko stands on the floor.</summary>
+    public void LayOutWeaponsWhenPlaced() => _pendingRack = true;
+
     /// <summary>Scripted mouse look: this much mouse motion (pixels) every rendered frame (<c>--look</c>), or null.</summary>
     public Vector2? ScriptedLook { get; set; }
 
@@ -157,6 +173,7 @@ public partial class PlayMode : Node3D
         _level = new GodotCollisionWorld(this) { Shots = shots ?? ShotCollision.Empty };
         _camera.IgnoreBody(_level.Body);
         _world = new CombatWorld(_level, new CombatSettings { DisableFade = !WeaponFade }, Armory.Particles);
+        _rack = new WeaponRack();
         LevelItems.Populate(_world, setup.Weapons, setup.PowerUps, Armory);
         _particles = new ParticleView(_world.Particles, _weaponAssets, this);
         _particles.Prewarm(Armory.Particles.Classes);   // every texture and mesh uploaded now, not on the first shot
@@ -185,14 +202,7 @@ public partial class PlayMode : Node3D
     /// The weapons a partner can be given: the armory's real ones (spec §7.1: not w10_sni, never used, nor w12_ba2, the
     /// Wave Motion Cannon's beam), in weapon number order.
     /// </summary>
-    public static IReadOnlyList<string> PartnerWeapons(Armory armory) => armory.Weapons.Keys
-        .Where(n => n is not ("w10_sni" or "w12_ba2"))
-        .OrderBy(Number).ThenBy(n => n, StringComparer.Ordinal)
-        .ToList();
-
-    /// <summary>The weapon number of a class name (w11_ba1 → 11).</summary>
-    private static int Number(string name) =>
-        int.TryParse(name.AsSpan(1, Math.Max(name.IndexOf('_') - 1, 0)), out int number) ? number : int.MaxValue;
+    public static IReadOnlyList<string> PartnerWeapons(Armory armory) => armory.RealWeapons;
 
     /// <summary>The spare clips or cells a partner given a weapon by name gets (R-AIWeapon reloads with them).</summary>
     public const int PartnerSpares = 2;
@@ -274,6 +284,7 @@ public partial class PlayMode : Node3D
     {
         _pendingDuel = null;
         _pendingRange = null;
+        _pendingRack = false;
         _scriptTargets = new List<Fighter>();
         Duel = null;
         Range = null;
@@ -396,6 +407,11 @@ public partial class PlayMode : Node3D
                     : $"'{duel}' is not placed in this level (classes: {string.Join(", ", _classes.Keys)})");
             }
         }
+        if (_pendingRack)
+        {
+            _pendingRack = false;
+            LayOutWeapons();
+        }
         if (_pendingRange is { } range)
         {
             _pendingRange = null;
@@ -445,7 +461,7 @@ public partial class PlayMode : Node3D
     /// <summary>
     /// Mouse look and zoom while playing interactively; a click takes back a mouse released by focus loss, otherwise
     /// the left, middle and right buttons fire, fire the secondary mode and kick, and F punches (latched, so a press
-    /// shorter than a tick still counts); F5 respawns.
+    /// shorter than a tick still counts); F5 respawns; B lays out the weapon rack.
     /// </summary>
     public override void _UnhandledInput(InputEvent e)
     {
@@ -461,6 +477,7 @@ public partial class PlayMode : Node3D
         else if (e.IsActionPressed(PlayInput.Punch)) _punchClicked = true;
         else if (e.IsActionPressed(PlayInput.Kick)) _kickClicked = true;
         else if (e.IsActionPressed(PlayInput.Respawn)) RespawnPlayer();
+        else if (e.IsActionPressed(PlayInput.WeaponRack)) LayOutWeapons();
         else if (!HandleSparringKey(e)) return;
         GetViewport().SetInputAsHandled();
     }
@@ -556,7 +573,7 @@ public partial class PlayMode : Node3D
                 ? $"{s.ParticleClass} {s.Owner?.Name ?? "?"} → {s.Victim.Name}: {s.Damage} dmg{(s.Reaction is { } sr ? $", {sr}" : s.Overlay ? ", overlay" : "")}"
                 : "-";
             string weapon = $"weapon: {p.WeaponState} · aim {aimed} · last shot {shot} · " +
-                            "LMB fire · MMB fire2 · R reload · Q pick up/holster · E drop";
+                            "LMB fire · MMB fire2 · R reload · Q pick up/holster · E drop · B weapon rack";
             var particles = _world.Particles;
             string shots = $"particles {particles.Particles.Count} (dropped {particles.Dropped}) · drawn {_particles?.Drawn ?? 0} " +
                            $"in {_particles?.DrawCalls ?? 0} draw calls";

@@ -448,3 +448,6 @@ Final windowed checks (2026-10-19, on 25e4ff6 plus docs): `dotnet test` 692 pass
 - R-SemiAuto: with `w1_tap` (level 1's start) each left click fires one shot, holding fires one shot only, and a click
   during the shot delay fires as soon as it ends (no lost click when tapping fast); `w2_sap` still fires while held, and
   partners with `w1_tap` still fire short bursts.
+- Weapon rack: B (or `--armory`) lays w1…w9 and w11 in a row 3 m in front of Konoko, 1.75 m apart, w1 on her left, each
+  with two clips (red boxes) or cells (green) just beyond it; all fall to the floor; Q picks each up, full; B again
+  replaces the row (what she picked up stays hers). In a narrow room some land beyond walls or on a floor below.

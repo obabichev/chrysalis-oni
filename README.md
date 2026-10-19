@@ -83,7 +83,8 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
     the secondary mode (only Barabas's Wave Motion Cannon, `w11_ba1`, has one), R reloads (a spare clip or energy cell
     is spent; firing on an empty magazine, or holding the trigger through the last shot, reloads too), Q picks up the
     weapon or ammo she stands next to (a held weapon is dropped for it), otherwise holsters or draws her weapon, E drops
-    it. F punches with a gun drawn (a rifle butt-strikes). You aim with the camera: shots go to where the crosshair at
+    it. B (a testing aid) lays every real weapon (w1–w9, w11) in a row on the floor in front of her, full, each with two
+    spare clips or cells; B again replaces the row. F punches with a gun drawn (a rifle butt-strikes). You aim with the camera: shots go to where the crosshair at
     the screen centre meets a wall or a character (no auto-aim); the crosshair changes shape on a character. The ammo
     meter bottom right shows the magazine and the spares; `w1_tap` and `w3_phr` have a laser sight.
     Holstered weapons are not drawn. A forward throw next to an armed opponent while she is unarmed or holstered takes
@@ -117,7 +118,8 @@ sprint jump crouch punch kick`, joined with `+`, durations `s`, `ms` or `t` tick
 or prints a walk-check line and exits 0 or 5), `--spawn=x,y,z,facing` (Oni units, degrees), `--orbit` relative to
 Konoko's facing, `--look=dx,dy` (turns the play camera by that much mouse motion, in pixels, every frame),
 `--flip-lift` (the jump flip's optional extra lift), `--weapon-fade` (dropped weapons fade out as in the original:
-after 80 s they fade over 10 s and are gone; by default they stay). Duels: `--duel=CLASS` spawns a sparring partner of a class the level
+after 80 s they fade over 10 s and are gone; by default they stay), `--armory` (lays out the weapon rack, as B, once
+Konoko stands on the floor). Duels: `--duel=CLASS` spawns a sparring partner of a class the level
 places in front of her; with `--input` (which also knows `punch` and `kick`) the run prints a duel-check line and exits
 0 or 6; `--aggression=0..1` and `--passive` set the partners. Ranges: `--range=CLASS --weapon=NAME` (implies `--play`)
 gives Konoko the weapon (one shot short of full, 3 spares) and spawns an armed partner of CLASS 40 units ahead with

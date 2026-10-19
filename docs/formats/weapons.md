@@ -574,6 +574,11 @@ are the choices running them made necessary, tagged **[R]** like the others. The
   or not; with a rifle PunchRifle first, R-ArmedMelee); **middle mouse fires the secondary mode** (only `w11_ba1` has
   one; Oni binds fire2 to a mouse button, the spec gave it no key); R reloads; Q picks up the item in reach, else
   holsters or draws; E drops; F5 respawns in Play (in the free viewer it still toggles labels); G spawns a partner.
+- **Weapon rack [R] (testing aid, after the M4b feel test).** B in Play (`--armory` once at the start) lays every real
+  weapon (`Armory.RealWeapons`: w1–w9 and w11; not w10_sni or w12_ba2) in a row across Konoko's facing, 30 units ahead,
+  17.5 apart, w1 on her left, each full, with two spare clips or cells (by `UsesCells`) 6 units beyond it; everything
+  starts 8 units above her feet and falls to the floor below it, and never fades. B again first takes away what is left
+  of the previous row (`WeaponRack`).
 - **Auto-reload (R-Reload, made concrete).** In the shooting phase a dry pull (a press on an empty magazine) **or the
   trigger held while the magazine is empty** starts a reload when she has a spare, under the same conditions as R
   (drawn, on the floor, not holstering, picking up, thrown or lying). Without it a held burst ended at `0/10 +1 clips`

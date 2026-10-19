@@ -410,6 +410,7 @@ public partial class Main : Node3D
         if (_args.Aggression is { } aggression) _play.Roster.SetAggression(aggression);
         if (_args.Passive) _play.Roster.SetPassive(true);
         if (_args.Duel is { } duel) _play.StartDuel(duel);
+        if (_args.LayOutWeapons) _play.LayOutWeaponsWhenPlaced();
         if (_args.Range is { } range)
         {
             if (_args.Weapon is not { } weapon)
