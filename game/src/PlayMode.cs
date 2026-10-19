@@ -344,12 +344,7 @@ public partial class PlayMode : Node3D
             : (setup.Placement.Position, setup.Facing);
         // Placed on the floor by the first physics ticks: the level's static body joins the space with the scene.
         var fighter = FighterSetup.From(setup.Class);
-        if (FlipLift)
-            fighter = new FighterSetup
-            {
-                Name = fighter.Name, Moves = fighter.Moves, Stats = fighter.Stats, Shape = fighter.Shape,
-                Settings = fighter.Settings with { FlipLift = true },
-            };
+        if (FlipLift) fighter = fighter with { Settings = fighter.Settings with { FlipLift = true } };
         _brain.Reset();
         _player = _world!.Spawn(fighter, position, facing, _brain, team: 0, health: setup.Health, floorSearch: null);
         Armory.Equip(_player, setup.Placement, player: true);

@@ -7,7 +7,7 @@ namespace OniNextgen.Game;
 /// <summary>
 /// What a fighter looks like in Play (milestone 4 spec §3.2): its character, posed between the last two ticks (bent
 /// toward its aim by its class's aiming screens, milestone 4b); its drawn weapon in the hand; a health bar above its
-/// head; a short flash when it is hit (red), blocks (blue) or takes throw damage (white).
+/// head; a short flash when it is hit or shot (red), blocks (blue) or takes throw damage (white).
 /// </summary>
 public sealed class FighterView
 {
@@ -25,6 +25,7 @@ public sealed class FighterView
     private readonly MeshInstance3D _fill;
     private readonly StandardMaterial3D _fillMaterial;
     private HitEvent? _seen;
+    private ShotEvent? _seenShot;
     private double _flash;
 
     public FighterView(Fighter fighter, CharacterAssets assets, WeaponAssets weapons, Node parent)
@@ -47,7 +48,7 @@ public sealed class FighterView
     public CharacterPoser Poser { get; }
     public WeaponView Weapon { get; }
 
-    /// <summary>Call after every world step: the pose of the new tick, and a flash when a new hit landed on this fighter.</summary>
+    /// <summary>Call after every world step: the pose of the new tick, and a flash when a new hit or shot landed on this fighter.</summary>
     public void AfterTick()
     {
         Poser.Update(Fighter.Controller, Fighter.Aim);
@@ -57,6 +58,13 @@ public sealed class FighterView
             _flash = FlashSeconds;
             var flash = hit.Outcome switch { HitOutcome.Blocked => BlockFlash, HitOutcome.Thrown => ThrowFlash, _ => HitFlash };
             foreach (var mesh in Built.Instances) mesh.MaterialOverlay = flash;
+        }
+        // Being shot is not a melee hit event (plan ruling): the flash reads the shot too.
+        if (Fighter.LastShot is { } shot && !ReferenceEquals(shot, _seenShot) && shot.Victim == Fighter)
+        {
+            _seenShot = shot;
+            _flash = FlashSeconds;
+            foreach (var mesh in Built.Instances) mesh.MaterialOverlay = HitFlash;
         }
     }
 
