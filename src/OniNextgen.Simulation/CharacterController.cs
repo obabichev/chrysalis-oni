@@ -31,6 +31,7 @@ public sealed class CharacterController
     private bool _jetpack;
     private int _airTicks;
     private bool _flipLifted;
+    private readonly OverlayPlayer[] _overlays = { new(), new() };
 
     public CharacterController(MovementSet moves, Vector3 position, float facing, ControllerSettings? settings = null)
     {
@@ -84,6 +85,12 @@ public sealed class CharacterController
     public int BlendLength { get; private set; }
 
     public AnimationVarient Varient { get; private set; }
+
+    /// <summary>
+    /// The held weapon's varient bit (<see cref="WeaponVarients.For"/>; None when unarmed or holstered), set from outside
+    /// and OR-ed into <see cref="Varient"/> on every tick: armed idles replace plain ones at once (R-VarientSwitch).
+    /// </summary>
+    public AnimationVarient WeaponVarient { get; set; }
     public CharacterShape Shape { get; private set; }
 
     /// <summary>The last tick's horizontal move (world x, z per tick).</summary>
@@ -173,7 +180,35 @@ public sealed class CharacterController
         UpdateShape(world);
         Velocity = new Vector2(Position.X - PreviousPosition.X, Position.Z - PreviousPosition.Z);
         Frame++;
+        foreach (var overlay in _overlays) overlay.Step();
         if (HoldTicks is > 0 and < int.MaxValue) HoldTicks--;
+    }
+
+    /// <summary>The overlay track of a slot.</summary>
+    public OverlayPlayer Overlay(OverlaySlot slot) => _overlays[(int)slot];
+
+    /// <summary>
+    /// Starts an overlay of <paramref name="type"/> on a track, looked up with the current varient and the weapon bit from
+    /// the lookup state, else (on the floor) from Standing (R-ReloadMove: standing reloads play while walking or running),
+    /// with Anything keys answering both lookups. A recoil never replaces another weapon overlay (a reload, holster or
+    /// draw); every other overlay replaces what the track plays. With <paramref name="restart"/> off, an overlay of the
+    /// same type already playing goes on. Returns the overlay the track plays for this request, null when there is none
+    /// or it was refused.
+    /// </summary>
+    public MoveAnimation? StartOverlay(AnimationType type, OverlaySlot slot, bool restart = true)
+    {
+        var track = Overlay(slot);
+        if (track.Animation is { } playing)
+        {
+            if (!restart && playing.Type == type) return playing;
+            if (OverlayPlayer.IsRecoil(type) && !OverlayPlayer.IsRecoil(playing.Type)) return null;
+        }
+        var varient = (Varient & ~WeaponVarients.Mask) | WeaponVarient;
+        var overlay = Moves.ChooseOverlay(type, State, varient, _random)
+                      ?? (OnFloor ? Moves.ChooseOverlay(type, S.Standing, varient, _random) : null);
+        if (overlay is null) return null;
+        track.Start(overlay);
+        return overlay;
     }
 
     /// <summary>
@@ -284,7 +319,7 @@ public sealed class CharacterController
         _wasMoving = moving;
         _previousVarient = Varient;
         Varient = ((intent.Sprint || _sprintLatched) && moving && !intent.Walk ? AnimationVarient.Sprint : AnimationVarient.None)
-                  | (InCombat ? AnimationVarient.Combat : AnimationVarient.None);
+                  | (InCombat ? AnimationVarient.Combat : AnimationVarient.None) | WeaponVarient;
     }
 
     /// <summary>

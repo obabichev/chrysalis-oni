@@ -144,4 +144,56 @@ public static class MoveAnimations
     };
 
     public static MovementSet Konoko() => new(KonokoAnimations());
+
+    /// <summary>A synthetic overlay (no decoded source): Overlay flag, bone masks and action frame (−1: none).</summary>
+    public static MoveAnimation Overlay(string name, T type, S from, S to, int frames, AnimationVarient varient = AnimationVarient.None,
+        BoneMask used = BoneMask.None, BoneMask replaced = BoneMask.None, int actionFrame = -1, int weight = 100,
+        AnimationFlags flags = AnimationFlags.None) => new()
+    {
+        Name = "TRAM" + name,
+        Type = type,
+        FromState = from,
+        ToState = to,
+        Varient = varient,
+        Weight = weight,
+        FrameCount = frames,
+        Velocities = new Vector2[frames],
+        Heights = Enumerable.Repeat(9.32f, frames).ToArray(),
+        Flags = flags | AnimationFlags.Overlay,
+        UsedBones = used,
+        ReplacedBones = replaced,
+        ActionFrame = actionFrame,
+    };
+
+    private const AnimationVarient Pistol = AnimationVarient.RightPistol;
+    private const AnimationVarient Rifle = AnimationVarient.RightRifle;
+    private const BoneMask UpperBody = BoneMask.Mid | BoneMask.Head | BoneMask.LeftShoulder | BoneMask.LeftArm | BoneMask.LeftWrist
+                                       | BoneMask.LeftFist | BoneMask.RightShoulder | BoneMask.RightArm | BoneMask.RightWrist | BoneMask.RightFist;
+
+    /// <summary>
+    /// Konoko's set plus her pistol and rifle stances and overlays with the real frame counts, varients, bone masks and
+    /// action frames (docs/formats/weapons.md §3.1): recoil (Anything), reload (Standing → Anything), holster, draw and
+    /// the bullet flinch (HitOverlay, Anything).
+    /// </summary>
+    public static List<MoveAnimation> KonokoArmedAnimations() => KonokoAnimations().Concat(new[]
+    {
+        Move("KONPISidle1", T.Stand, S.Standing, S.Standing, 70, varient: Pistol, flags: AnimationFlags.DoAim),
+        Move("KONRIFidle1", T.Stand, S.Standing, S.Standing, 60, varient: Rifle, flags: AnimationFlags.DoAim),
+        Move("KONPISrun_lt", T.Run, S.RunningLeftDown, S.RunningRightDown, 19, 16.8f / 19, varient: Pistol, flags: AnimationFlags.DoAim),
+        Move("KONPISrun_rt", T.Run, S.RunningRightDown, S.RunningLeftDown, 19, 16.8f / 19, varient: Pistol, flags: AnimationFlags.DoAim),
+        Overlay("KONPISrecoil_autopistol", T.AutopistolRecoil, S.Anything, S.Anything, 12, Pistol,
+            used: BoneMask.RightArm | BoneMask.RightWrist | BoneMask.RightFist),
+        Overlay("KONRIFrecoil_phase_rif", T.PhaseRifleRecoil, S.Anything, S.Anything, 16, Rifle,
+            used: BoneMask.Mid | BoneMask.Chest | BoneMask.Head | BoneMask.RightArm | BoneMask.RightWrist | BoneMask.RightFist),
+        Overlay("KONPISreload_autopis_o", T.ReloadPistol, S.Standing, S.Anything, 70, Pistol, BoneMask.Chest, UpperBody, actionFrame: 50),
+        Overlay("KONRIFreload_scram_o", T.ReloadScramCannon, S.Anything, S.Anything, 100, Rifle, BoneMask.Chest, UpperBody, actionFrame: 80),
+        Overlay("KONPISholster", T.Holster, S.Standing, S.Standing, 21, Pistol, BoneMask.Chest, UpperBody, actionFrame: 13,
+            flags: AnimationFlags.Atomic),
+        Overlay("KONOKOdraw_pis", T.DrawPistol, S.Standing, S.Standing, 25, used: BoneMask.Chest, replaced: UpperBody, actionFrame: 10,
+            flags: AnimationFlags.Atomic),
+        Overlay("KONOKObullet_chest1", T.HitOverlay, S.Anything, S.None, 27,
+            used: BoneMask.Mid | BoneMask.Chest | BoneMask.Head | BoneMask.LeftShoulder | BoneMask.LeftArm | BoneMask.RightArm),
+    }).ToList();
+
+    public static MovementSet KonokoArmed() => new(KonokoArmedAnimations());
 }

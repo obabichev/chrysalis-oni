@@ -411,6 +411,12 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
 - **R-ArmedMelee.** Armed: fire1 (left mouse) fires, punch key (F in Oni) punches, kick key kicks. Punch with a rifle
   asks for PunchRifle first, then Punch; everything else uses R-Varient with the weapon bit (Combat moves are
   admitted). Spec's controls give armed punches no key: see the amendments.
+- **R-OverlayPose (milestone 4b).** Each controller has two overlay tracks, Weapon (recoil, reload, holster, draw) and
+  Hit (HitOverlay). An overlay's replaced bones take its rotation; its used (not replaced) bones add its rotation
+  relative to its first frame (base · first⁻¹ · frame, in the bone's frame); the pelvis position never changes. The
+  weapon overlay is layered first, then the hit overlay. A recoil restarts on each shot and never replaces another
+  weapon overlay; any other weapon overlay replaces a recoil. Overlays are looked up from the lookup state, else (on the
+  floor) from Standing; Anything keys answer both. Judged by eye at the feel sign-off.
 - **R-ThrowMerge.** When merging a TRAC chain, a throw entry (ThrowSource with a throw record) is keyed by
   `(state, type, varient, target type)`; a nearer collection hides an ancestor's throw only when the target type is
   the same. Restores Konoko's 5 disarms, red's and TCTF's. Implemented in milestone 4b (`AnimationSetEntry.ThrowTarget`):
