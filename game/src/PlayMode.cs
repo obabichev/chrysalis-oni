@@ -559,7 +559,7 @@ public partial class PlayMode : Node3D
                           $"{(c.OnFloor ? "on floor" : $"in air, {c.VerticalVelocity:0.00} u/tick")} · {speed:0.0} m/s" +
                           (c.Varient != Formats.Templates.AnimationVarient.None ? $" · {c.Varient}" : "") +
                           $" · feet {c.Position.X:0} {c.Position.Y:0.0} {c.Position.Z:0}" +
-                          $" · arm {_camera.ArmLength:0.0}/{_camera.Distance:0.0} m{(Paused ? " · paused" : "")}";
+                          $" · arm {_camera.ArmLength:0.0}/{_camera.Distance:0.0} m (side {_camera.SideOffset:0.00}){(Paused ? " · paused" : "")}";
             string attack = c.Animation.IsAttack ? c.Animation.ShortName : "-";
             string last = p.LastHit is { } h
                 ? $"{h.Attack.ShortName} {h.Attacker.Name} → {h.Victim.Name}: {h.Outcome.ToString().ToLowerInvariant()}, {h.Damage} dmg" +

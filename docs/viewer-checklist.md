@@ -456,6 +456,8 @@ Final windowed checks (2026-10-19, on 25e4ff6 plus docs): `dotnet test` 692 pass
 - R-ShoulderCam: draw a weapon (Q) and the camera glides (about a quarter second) over her right shoulder, 2 m
   behind: Konoko left of the centre, the crosshair clear of her body, the laser (w1, w3) ending at the crosshair on a
   standing partner; holster, drop or die and it glides back behind her; a closer zoom (wheel) is kept. Turn with a wall
-  at her right: the camera slides in toward her instead of entering the wall. Seen by Claude (2026-10-19, AE level 1,
+  at her right: the camera slides in toward her (over about 0.05 s, not in one frame) instead of entering the wall, and
+  slides back out when it ends (the status line's `side` shows the offset). Seen by Claude (2026-10-19, AE level 1,
   `--range=striker_easy_1 --weapon=w1_tap --passive`): Konoko left of centre, the locked crosshair on the striker, the
-  laser ending at its ring; arm 2.1 m. The wall case is not screenshot-checked.
+  laser ending at its ring; arm 2.1 m. A wall behind her (arm 0.9 m) keeps the camera outside it. The wall-on-the-right
+  case is still not screenshot-checked: no scripted set-up put a wall within 0.85 m of her right side (fix round 1).

@@ -13,8 +13,9 @@ namespace OniNextgen.Game;
 /// R-ShoulderCam (after the M4b feel test): while she has a weapon drawn (<see cref="Aiming"/>) the camera blends over
 /// <see cref="AimBlendSeconds"/> to an over-the-shoulder framing: <see cref="ShoulderOffset"/> to the camera's right of
 /// the pivot and at most <see cref="AimDistance"/> behind, so she stands left of the screen centre and the crosshair
-/// (the centre) is clear of her body. The arm then sweeps sideways from the pivot to the shoulder point first (a wall on
-/// the right shortens the offset), then back from there.
+/// (the centre) is clear of her body. The arm then sweeps sideways from the pivot to the shoulder point first, then back
+/// from there. A wall on the right pulls the side offset in over <see cref="SideShrinkSeconds"/> (clamped at once only
+/// where it would otherwise put the camera in the wall) and it grows back at the aim blend's pace.
 /// </summary>
 public partial class PlayCamera : Node3D
 {
@@ -37,6 +38,19 @@ public partial class PlayCamera : Node3D
     /// <summary>R-ShoulderCam: how long the blend into and out of the aim framing takes (seconds, eased).</summary>
     public const float AimBlendSeconds = 0.25f;
 
+    /// <summary>
+    /// R-ShoulderCam: a wall on the right pulls the side offset in over this long for the full offset (seconds), not in
+    /// one frame; it grows back at the aim blend's pace.
+    /// </summary>
+    public const float SideShrinkSeconds = 0.05f;
+
+    /// <summary>
+    /// R-ShoulderCam: how far the applied side offset may lag beyond the sideways sweep's free point while it shrinks
+    /// (metres). Less than the probe radius less the margin, so the camera point itself never enters the wall; beyond
+    /// it the offset is clamped at once.
+    /// </summary>
+    public const float SideSlack = ProbeRadius - Margin - 0.05f;
+
     private readonly PhysicsShapeQueryParameters3D _query = new()
     {
         Shape = new SphereShape3D { Radius = ProbeRadius },
@@ -45,6 +59,8 @@ public partial class PlayCamera : Node3D
     private readonly Camera3D _camera = new() { Name = "Camera", Near = 0.05f, Far = 2000f, Fov = 70f };
     private bool _placed;
     private float _aimBlend;
+    // The applied side offset (smoothed) and the sideways sweep's free distance at the last arm update.
+    private float _side, _sideFree = float.MaxValue;
 
     public float Yaw { get; private set; }
     public float Pitch { get; private set; } = -0.25f;
@@ -91,7 +107,7 @@ public partial class PlayCamera : Node3D
     public void Reset(Vector3 target, float facing)
     {
         // The camera looks along (−sin yaw, −cos yaw); looking along her forward (sin f, cos f) means yaw = f + π.
-        _aimBlend = 0;   // R-ShoulderCam: a reset (start, respawn) starts from the plain orbit and blends in again
+        _aimBlend = _side = 0;   // R-ShoulderCam: a reset (start, respawn) starts from the plain orbit and blends in again
         Aiming = false;
         Orbit(facing + Mathf.Pi, -0.25f, 3.5f);
         Position = target;
@@ -114,11 +130,18 @@ public partial class PlayCamera : Node3D
 
     /// <summary>
     /// Moves the orbit point toward <paramref name="target"/> (exponential smoothing; the first call snaps) and the aim
-    /// blend toward <see cref="Aiming"/> (linearly over <see cref="AimBlendSeconds"/>, so it does not depend on the frame rate).
+    /// blend toward <see cref="Aiming"/> (linearly over <see cref="AimBlendSeconds"/>, so it does not depend on the frame
+    /// rate), and the applied side offset toward the wanted one as far as the last sideways sweep allows: inward over
+    /// <see cref="SideShrinkSeconds"/>, outward no faster than the aim blend moves it.
     /// </summary>
     public void Follow(Vector3 target, double delta)
     {
-        _aimBlend = Mathf.MoveToward(_aimBlend, Aiming ? 1 : 0, (float)delta / AimBlendSeconds);
+        float dt = (float)delta;
+        _aimBlend = Mathf.MoveToward(_aimBlend, Aiming ? 1 : 0, dt / AimBlendSeconds);
+        float wanted = Mathf.Min(ShoulderOffset * AimBlend, _sideFree);
+        _side = wanted < _side
+            ? Mathf.MoveToward(_side, wanted, ShoulderOffset / SideShrinkSeconds * dt)
+            : Mathf.MoveToward(_side, wanted, 1.5f * ShoulderOffset / AimBlendSeconds * dt);   // smoothstep's steepest slope
         if (!_placed)
         {
             Position = target;
@@ -171,29 +194,34 @@ public partial class PlayCamera : Node3D
     }
 
     /// <summary>
-    /// Sweeps the arm's sphere from the orbit point sideways to the shoulder point (+X of the rotated pivot, by the aim
-    /// blend; R-ShoulderCam), then from there toward the wanted camera position (+Z), and puts the camera where it stops,
-    /// <see cref="Margin"/> short of each hit (Godot SpringArm3D's placement).
+    /// Sweeps the arm's sphere from the orbit point sideways toward the shoulder point (+X of the rotated pivot, the
+    /// wanted offset by the aim blend; R-ShoulderCam), then from the free shoulder point toward the wanted camera position
+    /// (+Z), and puts the camera where the back sweep stops, <see cref="Margin"/> short of the hit (Godot SpringArm3D's
+    /// placement), at the applied side offset: the smoothed one (<see cref="Follow"/>), never more than the wanted one
+    /// nor more than <see cref="SideSlack"/> beyond the sideways sweep's free point (clamped at once: never in a wall).
     /// </summary>
     private void UpdateArm()
     {
         float blend = AimBlend;
-        float side = ShoulderOffset * blend;
+        float wanted = ShoulderOffset * blend;
         float distance = Mathf.Lerp(Distance, Mathf.Min(Distance, AimDistance), blend);
-        float back = distance;
+        float back = distance, free = wanted;
         if (IsInsideTree() && GetWorld3D()?.DirectSpaceState is { } space)
         {
             var pivot = GlobalTransform;
-            var shoulder = pivot.Origin;
-            if (side > 0)
+            var right = pivot.Basis.X.Normalized();
+            if (wanted > 0)
             {
-                // Sideways: a wall on the right shortens the offset (Margin short of it).
-                float reach = Sweep(space, shoulder, pivot.Basis.X.Normalized(), side);
-                if (reach < side) side = Mathf.Max(reach - Margin, 0);
-                shoulder += pivot.Basis.X.Normalized() * side;
+                // Sideways: a wall on the right limits the offset (Margin short of where the sphere touches it).
+                float reach = Sweep(space, pivot.Origin, right, wanted);
+                if (reach < wanted) free = Mathf.Max(reach - Margin, 0);
             }
-            back = Sweep(space, shoulder, pivot.Basis.Z.Normalized(), distance);
+            _sideFree = free;
+            _side = Mathf.Min(_side, Mathf.Min(wanted, free + SideSlack));
+            back = Sweep(space, pivot.Origin + right * Mathf.Min(_side, free), pivot.Basis.Z.Normalized(), distance);
         }
+        else _side = Mathf.Min(_side, wanted);
+        float side = _side;
         SideOffset = side;
         ArmLength = Mathf.Sqrt(side * side + back * back);
         _camera.Position = new Vector3(side, 0, Mathf.Max(back - Margin, 0));

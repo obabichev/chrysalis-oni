@@ -608,7 +608,11 @@ are the choices running them made necessary, tagged **[R]** like the others. The
   closer); the pivot stays at 1.45 m × body scale above her feet, already her shoulder height (Konoko is 1.71 m), so
   she stands left of the screen centre and the crosshair is clear of her body. It blends back on holster, drop,
   death; a respawn or a reset starts from the plain orbit. Collision: the sphere is swept sideways from the pivot to
-  the shoulder point first (a wall on the right shortens the offset, `Margin` short of it), then backward from there.
+  the shoulder point first, then backward from the free shoulder point. A wall on the right limits the offset (`Margin`
+  short of where the sphere touches it); the applied offset moves in toward that limit at 0.6 m per 0.05 s
+  (`SideShrinkSeconds`) rather than in one frame, but never lags more than `SideSlack` (0.15 m, less than the sphere's
+  radius less the margin) beyond it, so the camera never enters the wall: only a wall appearing that close within one
+  frame clamps it at once. When the wall ends it grows back no faster than the aim blend (status line: `side`).
   Mouse look stays direct. A scripted range or duel turns the camera so the centre ray, not the pivot's line, crosses
   its partner (`PlayCamera.YawToward`: asin(offset / distance) to the left). Seen (w1 at a standing partner, level 1):
   the laser now ends at the crosshair ring on him (before: on his thighs). `game/src/PlayCamera.cs`.
