@@ -12,7 +12,8 @@ namespace OniNextgen.Game;
 /// Play (milestone 3 spec §3.4, milestone 4 spec §3.2): a <see cref="CombatWorld"/> in a loaded level, with Konoko under
 /// the player's brain (keyboard and mouse, or an <see cref="InputScript"/>) and any sparring partners. The world steps
 /// once per physics tick (60 Hz); rendering interpolates between the last two ticks. A scripted run also records a
-/// <see cref="WalkCheck"/> of the player.
+/// <see cref="WalkCheck"/> of the player. Milestone 4b: the data set's <see cref="Armory"/> runs the world's particles,
+/// the level's placed weapons and power-ups lie in it, the player and the partners carry their starting weapons.
 /// </summary>
 public partial class PlayMode : Node3D
 {
@@ -32,6 +33,9 @@ public partial class PlayMode : Node3D
     private readonly List<FighterView> _views = new();
     private readonly Dictionary<Character, CharacterAssets> _assets = new();
     private readonly Dictionary<string, CombatClass> _classes = new(StringComparer.Ordinal);
+    private readonly Dictionary<WorldItem, ItemView> _items = new();
+    private IReadOnlyList<CharacterPlacement> _placements = Array.Empty<CharacterPlacement>();
+    private WeaponAssets _weaponAssets = new(Armory.Empty);
     private PlayCamera _camera = null!;
     private PlayerSetup? _setup;
     private CombatWorld? _world;
@@ -71,6 +75,10 @@ public partial class PlayMode : Node3D
     public bool Paused { get; set; }
 
     public CombatWorld? World => _world;
+
+    /// <summary>The data set's weapons, particle classes and impact tables (<see cref="Armory.Empty"/> until set).</summary>
+    public Armory Armory => _weaponAssets.Armory;
+    public WeaponAssets WeaponAssets => _weaponAssets;
     public Fighter? Player => _player;
     public PlayerBrain Brain => _brain;
     public CharacterController? Controller => _player?.Controller;
@@ -95,6 +103,16 @@ public partial class PlayMode : Node3D
     public override void _ExitTree() => Stop();
 
     /// <summary>
+    /// The data set's armory with its Godot assets, and the level's character placements (the partners' starting
+    /// weapons); call before <see cref="Start"/>, which builds the world on the armory's particle library.
+    /// </summary>
+    public void SetArmory(WeaponAssets assets, IReadOnlyList<CharacterPlacement> placements)
+    {
+        _weaponAssets = assets;
+        _placements = placements;
+    }
+
+    /// <summary>
     /// Spawns the player at the level's player start, or at <paramref name="spawn"/> (x, y, z in Oni units, facing in degrees).
     /// <paramref name="orbit"/>: yaw relative to her facing, pitch (degrees), distance (m).
     /// </summary>
@@ -107,7 +125,8 @@ public partial class PlayMode : Node3D
         _spawn = spawn;
         _level = new GodotCollisionWorld(this) { Shots = shots ?? ShotCollision.Empty };
         _camera.IgnoreBody(_level.Body);
-        _world = new CombatWorld(_level);
+        _world = new CombatWorld(_level, null, Armory.Particles);
+        LevelItems.Populate(_world, setup.Weapons, setup.PowerUps, Armory);
         SpawnPlayer();
         _script = script;
         _scriptTick = 0;
@@ -125,21 +144,63 @@ public partial class PlayMode : Node3D
     {
         _classes.Clear();
         foreach (var c in classes) _classes[c.Name] = c;
-        Roster = new SparringRoster(classes.Select(c => c.Name).ToList(), _setup?.Character.ClassName);
+        Roster = new SparringRoster(classes.Select(c => c.Name).ToList(), _setup?.Character.ClassName, PartnerWeapons(Armory));
         RosterChanged?.Invoke();
     }
 
     /// <summary>
-    /// G: a sparring partner of the roster's class in front of Konoko (or where there is room), facing her, on the other
-    /// team. Null when there is no class or no room.
+    /// The weapons a partner can be given: the armory's real ones (spec §7.1: not w10_sni, never used, nor w12_ba2, the
+    /// Wave Motion Cannon's beam), in weapon number order.
     /// </summary>
-    public Fighter? SpawnPartner(string? className = null)
+    public static IReadOnlyList<string> PartnerWeapons(Armory armory) => armory.Weapons.Keys
+        .Where(n => n is not ("w10_sni" or "w12_ba2"))
+        .OrderBy(Number).ThenBy(n => n, StringComparer.Ordinal)
+        .ToList();
+
+    /// <summary>The weapon number of a class name (w11_ba1 → 11).</summary>
+    private static int Number(string name) =>
+        int.TryParse(name.AsSpan(1, Math.Max(name.IndexOf('_') - 1, 0)), out int number) ? number : int.MaxValue;
+
+    /// <summary>The spare clips or cells a partner given a weapon by name gets (R-AIWeapon reloads with them).</summary>
+    public const int PartnerSpares = 2;
+
+    /// <summary>
+    /// G: a sparring partner of the roster's class in front of Konoko (or where there is room), facing her, on the other
+    /// team, armed by <paramref name="weapon"/> (else the roster's choice): null is the class's starting weapon in this
+    /// level, <see cref="SparringRoster.NoWeapon"/> unarmed. Null when there is no class or no room.
+    /// </summary>
+    public Fighter? SpawnPartner(string? className = null, string? weapon = null)
     {
         if (_world is null || _player is null) return null;
         if ((className ?? Roster.Selected) is not { } name || !_classes.TryGetValue(name, out var combatClass)) return null;
         if (SparringRoster.SpawnPoint(_world, _player) is not { } spot) return null;
         var to = _player.Ground - new System.Numerics.Vector2(spot.X, spot.Z);
-        return AddFighter(combatClass, spot, MathF.Atan2(to.X, to.Y), new SparringBrain(Roster.NextSettings()), team: 1);
+        var settings = Roster.NextSettings();
+        var partner = AddFighter(combatClass, spot, MathF.Atan2(to.X, to.Y), new SparringBrain(settings), team: 1);
+        ArmPartner(partner, weapon ?? settings.Weapon);
+        return partner;
+    }
+
+    /// <summary>
+    /// A partner's weapon (milestone 4b spec §3.2): null = the weapon, magazine and spares of the first placement of its
+    /// class in this level that carries one (unarmed when none does); <see cref="SparringRoster.NoWeapon"/> = unarmed;
+    /// a weapon name = that weapon, full, with <see cref="PartnerSpares"/> spares of its kind.
+    /// </summary>
+    private void ArmPartner(Fighter partner, string? weapon)
+    {
+        if (weapon is null)
+        {
+            if (_placements.FirstOrDefault(p => p.ClassName == partner.Name && p.HasWeapon && Armory.Find(p.Weapon) is not null)
+                is { } placement)
+                Armory.Equip(partner, placement, player: false);
+        }
+        else if (weapon != SparringRoster.NoWeapon && Armory.Find(weapon) is { } weaponClass)
+        {
+            partner.Arm(Armory.Create(weapon));
+            partner.Inventory.Uncapped = true;
+            if (weaponClass.UsesCells) partner.Inventory.Cells = PartnerSpares;
+            else partner.Inventory.Clips = PartnerSpares;
+        }
     }
 
     /// <summary>X: removes every sparring partner (and the bodies of the dead).</summary>
@@ -171,6 +232,8 @@ public partial class PlayMode : Node3D
         Duel = null;
         foreach (var view in _views) view.Free();
         _views.Clear();
+        foreach (var item in _items.Values) item.Free();
+        _items.Clear();
         _assets.Clear();
         _level?.Free();
         _level = null;
@@ -233,6 +296,7 @@ public partial class PlayMode : Node3D
             };
         _brain.Reset();
         _player = _world!.Spawn(fighter, position, facing, _brain, team: 0, health: setup.Health, floorSearch: null);
+        Armory.Equip(_player, setup.Placement, player: true);
         AddView(_player, setup.Character);
         _spawnTicks = 0;
         _placed = false;
@@ -245,7 +309,7 @@ public partial class PlayMode : Node3D
             _assets[character] = assets = CharacterBuilder.Prepare(character, _textures);
             assets.SetLit(_lit);
         }
-        _views.Add(new FighterView(fighter, assets, this));
+        _views.Add(new FighterView(fighter, assets, _weaponAssets, this));
     }
 
     public override void _PhysicsProcess(double delta)
@@ -259,7 +323,8 @@ public partial class PlayMode : Node3D
         if (_pendingDuel is { } duel)
         {
             _pendingDuel = null;
-            if (SpawnPartner(duel) is { } partner)
+            // The duel check is hand to hand: its partner is unarmed whatever the class carries in the level.
+            if (SpawnPartner(duel, SparringRoster.NoWeapon) is { } partner)
             {
                 if (_script is not null)
                 {
@@ -374,7 +439,23 @@ public partial class PlayMode : Node3D
         foreach (var view in _views)
             // A wall right behind her pulls the camera into her body: hide her rather than show her insides.
             view.Render(alpha, delta, camera, view.Fighter != p || _camera.ArmLength >= HideWithin);
+        RenderItems(alpha);
         _camera.Follow(Target(p.Controller.InterpolatedPosition(alpha)), delta);
+    }
+
+    /// <summary>Items lying in the world: a view for each new one, the views of the gone ones freed.</summary>
+    private void RenderItems(float alpha)
+    {
+        foreach (var gone in _items.Keys.Where(i => i.Gone).ToList())
+        {
+            _items[gone].Free();
+            _items.Remove(gone);
+        }
+        foreach (var item in _world!.Items)
+        {
+            if (!_items.TryGetValue(item, out var view)) _items[item] = view = new ItemView(item, _weaponAssets, this);
+            view.Render(alpha);
+        }
     }
 
     private Vector3 Target(System.Numerics.Vector3 feet)

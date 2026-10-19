@@ -87,6 +87,9 @@ public sealed class Fighter
     /// <summary>A weapon is drawn: the armed varient, the trigger fires it.</summary>
     public bool Armed => Weapon is not null && !Holstered;
 
+    /// <summary>The fist bone her weapon sits in (R-Grip; the other hand's for ninjabot); meaningful while she has one.</summary>
+    public int HandBone => _handBone;
+
     /// <summary>Spare clips and cells, hypos, shields and cloaks (R-Inventory).</summary>
     public Inventory Inventory { get; } = new();
 

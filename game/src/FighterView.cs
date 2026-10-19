@@ -5,8 +5,9 @@ using OniNextgen.Simulation;
 namespace OniNextgen.Game;
 
 /// <summary>
-/// What a fighter looks like in Play (milestone 4 spec §3.2): its character, posed between the last two ticks; a health
-/// bar above its head; a short flash when it is hit (red), blocks (blue) or takes throw damage (white).
+/// What a fighter looks like in Play (milestone 4 spec §3.2): its character, posed between the last two ticks (bent
+/// toward its aim by its class's aiming screens, milestone 4b); its drawn weapon in the hand; a health bar above its
+/// head; a short flash when it is hit (red), blocks (blue) or takes throw damage (white).
 /// </summary>
 public sealed class FighterView
 {
@@ -26,13 +27,14 @@ public sealed class FighterView
     private HitEvent? _seen;
     private double _flash;
 
-    public FighterView(Fighter fighter, CharacterAssets assets, Node parent)
+    public FighterView(Fighter fighter, CharacterAssets assets, WeaponAssets weapons, Node parent)
     {
         Fighter = fighter;
         Built = CharacterBuilder.Instantiate(assets);
         Built.Root.Name = $"{fighter.Name}_{fighter.Id}";
-        Poser = new CharacterPoser(fighter.Controller);
+        Poser = new CharacterPoser(fighter.Controller, fighter.Setup.Screens);
         parent.AddChild(Built.Root);
+        Weapon = new WeaponView(fighter, weapons, Built);
         _bar.AddChild(Quad(BarWidth + 0.04f, BarHeight + 0.04f, Bar(new Color(0, 0, 0, 1), 0), "Back"));
         _fillMaterial = Bar(Colors.Green, 1);
         _fill = Quad(BarWidth, BarHeight, _fillMaterial, "Fill");
@@ -43,11 +45,12 @@ public sealed class FighterView
     public Fighter Fighter { get; }
     public BuiltCharacter Built { get; }
     public CharacterPoser Poser { get; }
+    public WeaponView Weapon { get; }
 
     /// <summary>Call after every world step: the pose of the new tick, and a flash when a new hit landed on this fighter.</summary>
     public void AfterTick()
     {
-        Poser.Update(Fighter.Controller);
+        Poser.Update(Fighter.Controller, Fighter.Aim);
         if (Fighter.LastHit is { } hit && !ReferenceEquals(hit, _seen) && hit.Victim == Fighter)
         {
             _seen = hit;
@@ -66,6 +69,7 @@ public sealed class FighterView
         Built.Root.Quaternion = new Quaternion(Vector3.Up, c.InterpolatedFacing(alpha));
         Built.Apply(Poser.Interpolated(alpha));
         Built.Root.Visible = visible;
+        Weapon.Render();
         if (_flash > 0 && (_flash -= delta) <= 0)
             foreach (var mesh in Built.Instances) mesh.MaterialOverlay = null;
 

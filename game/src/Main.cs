@@ -26,6 +26,8 @@ public partial class Main : Node3D
     private readonly ViewerArgs _args = ViewerArgs.Parse(OS.GetCmdlineUserArgs());
     private readonly Bookmarks _bookmarks = new();
     private GameData? _data;
+    // The data set's weapons, particle classes and impact tables with their Godot assets: loaded with the first Play.
+    private WeaponAssets? _weapons;
     private LevelPicker _picker = null!;
     private LoadingScreen _loading = null!;
     private DebugOverlay _overlay = null!;
@@ -210,6 +212,7 @@ public partial class Main : Node3D
 
         _data?.Dispose();
         _data = data;
+        _weapons = null;
         if (remember)
         {
             _settings.DataFolder = folder;
@@ -264,19 +267,22 @@ public partial class Main : Node3D
         var clock = Stopwatch.StartNew();
         try
         {
-            var (level, characters, player, classes) = await Task.Run(() =>
+            var armory = _weapons?.Armory;
+            var (level, characters, player, classes, loadedArmory) = await Task.Run(() =>
             {
                 var loaded = LevelLoader.Load(data, number, new LoadOptions { Progress = p => _loading.Report(0.8f * p) });
                 // Play loads the player start's class once more, with its animations, and every placed class for the
-                // sparring partners (milestone 4 spec §3.2), while the files are open.
+                // sparring partners (milestone 4 spec §3.2), while the files are open; the data set's armory once.
                 var setup = play ? PlayerLoader.Load(data, number) : null;
                 var placed = play ? CombatClassLoader.LoadPlaced(data, number) : null;
-                return (loaded, LoadLevelCharacters(data, number), setup, placed);
+                var weapons = play && armory is null ? LoadArmory(data) : null;
+                return (loaded, LoadLevelCharacters(data, number), setup, placed, weapons);
             });
+            if (loadedArmory is not null && ReferenceEquals(data, _data)) _weapons = new WeaponAssets(loadedArmory);
             long decodeMs = clock.ElapsedMilliseconds;
             ShowLevel(level, characters);
             if (play && player is null) throw new InvalidOperationException($"level {number} has no usable player start");
-            if (player is not null) StartPlay(player, classes ?? Array.Empty<CombatClass>());
+            if (player is not null) StartPlay(player, classes ?? Array.Empty<CombatClass>(), characters.Placements);
             long totalMs = clock.ElapsedMilliseconds;
 
             int issues = level.Issues.Count + characters.Issues.Count;
@@ -302,6 +308,17 @@ public partial class Main : Node3D
         {
             _loading.End();
         }
+    }
+
+    /// <summary>The data set's weapons, the particle classes they reach and the impact tables (milestone 4b), timed.</summary>
+    private static Armory LoadArmory(GameData data)
+    {
+        var clock = Stopwatch.StartNew();
+        var armory = Armory.Load(data);
+        GD.Print($"armory: {armory.Weapons.Count} weapons, {armory.Particles.Classes.Count} particle classes in {clock.ElapsedMilliseconds} ms");
+        // Expected (R-MissingClass): four classes the weapons name exist in neither data set; printed, not pushed.
+        foreach (var warning in armory.Particles.Warnings) GD.Print($"armory: {warning}");
+        return armory;
     }
 
     /// <summary>Lenient: format errors become issues inside the loader; any other failure loses only the characters, never the level.</summary>
@@ -360,8 +377,11 @@ public partial class Main : Node3D
         if (_args.ShowCollision) _level.SetCollisionVisible(true);
     }
 
-    /// <summary>Spawns Konoko at the player start; scripted runs take their input from --input.</summary>
-    private void StartPlay(PlayerSetup player, IReadOnlyList<CombatClass> classes)
+    /// <summary>
+    /// Spawns Konoko at the player start, armed as placed, with the level's weapons and power-ups lying around and its
+    /// classes as sparring partners; scripted runs take their input from --input.
+    /// </summary>
+    private void StartPlay(PlayerSetup player, IReadOnlyList<CombatClass> classes, IReadOnlyList<CharacterPlacement> placements)
     {
         InputScript? script = null;
         if (_args.ScriptedPlay)
@@ -377,6 +397,7 @@ public partial class Main : Node3D
             }
         }
         _play.FlipLift = _args.FlipLift;
+        _play.SetArmory(_weapons ?? new WeaponAssets(Armory.Empty), placements);
         _play.Start(player, _characterTextures, script, _args.Play ? _args.Orbit : null, _args.Spawn, _level?.ShotSource);
         _play.SetClasses(classes);
         if (_args.Aggression is { } aggression) _play.Roster.SetAggression(aggression);
@@ -391,7 +412,8 @@ public partial class Main : Node3D
         UpdatePlayFocus();
         var start = _play.Controller!;
         GD.Print($"play: {player.Character.ClassName} at {start.Position} facing {Mathf.RadToDeg(start.Facing):0.#}°, " +
-                 $"{player.Moves.Animations.Count} movement animations{(script is null ? "" : $", script of {script.TotalTicks} ticks")}");
+                 $"{player.Moves.Animations.Count} movement animations, {_play.Player!.Weapon?.Class.Name ?? "unarmed"}, " +
+                 $"{_play.World!.Items.Count} items{(script is null ? "" : $", script of {script.TotalTicks} ticks")}");
     }
 
     private void StopPlay()
