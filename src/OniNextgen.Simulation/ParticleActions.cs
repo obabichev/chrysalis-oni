@@ -1,3 +1,4 @@
+using System.Numerics;
 using OniNextgen.Formats.Templates;
 using A = OniNextgen.Formats.Templates.ParticleActionType;
 
@@ -115,10 +116,78 @@ internal static class ParticleActions
             case A.AmbientSound or A.EndAmbientSound or A.ImpulseSound or A.DamageEnvironment:
                 break;
 
+            case A.MoveLine:
+                // R-MoveLine: the only action that moves a particle along its velocity.
+                if (!p.Stopped) p.Position += p.Velocity;
+                break;
+            case A.MoveGravity:
+                if (!p.Stopped) p.Velocity -= new Vector3(0, Read(w, p, a, 0) * w.Settings.ParticleGravity, 0);
+                break;
+            case A.MoveResistance:
+            {
+                // R-Drag: speed −= speed × Resistance per tick, never below MinimumVelocity.
+                float resistance = Read(w, p, a, 0), minimum = Read(w, p, a, 1), speed = p.Velocity.Length();
+                if (p.Stopped || speed <= minimum || speed < 1e-6f) break;
+                p.Velocity *= MathF.Max(minimum, speed - speed * resistance) / speed;
+                break;
+            }
+            case A.SetVelocity:
+            {
+                // Speed along the particle's forward (Space 0) or its current direction (Space 1); NoSideways drops the rest.
+                if (p.Stopped) break;
+                float speed = Read(w, p, a, 0);
+                bool world = Read(w, p, a, 1) != 0, noSideways = Read(w, p, a, 2) != 0;
+                var along = world && p.Velocity.LengthSquared() > 1e-12f ? Vector3.Normalize(p.Velocity) : p.Forward;
+                var sideways = noSideways ? Vector3.Zero : p.Velocity - Vector3.Dot(p.Velocity, along) * along;
+                p.Velocity = along * speed + sideways;
+                break;
+            }
+            case A.MoveSpiral:
+            {
+                // R-Spiral: Theta (degrees) advances by RotateSpeed; the offset circles the flight line at Radius in the local XZ plane.
+                float theta = Float(p, a.Out(0)) + Read(w, p, a, 1), radius = Read(w, p, a, 0);
+                SetFloat(p, a.Out(0), theta);
+                float t = theta * MathF.PI / 180f;
+                p.Offset += radius * (MathF.Cos(t) * Vector3.Transform(Vector3.UnitX, p.Orientation) + MathF.Sin(t) * p.Up);
+                break;
+            }
+            case A.RandomSwirl:
+            {
+                // R-Swirl (approximate, judged by eye): a sideways drift at SwirlSpeed whose direction turns by
+                // BaseRate + DeltaRate per tick; it decays ×0.9 per tick, so it stays within 10 × SwirlSpeed of the line.
+                float angle = Float(p, a.Out(0)) + Read(w, p, a, 0) + Read(w, p, a, 1), speed = Read(w, p, a, 2);
+                SetFloat(p, a.Out(0), angle);
+                var side = MathF.Cos(angle) * Vector3.Transform(Vector3.UnitX, p.Orientation) + MathF.Sin(angle) * p.Up;
+                p.Swirl = p.Swirl * SwirlDecay + side * speed;
+                p.Offset += p.Swirl;
+                break;
+            }
+            case A.RotateX or A.RotateY:
+            {
+                // Spin about the local (Space 0) or world (Space 1) axis by Rate per tick; RotateVelocity turns the velocity too.
+                bool world = Read(w, p, a, 0) != 0, turnVelocity = Read(w, p, a, 2) != 0;
+                float rate = Read(w, p, a, 1);
+                var axis = a.Type == A.RotateX ? Vector3.UnitX : Vector3.UnitY;
+                var worldAxis = world ? axis : Vector3.Transform(axis, p.Orientation);
+                var turn = Quaternion.CreateFromAxisAngle(worldAxis, rate);
+                p.Orientation = Quaternion.Normalize(turn * p.Orientation);
+                if (turnVelocity) p.Velocity = Vector3.Transform(p.Velocity, turn);
+                break;
+            }
+            case A.StopIfSlow:
+                if (p.Velocity.Length() < Read(w, p, a, 0))
+                {
+                    p.Velocity = Vector3.Zero;
+                    p.Stopped = true;
+                }
+                break;
+
             default:
                 throw new NotSupportedException($"particle class {p.Class.Name}: action {a.Type} is not implemented");
         }
     }
+
+    private const float SwirlDecay = 0.9f;
 
     private static float Read(ParticleWorld w, Particle p, CompiledAction a, int input) => a.In(input).Read(p, w.Random);
 

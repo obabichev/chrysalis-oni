@@ -28,6 +28,9 @@ public sealed record CombatSettings
 
     /// <summary>R-ParticleCap: live particles at most; further creations are dropped and counted (slot particles never).</summary>
     public int MaxParticles { get; init; } = 4096;
+
+    /// <summary>R-PartGravity: MoveGravity's g in units per tick² (Oni's character gravity); the action scales it by its Fraction.</summary>
+    public float ParticleGravity { get; init; } = 0.06f;
 }
 
 /// <summary>

@@ -42,6 +42,15 @@ public sealed class Particle
     /// <summary>Units per tick.</summary>
     public Vector3 Velocity { get; internal set; }
 
+    /// <summary>
+    /// MoveSpiral's and RandomSwirl's sideways offset this tick (R-Spiral): added to <see cref="Position"/> where the
+    /// particle is drawn and where it collides; the line of flight itself stays straight.
+    /// </summary>
+    public Vector3 Offset { get; internal set; }
+
+    /// <summary>At rest for good (StopIfSlow, StickToWall): MoveLine, gravity, drag and SetVelocity no longer move it.</summary>
+    public bool Stopped { get; internal set; }
+
     /// <summary>The particle's frame: local +Y is its forward, +Z its up.</summary>
     public Quaternion Orientation { get; internal set; }
 
@@ -68,11 +77,17 @@ public sealed class Particle
     /// <summary>The particle's local +Y in world space.</summary>
     public Vector3 Forward => Vector3.Transform(Vector3.UnitY, Orientation);
 
+    /// <summary>The particle's local +Z in world space.</summary>
+    public Vector3 Up => Vector3.Transform(Vector3.UnitZ, Orientation);
+
     /// <summary>A Float variable (0 when the class has none of that name).</summary>
     public float Float(string variable) => Class.VariableIndex(variable) is >= 0 and var i ? Floats[i] : 0;
 
     /// <summary>A Color variable, 0xAARRGGBB (0 when the class has none of that name).</summary>
     public uint Color(string variable) => Class.VariableIndex(variable) is >= 0 and var i ? Colors[i] : 0;
+
+    /// <summary>RandomSwirl's sideways drift (R-Swirl).</summary>
+    internal Vector3 Swirl { get; set; }
 
     internal float[] Floats { get; }
     internal uint[] Colors { get; }

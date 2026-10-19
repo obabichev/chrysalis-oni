@@ -46,6 +46,19 @@ public static class ParticleClasses
     public static ParticleValue I(int value) => ParticleValue.Int(value);
     public static ParticleValue V(string variable) => ParticleValue.Variable(variable);
     public static ParticleValue N(string name) => ParticleValue.Instance(name);
+
+    /// <summary>
+    /// A w1_tap_p01-like bolt: 30 s life, MoveLine and the beam's shortening (1 → 0 at −22.5/s) in Update, Chop on
+    /// HitWall, collides with walls and characters and carries the damage owner.
+    /// </summary>
+    public static ParticleClassRecord Bolt(string name = "bolt") => New(name)
+        .Life(30)
+        .Flags(ParticleFlags1.CollideWithWalls | ParticleFlags1.CollideWithChars | ParticleFlags1.HasDamageOwner)
+        .Var("shortening", F(1))
+        .On(ParticleEvent.Update, ParticleActionType.MoveLine)
+        .On(ParticleEvent.Update, ParticleActionType.AnimateToValue, new[] { "shortening" }, F(-22.5f), F(0))
+        .On(ParticleEvent.HitWall, ParticleActionType.Chop)
+        .Build();
 }
 
 /// <summary>Builds a <see cref="ParticleClassRecord"/>; actions are grouped by event in event order (Update first).</summary>

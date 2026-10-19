@@ -25,6 +25,9 @@ public sealed class ParticleLibrary
         ParticleActionType.EnableAtTime, ParticleActionType.DisableAtTime, ParticleActionType.EnableNow,
         ParticleActionType.DisableNow, ParticleActionType.AmbientSound, ParticleActionType.EndAmbientSound,
         ParticleActionType.ImpulseSound, ParticleActionType.DamageEnvironment,
+        ParticleActionType.MoveLine, ParticleActionType.MoveGravity, ParticleActionType.MoveResistance,
+        ParticleActionType.SetVelocity, ParticleActionType.MoveSpiral, ParticleActionType.RotateX,
+        ParticleActionType.RotateY, ParticleActionType.StopIfSlow, ParticleActionType.RandomSwirl,
     };
 
     private ParticleLibrary(Dictionary<string, ParticleClass> classes, IReadOnlyList<string> warnings, ImpactData impacts)

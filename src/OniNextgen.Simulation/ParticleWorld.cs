@@ -132,8 +132,8 @@ public sealed class ParticleWorld
         float yScale = (c.Data.Flags1 & ParticleFlags1.UseSeparateYScale) != 0 ? c.YScale.Peek(p) : scale;
         float alpha = c.Alpha.Peek(p);
         if (p.Fading && p.FadeTicks > 0) alpha *= Math.Clamp(p.LifeLeft / p.FadeTicks, 0, 1);
-        var link = p.Link is { Alive: true } l ? l.Position : (Vector3?)null;
-        return new ParticleLook(p.Position, p.Orientation, p.Velocity, c.Display, c.Data.TexGeom, scale, yScale,
+        var link = p.Link is { Alive: true } l ? l.Position + l.Offset : (Vector3?)null;
+        return new ParticleLook(p.Position + p.Offset, p.Orientation, p.Velocity, c.Display, c.Data.TexGeom, scale, yScale,
             c.Rotation.Peek(p), alpha, c.Tint.PeekColor(p), c.XOffset.Peek(p), c.XShorten.Peek(p), link);
     }
 
@@ -178,6 +178,7 @@ public sealed class ParticleWorld
     {
         p.Age++;
         p.PreviousPosition = p.Position;
+        p.Offset = Vector3.Zero;
         Send(p, ParticleEvent.Update);
         if (!p.Alive) return;
         CountDown(p);
