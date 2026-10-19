@@ -407,10 +407,15 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
   ticks = 5 shots/s). Remaster: the player's w1 fires one shot per press, as a modern semi-automatic pistol (and as
   the user remembers it). A press is one tick of trigger, so the release delay still runs; a press while the last
   shot is under way (firing or its cooldown, `Weapon.TriggerBusy`) is buffered and fires on the first tick the weapon
-  can fire again (a press 5 ticks after a shot fires 12 ticks after it). Holding the trigger through the last round
-  does not auto-reload a semi-automatic weapon; a press on the empty magazine does (dry pull). Only the player's brain
-  applies it (`PlayerBrain`, classes in `SemiAutomatic.Classes`: `w1_tap`); AI holders and every other weapon (w2
-  automatic pistol included) keep the data's behaviour.
+  can fire again (a press 5 ticks after a shot fires 12 ticks after it), however long that takes. A press while the
+  trigger cannot reach the weapon (`Fighter.CanPullTrigger` false: a draw, holster or pickup playing, R-FireGate's stun,
+  hit, throw or melee attack, or a reload phase including the pauses before and after it) stays buffered for at most
+  the controller's input buffer (`ControllerSettings.InputBufferTicks`, 8 ticks, counted while it is blocked): a press
+  5 ticks before the trigger connects again fires on that tick, one 20 ticks before is dropped. A press emitted on a
+  tick whose own world step then closes the gate (a hit landing that tick) is still lost. Holding the trigger through
+  the last round does not auto-reload a semi-automatic weapon; a press on the empty magazine does (dry pull). Only the
+  player's brain applies it (`PlayerBrain`, classes in `SemiAutomatic.Classes`: `w1_tap`); AI holders and every other
+  weapon (w2 automatic pistol included) keep the data's behaviour.
 - **R-FireGate [R].** She fires and starts a reload only when alive and able to act: not thrown or lying down, not
   stunned or staggered (no controller hold except a block's), not in a knockdown, blow-up or dead landing, not in a hit
   reaction before its hit stun ends, and not in a melee attack animation (punch, kick, throw); a pickup, holster or
@@ -592,9 +597,10 @@ are the choices running them made necessary, tagged **[R]** like the others. The
 - **R-AimPoint as built.** The camera's centre ray meets the level or a fighter's bone spheres (else 5000 units out);
   the fighter faces the camera (combat stance), the aiming screen bends her toward the point, and each shot slot turns
   to it only when it lies within `Weapon.MaxAimTurn` = 45° of the barrel (a muzzle through a wall shoots along the
-  barrel). The laser sight follows the barrel, not the aim point, so it can end a little off the crosshair (w1 at a
-  standing partner: on his thighs while the shots go to the crosshair point); during a reload it points where the
-  reload pose holds the gun.
+  barrel). The laser sight follows the barrel, not the aim point. With the camera straight behind her it ended a little
+  off the crosshair (w1 at a standing partner: on his thighs while the shots went to the crosshair point); with
+  R-ShoulderCam (below) it ends at the crosshair ring in the same set-up. During a reload it points where the reload
+  pose holds the gun.
 - **R-ShoulderCam [R] (after the M4b feel test).** With the camera straight behind her the centre ray (the crosshair)
   ran through her head and hid the target. While she has a weapon drawn (not holstered, not unarmed, alive) the play
   camera blends, eased over 0.25 s and independent of the frame rate, to an over-the-shoulder framing (like Genshin

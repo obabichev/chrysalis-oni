@@ -35,6 +35,7 @@ public sealed class PlayerBrain : IBrain
 {
     private int _stanceUntil = int.MinValue;
     private bool _swapHeld, _fireHeld, _fireBuffered;
+    private int _fireBlocked;
 
     /// <summary>The controls of the next tick (the host sets them before each world step).</summary>
     public PlayerInput Input { get; set; }
@@ -55,10 +56,23 @@ public sealed class PlayerBrain : IBrain
         _fireHeld = i.Fire;
         if (armed && self.Weapon is { } held && SemiAutomatic.Applies(held.Class))
         {
-            // R-SemiAuto: a press is one tick of trigger; one made while the last shot is under way waits for it.
-            _fireBuffered |= firePressed;
-            fire = _fireBuffered && !held.TriggerBusy;
-            if (fire) _fireBuffered = false;
+            // R-SemiAuto: a press is one tick of trigger. One made while the last shot is under way waits for it as
+            // long as that takes; one she cannot use (draw, pickup, stun, melee, reload) waits at most the input buffer.
+            if (firePressed)
+            {
+                _fireBuffered = true;
+                _fireBlocked = 0;
+            }
+            fire = false;
+            if (_fireBuffered && !held.TriggerBusy)
+            {
+                if (self.CanPullTrigger)
+                {
+                    fire = true;
+                    _fireBuffered = false;
+                }
+                else if (++_fireBlocked > self.Controller.Settings.InputBufferTicks) _fireBuffered = false;
+            }
         }
         else _fireBuffered = false;
         if (punch || i.Kick) _stanceUntil = world.Tick + self.Stats.FightModeTicks;
@@ -90,7 +104,9 @@ public sealed class PlayerBrain : IBrain
 /// <summary>
 /// R-SemiAuto (remaster): weapon classes the player fires once per press, though their data says Automatic (hold to
 /// repeat). Original: w1_tap is Automatic (5 shots/s held); remaster: the player's w1 fires one shot per press, a press
-/// during the shot delay firing as soon as it ends. Other holders (AI) and other classes keep the data's behaviour.
+/// during the shot delay firing as soon as it ends, a press she cannot use yet (<see cref="Fighter.CanPullTrigger"/>)
+/// waiting at most the input buffer (ControllerSettings.InputBufferTicks). Other holders (AI) and other classes keep
+/// the data's behaviour.
 /// </summary>
 public static class SemiAutomatic
 {

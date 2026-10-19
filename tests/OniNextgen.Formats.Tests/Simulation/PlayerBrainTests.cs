@@ -239,6 +239,44 @@ public class PlayerBrainTests
         Assert.Equal(new[] { 1, 13 }, ShotTicks(d, brain, k, t => t is 1 or 2 or 6, 40));
     }
 
+    /// <summary>
+    /// The player with w1_tap one round short and a spare clip reloads (R) on tick 1 (the trigger does not reach the
+    /// weapon until the pause after the reload is over) and clicks fire on tick <paramref name="click"/>; the ticks it
+    /// fired on, and the first tick the trigger reached the weapon again.
+    /// </summary>
+    private static (List<int> Shots, int Open) ClickDuringReload(int click)
+    {
+        var d = new CombatDriver(null, null, WeaponClasses.Library());
+        var k = d.Add(Vector3.Zero, 0, setup: CombatDriver.KonokoArmed);
+        k.Arm(new Weapon(WeaponClasses.Pistol("w1_tap"), 9));
+        k.Inventory.Clips = 1;
+        var brain = new PlayerBrain();
+        k.Brain = brain;
+        var shots = new List<int>();
+        int open = -1;
+        for (int t = 1; t <= 120; t++)
+        {
+            if (open < 0 && t > 1 && k.CanPullTrigger) open = t;   // the brain of tick t sees the state after tick t − 1
+            brain.Input = new PlayerInput(0, 0, LookNorth, Fire: t == click, Reload: t == 1);
+            int before = k.Weapon!.ShotsFired;
+            d.Run(1);
+            if (k.Weapon.ShotsFired > before) shots.Add(t);
+        }
+        return (shots, open);
+    }
+
+    [Fact]
+    public void Semi_automatic_press_she_cannot_use_waits_at_most_the_input_buffer()
+    {
+        var (none, open) = ClickDuringReload(0);
+        Assert.Empty(none);
+        Assert.True(open > 25, $"the reload blocks the trigger until tick {open}");
+        Assert.Equal(new[] { open }, ClickDuringReload(open - 5).Shots);    // 5 ticks early: buffered, fires when it opens
+        Assert.Equal(new[] { open }, ClickDuringReload(open - 8).Shots);    // the buffer's last tick
+        Assert.Empty(ClickDuringReload(open - 9).Shots);
+        Assert.Empty(ClickDuringReload(open - 20).Shots);                    // 20 ticks early: dropped
+    }
+
     [Fact]
     public void Automatic_weapons_and_non_player_holders_keep_the_data_behaviour()
     {

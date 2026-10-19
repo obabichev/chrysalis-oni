@@ -105,6 +105,13 @@ public sealed class Fighter
     /// <summary>A reload has begun and not reached the reload overlay's action frame (R-ReloadCancel can still stop it).</summary>
     public bool Reloading => Weapon?.Phase is WeaponPhase.ReloadPause or WeaponPhase.Reloading;
 
+    /// <summary>
+    /// A trigger pulled now reaches the weapon: it is drawn, no pickup, holster or draw plays, she can use it (R-FireGate)
+    /// and it is not in a reload phase (the pauses before and after included). R-SemiAuto buffers a press while not.
+    /// </summary>
+    public bool CanPullTrigger => TriggerConnected(CanUseWeapon())
+        && Weapon!.Phase is not (WeaponPhase.ReloadPause or WeaponPhase.Reloading or WeaponPhase.AfterReload);
+
     /// <summary>What her weapon did on the last tick (shots, a dry pull).</summary>
     public WeaponTick LastFire { get; private set; }
 
@@ -334,7 +341,7 @@ public sealed class Fighter
         if (Reloading && !Controller.OnFloor) InterruptReload();
         bool usable = CanUseWeapon();
         if (!usable) weapon.Interrupt();   // R-FireGate: a stun or hit cuts a burst or a warm-up at once
-        bool able = Armed && _pickup is null && _holsterAnimation is null && usable;
+        bool able = TriggerConnected(usable);
         Aim = Armed && AimPoint is { } point ? AnglesTo(point) : null;
         var input = able ? new WeaponInput(Intent.Fire, Intent.AltFire) : default;
         LastFire = weapon.Step(input, Grip(), Armed ? AimPoint : null, Inaccuracy);
@@ -373,6 +380,9 @@ public sealed class Fighter
     /// staggered or held by a reaction (a block's hold does not count), not in a hit, knockdown or blow-up reaction (a
     /// hit reaction until its hit stun ends) and not in a melee attack. The Normal shot's hit overlay does not stop her.
     /// </summary>
+    /// <summary>The triggers count: a drawn weapon, no pickup, holster or draw playing, and <paramref name="usable"/> (R-FireGate).</summary>
+    private bool TriggerConnected(bool usable) => Armed && _pickup is null && _holsterAnimation is null && usable;
+
     private bool CanUseWeapon()
     {
         var c = Controller;

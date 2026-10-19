@@ -407,7 +407,8 @@ Final windowed checks (2026-10-19, on 25e4ff6 plus docs): `dotnet test` 692 pass
   the mercury bow's knockdown, the screamer's and the Van de Graaff's homing, blast falloff, knockback, the wave motion
   cannon's warm-up.
 - The controls: left click fire (punch unarmed), F punch, right click kick, middle click fire2, R reload, Q pick up or
-  holster/draw, E drop, F5 respawn, G spawn; auto-reload when firing on empty (also with the trigger held).
+  holster/draw, E drop, F5 respawn, G spawn; auto-reload when firing on empty (also with the trigger held, except the player's semi-automatic `w1_tap`, R-SemiAuto:
+  it reloads on the next click on the empty magazine).
 - Aiming without assist: the crosshair is the screen centre, so with the default camera (behind her, pitch −0.25 rad)
   it sat on the back of her head and the target was hidden behind her at 4 m (hud.png). Done after the feel test:
   R-ShoulderCam (below).
@@ -446,7 +447,8 @@ Final windowed checks (2026-10-19, on 25e4ff6 plus docs): `dotnet test` 692 pass
 - Dropped weapons stay (R-Drop, remaster): drop a gun (E) or knock an armed partner down and wait well over 90 s: the
   gun still lies there. With `--weapon-fade` it lies 80 s, then fades out over 10 s and is gone (placed guns never fade).
 - R-SemiAuto: with `w1_tap` (level 2's start, or from the B rack) each left click fires one shot, holding fires one shot only, and a click
-  during the shot delay fires as soon as it ends (no lost click when tapping fast); `w2_sap` still fires while held, and
+  during the shot delay fires as soon as it ends; a click while she cannot fire (drawing, picking up, stunned, punching,
+  reloading) waits at most 8 ticks for the trigger to connect, then is dropped; `w2_sap` still fires while held, and
   partners with `w1_tap` still fire short bursts.
 - Weapon rack: B (or `--armory`) lays w1…w9 and w11 in a row 3 m in front of Konoko, 1.75 m apart, w1 on her left, each
   with two clips (red boxes) or cells (green) just beyond it; all fall to the floor; Q picks each up, full; B again
