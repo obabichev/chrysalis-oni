@@ -424,8 +424,9 @@ public partial class PlayMode : Node3D
         {
             // There is no target lock: a scripted duel or range aims the camera at its nearest living partner every tick,
             // as a player aims with the mouse, so the combat stance and the shots face it.
+            // With the shoulder offset (R-ShoulderCam) it turns so the centre ray, not the pivot's line, crosses him.
             var to = aim.Ground - _player.Ground;
-            if (to.LengthSquared() > 1e-6f) _camera.Orbit(MathF.Atan2(to.X, to.Y) + MathF.PI, _camera.Pitch, _camera.Distance);
+            if (to.LengthSquared() > 1e-6f) _camera.Orbit(_camera.YawToward(Target(aim.Position)), _camera.Pitch, _camera.Distance);
         }
         // The weapon aims where the camera's centre ray first meets the level or a character (R-AimPoint).
         var aimRay = _camera.CentreRay();
@@ -591,6 +592,7 @@ public partial class PlayMode : Node3D
             view.Render(alpha, delta, camera, view.Fighter != p || _camera.ArmLength >= HideWithin);
         RenderItems(alpha);
         if (camera is not null) _particles?.Render(alpha, camera);
+        _camera.Aiming = p.Armed && p.Alive;   // R-ShoulderCam: over the shoulder while a weapon is drawn
         _camera.Follow(Target(p.Controller.InterpolatedPosition(alpha)), delta);
         RenderHud();
     }

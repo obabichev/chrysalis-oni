@@ -595,6 +595,17 @@ are the choices running them made necessary, tagged **[R]** like the others. The
   barrel). The laser sight follows the barrel, not the aim point, so it can end a little off the crosshair (w1 at a
   standing partner: on his thighs while the shots go to the crosshair point); during a reload it points where the
   reload pose holds the gun.
+- **R-ShoulderCam [R] (after the M4b feel test).** With the camera straight behind her the centre ray (the crosshair)
+  ran through her head and hid the target. While she has a weapon drawn (not holstered, not unarmed, alive) the play
+  camera blends, eased over 0.25 s and independent of the frame rate, to an over-the-shoulder framing (like Genshin
+  Impact's aiming mode): 0.6 m to the camera's right of the pivot and 2.0 m behind that point (or the user's zoom when
+  closer); the pivot stays at 1.45 m × body scale above her feet, already her shoulder height (Konoko is 1.71 m), so
+  she stands left of the screen centre and the crosshair is clear of her body. It blends back on holster, drop,
+  death; a respawn or a reset starts from the plain orbit. Collision: the sphere is swept sideways from the pivot to
+  the shoulder point first (a wall on the right shortens the offset, `Margin` short of it), then backward from there.
+  Mouse look stays direct. A scripted range or duel turns the camera so the centre ray, not the pivot's line, crosses
+  its partner (`PlayCamera.YawToward`: asin(offset / distance) to the left). Seen (w1 at a standing partner, level 1):
+  the laser now ends at the crosshair ring on him (before: on his thighs). `game/src/PlayCamera.cs`.
 - **Grip pose.** The weapon sits in the weapon-hand fist of the pose without the transition blend (animation frame,
   weapon and hit overlays, aiming screen), so muzzles and drawn guns agree except during blends (≤ 8 ticks).
 - **R-OverlayPose.** Replaced bones take the overlay's rotation; used-but-not-replaced bones add the overlay's rotation
