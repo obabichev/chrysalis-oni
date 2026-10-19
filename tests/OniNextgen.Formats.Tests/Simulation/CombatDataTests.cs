@@ -89,6 +89,47 @@ public class CombatDataTests
     }
 
     [Fact]
+    public void Oncc_armed_fields_are_read_from_their_offsets_and_become_shooter_stats()
+    {
+        var payload = SyntheticCharacters.ClassPayload(1, 2, 3, 1, 1);
+        for (int i = 0; i < 7; i++) BitConverter.GetBytes(i / 10f).CopyTo(payload, 0xC68 + 4 * i - 8);
+        BitConverter.GetBytes(0.5f).CopyTo(payload, 0xC84 - 8);
+        payload[0xC94 - 8] = 1;
+        BitConverter.GetBytes(Link.Encode(7)).CopyTo(payload, 0xC44 - 8);
+        foreach (var (at, value) in new[] { (0x140, 0.5f), (0x144, 25f), (0x148, 1f) }) BitConverter.GetBytes(value).CopyTo(payload, at - 8);
+        foreach (var (at, value) in new[] { (0x14C, 0), (0x150, 5), (0x154, 15), (0x158, 60) }) BitConverter.GetBytes(value).CopyTo(payload, at - 8);
+        int skill2 = 0x15C + 2 * 24 - 8;
+        foreach (var (i, value) in new[] { 0.3f, 0.0105f, 0.05f, 0.5f, 1.5f }.Select((v, i) => (i, v)))
+            BitConverter.GetBytes(value).CopyTo(payload, skill2 + 4 * i);
+        BitConverter.GetBytes((ushort)15).CopyTo(payload, skill2 + 20);
+        BitConverter.GetBytes((ushort)45).CopyTo(payload, skill2 + 22);
+        var b = new DatFileBuilder();
+        b.Add("ONCC", "ONCCninja", payload);
+
+        var armed = Oncc.ReadArmed(new InstanceRef(InstanceFile.Parse("t.dat", b.Build()), 0));
+
+        Assert.True(armed.LeftHanded);
+        Assert.Equal(new[] { 0f, 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f }, armed.DamageFactors);
+        Assert.Equal(0.5f, armed.BossShieldProtectAmount);
+        Assert.Equal(Link.Encode(7), armed.BodyMaterials);
+        Assert.Equal(new OnccTargeting(0.5f, 25, 5, 15, 60, 1, 0), armed.Targeting);
+        Assert.Equal(13, armed.WeaponSkills.Count);
+        var expectedSkill = new OnccWeaponSkill(0.3f, 0.0105f, 0.05f, 0.5f, 1.5f, 15, 45);
+        Assert.Equal(expectedSkill, armed.WeaponSkills[2]);
+
+        var materials = Enumerable.Repeat("Cloth", Bones.Count).ToArray();
+        var shooter = ShooterStats.From(armed, materials);
+        Assert.Equal((int)Bone.LeftFist, shooter.WeaponHandBone);
+        Assert.Equal((int)Bone.RightFist, ShooterStats.Default.WeaponHandBone);
+        Assert.Same(materials, shooter.BodyMaterials);
+        var mode = new OnwcFiringMode(0, Vector3.UnitX, Vector3.Zero, 900, 10, 2.5f, 300, 12, 900, 2, 0, 0, 0, 180, 3, 0.1f);
+        Assert.Equal(expectedSkill, shooter.SkillFor(mode));
+        Assert.Equal(ShooterStats.NeutralSkill, shooter.SkillFor(mode with { SkillIndex = 13 }));
+        Assert.All(ShooterStats.Default.BodyMaterials, m => Assert.Equal("Default", m));
+        Assert.Equal(new float[7], ShooterStats.Default.DamageFactors);
+    }
+
+    [Fact]
     public void LoadPlaced_loads_every_placed_class_once_in_placement_order_and_skips_unresolved_ones()
     {
         using var dir = new TempDir();
@@ -107,6 +148,8 @@ public class CombatDataTests
 
         var player = PlayerLoader.Load(data, 1)!;
         Assert.Equal(new CombatStats(0, 0, 0, 0, false), player.Class.Stats);   // the synthetic classes have no combat block
+        Assert.Equal(ShooterStats.Default.BodyMaterials, player.Class.Shooter.BodyMaterials);   // no CBPM link
+        Assert.Same(player.Class.Shooter, FighterSetup.From(player.Class).Shooter);
         Assert.Equal(50, player.Placement.AdditionalHealth);                    // PlacementPayloads writes 50 at 0x1C8
         Assert.Equal(50, player.Health);
     }

@@ -23,6 +23,28 @@ public sealed record OnccAir(float FallGravity, float JumpGravity, float JumpSta
 /// </summary>
 public sealed record OnccCombat(int Health, int FightModeTicks, ushort DazedMin, ushort DazedMax, bool KnockdownResistant);
 
+/// <summary>
+/// One of the ONCC's 13 AI weapon-skill blocks (24 bytes from 0x15C; docs/formats/weapons.md §6.2), indexed by a firing
+/// mode's SkillIndex (1 = w1 … 12 = w12). Angles in radians, delays in ticks.
+/// </summary>
+public sealed record OnccWeaponSkill(float RecoilCompensation, float BestAimingAngle, float ShotGroupError,
+    float ShotGroupDecay, float ShootingInaccuracyMultiplier, ushort MinShotDelay, ushort MaxShotDelay);
+
+/// <summary>
+/// The ONCC's AI aim-prediction block (0x140–0x15B, OniSplit's AITargeting): the wild first shot (angle × distance,
+/// at most StartleMissDistance) and target prediction in ticks. PredictPositionDelayFrames is 0 in every class.
+/// </summary>
+public sealed record OnccTargeting(float StartleMissAngle, float StartleMissDistance, int PredictDelayFrames,
+    int PredictVelocityFrames, int PredictTrendFrames, float PredictAmount, int PredictPositionDelayFrames = 0);
+
+/// <summary>
+/// The ONCC fields firearms use (docs/formats/characters.md, weapons.md §2.1, particles.md §6.1): weapon hand (0xC94,
+/// 1 = left), the 7 damage-type factors (0xC68, resistance to stun and knockback by particle damage type), the boss
+/// shield amount (0xC84), the 13 AI weapon skills (0x15C), aim prediction (0x140) and the raw CBPM link (0xC44).
+/// </summary>
+public sealed record OnccArmed(bool LeftHanded, IReadOnlyList<float> DamageFactors, float BossShieldProtectAmount,
+    IReadOnlyList<OnccWeaponSkill> WeaponSkills, OnccTargeting Targeting, int BodyMaterials);
+
 public static class Oncc
 {
     public static readonly Tag Id = Tag.Parse("ONCC");
@@ -50,6 +72,28 @@ public static class Oncc
         if (r.Size < MinSize) throw r.Error(0, $"instance is {r.Size} bytes, expected at least 0x{MinSize:X}");
         return new OnccAir(r.ReadSingle(0x08), r.ReadSingle(0x0C), r.ReadSingle(0x10), r.ReadSingle(0x14),
             r.ReadSingle(0x18), r.ReadUInt16(0x1C), r.ReadUInt16(0x1E), r.ReadSingle(0x20), r.ReadSingle(0x24));
+    }
+
+    public const int WeaponSkillCount = 13, DamageTypeCount = 7;
+
+    public static OnccArmed ReadArmed(InstanceRef instance)
+    {
+        var r = new InstanceReader(instance, Id);
+        if (r.Size < MinSize) throw r.Error(0, $"instance is {r.Size} bytes, expected at least 0x{MinSize:X}");
+        var factors = new float[DamageTypeCount];
+        for (int i = 0; i < DamageTypeCount; i++) factors[i] = r.ReadSingle(0xC68 + 4 * i);
+        var skills = new OnccWeaponSkill[WeaponSkillCount];
+        for (int i = 0; i < WeaponSkillCount; i++)
+        {
+            int at = 0x15C + 24 * i;
+            skills[i] = new OnccWeaponSkill(r.ReadSingle(at), r.ReadSingle(at + 4), r.ReadSingle(at + 8),
+                r.ReadSingle(at + 12), r.ReadSingle(at + 16), r.ReadUInt16(at + 20), r.ReadUInt16(at + 22));
+        }
+        // AITargeting: StartleMissAngle, StartleMissDistance, PredictAmount, PredictPositionDelayFrames,
+        // PredictDelayFrames, PredictVelocityFrames, PredictTrendFrames.
+        var targeting = new OnccTargeting(r.ReadSingle(0x140), r.ReadSingle(0x144), r.ReadInt32(0x150),
+            r.ReadInt32(0x154), r.ReadInt32(0x158), r.ReadSingle(0x148), r.ReadInt32(0x14C));
+        return new OnccArmed(r.ReadByte(0xC94) != 0, factors, r.ReadSingle(0xC84), skills, targeting, r.ReadInt32(0xC44));
     }
 
     public static OnccCombat ReadCombat(InstanceRef instance)

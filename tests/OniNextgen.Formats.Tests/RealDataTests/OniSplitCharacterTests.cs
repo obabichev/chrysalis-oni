@@ -4,6 +4,7 @@ using OniNextgen.Formats.Container;
 using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
 using OniNextgen.Formats.Tests.Support;
+using OniNextgen.Simulation;
 
 namespace OniNextgen.Formats.Tests.RealDataTests;
 
@@ -110,7 +111,7 @@ public class OniSplitCharacterTests
                     var ours = $"{Name(r.BodySet)} {Name(r.BodyTextures)} {Name(r.Animations)} {OniSplitXml.Text(r.MinBodySize)} {OniSplitXml.Text(r.MaxBodySize)}";
                     var theirs = $"{x.Element("BodySet")!.Value} {x.Element("BodyTextures")!.Value} {x.Element("Animations")!.Value} " +
                                  $"{x.Element("MinBodySizeFactor")!.Value} {x.Element("MaxBodySizeFactor")!.Value}";
-                    if (ours != theirs) failures.Add($"{set} {files.Level.FileName} {d.Name}: ours '{ours}', OniSplit '{theirs}'");
+                    if (Numbers(ours) != Numbers(theirs)) failures.Add($"{set} {files.Level.FileName} {d.Name}: ours '{ours}', OniSplit '{theirs}'");
 
                     var textures = files.Resolve(oncc, r.BodyTextures)!.Value;
                     var ourNames = Trma.Read(textures).Select(l => files.LinkedDescriptor(textures, l)?.Name ?? "");
@@ -123,5 +124,102 @@ public class OniSplitCharacterTests
         }
         Assert.True(failures.Count == 0, $"{failures.Count} failures:\n{string.Join("\n", failures.Take(30))}");
         Assert.Equal(124 + 566, compared);
+    }
+
+    /// <summary>
+    /// The firearm fields of every class (AE level0, vanilla level files) against OniSplit's ONCC XML: weapon hand,
+    /// damage factors, boss shield, aim prediction, the 13 weapon skills and the CBPM materials (inline in the XML).
+    /// </summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar, RealData.ReferenceVar)]
+    public void Armed_fields_match_OniSplit_xml()
+    {
+        var failures = new List<string>();
+        int compared = 0;
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            foreach (int n in set == "ae" ? new[] { 0 } : data.LevelNumbers.ToArray())
+            {
+                using var files = data.OpenFiles(n);
+                string xml = Path.Combine(RealData.Reference!, set, $"level{n}_Final", n == 0 ? "xml" : "xml-chars");
+                foreach (var d in files.Level.Instances.Where(d => d.Tag == Oncc.Id && !d.IsPlaceholder))
+                {
+                    var oncc = new InstanceRef(files.Level, d.Index);
+                    var armed = Oncc.ReadArmed(oncc);
+                    var shooter = CombatClassLoader.LoadShooter(files, oncc).BodyMaterials;
+                    var doc = XDocument.Load(OniSplitXml.FileFor(xml, d.Name!)).Root!;
+                    var x = doc.Elements().First();
+                    string F(float v) => OniSplitXml.Text(v);
+                    var t = armed.Targeting;
+                    var ours = string.Join(" | ", armed.LeftHanded ? "1" : "0", string.Join(" ", armed.DamageFactors.Select(F)),
+                        F(armed.BossShieldProtectAmount),
+                        $"{F(t.StartleMissAngle)} {F(t.StartleMissDistance)} {F(t.PredictAmount)} {I(t.PredictPositionDelayFrames)} {I(t.PredictDelayFrames)} {I(t.PredictVelocityFrames)} {I(t.PredictTrendFrames)}",
+                        string.Join(" / ", armed.WeaponSkills.Select(k =>
+                            $"{F(k.RecoilCompensation)} {F(k.BestAimingAngle)} {F(k.ShotGroupError)} {F(k.ShotGroupDecay)} {F(k.ShootingInaccuracyMultiplier)} {I(k.MinShotDelay)} {I(k.MaxShotDelay)}")),
+                        string.Join(" ", shooter));
+                    string cbpmId = x.Element("BodyMaterials")!.Value.Trim().TrimStart('#');
+                    var cbpm = doc.Elements("CBPM").FirstOrDefault(e => e.Attribute("id")?.Value == cbpmId);
+                    var theirs = string.Join(" | ", x.Element("WeaponHand")!.Value.Trim(),
+                        string.Join(" ", x.Element("DamageFactors")!.Elements().Select(e => e.Value.Trim())),
+                        x.Element("BossShieldProtectAmount")!.Value.Trim(),
+                        string.Join(" ", x.Element("AIConstants")!.Element("Targeting")!.Elements().Select(e => e.Value.Trim())),
+                        string.Join(" / ", x.Element("AIConstants")!.Element("WeaponSkills")!.Elements()
+                            .Select(k => string.Join(" ", k.Elements().Select(e => e.Value.Trim())))),
+                        cbpm is null ? string.Join(" ", Enumerable.Repeat("Default", Bones.Count))
+                            : string.Join(" ", cbpm.Element("Materials")!.Elements().Select(e => e.Value.Trim() is { Length: > 4 } m ? m[4..] : "Default")));
+                    if (Numbers(ours) != Numbers(theirs)) failures.Add($"{set} {files.Level.FileName} {d.Name}:\n  ours    {ours}\n  OniSplit {theirs}");
+                    compared++;
+                }
+            }
+        }
+        Assert.True(failures.Count == 0, $"{failures.Count} failures:\n{string.Join("\n", failures.Take(10))}");
+        Assert.Equal(124 + 566, compared);
+    }
+
+    /// <summary>Tokens that parse as numbers become float32 round-trip text (OniSplit prints more digits).</summary>
+    private static string Numbers(string text) => string.Join(" ", text.Split(' ').Select(t =>
+        float.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out float f) ? OniSplitXml.Text(f) : t));
+
+    /// <summary>Konoko resists half of MajorStun's stun and a quarter of MinorKnockdown (particles.md §6.1).</summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Konoko_damage_factors()
+    {
+        foreach (var (_, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            using var files = data.OpenLevel(1);
+            var konoko = CharacterLoader.Find(files, "konoko_generic")!.Value;
+            var armed = Oncc.ReadArmed(konoko);
+            Assert.Equal(new[] { 0f, 0, 0.5f, 0.25f, 0, 0, 0 }, armed.DamageFactors);
+            Assert.False(armed.LeftHanded);
+            var materials = CombatClassLoader.LoadShooter(files, konoko).BodyMaterials;
+            Assert.Equal("Flesh", materials[(int)Bone.Head]);
+            Assert.Equal("Armor", materials[(int)Bone.Chest]);
+            Assert.Equal("Cloth", materials[(int)Bone.Pelvis]);
+        }
+    }
+
+    /// <summary>Only ninjas hold the weapon in the left hand (weapons.md §2.1).</summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Only_ninjas_are_left_handed()
+    {
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var left = new SortedSet<string>(StringComparer.Ordinal);
+            int classes = 0;
+            foreach (int n in set == "ae" ? new[] { 0 } : data.LevelNumbers.ToArray())
+            {
+                using var files = data.OpenFiles(n);
+                foreach (var d in files.Level.Instances.Where(d => d.Tag == Oncc.Id && !d.IsPlaceholder))
+                {
+                    classes++;
+                    if (Oncc.ReadArmed(new InstanceRef(files.Level, d.Index)).LeftHanded) left.Add(d.Name!);
+                }
+            }
+            Assert.True(classes > 100);
+            Assert.NotEmpty(left);
+            Assert.All(left, name => Assert.True(name.Contains("ninja"), $"{set}: {name} is left-handed"));
+        }
     }
 }

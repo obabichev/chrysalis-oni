@@ -13,12 +13,15 @@ public sealed class FighterSetup
     public CombatStats Stats { get; init; } = CombatStats.Konoko;
     public ControllerSettings Settings { get; init; } = new();
 
+    /// <summary>Weapon hand, damage factors, AI weapon skills and body materials (R-Grip, particles.md §6.1).</summary>
+    public ShooterStats Shooter { get; init; } = ShooterStats.Default;
+
     /// <summary>The bone spheres the hit test uses (R-HitTest).</summary>
     public required IHitShape Shape { get; init; }
 
     public static FighterSetup From(CombatClass c) => new()
     {
-        Name = c.Name, Moves = c.Moves, Stats = c.Stats, Settings = c.Settings,
+        Name = c.Name, Moves = c.Moves, Stats = c.Stats, Settings = c.Settings, Shooter = c.Shooter,
         Shape = new PosedHitShape(c.Character.Body, c.Character.BodyScale),
     };
 }

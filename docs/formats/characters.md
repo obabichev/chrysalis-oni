@@ -38,12 +38,18 @@ the rest as raw bytes.
 ### Fields
 | Offset | Type | Meaning | |
 |---|---|---|---|
+| 0x128 | uint32 | AI flags (NoStartleAnim, EnableMeleeFireDodge, ShootDodge, …) | raw |
+| 0x12C | float | AI rotation speed | raw |
+| 0x130 / 0x132 | uint16 ×2 | dazed min / max frames (AI wait before getting up) | M4 |
+| 0x134 / 0x138 / 0x13C | int32, float ×2 | dodge react frames, dodge time scale, dodge weight scale | raw |
+| 0x140 | float ×3, int32 ×4 | AI targeting (OniSplit `AITargeting`): StartleMissAngle 0x140, StartleMissDistance 0x144, PredictAmount 0x148, PredictPositionDelayFrames 0x14C (0 in every class), PredictDelayFrames 0x150, PredictVelocityFrames 0x154, PredictTrendFrames 0x158 (Konoko 0.5, 25, 1, 0, 5, 15, 60) | **4b** |
+| 0x15C | 13 × 24 B | `AIWeaponSkill` blocks indexed by an ONWC firing mode's SkillIndex (0 unused, 1 = w1 … 12 = w12): float RecoilCompensation, BestAimingAngle, ShotGroupError, ShotGroupDecay, ShootingInaccuracyMultiplier, uint16 MinShotDelay, MaxShotDelay | **4b** |
 | 0x434 | link | ONCV variant (always set; vanilla: placeholder → level0) | raw |
 | 0x438 | link | ONCP particles (unnamed, local) | raw |
 | 0x43C | link | ONIA impacts (unnamed; null in 36 AE / 211 vanilla classes) | raw |
 | 0xC3C | link | **TRBS** body set (always local, never null) | **now** |
 | 0xC40 | link | **TRMA** body textures (always local, never null) | **now** |
-| 0xC44 | link | CBPM body materials (unnamed) | raw |
+| 0xC44 | link | CBPM body materials (unnamed; below) | **4b** |
 | 0xC48 | link | CBPI body impacts (unnamed) | raw |
 | 0xC4C | uint32 | fight-mode timer (frames, e.g. 300) | raw |
 | 0xC50 | uint32 | idle animation 1 delay (frames, e.g. 30000) | raw |
@@ -52,13 +58,13 @@ the rest as raw bytes.
 | 0xC5C | uint32 | feet bits (OniSplit: `LeftFoot RightFoot`) | raw |
 | 0xC60 | float | **min body size factor** | **now** |
 | 0xC64 | float | **max body size factor** | **now** |
-| 0xC68 | float[7] | damage-type factors | raw |
-| 0xC84 | float | boss shield protect amount | raw |
+| 0xC68 | float[7] | damage-type factors: resistance to a particle's stun and knockback by damage type 0–6 (Konoko 0, 0, 0.5, 0.25, 0, 0, 0) | **4b** |
+| 0xC84 | float | boss shield protect amount (read; used from milestone 5) | **4b** |
 | 0xC88 | link | **TRAC** animation collection | **now** |
 | 0xC8C | link | TRSC aiming screens (see below) | **now** (link only) |
 | 0xC90 | uint16 | AI rate of fire | raw |
 | 0xC92 | uint16 | death delete delay (frames) | raw |
-| 0xC94 | uint8 | weapon hand (OniSplit `WeaponHand`; wiki: left-handed) | raw |
+| 0xC94 | uint8 | weapon hand: 1 = left (only the `ninja*`, `super_ninja` and `ninjabot` classes), 0 = right | **4b** |
 | 0xC95 | uint8 | has Daodan powers | raw |
 | 0xC96 | uint8 | has supershield | raw |
 | 0xC97 | uint8 | can't-touch-this (knockdown resistance) | raw |
@@ -100,6 +106,13 @@ placeholders that character collections list but no file contains, in both data 
 `TRAMKONCOMpunch_low_thw_tgt`, `TRAMKONCOMcrouch_block1`, `TRAMKONCOMthrow_rev`, `TRAMKONRIFturn_right`,
 `TRAMKONOKOlev18_ZomStand`, `TRAMKONOKOcorner_hide`, `TRAMKONPIScorner_hide`, `TRAMNINRIFturn_right` (OniSplit's DAE
 export logs the same "Cannot find instance" names). They are skipped when collections are merged.
+
+### CBPM: body-part materials
+19 `Mtrl` links at 0x08, one per bone in `Bone` order (pelvis first). Unnamed and local in both sets; in vanilla
+level files the links are placeholders (`MtrlCloth` …) into level0, so the material is the linked name without its
+`Mtrl` prefix. Konoko: Cloth on pelvis, thighs, mid, right arm, wrists and fists; Armor on calves, feet, chest,
+shoulders and left arm; Flesh on neck and head. Every class has one; a missing link would read as `Default`. Checked against OniSplit's inline `<CBPM>` for
+all 124 AE and 566 vanilla classes (`OniSplitCharacterTests.Armed_fields_match_OniSplit_xml`).
 
 ### TRSC: aiming-screen collection (96 bytes) and ONCV/ONCP
 - **TRSC:** uint16 count at 0x1E, links to TRAS from 0x20 (11–14 entries). TRAS are aiming overlays for weapons:
@@ -167,10 +180,10 @@ The terminator ends exactly at the block size in every level of both sets.
 | 0x1CC | uint32 | job: 0 none, 1 idle, 2 guard, 3 patrol, 4 team battle (seen: 0, 1, 3) |
 | 0x1D0 | int16 | patrol path id (PATR) |
 | 0x1D2 | int16[3] | combat (CMBT), melee (MELE), neutral (NEUT) behaviour ids; −1 = none |
-| 0x1D8 | uint16[10] | inventory use/drop pairs: ammo, energy cells, hypos, shields, invisibility |
+| 0x1D8 | uint16[10] | inventory use/drop pairs: ballistic clips (0x1D8 use = spare clips), energy cells (0x1DC use = spare cells), hypos, shields, invisibility |
 | 0x1EC | 4 B | unused (zero in all data) |
 | 0x1F0 | uint32 | team: 0 Konoko, 1 TCTF, 2 Syndicate, 3 Neutral, 4 SecurityGuard, 5 RogueKonoko, 6 Switzerland, 7 SyndicateAccessory |
-| 0x1F4 | uint32 | ammo percentage |
+| 0x1F4 | uint32 | ammo percentage: fullness of the starting magazine (R-Magazine) |
 | 0x1F8 | int32[4] | alert: initial, minimal, job start, investigate (0 lull … 4 combat) |
 | 0x208 | uint32 | alarm groups bitset |
 | 0x20C | int32[4] | pursuit modes (0 none, 1 forget, 2 go to, 3 wait, 4 look, 5 move, 6 hunt, 7 glance) |

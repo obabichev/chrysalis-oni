@@ -140,3 +140,23 @@ public static class Tmbd
         return result;
     }
 }
+
+/// <summary>A class's body-part materials (CBPM, linked from ONCC 0xC44): 19 Mtrl links in bone order at 0x08.</summary>
+public static class Cbpm
+{
+    public static readonly Tag Id = Tag.Parse("CBPM");
+
+    /// <summary>The 19 material names (without the Mtrl prefix) in <see cref="Bone"/> order; a null link reads as Default.</summary>
+    public static IReadOnlyList<string> ReadMaterials(LevelFiles files, InstanceRef cbpm)
+    {
+        var r = new InstanceReader(cbpm, Id);
+        if (r.Size < 0x08 + 4 * Bones.Count) throw r.Error(0, $"instance is {r.Size} bytes, expected {0x08 + 4 * Bones.Count}");
+        var names = new string[Bones.Count];
+        for (int i = 0; i < Bones.Count; i++)
+        {
+            string? name = files.LinkedDescriptor(cbpm, r.ReadInt32(0x08 + 4 * i))?.Name;
+            names[i] = name is null ? "Default" : name.StartsWith("Mtrl", StringComparison.Ordinal) ? name[4..] : name;
+        }
+        return names;
+    }
+}
