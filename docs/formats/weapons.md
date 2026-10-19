@@ -25,7 +25,7 @@ Offsets include the 8-byte instance header. Verified against OniSplit's XML for 
 | Offset | Type | OniSplit XML | Meaning |
 |---|---|---|---|
 | 0x008 | float[3] | `LaserSight/Origin` | Laser origin, weapon space [W] |
-| 0x014 | float[3] | `Stiffness`, `AdditionalAzimuth`, `AdditionalElevation` | **Laser direction vector** (unit length). OniSplit's names are misleading: the three floats always equal firing mode 0's `Direction` (to 1e-4) [D] |
+| 0x014 | float[3] | `Stiffness`, `AdditionalAzimuth`, `AdditionalElevation` | **Laser direction vector** (unit length). OniSplit's names are misleading: the three floats are firing mode 0's `Direction` to within 1° (w4_psm, w5_sbg, w7_scc 1°, the others < 0.01°); zero on w10_sni and w12_ba2 [D] |
 | 0x020 | float | `LaserMaxLength` | 5000 (w7_scc: 50) |
 | 0x024 | 4 B | `LaserColor` | B, G, R, A (red `00 00 FF FF`; w3_phr blue, w8_mbo green) |
 | 0x028 / 0x02C / 0x030 | link, RGBA, float | `Normal*` | Crosshair TXMP, tint, scale |
@@ -141,8 +141,8 @@ w1 w2 w5 w7 w8; energy cells feed w3 w4 w6 w9 (and w11).
   offset. Mesh bounds agree: w1_tap spans x 0.31…3.37 (grip just ahead of the pivot, muzzle at 3.37 = the shot
   emitter's x), w3_phr −2.29…6.86 (stock behind the hand).
 - **Muzzle:** world transform of a shot = `World(fist) · ParticleTransform` (§1 slot, weapon space). On every
-  weapon the shot slot's matrix row 2 (the particle's **local Y axis**) equals the firing-mode `Direction` and the
-  laser direction exactly (dot product 1.000) [D]: the barrel axis is the particle's +Y, slightly off weapon X on
+  weapon the shot slot's matrix row 2 (the particle's **local Y axis**) equals the firing-mode `Direction` (dot
+  product ≥ 0.9999) and the laser direction to within 1° [D]: the barrel axis is the particle's +Y, slightly off weapon X on
   the two pistols (w1: 3° to the right, w2: 2.5° right and 0.5° down), matching the hand's pose. The
   particle survey decides which local axis a particle moves along; this page only fixes the frame.
 - Muzzle positions (weapon space, x forward): w1 3.37, w2 2.57, w3 7.43, w4 3.27, w5 6.22, w6 4.58, w7 5.37,
@@ -427,7 +427,8 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
   PauseBefore/After 10/25, flags `0x0002C030`, recoil 0.0418879 / 0.2617994 / 5 / 0.00383972 / 0.00174533, slot 0
   `w1_tap_e01` ammo 1 delay 12 rough-justice 4, triggered-by 0, others −1; w11_ba1 flags `0x00083E0E`, 2 firing modes,
   slot 0 ammo 3 delay 150 active 120 delay-before 75, slot 2 TriggeredBy 1; w4_psm `0x00100104`, active 30.
-- Laser direction == firing-mode Direction (all 12, 1e-4); shot slot matrix row 2 · Direction = 1.000 (all 12).
+- Laser direction within 1° of firing-mode Direction (the 10 real weapons; zero on w10, w12); shot slot matrix row 2 ·
+  Direction ≥ 0.9999 (all 13 shot slots of the 12 weapons).
 - Shot cadence at 60 Hz with the trigger held: w1 fires at ticks 0, 12, 24 … (10 shots in 109 ticks, then empty);
   w2 30 shots every 5 ticks; w3 every 55; w5 one shot per press; w8 2 shots per magazine.
 - w1 tap released after 1 tick still fires exactly 1 shot; held for 13 ticks and released fires 2 (release delay 4).
