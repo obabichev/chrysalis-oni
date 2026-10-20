@@ -66,7 +66,7 @@ public class CombatRealDataTests
     {
         var world = new CombatWorld(BoxCollisionWorld.Flat());
         var konoko = world.Spawn(FighterSetup.From(Level1.Value.Konoko), Vector3.Zero, 0, IdleBrain.Instance, team: 0);
-        var striker = world.Spawn(FighterSetup.From(Level1.Value.Striker), new Vector3(0, 0, distance), strikerFacing, IdleBrain.Instance, team: 1);
+        var striker = world.Spawn(FighterSetup.From(Level1.Value.Striker), new Vector3(0, 0, distance), strikerFacing, IdleBrain.Instance, team: Teams.Syndicate);
         return (world, konoko, striker);
     }
 
@@ -169,7 +169,7 @@ public class CombatRealDataTests
         var armory = Armory.Load(data);
         var world = new CombatWorld(BoxCollisionWorld.Flat(), null, armory.Particles);
         var konoko = world.Spawn(FighterSetup.From(Level1.Value.Konoko), Vector3.Zero, 0, IdleBrain.Instance, team: 0);
-        var striker = world.Spawn(FighterSetup.From(Level1.Value.Striker), new Vector3(0, 0, 12), MathF.PI, IdleBrain.Instance, team: 1);
+        var striker = world.Spawn(FighterSetup.From(Level1.Value.Striker), new Vector3(0, 0, 12), MathF.PI, IdleBrain.Instance, team: Teams.Syndicate);
         var gun = armory.Create("w1_tap");
         striker.Arm(gun);
         konoko.Brain = new DelegateBrain((w, _) => new CombatIntent(new MovementIntent(new Vector2(0, 1)), Punch: w.Tick == 3));
@@ -306,7 +306,7 @@ public class CombatRealDataTests
             var world = new CombatWorld(BoxCollisionWorld.Flat());
             var k = world.Spawn(FighterSetup.From(konoko[set]), Vector3.Zero, 0, IdleBrain.Instance, team: 0);
             var p = world.Spawn(FighterSetup.From(c), new Vector3(0, 0, 40), MathF.PI,
-                new SparringBrain(new SparringSettings { Aggression = 1, Seed = 2 }), team: 1, health: 1000);
+                new SparringBrain(new SparringSettings { Aggression = 1, Seed = 2 }), team: Teams.Syndicate, health: 1000);
             // Konoko keeps attacking (jab, jab, jab, then a sweep), so she is not always in her blocking stance.
             k.Brain = new DelegateBrain((w, _) =>
             {
@@ -352,7 +352,7 @@ public class CombatRealDataTests
                 var world = new CombatWorld(BoxCollisionWorld.Flat(), null, armory.Particles);
                 var k = world.Spawn(FighterSetup.From(konoko), Vector3.Zero, 0, IdleBrain.Instance, team: 0, health: 100000);
                 var p = world.Spawn(FighterSetup.From(c), new Vector3(0, 0, 45), MathF.PI,
-                    new SparringBrain(new SparringSettings { Aggression = 1, Seed = 2 }), team: 1, health: 100000);
+                    new SparringBrain(new SparringSettings { Aggression = 1, Seed = 2 }), team: Teams.Syndicate, health: 100000);
                 k.Arm(armory.Create("w1_tap", infiniteAmmo: true));
                 var weaponClass = armory.Find(weapons[c.Name])!;
                 bool reloads = (weaponClass.Data.Flags & WeaponFlags.BarabbasWeapon) == 0;

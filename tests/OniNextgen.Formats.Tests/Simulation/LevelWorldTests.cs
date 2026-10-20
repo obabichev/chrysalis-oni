@@ -81,7 +81,7 @@ public class LevelWorldTests
         world.Add(new RecordingSystem(log));
         world.Start();
         world.Combat.Spawn(CombatDriver.Konoko, new Vector3(100, 0, 0), 0, Puncher(1));
-        var victim = world.Combat.Spawn(CombatDriver.Konoko, new Vector3(100, 0, 12), MathF.PI, Idle, team: 1, health: 4);
+        var victim = world.Combat.Spawn(CombatDriver.Konoko, new Vector3(100, 0, 12), MathF.PI, Idle, team: Teams.Syndicate, health: 4);
         world.Register(victim, "dummy", CharacterScripts.None with { Hurt = "hurt", Die = "died" });
 
         int steps = 0;
@@ -111,8 +111,8 @@ public class LevelWorldTests
         world.Add(new RecordingSystem(log, "-"));
         world.Start();
         world.Combat.Spawn(CombatDriver.Konoko, new Vector3(100, 0, 0), 0, Puncher(1));
-        var victim = world.Combat.Spawn(CombatDriver.Konoko, new Vector3(100, 0, 12), MathF.PI, Idle, team: 1);
-        world.Combat.Spawn(CombatDriver.Konoko, new Vector3(100, 0, 24), MathF.PI, Puncher(30), team: 2);
+        var victim = world.Combat.Spawn(CombatDriver.Konoko, new Vector3(100, 0, 12), MathF.PI, Idle, team: Teams.Syndicate);
+        world.Combat.Spawn(CombatDriver.Konoko, new Vector3(100, 0, 24), MathF.PI, Puncher(30), team: Teams.TCTF);
         world.Register(victim, "dummy", CharacterScripts.None with { Hurt = "hurt" });
         int hurts = 0;
         for (int i = 0; i < 120; i++)
@@ -120,7 +120,7 @@ public class LevelWorldTests
             world.Step();
             hurts += world.Combat.CharacterEvents.Count(e => e.Kind == CharacterEventKind.Hurt);
         }
-        Assert.Equal((2, 192), (hurts, victim.Health));
+        Assert.Equal((1, 192), (hurts, victim.Health));   // two hits, one Hurt event (the fighter raises it once, R-Hurt)
         Assert.Single(log, l => l == "note dummy");
     }
 

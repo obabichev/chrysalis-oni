@@ -12,7 +12,8 @@ public sealed record HitEvent(int Tick, Fighter Attacker, Fighter Victim, MoveAn
 /// <summary>
 /// R-HitTest (combat.md §3): during an attack part's active frames, the spheres of the bones in its mask touching any
 /// bone sphere of another living, vulnerable fighter is a hit. One hit per target per animation, except that parts whose
-/// frame ranges overlap may each hit once. Normal attacks hit only other teams; a thrown body hits anyone (§8).
+/// frame ranges overlap may each hit once. Normal attacks hit only non-friends (R-Teams); a thrown body hits anyone
+/// (§8).
 /// </summary>
 public sealed class HitTest
 {
@@ -42,7 +43,7 @@ public sealed class HitTest
                 foreach (var victim in fighters)
                 {
                     if (victim == attacker || !victim.Alive || victim.Controller.Invulnerable) continue;
-                    if (!thrown && victim.Team == attacker.Team) continue;
+                    if (!thrown && Teams.Friendly(attacker.Team, victim.Team)) continue;   // R-Teams
                     if (record.Done.Contains((victim.Id, key))) continue;
                     if (!computed)
                     {

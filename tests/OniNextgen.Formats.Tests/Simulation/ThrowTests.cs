@@ -56,7 +56,7 @@ public class ThrowTests
     {
         var d = new CombatDriver();
         var k = d.Add(Vector3.Zero, 0);
-        var frail = d.Add(new Vector3(0, 0, 10), MathF.PI, team: 1, health: 15);   // the throw deals 20
+        var frail = d.Add(new Vector3(0, 0, 10), MathF.PI, team: Teams.Syndicate, health: 15);   // the throw deals 20
         d.Run(2);
         d.Press(k, punch: true, direction: North);
         d.Run(1);
@@ -122,7 +122,7 @@ public class ThrowTests
     {
         var d = new CombatDriver();
         var k = d.Add(Vector3.Zero, 0);
-        var v = d.Add(new Vector3(0, 0, 70), MathF.PI, team: 1);
+        var v = d.Add(new Vector3(0, 0, 70), MathF.PI, team: Teams.Syndicate);
         d.Hold(k, new CombatIntent(Move(North))).Hold(v, new CombatIntent(Move(South)));
         d.RunUntil(() => Vector2.Distance(k.Ground, v.Ground) < 15);
         d.Scripts[k.Id] = t => new CombatIntent(Move(North), Kick: true);
@@ -135,7 +135,7 @@ public class ThrowTests
 
         var e = new CombatDriver();
         var x = e.Add(Vector3.Zero, 0);
-        var y = e.Add(new Vector3(0, 0, 25), 0, team: 1);                       // running away from her
+        var y = e.Add(new Vector3(0, 0, 25), 0, team: Teams.Syndicate);                       // running away from her
         e.Hold(x, new CombatIntent(Move(North, sprint: true))).Hold(y, new CombatIntent(Move(North)));
         e.RunUntil(() => e.World.Tick > 40 && Vector2.Distance(x.Ground, y.Ground) < 18);
         e.Scripts[x.Id] = t => new CombatIntent(Move(North), Punch: true);
@@ -151,7 +151,7 @@ public class ThrowTests
         var (d, k, v) = Grab(10);
         d.Run(103);                                                             // throw_fw_p_tgt is invulnerable for frames 0–103
         Assert.False(v.Controller.Invulnerable);
-        var other = d.Add(v.Position + new Vector3(12, 0, 0), -MathF.PI / 2, team: 2);   // to the victim's side, facing it
+        var other = d.Add(v.Position + new Vector3(12, 0, 0), -MathF.PI / 2, team: Teams.TCTF);   // to the victim's side, facing it
         other.Controller.TryStart(T.Punch, force: true);
         HitEvent? hit = null;
         d.Run(20, w => hit ??= w.Hits.FirstOrDefault(h => h.Attacker == other));

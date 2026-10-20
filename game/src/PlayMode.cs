@@ -217,10 +217,10 @@ public partial class PlayMode : Node3D
     public const int PartnerSpares = 2;
 
     /// <summary>
-    /// G: a sparring partner of the roster's class in front of Konoko (or where there is room), facing her, on the other
-    /// team, armed by <paramref name="weapon"/> (else the roster's choice): null is the class's starting weapon in this
-    /// level, <see cref="SparringRoster.NoWeapon"/> unarmed; <paramref name="distance"/> units away, with
-    /// <paramref name="health"/> (null: the class's). Null when there is no class or no room.
+    /// G: a sparring partner of the roster's class in front of Konoko (or where there is room), facing her, on team
+    /// Syndicate (hostile to Konoko, R-Teams), armed by <paramref name="weapon"/> (else the roster's choice): null is the
+    /// class's starting weapon in this level, <see cref="SparringRoster.NoWeapon"/> unarmed; <paramref name="distance"/>
+    /// units away, with <paramref name="health"/> (null: the class's). Null when there is no class or no room.
     /// </summary>
     public Fighter? SpawnPartner(string? className = null, string? weapon = null, float distance = SparringRoster.SpawnDistance,
         int? health = null)
@@ -230,7 +230,7 @@ public partial class PlayMode : Node3D
         if (SparringRoster.SpawnPoint(_world, _player, distance) is not { } spot) return null;
         var to = _player.Ground - new System.Numerics.Vector2(spot.X, spot.Z);
         var settings = Roster.NextSettings();
-        var partner = AddFighter(combatClass, spot, MathF.Atan2(to.X, to.Y), new SparringBrain(settings), team: 1, health);
+        var partner = AddFighter(combatClass, spot, MathF.Atan2(to.X, to.Y), new SparringBrain(settings), Teams.Syndicate, health);
         ArmPartner(partner, weapon ?? settings.Weapon);
         return partner;
     }

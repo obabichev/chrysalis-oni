@@ -33,7 +33,7 @@ public sealed class CombatDriver
     {
         var d = new CombatDriver(level);
         var first = d.Add(Vector3.Zero, 0, team: 0);
-        var second = d.Add(new Vector3(0, 0, distance), bFacing, team: 1, setup: b);
+        var second = d.Add(new Vector3(0, 0, distance), bFacing, team: Teams.Syndicate, setup: b);
         return (d, first, second);
     }
 

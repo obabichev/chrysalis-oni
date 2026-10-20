@@ -34,7 +34,7 @@ public class RangeCheckTests
             .Append(HurtingBolt()).Append(Bolt("bolt")).ToArray();
         var d = new CombatDriver(level, settings, Library(records));
         var k = d.Add(Vector3.Zero, 0, setup: CombatDriver.KonokoArmed);
-        var p = d.Add(new Vector3(0, 0, 40), MathF.PI, team: 1, setup: CombatDriver.KonokoArmed);
+        var p = d.Add(new Vector3(0, 0, 40), MathF.PI, team: Teams.Syndicate, setup: CombatDriver.KonokoArmed);
         k.Arm(new Weapon(weapon, magazine, infinite));
         k.Inventory.Clips = clips;
         p.Arm(new Weapon(weapon, weapon.Data.MaxShots));

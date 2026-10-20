@@ -14,7 +14,7 @@ public class SparringBrainTests
     {
         var d = new CombatDriver();
         var k = d.Add(Vector3.Zero, 0);
-        var p = d.Add(new Vector3(0, 0, distance), MathF.PI, team: 1, setup: partner);
+        var p = d.Add(new Vector3(0, 0, distance), MathF.PI, team: Teams.Syndicate, setup: partner);
         var brain = new SparringBrain(settings);
         p.Brain = brain;
         return (d, k, p, brain);

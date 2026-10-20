@@ -37,7 +37,7 @@ public class WeaponRealDataTests
     {
         var d = new CombatDriver(null, null, armory.Particles);
         var shooter = d.Add(Vector3.Zero, 0);
-        var victim = d.Add(new Vector3(0, 0, distance), MathF.PI, team: 1);
+        var victim = d.Add(new Vector3(0, 0, distance), MathF.PI, team: Teams.Syndicate);
         var weapon = armory.Create(name);
         weapon.Attach(d.World.Particles, shooter);
         weapon.SetLive(true);

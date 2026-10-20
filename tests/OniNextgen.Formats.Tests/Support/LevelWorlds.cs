@@ -25,7 +25,7 @@ public static class LevelWorlds
 
     /// <summary>A level's data; any BSL text that does not parse fails the test.</summary>
     public static LevelData Data(string[]? scripts = null, IReadOnlyList<CharacterPlacement>? placements = null,
-        LevelObjects? objects = null, LevelPieces? pieces = null, int number = 1)
+        LevelObjects? objects = null, LevelPieces? pieces = null, int number = 1, LevelCharacterData? characters = null)
     {
         ScriptLoad? load = null;
         if (scripts is not null)
@@ -49,6 +49,7 @@ public static class LevelWorlds
                 UnresolvedPlaceholders = Array.Empty<string>(), Pieces = pieces ?? LevelPieces.Empty,
             },
             Objects = objects ?? LevelObjects.Empty,
+            Characters = characters ?? LevelCharacterData.Empty,
             Placements = placements ?? new[] { Player() },
             Setups = new Dictionary<string, FighterSetup> { [PlayerClass] = CombatDriver.Konoko },
             Scripts = load,

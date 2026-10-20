@@ -115,7 +115,6 @@ public sealed class LevelWorld
 
     private readonly List<ILevelSystem> _systems = new();
     private readonly Dictionary<Fighter, (string Name, CharacterScripts Scripts)> _characters = new();
-    private readonly HashSet<Fighter> _hurtCalled = new(), _defeatedCalled = new();
     private float _fogTarget, _fogDelta;
     private int _fogTicks;
     private bool _started;
@@ -132,6 +131,7 @@ public sealed class LevelWorld
         Pieces.ApplyStartGroups(data.Level.StartScript.HiddenGroups);
         CommandStubs.Register(Commands);
         BasicCommands.Register(this);
+        Add(Lifecycle = new CharacterLifecycle(this));
     }
 
     public LevelData Data { get; }
@@ -169,6 +169,9 @@ public sealed class LevelWorld
     public event Action<string>? DebugPrinted;
 
     public IReadOnlyList<ILevelSystem> Systems => _systems;
+
+    /// <summary>The corpse ring and the bodies' fate (R-Death); the first system of every level.</summary>
+    public CharacterLifecycle Lifecycle { get; }
 
     /// <summary>The system of type <typeparamref name="T"/>.</summary>
     /// <exception cref="InvalidOperationException">No such system was added.</exception>
@@ -360,24 +363,22 @@ public sealed class LevelWorld
         foreach (var system in _systems) system.Step(phase);
     }
 
-    /// <summary>R-Hurt, R-Death: the tick's hurt (once per character), die (once per death) and defeated (once) scripts, in event order.</summary>
+    /// <summary>
+    /// R-Hurt, R-Death: the tick's hurt, die and defeated scripts, in event order (the fighters raise Hurt and Defeated
+    /// once per character and Died once per death).
+    /// </summary>
     private void RunCharacterEvents()
     {
         foreach (var e in Combat.CharacterEvents.ToList())
         {
             var scripts = ScriptsOf(e.Fighter);
-            switch (e.Kind)
+            var (function, origin) = e.Kind switch
             {
-                case CharacterEventKind.Hurt when scripts.Hurt.Length > 0 && _hurtCalled.Add(e.Fighter):
-                    RunEvent(scripts.Hurt, e.Fighter, "hurt");
-                    break;
-                case CharacterEventKind.Died:
-                    RunEvent(scripts.Die, e.Fighter, "die");
-                    break;
-                case CharacterEventKind.Defeated when scripts.Defeated.Length > 0 && _defeatedCalled.Add(e.Fighter):
-                    RunEvent(scripts.Defeated, e.Fighter, "defeated");
-                    break;
-            }
+                CharacterEventKind.Hurt => (scripts.Hurt, "hurt"),
+                CharacterEventKind.Died => (scripts.Die, "die"),
+                _ => (scripts.Defeated, "defeated"),
+            };
+            RunEvent(function, e.Fighter, origin);
         }
     }
 

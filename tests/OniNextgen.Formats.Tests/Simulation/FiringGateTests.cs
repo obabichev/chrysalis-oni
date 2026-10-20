@@ -93,7 +93,7 @@ public class FiringGateTests
     public void A_fighter_in_a_melee_hit_reaction_does_not_fire()
     {
         var (d, k) = Armed(WeaponClasses.Smg());
-        var b = d.Add(new Vector3(0, 0, 10), MathF.PI, team: 1);
+        var b = d.Add(new Vector3(0, 0, 10), MathF.PI, team: Teams.Syndicate);
         d.Hold(k, Trigger);
         d.Run(2);
         d.Press(b, punch: true);
@@ -134,7 +134,7 @@ public class FiringGateTests
     {
         var d = new CombatDriver(null, null, Library(Bolt("tap", 9, 0, 1.2f, ParticleDamageType.Normal)));
         var k = d.Add(Vector3.Zero, 0);
-        var v = d.Add(new Vector3(0, 0, 10), MathF.PI, team: 1, health: 100);
+        var v = d.Add(new Vector3(0, 0, 10), MathF.PI, team: Teams.Syndicate, health: 100);
         d.Run(2);
         d.Press(k, punch: true, direction: new Vector2(0, 1));
         d.Run(1);
@@ -155,7 +155,7 @@ public class FiringGateTests
     {
         var d = new CombatDriver(null, null, Library(Bolt("tap", 9, 0, 0, ParticleDamageType.Normal)));
         var k = d.Add(Vector3.Zero, 0);
-        var v = d.Add(new Vector3(0, 0, 10), MathF.PI, team: 1, health: 5);
+        var v = d.Add(new Vector3(0, 0, 10), MathF.PI, team: Teams.Syndicate, health: 5);
         d.Run(2);
         d.Press(k, punch: true, direction: new Vector2(0, 1));
         d.Run(1);

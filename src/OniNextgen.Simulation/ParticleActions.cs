@@ -322,7 +322,8 @@ internal static class ParticleAttractors
             case AttractorTarget.Characters:
                 return w.Fighters.Where(f => f != p.Shooter);
             case AttractorTarget.Hostiles:
-                return w.Fighters.Where(f => p.Shooter is not { } shooter || f.Team != shooter.Team);
+                // R-Teams: every character the shooter is not friendly towards [L]
+                return w.Fighters.Where(f => p.Shooter is not { } shooter || !Teams.Friendly(shooter.Team, f.Team));
             case AttractorTarget.AllCharacters:
                 return w.Fighters;
             case AttractorTarget.EmittedTowards:

@@ -58,7 +58,7 @@ public class ParticleDamageTests
     {
         var d = Range(Bolt("tap", F(9), 0, F(1.2f), ParticleDamageType.Normal));
         var shooter = d.Add(Vector3.Zero, 0);
-        var victim = d.Add(new Vector3(0, 0, 40), MathF.PI, team: 1, health: 100);
+        var victim = d.Add(new Vector3(0, 0, 40), MathF.PI, team: Teams.Syndicate, health: 100);
         Fire(d, "tap", 0, owner: shooter);
 
         d.RunUntil(() => victim.LastShot is not null);
@@ -82,7 +82,7 @@ public class ParticleDamageTests
     public void Fallen_victim_takes_a_normal_shot_as_damage_and_knockback_only()
     {
         var d = Range(Bolt("ko", F(1), 0, F(0), ParticleDamageType.MajorKnockdown), Bolt("tap", F(9), 0, F(1.2f), ParticleDamageType.Normal));
-        var victim = d.Add(new Vector3(0, 0, 40), MathF.PI, team: 1, health: 100);
+        var victim = d.Add(new Vector3(0, 0, 40), MathF.PI, team: Teams.Syndicate, health: 100);
         Fire(d, "ko", 0);
         d.RunUntil(() => victim.LastShot is not null).Run(30);
         Assert.Equal(Stance.Fallen, Reactions.StanceOf(victim.Controller));
@@ -101,7 +101,7 @@ public class ParticleDamageTests
     public void Airborne_victim_takes_a_normal_shot_as_damage_and_knockback_only()
     {
         var d = Range(Bolt("tap", F(9), 0, F(1.2f), ParticleDamageType.Normal));
-        var victim = d.Add(new Vector3(0, 0, 40), MathF.PI, team: 1, health: 100);
+        var victim = d.Add(new Vector3(0, 0, 40), MathF.PI, team: Teams.Syndicate, health: 100);
         d.Hold(victim, new CombatIntent(new MovementIntent(Vector2.Zero, Jump: true)));
         d.Run(10);
         d.Hold(victim, CombatIntent.None);
@@ -118,7 +118,7 @@ public class ParticleDamageTests
     {
         var plain = new MovementSet(MoveAnimations.KonokoAnimations().Concat(CombatAnimations.KonokoCombat().Where(a => a.Type != T.HitOverlay)));
         var d = Range(Bolt("tap", F(9), 0, F(1.2f), ParticleDamageType.Normal));
-        var victim = d.Add(new Vector3(0, 0, 40), MathF.PI, team: 1, health: 100, setup: Setup("plain", plain));
+        var victim = d.Add(new Vector3(0, 0, 40), MathF.PI, team: Teams.Syndicate, health: 100, setup: Setup("plain", plain));
         Fire(d, "tap", 0);
 
         d.RunUntil(() => victim.LastShot is not null);
@@ -133,7 +133,7 @@ public class ParticleDamageTests
     public void MinorStun_stuns_for_StunDamage_ticks()
     {
         var d = Range(Bolt("stunner", F(1), 60, F(0), ParticleDamageType.MinorStun));
-        var victim = d.Add(new Vector3(0, 0, 40), MathF.PI, team: 1);
+        var victim = d.Add(new Vector3(0, 0, 40), MathF.PI, team: Teams.Syndicate);
         Fire(d, "stunner", 0);
 
         d.RunUntil(() => victim.LastShot is not null);
@@ -149,7 +149,7 @@ public class ParticleDamageTests
     {
         // w6_vdg_p01 on Konoko: StunDamage 200 × (1 − 0.5) = 100 ticks, the first 30 of them staggering.
         var d = Range(Bolt("vdg", F(1), 200, F(0), ParticleDamageType.MajorStun));
-        var victim = d.Add(new Vector3(0, 0, 40), MathF.PI, team: 1, setup: Setup("konoko", factors: KonokoFactors));
+        var victim = d.Add(new Vector3(0, 0, 40), MathF.PI, team: Teams.Syndicate, setup: Setup("konoko", factors: KonokoFactors));
         Fire(d, "vdg", 0);
 
         d.RunUntil(() => victim.LastShot is not null);
@@ -169,7 +169,7 @@ public class ParticleDamageTests
     {
         // Three hits of knockback 1.5 on consecutive ticks: 1.5 (nothing), 1.5 × 0.95 + 1.5 = 2.925 (stagger), then ≥ 4.1 (knockdown).
         var d = Range(Bolt("psm", F(1), 0, F(1.5f), ParticleDamageType.MinorKnockdown));
-        var victim = d.Add(new Vector3(0, 0, 40), MathF.PI, team: 1);
+        var victim = d.Add(new Vector3(0, 0, 40), MathF.PI, team: Teams.Syndicate);
         foreach (float z in new[] { 0f, -15f, -30f }) Fire(d, "psm", 0, z);
         var reactions = new List<T?>();
         var sums = new List<float>();
@@ -186,7 +186,7 @@ public class ParticleDamageTests
         Assert.Equal(0f, sums[2]);   // the knockdown spends the sum
 
         var lone = Range(Bolt("psm", F(1), 0, F(2), ParticleDamageType.MinorKnockdown));
-        var other = lone.Add(new Vector3(0, 0, 40), MathF.PI, team: 1);
+        var other = lone.Add(new Vector3(0, 0, 40), MathF.PI, team: Teams.Syndicate);
         Fire(lone, "psm", 0);
         lone.RunUntil(() => other.LastShot is not null).Run(10);
         Assert.Equal(2 * MathF.Pow(0.95f, 10), other.KnockdownSum, 4);
@@ -200,7 +200,7 @@ public class ParticleDamageTests
         var d = Range(Bolt("mbo", F(1), 0, F(0), ParticleDamageType.MajorKnockdown), Bolt("blast", F(1), 0, F(0), ParticleDamageType.Blownup));
         var owner = d.Add(new Vector3(0, 0, 80), MathF.PI, health: 100);
         var victims = new[] { (-30f, 0f, "mbo"), (-10f, MathF.PI, "mbo"), (10f, 0f, "blast"), (30f, MathF.PI, "blast") }
-            .Select(v => (Fighter: d.Add(new Vector3(v.Item1, 0, 40), v.Item2, team: 1), v.Item1, v.Item3)).ToList();
+            .Select(v => (Fighter: d.Add(new Vector3(v.Item1, 0, 40), v.Item2, team: Teams.Syndicate), v.Item1, v.Item3)).ToList();
         foreach (var (_, x, name) in victims) Fire(d, name, x, owner: owner);
 
         d.Run(4);
@@ -213,9 +213,9 @@ public class ParticleDamageTests
     public void Blast_falloff_scales_by_distance_to_the_nearest_sphere()
     {
         var d = Range(Bomb("bomb", selfImmune: 1));
-        var near = d.Add(new Vector3(0, 0, 6.5f), MathF.PI, team: 1, health: 100);
-        var side = d.Add(new Vector3(12, 0, 0), -MathF.PI / 2, team: 1, health: 100);
-        var far = d.Add(new Vector3(0, 0, -25), 0, team: 1, health: 100);
+        var near = d.Add(new Vector3(0, 0, 6.5f), MathF.PI, team: Teams.Syndicate, health: 100);
+        var side = d.Add(new Vector3(12, 0, 0), -MathF.PI / 2, team: Teams.Syndicate, health: 100);
+        var far = d.Add(new Vector3(0, 0, -25), 0, team: Teams.Syndicate, health: 100);
         d.Run(1);
         var centre = new Vector3(0, 10, 0);
         float Expected(Fighter f)
@@ -260,7 +260,7 @@ public class ParticleDamageTests
         var d = Range(Pin("immune", selfImmune: 1), Pin("open", selfImmune: 0), Pin("multi", selfImmune: 1, canHitMultiple: 1));
         var a = d.Add(new Vector3(-50, 0, 0), 0, health: 100);
         var b = d.Add(new Vector3(50, 0, 0), 0, health: 100);
-        var c = d.Add(new Vector3(0, 0, 50), 0, team: 1, health: 100);
+        var c = d.Add(new Vector3(0, 0, 50), 0, team: Teams.Syndicate, health: 100);
         var immune = d.World.Spawn("immune", new Vector3(-50, 10, 0), owner: a);
         d.World.Spawn("open", new Vector3(50, 10, 0), owner: b);
         d.World.Spawn("multi", new Vector3(0, 10, 50));
@@ -276,7 +276,7 @@ public class ParticleDamageTests
     public void Shots_cannot_be_blocked()
     {
         var d = Range(Bolt("tap", F(9), 0, F(0), ParticleDamageType.Normal));
-        var victim = d.Add(new Vector3(0, 0, 40), MathF.PI, team: 1, health: 100);
+        var victim = d.Add(new Vector3(0, 0, 40), MathF.PI, team: Teams.Syndicate, health: 100);
         d.Hold(victim, new CombatIntent(MovementIntent.None, Guard: true));
         d.Run(10);
         Assert.Equal(T.Block, victim.Controller.Animation.Type);
@@ -290,7 +290,7 @@ public class ParticleDamageTests
     public void Lethal_shot_kills_once()
     {
         var d = Range(Bolt("tap", F(9), 0, F(0), ParticleDamageType.Normal));
-        var victim = d.Add(new Vector3(0, 0, 40), MathF.PI, team: 1, health: 5);
+        var victim = d.Add(new Vector3(0, 0, 40), MathF.PI, team: Teams.Syndicate, health: 5);
         var first = Fire(d, "tap", 0);
         var second = Fire(d, "tap", 0, -15);
         var events = new List<ShotEvent>();
@@ -308,7 +308,7 @@ public class ParticleDamageTests
     {
         var d = Range(Bolt("tap", F(9), 0, F(0), ParticleDamageType.Normal));
         var shooter = d.Add(Vector3.Zero, 0);
-        var victim = d.Add(new Vector3(0, 0, 40), MathF.PI, team: 1, health: 100);
+        var victim = d.Add(new Vector3(0, 0, 40), MathF.PI, team: Teams.Syndicate, health: 100);
         var shot = Fire(d, "tap", 0, owner: shooter);
         d.Run(1);
         d.World.Remove(shooter);

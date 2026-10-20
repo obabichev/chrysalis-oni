@@ -82,7 +82,7 @@ public class ParticleRealDataTests
         {
             var d = new CombatDriver(null, null, set.Library());
             var shooter = d.Add(Vector3.Zero, 0);
-            var victim = d.Add(new Vector3(0, 0, 60), MathF.PI, team: 1);
+            var victim = d.Add(new Vector3(0, 0, 60), MathF.PI, team: Teams.Syndicate);
             var slot = Slot(d, "w1_tap_e01", shooter);
             for (int shot = 0; shot < 8; shot++)
             {
@@ -118,7 +118,7 @@ public class ParticleRealDataTests
 
             var d = new CombatDriver(null, null, library);
             var shooter = d.Add(Vector3.Zero, 0);
-            var victim = d.Add(new Vector3(0, 0, 40), MathF.PI, team: 1);   // Inaccurate 1°: within 0.7 units of the line here
+            var victim = d.Add(new Vector3(0, 0, 40), MathF.PI, team: Teams.Syndicate);   // Inaccurate 1°: within 0.7 units of the line here
             d.World.Particles.Send(Slot(d, "w8_mbo_e01", shooter), E.Pulse);
             d.World.Particles.Send(Slot(d, "w8_mbo_e01", shooter, Vector3.UnitY), E.Pulse);   // straight up: nothing to hit
             var bolts = Of(d, "w8_mbo_p01");
@@ -164,7 +164,7 @@ public class ParticleRealDataTests
 
             var d = new CombatDriver(null, null, set.Library());
             var shooter = d.Add(Vector3.Zero, 0);
-            var victim = d.Add(new Vector3(0, 0, 70), MathF.PI, team: 1);
+            var victim = d.Add(new Vector3(0, 0, 70), MathF.PI, team: Teams.Syndicate);
             var slot = Slot(d, "w5_sbg_e01", shooter);
             d.World.Particles.Send(slot, E.Start);
             var primed = Assert.Single(Of(d, "w5_sbg_p01"));

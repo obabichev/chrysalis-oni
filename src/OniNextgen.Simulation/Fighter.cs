@@ -62,8 +62,32 @@ public sealed class Fighter
     public IHitShape Shape => Setup.Shape;
     public IBrain Brain { get; set; }
 
-    /// <summary>Fighters of the same team never attack each other on purpose (brains use it; hits ignore it).</summary>
-    public int Team { get; }
+    /// <summary>
+    /// Oni's team number (R-Teams, <see cref="Teams"/>): melee lands only on non-friends, brains fight hostiles. Scripts
+    /// change it (<c>chr_changeteam</c>).
+    /// </summary>
+    public int Team { get; set; }
+
+    /// <summary><c>chr_invincible</c>: hits, knockback and reactions as usual, but no damage and no hurt event (R-Hurt).</summary>
+    public bool Invincible { get; set; }
+
+    /// <summary><c>chr_unkillable</c>: lethal damage leaves 1 health and raises Defeated (once per character).</summary>
+    public bool Unkillable { get; set; }
+
+    /// <summary>
+    /// <c>chr_death_lock</c> (R-Death): she still dies (die event, weapon drop, death animation) but her body never leaves
+    /// the world (it never enters the corpse ring); <see cref="SetHealth"/> above 0 brings her back.
+    /// </summary>
+    public bool DeathLocked { get; set; }
+
+    /// <summary><c>chr_nocollision</c>: no collision with other characters.</summary>
+    public bool NoCollision { get; set; }
+
+    /// <summary>R-Hurt: her first damage while not invincible has raised Hurt (never reset, not even by a revive).</summary>
+    public bool HurtFired { get; private set; }
+
+    /// <summary>R-Hurt: lethal damage while unkillable has raised Defeated (once per character).</summary>
+    public bool DefeatedFired { get; private set; }
 
     public int Health { get; internal set; }
     public int MaxHealth { get; }
@@ -160,9 +184,9 @@ public sealed class Fighter
 
     /// <summary>
     /// Character collision (vertical cylinders): living fighters collide; the dead do not (R-Death), nor does a thrown
-    /// victim until its animation ends (spec §3.1).
+    /// victim until its animation ends (spec §3.1), nor one a script made non-colliding (<see cref="NoCollision"/>).
     /// </summary>
-    public bool Collides => Alive && !Controller.Animation.Has(AnimationFlags.ThrowTarget);
+    public bool Collides => Alive && !NoCollision && !Controller.Animation.Has(AnimationFlags.ThrowTarget);
 
     /// <summary>Who threw this fighter, while its thrown animation plays.</summary>
     public Fighter? ThrownBy => Controller.Animation.Has(AnimationFlags.ThrowTarget) ? _thrownBy : null;
@@ -640,10 +664,8 @@ public sealed class Fighter
         int total = 0;
         foreach (var entry in a.SelfDamage)
             if (entry.Frame == frame) total += entry.Damage;
-        total = Math.Min(total, Health);
         if (total == 0) return 0;
-        Health -= total;
-        Damaged(total, ThrownBy);
+        total = ApplyDamage(total, ThrownBy);
         EnterCombat();
         if (!Alive)
         {
@@ -655,15 +677,72 @@ public sealed class Fighter
     }
 
     /// <summary>
-    /// R-Hurt, R-Death: damage taken is a <see cref="CharacterEventKind.Hurt"/> event of this tick, and the blow that
-    /// empties her health is followed by a <see cref="CharacterEventKind.Died"/> one (the level's scripts run them in the
+    /// R-Hurt, R-Death: takes up to <paramref name="damage"/> (never more than her health) and returns what was taken.
+    /// Invincible: nothing. Otherwise her first damage raises a <see cref="CharacterEventKind.Hurt"/> event (once per
+    /// character); unkillable, a lethal blow leaves 1 health and raises <see cref="CharacterEventKind.Defeated"/> once;
+    /// the blow that empties her health raises <see cref="CharacterEventKind.Died"/> (the level's scripts run them in the
     /// CharacterEvents phase, in this order).
     /// </summary>
-    private void Damaged(int damage, Fighter? cause)
+    private int ApplyDamage(int damage, Fighter? cause)
     {
-        if (damage <= 0) return;
-        World.RecordEvent(new CharacterEvent(this, CharacterEventKind.Hurt, cause));
+        if (damage <= 0 || Invincible || !Alive) return 0;
+        if (!HurtFired)
+        {
+            HurtFired = true;
+            World.RecordEvent(new CharacterEvent(this, CharacterEventKind.Hurt, cause));
+        }
+        if (Unkillable && damage >= Health)
+        {
+            damage = Health - 1;
+            if (!DefeatedFired)
+            {
+                DefeatedFired = true;
+                World.RecordEvent(new CharacterEvent(this, CharacterEventKind.Defeated, cause));
+            }
+        }
+        damage = Math.Min(damage, Health);
+        Health -= damage;
         if (!Alive) World.RecordEvent(new CharacterEvent(this, CharacterEventKind.Died, cause));
+        return damage;
+    }
+
+    /// <summary>
+    /// <c>chr_set_health</c> (R-Death): above 0 a living character gets that health and a dead one is revived with it
+    /// (<see cref="Revive"/>); 0 or less kills a living one through the death path (Died event, weapon drop, the
+    /// knockdown) whatever her flags.
+    /// </summary>
+    public void SetHealth(int health)
+    {
+        if (health > 0)
+        {
+            if (Alive) Health = health;
+            else Revive(health);
+            return;
+        }
+        if (!Alive) return;
+        Health = 0;
+        World.RecordEvent(new CharacterEvent(this, CharacterEventKind.Died, null));
+        Die(T.KnockdownHead, false, Reactions.StanceOf(Controller));
+    }
+
+    /// <summary>
+    /// R-Death: a dead character comes back in place with <paramref name="health"/>: she rejoins the living (collides, can
+    /// be hit, thinks again) and gets up from her fallen pose the first way she can (R-Getup's order); nothing when she
+    /// is alive or <paramref name="health"/> is not positive.
+    /// </summary>
+    public void Revive(int health)
+    {
+        if (Alive || health <= 0) return;
+        Health = health;
+        Controller.Hold(0);
+        Controller.LandAs = null;
+        DownHitTaken = false;
+        _knocks.Clear();
+        _staggerUntil = -1;
+        _stunAfterStagger = 0;
+        if (Reactions.StanceOf(Controller) != Stance.Fallen) return;
+        foreach (var type in SparringBrain.GetupOrder)
+            if (Controller.TryStart(type, FallenState(), force: true) is not null) return;
     }
 
     /// <summary>Takes or deals damage: combat mode for the class's fight-mode time.</summary>
@@ -701,9 +780,7 @@ public sealed class Fighter
         var direction = new Vector2(shot.Direction.X, shot.Direction.Z);
         // R-Behind by the shot: travelling the way she faces, it hits her back.
         bool behind = direction.LengthSquared() > 1e-8f && Vector2.Dot(direction, Forward) > 0;
-        int damage = Math.Clamp((int)MathF.Round(shot.Damage), 0, Health);
-        Health -= damage;
-        Damaged(damage, shot.Owner);
+        int damage = ApplyDamage((int)MathF.Round(shot.Damage), shot.Owner);
         EnterCombat();
         shot.Owner?.EnterCombat();
         T? reaction = null;
@@ -795,9 +872,7 @@ public sealed class Fighter
     {
         var stance = Reactions.StanceOf(Controller);
         bool behind = Reactions.FromBehind(this, attacker);
-        int damage = Math.Min(part.Damage, Health);
-        Health -= damage;
-        Damaged(damage, attacker);
+        int damage = ApplyDamage(part.Damage, attacker);
         EnterCombat();
         attacker.EnterCombat();
         InterruptReload();   // R-ReloadCancel
@@ -831,9 +906,7 @@ public sealed class Fighter
     /// </summary>
     internal (int Damage, T? Reaction) BlockHit(Fighter attacker, TramAttack part)
     {
-        int damage = (part.Flags & AttackFlags.HalfDamage) != 0 ? Math.Min(part.Damage / 2, Health) : 0;
-        Health -= damage;
-        Damaged(damage, attacker);
+        int damage = ApplyDamage((part.Flags & AttackFlags.HalfDamage) != 0 ? part.Damage / 2 : 0, attacker);
         EnterCombat();
         attacker.EnterCombat();
         Knock(attacker, part.Knockback / 2);

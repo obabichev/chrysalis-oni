@@ -167,7 +167,7 @@ public class ArmedFighterTests
             var k = d.Add(Vector3.Zero, 0, setup: CombatDriver.KonokoArmed);
             k.Arm(new Weapon(WeaponClasses.Pistol(), 3));
             k.Inventory.Clips = 1;
-            var b = d.Add(new Vector3(0, 0, 10), MathF.PI, team: 1);
+            var b = d.Add(new Vector3(0, 0, 10), MathF.PI, team: Teams.Syndicate);
             d.Scripts[k.Id] = t => new CombatIntent(MovementIntent.None, Reload: t == 1);
             d.Run(20);
             Assert.True(k.Reloading);
@@ -234,7 +234,7 @@ public class ArmedFighterTests
     {
         // Review Focus 2: the shooter leaves while its shot flies; a new armed fighter has exactly one set of slots.
         var (d, k) = Armed();
-        var other = d.Add(new Vector3(30, 0, 0), 0, team: 1, setup: CombatDriver.KonokoArmed);
+        var other = d.Add(new Vector3(30, 0, 0), 0, team: Teams.Syndicate, setup: CombatDriver.KonokoArmed);
         other.Arm(new Weapon(WeaponClasses.Rifle(), 2));
         d.Hold(k, new CombatIntent(MovementIntent.None, Fire: true));
         d.Run(1);
@@ -261,7 +261,7 @@ public class ArmedFighterTests
     {
         var level = BoxCollisionWorld.Flat().Add(new Vector3(-50, 0, 100), new Vector3(50, 60, 102), "wall");
         var (d, k) = Armed(level: level);
-        var partner = d.Add(new Vector3(30, 0, 50), MathF.PI, team: 1);
+        var partner = d.Add(new Vector3(30, 0, 50), MathF.PI, team: Teams.Syndicate);
         var eye = new Vector3(0, 10, 0);
 
         var (wall, none) = d.World.Aim(new AimRay(eye, Vector3.UnitZ), k);

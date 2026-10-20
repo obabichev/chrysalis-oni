@@ -66,10 +66,10 @@ public class ParticleAttractorTests
         var d = Range(null, byDistance, byAngle, anyone);
         var owner = d.Add(Vector3.Zero, 0);
         var friend = d.Add(new Vector3(0, 0, 20), MathF.PI);               // nearest of all, but on the owner's team
-        var ahead = d.Add(new Vector3(0, 0, 150), MathF.PI, team: 1);     // dead ahead, far
-        var aside = d.Add(new Vector3(40, 0, 50), MathF.PI, team: 1);     // nearer, about 39° off
-        d.Add(new Vector3(0, 0, 250), MathF.PI, team: 1);                 // beyond MaxDistance
-        d.Add(new Vector3(-30, 0, 5), MathF.PI, team: 1);                 // beyond MaxAngle
+        var ahead = d.Add(new Vector3(0, 0, 150), MathF.PI, team: Teams.Syndicate);     // dead ahead, far
+        var aside = d.Add(new Vector3(40, 0, 50), MathF.PI, team: Teams.Syndicate);     // nearer, about 39° off
+        d.Add(new Vector3(0, 0, 250), MathF.PI, team: Teams.Syndicate);                 // beyond MaxDistance
+        d.Add(new Vector3(-30, 0, 5), MathF.PI, team: Teams.Syndicate);                 // beyond MaxAngle
         d.Run(1);
 
         Particle Make(string name) => d.World.Spawn(name, new Vector3(0, 10, 0), forward: Vector3.UnitZ, owner: owner);
@@ -157,8 +157,8 @@ public class ParticleAttractorTests
             .Build();
         var d = Range(null, arc, shell);
         var owner = d.Add(Vector3.Zero, 0);
-        var left = d.Add(new Vector3(20, 0, 40), MathF.PI, team: 1);
-        var right = d.Add(new Vector3(-30, 0, 50), MathF.PI, team: 1);
+        var left = d.Add(new Vector3(20, 0, 40), MathF.PI, team: Teams.Syndicate);
+        var right = d.Add(new Vector3(-30, 0, 50), MathF.PI, team: Teams.Syndicate);
         d.Run(1);
         var vdg = d.World.Spawn("vdg", new Vector3(0, 10, 0), forward: Vector3.UnitZ, owner: owner);
 

@@ -262,7 +262,7 @@ public class PickupTests
         // Review Focus 5: both press on the same tick; the lower id takes it at the action frame, the other ends empty-handed.
         var d = new CombatDriver(null, null, WeaponClasses.Library());
         var a = d.Add(new Vector3(-3, 0, 0), MathF.PI / 2, setup: CombatDriver.KonokoArmed);
-        var b = d.Add(new Vector3(3, 0, 0), -MathF.PI / 2, team: 1, setup: CombatDriver.KonokoArmed);
+        var b = d.Add(new Vector3(3, 0, 0), -MathF.PI / 2, team: Teams.Syndicate, setup: CombatDriver.KonokoArmed);
         var item = Lying(d, WeaponClasses.Rifle(), Vector3.Zero);
         Press(d, a, PickUp);
         Press(d, b, PickUp);

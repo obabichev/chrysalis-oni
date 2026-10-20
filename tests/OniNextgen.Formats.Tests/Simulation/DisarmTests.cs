@@ -38,7 +38,7 @@ public class DisarmTests
     {
         var d = new CombatDriver(null, null, WeaponClasses.Library());
         var k = d.Add(Vector3.Zero, 0, setup: CombatDriver.KonokoArmed);
-        var v = d.Add(new Vector3(0, 0, distance), MathF.PI, team: 1, setup: setup ?? Striker, health: health);
+        var v = d.Add(new Vector3(0, 0, distance), MathF.PI, team: Teams.Syndicate, setup: setup ?? Striker, health: health);
         if (konokoWeapon is not null) k.Arm(new Weapon(konokoWeapon, konokoWeapon.Data.MaxShots));
         var gun = new Weapon(WeaponClasses.Pistol(), 7);
         v.Arm(gun, drawn);
