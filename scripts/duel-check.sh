@@ -5,7 +5,8 @@
 # its own moves. One line per duel. Pass: no exception or ERROR line, no fighter inside level geometry, no two
 # fighters inside each other, both lost health, and 60+ FPS after --settle=300 frames. Windowed by default (FPS is
 # measured); DUEL_HEADLESS=1 runs headless at a fixed 60 ticks per frame (fast, no FPS judgement). A run that Godot
-# aborts (exit 134) after printing its line is retried once. Works with macOS's bash 3.2.
+# aborts (exit 134) after printing its line is retried once. The level scripts are off (--no-scripts). Works with
+# macOS's bash 3.2.
 set -euo pipefail
 GODOT="${GODOT:-$(command -v godot-mono || echo /Applications/Godot_mono.app/Contents/MacOS/Godot)}"
 : "${ONI_DATA_AE:?set ONI_DATA_AE}"
@@ -24,7 +25,7 @@ attempt() {
   local folder="$1"
   shift
   CODE=0
-  OUT="$(ONI_DATA="$folder" "$GODOT" ${mode[@]+"${mode[@]}"} --path "$root/game" -- --play "$@" 2>&1)" || CODE=$?
+  OUT="$(ONI_DATA="$folder" "$GODOT" ${mode[@]+"${mode[@]}"} --path "$root/game" -- --play --no-scripts "$@" 2>&1)" || CODE=$?
   LINE="$(echo "$OUT" | grep -E '^duel level ' | tail -1 || true)"
 }
 

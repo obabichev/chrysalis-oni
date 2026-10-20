@@ -142,6 +142,23 @@ public class ViewerArgsTests
     }
 
     [Fact]
+    public void Script_flags_parse_and_the_script_check_plays_unattended()
+    {
+        var args = ViewerArgs.Parse(new[] { "--level=1", "--play", "--no-scripts", "--script-trace", "--from-save=3" });
+        Assert.Equal((true, true, (int?)3, (int?)null), (args.NoScripts, args.ScriptTrace, args.FromSave, args.ScriptCheck));
+        Assert.False(args.Batch);
+        var plain = ViewerArgs.Parse(new[] { "--level=1", "--play" });
+        Assert.Equal((false, false, (int?)null), (plain.NoScripts, plain.ScriptTrace, plain.FromSave));
+
+        var check = ViewerArgs.Parse(new[] { "--level=2", "--script-check=180" });
+        Assert.Equal(180, check.ScriptCheck);
+        Assert.True(check.Play);
+        Assert.True(check.Batch);
+        Assert.Null(ViewerArgs.Parse(new[] { "--script-check=0" }).ScriptCheck);
+        Assert.Null(ViewerArgs.Parse(new[] { "--from-save=-1" }).FromSave);
+    }
+
+    [Fact]
     public void Character_all_is_the_smoke_run()
     {
         Assert.True(ViewerArgs.Parse(new[] { "--character=all", "--exit-after-load" }).AllCharacters);

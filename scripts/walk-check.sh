@@ -5,7 +5,8 @@
 # foot. One line per run. Pass: never inside level geometry, a floor under the feet on every grounded tick, ends on a
 # floor, no exception or ERROR line in the output, 60+ FPS, and the stairs climb at least 24 units. Windowed by default
 # (FPS is measured); WALK_HEADLESS=1 runs headless at a fixed 60 ticks per frame (fast, no FPS judgement). Godot
-# sometimes aborts (exit 134) while shutting down after the walk line was printed; such a run is retried once.
+# sometimes aborts (exit 134) while shutting down after the walk line was printed; such a run is retried once. The
+# level scripts are off (--no-scripts): the check measures movement, not level progress.
 # Works with macOS's bash 3.2.
 set -euo pipefail
 GODOT="${GODOT:-$(command -v godot-mono || echo /Applications/Godot_mono.app/Contents/MacOS/Godot)}"
@@ -22,7 +23,7 @@ attempt() {
   local folder="$1"
   shift
   CODE=0
-  OUT="$(ONI_DATA="$folder" "$GODOT" ${mode[@]+"${mode[@]}"} --path "$root/game" -- --play "$@" 2>&1)" || CODE=$?
+  OUT="$(ONI_DATA="$folder" "$GODOT" ${mode[@]+"${mode[@]}"} --path "$root/game" -- --play --no-scripts "$@" 2>&1)" || CODE=$?
   LINE="$(echo "$OUT" | grep -E '^walk level ' | tail -1 || true)"
 }
 

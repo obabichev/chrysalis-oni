@@ -31,6 +31,11 @@ namespace OniNextgen.Game;
 /// yaw 0 = behind her), e.g. a side view of a scripted range, whose camera otherwise looks past her at the partner.
 /// --weapon-fade turns the original fade of dropped weapons back on (R-Drop; by default they stay). --armory lays out the
 /// weapon rack (B in Play: every real weapon with two spares, in a row in front of Konoko) once she stands on the floor.
+/// Level scripts (milestone 5a): Play runs the level's BSL scripts; --no-scripts plays without them (no script engine:
+/// nobody is spawned, triggers are inert, the sandbox of earlier milestones); --script-trace prints every task start and
+/// end and every command call with its arguments; --from-save=K starts at save point K (the engine variable save_point);
+/// --script-check=S plays the level for S seconds of game time and prints the script check's line (exit 0 passed, 8
+/// failed; with a window, after --settle frames, with the FPS).
 /// Pure C# (no Godot types) so the tests can compile it.
 /// </summary>
 public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels, float[]? Camera = null, string? Screenshot = null,
@@ -38,10 +43,11 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     bool ShowCollision = false, bool Play = false, string? Input = null, float[]? Spawn = null, float[]? Look = null,
     bool FlipLift = false, string? Duel = null, float? Aggression = null, bool Passive = false, string? Range = null,
     string? Weapon = null, string? PartnerWeapon = null, int Partners = 1, float[]? FreezeOrbit = null,
-    bool WeaponFade = false, bool LayOutWeapons = false)
+    bool WeaponFade = false, bool LayOutWeapons = false, bool NoScripts = false, bool ScriptTrace = false, int? FromSave = null,
+    int? ScriptCheck = null)
 {
     /// <summary>Running unattended: never open dialogs, quit with an exit code instead.</summary>
-    public bool Batch => ExitAfterLoad || PrintLevels || Screenshot is not null || ScriptedPlay;
+    public bool Batch => ExitAfterLoad || PrintLevels || Screenshot is not null || ScriptedPlay || ScriptCheck is not null;
 
     /// <summary>--play with --input: an automated Play run.</summary>
     public bool ScriptedPlay => Play && Input is not null;
@@ -54,7 +60,8 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
         int? level = null, frame = null;
         int settle = 30, partners = 1;
         bool exitAfterLoad = false, printLevels = false, collision = false, play = false, flipLift = false, passive = false;
-        bool weaponFade = false, layOutWeapons = false;
+        bool weaponFade = false, layOutWeapons = false, noScripts = false, scriptTrace = false;
+        int? fromSave = null, scriptCheck = null;
         float[]? camera = null, orbit = null, spawn = null, look = null, freezeOrbit = null;
         string? screenshot = null, character = null, animation = null, input = null, duel = null;
         string? range = null, weapon = null, partnerWeapon = null;
@@ -114,10 +121,19 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 partners = count;
             else if (arg.StartsWith("--freeze-orbit=", StringComparison.Ordinal) && ParseFloats(arg["--freeze-orbit=".Length..], 3) is { } fo)
                 freezeOrbit = fo;
+            else if (arg == "--no-scripts")
+                noScripts = true;
+            else if (arg == "--script-trace")
+                scriptTrace = true;
+            else if (arg.StartsWith("--from-save=", StringComparison.Ordinal) && int.TryParse(arg["--from-save=".Length..], out int k) && k >= 0)
+                fromSave = k;
+            else if (arg.StartsWith("--script-check=", StringComparison.Ordinal) && int.TryParse(arg["--script-check=".Length..], out int seconds)
+                     && seconds > 0)
+                scriptCheck = seconds;
         }
         return new ViewerArgs(level, exitAfterLoad, printLevels, camera, screenshot, character, animation, frame, orbit, settle,
-            collision, play || range is not null, input, spawn, look, flipLift, duel, aggression, passive, range, weapon,
-            partnerWeapon, partners, freezeOrbit, weaponFade, layOutWeapons);
+            collision, play || range is not null || scriptCheck is not null, input, spawn, look, flipLift, duel, aggression, passive,
+            range, weapon, partnerWeapon, partners, freezeOrbit, weaponFade, layOutWeapons, noScripts, scriptTrace, fromSave, scriptCheck);
     }
 
     private static float[]? ParseFloats(string text, int count)

@@ -15,6 +15,9 @@ namespace OniNextgen.Game;
 /// <see cref="WalkCheck"/> of the player. Milestone 4b: the data set's <see cref="Armory"/> runs the world's particles,
 /// the level's placed weapons and power-ups lie in it, the player and the partners carry their starting weapons; the
 /// player aims along the camera's centre ray and the <see cref="WeaponHud"/> shows her crosshair, laser and ammo.
+/// Milestone 5a: the fight is a <see cref="LevelWorld"/>'s, which runs the level's scripts (unless they are off) and
+/// owns the switchable pieces; it starts once the level's collision is in the physics space, and every physics tick
+/// steps it and copies the pieces that changed to the built level.
 /// </summary>
 public partial class PlayMode : Node3D
 {
@@ -30,7 +33,6 @@ public partial class PlayMode : Node3D
     /// <summary>Physics ticks to wait for the level's static body before giving up on the floor (she then falls).</summary>
     private const int SpawnTicks = 10;
 
-    private readonly PlayerBrain _brain = new();
     private WeaponRack _rack = new();
     private bool _pendingRack;
     private readonly List<FighterView> _views = new();
@@ -42,15 +44,17 @@ public partial class PlayMode : Node3D
     private ParticleView? _particles;
     private PlayCamera _camera = null!;
     private PlayerSetup? _setup;
+    private LevelWorld? _levelWorld;
     private CombatWorld? _world;
-    private GodotCollisionWorld? _level;
+    private GodotCollisionWorld? _collision;
+    private BuiltLevel? _built;
     private Fighter? _player;
     private Dictionary<OniTexture, ImageTexture> _textures = new();
-    private float[]? _spawn;
+    private System.Numerics.Vector3 _startAt;
     private InputScript? _script;
     private int _scriptTick;
     private int _spawnTicks;
-    private bool _placed, _lit;
+    private bool _started, _lit;
     private bool _fireClicked, _altFireClicked, _punchClicked, _kickClicked;
     private WeaponHud? _hud;
     private string? _pendingDuel;
@@ -86,7 +90,8 @@ public partial class PlayMode : Node3D
     /// </summary>
     public const int RangePartnerHealth = 500;
 
-    public bool Active => _player is not null;
+    /// <summary>A level is in Play (its world may still wait for the physics space to start).</summary>
+    public bool Active => _levelWorld is not null;
 
     /// <summary>The sparring partners' class list and settings (the level's placed classes).</summary>
     public SparringRoster Roster { get; private set; } = new(Array.Empty<string>());
@@ -102,25 +107,22 @@ public partial class PlayMode : Node3D
 
     public CombatWorld? World => _world;
 
+    /// <summary>The level world: scripts, pieces, the fight (null outside Play).</summary>
+    public LevelWorld? Level => _levelWorld;
+
+    /// <summary><c>--script-check</c>: recorded after every step.</summary>
+    public ScriptCheck? ScriptCheck { get; set; }
+
     /// <summary>The data set's weapons, particle classes and impact tables (<see cref="Armory.Empty"/> until set).</summary>
     public Armory Armory => _weaponAssets.Armory;
     public WeaponAssets WeaponAssets => _weaponAssets;
     public Fighter? Player => _player;
-    public PlayerBrain Brain => _brain;
+    public PlayerBrain? Brain => _levelWorld?.PlayerBrain;
     public CharacterController? Controller => _player?.Controller;
     public PlayerSetup? Setup => _setup;
     public PlayCamera Camera => _camera;
     public WalkCheck? Check { get; private set; }
     public InputScript? Script => _script;
-
-    /// <summary>R-FlipPhysics option for the player (<c>--flip-lift</c>): a flip restarts the jump-hold lift once per jump.</summary>
-    public bool FlipLift { get; set; }
-
-    /// <summary>
-    /// R-Drop (<c>--weapon-fade</c>): dropped weapons fade out as in the original (4800 ticks, then 600 of fading);
-    /// by default they stay (<see cref="CombatSettings.DisableFade"/>). Read by <see cref="Start"/>.
-    /// </summary>
-    public bool WeaponFade { get; set; }
 
     /// <summary>
     /// B: every real weapon, full, with two spares each, laid in a row in front of Konoko (<see cref="WeaponRack"/>; the
@@ -160,33 +162,40 @@ public partial class PlayMode : Node3D
     }
 
     /// <summary>
-    /// Spawns the player at the level's player start, or at <paramref name="spawn"/> (x, y, z in Oni units, facing in degrees).
+    /// Plays <paramref name="data"/> (its player start is required) as a <see cref="LevelWorld"/> with
+    /// <paramref name="options"/> (the player start may move: <see cref="LevelWorldOptions.PlayerStart"/>). The world
+    /// starts (the player spawns, <c>main</c> runs) on the first physics tick that finds the floor under the start.
     /// <paramref name="orbit"/>: yaw relative to her facing, pitch (degrees), distance (m).
     /// </summary>
-    public void Start(PlayerSetup setup, Dictionary<OniTexture, ImageTexture> textures, InputScript? script, float[]? orbit = null,
-        float[]? spawn = null, BuiltLevel? level = null)
+    public void Start(LevelData data, LevelWorldOptions options, Dictionary<OniTexture, ImageTexture> textures, InputScript? script,
+        float[]? orbit = null, BuiltLevel? level = null)
     {
         Stop();
-        _setup = setup;
+        _setup = data.Player ?? throw new ArgumentException($"level {data.Number} has no usable player start", nameof(data));
         _textures = textures;
-        _spawn = spawn;
-        _level = new GodotCollisionWorld(this, level);
-        _camera.IgnoreBody(_level.Body);
-        _world = new CombatWorld(_level, new CombatSettings { DisableFade = !WeaponFade }, Armory.Particles);
+        _built = level;
+        _collision = new GodotCollisionWorld(this, level);
+        _camera.IgnoreBody(_collision.Body);
+        _levelWorld = new LevelWorld(data, _collision, _collision, options);
+        _levelWorld.Log.Output = line => GD.Print(line);
+        if (options.Trace) _levelWorld.DebugPrinted += line => GD.Print($"dprint {line}");
+        _world = _levelWorld.Combat;
         _rack = new WeaponRack();
-        LevelItems.Populate(_world, setup.Weapons, setup.PowerUps, Armory);
         _particles = new ParticleView(_world.Particles, _weaponAssets, this);
         _particles.Prewarm(Armory.Particles.Classes);   // every texture and mesh uploaded now, not on the first shot
-        SpawnPlayer();
         _script = script;
         _scriptTick = 0;
         Check = script is null ? null : new WalkCheck(expectJump: script.Text.Contains("jump", StringComparison.Ordinal));
         Paused = false;
-        _camera.Reset(Target(_player!.Position), _player.Facing);
+        _started = false;
+        _spawnTicks = 0;
+        var (at, facing) = options.PlayerStart ?? (_setup.Placement.Position, _setup.Facing);
+        _startAt = at;
+        _camera.Reset(Target(at), facing);
         if (orbit is [var yaw, var pitch, var distance])
             _camera.Orbit(_camera.Yaw + Mathf.DegToRad(yaw), Mathf.DegToRad(pitch), distance);
         _camera.Current = true;
-        Render(1, 0);
+        SyncPieces();
     }
 
     /// <summary>The classes a sparring partner can be (the level's placed classes, loaded with their animations).</summary>
@@ -285,6 +294,7 @@ public partial class PlayMode : Node3D
         _pendingDuel = null;
         _pendingRange = null;
         _pendingRack = false;
+        ScriptCheck = null;
         _scriptTargets = new List<Fighter>();
         Duel = null;
         Range = null;
@@ -296,8 +306,10 @@ public partial class PlayMode : Node3D
         _particles?.Free();
         _particles = null;
         _assets.Clear();
-        _level?.Free();
-        _level = null;
+        _collision?.Free();
+        _collision = null;
+        _built = null;
+        _levelWorld = null;
         _world = null;
         _player = null;
         _setup = null;
@@ -320,9 +332,10 @@ public partial class PlayMode : Node3D
     /// <summary>F5: Konoko again at the player start (or the --spawn spot) with full health; the fight goes on.</summary>
     public void RespawnPlayer()
     {
-        if (_world is null || _player is null) return;
-        RemoveFighter(_player);
-        SpawnPlayer();
+        if (_levelWorld is null || _player is null) return;
+        RemoveView(_player);
+        _player = _levelWorld.RespawnPlayer()!;
+        AddView(_player, _setup!.Character);
         _camera.Reset(Target(_player.Position), _player.Facing);
     }
 
@@ -347,27 +360,62 @@ public partial class PlayMode : Node3D
     public void RemoveFighter(Fighter fighter)
     {
         _world?.Remove(fighter);
+        RemoveView(fighter);
+    }
+
+    private void RemoveView(Fighter fighter)
+    {
         var view = _views.FirstOrDefault(v => v.Fighter == fighter);
         if (view is null) return;
         view.Free();
         _views.Remove(view);
     }
 
-    private void SpawnPlayer()
+    /// <summary>
+    /// The level's static body joins the physics space with the scene: the world starts (Konoko spawns on the floor
+    /// below her start, <c>main</c> runs) once a floor is found there, or after <see cref="SpawnTicks"/> ticks (she then
+    /// falls). False while it waits.
+    /// </summary>
+    private bool BeginLevel()
     {
-        var setup = _setup!;
-        var (position, facing) = _spawn is [var x, var y, var z, var degrees]
-            ? (new System.Numerics.Vector3(x, y, z), Mathf.DegToRad(degrees))
-            : (setup.Placement.Position, setup.Facing);
-        // Placed on the floor by the first physics ticks: the level's static body joins the space with the scene.
-        var fighter = FighterSetup.From(setup.Class);
-        if (FlipLift) fighter = fighter with { Settings = fighter.Settings with { FlipLift = true } };
-        _brain.Reset();
-        _player = _world!.Spawn(fighter, position, facing, _brain, team: 0, health: setup.Health, floorSearch: null);
-        Armory.Equip(_player, setup.Placement, player: true);
-        AddView(_player, setup.Character);
-        _spawnTicks = 0;
-        _placed = false;
+        if (_collision!.FindFloor(_startAt, 25, SpawnSearch) is null && ++_spawnTicks < SpawnTicks) return false;
+        _levelWorld!.Start();
+        _player = _levelWorld.Player ?? throw new InvalidOperationException($"level {_levelWorld.Data.Number}: no player spawned");
+        AddView(_player, _setup!.Character);
+        _started = true;
+        SyncPieces();
+        var start = _player.Controller;
+        var data = _levelWorld.Data;
+        GD.Print($"play: {_setup.Character.ClassName} at {start.Position} facing {Mathf.RadToDeg(start.Facing):0.#}°, " +
+                 $"{_setup.Moves.Animations.Count} movement animations, {_player.Weapon?.Class.Name ?? "unarmed"}, " +
+                 $"{_world!.Items.Count} items{(_script is null ? "" : $", script of {_script.TotalTicks} ticks")}, " +
+                 (_levelWorld.Options.Scripts
+                     ? $"scripts {data.Scripts?.Files.Count ?? 0} files, {_levelWorld.Scripts.FunctionNames.Count} functions, " +
+                       $"{_levelWorld.Scripts.Tasks.Count} tasks after main"
+                     : "scripts off"));
+        return true;
+    }
+
+    /// <summary>The pieces whose state changed (scripts, doors, glass) are shown, hidden, made solid or passable in the built level.</summary>
+    private void SyncPieces()
+    {
+        if (_levelWorld is null) return;
+        var pieces = _levelWorld.Pieces;
+        foreach (var key in pieces.DrainChanged()) _built?.SetPiece(key, pieces.Visible(key), pieces.Solid(key));
+    }
+
+    /// <summary>A view for every fighter that has none (characters the scripts spawn), and none for those that left.</summary>
+    private void SyncViews()
+    {
+        var fighters = _world!.Fighters;
+        foreach (var view in _views.Where(v => !fighters.Contains(v.Fighter)).ToList())
+        {
+            view.Free();
+            _views.Remove(view);
+        }
+        foreach (var fighter in fighters)
+            if (_views.All(v => v.Fighter != fighter) && _levelWorld!.Data.Classes.TryGetValue(fighter.Name, out var combatClass))
+                AddView(fighter, combatClass.Character);
     }
 
     private void AddView(Fighter fighter, Character character)
@@ -382,12 +430,9 @@ public partial class PlayMode : Node3D
 
     public override void _PhysicsProcess(double delta)
     {
-        if (_world is null || _player is null || _level is null || Paused) return;
-        if (!_placed)
-        {
-            _placed = _player.Controller.PlaceOnFloor(_level, SpawnSearch) || ++_spawnTicks >= SpawnTicks;
-            if (!_placed) return;
-        }
+        if (_levelWorld is null || _world is null || _collision is null || Paused) return;
+        if (!_started && !BeginLevel()) return;
+        if (_player is null) return;
         if (_pendingDuel is { } duel)
         {
             _pendingDuel = null;
@@ -419,6 +464,7 @@ public partial class PlayMode : Node3D
                 RangeFailed?.Invoke(failure);
         }
         var player = _player;
+        var brain = _levelWorld.PlayerBrain;
         if (_script is not null && _scriptTargets.Where(f => f.Alive)
                 .OrderBy(f => System.Numerics.Vector2.Distance(f.Ground, player.Ground)).FirstOrDefault() is { } aim)
         {
@@ -430,17 +476,20 @@ public partial class PlayMode : Node3D
         }
         // The weapon aims where the camera's centre ray first meets the level or a character (R-AimPoint).
         var aimRay = _camera.CentreRay();
-        if (_script is not null) _brain.Input = _script.Controls(_scriptTick, _camera.Yaw) with { Aim = aimRay };
+        if (_script is not null) brain.Input = _script.Controls(_scriptTick, _camera.Yaw) with { Aim = aimRay };
         else
         {
             var held = PlayInput.Read(_camera.Yaw, aimRay, _fireClicked, _altFireClicked, _punchClicked, _kickClicked);
-            _brain.Input = MouseFree ? held.WithoutAttacks() : held;   // the F10 panel frees the mouse: a click there never attacks
+            brain.Input = MouseFree ? held.WithoutAttacks() : held;   // the F10 panel frees the mouse: a click there never attacks
         }
         _fireClicked = _altFireClicked = _punchClicked = _kickClicked = false;
-        _world.Step();
+        _levelWorld.Step();
+        SyncPieces();
+        SyncViews();
         foreach (var view in _views) view.AfterTick();
-        Check?.Record(_player.Controller, _level);
-        Duel?.Record(_world, _level);
+        ScriptCheck?.Record();
+        Check?.Record(_player.Controller, _collision);
+        Duel?.Record(_world, _collision);
         Range?.Record(_world);
         if (_rangeHoldsFire && Range is { Engaged: true })
         {
@@ -569,7 +618,8 @@ public partial class PlayMode : Node3D
             string sparring = $"sparring: {partners.Count(f => f.Alive)} up, {partners.Count(f => !f.Alive)} down · next {Roster.Selected ?? "-"} " +
                               $"({(Roster.Settings.Passive ? "passive" : $"aggression {Roster.Settings.Aggression:0.##}")}) · " +
                               "G spawn · [ ] class · P passive · −/= aggression · X clear · F10 panel";
-            string aimed = _brain.AimTarget is { } target ? $"{target.Name}#{target.Id}" : "-";
+            var brain = _levelWorld!.PlayerBrain;
+            string aimed = brain.AimTarget is { } target ? $"{target.Name}#{target.Id}" : "-";
             string shot = p.LastShot is { } s
                 ? $"{s.ParticleClass} {s.Owner?.Name ?? "?"} → {s.Victim.Name}: {s.Damage} dmg{(s.Reaction is { } sr ? $", {sr}" : s.Overlay ? ", overlay" : "")}"
                 : "-";
@@ -579,7 +629,20 @@ public partial class PlayMode : Node3D
             string shots = $"particles {particles.Particles.Count} (dropped {particles.Dropped}) · drawn {_particles?.Drawn ?? 0} " +
                            $"in {_particles?.DrawCalls ?? 0} draw calls";
             return $"{move}\nfight: health {p.Health}/{p.MaxHealth}{(p.Alive ? "" : " (dead: F5 respawns)")} · attack {attack} · " +
-                   $"{(_brain.InStance ? "combat stance" : "free movement")} · last hit {last}\n{weapon}\n{shots}\n{sparring}";
+                   $"{(brain.InStance ? "combat stance" : "free movement")} · last hit {last}\n{weapon}\n{shots}\n{sparring}";
+        }
+    }
+
+    /// <summary>The level scripts: game time, live tasks, errors, stubs used, missing objects and the last <c>dprint</c>.</summary>
+    public string? ScriptStatus
+    {
+        get
+        {
+            if (_levelWorld is not { } w) return null;
+            if (!w.Options.Scripts) return "scripts off (--no-scripts)";
+            var log = w.Log;
+            return $"scripts: tick {w.Tick} · {w.Scripts.Tasks.Count} tasks · {log.Errors} errors · {log.StubsUsed.Count} stubs used · " +
+                   $"{log.MissingObjects.Count} missing · dprint: {w.DebugLine}";
         }
     }
 

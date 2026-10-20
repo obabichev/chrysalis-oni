@@ -36,6 +36,9 @@ public partial class DebugOverlay : MarginContainer
     /// <summary>The Play line (movement state, animation, floor, speed), or null when not playing.</summary>
     public Func<string?>? PlayStatus { get; set; }
 
+    /// <summary>The level scripts' line (tick, tasks, errors, stubs, the last dprint), or null when not playing.</summary>
+    public Func<string?>? ScriptStatus { get; set; }
+
     public override void _Ready()
     {
         MouseFilter = MouseFilterEnum.Ignore;
@@ -76,6 +79,7 @@ public partial class DebugOverlay : MarginContainer
             $"{speed}mode {_mode}\n" +
             $"{(playView ? "play camera" : "camera")} {position.X:0.0} {position.Y:0.0} {position.Z:0.0}\n{_level}\n" +
             (_characters.Length > 0 ? _characters + "\n" : "") +
-            (PlayStatus?.Invoke() is { Length: > 0 } play ? play + "\n" : "") + _data;
+            (PlayStatus?.Invoke() is { Length: > 0 } play ? play + "\n" : "") +
+            (ScriptStatus?.Invoke() is { Length: > 0 } scripts ? scripts + "\n" : "") + _data;
     }
 }
