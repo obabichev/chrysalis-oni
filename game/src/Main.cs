@@ -405,7 +405,7 @@ public partial class Main : Node3D
         _play.FlipLift = _args.FlipLift;
         _play.WeaponFade = _args.WeaponFade;
         _play.SetArmory(_weapons ?? new WeaponAssets(Armory.Empty), placements);
-        _play.Start(player, _characterTextures, script, _args.Play ? _args.Orbit : null, _args.Spawn, _level?.ShotSource);
+        _play.Start(player, _characterTextures, script, _args.Play ? _args.Orbit : null, _args.Spawn, _level);
         _play.SetClasses(classes);
         if (_args.Aggression is { } aggression) _play.Roster.SetAggression(aggression);
         if (_args.Passive) _play.Roster.SetPassive(true);

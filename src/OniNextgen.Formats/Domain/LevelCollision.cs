@@ -12,6 +12,13 @@ public sealed record LevelCollision(Vector3[] Faces, int QuadCount, int HiddenAt
 {
     public static readonly LevelCollision Empty = new(Array.Empty<Vector3>(), 0);
 
+    /// <summary>
+    /// The colliding triangles of each switchable piece (left out of <see cref="Faces"/>): door quads unless they carry
+    /// NoCharacterCollision (R-DoorQuads; the data flags them NoCollision), other pieces by the usual mask. Their
+    /// texture names are null (only shots need them).
+    /// </summary>
+    public IReadOnlyDictionary<PieceKey, PieceFaces> Pieces { get; init; } = new Dictionary<PieceKey, PieceFaces>();
+
     public int TriangleCount => Faces.Length / 3;
 }
 
@@ -24,6 +31,15 @@ public sealed record ShotCollision(Vector3[] Faces, string?[] FaceTextures)
 {
     public static readonly ShotCollision Empty = new(Array.Empty<Vector3>(), Array.Empty<string?>());
 
+    /// <summary>The shot triangles of each switchable piece (left out of <see cref="Faces"/>): every door quad (R-DoorQuads), other pieces by the usual mask.</summary>
+    public IReadOnlyDictionary<PieceKey, PieceFaces> Pieces { get; init; } = new Dictionary<PieceKey, PieceFaces>();
+
+    public int TriangleCount => Faces.Length / 3;
+}
+
+/// <summary>One piece's collision triangles (engine space, three corners each) and each triangle's texture name.</summary>
+public sealed record PieceFaces(Vector3[] Faces, string?[] Textures)
+{
     public int TriangleCount => Faces.Length / 3;
 }
 
@@ -54,29 +70,24 @@ public static class LevelCollisionBuilder
     /// quad's texture name from <paramref name="textureNames"/> (the level's TXMA names; the TXMP prefix is removed).
     /// Quads with out-of-range point indices are left out.
     /// </summary>
-    public static ShotCollision BuildShots(EnvironmentData env, IReadOnlyList<string?> textureNames)
+    /// <param name="pieces">When given, the quads of each piece go to <see cref="ShotCollision.Pieces"/>: a door's
+    /// quads always stop shots there (R-DoorQuads), other pieces' quads by <see cref="StopsShots"/>.</param>
+    public static ShotCollision BuildShots(EnvironmentData env, IReadOnlyList<string?> textureNames, LevelPieces? pieces = null)
     {
-        var faces = new List<Vector3>();
-        var textures = new List<string?>();
+        var main = new FaceList();
+        var byPiece = new Dictionary<PieceKey, FaceList>();
         for (int index = 0; index < env.Quads.Length; index++)
         {
             var quad = env.Quads[index];
-            if (!StopsShots(quad.Flags)) continue;
-            int corners = (quad.Flags & GunkFlags.Triangle) != 0 ? 3 : 4;
-            bool valid = true;
-            for (int c = 0; c < corners; c++) valid &= (uint)quad.Point(c) < (uint)env.Points.Length;
-            if (!valid) continue;
+            var piece = pieces?.Of(index);
+            bool stops = piece is { Kind: PieceKind.Door } || StopsShots(quad.Flags);
+            if (!stops) continue;
+            if (!Valid(env, quad)) continue;
             int slot = index < env.QuadTextures.Length ? env.QuadTextures[index] : -1;
             string? texture = (uint)slot < (uint)textureNames.Count ? WithoutPrefix(textureNames[slot]) : null;
-            AddTriangle(faces, env, quad, 0, 1, 2);
-            textures.Add(texture);
-            if (corners == 4)
-            {
-                AddTriangle(faces, env, quad, 0, 2, 3);
-                textures.Add(texture);
-            }
+            Target(main, byPiece, piece).Add(env, quad, texture);
         }
-        return new ShotCollision(faces.ToArray(), textures.ToArray());
+        return new ShotCollision(main.Faces.ToArray(), main.Textures.ToArray()) { Pieces = Finish(byPiece) };
     }
 
     /// <summary>The texture name as the texture → material table lists it: without the TXMP prefix.</summary>
@@ -90,35 +101,78 @@ public static class LevelCollisionBuilder
     /// <see cref="GunkFlags.Invisible"/> quads among them are left out: visible ones are drawn, and intro cutscenes show
     /// such groups again before the player gets control (collision.md §4.1), so what is drawn collides.
     /// </summary>
-    public static LevelCollision Build(EnvironmentData env, IReadOnlySet<int>? hiddenAtStart = null)
+    /// <param name="pieces">When given, the quads of each piece go to <see cref="LevelCollision.Pieces"/> instead
+    /// (they are not counted in <see cref="LevelCollision.QuadCount"/>): a door's quads unless NoCharacterCollision
+    /// (R-DoorQuads), other pieces' quads by <see cref="Collides"/>. The start-hidden rule then only counts: hiding is
+    /// the piece switch's job (<c>PieceSwitch.ApplyStartGroups</c>).</param>
+    public static LevelCollision Build(EnvironmentData env, IReadOnlySet<int>? hiddenAtStart = null, LevelPieces? pieces = null)
     {
-        var faces = new List<Vector3>();
+        var main = new FaceList();
+        var byPiece = new Dictionary<PieceKey, FaceList>();
         int quads = 0, hidden = 0;
         for (int index = 0; index < env.Quads.Length; index++)
         {
             var quad = env.Quads[index];
-            if (!Collides(quad.Flags)) continue;
-            if ((quad.Flags & GunkFlags.Invisible) != 0 && hiddenAtStart?.Contains(index) == true)
+            var piece = pieces?.Of(index);
+            bool collides = piece is { Kind: PieceKind.Door }
+                ? (quad.Flags & GunkFlags.NoCharacterCollision) == 0
+                : Collides(quad.Flags);
+            if (!collides) continue;
+            bool hiddenQuad = (quad.Flags & GunkFlags.Invisible) != 0 && hiddenAtStart?.Contains(index) == true;
+            if (hiddenQuad) hidden++;
+            if (!Valid(env, quad)) continue;
+            if (piece is not null)
             {
-                hidden++;
+                Target(main, byPiece, piece).Add(env, quad, null);
                 continue;
             }
-            int corners = (quad.Flags & GunkFlags.Triangle) != 0 ? 3 : 4;
-            bool valid = true;
-            for (int c = 0; c < corners; c++) valid &= (uint)quad.Point(c) < (uint)env.Points.Length;
-            if (!valid) continue;
+            if (hiddenQuad) continue;
             quads++;
-            AddTriangle(faces, env, quad, 0, 1, 2);
-            if (corners == 4) AddTriangle(faces, env, quad, 0, 2, 3);
+            main.Add(env, quad, null);
         }
-        return new LevelCollision(faces.ToArray(), quads, hidden);
+        return new LevelCollision(main.Faces.ToArray(), quads, hidden) { Pieces = Finish(byPiece) };
     }
 
-    private static void AddTriangle(List<Vector3> faces, EnvironmentData env, GunkQuad quad, int a, int b, int c)
+    private static bool Valid(EnvironmentData env, GunkQuad quad)
     {
-        if (OniSpace.ReverseWinding) (b, c) = (c, b);
-        faces.Add(OniSpace.ToEngine(env.Points[quad.Point(a)]));
-        faces.Add(OniSpace.ToEngine(env.Points[quad.Point(b)]));
-        faces.Add(OniSpace.ToEngine(env.Points[quad.Point(c)]));
+        int corners = (quad.Flags & GunkFlags.Triangle) != 0 ? 3 : 4;
+        for (int c = 0; c < corners; c++)
+            if ((uint)quad.Point(c) >= (uint)env.Points.Length) return false;
+        return true;
+    }
+
+    private static FaceList Target(FaceList main, Dictionary<PieceKey, FaceList> byPiece, PieceKey? piece)
+    {
+        if (piece is not { } key) return main;
+        if (!byPiece.TryGetValue(key, out var list)) byPiece[key] = list = new FaceList();
+        return list;
+    }
+
+    private static IReadOnlyDictionary<PieceKey, PieceFaces> Finish(Dictionary<PieceKey, FaceList> byPiece) =>
+        byPiece.OrderBy(p => p.Key.Kind).ThenBy(p => p.Key.Id)
+            .ToDictionary(p => p.Key, p => new PieceFaces(p.Value.Faces.ToArray(), p.Value.Textures.ToArray()));
+
+    /// <summary>Triangles (three corners each) with one texture per triangle; quads split like the render geometry.</summary>
+    private sealed class FaceList
+    {
+        public readonly List<Vector3> Faces = new();
+        public readonly List<string?> Textures = new();
+
+        public void Add(EnvironmentData env, GunkQuad quad, string? texture)
+        {
+            AddTriangle(env, quad, 0, 1, 2);
+            Textures.Add(texture);
+            if ((quad.Flags & GunkFlags.Triangle) != 0) return;
+            AddTriangle(env, quad, 0, 2, 3);
+            Textures.Add(texture);
+        }
+
+        private void AddTriangle(EnvironmentData env, GunkQuad quad, int a, int b, int c)
+        {
+            if (OniSpace.ReverseWinding) (b, c) = (c, b);
+            Faces.Add(OniSpace.ToEngine(env.Points[quad.Point(a)]));
+            Faces.Add(OniSpace.ToEngine(env.Points[quad.Point(b)]));
+            Faces.Add(OniSpace.ToEngine(env.Points[quad.Point(c)]));
+        }
     }
 }

@@ -1,4 +1,5 @@
 using System.Numerics;
+using OniNextgen.Formats.Domain;
 
 namespace OniNextgen.Simulation;
 
@@ -8,14 +9,18 @@ public readonly record struct Box(Vector3 Min, Vector3 Max, string? Texture = nu
 /// <summary>
 /// A collision world made of axis-aligned boxes, for unit tests (spec §3.1 "a fake implementation backs the unit tests").
 /// The character is approximated by the box around its capsule; moves are swept one axis at a time (x, z, then y), which
-/// slides along walls. Every box top is a walkable floor, and every box stops shots (<see cref="Cast"/>).
+/// slides along walls. Every box top is a walkable floor, and every box stops shots (<see cref="Cast"/>). Boxes added
+/// with <see cref="AddPiece"/> belong to a switchable piece: they collide only while the piece is solid, and a cast
+/// that hits one reports the piece.
 /// </summary>
-public sealed class BoxCollisionWorld : ICollisionWorld
+public sealed class BoxCollisionWorld : ICollisionWorld, ILevelPieces
 {
     /// <summary>Half the side of the square at the feet that must touch a floor (Oni's 3×3-unit floor test).</summary>
     public const float FootHalfSize = 1.5f;
 
     private const float Epsilon = 1e-4f;
+
+    private readonly Dictionary<PieceKey, (Box[] Boxes, bool Solid)> _pieces = new();
 
     public List<Box> Boxes { get; } = new();
 
@@ -23,6 +28,29 @@ public sealed class BoxCollisionWorld : ICollisionWorld
     {
         Boxes.Add(new Box(min, max, texture));
         return this;
+    }
+
+    /// <summary>Adds a piece made of <paramref name="boxes"/>; it starts solid.</summary>
+    public BoxCollisionWorld AddPiece(PieceKey key, params Box[] boxes)
+    {
+        _pieces[key] = (boxes, true);
+        return this;
+    }
+
+    public void SetPiece(PieceKey key, bool visible, bool solid)
+    {
+        if (_pieces.TryGetValue(key, out var piece)) _pieces[key] = (piece.Boxes, solid);
+    }
+
+    public bool IsSolid(PieceKey key) => _pieces.TryGetValue(key, out var piece) && piece.Solid;
+
+    /// <summary>The boxes that collide now: the static ones, then those of every solid piece.</summary>
+    private IEnumerable<(Box Box, PieceKey? Piece)> Active()
+    {
+        foreach (var b in Boxes) yield return (b, null);
+        foreach (var (key, piece) in _pieces)
+            if (piece.Solid)
+                foreach (var b in piece.Boxes) yield return (b, key);
     }
 
     /// <summary>A world with one large floor slab whose top is at <paramref name="y"/>.</summary>
@@ -50,7 +78,7 @@ public sealed class BoxCollisionWorld : ICollisionWorld
     public float? FindFloor(Vector3 feet, float above, float below)
     {
         float? best = null;
-        foreach (var b in Boxes)
+        foreach (var (b, _) in Active())
         {
             if (b.Max.X <= feet.X - FootHalfSize || b.Min.X >= feet.X + FootHalfSize) continue;
             if (b.Max.Z <= feet.Z - FootHalfSize || b.Min.Z >= feet.Z + FootHalfSize) continue;
@@ -64,7 +92,7 @@ public sealed class BoxCollisionWorld : ICollisionWorld
     {
         var lo = new Vector3(feet.X - shape.Radius, feet.Y + shape.Bottom, feet.Z - shape.Radius);
         var hi = new Vector3(feet.X + shape.Radius, feet.Y + shape.Top, feet.Z + shape.Radius);
-        return !Boxes.Any(b => Overlaps(b, lo, hi, -1));
+        return !Active().Any(a => Overlaps(a.Box, lo, hi, -1));
     }
 
     /// <summary>
@@ -76,7 +104,7 @@ public sealed class BoxCollisionWorld : ICollisionWorld
         var d = to - from;
         if (d.LengthSquared() < 1e-12f) return null;
         SurfaceHit? best = null;
-        foreach (var b in Boxes)
+        foreach (var (b, piece) in Active())
         {
             float near = float.NegativeInfinity, far = float.PositiveInfinity;
             int nearAxis = -1;
@@ -101,7 +129,7 @@ public sealed class BoxCollisionWorld : ICollisionWorld
             var normal = near < 0 || nearAxis < 0
                 ? -Vector3.Normalize(d)
                 : Axis(nearAxis) * -MathF.Sign(Get(d, nearAxis));
-            best = new SurfaceHit(from + d * fraction, normal, fraction, b.Texture);
+            best = new SurfaceHit(from + d * fraction, normal, fraction, b.Texture, piece);
         }
         return best;
     }
@@ -112,7 +140,7 @@ public sealed class BoxCollisionWorld : ICollisionWorld
     private float Sweep(int axis, float d, Vector3 lo, Vector3 hi)
     {
         if (d == 0) return 0;
-        foreach (var b in Boxes)
+        foreach (var (b, _) in Active())
         {
             if (!Overlaps(b, lo, hi, axis)) continue;
             float bMin = Get(b.Min, axis), bMax = Get(b.Max, axis);

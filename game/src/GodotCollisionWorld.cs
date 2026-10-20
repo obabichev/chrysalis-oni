@@ -9,11 +9,12 @@ namespace OniNextgen.Game;
 /// The controller's collision world on Godot physics (spec §3.2). Moves sweep a capsule body against the level's static
 /// body and slide along what they hit; the floor is found with five downward rays over the 3×3-unit square at the feet
 /// (Oni's floor test), accepting surfaces up to 60° steep (|normal.y| ≥ 0.5, the data's floor/wall split). Shots cast
-/// rays against the level's shot body only (<see cref="LevelBuilder.ShotLayer"/>), and the hit face index names the
-/// texture (<see cref="Shots"/>). The controller works in Oni units; this class converts with <see cref="OniSpace.Scale"/>
-/// at the boundary.
+/// rays against the level's shot body only (<see cref="LevelBuilder.ShotLayer"/>); the hit shape names the switchable
+/// piece and the hit face index the texture (<see cref="BuiltLevel.ShotShapes"/>). Pieces are switched by enabling and
+/// disabling their shapes on both bodies (<see cref="SetPiece"/>). The controller works in Oni units; this class
+/// converts with <see cref="OniSpace.Scale"/> at the boundary.
 /// </summary>
-public sealed class GodotCollisionWorld : ICollisionWorld
+public sealed class GodotCollisionWorld : ICollisionWorld, ILevelPieces
 {
     /// <summary>Physics layer of characters; level geometry is <see cref="LevelBuilder.LevelLayer"/>.</summary>
     public const uint CharacterLayer = 2;
@@ -28,9 +29,10 @@ public sealed class GodotCollisionWorld : ICollisionWorld
     private readonly CapsuleShape3D _probe = new();
     private readonly PhysicsShapeQueryParameters3D _fits = new() { CollisionMask = LevelBuilder.LevelLayer };
 
-    /// <summary>Adds the character's collision body under <paramref name="parent"/>.</summary>
-    public GodotCollisionWorld(Node parent)
+    /// <summary>Adds the character's collision body under <paramref name="parent"/>; <paramref name="level"/> is the built level it collides with.</summary>
+    public GodotCollisionWorld(Node parent, BuiltLevel? level = null)
     {
+        Level = level;
         _body = new CharacterBody3D
         {
             Name = "PlayerCollision",
@@ -44,8 +46,11 @@ public sealed class GodotCollisionWorld : ICollisionWorld
 
     public CharacterBody3D Body => _body;
 
-    /// <summary>The level's shot triangles (their textures by face index); empty: hits carry no texture.</summary>
-    public ShotCollision Shots { get; set; } = ShotCollision.Empty;
+    /// <summary>The level whose shapes this world switches and whose shot shapes name the hit piece and texture; null: hits carry neither.</summary>
+    public BuiltLevel? Level { get; }
+
+    /// <summary>Enables or disables the piece's collision shapes; drawing is the view's business.</summary>
+    public void SetPiece(PieceKey key, bool visible, bool solid) => Level?.SetSolid(key, solid);
 
     /// <summary>
     /// Frees the body and releases the query shapes now: a query object left for the garbage collector can still hold its
@@ -120,10 +125,23 @@ public sealed class GodotCollisionWorld : ICollisionWorld
         var direction = end - start;
         if (normal.Dot(direction) > 0) normal = -normal;   // face the segment's start
         int face = hit.TryGetValue("face_index", out var index) ? (int)index : -1;
-        string? texture = (uint)face < (uint)Shots.FaceTextures.Length ? Shots.FaceTextures[face] : null;
+        var (piece, textures) = ShotShape(hit);
+        string? texture = (uint)face < (uint)textures.Length ? textures[face] : null;
         float fraction = Mathf.Clamp(start.DistanceTo(position) / direction.Length(), 0, 1);
         return new SurfaceHit(new OniVector3(position.X, position.Y, position.Z) / OniSpace.Scale,
-            new OniVector3(normal.X, normal.Y, normal.Z), fraction, texture);
+            new OniVector3(normal.X, normal.Y, normal.Z), fraction, texture, piece);
+    }
+
+    /// <summary>The piece and triangle textures of the shot shape a ray hit (the "collider" body and its "shape" index).</summary>
+    private (PieceKey? Piece, string?[] Textures) ShotShape(Godot.Collections.Dictionary hit)
+    {
+        if (Level is null || !hit.TryGetValue("collider", out var collider) || !hit.TryGetValue("shape", out var shape))
+            return (null, System.Array.Empty<string?>());
+        if (collider.AsGodotObject() is not CollisionObject3D body) return (null, System.Array.Empty<string?>());
+        uint owner = body.ShapeFindOwner((int)shape);
+        return body.ShapeOwnerGetOwner(owner) is CollisionShape3D node && Level.ShotShapes.TryGetValue(node, out var found)
+            ? found
+            : (null, System.Array.Empty<string?>());
     }
 
     private static void Configure(CapsuleShape3D capsule, CharacterShape shape)

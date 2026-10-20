@@ -58,12 +58,26 @@ public static class LevelLoader
             issues.Add(new LoadIssue(error.Message));
         }
 
+        // The texture → material table decides which glass breaks (R-Glass); without it there are no glass pieces.
+        var impacts = ImpactData.Empty;
+        if (files.Globals.TryFind(ImpactDataLoader.EffectsName, out _) && files.Globals.TryFind(ImpactDataLoader.TextureMaterialsName, out _))
+        {
+            try
+            {
+                impacts = ImpactDataLoader.Load(files.Globals);
+            }
+            catch (OniFormatException ex) when (!options.Strict)
+            {
+                issues.Add(new LoadIssue(ex.Message));
+            }
+        }
+        var pieces = LevelPiecesBuilder.Build(env.Data, env.QuadGroups, names, impacts);
         var geometry = LevelGeometryBuilder.Build(env.Data, files.Level.FileName,
-            options.Strict ? null : message => issues.Add(new LoadIssue(message)));
+            options.Strict ? null : message => issues.Add(new LoadIssue(message)), pieces);
         var startScript = LevelStartScript.Find(gameData.Folder, env.Name);
         var hidden = env.QuadGroups.Where(kv => startScript.HiddenGroups.Contains(kv.Value)).Select(kv => kv.Key).ToHashSet();
-        var collision = LevelCollisionBuilder.Build(env.Data, hidden);
-        var shots = LevelCollisionBuilder.BuildShots(env.Data, names);
+        var collision = LevelCollisionBuilder.Build(env.Data, hidden, pieces);
+        var shots = LevelCollisionBuilder.BuildShots(env.Data, names, pieces);
         options.Progress?.Invoke(1f);
 
         return new Level
@@ -78,6 +92,7 @@ public static class LevelLoader
             Collision = collision,
             ShotCollision = shots,
             StartScript = startScript,
+            Pieces = pieces,
         };
     }
 

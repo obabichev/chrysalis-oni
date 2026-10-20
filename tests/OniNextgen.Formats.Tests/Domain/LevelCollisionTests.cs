@@ -115,4 +115,34 @@ public class LevelCollisionTests
         var collision = Build(new GunkQuad(0, 1, 2, 99, 0, 0, 0, 0, 0, 0, 0, 0, GunkFlags.None, -1), Quad(GunkFlags.None));
         Assert.Equal(1, collision.QuadCount);
     }
+
+    [Fact]
+    public void Piece_quads_collide_in_their_own_faces_and_doors_ignore_NoCollision()
+    {
+        var env = LevelPiecesTests.Env();
+        var pieces = LevelPiecesTests.Build();
+        var door = new PieceKey(PieceKind.Door, 7233);
+
+        var collision = LevelCollisionBuilder.Build(env, new HashSet<int> { 8 }, pieces);
+        var shots = LevelCollisionBuilder.BuildShots(env, LevelPiecesTests.TextureNames, pieces);
+
+        // Characters: the wall and the unbreakable glass stay static; the door's NoCollision quad 1 collides, its
+        // NoCharacterCollision quad 2 does not; the hidden blocker 8 is counted and kept in its piece.
+        Assert.Equal((2, 4, 1), (collision.QuadCount, collision.TriangleCount, collision.HiddenAtStart));
+        Assert.Equal(new[] { door, new PieceKey(PieceKind.Group, 101), new PieceKey(PieceKind.Group, 2010),
+            new PieceKey(PieceKind.Glass, 4), new PieceKey(PieceKind.Glass, 5) }, collision.Pieces.Keys);
+        Assert.Equal(2, collision.Pieces[door].TriangleCount);
+        Assert.All(collision.Pieces.Values, p => Assert.All(p.Textures, Assert.Null));
+
+        // Shots: every door quad; the invisible blocker never stops shots; textures per triangle.
+        Assert.Equal(4, shots.Pieces[door].TriangleCount);
+        Assert.Equal(new[] { "WALL", "WALL", "WALL", "WALL" }, shots.Pieces[door].Textures);
+        Assert.False(shots.Pieces.ContainsKey(new PieceKey(PieceKind.Group, 2010)));
+        Assert.Equal(new[] { "GLASS_A", "GLASS_A" }, shots.Pieces[new PieceKey(PieceKind.Glass, 4)].Textures);
+        Assert.Equal(new[] { "WALL", "WALL", "GLASS02", "GLASS02" }, shots.FaceTextures);
+
+        // Without pieces nothing changes: doors pass, the blocker collides unless hidden.
+        Assert.Equal(6, LevelCollisionBuilder.Build(env).QuadCount);
+        Assert.Empty(LevelCollisionBuilder.Build(env).Pieces);
+    }
 }
