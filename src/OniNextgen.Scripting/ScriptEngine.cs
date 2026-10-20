@@ -5,19 +5,28 @@ namespace OniNextgen.Scripting;
 /// (R-BslNames, R-BslTypes, R-BslPrecedence, R-BslBranches), calls script functions and commands (bsl.md §4) and runs
 /// tasks statement by statement over an explicit frame stack, so a task can stop at a blocking statement and continue
 /// later. Errors (R-BslErrors) are logged with file, function and line: an argument mismatch or a command's own error
-/// skips that call; any other run-time error ends its task only.
+/// skips that call; any other run-time error ends its task only. Kept tasks sit in slots that <see cref="Step"/> visits
+/// once per game tick in ascending order (R-BslTask, R-BslSleep, R-BslStall, R-BslFork, R-BslEvents).
 /// </summary>
 public sealed class ScriptEngine(CommandRegistry commands, EngineVariables variables, IScriptLog log)
 {
     /// <summary>Frames per task (R-BslTask; the original allowed 6, the data needs 5).</summary>
     public const int MaxCallDepth = 16;
 
+    /// <summary>The original's task table size; more live tasks only warn once (R-BslTask).</summary>
+    public const int SlotWarning = 32;
+
     private static readonly SourcePos EnginePos = new("engine", 0);
 
     private readonly Dictionary<string, FunctionDef> _functions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, BslValue> _globals = new(StringComparer.Ordinal);
     private readonly HashSet<string> _warned = new(StringComparer.Ordinal);
+    private readonly List<ScriptTask?> _slots = new();
+    private readonly List<ScheduledCall> _scheduled = new();
     private int _nextTaskId = 1;
+    private int _step;
+    private bool _stepping;
+    private bool _warnedSlots;
 
     public CommandRegistry Commands { get; } = commands;
     public EngineVariables Variables { get; } = variables;
@@ -33,6 +42,93 @@ public sealed class ScriptEngine(CommandRegistry commands, EngineVariables varia
     public FunctionDef? Function(string name) => _functions.GetValueOrDefault(name);
 
     public bool TryGetGlobal(string name, out BslValue value) => _globals.TryGetValue(name, out value);
+
+    /// <summary>The kept (blocked) tasks in slot order.</summary>
+    public IReadOnlyList<ScriptTask> Tasks => _slots.OfType<ScriptTask>().ToArray();
+
+    /// <summary>
+    /// Starts <paramref name="function"/> as a new task (R-BslEvents): the engine's one entry point for <c>main</c>,
+    /// events and the console. The single string argument (a character name or <c>none</c>) goes to the first
+    /// parameter; functions without parameters drop it. The task runs at once until it ends or blocks; a blocked task
+    /// takes the lowest free slot and is returned, a finished or failed one gives null. A missing function is an error.
+    /// </summary>
+    public ScriptTask? Start(string function, string? argument = null, string origin = "script")
+    {
+        if (!_functions.TryGetValue(function, out var fn))
+        {
+            Log.Report(new BslDiagnostic(BslSeverity.Error, EnginePos, $"no script function '{function}' ({origin})"));
+            return null;
+        }
+        var args = argument is null ? Array.Empty<BslValue>() : new[] { BslValue.Of(argument) };
+        var task = StartTask(fn, args, fn.Pos, origin, caller: null);
+        return task is { Alive: true } ? task : null;
+    }
+
+    /// <summary>Runs <c>main</c> once (after loading, before the first tick).</summary>
+    public ScriptTask? RunMain() => Start("main", origin: "main");
+
+    /// <summary>
+    /// One scheduler phase at <see cref="Now"/>: due <c>schedule</c> calls start, then every slot in ascending order:
+    /// a sleeping or delayed task whose wake tick has come continues; a stalled task calls its command again with the
+    /// same arguments and continues in this phase once it is done. A task that got its slot during this phase is not
+    /// visited again in it. An error ends only its own task.
+    /// </summary>
+    public void Step()
+    {
+        _step++;
+        _stepping = true;
+        try
+        {
+            StartScheduled();
+            for (int i = 0; i < _slots.Count; i++)
+            {
+                var task = _slots[i];
+                if (task is null || task.AdmittedInStep == _step) continue;
+                bool due = task.State switch
+                {
+                    ScriptTaskState.Sleeping or ScriptTaskState.Delayed => task.WakeTick <= Now,
+                    ScriptTaskState.Stalled => true,
+                    _ => false,
+                };
+                if (!due) continue;
+                Continue(task);
+                if (!task.Alive) _slots[i] = null;
+            }
+        }
+        finally
+        {
+            _stepping = false;
+        }
+    }
+
+    /// <summary>Calls a stalled task's command again at once and continues it (a modal screen was dismissed).</summary>
+    public void Resume(ScriptTask task)
+    {
+        if (task.State != ScriptTaskState.Stalled) return;
+        Continue(task);
+        if (!task.Alive && task.Slot >= 0 && task.Slot < _slots.Count && _slots[task.Slot] == task) _slots[task.Slot] = null;
+    }
+
+    /// <summary>Runs one line of script typed at the console as a new task; the error of a line that does not parse or fails.</summary>
+    public (bool Ok, string? Error) Execute(string line)
+    {
+        var parsed = BslParser.Parse($"func console\n{{\n{line}\n}}", "console");
+        if (parsed.File is null)
+        {
+            var error = parsed.Diagnostics.First(d => d.Severity == BslSeverity.Error);
+            return (false, error.Message);
+        }
+        var task = StartTask(parsed.File.Functions[0], Array.Empty<BslValue>(), EnginePos, "console", caller: null);
+        return task?.State == ScriptTaskState.Failed ? (false, task.Error) : (true, null);
+    }
+
+    /// <summary>Drops every task and pending <c>schedule</c> call (level restart).</summary>
+    public void Clear()
+    {
+        _slots.Clear();
+        _scheduled.Clear();
+        _warnedSlots = false;
+    }
 
     /// <summary>
     /// Replaces the loaded scripts (R-BslFolder): file by file, its functions are registered (a second definition of a
@@ -123,6 +219,137 @@ public sealed class ScriptEngine(CommandRegistry commands, EngineVariables varia
 
     internal ScriptTask NewTask(string function, string origin) => new(_nextTaskId++, function, origin);
 
+    /// <summary>R-BslTask: a new task runs at once until it ends or blocks; only a blocked task is kept. Null when the
+    /// arguments do not match the function's parameters (the call does not happen).</summary>
+    private ScriptTask? StartTask(FunctionDef fn, IReadOnlyList<BslValue> args, SourcePos pos, string origin, string? caller)
+    {
+        var task = NewTask(fn.Name, origin);
+        var frame = Bind(fn, args, pos, caller);
+        if (frame is null) return null;
+        task.Frames.Add(frame);
+        task.Pos = fn.Pos;
+        if (Log.Tracing) Log.Trace($"start task {task.Id} {fn.Name} ({origin}){(args.Count > 0 ? $" {args[0].Text}" : "")}");
+        Continue(task);
+        if (task.Alive) Admit(task);
+        return task;
+    }
+
+    private void Admit(ScriptTask task)
+    {
+        int slot = _slots.IndexOf(null);
+        if (slot < 0)
+        {
+            slot = _slots.Count;
+            _slots.Add(null);
+        }
+        _slots[slot] = task;
+        task.Slot = slot;
+        task.AdmittedInStep = _stepping ? _step : -1;
+        if (!_warnedSlots && _slots.Count(t => t is not null) > SlotWarning)
+        {
+            _warnedSlots = true;
+            Log.Report(new BslDiagnostic(BslSeverity.Warning, task.Pos, $"more than {SlotWarning} script tasks are alive", task.Function));
+        }
+    }
+
+    /// <summary>Continues a task until it ends, blocks or fails; a stalled one first calls its command again.</summary>
+    private void Continue(ScriptTask task)
+    {
+        task.State = ScriptTaskState.Running;
+        try
+        {
+            if (task.Pending is { } pending)
+            {
+                task.Pending = null;
+                task.Pos = pending.Pos;
+                var result = Invoke(pending.Info, pending.Match, pending.Pos, pending.Function, task, isRetry: true);
+                if (Await(task, result, pending)) return;
+            }
+            if (Run(task, 0)) return;
+            task.State = ScriptTaskState.Finished;
+            if (Log.Tracing) Log.Trace($"end task {task.Id} {task.Function}");
+        }
+        catch (ScriptError e)
+        {
+            Fail(task, e);
+        }
+    }
+
+    /// <summary>Applies a command's outcome to its task (R-BslStall); true when the task now waits.</summary>
+    private bool Await(ScriptTask task, CommandResult result, PendingCommand pending)
+    {
+        switch (result.Outcome)
+        {
+            case CommandOutcome.Stall:
+                task.Pending = pending;
+                task.State = ScriptTaskState.Stalled;
+                return true;
+            case CommandOutcome.Delay:
+                task.WakeTick = Now + Math.Max(1, result.Ticks);
+                task.State = ScriptTaskState.Delayed;
+                return true;
+            default:
+                task.State = ScriptTaskState.Running;
+                return false;
+        }
+    }
+
+    /// <summary><c>schedule f(args) at N</c> / <c>repeat K every N</c> (bsl.md §5.4; unused by the data).</summary>
+    private sealed class ScheduledCall(FunctionDef function, IReadOnlyList<BslValue> args, int nextTick, int remaining, int every)
+    {
+        public FunctionDef Function { get; } = function;
+        public IReadOnlyList<BslValue> Args { get; } = args;
+        public int NextTick { get; set; } = nextTick;
+
+        /// <summary>Runs still to start; 0 = forever.</summary>
+        public int Remaining { get; set; } = remaining;
+
+        public int Every { get; } = every;
+    }
+
+    private void StartScheduled()
+    {
+        foreach (var call in _scheduled.Where(c => c.NextTick <= Now).ToArray())
+        {
+            if (call.Remaining == 1) _scheduled.Remove(call);
+            else
+            {
+                if (call.Remaining > 1) call.Remaining--;
+                call.NextTick = Now + call.Every;
+            }
+            StartTask(call.Function, call.Args, call.Function.Pos, "schedule", caller: null);
+        }
+    }
+
+    private void Schedule(ScriptTask task, Frame frame, ScheduleStmt s)
+    {
+        var fn = ForkTarget(s.Call, "schedule");
+        if (fn.ReturnType != BslType.Void) throw new ScriptError(s.Pos, $"'{fn.Name}' returns a value and cannot be scheduled");
+        var args = EvalArgs(task, frame, s.Call);
+        int Ticks(Expr? e, string what) => e is null ? 0 : Convert(Eval(task, frame, e), BslType.Int, s.Pos, what).Int;
+        if (s.Repeat is not null)
+        {
+            int every = Math.Max(1, Ticks(s.Every, "every"));
+            _scheduled.Add(new ScheduledCall(fn, args, Now + every, Math.Max(0, Ticks(s.Repeat, "repeat")), every));
+        }
+        else
+        {
+            _scheduled.Add(new ScheduledCall(fn, args, Now + Math.Max(1, Ticks(s.At, "at")), 1, 0));
+        }
+    }
+
+    /// <summary>R-BslFork: the arguments are evaluated in the parent, the child runs at once until it ends or blocks.</summary>
+    private void Fork(ScriptTask task, Frame frame, Call call)
+    {
+        var fn = ForkTarget(call, "fork");
+        StartTask(fn, EvalArgs(task, frame, call), call.Pos, "fork", frame.Function.Name);
+    }
+
+    private FunctionDef ForkTarget(Call call, string what) =>
+        _functions.TryGetValue(call.Name, out var fn)
+            ? fn
+            : throw new ScriptError(call.Pos, $"{what}: no script function '{call.Name}'");
+
     private sealed class ScriptError(SourcePos pos, string message) : Exception(message)
     {
         public SourcePos Pos { get; } = pos;
@@ -133,6 +360,8 @@ public sealed class ScriptEngine(CommandRegistry commands, EngineVariables varia
     {
         string? function = task.Frames.Count > 0 ? task.Frames[^1].Function.Name : null;
         Log.Report(new BslDiagnostic(BslSeverity.Error, e.Pos, e.Message, function));
+        if (Log.Tracing) Log.Trace($"fail task {task.Id} {task.Function}");
+        task.Error = e.Message;
         task.State = ScriptTaskState.Failed;
         task.Frames.Clear();
         task.Pending = null;
@@ -237,9 +466,11 @@ public sealed class ScriptEngine(CommandRegistry commands, EngineVariables varia
                 return false;
             }
             case ForkStmt f:
-                throw new ScriptError(f.Pos, "fork needs the scheduler");
+                Fork(task, frame, f.Call);
+                return false;
             case ScheduleStmt s:
-                throw new ScriptError(s.Pos, "schedule needs the scheduler");
+                Schedule(task, frame, s);
+                return false;
             case IterateStmt it:
                 throw new ScriptError(it.Pos, "iterate: the engine has no iterators");
             default:
@@ -264,19 +495,7 @@ public sealed class ScriptEngine(CommandRegistry commands, EngineVariables varia
             var match = MatchCommand(info, EvalArgs(task, frame, call), call.Pos, frame.Function.Name);
             if (match is null) return false;
             var result = Invoke(info, match, call.Pos, frame.Function.Name, task, isRetry: false);
-            switch (result.Outcome)
-            {
-                case CommandOutcome.Stall:
-                    task.Pending = new PendingCommand(info, match, call.Pos, frame.Function.Name);
-                    task.State = ScriptTaskState.Stalled;
-                    return true;
-                case CommandOutcome.Delay:
-                    task.WakeTick = Now + Math.Max(1, result.Ticks);
-                    task.State = ScriptTaskState.Delayed;
-                    return true;
-                default:
-                    return false;
-            }
+            return Await(task, result, new PendingCommand(info, match, call.Pos, frame.Function.Name));
         }
         if (call.OldStyle && call.Args.Count == 0)
         {
@@ -306,7 +525,7 @@ public sealed class ScriptEngine(CommandRegistry commands, EngineVariables varia
     {
         if (Log.Tracing) Log.Trace($"{pos} {info.Name}({string.Join(", ", match.Values)}){(isRetry ? " again" : "")}");
         if (info.Kind == CommandKind.Stub) Log.Stub(info.Name, pos);
-        return info.Handler(new CommandContext(info.Name, match, pos, this, function, isRetry));
+        return info.Handler(new CommandContext(info.Name, match, pos, this, function, task, isRetry));
     }
 
     internal void WarnOnce(CommandContext call, string message)

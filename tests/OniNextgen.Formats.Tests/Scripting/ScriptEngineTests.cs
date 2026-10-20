@@ -231,6 +231,7 @@ public class ScriptEngineTests
             "error f0.bsl:4 (f): 'nope' is not a script function or command",
             "trace f0.bsl:3 dprint(\"a\")",
             "error f0.bsl:4 (f): 'nope' is not a script function or command",
+            "trace fail task 2 f",
         }, lines);
         Assert.Equal(2, s.Log.Errors);
     }

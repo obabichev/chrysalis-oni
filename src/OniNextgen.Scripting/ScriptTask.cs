@@ -18,6 +18,9 @@ public sealed class ScriptTask
 
     public int Id { get; }
 
+    /// <summary>The scheduler slot of a kept task (R-BslTask: the lowest free one); -1 before it blocks the first time.</summary>
+    public int Slot { get; internal set; } = -1;
+
     /// <summary>The function the task started with.</summary>
     public string Function { get; }
 
@@ -38,12 +41,18 @@ public sealed class ScriptTask
     /// <summary>Function names from the task's first function to the innermost call.</summary>
     public IReadOnlyList<string> CallStack => Frames.Select(f => f.Function.Name).ToArray();
 
+    /// <summary>The run-time error that ended the task (state <see cref="ScriptTaskState.Failed"/>).</summary>
+    public string? Error { get; internal set; }
+
     public bool Alive => State is ScriptTaskState.Running or ScriptTaskState.Sleeping or ScriptTaskState.Stalled or ScriptTaskState.Delayed;
 
     internal List<Frame> Frames { get; } = new();
 
     /// <summary>The command a stalled task calls again, with its already matched arguments (R-BslStall).</summary>
     internal PendingCommand? Pending { get; set; }
+
+    /// <summary>The scheduler phase the task was given its slot in; that phase does not visit it again.</summary>
+    internal int AdmittedInStep { get; set; } = -1;
 
     public override string ToString() => $"task {Id} {Function} ({Origin}) {State.ToString().ToLowerInvariant()} at {Pos}";
 }

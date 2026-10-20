@@ -229,8 +229,9 @@ public readonly record struct CommandResult(CommandOutcome Outcome, BslValue Val
 /// <summary>One call of a command: its matched arguments and the ways a handler reports problems.</summary>
 public sealed class CommandContext
 {
-    internal CommandContext(string name, CommandMatch match, SourcePos pos, ScriptEngine engine, string? function, bool isRetry)
+    internal CommandContext(string name, CommandMatch match, SourcePos pos, ScriptEngine engine, string? function, ScriptTask? task, bool isRetry)
     {
+        Task = task;
         Name = name;
         Args = match.Values;
         Alternative = match.Alternative;
@@ -249,8 +250,11 @@ public sealed class CommandContext
     public SourcePos Pos { get; }
     public ScriptEngine Engine { get; }
 
-    /// <summary>The script function the call is in (null for a console line or an engine call).</summary>
+    /// <summary>The script function the call is in (<c>console</c> for a console line; null in a global's initialiser).</summary>
     public string? Function { get; }
+
+    /// <summary>The task making the call (a transient one for <see cref="ScriptEngine.CallNow"/> and global initialisers).</summary>
+    public ScriptTask? Task { get; }
 
     /// <summary>True when a stalled task calls the command again (R-BslStall).</summary>
     public bool IsRetry { get; }
