@@ -1,0 +1,435 @@
+# Cutscenes and camera (FILM, camera OBAN, cutscene commands, skip, videos)
+
+Survey for milestone 5a (spec `docs/superpowers/specs/2026-10-20-milestone5a-scripting-design.md`, §3.4). BSL grammar,
+`sleep` and task scheduling are the BSL survey's subject; dialogue sounds and subtitles the sound survey's; scenery
+objects (OBOA, `env_show`, `obj_create`) the level objects survey's; `chr_animate` and character spawning the
+characters survey's. This page covers what makes a cutscene: films, camera animations and spots, the cutscene state
+(letterbox, input lock, HUD, AI passive), fades, portrait inserts, the skip, and the intro/outro videos.
+
+Evidence tags: **[W]** oni2.net wiki (BSL:Functions, OBD:FILM/OBAN, XML:FILM/OBAN), **[D]** measured on the data
+(our Python decoding of the `.dat` of levels 1 and 2 of both sets, compared field by field with OniSplit's XML export
+of level 1 of both sets; counts over all levels), **[B]** a BSL file of the data, **[L]** behaviour read from the
+original engine (described in our own words), **[R-…]** a rule we define. Units: 1 tick = 1/60 s, 1 unit ≈ 10 cm,
+angles in radians unless stated. Instance offsets include the 8-byte instance header (as in the other format pages).
+
+**Key results.**
+- A film (`FILM`) is **recorded player input**, not an animation: a start pose plus sparse key records (buttons held,
+  mouse deltas). Playing one feeds that input into the ordinary character controller, for the player or any AI.
+- Every camera spot and camera move is an `OBAN` instance; `cm_interpolate` uses only its frame 0, `cm_anim` plays it
+  one frame per tick. The camera view axis is the OBAN rotation's −Z, up is +Y, with the quaternion **conjugated**
+  (same convention as TRAM quaternions in `animations.md`). There is no FOV in the data (fixed 45°).
+- `cinematic_start`/`stop` are **talking-head portrait inserts**, not the letterbox. Letterbox, input lock, HUD hiding
+  and AI passivity come from `begin_cutscene`/`end_cutscene` (or `letterbox`/`input` alone).
+- Every `_block` camera command (and `sound_dialog_play_block`) **waits for the previous move to finish, then starts
+  its own and returns**; it does not wait for its own move. `cm_wait` waits for the current one.
+- `cutscene_sync` is a real-time catch-up switch (keep game ticks in step with the wall clock so dialogue audio stays
+  in sync), not a marker inside films. In a fixed 60 Hz loop it is a no-op.
+- `cm_reset` is an **instant cut** back to the follow camera, not a blend.
+- The engine has a complete skip machinery (fade to black, fast-forward without drawing or sound, fade back in at
+  `end_cutscene`), but no key is wired to it in the engine version we read. All cutscene state runs on game ticks;
+  the only real-time waits are `splash_screen` and `text_console` (modal screens that freeze the game) and the
+  "dialogue without a known duration" fallback.
+- AE = vanilla for all 77 + 95 OBAN and 16 + 25 FILM of levels 1–2 (byte-identical OBAN; FILM differ only in junk
+  padding). The level 1 BSL files are identical; level 2's `manplant_cutscene.bsl` differs in AE (§9).
+- ffmpeg 7.1 on this machine decodes both `intro.bik` and `outro.bik` completely and can encode Theora (§10).
+
+## 1. FILM: recorded input
+
+### 1.1 Layout
+
+| Offset | Type | OniSplit XML | Meaning |
+|---|---|---|---|
+| 0x08 | float[3] | `Position` | Start location (feet, world space) |
+| 0x14 | float | `Facing` | Start facing |
+| 0x18 | float | `DesiredFacing` | Start desired facing |
+| 0x1C | float | `HeadFacing` | Start aiming left/right (the character's aim yaw offset) [L] |
+| 0x20 | float | `HeadPitch` | Start aiming up/down [L] |
+| 0x24 | uint32 | `FrameCount` | **Length in ticks** (playback stops when the frame counter reaches it) |
+| 0x28 | link[2] | `Animations` | TRAMs for the two "special" keys `Cutscene1` / `Cutscene2` (see below) |
+| 0x30 | 12 B | — | padding (junk in vanilla) |
+| 0x3C | uint32 | — | Key record count |
+| 0x40 | 24 B × n | `Frames/Frame` | Key records |
+
+**Key record (24 bytes):** +0x00 float `MouseDelta[0]` = **turn up/down** (aim pitch input); +0x04 float
+`MouseDelta[1]` = **turn left/right** (yaw input) [L; D: max |[1]| = 22.5, max |[0]| = 7.5]; +0x08 uint64 `Keys`
+(buttons held, bit n = game button n); +0x10 uint32 `Frame` (tick of this record); +0x14 4 B padding (junk in
+vanilla — the only AE/vanilla difference in any film).
+
+**Button bits** (`Keys`, OniSplit enum = engine order [L]): 0 Escape, 1 Console, 2 Pause, 3 Cutscene1, 4 Cutscene2,
+5–9 F4–F8, 10–12 Start/Stop/PlayRecord, 13 F12, 15 LookMode, 16 Screenshot, 21 Forward, 22 Backward, 23 TurnLeft,
+24 TurnRight, 25 StepLeft, 26 StepRight, 27 Jump, 28 Crouch, 29 Punch, 30 Kick, 31 Block, 32 Walk, 33 Action, 34 Hypo,
+35 Reload, 36 Swap, 37 Drop, 38 Fire1, 39 Fire2, 40 Fire3.
+
+**Records are sparse** [L]: while recording, a record is written on the first tick and on every tick where a mouse
+delta is non-zero or the held buttons change. On playback at tick `t` the active record is the last one with
+`Frame ≤ t`:
+- if `Frame == t`: buttons = its `Keys`, "went down/up" = difference to the previous record, mouse deltas = its values;
+- otherwise: buttons held = its `Keys`, no went-down/up, **mouse deltas 0** (a delta applies on its own tick only).
+
+Verified [D]: all records sorted by `Frame`, every film's first record is at frame 0, the last record is ≤ `FrameCount`.
+
+**Data [D]** (levels 1–2, both sets): buttons used are Forward, Backward, StepLeft/Right, Walk, Jump, Crouch, plus in
+level 2 Action (1), Swap (4), Hypo (43 records), Pause (1). No film uses Cutscene1/2, Punch, Kick or Fire. Only
+`IntroStriker01` (level 2) links a special animation (`TRAMSTRIKEstartle_rt`); every other link is empty.
+Counts: level 1 = 16 films, level 2 = 25; 326 non-empty FILM instances in each set over all levels.
+
+"Set" films (`KonokoSet`, `KerrSet`, `GriffinSet`, `SwingKonokoSet`, `OutroLoseKonoko`, `IntroMuroSet`,
+`OutroKonokoSet`) have one empty record: they **teleport and face** the character and then idle for `FrameCount`
+ticks (26–69).
+
+### 1.2 Playing a film [L]
+
+`playback <character> <film> [fromhere | interp [N]]` (alias of `chr_playback`):
+1. Cancels a running `chr_envanim` on the character; makes it active if needed.
+2. Film missing → script error message, nothing else (an AI on a patrol falls off it). The command never stalls.
+3. Clears sprint state; sets **facing, desired facing, aim LR, aim UD** from the header (in every mode).
+4. Mode none: **teleport** to `Position` (if airborne, landed and forced to stand). `fromhere`: stays where it is.
+   `interp N` (default 30, min 1): moves the character by `(Position − current)/N` per tick for N ticks **ignoring
+   collision**; refused (no playback) if the distance is over 80 units.
+5. From the next character update on, each tick the character's **input state is replaced** by the film's record
+   (§1.1) and the frame counter advances; buttons and mouse deltas then go through the normal input handling, so
+   the character moves with its normal animations, collision and physics. Cutscene1/2 "went down" plays the
+   film's special TRAM (interpolation 6).
+6. Mouse deltas [L]: yaw change = `−turnLR / 64` rad, aim pitch change = `+turnUD / 64` rad, each multiplied by
+   `aimingSpeed × 0.5` of the held weapon if armed; with LookMode held, yaw input goes to aim LR instead.
+7. While a film plays: the AI brain does no movement or path work (its input is the film's), the player's own input is
+   ignored (a film overrides even locked input), and the character may attack.
+8. **End:** when the counter reaches `FrameCount` the film stops silently; the character keeps its state, input goes
+   back to its owner (player keys — still locked if inside a cutscene — or the AI). A new `playback` on the same
+   character replaces the running film.
+9. A knock-down during a film on a patrolling AI stops the film and returns it to its job.
+
+`playback_block` does the same and then **sleeps `FrameCount` ticks** (a fixed time, not "until the film ends").
+
+`chr_envanim <character> <OBAN> [norotation]` drives a character's position (and with rotation, its whole base
+transform converted from the Max frame) from an object animation, starting at frame 2, one frame per tick; it ends by
+itself on the last frame; `chr_envanim_stop` and `playback` cancel it. Level 1 pairs it with `chr_animate` for
+Konoko's swing (`KonBipedBox02` + `KONOKOlev1_intro`) and the outro (`OutroKonokoBox01/02`); level 2 holds the
+receptionist on her chair with `IntroSecBox01` (re-issued 9–11 times).
+
+## 2. OBAN: camera spots and camera animations
+
+### 2.1 Layout (shared with scenery object animations)
+
+| Offset | Type | OniSplit XML | Meaning |
+|---|---|---|---|
+| 0x08 | 12 B | — | padding |
+| 0x14 | uint32 | `Flags` | 0x1 loop, 0x2 ping-pong, 0x4 random start, 0x8 autostart, 0x10 "local" (convert from the Max frame) |
+| 0x18 | float[12] | `InitialTransform` | 3×3 rotation (+scale) and translation of frame 0 (equals key 0; OniSplit writes it transposed); unused by the camera |
+| 0x48 | float[12] | `BaseTransform` | Scale matrix applied after rotation; identity (±0) for every camera OBAN |
+| 0x78 | uint16 | `FrameLength` | 1 or 80; **ignored**: animations advance one frame per tick [L] |
+| 0x7A | uint16 | `FrameCount` | Frames |
+| 0x7C | uint16 | `HalfStopFrame` | Door half-open frame (0 for cameras) |
+| 0x7E | uint16 | — | Key count |
+| 0x80 | 32 B × n | `KeyFrames` | quaternion x,y,z,w (16), translation (12), int32 frame (4) |
+
+Verified [D]: all 93 FILM+OBAN of level 1 match OniSplit's XML of both sets field by field (floats to 1e-4).
+Camera OBANs have flags 0, keys every 4–8 frames (exported samples), first key at 0, last key at `FrameCount − 1`.
+Level 1: 77 OBAN (32 named `…Cam…`), level 2: 95 (38). 1,105 (vanilla) / 1,109 (AE) non-empty OBAN over all levels.
+
+### 2.2 Pose at a frame [L]
+
+Find the key with `frame == f` (use it) or the pair around `f`; translation lerp, quaternion **normalized lerp**
+(flip the second if the dot product is negative). Matrix = translate · rotate · BaseTransform; "local" animations are
+then converted from the Max frame (scenery only).
+
+**Camera from a matrix [L, D]:** location = translation; **view = R·(0,0,−1)**, up = R·(0,1,0), with
+`R = rotation of q = (w, −x, −y, −z)` (stored quaternion **conjugated**, as for TRAM). Checked [D]: with the
+conjugate the view axis of `KonokoCam01/02`, `GriffinCam`, `KerrCam` and frame 0 of `Cam4` points at the character
+the shot frames (cosines 0.998, 0.999, 0.97, 0.94, 0.84); without it 0.98, 0.98, 0.50, 0.54, 0.72.
+Interpolated and follow cameras rebuild "up" without roll (from the view vector and world Y); `cm_anim` keeps the
+animation's roll.
+
+**FOV:** not in the data. The game uses one fixed 45° field of view (`gs_fov_set` changes it; no level script
+calls it) [L].
+
+### 2.3 Name lookup
+
+Scripts name the OBAN without its tag: `cm_interpolate KonCamFoot01` → instance `OBANKonCamFoot01`. The camera OBANs
+are free-standing (no object links to them). Every camera, film and `chr_envanim`/`env_setanim` name used by levels
+1–2 exists in the same level, in both sets [D], **except** the films of the patrol scripts in
+`warehouse_anim_scripts.bsl` / `manplant_anim_scripts.bsl` (`alarm1`, `alarm2`, `pod2alarm1`, `pod2alarm2`), which
+exist in neither level of either set.
+
+## 3. Camera commands [L]
+
+The camera has one mode at a time: follow (behind the star character), interpolate, animate, orbit, manual. It is
+updated once per tick, **after** the tick's scripts, characters and objects. "Busy" is a flag the `_block` commands
+and `cm_wait` look at.
+
+| Command | Effect | Busy |
+|---|---|---|
+| `cm_interpolate <OBAN> <n>` | Notes a camera cut; target = the OBAN's **frame 0** pose; blends from the current view over `max(n,1)` ticks. Missing name → error message, no change. | until the blend ends |
+| `cm_interpolate_block <OBAN> <n>` | If the camera is busy, **stall** (retry next tick); then as `cm_interpolate`, returning at once. | as above |
+| `cm_anim <move\|look\|both> <OBAN>` | Plays the OBAN from frame 0, one frame per tick; the first update already shows frame 1. The first argument is **ignored**. Missing name → error ending the call. | until frame `FrameCount−1` |
+| `cm_anim_block …` | Stall while busy, then as `cm_anim`. | |
+| `cm_wait` | Stall while busy. | — |
+| `cm_reset [a] [b]` | Notes a camera cut; **follow mode, placed at its goal immediately** (no blend; arguments ignored). | not busy |
+| `cm_orbit <deg/tick> [stop°]` | Orbit around the star at `cm_distance` (33), height `cm_height` (15): angle += speed each tick, from the star's facing (+ aim LR); stops at `stop` if given and crossed. | not busy |
+| `cm_orbit_block …` | Stall while busy, then as `cm_orbit`. | |
+| `cm_detach` | Freeze the camera where it is (a 1-tick interpolation to its own view). | 1 tick |
+| `cm_jello 0/1` | Camera see-through of walls near the camera (cosmetic) on/off. | — |
+
+**Interpolation curve:** `s = (sin(π·k/n − π/2) + 1)/2`, `k` = ticks since start (ease in/out); location and view
+vector lerped by `s`, view renormalised, up rebuilt. After the last tick the camera stays at the target until another
+command. `cm_interpolate X 0` is therefore a **cut** visible from the same tick on.
+
+Because a script statement and the next one run in the same tick, `cm_interpolate A 0` followed by
+`cm_interpolate_block B 300` cuts to A, then (A's 1-tick blend makes the camera busy) starts B on the **next** tick
+from A. Scripts use exactly this pair to set a start shot and a slow move.
+
+**Follow camera** (for reference, our milestone 3 camera replaces it): distance 33, height 15, canter 8 unarmed /
+7 armed, never below the feet + 0.5; non-rigid follow eases position and focus towards the goal each tick.
+
+## 4. Cutscene state [L]
+
+### 4.1 `begin_cutscene [flags…]`
+
+Flags (case-insensitive): `weapon`, `jello`, `ai`, `invis`, `nosync`, `keepparticles`, `animation`, `nojump`; an
+unknown flag prints a warning. Levels 1–2 use none, `weapon` (OutroLose) and `jello` (level 2, 6×). Effects:
+1. Letterbox starts (§4.3).
+2. The player leaves fight mode; unless `animation`, is forced to stand with zero velocity; with `nojump`, horizontal
+   air velocity is zeroed.
+3. Unless `weapon`: the player's weapon is holstered for the cutscene ("cinematic holster").
+4. Unless `invis`: invisibility ends. Unless `ai`: **all AI become passive**. Unless `jello`: jello off.
+   Unless `keepparticles`: dangerous projectiles are removed.
+5. **Player input disabled** (same switch as `input 0`); "in cutscene" set; sync on unless `nosync`; sound on.
+
+### 4.2 `end_cutscene`
+
+Input enabled, jello on, AI no longer passive, **all portrait inserts deleted**, letterbox stops (and subtitles are
+cleared), "in cutscene" cleared, a running skip fades back in (§6), sound on, sync off; if the player's hand is empty
+the cinematic holster gives the weapon back.
+
+`swing_cutscene` (level 1) never calls `end_cutscene` (it is commented out; it ends with `letterbox 0`); the
+`end_cutscene` comes later in `yhealth` after the save and the health tutorial [B]. So "in cutscene" stays set during
+`s1`/`yhealth`, while `input 1` inside `yhealth` gives control back first.
+
+### 4.3 Letterbox, input, HUD
+
+- `letterbox 1/0` starts/stops the bars without the rest of the cutscene state (level 1 uses it with `input 0` in the
+  alarm sequences, and `letterbox 0` to end `swing_cutscene`).
+- Bars: black, top and bottom, **75 px of a 480-px-high screen** (scaled to the real height), moving 1.25 px per tick:
+  **60 ticks** to slide fully in or out. Stopping clears the subtitles.
+- `input 0/1`: the player's keys and mouse are ignored/used (films still drive her).
+- **HUD** is hidden whenever the letterbox is active (from its first tick, not when the bars are in). Script text
+  messages are hidden while the letterbox or a fade is active.
+
+### 4.4 Portrait inserts: `cinematic_start` / `cinematic_stop`
+
+`cinematic_start (TXMP, w, h, start, end, speed, mirror)` shows a texture (from level 0: `GRIFnametag`,
+`SHINnametagM`, `KONnametag`, `KERRtalking`, `RECEPtalking`, …; every one levels 1–2 use exists [D]) as a framed
+picture (border part spec `cinematic_border`): size `w×h` in 640×480 units (−1 = texture size), drawn on a
+1024×728 virtual area (768 minus 40 px kept free for subtitles), moving from position code `start` to `end` at
+`speed` virtual px per tick, mirrored if `mirror`. Position codes 1–9 = on-screen corners/edges/centre (1 top-left,
+3 top-right, 7 bottom-left, 9 bottom-right, …; margin 20 px horizontal, 65 px vertical), 10–25 = the same places
+pushed off-screen (fly-in starts). `cinematic_stop (TXMP, end, speed)` moves the insert to `end` and deletes it there.
+Levels 1–2 use starts 15/16/19/20 (off-screen) → ends 1/3/7/9, speed 10–20, sizes 180×180. Inserts are not drawn
+while skipping and are all deleted by `end_cutscene`. Our HUD layer draws them; they are pure presentation.
+
+### 4.5 Fades
+
+`fade_out [r g b] ticks`: colour components 0–1 (ints allowed, clamped), alpha 0 → 1 over `ticks` **game ticks**;
+`ticks = 0` → instant. `fade_in ticks`: only if a fade is active: alpha from its current end value to 0 over `ticks`,
+same colour. Blend weight `t^1.9` (`t` = elapsed/length) in both directions; when alpha reaches 0 the fade ends. The
+fade is drawn over the letterbox and HUD, under the portraits. Missing integer arguments default to 0 [L]: level 1's
+bare `fade_in` (alarm sequences) is an instant fade-in, `cm_interpolate KonCamFinish01` (no frames) a cut.
+
+### 4.6 `cutscene_sync on|off|mark`
+
+All three reset the "frames behind" counter; `on`/`off` set the switch (`begin_cutscene` turns it on, `end_cutscene`
+off). While on, if the renderer fell behind real time, the engine runs the missed ticks next frame (up to 5 s, then it
+gives up); while off, a slow frame rate stretches game time. It never touches films or cameras. [W] calls it
+"generally obsolete".
+
+### 4.7 `splash_screen <TXMB>`
+
+Not part of the tick world: the next drawn frame becomes a **modal real-time screen** (game frozen): fade in, wait
+up to 10 s or a key, fade out over 2 s (a key after 0.5 s cuts it short), music stopped. Level 1 calls it 7 times
+(`training_splash_screen`, `warehouse_splash_screen`, both TXMB in level 1).
+
+## 5. Level 1 and 2 cutscenes [B, D]
+
+Fixed ticks = sum of the `sleep`s only; blocking dialogue lines (`sound_dialog_play_block`) add their sound lengths
+(sound survey). All in `warehouse_cutscene.bsl` / `manplant_cutscene.bsl` unless noted.
+
+| Script | Wrapped by | Fixed ticks | Dialogue blocks | Camera | Films / object anims |
+|---|---|---|---|---|---|
+| `Kon` (L1, forked by `train_movement_internal`) | `input 0` only, no cutscene | 975 | 0 | 8 interpolations: 4 cuts + 4 moves of 300/180/210/200 ticks; `fade_out 15`, `cm_reset`, `fade_in 15` | — |
+| `swing` → `swing_cutscene` (L1, save point 1) | `fade_out 30`, splash, `begin_cutscene` … `letterbox 0` | 30 + 769 | 11 | GriffinCam, OfficeCam01↔02 (900), KonokoCam01→02 (360), KerrCam, `cm_anim Cam4` (345 frames), `cm_reset` | KerrSet, GriffinSet, KonokoSet, SwingKonokoSet; `chr_envanim KonBipedBox02` (335) + `KONOKOlev1_intro`; `env_anim 20 20` |
+| `Chung` (L1, LSI found) | `begin_cutscene` … `end_cutscene` | 254 | 6 | `cm_jello 1`, `cm_reset` | watch animations |
+| `outro` (L1, level end) | `begin_cutscene` … `win` | 745 | 8 | `cm_anim` OutroCam01–06 (261, 141, 231, 170, 120, 241), `cm_interpolate` OutroCam07→08 (240), 09, `cm_reset`, `cm_orbit .1`, GriffinCam→GriffinCam01 (500); `fade_out 120` | OutroKonokoWalk ×2, OutroKonokoJump, OutroTCTF01–03, GriffinSet; envanim OutroKonokoBox01/02; forklift `env_setanim` TwoForkLift01–09, `obj_create`/`env_anim` 101–109, 201–207 |
+| `OutroLose` (L1, timer) | `begin_cutscene weapon` … `lose` | 570 | 0 | OutroLoseCam01→011 (120), `cm_anim` LoseCam02 (161), LoseCam03 (251) | OutroLoseKonoko, LoseTCTF01–03, Roll/Die/Dodge; truck `env_setanim` Losetruck* (381) |
+| `unlock1/2/4/5`, `alarm_trig` (L1 level scripts) | `input 0` (+ `letterbox 1` for alarms) | 210 per unlock; alarm ≈ 700 | 0 | cut to `lock1/2/4/5`, `alarm1–5`; `cm_reset` | — |
+| `intro` (L2, save point 0) | `begin_cutscene` … `end_cutscene` | 1294 | 15 | `cm_anim` Camin02 (240), IntroCamAlarm (296); 13 interpolations (moves 240/500/500/90) | 17 `playback`s (IntroKonoko01 767 ticks, IntroCop01/02, …); receptionist envanim; `chr_animate_block`; doors |
+| `Chase`, `Griffin_1` (L2) | `begin_cutscene jello` … `end_cutscene` | 164, 104 | 7, 2 | `cm_reset` | watch animations |
+| `outro` (L2) | `begin_cutscene` … `win` (in forked `soundplay`) | 1020 + 160 | 0 + 7 | interpolations OutroCam00–07 (180 each move) | OutroKonokoRun, 01, 02; `gl_fog_start_changeto` |
+| `door_1`, `hidden_1`, `brain_round_1–4` (L2 level logic) | `begin_cutscene [jello]` … `end_cutscene` | — | — | lock / brain camera spots, moves 800–1200 | — |
+
+Command counts (both sets identical except AE level 2): level 1 — `cm_interpolate` 32, `_block` 10, `cm_anim` 9,
+`cm_anim_block` 4, `cm_wait` 5, `cm_reset` 11, `cm_orbit` 1, `cm_jello` 1, `playback` 20, `playback_block` 3,
+`cutscene_sync` 9, `begin_cutscene` 4, `end_cutscene` 3, `cinematic_start`/`stop` 14/14, `fade_out`/`in` 18/11,
+`letterbox` 6, `input` 21, `chr_envanim` 3, `env_setanim` 16, `env_anim` 3, `splash_screen` 7. Level 2 — 35/13
+interpolations, `cm_anim` 2, `cm_wait` 1, `cm_reset` 14, `playback` 18, `playback_block` 4, `begin_cutscene` 10,
+`end_cutscene` 8, `cinematic` 20/20, `chr_envanim` 10, `env_anim` 16, `letterbox` 2, `input` 20.
+
+## 6. Skip
+
+**Original [L].** The engine contains a full skip: a request (allowed only 10/60 s after the cutscene started or
+after a modal screen returned, and only inside `begin_cutscene`) fades the screen to black over 20 ticks, then runs
+the game at 32 ticks per drawn frame with the world, sky, particles, letterbox, portraits and HUD not drawn and the
+sound volume at 0, until `end_cutscene`, which fades back in over 20 ticks. Scripts, films, cameras, dialogue
+timers and fades keep running on ticks, so the end state is the played one. In the engine version we read, **no key
+triggers it** (the space-bar hook is commented out) and Escape is disabled during cutscenes; we could not confirm
+whether the shipped game let players skip (open question).
+
+**Real-time dependencies found** (everything else — `sleep`, fades, letterbox, portraits, camera, films, object and
+character animations — counts game ticks):
+1. `splash_screen` — modal, real time, game frozen (§4.7).
+2. `text_console` — modal dialog, game frozen until dismissed (level 1: `checkLSI`, `yhealth`, …).
+3. `sound_dialog_play[_block]` — the line's end is a game tick (`now + sound length`, 120 ticks if the sound is
+   missing); only when the length cannot be read does it wait for the audio to stop. Sound survey must give lengths.
+4. `cutscene_sync` — wall-clock catch-up (§4.6).
+5. Music/ambient volume ramps (`sound_music_volume x v t`) are timed by the mixer in seconds; they do not gate
+   scripts.
+6. `timer_start` (OutroLose's countdown), `gl_fog_start_changeto` — not checked (open questions).
+
+## 7. Rules for implementation
+
+- **[R-FILM-FMT]** Read FILM as §1.1 (key records 24 bytes from 0x40; first float = turn UD, second = turn LR).
+  Expose: start pose, length, special TRAM links, records.
+- **[R-FILM-INPUT]** A film is an input source of the same type the player and the scripted-input checks use:
+  per-tick button bitfield (at least Forward, Backward, StepLeft/Right, Walk, Jump, Crouch, Action, Swap, Hypo,
+  Punch, Kick, Block, Fire1–3, Reload, Drop, LookMode), went-down/went-up derived as in §1.1, and mouse deltas
+  converted with §1.2 step 6. The character controller (milestones 3/4/4b) must accept this input for **any**
+  character, AI included. Unsupported bits (Pause, Hypo while no hypo) are ignored.
+- **[R-FILM-PLAY]** `playback` follows §1.2 exactly: snap facings/aims, teleport (none), stay (`fromhere`), or
+  collision-free glide (`interp N`, refuse > 80 units); start next tick; stop silently at `FrameCount`; a running
+  film suspends the brain's movement and the player's own input; knock-down of a patrolling AI aborts the film.
+  `playback_block` sleeps `FrameCount` ticks. Missing film: warn once, return immediately (not a task error).
+- **[R-OBAN]** One OBAN reader for cameras, characters (`chr_envanim`) and scenery (`env_setanim`): keys as §2.1,
+  pose as §2.2 (normalized lerp, conjugated quaternion, translate·rotate·scale, Max conversion only with flag 0x10).
+  Advance one frame per tick regardless of `FrameLength`.
+- **[R-CAM-DIRECTOR]** The cutscene camera (modes follow / interpolate / animate / orbit / detached, busy flag) is
+  simulation state in the deterministic tick (no Godot), updated after scripts and characters each tick; Godot only
+  copies its pose (location, view, up) to the 3D camera. Follow mode hands over to the existing gameplay camera.
+- **[R-CAM-CMDS]** `cm_*` as §3, including "`_block` = wait for the current move, then start" and the ease curve.
+  `cm_reset`: instant cut back to follow (a short optional blend may be added later as a modern option, but it must
+  not change "busy" timing: busy is false immediately).
+- **[R-CAM-FOV]** Keep the gameplay FOV in cutscenes (the original had one fixed 45° FOV; our gameplay FOV setting
+  applies). Letterbox bars cover, they do not change the FOV.
+- **[R-CUTSCENE]** `begin_cutscene`/`end_cutscene`/`letterbox`/`input` as §4.1–4.3: flags parsed; the "AI passive"
+  switch makes every brain idle (the stand-in sparring brain too); holster/unholster via the 4b inventory; HUD hidden
+  while the letterbox is active; bars 75/480 of the screen height, 60 ticks in/out.
+- **[R-INSERTS]** Portrait inserts as §4.4 on the HUD layer, virtual 1024×728 area scaled to the window.
+- **[R-FADE]** Fades as §4.5 in game ticks with the `t^1.9` weight; a missing int argument is 0.
+- **[R-SYNC]** `cutscene_sync` (any argument) and the `nosync` flag are accepted and do nothing: our loop runs every
+  tick of game time; if a frame takes too long the loop catches up as it already does.
+- **[R-SKIP-SCOPE]** Skip is offered while "in cutscene" (from `begin_cutscene`) **or** while player input is
+  disabled and the camera is not in follow mode (covers level 1's `Kon` intro shots, door-unlock and alarm shots that
+  use `input 0` without `begin_cutscene`), not in the first 30 ticks.
+- **[R-SKIP-RUN]** Skip = run whole ticks with rendering, particles drawing and all sound output off until the first
+  of: "in cutscene" cleared, letterbox stopped (`swing_cutscene`'s `letterbox 0`), input re-enabled while not in a
+  cutscene, camera back in follow mode for an `input 0` sequence, level end (`win`/`lose`), a modal screen
+  (`splash_screen`, `text_console`, death screen) — the skip stops and the modal is shown normally. Then fade in over
+  20 ticks.
+- **[R-SKIP-SOUND]** During a skip, dialogue still runs its tick timers but produces no audio and no subtitles;
+  impulse sounds are dropped; music and ambient loop start/stop/volume commands update the sound state silently so
+  that after the skip the right loops play (from their start is acceptable). Portraits are not drawn but are created
+  and deleted as scripted.
+- **[R-SKIP-BUDGET]** Run as many ticks per frame as fit in ~12 ms of wall time (the original used 32); a level 2
+  intro (≈1,300 ticks plus dialogue, ≈ 2,500 ticks) must finish within about 1 s.
+- **[R-MODAL]** `splash_screen` and `text_console` are modal screens outside the tick: the world does not advance
+  while they show (the script engine must not count them as sleep).
+- **[R-VIDEO]** Intro/outro: convert once with `ffmpeg -i intro.bik -c:v libtheora -q:v 7 -c:a libvorbis
+  intro.ogv` into the user cache (never the repo), play with Godot's `VideoStreamPlayer`; skip on any key; absent
+  ffmpeg or file → skip silently. `intro.bik` plays at start-up (vanilla only; AE has no `intro.bik`); `outro.bik`
+  only after winning level 19 (out of 5a scope).
+
+## 8. Test oracles
+
+- **FILM** [D, both sets]: `FILMKonokoSet` (level 1): position (−541.822, 159, −683.133), facing 3.20018649,
+  desired 3.16893649, aim LR 0, aim UD 0.1953125, length 26, 1 record (frame 0, no keys, no delta).
+  `FILMOutroKonokoWalk`: length 223, 42 records, last record frame 179; record 3 = frame 83, mouse (0, 0.25),
+  keys Forward+Walk (0x100200000). `FILMIntroKonoko01` (level 2): length 767, 209 records, start (282.5, −1.0, −49.6),
+  facing 4.706. `FILMIntroStriker01` special anim 0 = `TRAMSTRIKEstartle_rt`.
+- **Counts** [D]: level 1 = 16 FILM / 77 OBAN, level 2 = 25 / 95, both sets; all sets: 326 FILM; OBAN 1,105
+  vanilla / 1,109 AE.
+- **OBAN** [D]: `OBANCam4`: 345 frames, 70 keys, last key frame 344; frame 0 location (−548.857, 104.287, −653.832),
+  view (0.5519, 0.5592, −0.6187), up (−0.372, 0.829, 0.417); last frame location (−552.214, 102.919, −650.444), view
+  (0.6917, 0.2588, −0.6742). `OBANGriffinCam`: 29 frames, 6 keys, location (645.739, −245.029, 482.302), view
+  (0.4743, 0.0052, −0.8804). `OBANKonCamFoot01`: 18 frames, 4 keys, location (−1123.922, −338.122, −122.252), view
+  (0.2205, 0.229, −0.9481). `OBANOutroCam01`: 261 frames, 53 keys. Level 2 `OBANIntroCamAlarm`: 296 frames, 60 keys.
+  Tolerance 1e-3.
+- **Camera timing** [L]: `cm_anim both Cam4` → busy for 344 ticks; `cm_interpolate A 0` + `cm_interpolate_block B n`
+  issued on tick T → camera at A's frame-0 pose at the end of tick T, B starts on tick T+1 (its first camera update
+  is k = 1 in that same tick), reaches B and clears busy at the end of tick T+n; at k = n/2 the blend weight is 0.5.
+- **Letterbox**: 60 ticks to full 75/480 height; fade `fade_out 0 0 0 30` at tick 15 → alpha 0.5^1.9 = 0.268.
+- **Interp films**: `playback X film interp 20` with the character 100 units from the film start → refused, no film
+  plays.
+- **Videos** (on this machine): `intro.bik` 512×384, 15 fps, 91.47 s, Bink audio 44.1 kHz stereo; `outro.bik`
+  512×384, 15 fps, 236.67 s, 22.05 kHz stereo (identical file in both sets); ffmpeg 7.1 decodes both to the end
+  without errors.
+
+## 9. AE vs vanilla
+
+- FILM: identical except the 4-byte padding of each record (vanilla junk) in `SwingKonokoSet`, `OutroKonokoWalk`,
+  `OutroTCTF01` (level 1), `OutroKonoko01/02` (level 2). OBAN: byte-identical in levels 1–2.
+- BSL: level 1 identical. Level 2 `manplant_cutscene.bsl` (AE): the intro opens with an orbit shot instead of the
+  `Camout01` cut — spawns the receptionist earlier, `ai2_takecontrol 1`, `chr_focus 3` (camera star = the
+  receptionist), `cm_distance = 300`, `cm_orbit 0.07 720`, and restores `chr_focus 0`, `ai2_takecontrol 0`,
+  `cm_distance = 33` after the intro. Note: a stop angle of 720° is never crossed (the angle wraps at 360°), so the
+  orbit runs until the next camera command. `manplant_level_logic.bsl` (AE) adds `env_show 560 0` on save point 1.
+  These commands (`chr_focus`, `ai2_takecontrol`, `cm_distance` as a variable) are AE-only extras for the allow-list.
+- `intro.bik` exists only in vanilla; `outro.bik` in both (identical).
+
+## 10. Videos
+
+`intro.bik`/`outro.bik` are Bink 1 (`BIKi`). `ffprobe` (ffmpeg 7.1, `/opt/homebrew/bin`) reads `binkvideo` +
+`binkaudio_rdft`; a full decode of `intro.bik` to null finishes with no error; frames look right (checked at 60 s).
+Godot 4 plays only Ogg Theora natively; this ffmpeg has `libtheora` and `libvorbis` encoders, so the one-time
+conversion of R-VIDEO works here. The original played the intro once before level 0 loads and the outro after the
+level 19 win splash.
+
+## 11. Open questions
+
+1. Did the shipped game (retail 2001 / AE) let players skip cutscenes? Our engine source has the machinery but no
+   key. Irrelevant for us (we add a skip) except as a reference for its feel.
+2. `chr_envanim` + `chr_animate` alignment: how the TRAM's root motion combines with the envanim position (characters
+   survey). `KONOKOlev1_Outro2 770` third argument (characters survey).
+3. Dialogue line lengths in ticks (sound survey) decide every cutscene's real length; the "pause" dialogue name used
+   after each line must exist as a sound (or default to 120 ticks).
+4. `gl_fog_start_changeto 0.92 60` (level 2 outro): ticks or frames; `timer_start` seconds or ticks.
+5. Hypo bit in level 2 films (43 records): which films and whether the character has hypos (then playback would use
+   one).
+6. The patrol-script films `alarm1/2`, `pod2alarm1/2` are missing: are those scripts ever called by a patrol path
+   (path survey)? If so, the original printed an error and the AI fell off its patrol.
+
+## Spec amendments (proposed)
+
+1. §3.4 "`cinematic_start`/`stop`: letterbox bars slide in/out, input locked, HUD hides" → the letterbox, input lock,
+   HUD hiding, AI passivity and cinematic holster belong to `begin_cutscene`/`end_cutscene` (and `letterbox`,
+   `input` alone); `cinematic_start`/`stop` are sliding portrait inserts (§4.4). Both are in scope.
+2. §3.4 "`cm_reset` (back behind Konoko with a short blend)" → instant cut to the follow camera (busy false at once);
+   any blend is an optional modern touch that must not change script timing.
+3. §3.4 "`_block` waits" → every `_block` camera command (and `sound_dialog_play_block`) waits for the **previous**
+   move to finish, then starts its own and returns; `cm_wait` waits for the current one. Interpolation targets are
+   frame 0 of named OBAN instances; `cm_anim` plays an OBAN one frame per tick.
+4. §3.4 "Films … synchronised with the camera by `cutscene_sync`" → films and camera stay in sync because both run on
+   the same ticks; `cutscene_sync` is a wall-clock catch-up switch and is a no-op for us. Films are recorded
+   **input** played through the normal character controller (any character) — the controller must accept the full
+   film input (R-FILM-INPUT); this is new work for milestone 5a's character task, not just for cutscenes.
+5. §3.4 Skip: define the scope and end (R-SKIP-SCOPE/RUN): many level 1 "cutscenes" use `input 0` without
+   `begin_cutscene`, and `swing_cutscene` ends with `letterbox 0`, not `end_cutscene`. A skip must stop at modal
+   screens (`splash_screen`, `text_console`) and level end. Sound commands must update state silently during the skip.
+6. §5 risk "anything that waits on real time": found and listed in §6 — only `splash_screen`, `text_console`
+   (modal, outside ticks), dialogue without a known length, `cutscene_sync`, mixer volume ramps. The script engine
+   must treat the modal ones as pauses of the whole world, and the sound survey must give every dialogue line a
+   length in ticks.
+7. §3.4 "Intro/outro videos": only `intro.bik` matters for 5a (outro follows level 19); AE has no `intro.bik`; ffmpeg
+   with Theora/Vorbis encoders is present here, so the optional item is cheap.
+8. §3.4 add: `chr_envanim` (character driven by an OBAN), `env_setanim`/`env_anim` on scenery, portrait inserts,
+   `cm_orbit`, `cm_detach`, `cm_jello`, `splash_screen` are used by levels 1–2 and need handlers (or allow-listed
+   stubs: `cm_jello`).
+9. §2 "Most-used commands … `cm_interpolate` (33+11 blocking)" → measured 32 + 10 in level 1 (35 + 13 in level 2
+   vanilla, 34 + 13 AE).
