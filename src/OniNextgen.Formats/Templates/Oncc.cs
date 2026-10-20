@@ -45,6 +45,15 @@ public sealed record OnccTargeting(float StartleMissAngle, float StartleMissDist
 public sealed record OnccArmed(bool LeftHanded, IReadOnlyList<float> DamageFactors, float BossShieldProtectAmount,
     IReadOnlyList<OnccWeaponSkill> WeaponSkills, OnccTargeting Targeting, int BodyMaterials);
 
+/// <summary>
+/// The ONCC sound fields (docs/formats/sound.md §7): the hurt and death impulses (0x098, 0x0B8, 0x0D8, 0x0F8, char[32]),
+/// the minimum hurt volume (0x094), the impact modifier (0x444, char[16]) with the 15 animation-impact names (0x454,
+/// 130 bytes each) that footsteps and landings look up in the impact-effect table, and the character variant (0x434,
+/// the ONCV name without its prefix, "" = none) whose sound-animation table applies.
+/// </summary>
+public sealed record OnccSounds(string HurtLight, string HurtMedium, string HurtHeavy, string Death, float MinHurtVolume,
+    IReadOnlyList<string> AnimationImpacts, string ImpactModifier = "", string Variant = "");
+
 public static class Oncc
 {
     public static readonly Tag Id = Tag.Parse("ONCC");
@@ -94,6 +103,22 @@ public static class Oncc
         var targeting = new OnccTargeting(r.ReadSingle(0x140), r.ReadSingle(0x144), r.ReadInt32(0x150),
             r.ReadInt32(0x154), r.ReadInt32(0x158), r.ReadSingle(0x148), r.ReadInt32(0x14C));
         return new OnccArmed(r.ReadByte(0xC94) != 0, factors, r.ReadSingle(0xC84), skills, targeting, r.ReadInt32(0xC44));
+    }
+
+    /// <summary>Animation-impact entries per class (footsteps, landings, knockdowns).</summary>
+    public const int AnimationImpactCount = 15;
+
+    public static OnccSounds ReadSounds(InstanceRef instance)
+    {
+        var r = new InstanceReader(instance, Id);
+        if (r.Size < MinSize) throw r.Error(0, $"instance is {r.Size} bytes, expected at least 0x{MinSize:X}");
+        var impacts = new string[AnimationImpactCount];
+        for (int i = 0; i < AnimationImpactCount; i++) impacts[i] = r.ReadFixedString(0x454 + i * 130, 128);
+        // The link is file-local; a placeholder still carries the variant's name.
+        var variant = new LevelFiles(instance.File, instance.File).LinkedDescriptor(instance, r.ReadInt32(0x434))?.Name;
+        return new OnccSounds(r.ReadFixedString(0x098, 32), r.ReadFixedString(0x0B8, 32), r.ReadFixedString(0x0D8, 32),
+            r.ReadFixedString(0x0F8, 32), r.ReadSingle(0x094), impacts, r.ReadFixedString(0x444, 16),
+            variant is { Length: > 4 } ? variant[4..] : "");
     }
 
     public static OnccCombat ReadCombat(InstanceRef instance)
