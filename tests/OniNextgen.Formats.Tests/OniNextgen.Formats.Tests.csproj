@@ -21,5 +21,6 @@
     <ProjectReference Include="..\..\src\OniNextgen.Formats\OniNextgen.Formats.csproj" />
     <ProjectReference Include="..\..\src\OniNextgen.Tools\OniNextgen.Tools.csproj" />
     <ProjectReference Include="..\..\src\OniNextgen.Simulation\OniNextgen.Simulation.csproj" />
+    <ProjectReference Include="..\..\src\OniNextgen.Scripting\OniNextgen.Scripting.csproj" />
   </ItemGroup>
 </Project>
