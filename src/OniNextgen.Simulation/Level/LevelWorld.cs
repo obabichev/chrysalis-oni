@@ -1,0 +1,398 @@
+using System.Numerics;
+using OniNextgen.Formats.Domain;
+using OniNextgen.Formats.Templates;
+using OniNextgen.Scripting;
+
+namespace OniNextgen.Simulation;
+
+/// <summary>The parts of a level tick in which level systems step (R-LevelOrder).</summary>
+public enum LevelPhase { Timer, Scripts, Doors, Volumes, CharacterEvents, Objects, Camera, Presentation }
+
+/// <summary>
+/// A game system of a level (scenery, doors, trigger volumes, characters, sound state, text, camera, cutscene, level
+/// flow…): it registers its script commands, steps in the phases of each tick and adds its state to the state hash.
+/// </summary>
+public interface ILevelSystem
+{
+    /// <summary>Registers the system's commands (replacing their stubs); called once, by <see cref="LevelWorld.Add"/>.</summary>
+    void Register(CommandRegistry commands);
+
+    /// <summary>Called in every phase of every tick, in the order the systems were added.</summary>
+    void Step(LevelPhase phase);
+
+    /// <summary>Adds everything that decides the system's future to the hash.</summary>
+    void Hash(StateHasher hasher);
+}
+
+/// <summary>A 64-bit FNV-1a hash over the world state (the determinism oracle): ints, floats by their bits, vectors, strings.</summary>
+public sealed class StateHasher
+{
+    private const ulong Prime = 1099511628211;
+
+    public ulong Value { get; private set; } = 14695981039346656037;
+
+    public void Add(int v)
+    {
+        unchecked
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                Value ^= (byte)(v >> (8 * i));
+                Value *= Prime;
+            }
+        }
+    }
+
+    public void Add(float v) => Add(BitConverter.SingleToInt32Bits(v));
+
+    public void Add(Vector3 v)
+    {
+        Add(v.X);
+        Add(v.Y);
+        Add(v.Z);
+    }
+
+    /// <summary>The length (−1 for null), then every character.</summary>
+    public void Add(string? s)
+    {
+        Add(s?.Length ?? -1);
+        foreach (char c in s ?? "") Add(c);
+    }
+}
+
+public enum LevelOutcome { Playing, Won, Lost }
+
+public enum ModalKind { TextConsole, Splash }
+
+/// <summary>A modal screen a script opened (R-BslModal): the world is frozen until it is dismissed; then its task continues.</summary>
+public sealed record ModalScreen(ModalKind Kind, string Name, ScriptTask? Task);
+
+/// <summary>The fog and the far clip plane the scripts set (bsl.md §9): colour 0–1, start and end as fractions of the depth range.</summary>
+public readonly record struct FogState(Vector3 Color, float Start, float End, float FarClip)
+{
+    /// <summary>The engine's values before any script runs.</summary>
+    public static readonly FogState Default = new(new Vector3(0.25f), 0.975f, 1f, 10000);
+}
+
+/// <summary>How a level world runs.</summary>
+public sealed record LevelWorldOptions
+{
+    /// <summary>The engine variable <c>save_point</c> before <c>main</c> runs (R-BslSave; <c>--from-save</c>).</summary>
+    public int SavePoint { get; init; }
+
+    /// <summary>False: no script engine (<c>--no-scripts</c>): <c>main</c> does not run and events start nothing.</summary>
+    public bool Scripts { get; init; } = true;
+
+    /// <summary>Trace every task start and end and every command call (<c>--script-trace</c>).</summary>
+    public bool Trace { get; init; }
+
+    /// <summary>A modal screen is dismissed at the next step (headless checks, the skip).</summary>
+    public bool AutoDismissModals { get; init; }
+
+    /// <summary>The fight's settings (particle seed, the remaster's weapon fade); null: the defaults.</summary>
+    public CombatSettings? Combat { get; init; }
+
+    /// <summary>R-FlipPhysics option for the player (<c>--flip-lift</c>).</summary>
+    public bool FlipLift { get; init; }
+
+    /// <summary>Where the player starts instead of her placement (feet in Oni units, facing in radians; <c>--spawn</c>).</summary>
+    public (Vector3 Position, float Facing)? PlayerStart { get; init; }
+}
+
+/// <summary>
+/// A level in play (milestone 5a spec §3, R-LevelOrder): the <see cref="CombatWorld"/>, the script engine with its
+/// command registry and engine variables, the switchable pieces, and the level systems, stepped in one deterministic
+/// 60 Hz tick: nothing while a modal screen is open → Timer → input (the host sets <see cref="PlayerBrain"/>'s input
+/// before the step) → the brains think → the script scheduler at game time <see cref="Tick"/>, then the Scripts phase
+/// → Doors → Volumes → the fighters act (move, shoot, particles, hits, items) → the tick's character events run their
+/// hurt, die and defeated scripts, then the CharacterEvents phase → Objects → Camera → Presentation → the tick count
+/// advances. <c>main</c> runs in <see cref="Start"/>, before tick 0, at game time 0.
+/// </summary>
+public sealed class LevelWorld
+{
+    /// <summary>How far below a spawn point the floor is looked for, in units.</summary>
+    public const float SpawnSearch = 50f;
+
+    private readonly List<ILevelSystem> _systems = new();
+    private readonly Dictionary<Fighter, (string Name, CharacterScripts Scripts)> _characters = new();
+    private readonly HashSet<Fighter> _hurtCalled = new(), _defeatedCalled = new();
+    private float _fogTarget, _fogDelta;
+    private int _fogTicks;
+    private bool _started;
+
+    public LevelWorld(LevelData data, ICollisionWorld collision, ILevelPieces pieces, LevelWorldOptions options)
+    {
+        Data = data;
+        Options = options;
+        Combat = new CombatWorld(collision, options.Combat, data.Armory.Particles);
+        Log = new ScriptLog { Tracing = options.Trace };
+        Scripts = new ScriptEngine(Commands, Variables, Log);
+        // Until env_show is implemented (Task 14) the start groups are hidden as with scripts off.
+        Pieces = new PieceSwitch(data.Level.Pieces, pieces);
+        Pieces.ApplyStartGroups(data.Level.StartScript.HiddenGroups);
+        CommandStubs.Register(Commands);
+        BasicCommands.Register(this);
+    }
+
+    public LevelData Data { get; }
+    public LevelWorldOptions Options { get; }
+    public CombatWorld Combat { get; }
+    public CommandRegistry Commands { get; } = new();
+    public EngineVariables Variables { get; } = new();
+    public ScriptLog Log { get; }
+    public ScriptEngine Scripts { get; }
+
+    /// <summary>The switchable pieces; the host copies <see cref="PieceSwitch.DrainChanged"/> to its view every frame.</summary>
+    public PieceSwitch Pieces { get; }
+
+    /// <summary>The player's brain: the host sets its input before every step.</summary>
+    public PlayerBrain PlayerBrain { get; } = new();
+
+    /// <summary>Konoko (null before <see cref="Start"/> or when the level has no usable player start).</summary>
+    public Fighter? Player { get; private set; }
+
+    /// <summary>The game time: ticks stepped since the start (the scheduler's <see cref="ScriptEngine.Now"/> in the step).</summary>
+    public int Tick { get; private set; }
+
+    public LevelOutcome Outcome { get; set; }
+    public ModalScreen? Modal { get; private set; }
+
+    /// <summary>Whether the cutscene bars are up (driven by the cutscene system).</summary>
+    public bool Letterbox { get; set; }
+
+    public FogState Fog { get; internal set; } = FogState.Default;
+
+    /// <summary>The last <c>dprint</c> or <c>dmsg</c> line (the debug overlay shows it).</summary>
+    public string DebugLine { get; internal set; } = "";
+
+    /// <summary>Raised with every <c>dprint</c> and <c>dmsg</c> line.</summary>
+    public event Action<string>? DebugPrinted;
+
+    public IReadOnlyList<ILevelSystem> Systems => _systems;
+
+    /// <summary>The system of type <typeparamref name="T"/>.</summary>
+    /// <exception cref="InvalidOperationException">No such system was added.</exception>
+    public T System<T>() where T : ILevelSystem =>
+        _systems.OfType<T>().FirstOrDefault() ?? throw new InvalidOperationException($"no {typeof(T).Name} in this level");
+
+    /// <summary>Adds a system (before <see cref="Start"/>, so <c>main</c> finds its commands); it registers its commands now.</summary>
+    public void Add(ILevelSystem system)
+    {
+        _systems.Add(system);
+        system.Register(Commands);
+    }
+
+    /// <summary>
+    /// Starts the level: the placed weapons and power-ups, the player at her start on team Konoko, then (with scripts)
+    /// the script files are loaded (their load diagnostics logged) and <c>main</c> runs at game time 0.
+    /// <c>save_point</c> already holds <see cref="LevelWorldOptions.SavePoint"/>.
+    /// </summary>
+    public void Start()
+    {
+        if (_started) throw new InvalidOperationException("the level has already started");
+        _started = true;
+        LevelItems.Populate(Combat, Data.Weapons, Data.PowerUps, Data.Armory);
+        Player = SpawnPlayer();
+        if (!Options.Scripts || Data.Scripts is not { } load) return;
+        foreach (var d in load.Diagnostics) Log.Report(d);
+        Scripts.Load(load.Files);
+        Scripts.Now = Tick;
+        if (Scripts.HasFunction("main")) Scripts.RunMain();
+    }
+
+    /// <summary>Konoko again at her start with full health (F5 in Play); her old body leaves the world.</summary>
+    public Fighter? RespawnPlayer()
+    {
+        if (Player is { } old)
+        {
+            Combat.Remove(old);
+            _characters.Remove(old);
+        }
+        Player = SpawnPlayer();
+        return Player;
+    }
+
+    /// <summary>R-LevelOrder: one tick (nothing while a modal screen is open, unless modals are dismissed automatically).</summary>
+    public void Step()
+    {
+        if (Modal is not null)
+        {
+            if (!Options.AutoDismissModals) return;
+            DismissModal();
+            if (Modal is not null) return;
+        }
+        Run(LevelPhase.Timer);
+        Combat.Think();
+        if (Options.Scripts)
+        {
+            Scripts.Now = Tick;
+            Scripts.Step();
+        }
+        Run(LevelPhase.Scripts);
+        Run(LevelPhase.Doors);
+        Run(LevelPhase.Volumes);
+        Combat.Act();
+        RunCharacterEvents();
+        Run(LevelPhase.CharacterEvents);
+        Run(LevelPhase.Objects);
+        Run(LevelPhase.Camera);
+        StepFog();
+        Run(LevelPhase.Presentation);
+        Tick++;
+    }
+
+    /// <summary>Opens a modal screen (R-BslModal): the opening command stalls; the world stops stepping.</summary>
+    public void OpenModal(ModalScreen screen) => Modal = screen;
+
+    /// <summary>Closes the modal screen; its stalled task calls its command again at once and continues before the next tick.</summary>
+    public void DismissModal()
+    {
+        if (Modal is not { } modal) return;
+        Modal = null;
+        if (modal.Task is { } task) Scripts.Resume(task);
+    }
+
+    /// <summary>
+    /// R-BslEvents: the one way the engine calls a script function: <paramref name="function"/> starts as a new task
+    /// with the character's name (<see cref="NameOf"/>) or <c>none</c>. Nothing happens with scripts off or no function
+    /// set. A function the scripts lack is a missing object (R-MissingIds: the data names a few, e.g. level 1's
+    /// <c>spawn_dummy2</c>); one whose first parameter does not take the name is an argument mismatch (an error).
+    /// Returns the kept task.
+    /// </summary>
+    public ScriptTask? RunEvent(string function, Fighter? who, string origin = "event")
+    {
+        if (!Options.Scripts || string.IsNullOrEmpty(function)) return null;
+        if (!Scripts.HasFunction(function))
+        {
+            Log.Missing("function", function, new SourcePos(origin, 0));
+            return null;
+        }
+        return Scripts.Start(function, who is null ? "none" : NameOf(who), origin);
+    }
+
+    /// <summary>Gives a fighter the name scripts know it by and its character scripts (die, hurt, defeated, …).</summary>
+    public void Register(Fighter fighter, string name, CharacterScripts scripts) => _characters[fighter] = (name, scripts);
+
+    /// <summary>The name scripts know the fighter by (its class name when it was never registered).</summary>
+    public string NameOf(Fighter fighter) => _characters.TryGetValue(fighter, out var c) ? c.Name : fighter.Name;
+
+    public CharacterScripts ScriptsOf(Fighter fighter) => _characters.TryGetValue(fighter, out var c) ? c.Scripts : CharacterScripts.None;
+
+    /// <summary>
+    /// The world's state: tick, outcome, modal, every fighter, item and live particle count, the script tasks, the engine
+    /// variables, the fog, every piece's hide reasons, then each system's own state.
+    /// </summary>
+    public ulong StateHash()
+    {
+        var h = new StateHasher();
+        h.Add(Tick);
+        h.Add((int)Outcome);
+        h.Add(Modal?.Name);
+        foreach (var f in Combat.Fighters)
+        {
+            h.Add(f.Id);
+            h.Add(f.Team);
+            h.Add(f.Health);
+            h.Add(f.Position);
+            h.Add(f.Facing);
+            h.Add(f.Controller.Animation.Name);
+            h.Add(f.Controller.Frame);
+        }
+        foreach (var item in Combat.Items)
+        {
+            h.Add(item.Id);
+            h.Add(item.Position);
+        }
+        h.Add(Combat.Particles.Particles.Count);
+        foreach (var task in Scripts.Tasks)
+        {
+            h.Add(task.Id);
+            h.Add(task.Function);
+            h.Add((int)task.State);
+            h.Add(task.WakeTick);
+            h.Add(task.Pos.Line);
+        }
+        foreach (var name in Variables.Names.Order(StringComparer.Ordinal))
+        {
+            h.Add(name);
+            h.Add(Variables[name].Text);
+        }
+        h.Add(Fog.Color);
+        h.Add(Fog.Start);
+        h.Add(Fog.End);
+        h.Add(Fog.FarClip);
+        foreach (var piece in Pieces.Pieces.All) h.Add((int)Pieces.Reasons(piece.Key));
+        foreach (var system in _systems) system.Hash(h);
+        return h.Value;
+    }
+
+    /// <summary><c>gl_fog_start_changeto</c>: the fog start moves to <paramref name="target"/> in equal steps over <paramref name="ticks"/> ticks (at once for 0).</summary>
+    internal void ChangeFogStart(float target, int ticks)
+    {
+        if (ticks <= 0)
+        {
+            _fogTicks = 0;
+            SetFogStart(target);
+            return;
+        }
+        _fogTarget = target;
+        _fogDelta = (target - Fog.Start) / ticks;
+        _fogTicks = ticks;
+    }
+
+    internal void Print(string line)
+    {
+        DebugLine = line;
+        DebugPrinted?.Invoke(line);
+    }
+
+    private void StepFog()
+    {
+        if (_fogTicks <= 0) return;
+        SetFogStart(--_fogTicks == 0 ? _fogTarget : Fog.Start + _fogDelta);
+    }
+
+    /// <summary>The variable follows (its change handler sets <see cref="Fog"/>).</summary>
+    private void SetFogStart(float value) => Variables.TrySet("gl_fog_start", BslValue.Of(value), out _);
+
+    private void Run(LevelPhase phase)
+    {
+        foreach (var system in _systems) system.Step(phase);
+    }
+
+    /// <summary>R-Hurt, R-Death: the tick's hurt (once per character), die (once per death) and defeated (once) scripts, in event order.</summary>
+    private void RunCharacterEvents()
+    {
+        foreach (var e in Combat.CharacterEvents.ToList())
+        {
+            var scripts = ScriptsOf(e.Fighter);
+            switch (e.Kind)
+            {
+                case CharacterEventKind.Hurt when scripts.Hurt.Length > 0 && _hurtCalled.Add(e.Fighter):
+                    RunEvent(scripts.Hurt, e.Fighter, "hurt");
+                    break;
+                case CharacterEventKind.Died:
+                    RunEvent(scripts.Die, e.Fighter, "die");
+                    break;
+                case CharacterEventKind.Defeated when scripts.Defeated.Length > 0 && _defeatedCalled.Add(e.Fighter):
+                    RunEvent(scripts.Defeated, e.Fighter, "defeated");
+                    break;
+            }
+        }
+    }
+
+    /// <summary>The IsPlayer placement (or <see cref="LevelWorldOptions.PlayerStart"/>), armed as placed, on the floor below.</summary>
+    private Fighter? SpawnPlayer()
+    {
+        var placement = Data.Placements.FirstOrDefault(p => p.IsPlayer);
+        if (placement is null || !Data.Setups.TryGetValue(placement.ClassName, out var setup)) return null;
+        if (Options.FlipLift) setup = setup with { Settings = setup.Settings with { FlipLift = true } };
+        var (position, facing) = Options.PlayerStart ?? (placement.Position, placement.FacingDegrees * MathF.PI / 180f);
+        PlayerBrain.Reset();
+        var player = Combat.Spawn(setup, position, facing, PlayerBrain, (int)CharacterTeam.Konoko,
+            setup.Stats.Health + placement.AdditionalHealth, SpawnSearch);
+        Data.Armory.Equip(player, placement, player: true);
+        Register(player, placement.Name, placement.Scripts);
+        return player;
+    }
+}

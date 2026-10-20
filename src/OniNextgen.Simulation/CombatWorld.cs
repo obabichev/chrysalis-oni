@@ -58,7 +58,9 @@ public sealed record CombatSettings
 /// Every character of a fight, stepped together at 60 Hz in a fixed order so the result is deterministic (spec §3.1):
 /// brains think (all of them, on the previous tick's world), fighters prepare (attack input starts attacks, so every
 /// fighter's new animation starts before anyone moves), controllers move them through the level, then characters are pushed apart (vertical cylinders), the fighters shoot (each weapon places its slot particles at the posed grip and fires), the particles step
-/// (R-WorldOrder), attacks land (R-HitTest), and the items lying in the world fall, rest and fade.
+/// (R-WorldOrder), attacks land (R-HitTest), and the items lying in the world fall, rest and fade. A level world splits
+/// the tick in two (<see cref="Think"/>, then its scripts, doors and trigger volumes, then <see cref="Act"/>; R-LevelOrder)
+/// and reads the tick's <see cref="CharacterEvents"/> afterwards.
 /// </summary>
 public sealed class CombatWorld
 {
@@ -67,12 +69,15 @@ public sealed class CombatWorld
     private readonly List<HitEvent> _hits = new();
     private readonly List<ShotEvent> _shots = new();
     private readonly List<WorldItem> _items = new();
+    private readonly List<CharacterEvent> _events = new();
+    private readonly Dictionary<Fighter, CombatIntent> _intents = new();
     private int _nextId = 1, _nextItemId = 1;
 
     public CombatWorld(ICollisionWorld level, CombatSettings? settings = null, ParticleLibrary? particles = null)
     {
         Level = level;
         Settings = settings ?? new CombatSettings();
+        DisableFade = Settings.DisableFade;
         Particles = new ParticleWorld(particles ?? ParticleLibrary.Empty, level, Settings, _fighters);
     }
 
@@ -94,14 +99,26 @@ public sealed class CombatWorld
     public IReadOnlyList<WorldItem> Items => _items;
 
     /// <summary>
+    /// R-Drop: dropped weapons from now on never fade. Starts as <see cref="CombatSettings.DisableFade"/>; a level's
+    /// <c>wp_disable_fade</c> changes it while the level runs.
+    /// </summary>
+    public bool DisableFade { get; set; }
+
+    /// <summary>
+    /// What happened to the characters this tick, in the order it happened (R-Hurt, R-Death): cleared when the tick's
+    /// brains think, filled while it runs.
+    /// </summary>
+    public IReadOnlyList<CharacterEvent> CharacterEvents => _events;
+
+    /// <summary>
     /// Puts a weapon in the world at <paramref name="position"/> (it falls from there): placed weapons and NoFade ones
     /// never fade; dropped ones are gone after <see cref="Pickups.FreeTicks"/> + <see cref="Pickups.FadeTicks"/> when
-    /// <see cref="CombatSettings.DisableFade"/> is off (on by default: they stay).
+    /// <see cref="DisableFade"/> is off (on by default: they stay).
     /// The weapon must be detached (no fighter holds it).
     /// </summary>
     public WorldItem AddItem(Weapon weapon, Vector3 position, bool placed = false)
     {
-        bool fades = !placed && !Settings.DisableFade && (weapon.Class.Data.Flags & WeaponFlags.NoFade) == 0;
+        bool fades = !placed && !DisableFade && (weapon.Class.Data.Flags & WeaponFlags.NoFade) == 0;
         var item = new WorldItem(_nextItemId++, weapon, null, position, fades ? Pickups.FreeTicks + Pickups.FadeTicks : float.PositiveInfinity);
         _items.Add(item);
         return item;
@@ -169,14 +186,33 @@ public sealed class CombatWorld
         return (Vector3.Lerp(ray.Origin, end, best), character);
     }
 
-    /// <summary>Advances every fighter by one 60 Hz tick.</summary>
+    /// <summary>Advances every fighter by one 60 Hz tick: <see cref="Think"/>, then <see cref="Act"/>.</summary>
     public void Step()
     {
+        Think();
+        Act();
+    }
+
+    /// <summary>
+    /// The first half of a tick: the tick count advances, the last tick's character events are cleared and every living
+    /// fighter's brain decides on the world as the last tick left it.
+    /// </summary>
+    public void Think()
+    {
         Tick++;
-        var intents = new CombatIntent[_fighters.Count];
-        for (int i = 0; i < _fighters.Count; i++)
-            intents[i] = _fighters[i].Alive ? _fighters[i].Brain.Think(this, _fighters[i]) : CombatIntent.None;
-        for (int i = 0; i < _fighters.Count; i++) _fighters[i].Prepare(intents[i]);
+        _events.Clear();
+        _intents.Clear();
+        foreach (var f in _fighters) _intents[f] = f.Alive ? f.Brain.Think(this, f) : CombatIntent.None;
+    }
+
+    /// <summary>
+    /// The second half: fighters prepare their intents (one added since <see cref="Think"/> has none), move, are pushed
+    /// apart and shoot; particles step, attacks land and items fall.
+    /// </summary>
+    public void Act()
+    {
+        foreach (var f in _fighters) f.Prepare(_intents.TryGetValue(f, out var intent) ? intent : CombatIntent.None);
+        _intents.Clear();
         foreach (var f in _fighters) f.Move();
         Separate();
         foreach (var f in _fighters) f.Moved();
@@ -199,6 +235,8 @@ public sealed class CombatWorld
     }
 
     internal void RecordShot(ShotEvent shot) => _shots.Add(shot);
+
+    internal void RecordEvent(CharacterEvent e) => _events.Add(e);
 
     /// <summary>A landed part: blocked (R-Block) or a hit with its damage, knockback and reaction (all apply, R-Trade).</summary>
     private void Apply(Fighter attacker, Fighter victim, MoveAnimation attack, TramAttack part, int frame)
@@ -263,3 +301,9 @@ public sealed class CombatWorld
         return d.LengthSquared() > 1e-8f ? Vector2.Normalize(d) : a.Forward;
     }
 }
+
+/// <summary>What happened to a character (R-Hurt, R-Death): it took damage, died, or was defeated (Task 13's unkillable characters).</summary>
+public enum CharacterEventKind { Hurt, Died, Defeated }
+
+/// <summary>A character event of the tick, with whoever caused it (null: a fall, the level, a script).</summary>
+public readonly record struct CharacterEvent(Fighter Fighter, CharacterEventKind Kind, Fighter? Cause);

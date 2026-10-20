@@ -1,0 +1,85 @@
+using System.Numerics;
+using OniNextgen.Formats.Domain;
+using OniNextgen.Formats.Templates;
+using OniNextgen.Scripting;
+using OniNextgen.Simulation;
+
+namespace OniNextgen.Formats.Tests.Support;
+
+/// <summary>
+/// Synthetic levels for the level-world tests: a <see cref="LevelData"/> with no geometry, Konoko (the stick-bodied
+/// <see cref="CombatDriver.Konoko"/> setup, class <c>konoko_generic</c>) placed as the player at the origin facing +Z,
+/// optional extra placements, level objects and pieces, and the given BSL texts as the level's script files
+/// (<c>f0.bsl</c>, <c>f1.bsl</c>, …), run on a flat <see cref="BoxCollisionWorld"/>.
+/// </summary>
+public static class LevelWorlds
+{
+    public const string PlayerClass = "konoko_generic";
+
+    /// <summary>The player placement: <c>konoko</c> at the origin facing +Z, with <paramref name="scripts"/>.</summary>
+    public static CharacterPlacement Player(CharacterScripts? scripts = null) =>
+        new(1, PlayerClass, "konoko", "", Vector3.Zero, 0, CharacterFlags.IsPlayer, CharacterTeam.Konoko)
+        {
+            Scripts = scripts ?? CharacterScripts.None,
+        };
+
+    /// <summary>A level's data; any BSL text that does not parse fails the test.</summary>
+    public static LevelData Data(string[]? scripts = null, IReadOnlyList<CharacterPlacement>? placements = null,
+        LevelObjects? objects = null, LevelPieces? pieces = null, int number = 1)
+    {
+        ScriptLoad? load = null;
+        if (scripts is not null)
+        {
+            var files = scripts.Select((text, i) =>
+            {
+                var parsed = BslParser.Parse(text, $"test/f{i}.bsl");
+                Assert.True(parsed.File is not null, string.Join("; ", parsed.Diagnostics));
+                return parsed.File!;
+            }).ToArray();
+            load = new ScriptLoad("test", files, Array.Empty<BslDiagnostic>());
+        }
+        return new LevelData
+        {
+            Number = number,
+            Name = "Test",
+            Level = new Level
+            {
+                Number = number, Name = "Test", Geometry = new LevelGeometry(Array.Empty<SurfaceGroup>(), 0),
+                Textures = Array.Empty<Texture?>(), TextureNames = Array.Empty<string?>(), Issues = Array.Empty<LoadIssue>(),
+                UnresolvedPlaceholders = Array.Empty<string>(), Pieces = pieces ?? LevelPieces.Empty,
+            },
+            Objects = objects ?? LevelObjects.Empty,
+            Placements = placements ?? new[] { Player() },
+            Setups = new Dictionary<string, FighterSetup> { [PlayerClass] = CombatDriver.Konoko },
+            Scripts = load,
+        };
+    }
+
+    /// <summary>A level world on a flat floor at y 0 over <paramref name="data"/> (not started).</summary>
+    public static LevelWorld World(LevelData data, LevelWorldOptions? options = null, BoxCollisionWorld? collision = null)
+    {
+        var level = collision ?? BoxCollisionWorld.Flat();
+        return new LevelWorld(data, level, level, options ?? new LevelWorldOptions());
+    }
+
+    /// <summary>A level world running the given BSL texts (not started: add systems and commands, then <c>Start</c>).</summary>
+    public static LevelWorld Box(params string[] scripts) => World(Data(scripts));
+}
+
+/// <summary>A level system that writes its phases (and the calls of its <c>note</c> command) to a shared log.</summary>
+public sealed class RecordingSystem(List<string> log, string prefix = "") : ILevelSystem
+{
+    public void Register(CommandRegistry commands)
+    {
+        if (!commands.Contains("note"))
+            commands.Register("note", "text:string", c =>
+            {
+                log.Add("note " + c.Str(0));
+                return CommandResult.Done();
+            });
+    }
+
+    public void Step(LevelPhase phase) => log.Add(prefix + phase);
+
+    public void Hash(StateHasher hasher) => hasher.Add(log.Count);
+}

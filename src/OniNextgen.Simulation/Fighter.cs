@@ -643,6 +643,7 @@ public sealed class Fighter
         total = Math.Min(total, Health);
         if (total == 0) return 0;
         Health -= total;
+        Damaged(total, ThrownBy);
         EnterCombat();
         if (!Alive)
         {
@@ -651,6 +652,18 @@ public sealed class Fighter
             DropOnDeath();
         }
         return total;
+    }
+
+    /// <summary>
+    /// R-Hurt, R-Death: damage taken is a <see cref="CharacterEventKind.Hurt"/> event of this tick, and the blow that
+    /// empties her health is followed by a <see cref="CharacterEventKind.Died"/> one (the level's scripts run them in the
+    /// CharacterEvents phase, in this order).
+    /// </summary>
+    private void Damaged(int damage, Fighter? cause)
+    {
+        if (damage <= 0) return;
+        World.RecordEvent(new CharacterEvent(this, CharacterEventKind.Hurt, cause));
+        if (!Alive) World.RecordEvent(new CharacterEvent(this, CharacterEventKind.Died, cause));
     }
 
     /// <summary>Takes or deals damage: combat mode for the class's fight-mode time.</summary>
@@ -690,6 +703,7 @@ public sealed class Fighter
         bool behind = direction.LengthSquared() > 1e-8f && Vector2.Dot(direction, Forward) > 0;
         int damage = Math.Clamp((int)MathF.Round(shot.Damage), 0, Health);
         Health -= damage;
+        Damaged(damage, shot.Owner);
         EnterCombat();
         shot.Owner?.EnterCombat();
         T? reaction = null;
@@ -783,6 +797,7 @@ public sealed class Fighter
         bool behind = Reactions.FromBehind(this, attacker);
         int damage = Math.Min(part.Damage, Health);
         Health -= damage;
+        Damaged(damage, attacker);
         EnterCombat();
         attacker.EnterCombat();
         InterruptReload();   // R-ReloadCancel
@@ -818,6 +833,7 @@ public sealed class Fighter
     {
         int damage = (part.Flags & AttackFlags.HalfDamage) != 0 ? Math.Min(part.Damage / 2, Health) : 0;
         Health -= damage;
+        Damaged(damage, attacker);
         EnterCombat();
         attacker.EnterCombat();
         Knock(attacker, part.Knockback / 2);
