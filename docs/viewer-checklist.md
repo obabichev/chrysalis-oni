@@ -256,7 +256,7 @@ display's vsync cap; nothing is below 60.
 
 ## Pending the user (needs a person at the keyboard)
 - The feel of the controls and the camera (spec Done-when 2): WASD relative to the camera, mouse look, wheel zoom,
-  Shift sprint (and the double tap), Alt walk, Space jump (tap and hold), Ctrl/C crouch, roll and slide timing.
+  Caps Lock sprint (and the double tap), Alt walk, Space jump (tap and hold), Shift/Ctrl/C crouch, roll and slide timing.
 - F8 (free camera and back), Esc (picker; Play pauses and the mouse is released; Esc again resumes), the Play button.
 - AE level 1: compare the start hall with the original. Quad 927 (group 2010) is hidden at start by `env_show 2010 0`
   in `main()`, so she runs through the hall; the forcefield barriers 3511 (group 2011) and 241 (group 2012) collide

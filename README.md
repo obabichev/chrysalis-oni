@@ -57,9 +57,10 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
   camera behind her. Keys:
   - W/A/S/D (or the arrows): move relative to the camera; W is always into the screen.
   - Mouse: look (orbits the camera around her); wheel: zoom.
-  - Shift: sprint (or double-tap W, or any direction: release and press it again quickly).
+  - Sprint: double-tap W (or any direction: release and press it again quickly), as in Oni, or Caps Lock (held; on
+    macOS Caps Lock reports its lock state, so there it switches sprint on and off).
   - Alt: walk.
-  - C or Ctrl: hold to crouch (with a direction: crouch-walk or crouch-run). Pressing crouch while running or
+  - Shift (as in Oni), C or Ctrl: hold to crouch (with a direction: crouch-walk or crouch-run). Pressing crouch while running or
     sprinting rolls or slides instead (below).
   - Space: jump (tap for a short jump, hold for higher; no steering in the air).
   - F8: free camera and back (Konoko waits). F9: collision view (green edges of the collision triangles). At level
@@ -98,12 +99,12 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
     it back nor attacks, and the wheel still zooms).
 
   **Roll vs slide:** press crouch while *running* and she rolls forward (`KONCOMcrouch_fw`); press it while
-  *sprinting* (Shift held or double-tapped) and she slides feet first (`KONOKOrun_slide`).
+  *sprinting* (double-tapped or Caps Lock) and she slides feet first (`KONOKOrun_slide`).
 
   **Before you play:**
   - Level 1's forcefields are invisible walls in the start area until scripting arrives (milestone 5): their particles
     are not drawn yet, but the barriers still block her, so she bumps into nothing visible there.
-  - On macOS prefer C for crouch: Ctrl+Space (switch input source) and Ctrl+arrows (switch Spaces) are system
+  - On macOS prefer Shift or C for crouch: Ctrl+Space (switch input source) and Ctrl+arrows (switch Spaces) are system
     shortcuts, so Ctrl plus jump or plus the arrow keys can trigger them instead.
 - **Characters**: pick a class and an animation (type in the filter box). Space play/pause, Left/Right step a frame,
   the slider sets the speed (0.1×–2×), Loop and Root motion check boxes, L lighting, right mouse drag orbits, the wheel

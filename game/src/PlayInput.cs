@@ -27,10 +27,10 @@ public static class PlayInput
         Add(Back, Key.S, Key.Down);
         Add(Left, Key.A, Key.Left);
         Add(Right, Key.D, Key.Right);
-        Add(Sprint, Key.Shift);
+        Add(Sprint, Key.Capslock);
         Add(Walk, Key.Alt);
         Add(Jump, Key.Space);
-        Add(Crouch, Key.Ctrl, Key.C);
+        Add(Crouch, Key.Shift, Key.Ctrl, Key.C);
         Add(Punch, Key.F);
         Add(Swap, Key.Q);
         Add(DropWeapon, Key.E);
