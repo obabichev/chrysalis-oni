@@ -245,6 +245,20 @@ inactive → inactive) [L].
   Active from InitialActive. Id 65535 = all. L1: activate 5, deactivate 5, reset 10 (ids 4, 7, 9–20); L2: activate 1,
   deactivate 6, reset 17 (ids 1, 2, 4, 9–15, 21–24; **9 and 10 do not exist** → no-op).
 
+As built (milestone 5a Task 23, `Consoles` and `UseAction`): the acceptance test is §3.4's with the pelvis at the
+feet + the animation's pelvis height and the obstruction test as a level cast plus living characters within their
+radius of the segment; a use suspends the user's brain, slides her onto the marker and turns her (0.5 units a tick,
+at most 20 ticks, momentum cleared), then plays `Console`/`Console_Punch` without a blend; the console is activated at
+the animation's action frame (Konoko's `KONOKOconsole`: 150 frames, action 100; `KONOKOconsole_punch` 35, action 7;
+the civilians' `COMGUYconsole` 150/100; no class without a console animation in levels 1–2, else activation is
+immediate). The weapon is not holstered. ActivateConsole/DeactivateConsole events set the target id's Active; the
+alarm events (level 1 console 6) wait for 5b's alarm system. The use key (Ctrl, ruling "Use key"): console (any state:
+an inactive one only answers with `console_locked`) > neutral > the door `ManualDoorFor` picks; the prompt names the
+SUBTmessages autoprompt keys `autoprompt_useconsole`/`autoprompt_usealarm` (ready consoles only), `autoprompt_nci`,
+`autoprompt_usedoor` (doors she can open), shown in every level (the original's ONGS autoprompt table limits them by
+level; it is not read). Level 1: 21 consoles, 9 and 10 start inactive, 9 is the only IsAlarm console, console 9's
+inactive screen is `_con_WH7`; level 2: 17 consoles (4, 5 inactive; 15 IsAlarm).
+
 ## 4. Trigger volumes (TRGV, 352 bytes) [O, D: all 80 L1 volumes match the XML]
 
 | Offset | Type | Meaning |

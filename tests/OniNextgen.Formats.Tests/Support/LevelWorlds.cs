@@ -29,12 +29,14 @@ public static class LevelWorlds
     /// level's particle library; <paramref name="collision"/> the level's character collision (its pieces' triangles in
     /// engine metres: what the doors measure their doorways by); <paramref name="armory"/> the weapons scripts can make;
     /// <paramref name="sounds"/> and <paramref name="gameSounds"/> the level's sound records and game-sound sources;
-    /// <paramref name="text"/> its messages, subtitles, text consoles and objectives.
+    /// <paramref name="text"/> its messages, subtitles, text consoles and objectives; <paramref name="setups"/> replaces the
+    /// fighter setups by class (default: <see cref="CombatDriver.Konoko"/> as <see cref="PlayerClass"/>).
     /// </summary>
     public static LevelData Data(string[]? scripts = null, IReadOnlyList<CharacterPlacement>? placements = null,
         LevelObjects? objects = null, LevelPieces? pieces = null, int number = 1, LevelCharacterData? characters = null,
         ShotCollision? shots = null, ParticleLibrary? particles = null, LevelCollision? collision = null, Armory? armory = null,
-        SoundLibrary? sounds = null, GameSoundSources? gameSounds = null, GameText? text = null)
+        SoundLibrary? sounds = null, GameSoundSources? gameSounds = null, GameText? text = null,
+        IReadOnlyDictionary<string, FighterSetup>? setups = null)
     {
         ScriptLoad? load = null;
         if (scripts is not null)
@@ -61,7 +63,7 @@ public static class LevelWorlds
             Objects = objects ?? LevelObjects.Empty,
             Characters = characters ?? LevelCharacterData.Empty,
             Placements = placements ?? new[] { Player() },
-            Setups = new Dictionary<string, FighterSetup> { [PlayerClass] = CombatDriver.Konoko },
+            Setups = setups ?? new Dictionary<string, FighterSetup> { [PlayerClass] = CombatDriver.Konoko },
             Scripts = load,
             Particles = particles,
             Armory = armory ?? Armory.Empty,
@@ -73,22 +75,24 @@ public static class LevelWorlds
 
     /// <summary>
     /// Level objects with the given scenery objects (their OBANs also by name), PART objects, ENVP particles, OBANs,
-    /// trigger volumes, laser triggers and doors (their records too), flags by id and films by name.
+    /// trigger volumes, laser triggers, doors and consoles (their records too), flags by id and films by name.
     /// </summary>
     public static LevelObjects Objects(IReadOnlyList<SceneryObject>? scenery = null, IReadOnlyList<ParticleObject>? particles = null,
         IReadOnlyList<EnvParticle>? envParticles = null, IReadOnlyList<ObjectAnimation>? animations = null,
         IReadOnlyList<TriggerVolumeObject>? volumes = null, IReadOnlyList<LevelLaserTrigger>? lasers = null,
-        IReadOnlyList<LevelDoor>? doors = null, IReadOnlyList<FlagObject>? flags = null, IReadOnlyList<FilmRecord>? films = null) => new()
+        IReadOnlyList<LevelDoor>? doors = null, IReadOnlyList<FlagObject>? flags = null, IReadOnlyList<FilmRecord>? films = null,
+        IReadOnlyList<LevelConsole>? consoles = null) => new()
     {
         Records = LevelObjectRecords.Empty with
         {
             Doors = (doors ?? Array.Empty<LevelDoor>()).Select(d => d.Object).ToList(),
+            Consoles = (consoles ?? Array.Empty<LevelConsole>()).Select(c => c.Object).ToList(),
             Flags = flags ?? Array.Empty<FlagObject>(),
             Particles = particles ?? Array.Empty<ParticleObject>(),
             TriggerVolumes = volumes ?? Array.Empty<TriggerVolumeObject>(),
             LaserTriggers = (lasers ?? Array.Empty<LevelLaserTrigger>()).Select(l => l.Object).ToList(),
         },
-        Doors = doors ?? Array.Empty<LevelDoor>(), Consoles = Array.Empty<LevelConsole>(), LaserTriggers = lasers ?? Array.Empty<LevelLaserTrigger>(),
+        Doors = doors ?? Array.Empty<LevelDoor>(), Consoles = consoles ?? Array.Empty<LevelConsole>(), LaserTriggers = lasers ?? Array.Empty<LevelLaserTrigger>(),
         Scenery = scenery ?? Array.Empty<SceneryObject>(), ObjectSlots = scenery ?? Array.Empty<SceneryObject>(),
         EnvParticles = envParticles ?? Array.Empty<EnvParticle>(), ObjectQuads = Array.Empty<ObjectQuads>(),
         Flags = (flags ?? Array.Empty<FlagObject>()).ToDictionary(f => f.FlagId),

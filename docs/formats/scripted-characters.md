@@ -296,6 +296,22 @@ action key within 35 units and 60° of her facing. The neutral comes to talk ran
 play in order (speech, animations; a give-items line hands over the rewards), then the AfterTalk script runs.
 NoResume/NoResumeAfterGive stop it from starting again; an enemy coming close aborts a non-Uninterruptible talk.
 
+As built (milestone 5a Task 23, `NeutralTalk`): the automatic trigger (every 30 ticks, trigger range, a clear line
+between the pelvises, no enemy of the neutral within its enemy range, else retried 300 ticks later) only makes the
+neutral say its trigger line and run to the player (stopping at 25 units or inside its talk range) — the conversation
+itself starts once the player **accepts it with the use key** (within 35 units and 60° of her facing), as in the
+original [L]. Then both stand facing each other (her own input is suspended), the lines play through the dialogue
+system in order (a line waits while another line plays; speaker animation = the line's type, the other character's =
+its other type), a give-items line hands the rewards over at once (no walk-up and give animations), and at the end
+the neutral returns to its job and its AfterTalk runs with its name; a completed talk never runs again [L]. An enemy
+within the enemy range (checked every 10 ticks) aborts with the enemy line; the follow range and 1.5 × the trigger
+range end an approach; an aborted talk blocks the automatic trigger for 180 ticks and resumes at the first unfinished
+line. Not reproduced: the hail animation and timer, the player's keys aborting a talk (so Uninterruptible changes
+nothing). Level 1 (both sets, flat floor): Konoko 20 units in front of `Bay6_Neutral_2` presses the use key on tick 5,
+the talk starts on tick 7, `c07_02_06civmale` plays, `gotoconsole` activates console 9 on tick 485, `ai2_doalarm`
+starts the run on tick 492, the neutral uses console 9 on tick 707 (standing on its marker) and `open_warehouse`
+unlocks doors 84–86 and sets objective 3.
+
 ## 9. Player control by scripts
 
 ### 9.1 Keys and input [L]
@@ -486,6 +502,12 @@ Blocked segments that matter for finishing level 1 or starting level 2:
 - **R-Alarm (5a stand-in):** `ai2_doalarm c id` makes c run (straight, R-Move) to console `id`'s position and use
   it (its console script runs as if pressed) on arrival; id 0 or missing: the nearest alarm console. Gives up
   after 1,200 ticks. `ai2_tripalarm` is a no-op with a warning (5b).
+  As built (Task 23): the run is a path `alarm <id>` (run mode, then the marker within 4 units); on arrival (or when
+  the unstick rule skips the point) the character uses the console like the player (slide onto the marker, the
+  Console animation, activation at its action frame) and returns to its job. A given id must name a ready (active,
+  unused) console, else nothing happens [L]; id 0 takes the nearest ready console with the IsAlarm flag; a missing id
+  is `console <id>`; passive characters refuse with a warning [L]; `ai2_dopath` replaces the run. A synthetic runner
+  covers 77 units and uses the console in 164 ticks.
 - **R-Neutral (5a minimum):** a living, non-passive character with a NEUT id whose team is not hostile to the
   player starts its interaction when the player is within the trigger range and in a straight line of sight, no
   hostile is within the enemy range (retry after 300 ticks), checked every 30 ticks; or on the action key within 35
