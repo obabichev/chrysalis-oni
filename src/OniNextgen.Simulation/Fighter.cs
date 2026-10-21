@@ -128,7 +128,8 @@ public sealed class Fighter
 
     /// <summary>
     /// Health a used hypo still has to give (R-Hypo): one point, then a pause of <see cref="HypoTicks"/> ticks, below the
-    /// maximum; one point every tick above it, up to <see cref="MaxOverhealth"/> × the maximum.
+    /// maximum; one point every tick above it, up to <see cref="MaxOverhealth"/> × the maximum. Damage takes
+    /// <see cref="HurtHypoScale"/> × itself from it; death clears it.
     /// </summary>
     public int PendingHypo { get; private set; }
 
@@ -137,6 +138,9 @@ public sealed class Fighter
 
     /// <summary>R-Hypo: the pause after each point of hypo healing below the maximum (ONCC 0x064 HypoRegenerationRate: 6 in every class of both sets [D]).</summary>
     public const int HypoTicks = 6;
+
+    /// <summary>R-Hypo: damage taken removes this many times itself from the hypo still to heal [L].</summary>
+    public const float HurtHypoScale = 2.5f;
 
     /// <summary>R-Hypo: one hypo gives this fraction of the maximum health (ONGS NormalHypoStrength [D]).</summary>
     public const float HypoStrength = 0.25f;
@@ -813,6 +817,8 @@ public sealed class Fighter
         }
         damage = Math.Min(damage, Health);
         Health -= damage;
+        // R-Hypo [L]: damage eats 2.5 times itself of the hypo still to heal; death ends it.
+        PendingHypo = Alive ? Math.Max(0, PendingHypo - (int)MathF.Round(HurtHypoScale * damage)) : 0;
         if (!Alive) World.RecordEvent(new CharacterEvent(this, CharacterEventKind.Died, cause));
         return damage;
     }
@@ -832,6 +838,7 @@ public sealed class Fighter
         }
         if (!Alive) return;
         Health = 0;
+        PendingHypo = 0;
         World.RecordEvent(new CharacterEvent(this, CharacterEventKind.Died, null));
         Die(T.KnockdownHead, false, Reactions.StanceOf(Controller));
     }

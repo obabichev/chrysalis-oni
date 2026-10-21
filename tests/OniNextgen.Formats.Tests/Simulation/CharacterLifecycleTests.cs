@@ -218,4 +218,63 @@ public class CharacterLifecycleTests
         }
         Assert.Equal(26, world.Combat.Fighters.Count);
     }
+
+    [Fact]
+    public void Damage_eats_two_and_a_half_times_itself_of_a_pending_hypo_and_death_clears_it()
+    {
+        var (d, konoko, dummy) = CombatDriver.Duel(12);
+        dummy.SetHealth(20);
+        dummy.Inventory.Hypos = 1;
+        Assert.True(dummy.UseHypo());
+        Assert.Equal(50, dummy.PendingHypo);
+        dummy.Controller.Push(new Vector2(0, 12 - dummy.Position.Z), d.World.Level);
+        dummy.Controller.SetFacing(0);
+        d.Press(konoko, punch: true);
+        int before = dummy.Health + dummy.PendingHypo;
+        for (int i = 0; i < 40 && dummy.LastHit is null; i++)
+        {
+            before = dummy.Health + dummy.PendingHypo;   // healing only moves points from pending to health
+            d.Run(1);
+        }
+        int damage = dummy.LastHit!.Damage;
+        Assert.InRange(damage, 1, 20);
+        Assert.Equal(before - damage - (int)MathF.Round(Fighter.HurtHypoScale * damage), dummy.Health + dummy.PendingHypo);
+
+        dummy.SetHealth(1);
+        dummy.Inventory.Hypos = 1;
+        Assert.True(dummy.UseHypo());
+        dummy.SetHealth(0);
+        Assert.Equal(0, dummy.PendingHypo);
+    }
+
+    [Fact]
+    public void A_dying_character_drops_its_death_candy_and_what_it_carries_but_the_player_drops_nothing()
+    {
+        var thug = SpawnTests.Placement(2, "thug") with { Drops = new CharacterDrops(2, 0, 1, 1, 0) };
+        var keeper = SpawnTests.Placement(3, "keeper", CharacterFlags.NotInitiallyPresent | CharacterFlags.NoAutoDrop, x: 40) with { Drops = new CharacterDrops(0, 1, 0, 0, 0) };
+        var world = LevelWorlds.World(LevelWorlds.Data(new[]
+        {
+            "func void main(void)\n{\nai2_spawn thug\nai2_spawn keeper\nsleep 2\nchr_set_health thug 0\nchr_set_health keeper 0\nchr_set_health konoko 0\n}",
+        }, placements: new[] { LevelWorlds.Player(), thug, keeper }));
+        world.Start();
+        var t = world.Characters.Find(BslValue.Of("thug"))!.Fighter;
+        var k = world.Characters.Find(BslValue.Of("keeper"))!.Fighter;
+        (t.Inventory.Lsi, t.Inventory.Cloaks) = (true, 1);
+        k.Inventory.Lsi = true;
+        world.Player!.Inventory.Hypos = 3;
+        for (int i = 0; i < 3; i++) world.Step();
+        Assert.False(t.Alive);
+        var items = world.Combat.Items;
+        List<PowerUpKind?> Near(Fighter f) => items.Where(i => Vector2.Distance(new(i.Position.X, i.Position.Z), new(f.Position.X, f.Position.Z)) < 1.01f)
+            .Select(i => i.PowerUp).Order().ToList();
+        Assert.Equal(new PowerUpKind?[] { PowerUpKind.Ammo, PowerUpKind.Ammo, PowerUpKind.Hypo, PowerUpKind.Shield, PowerUpKind.Invisibility, PowerUpKind.Lsi }
+            .Order(), Near(t));
+        Assert.Equal(new PowerUpKind?[] { PowerUpKind.EnergyCell }, Near(k));   // NoAutoDrop: it keeps its LSI
+        Assert.True(k.Inventory.Lsi);
+        Assert.False(t.Inventory.Lsi);
+        Assert.Equal(7, items.Count);   // the player drops nothing
+        Assert.All(items, i => Assert.True(i.Position.Y > 1, "they appear at the pelvis"));
+        for (int i = 0; i < 120; i++) world.Step();
+        Assert.All(items, i => Assert.True(i.Landed && i.Position.Y < 0.5f, $"{i} at {i.Position}"));
+    }
 }

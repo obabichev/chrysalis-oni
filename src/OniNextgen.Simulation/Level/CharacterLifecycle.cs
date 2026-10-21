@@ -1,3 +1,5 @@
+using System.Numerics;
+using OniNextgen.Formats.Templates;
 using OniNextgen.Scripting;
 
 namespace OniNextgen.Simulation;
@@ -37,13 +39,19 @@ public sealed class CorpseRing(int dynamicSlots)
 }
 
 /// <summary>
-/// The character lifecycle of a level (R-Death, R-Delete): in the CharacterEvents phase every death of the tick puts the
-/// body in the <see cref="CorpseRing"/> (death-locked characters never enter it) and a recycled body leaves the world
-/// (<see cref="CombatWorld.Remove"/>). The ring's size is the level's dynamic corpse slots; a level without a corpse
-/// array keeps every body.
+/// The character lifecycle of a level (R-Death, R-Delete): in the CharacterEvents phase every death of the tick drops
+/// the character's death candy (<see cref="Drop"/>), puts the body in the <see cref="CorpseRing"/> (death-locked
+/// characters never enter it) and a recycled body leaves the world (<see cref="CombatWorld.Remove"/>). The ring's size
+/// is the level's dynamic corpse slots; a level without a corpse array keeps every body.
 /// </summary>
 public sealed class CharacterLifecycle(LevelWorld world) : ILevelSystem
 {
+    /// <summary>How far from the body the dropped power-ups appear, in units (the original deviated each by up to 1 at random).</summary>
+    public const float DropSpread = 1f;
+
+    /// <summary>The drops are spread round the body by this angle each (radians), so none lands on another.</summary>
+    private const float GoldenAngle = 2.3999631f;
+
     public CorpseRing Ring { get; } = new(world.Data.Characters.Corpses.Slots > 0 ? world.Data.Characters.Corpses.Dynamic : int.MaxValue);
 
     /// <summary>Raised when a recycled body leaves the world.</summary>
@@ -56,7 +64,9 @@ public sealed class CharacterLifecycle(LevelWorld world) : ILevelSystem
         if (phase != LevelPhase.CharacterEvents) return;
         foreach (var e in world.Combat.CharacterEvents)
         {
-            if (e.Kind != CharacterEventKind.Died || e.Fighter.DeathLocked || !world.Combat.Fighters.Contains(e.Fighter)) continue;
+            if (e.Kind != CharacterEventKind.Died || !world.Combat.Fighters.Contains(e.Fighter)) continue;
+            Drop(e.Fighter);
+            if (e.Fighter.DeathLocked) continue;
             Ring.Died(e.Fighter);
             if (Ring.LastRecycled is not { } body) continue;
             world.Combat.Remove(body);
@@ -68,5 +78,41 @@ public sealed class CharacterLifecycle(LevelWorld world) : ILevelSystem
     {
         hasher.Add(Ring.Bodies.Count);
         foreach (var body in Ring.Bodies) hasher.Add(body.Id);
+    }
+
+    /// <summary>
+    /// R-Death's death candy (scripted-characters.md §10.1) [L]: a dying character other than the player drops its
+    /// placement's drop counts (clips, cells and hypos one by one, a shield, a cloak) and, unless its placement says
+    /// NoAutoDrop, the shield, cloak and LSI it carries; each power-up appears at its pelvis height, spread round it, and
+    /// falls. A death-locked character drops too; a revived one drops again when it dies again.
+    /// </summary>
+    private void Drop(Fighter fighter)
+    {
+        if (fighter == world.Player) return;
+        var kinds = new List<PowerUpKind>();
+        var placement = world.Characters.Of(fighter)?.Placement;
+        if (placement?.Drops is { } d)
+        {
+            kinds.AddRange(Enumerable.Repeat(PowerUpKind.Ammo, d.Clips));
+            kinds.AddRange(Enumerable.Repeat(PowerUpKind.EnergyCell, d.Cells));
+            kinds.AddRange(Enumerable.Repeat(PowerUpKind.Hypo, d.Hypos));
+            if (d.Shields > 0) kinds.Add(PowerUpKind.Shield);
+            if (d.Cloaks > 0) kinds.Add(PowerUpKind.Invisibility);
+        }
+        var inv = fighter.Inventory;
+        if (placement is null || (placement.Flags & CharacterFlags.NoAutoDrop) == 0)
+        {
+            if (inv.Shields > 0) kinds.Add(PowerUpKind.Shield);
+            if (inv.Cloaks > 0) kinds.Add(PowerUpKind.Invisibility);
+            if (inv.Lsi) kinds.Add(PowerUpKind.Lsi);
+            inv.Shields = inv.Cloaks = 0;
+            inv.Lsi = false;
+        }
+        var at = fighter.Position + new Vector3(0, fighter.Controller.PelvisHeight, 0);
+        for (int i = 0; i < kinds.Count; i++)
+        {
+            float angle = i * GoldenAngle;
+            world.Combat.AddItem(kinds[i], at + new Vector3(MathF.Sin(angle), 0, MathF.Cos(angle)) * DropSpread);
+        }
     }
 }

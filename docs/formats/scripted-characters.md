@@ -581,7 +581,12 @@ Blocked segments that matter for finishing level 1 or starting level 2:
   maximum (ONGS NormalHypoStrength 0.25), the part that would pass the maximum rescaled by OverhealthHypoStrength 1,
   never above 2 × the maximum (MaxOverhealthFactor); one point heals, then a pause of the class's 6 ticks (ONCC
   0x064) below the maximum, one point a tick above it, and above the maximum health falls back one point per 11
-  ticks [L, D]. Not reproduced yet: damage eating 2.5 × itself of the pending hypo, and the death drops of §10.1.
+  ticks [L, D]. As built in Task 26 [L]: damage takes 2.5 × itself (rounded) from the pending hypo and death clears
+  it; a dying character other than the player drops its CHAR drop counts (clips, cells and hypos one by one, a shield,
+  a cloak) and, unless NoAutoDrop, the shield, cloak and LSI it carries, at its pelvis height spread 1 unit round the
+  body (a fixed spiral instead of the original's random deviation), and they fall; a death-locked or revived
+  character drops on every death. Level 1 has 12 placements with drops (11 hypos, 3 clips, a shield, a cloak), level
+  2 17 (10 hypos, 4 clips, 3 cells) [D].
 - `chr_envanim` / `playback` interplay with the brain is in `cutscenes.md`.
 - As built (milestone 5a Task 18, the ruling "Routes" replaces R-Move's 4-failure rule): a move point is skipped when
   the character has not come 2 units closer in 120 ticks (`unstick <character> <path> #<point>` in the log); a face or

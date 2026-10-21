@@ -100,6 +100,9 @@ public sealed record LevelWorldOptions
 
     /// <summary>Where the player starts instead of her placement (feet in Oni units, facing in radians; <c>--spawn</c>).</summary>
     public (Vector3 Position, float Facing)? PlayerStart { get; init; }
+
+    /// <summary>The stored continues (R-BslSave): what <c>save_game</c> writes and the level is entered with (the game's JSON file in Play).</summary>
+    public ICheckpointStore Checkpoints { get; init; } = new MemoryCheckpointStore();
 }
 
 /// <summary>
@@ -160,6 +163,7 @@ public sealed class LevelWorld
         Add(GameSounds = new GameSounds(this));
         // After the game sounds: the Presentation phase reads the tick's dialogue cues for the subtitles.
         Add(Text = new TextState(this));
+        Add(Flow = new LevelFlow(this));
         // Last: a skip that stops in a tick gives its sound back only after every other system has cued.
         Add(Cutscene = new Cutscene(this));
     }
@@ -226,6 +230,9 @@ public sealed class LevelWorld
 
     /// <summary>The cutscene state, letterbox, fades, portrait inserts and the skip (R-CUTSCENE, R-FADE, R-INSERTS, R-SKIP-RUN).</summary>
     public Cutscene Cutscene { get; }
+
+    /// <summary>Save points, <c>win</c>/<c>lose</c> and the countdown (R-BslSave); the countdown steps in the Timer phase.</summary>
+    public LevelFlow Flow { get; }
 
     /// <summary>The environment particles by tag (R-Particles).</summary>
     public EnvironmentParticles EnvironmentParticles { get; }

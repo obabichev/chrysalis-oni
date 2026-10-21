@@ -388,6 +388,26 @@ Every level branches on the save point once, at load:
 - `how_far_along` (level 1) is **not** a save mechanism: it is a script global recording the training step (1 =
   movement … 7 = throws) that the training functions test; it starts at 0 and is reset by the cutscenes.
 
+### 8.3 As built (milestone 5a Task 26)
+
+`LevelFlow` keeps the continue the level was entered with (`LevelWorldOptions.Checkpoints.Get(level, save_point)`;
+level 1's save point 1 has a built-in ignore continue) and `save_game` replaces it. A continue stores position,
+facing, health + pending hypo (the pending part also on its own), the maximum, clips, cells, hypos, shields, cloaks,
+the LSI, keys (always 0: no keys exist) and the one weapon our characters carry, with its magazine. `save_game K`
+outside 0–9 warns and saves nothing; 0 warns and saves (as the original); `autosave` plays the event sound and shows
+`autosave` for 120 ticks even then. `restore_game` always sets `TextState.RestoredAt` (objectives are silent for 300
+ticks) and applies the continue unless there is none, its point is 0 or it is an ignore one: health (scaled by the
+maximum's ratio), position and facing, the inventory, and the weapon rebuilt drawn. `win`/`lose` set the outcome once.
+The countdown (`timer_start s f`) is round(s × 60) ticks, at most an hour, counted down in the Timer phase: the tick
+sound on whole seconds above 10 s, the function `f` (no argument) when it reaches 0, issued on tick T it runs on tick
+T + s × 60 before that tick's scripts, then 00:00 for 300 ticks; `timer_stop` plays the success sound if it ran. The
+critical-time condition sound of the last 10 s is not reproduced. Measured on a box world (both sets): level 1 at save
+point 5 spawns `WH_Thug_A`, `WH_Striker_B/C/D`, locks door 48, restores, opens `warehouse_splash_screen`, and 7 ticks
+after the splash `train_timer` starts a 10,800-tick countdown to `OutroLose`; level 2 at point 0 begins its intro's
+cutscene on tick 14; at point 1 no cutscene runs and `set_objective_1` prints on tick 30 (objective 1, silent after
+the restore). Continues live in the game's `user://checkpoints.json` (`JsonCheckpointStore`); a retry or restart
+builds a new world from the level data, so nothing of the old run survives (Review Focus 2's test).
+
 ## 9. Engine variables levels 1–2 touch [D, W]
 
 | Variable | Type | Level 1 | Level 2 | Meaning |
