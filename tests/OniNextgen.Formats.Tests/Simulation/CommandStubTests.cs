@@ -21,7 +21,7 @@ public class CommandStubTests
         Assert.All(names, n => Assert.True(world.Commands.Contains(n), n));
         Assert.Equal(new[]
             {
-                "dmsg", "dprint", "env_anim", "env_broken", "env_setanim", "env_show", "gl_fog_start_changeto", "gs_farclipplane_set",
+                "dmsg", "door_close", "door_jam", "door_lock", "door_open", "door_unjam", "door_unlock", "dprint", "env_anim", "env_broken", "env_setanim", "env_show", "gl_fog_start_changeto", "gs_farclipplane_set",
                 "obj_create", "obj_kill", "obj_show", "particle", "trig_activate", "trig_deactivate", "trig_hide", "trig_reset",
                 "trig_show", "trig_speed", "trigvolume_corpse", "trigvolume_count", "trigvolume_enable", "trigvolume_kill",
                 "trigvolume_reset",

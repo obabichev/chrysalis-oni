@@ -103,7 +103,7 @@ public class TriggerVolumeRealDataTests(ITestOutputHelper output)
         }
     }
 
-    private static IEnumerable<Call> Calls(Stmt statement) => statement switch
+    internal static IEnumerable<Call> Calls(Stmt statement) => statement switch
     {
         BlockStmt b => b.Body.SelectMany(Calls),
         VarDecl { Init: { } init } => Calls(init),
@@ -117,7 +117,7 @@ public class TriggerVolumeRealDataTests(ITestOutputHelper output)
         _ => Array.Empty<Call>(),
     };
 
-    private static IEnumerable<Call> Calls(Expr expression) => expression switch
+    internal static IEnumerable<Call> Calls(Expr expression) => expression switch
     {
         Call c => new[] { c }.Concat(c.Args.SelectMany(Calls)),
         Unary u => Calls(u.Operand),

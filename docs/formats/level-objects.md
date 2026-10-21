@@ -445,13 +445,21 @@ Tags the scripts name but the data lacks (no-ops): L1 `bug6`, `bug7`, `rat7`, `l
 
 ## Open questions
 
-- OBAN axis composition (localized "from Max" conversion × OBOA transform) is described from the engine, not yet
-  checked visually: `wh_door2up`/`wh_door4`/`no_2`/`MP_sgl03` must rise, the others slide sideways.
+- OBAN axis composition (localized "from Max" conversion × OBOA transform): **measured** (milestone 5a Tasks 2 and
+  16, both sets): with each panel posed in its own OBOA transform, the panels of `wh_door2up`, `wh_door4`, `no_2`,
+  `MP_sgl03` and `MP_sgl01` rise straight up and all others slide horizontally by the class's travel; a double
+  door's second panel transform already carries the 180° turn, so the panels part with no extra mirror rule. Still to
+  be checked by eye in Play once the panels are drawn.
 - The forcefield particles: whether `forcefield_e01` is visible before `do start` (created at start but possibly
   waiting for the event) — check with the particle runtime.
 - Vanilla vs AE door-frame data (AKDA) does not change gameplay; confirm that nothing else reads it.
 - Moving door panels and characters: the original pauses a panel against a body and reverses; R-DoorClear is our
-  approximation — check the feel in level 1's double doors.
+  approximation — check the feel in level 1's double doors. As built (milestone 5a Task 16): a closing door does not
+  advance a frame while a living character's capsule (plus one unit) overlaps the box of the door's character
+  quads, so it waits at its current frame (at the open frame when it was held open) with its quads hidden and
+  closes once the doorway is clear; this applies to locked, jammed and script-closed doors alike. Like the original,
+  a closing door runs no proximity test, so an unlocked door finishes closing and then opens again for someone
+  near. Bodies do not hold a door.
 - `trigvolume_count` and corpses: dead characters are excluded by the count; confirm the training script that waits on
   `trigvolume_count (80) eq 1` behaves with our spawned characters.
 

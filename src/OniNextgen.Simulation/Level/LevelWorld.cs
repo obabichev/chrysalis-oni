@@ -137,6 +137,7 @@ public sealed class LevelWorld
         Add(EnvironmentParticles = new EnvironmentParticles(this));
         Add(Scenery = new Scenery(this));
         Combat.Particles.Environment = Scenery;
+        Add(Doors = new Doors(this, unlockAll: !options.Scripts || data.Scripts is null));
         Add(new TriggerVolumes(this));
         Add(new LaserTriggers(this));
     }
@@ -185,6 +186,9 @@ public sealed class LevelWorld
 
     /// <summary>Quad groups, breakable glass and the animated objects (R-EnvShow, R-Glass, R-Scenery); the particles' environment.</summary>
     public Scenery Scenery { get; }
+
+    /// <summary>The doors (R-DoorTiming; ruling "--no-scripts": without scripts every door starts unlocked).</summary>
+    public Doors Doors { get; }
 
     /// <summary>The system of type <typeparamref name="T"/>.</summary>
     /// <exception cref="InvalidOperationException">No such system was added.</exception>
