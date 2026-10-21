@@ -552,6 +552,14 @@ Blocked segments that matter for finishing level 1 or starting level 2:
   `ai2_dopath` (they always do in level 1, so the difference is invisible there).
 - Whether CHAR placements with `Spawned` stored set had any editor meaning (ignored either way).
 - Exact `chr_teleport` facing: the original keeps the facing; scripts follow it with nothing, so it is untested.
+- As built (milestone 5a Task 17): `ai2_spawn` of every name level 1 uses creates its placement (51; `kerr`,
+  `griffin` and `Bay6_Neutral_2` are CanSpawnMultiple, so a second call creates another copy); level 2's
+  `chr_create 1050` puts Muro (`muro_generic`, TCTF, unarmed) at flag 0, (159.60, −1, −39.90) facing 4.720 rad; a
+  character created by `chr_create` is named by its script id ("1050"). Hypos (R-Hypo): a hypo gives 25 % of the
+  maximum (ONGS NormalHypoStrength 0.25), the part that would pass the maximum rescaled by OverhealthHypoStrength 1,
+  never above 2 × the maximum (MaxOverhealthFactor); one point heals, then a pause of the class's 6 ticks (ONCC
+  0x064) below the maximum, one point a tick above it, and above the maximum health falls back one point per 11
+  ticks [L, D]. Not reproduced yet: damage eating 2.5 × itself of the pending hypo, and the death drops of §10.1.
 - `chr_envanim` / `playback` interplay with the brain is in `cutscenes.md`.
 
 ## Spec amendments (proposed)

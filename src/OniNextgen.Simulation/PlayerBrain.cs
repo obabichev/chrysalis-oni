@@ -10,11 +10,11 @@ public readonly record struct AimRay(Vector3 Origin, Vector3 Direction);
 /// One tick of the player's controls (spec §7.2): forward/right (−1..1, W/S and D/A), the camera yaw (Godot's
 /// convention, see <see cref="MovementIntent.FromCamera"/>) and the held buttons: punch (F), kick (right mouse), fire
 /// (left mouse: fires a drawn weapon, punches otherwise), fire2 (middle mouse), reload (R), swap (Q: pick up, holster,
-/// draw), drop (E); and the camera's centre ray.
+/// draw), drop (E); the camera's centre ray; use (Ctrl: consoles, talk, manual doors) and hypo (Tab).
 /// </summary>
 public readonly record struct PlayerInput(float Forward, float Right, float CameraYaw, bool Walk = false, bool Sprint = false,
     bool Jump = false, bool Crouch = false, bool Punch = false, bool Kick = false, bool Fire = false, bool AltFire = false,
-    bool Reload = false, bool Swap = false, bool DropWeapon = false, AimRay? Aim = null)
+    bool Reload = false, bool Swap = false, bool DropWeapon = false, AimRay? Aim = null, bool Use = false, bool Hypo = false)
 {
     /// <summary>The same controls with punch, kick and both triggers released (a click on a free mouse, e.g. over the F10 panel, does nothing).</summary>
     public PlayerInput WithoutAttacks() => this with { Punch = false, Kick = false, Fire = false, AltFire = false };
@@ -88,7 +88,7 @@ public sealed class PlayerBrain : IBrain
         Vector2? face = InStance ? MovementIntent.FromCamera(1, 0, i.CameraYaw) : null;
         return new CombatIntent(new MovementIntent(direction, i.Walk, i.Sprint, i.Jump, i.Crouch, face), punch, i.Kick,
             Fire: fire, AltFire: armed && i.AltFire, Reload: i.Reload, PickUp: pickUp, Holster: holster,
-            Drop: i.DropWeapon, AimPoint: aimPoint);
+            Drop: i.DropWeapon, AimPoint: aimPoint, Use: i.Use, Hypo: i.Hypo);
     }
 
     /// <summary>Leaves the combat stance at once (respawn).</summary>

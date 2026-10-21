@@ -138,6 +138,7 @@ public sealed class LevelWorld
         Add(Scenery = new Scenery(this));
         Combat.Particles.Environment = Scenery;
         Add(Doors = new Doors(this, unlockAll: !options.Scripts || data.Scripts is null));
+        Add(Characters = new ScriptCharacters(this));
         Add(new TriggerVolumes(this));
         Add(new LaserTriggers(this));
     }
@@ -190,6 +191,12 @@ public sealed class LevelWorld
     /// <summary>The doors (R-DoorTiming; ruling "--no-scripts": without scripts every door starts unlocked).</summary>
     public Doors Doors { get; }
 
+    /// <summary>The characters the scripts know, their commands and the item and input commands (R-Spawn, R-Name, R-Keys).</summary>
+    public ScriptCharacters Characters { get; }
+
+    /// <summary>What <c>lock_keys</c> and <c>input</c> let through of the player's controls; applied before the brains think.</summary>
+    public InputLock InputLock { get; } = new();
+
     /// <summary>The system of type <typeparamref name="T"/>.</summary>
     /// <exception cref="InvalidOperationException">No such system was added.</exception>
     public T System<T>() where T : ILevelSystem =>
@@ -204,7 +211,8 @@ public sealed class LevelWorld
 
     /// <summary>
     /// Starts the level: the placed weapons and power-ups, the player at her start on team Konoko, then (with scripts)
-    /// the script files are loaded (their load diagnostics logged) and <c>main</c> runs at game time 0.
+    /// every initially present placement (R-Spawn; their spawn scripts run on the first tick), the script files are
+    /// loaded (their load diagnostics logged) and <c>main</c> runs at game time 0.
     /// <c>save_point</c> already holds <see cref="LevelWorldOptions.SavePoint"/>.
     /// </summary>
     public void Start()
@@ -214,6 +222,7 @@ public sealed class LevelWorld
         LevelItems.Populate(Combat, Data.Weapons, Data.PowerUps, Data.Armory);
         Player = SpawnPlayer();
         if (!Options.Scripts || Data.Scripts is not { } load) return;
+        if (Player is not null) Characters.CreateInitial();
         foreach (var d in load.Diagnostics) Log.Report(d);
         Scripts.Load(load.Files);
         Scripts.Now = Tick;
@@ -242,6 +251,7 @@ public sealed class LevelWorld
             if (Modal is not null) return;
         }
         Run(LevelPhase.Timer);
+        PlayerBrain.Input = InputLock.Filter(PlayerBrain.Input);
         Combat.Think();
         if (Options.Scripts)
         {
@@ -317,6 +327,9 @@ public sealed class LevelWorld
     public void Register(Fighter fighter, string name, CharacterScripts scripts) => _characters[fighter] = (name, scripts);
 
     /// <summary>The name scripts know the fighter by (its class name when it was never registered).</summary>
+    /// <summary>The fighter left the world (<see cref="ScriptCharacters.Delete(ScriptCharacter)"/>): its name and scripts go.</summary>
+    internal void Unregister(Fighter fighter) => _characters.Remove(fighter);
+
     public string NameOf(Fighter fighter) => _characters.TryGetValue(fighter, out var c) ? c.Name : fighter.Name;
 
     public CharacterScripts ScriptsOf(Fighter fighter) => _characters.TryGetValue(fighter, out var c) ? c.Scripts : CharacterScripts.None;
@@ -336,6 +349,7 @@ public sealed class LevelWorld
             h.Add(f.Id);
             h.Add(f.Team);
             h.Add(f.Health);
+            h.Add(f.PendingHypo);
             h.Add(f.Position);
             h.Add(f.Facing);
             h.Add(f.Controller.Animation.Name);
@@ -434,6 +448,7 @@ public sealed class LevelWorld
             setup.Stats.Health + placement.AdditionalHealth, SpawnSearch);
         Data.Armory.Equip(player, placement, player: true);
         Register(player, placement.Name, placement.Scripts);
+        Characters.AdoptPlayer(player, placement);
         return player;
     }
 }

@@ -147,7 +147,7 @@ public class WeaponRealDataTests
                 LevelItems.Populate(d.World, w, p, armory);
                 var items = d.World.Items;
                 Assert.Equal(w.Count + p.Count, items.Count);
-                Assert.Equal(w.Count + p.Count(x => x.Kind is PowerUpKind.Ammo or PowerUpKind.EnergyCell), items.Count(i => i.Collectable));
+                Assert.Equal(w.Count + p.Count, items.Count(i => i.Collectable));   // every power-up kind (milestone 5a)
                 Assert.All(items, i => Assert.True(float.IsPositiveInfinity(i.FadeLeft), $"{set} level {n} {i}"));
                 Assert.All(items.Where(i => i.Weapon is not null), i => Assert.Equal(i.Weapon!.Class.Data.MaxShots, i.Weapon.Magazine));
                 foreach (var c in PlacementLoader.Read(file))
@@ -165,6 +165,8 @@ public class WeaponRealDataTests
                     else Assert.Null(f.Weapon);
                     Assert.Equal(c.IsPlayer ? Math.Min(c.SpareClips, Inventory.Cap) : c.SpareClips, f.Inventory.Clips);
                     Assert.Equal(c.IsPlayer ? Math.Min(c.SpareCells, Inventory.Cap) : c.SpareCells, f.Inventory.Cells);
+                    Assert.Equal(c.IsPlayer ? Math.Min(c.SpareHypos, Inventory.Cap) : c.SpareHypos, f.Inventory.Hypos);
+                    Assert.Equal(c.HasLsi, f.Inventory.Lsi);
                     d.World.Remove(f);
                 }
                 Assert.DoesNotContain(d.World.Particles.Particles, x => x.IsSlot);

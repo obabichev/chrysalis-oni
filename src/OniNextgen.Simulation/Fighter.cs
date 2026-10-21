@@ -120,6 +120,30 @@ public sealed class Fighter
     /// <summary>Spare clips and cells, hypos, shields and cloaks (R-Inventory).</summary>
     public Inventory Inventory { get; } = new();
 
+    /// <summary>
+    /// Health a used hypo still has to give (R-Hypo): one point, then a pause of <see cref="HypoTicks"/> ticks, below the
+    /// maximum; one point every tick above it, up to <see cref="MaxOverhealth"/> × the maximum.
+    /// </summary>
+    public int PendingHypo { get; private set; }
+
+    /// <summary>A script holds the weapon in its holster (<c>chr_forceholster c 1</c>): it cannot be drawn until released.</summary>
+    public bool HolsterForced { get; private set; }
+
+    /// <summary>R-Hypo: the pause after each point of hypo healing below the maximum (ONCC 0x064 HypoRegenerationRate: 6 in every class of both sets [D]).</summary>
+    public const int HypoTicks = 6;
+
+    /// <summary>R-Hypo: one hypo gives this fraction of the maximum health (ONGS NormalHypoStrength [D]).</summary>
+    public const float HypoStrength = 0.25f;
+
+    /// <summary>R-Hypo: above the maximum a hypo gives this fraction instead (ONGS OverhealthHypoStrength [D]).</summary>
+    public const float OverhealthHypoStrength = 1f;
+
+    /// <summary>R-Hypo: health never rises above this × the maximum (ONGS MaxOverhealthFactor [D]).</summary>
+    public const float MaxOverhealth = 2f;
+
+    /// <summary>R-Hypo: health above the maximum falls by one point every this many ticks once the hypo has run out [L].</summary>
+    public const int OverhealthDecayTicks = 10;
+
     /// <summary>The point the weapon aims at (the intent's, R-AimPoint), null when none.</summary>
     public Vector3? AimPoint { get; private set; }
 
@@ -233,7 +257,8 @@ public sealed class Fighter
     private int _handBone;
     private AnimationVarient _weaponVarient;
     private MoveAnimation? _reloadOverlay;
-    private bool _reloadStarted, _reloadHeld, _pickUpHeld, _holsterHeld, _dropHeld;
+    private bool _reloadStarted, _reloadHeld, _pickUpHeld, _holsterHeld, _dropHeld, _hypoHeld;
+    private int _hypoTimer;
     private WorldItem? _pickup;
     private MoveAnimation? _pickupAnimation, _holsterAnimation;
     private int _actionTransitions;
@@ -267,6 +292,9 @@ public sealed class Fighter
         if (intent.Drop && !_dropHeld) Drop();   // R-Drop
         if (intent.Holster && !_holsterHeld) StartHolster();   // R-Holster
         if (intent.PickUp && !_pickUpHeld) StartPickUp();   // R-Pickup
+        if (intent.Hypo && !_hypoHeld) UseHypo();   // R-Hypo
+        if (Alive) StepHypo();
+        _hypoHeld = intent.Hypo;
         _reloadHeld = intent.Reload;
         _dropHeld = intent.Drop;
         _holsterHeld = intent.Holster;
@@ -526,12 +554,88 @@ public sealed class Fighter
         Attacks.Break();
     }
 
-    private bool CanCarry(PowerUpKind kind) => kind switch
+    private bool CanCarry(PowerUpKind kind) => Inventory.CanCarry(kind);
+
+    /// <summary>
+    /// R-Hypo (the Tab key) [L]: with a hypo left and health plus what is still pending not above the maximum, the hypo
+    /// sets a new target: below the maximum + <see cref="HypoStrength"/> × maximum (the part that would pass the
+    /// maximum is rescaled by <see cref="OverhealthHypoStrength"/>), from the maximum on + <see cref="OverhealthHypoStrength"/>
+    /// × maximum, never above <see cref="MaxOverhealth"/> × maximum; <see cref="PendingHypo"/> is what remains to heal.
+    /// False when nothing happened.
+    /// </summary>
+    public bool UseHypo()
     {
-        PowerUpKind.Ammo => Inventory.Uncapped || Inventory.Clips < Inventory.Cap,
-        PowerUpKind.EnergyCell => Inventory.Uncapped || Inventory.Cells < Inventory.Cap,
-        _ => false,
-    };
+        int target = Health + PendingHypo;
+        if (!Alive || Inventory.Hypos <= 0 || target > MaxHealth) return false;
+        if (target >= MaxHealth) target += (int)MathF.Round(MaxHealth * OverhealthHypoStrength);
+        else
+        {
+            int amount = (int)MathF.Round(MaxHealth * HypoStrength);
+            if (target + amount > MaxHealth)
+            {
+                float remaining = 1f - (MaxHealth - target) / (float)amount;
+                target = MaxHealth + (int)MathF.Round(remaining * MaxHealth * OverhealthHypoStrength);
+            }
+            else target += amount;
+        }
+        target = Math.Min(target, (int)(MaxHealth * MaxOverhealth));
+        _hypoTimer = 0;
+        PendingHypo = Math.Max(0, target - Health);
+        Inventory.Hypos--;
+        return true;
+    }
+
+    /// <summary>One tick of hypo healing, and the slow fall of health above the maximum once nothing is pending (R-Hypo).</summary>
+    private void StepHypo()
+    {
+        if (_hypoTimer > 0)
+        {
+            _hypoTimer--;
+            return;
+        }
+        int boosted = (int)MathF.Round(MaxHealth * MaxOverhealth);
+        if (PendingHypo > 0)
+        {
+            if (Health >= boosted)
+            {
+                Health = boosted;
+                PendingHypo = 0;
+                _hypoTimer = OverhealthDecayTicks;
+                return;
+            }
+            PendingHypo--;
+            Health++;
+            if (Health < MaxHealth) _hypoTimer = HypoTicks;
+        }
+        else if (Health > MaxHealth)
+        {
+            Health--;
+            _hypoTimer = OverhealthDecayTicks;
+        }
+    }
+
+    /// <summary>
+    /// <c>chr_forceholster</c>: on, a drawn weapon goes into the holster at once (a cinematic holster, no animation) and
+    /// stays there; off releases it and, with <paramref name="draw"/>, draws it again at once.
+    /// </summary>
+    public void ForceHolster(bool on, bool draw = false)
+    {
+        HolsterForced = on;
+        if (Weapon is null) return;
+        if (on && !Holstered)
+        {
+            InterruptReload();
+            _holsterAnimation = null;
+            _drawing = false;
+            ToggleHolster();
+        }
+        else if (!on && draw && Holstered)
+        {
+            _holsterAnimation = null;
+            _drawing = true;
+            ToggleHolster();
+        }
+    }
 
     /// <summary>Takes an item that is still there: a weapon into her hand (drawn), a power-up into the inventory.</summary>
     private void Take(WorldItem item)
@@ -555,6 +659,7 @@ public sealed class Fighter
     {
         if (!Alive || Weapon is not { } weapon || _holsterAnimation is not null || _pickup is not null) return;
         _drawing = Holstered;
+        if (_drawing && HolsterForced) return;
         if (!_drawing && (weapon.Class.Data.Flags & WeaponFlags.NoHolster) != 0) return;
         if (!_drawing) InterruptReload();
         var type = _drawing ? (weapon.Class.IsRifle ? T.DrawRifle : T.DrawPistol) : T.Holster;

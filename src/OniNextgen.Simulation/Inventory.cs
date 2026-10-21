@@ -4,9 +4,9 @@ namespace OniNextgen.Simulation;
 
 /// <summary>
 /// What a fighter carries besides its weapon (docs/formats/weapons.md §5.3, R-Inventory): spare ballistic clips and
-/// energy cells for reloads, hypos, force shields and phase cloaks. Clips, cells and hypos are capped at
-/// <see cref="Cap"/> each ("7 hypos, 7 ammo clips, and 7 energy cells") unless <see cref="Uncapped"/> (partners keep
-/// their CHAR counts, 1–100).
+/// energy cells for reloads, hypos, force shields and phase cloaks (counted; their effects are milestone 6) and the
+/// LSI. Clips, cells and hypos are capped at <see cref="Cap"/> each ("7 hypos, 7 ammo clips, and 7 energy cells")
+/// unless <see cref="Uncapped"/> (partners keep their CHAR counts, 1–100).
 /// </summary>
 public sealed class Inventory
 {
@@ -18,10 +18,13 @@ public sealed class Inventory
     public int Shields { get; set; }
     public int Cloaks { get; set; }
 
+    /// <summary>Carries the LSI (level 1's <c>chr_has_lsi</c>).</summary>
+    public bool Lsi { get; set; }
+
     /// <summary>No carry limit (placed characters other than the player).</summary>
     public bool Uncapped { get; set; }
 
-    /// <summary>Takes one power-up; false when it is over the cap (the item stays where it is) or has no slot (LSI).</summary>
+    /// <summary>Takes one power-up; false when it is over the cap (the item stays where it is).</summary>
     public bool TryAdd(PowerUpKind kind)
     {
         switch (kind)
@@ -41,9 +44,45 @@ public sealed class Inventory
             case PowerUpKind.Invisibility:
                 Cloaks++;
                 return true;
+            case PowerUpKind.Lsi:
+                Lsi = true;
+                return true;
             default:
                 return false;
         }
+    }
+
+    /// <summary>Whether one more power-up of the kind fits (the cap of clips, cells and hypos).</summary>
+    public bool CanCarry(PowerUpKind kind) => kind switch
+    {
+        PowerUpKind.Ammo => Uncapped || Clips < Cap,
+        PowerUpKind.EnergyCell => Uncapped || Cells < Cap,
+        PowerUpKind.Hypo => Uncapped || Hypos < Cap,
+        _ => true,
+    };
+
+    /// <summary>
+    /// <c>give_powerup</c> (weapons.md §5.3) [L]: <paramref name="amount"/> clips, cells or hypos over any cap; a shield
+    /// or cloak counts one; the LSI sets the flag.
+    /// </summary>
+    public void Give(PowerUpKind kind, int amount)
+    {
+        switch (kind)
+        {
+            case PowerUpKind.Ammo: Clips += amount; break;
+            case PowerUpKind.EnergyCell: Cells += amount; break;
+            case PowerUpKind.Hypo: Hypos += amount; break;
+            case PowerUpKind.Shield: Shields++; break;
+            case PowerUpKind.Invisibility: Cloaks++; break;
+            case PowerUpKind.Lsi: Lsi = true; break;
+        }
+    }
+
+    /// <summary><c>chr_inv_reset</c>: no spares, hypos, shields, cloaks or LSI (the weapon goes separately).</summary>
+    public void Clear()
+    {
+        Clips = Cells = Hypos = Shields = Cloaks = 0;
+        Lsi = false;
     }
 
     /// <summary>Spare cells (<paramref name="cells"/>) or clips.</summary>

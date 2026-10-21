@@ -250,6 +250,16 @@ public sealed class CharacterController
     public void SetFacing(float radians) => Facing = Wrap(radians);
 
     /// <summary>
+    /// <c>chr_teleport</c>: the feet go to <paramref name="position"/> at once (no render interpolation, facing kept,
+    /// momentum stopped); the next step finds the floor as usual.
+    /// </summary>
+    public void Teleport(Vector3 position)
+    {
+        Position = PreviousPosition = position;
+        Momentum = Vector2.Zero;
+    }
+
+    /// <summary>
     /// Moves the feet sideways by <paramref name="delta"/> (world x, z) through the level, keeping her on the floor
     /// (knockback, characters pushing each other, a throw victim sliding into place). Off a ledge she falls. Where the
     /// sweep would leave her inside the level (it can slip a little into a corner), she moves only as far as she fits.

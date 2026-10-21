@@ -27,11 +27,11 @@ public static class LevelWorlds
     /// A level's data; any BSL text that does not parse fails the test. <paramref name="shots"/> is the level's shot
     /// collision (its pieces' triangles in engine metres, as the loader builds them); <paramref name="particles"/> the
     /// level's particle library; <paramref name="collision"/> the level's character collision (its pieces' triangles in
-    /// engine metres: what the doors measure their doorways by).
+    /// engine metres: what the doors measure their doorways by); <paramref name="armory"/> the weapons scripts can make.
     /// </summary>
     public static LevelData Data(string[]? scripts = null, IReadOnlyList<CharacterPlacement>? placements = null,
         LevelObjects? objects = null, LevelPieces? pieces = null, int number = 1, LevelCharacterData? characters = null,
-        ShotCollision? shots = null, ParticleLibrary? particles = null, LevelCollision? collision = null)
+        ShotCollision? shots = null, ParticleLibrary? particles = null, LevelCollision? collision = null, Armory? armory = null)
     {
         ScriptLoad? load = null;
         if (scripts is not null)
@@ -61,21 +61,23 @@ public static class LevelWorlds
             Setups = new Dictionary<string, FighterSetup> { [PlayerClass] = CombatDriver.Konoko },
             Scripts = load,
             Particles = particles,
+            Armory = armory ?? Armory.Empty,
         };
     }
 
     /// <summary>
     /// Level objects with the given scenery objects (their OBANs also by name), PART objects, ENVP particles, OBANs,
-    /// trigger volumes, laser triggers and doors (their records too).
+    /// trigger volumes, laser triggers and doors (their records too), and flags by id.
     /// </summary>
     public static LevelObjects Objects(IReadOnlyList<SceneryObject>? scenery = null, IReadOnlyList<ParticleObject>? particles = null,
         IReadOnlyList<EnvParticle>? envParticles = null, IReadOnlyList<ObjectAnimation>? animations = null,
         IReadOnlyList<TriggerVolumeObject>? volumes = null, IReadOnlyList<LevelLaserTrigger>? lasers = null,
-        IReadOnlyList<LevelDoor>? doors = null) => new()
+        IReadOnlyList<LevelDoor>? doors = null, IReadOnlyList<FlagObject>? flags = null) => new()
     {
         Records = LevelObjectRecords.Empty with
         {
             Doors = (doors ?? Array.Empty<LevelDoor>()).Select(d => d.Object).ToList(),
+            Flags = flags ?? Array.Empty<FlagObject>(),
             Particles = particles ?? Array.Empty<ParticleObject>(),
             TriggerVolumes = volumes ?? Array.Empty<TriggerVolumeObject>(),
             LaserTriggers = (lasers ?? Array.Empty<LevelLaserTrigger>()).Select(l => l.Object).ToList(),
@@ -83,7 +85,7 @@ public static class LevelWorlds
         Doors = doors ?? Array.Empty<LevelDoor>(), Consoles = Array.Empty<LevelConsole>(), LaserTriggers = lasers ?? Array.Empty<LevelLaserTrigger>(),
         Scenery = scenery ?? Array.Empty<SceneryObject>(), ObjectSlots = scenery ?? Array.Empty<SceneryObject>(),
         EnvParticles = envParticles ?? Array.Empty<EnvParticle>(), ObjectQuads = Array.Empty<ObjectQuads>(),
-        Flags = new Dictionary<int, FlagObject>(),
+        Flags = (flags ?? Array.Empty<FlagObject>()).ToDictionary(f => f.FlagId),
         Animations = (animations ?? Array.Empty<ObjectAnimation>()).Concat((scenery ?? Array.Empty<SceneryObject>()).Select(o => o.Animation).OfType<ObjectAnimation>())
             .GroupBy(a => a.Name).ToDictionary(g => g.Key, g => g.First()),
         Films = new Dictionary<string, FilmRecord>(), Issues = Array.Empty<LoadIssue>(),

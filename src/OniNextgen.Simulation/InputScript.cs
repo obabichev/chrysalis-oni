@@ -7,7 +7,8 @@ namespace OniNextgen.Simulation;
 /// <c>action[+action…][:duration]</c>. Actions: <c>wait</c>, <c>forward</c>, <c>back</c>, <c>left</c>, <c>right</c>
 /// (relative to the camera, like W/S/A/D), <c>walk</c>, <c>sprint</c>, <c>jump</c>,
 /// <c>crouch</c>, <c>punch</c> (the F key), <c>kick</c>, <c>fire</c> (left mouse), <c>fire2</c> (middle mouse),
-/// <c>reload</c>, <c>swap</c> (Q) and <c>drop</c> (E) (held during the step; a one-tick step is a press).
+/// <c>reload</c>, <c>swap</c> (Q), <c>drop</c> (E), <c>use</c> (Ctrl) and <c>hypo</c> (Tab) (held during the step; a
+/// one-tick step is a press).
 /// Durations: <c>3s</c>, <c>0.5s</c>, <c>250ms</c> or <c>20t</c> (ticks); the default is one tick, so <c>jump</c> alone
 /// is a tap.
 /// </summary>
@@ -19,7 +20,7 @@ public sealed class InputScript
     public static readonly IReadOnlyList<string> Actions = new[]
     {
         "wait", "forward", "back", "left", "right", "walk", "sprint", "jump", "crouch", "punch", "kick", "fire", "fire2",
-        "reload", "swap", "drop",
+        "reload", "swap", "drop", "use", "hypo",
     };
 
     private readonly List<(HashSet<string> Actions, int Ticks)> _steps;
@@ -67,7 +68,7 @@ public sealed class InputScript
                 return new PlayerInput(forward, right, cameraYaw, actions.Contains("walk"), actions.Contains("sprint"),
                     actions.Contains("jump"), actions.Contains("crouch"), actions.Contains("punch"), actions.Contains("kick"),
                     actions.Contains("fire"), actions.Contains("fire2"), actions.Contains("reload"), actions.Contains("swap"),
-                    actions.Contains("drop"));
+                    actions.Contains("drop"), Use: actions.Contains("use"), Hypo: actions.Contains("hypo"));
             }
             tick -= ticks;
         }

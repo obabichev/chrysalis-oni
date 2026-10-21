@@ -53,9 +53,10 @@ public sealed class Armory
         name.Length > 1 && int.TryParse(name.AsSpan(1, Math.Max(name.IndexOf('_') - 1, 0)), out int number) ? number : int.MaxValue;
 
     /// <summary>
-    /// A placed character's starting weapon and spares (weapons.md §5.1, R-Magazine, R-Inventory): the CHAR's weapon at
-    /// its ammo percentage (InfiniteAmmo kept), drawn; its spare clips and cells, capped at <see cref="Inventory.Cap"/>
-    /// for the player and uncapped for the others. An unarmed placement or an unknown weapon name gives no weapon.
+    /// A placed character's starting weapon and inventory (weapons.md §5.1, R-Magazine, R-Inventory, R-SpawnState): the
+    /// CHAR's weapon at its ammo percentage (InfiniteAmmo kept), drawn; its spare clips, cells and hypos, capped at
+    /// <see cref="Inventory.Cap"/> for the player and uncapped for the others; its shields, cloaks and the LSI. An
+    /// unarmed placement or an unknown weapon name gives no weapon.
     /// </summary>
     public void Equip(Fighter fighter, CharacterPlacement placement, bool player)
     {
@@ -63,6 +64,10 @@ public sealed class Armory
         inventory.Uncapped = !player;
         inventory.Clips = player ? Math.Min(placement.SpareClips, Inventory.Cap) : placement.SpareClips;
         inventory.Cells = player ? Math.Min(placement.SpareCells, Inventory.Cap) : placement.SpareCells;
+        inventory.Hypos = player ? Math.Min(placement.SpareHypos, Inventory.Cap) : placement.SpareHypos;
+        inventory.Shields = placement.Shield;
+        inventory.Cloaks = placement.Cloak;
+        inventory.Lsi = placement.HasLsi;
         if (!placement.HasWeapon || Find(placement.Weapon) is null) return;
         fighter.Arm(Create(placement.Weapon, placement.AmmoPercentage, placement.InfiniteAmmo));
     }

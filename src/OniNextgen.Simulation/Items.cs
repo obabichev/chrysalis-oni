@@ -7,8 +7,8 @@ namespace OniNextgen.Simulation;
 /// A weapon or power-up lying in the world (docs/formats/weapons.md §2.2, §5): placed by the level or dropped. It falls
 /// to the floor and rests there, a weapon at its class's HoveringHeight above it (R-Drop); with fading on (off by
 /// default, <see cref="CombatSettings.DisableFade"/>) a dropped weapon lies <see cref="Pickups.FreeTicks"/>, then fades
-/// out over <see cref="Pickups.FadeTicks"/> and is gone, unless its class has NoFade. Weapons, ballistic clips and
-/// energy cells can be picked up (<see cref="Collectable"/>); hypos, shields, cloaks and LSI only lie there in 4b.
+/// out over <see cref="Pickups.FadeTicks"/> and is gone, unless its class has NoFade. Weapons and every power-up can be
+/// picked up (<see cref="Collectable"/>; ruling "Power-ups" of milestone 5a).
 /// </summary>
 public sealed class WorldItem
 {
@@ -43,8 +43,8 @@ public sealed class WorldItem
     /// <summary>At rest on the floor (or hovering above it); only then can it be picked up.</summary>
     public bool Landed { get; private set; }
 
-    /// <summary>Weapons, ballistic clips and energy cells (R-Inventory: the others are drawn but not collectable in 4b).</summary>
-    public bool Collectable => Weapon is not null || PowerUp is PowerUpKind.Ammo or PowerUpKind.EnergyCell;
+    /// <summary>Weapons and every power-up (clips, cells, hypos, shields, cloaks, the LSI).</summary>
+    public bool Collectable => Weapon is not null || PowerUp is not null;
 
     /// <summary>Ticks until it is gone (free time and fade together); +∞ for placed items, NoFade weapons and with fading off.</summary>
     public float FadeLeft { get; private set; }

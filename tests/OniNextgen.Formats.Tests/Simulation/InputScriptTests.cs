@@ -36,6 +36,18 @@ public class InputScriptTests
     }
 
     [Fact]
+    public void Use_and_hypo_are_buttons_the_player_brain_passes_on()
+    {
+        var script = InputScript.Parse("use:2t,hypo+use:1t");
+        Assert.Equal(new PlayerInput(0, 0, 0, Use: true), script.Controls(1, 0));
+        Assert.Equal(new PlayerInput(0, 0, 0, Use: true, Hypo: true), script.Controls(2, 0));
+        var brain = new PlayerBrain { Input = script.Controls(2, 0) };
+        var d = new CombatDriver();
+        var intent = brain.Think(d.World, d.Add(Vector3.Zero, 0));
+        Assert.Equal((true, true), (intent.Use, intent.Hypo));
+    }
+
+    [Fact]
     public void Directions_follow_the_camera_yaw()
     {
         var script = InputScript.Parse("forward:1t,back+left:1t");
@@ -53,7 +65,7 @@ public class InputScriptTests
     }
 
     [Theory]
-    [InlineData("fly:1s", "unknown action 'fly' in step 'fly:1s' (known: wait, forward, back, left, right, walk, sprint, jump, crouch, punch, kick, fire, fire2, reload, swap, drop)")]
+    [InlineData("fly:1s", "unknown action 'fly' in step 'fly:1s' (known: wait, forward, back, left, right, walk, sprint, jump, crouch, punch, kick, fire, fire2, reload, swap, drop, use, hypo)")]
     [InlineData("forward:3", "duration '3' in step 'forward:3' needs a unit: s, ms or t")]
     [InlineData("forward:xs", "bad duration 'xs' in step 'forward:xs'")]
     [InlineData("forward:1ms", "duration '1ms' in step 'forward:1ms' is shorter than one tick")]

@@ -159,7 +159,7 @@ public sealed class TriggerVolumes : ILevelSystem
         commands.Register("trigvolume_trigger", "name:string type:string{\"entry\" | \"inside\" | \"exit\"} [ai_name:string | script_id:int | ]",
             c =>
             {
-                var who = c.Has(2) ? Character(c.Arg(2)) : _world.Player;
+                var who = c.Has(2) ? _world.Characters.Find(c.Arg(2))?.Fighter : _world.Player;
                 if (who is null)
                 {
                     c.Missing("character", c.Str(2));
@@ -275,7 +275,7 @@ public sealed class TriggerVolumes : ILevelSystem
 
     /// <summary>
     /// <c>trigvolume_corpse</c> / <c>trigvolume_kill</c>: the characters inside volume id (any team) that
-    /// <paramref name="which"/> selects leave the world at once (no scripts, no drops).
+    /// <paramref name="which"/> selects leave the world at once (no scripts, no drops; R-Delete).
     /// </summary>
     private CommandResult Remove(CommandContext call, Func<Fighter, bool> which)
     {
@@ -284,19 +284,7 @@ public sealed class TriggerVolumes : ILevelSystem
             call.Missing("trigger volume", call.Int(0).ToString());
             return CommandResult.Done();
         }
-        foreach (var f in _world.Combat.Fighters.Where(f => which(f) && v.Contains(f)).ToList())
-        {
-            _world.Combat.Remove(f);
-            _world.Lifecycle.Ring.Forget(f);
-            Forget(f);
-        }
+        foreach (var f in _world.Combat.Fighters.Where(f => which(f) && v.Contains(f)).ToList()) _world.Characters.Delete(f);
         return CommandResult.Done();
-    }
-
-    /// <summary>A character by script id (0: the player) or by the name scripts know it by (Task 17 widens the lookup).</summary>
-    private Fighter? Character(BslValue value)
-    {
-        if (value.Type == BslType.Int) return value.Int == 0 ? _world.Player : null;
-        return _world.Combat.Fighters.FirstOrDefault(f => _world.NameOf(f) == value.Text);
     }
 }

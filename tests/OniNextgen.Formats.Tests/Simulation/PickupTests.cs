@@ -149,22 +149,66 @@ public class PickupTests
     }
 
     [Fact]
-    public void Hypos_shields_cloaks_and_LSI_are_not_collectable()
+    public void Every_power_up_kind_is_picked_up_with_the_object_pickup()
     {
-        var (d, k) = Konoko(WeaponClasses.Pistol());
-        var kinds = Enum.GetValues<PowerUpKind>();
-        var items = kinds.Select((kind, i) => d.World.AddItem(kind, new Vector3(i - 2.5f, 0, 3))).ToList();
-        d.Run(2);
-        Assert.Equal(new[] { true, true, false, false, false, false }, items.Select(i => i.Collectable));
-        Assert.Contains(Pickups.Nearest(d.World, k)!, items.Take(2));
+        // Ruling "Power-ups" (milestone 5a): hypos (capped at 7), shields and cloaks (counted) and the LSI (a flag) are
+        // collectable like clips and cells, each with PickupObject at its action frame.
+        foreach (var kind in Enum.GetValues<PowerUpKind>())
+        {
+            var (d, k) = Konoko();
+            var item = d.World.AddItem(kind, new Vector3(0, 0, 3));
+            d.Run(2);
+            Assert.True(item.Collectable);
+            Press(d, k, PickUp);
+            d.Run(1);
+            Assert.Equal("KONOKOpickup_stand", k.Controller.Animation.ShortName);
+            d.Run(19);   // the action frame 20
+            Assert.True(item.Gone, kind.ToString());
+            var inv = k.Inventory;
+            Assert.Equal(1, kind switch
+            {
+                PowerUpKind.Ammo => inv.Clips, PowerUpKind.EnergyCell => inv.Cells, PowerUpKind.Hypo => inv.Hypos,
+                PowerUpKind.Shield => inv.Shields, PowerUpKind.Invisibility => inv.Cloaks, _ => inv.Lsi ? 1 : 0,
+            });
+        }
 
-        foreach (var i in items.Take(2)) d.World.RemoveItem(i);
-        Assert.Null(Pickups.Nearest(d.World, k));
+        var (d2, full) = Konoko();
+        full.Inventory.Hypos = Inventory.Cap;
+        var hypo = d2.World.AddItem(PowerUpKind.Hypo, new Vector3(0, 0, 3));
+        d2.Run(2);
+        Press(d2, full, PickUp);
+        d2.Run(30);
+        Assert.Contains(hypo, d2.World.Items);   // over the cap: it stays
+        Assert.Equal(Inventory.Cap, full.Inventory.Hypos);
+    }
+
+    [Fact]
+    public void A_hypo_heals_a_quarter_of_the_maximum_one_point_every_7_ticks_and_tab_uses_it()
+    {
+        // R-Hypo: Konoko's 200 health, at 100: a hypo sets 50 pending; one point at once, then one after each 6-tick pause.
+        var (d, k) = Konoko();
+        k.SetHealth(100);
+        k.Inventory.Hypos = 2;
         var brain = new PlayerBrain();
-        brain.Input = new PlayerInput(0, 0, MathF.PI, Swap: true);
-        var intent = brain.Think(d.World, k);
-        Assert.Equal((false, true), (intent.PickUp, intent.Holster));   // nothing to take: Q holsters
-        Assert.Equal(4, d.World.Items.Count);
+        k.Brain = brain;
+        brain.Input = new PlayerInput(0, 0, MathF.PI, Hypo: true);
+        d.Run(1);
+        Assert.Equal((1, 101, 49), (k.Inventory.Hypos, k.Health, k.PendingHypo));
+        d.Run(7);   // still held: no second hypo
+        Assert.Equal((1, 102, 48), (k.Inventory.Hypos, k.Health, k.PendingHypo));
+        brain.Input = new PlayerInput(0, 0, MathF.PI);
+        d.Run(7 * 48);
+        Assert.Equal((150, 0), (k.Health, k.PendingHypo));
+
+        // Near the maximum the rest of the hypo is rescaled as overhealth (1 × the maximum): 190 + 50 → 200 + 160.
+        k.SetHealth(190);
+        Assert.True(k.UseHypo());
+        Assert.Equal((0, 170), (k.Inventory.Hypos, k.PendingHypo));
+        Assert.False(k.UseHypo());   // none left
+        d.Run(64 + 160);   // 10 points below the maximum on ticks 1, 8, … 64; 160 above it, one a tick
+        Assert.Equal((360, 0), (k.Health, k.PendingHypo));
+        d.Run(160 * 11);   // then one point every 11 ticks back down to the maximum
+        Assert.Equal(200, k.Health);
     }
 
     [Fact]

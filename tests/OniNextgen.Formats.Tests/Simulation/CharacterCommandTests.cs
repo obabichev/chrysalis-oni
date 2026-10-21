@@ -1,0 +1,219 @@
+using System.Numerics;
+using OniNextgen.Formats.Templates;
+using OniNextgen.Formats.Tests.Support;
+using OniNextgen.Scripting;
+using OniNextgen.Simulation;
+using F = OniNextgen.Formats.Templates.CharacterFlags;
+
+namespace OniNextgen.Formats.Tests.Simulation;
+
+/// <summary>The character, inventory, item and input commands (scripted-characters.md §7.3, §9.1, §10; R-Keys, R-Active, R-Death).</summary>
+public class CharacterCommandTests
+{
+    private static readonly FlagObject Flag7 = new(9007, new Vector3(-40, 0, 25), new Vector3(0, 270, 0), 0xFF00FF00, 7, "");
+
+    /// <summary>
+    /// A started level with the placements <c>thug</c> and <c>dummy</c> (spawned by <c>main</c>; <c>died</c> logs the
+    /// name), flag 7, Konoko's class and the test armory (<c>pistol</c>, <c>rifle</c>, …), and the given extra functions.
+    /// </summary>
+    private static (LevelWorld World, List<string> Log) World(params string[] functions)
+    {
+        var placements = new[]
+        {
+            LevelWorlds.Player(),
+            SpawnTests.Placement(2, "thug"),
+            SpawnTests.Placement(3, "dummy", x: 20) with { Weapon = "pistol", AmmoPercentage = 100 },
+        };
+        var world = LevelWorlds.World(LevelWorlds.Data(new[]
+        {
+            "func void main(void)\n{\nai2_spawn thug\nai2_spawn dummy\n}",
+            "func void spawned(string who) { }",
+            "func void died(string who) { dprint(\"died\"); dprint(who); }",
+        }.Concat(functions).ToArray(), placements: placements, objects: LevelWorlds.Objects(flags: new[] { Flag7 }),
+            armory: WeaponClasses.Armory()));
+        var log = new List<string>();
+        world.DebugPrinted += log.Add;
+        world.Start();
+        return (world, log);
+    }
+
+    private static Fighter Get(LevelWorld world, string name) => world.Characters.Find(BslValue.Of(name), includeDead: true)!.Fighter;
+
+    [Fact]
+    public void Set_health_0_kills_and_the_die_script_runs_and_set_health_revives_a_death_locked_body()
+    {
+        var (world, log) = World("func void kill(void)\n{\nsleep 1\nchr_set_health thug 0\nchr_death_lock dummy 1\nchr_set_health dummy 0\n}");
+        world.Scripts.Start("kill", "none", "test");
+        world.Step();
+        world.Step();
+        var (thug, dummy) = (Get(world, "thug"), Get(world, "dummy"));
+        Assert.False(thug.Alive);
+        Assert.Equal(new[] { "died", "thug", "died", "dummy" }, log);
+        Assert.True(dummy.DeathLocked);
+
+        world.Scripts.Execute("chr_set_health dummy 50");   // "also dead": found though dead
+        Assert.Equal((true, 50), (dummy.Alive, dummy.Health));
+        world.Scripts.Execute("chr_full_health thug");
+        Assert.Equal((true, thug.MaxHealth), (thug.Alive, thug.Health));
+        Assert.Equal(0, world.Log.Errors);
+    }
+
+    [Fact]
+    public void Living_only_commands_do_not_find_the_dead()
+    {
+        var (world, _) = World();
+        var thug = Get(world, "thug");
+        thug.SetHealth(0);
+        world.Scripts.Execute("chr_teleport thug 7");
+        world.Scripts.Execute("chr_invincible thug 1");
+        Assert.Equal(2, world.Log.MissingObjects["character thug"]);
+        Assert.False(thug.Invincible);
+        world.Scripts.Execute("chr_death_lock thug 1");   // also dead
+        Assert.True(thug.DeathLocked);
+    }
+
+    [Fact]
+    public void Teleport_moves_to_the_flag_and_keeps_the_facing()
+    {
+        var (world, _) = World();
+        var konoko = world.Player!;
+        konoko.Controller.SetFacing(1.25f);
+        world.Scripts.Execute("chr_teleport 0 7");
+        Assert.Equal(new Vector3(-40, 0, 25), konoko.Position);
+        Assert.Equal(1.25f, konoko.Facing, 5);
+        world.Scripts.Execute("chr_teleport konoko 8");
+        Assert.Equal(1, world.Log.MissingObjects["flag 8"]);
+    }
+
+    [Fact]
+    public void Give_powerup_fills_the_players_inventory_over_the_cap()
+    {
+        var (world, _) = World();
+        var inv = world.Player!.Inventory;
+        world.Scripts.Execute("give_powerup ammo");
+        world.Scripts.Execute("give_powerup hypo 9");
+        world.Scripts.Execute("give_powerup lsi");
+        world.Scripts.Execute("give_powerup shield");
+        Assert.Equal((1, 9, true, 1), (inv.Clips, inv.Hypos, inv.Lsi, inv.Shields));
+        world.Scripts.Execute("give_powerup cell 2 1");   // character 1: the thug
+        Assert.Equal(2, Get(world, "thug").Inventory.Cells);
+        world.Scripts.Execute("give_powerup cookie");
+        Assert.Equal(0, world.Log.Errors);
+        world.Scripts.Execute("chr_givepowerup thug invis");
+        Assert.Equal(1, Get(world, "thug").Inventory.Cloaks);
+    }
+
+    [Fact]
+    public void Inventory_reset_empties_spares_hypos_lsi_and_weapons()
+    {
+        var (world, _) = World();
+        var dummy = Get(world, "dummy");
+        Assert.Equal("pistol", dummy.Weapon?.Class.Name);
+        dummy.Inventory.Give(PowerUpKind.Ammo, 3);
+        dummy.Inventory.Give(PowerUpKind.Lsi, 1);
+        world.Scripts.Execute("chr_inv_reset dummy");
+        Assert.Null(dummy.Weapon);
+        Assert.Equal((0, 0, false), (dummy.Inventory.Clips, dummy.Inventory.Hypos, dummy.Inventory.Lsi));
+        world.Scripts.Execute("chr_giveweapon dummy rifle");
+        Assert.Equal("rifle", dummy.Weapon?.Class.Name);
+        Assert.True(dummy.Armed);
+        world.Scripts.Execute("chr_giveweapon dummy w99");
+        Assert.Equal(1, world.Log.MissingObjects["weapon w99"]);
+    }
+
+    [Fact]
+    public void Flags_teams_and_queries()
+    {
+        var (world, log) = World("func void ask(void) { if (chr_has_lsi(0)) dprint(\"lsi\"); if (chr_is_player(konoko)) dprint(\"player\"); "
+            + "if (chr_is_player(thug)) dprint(\"thug\"); if (chr_has_empty_weapon(dummy)) dprint(\"empty\"); }");
+        var thug = Get(world, "thug");
+        world.Scripts.Execute("chr_changeteam thug Konoko");
+        world.Scripts.Execute("chr_invincible thug");
+        world.Scripts.Execute("chr_unkillable thug 1");
+        world.Scripts.Execute("chr_nocollision thug 1");
+        world.Scripts.Execute("chr_lock_active thug");
+        world.Scripts.Execute("ai2_active thug");
+        Assert.Equal((Teams.Konoko, true, true, true), (thug.Team, thug.Invincible, thug.Unkillable, thug.NoCollision));
+        world.Scripts.Execute("chr_changeteam thug SyndicateAccessory");
+        Assert.Equal(Teams.SyndicateAccessory, thug.Team);
+        world.Scripts.Execute("chr_invincible thug 0");
+        Assert.False(thug.Invincible);
+
+        world.Player!.Inventory.Lsi = true;
+        world.Scripts.Execute("ask()");
+        Assert.Equal(new[] { "lsi", "player" }, log);
+        Get(world, "dummy").Arm(new Weapon(WeaponClasses.Pistol(), 0));   // empty, no spare clip
+        world.Scripts.Execute("ask()");
+        Assert.Equal(new[] { "lsi", "player", "lsi", "player", "empty" }, log);
+        Assert.Equal(0, world.Log.Errors);
+    }
+
+    [Fact]
+    public void Weapons_and_power_ups_spawn_at_a_flag()
+    {
+        var (world, _) = World();
+        world.Scripts.Execute("weapon_spawn rifle 7");
+        world.Scripts.Execute("powerup_spawn hypo 7");
+        world.Scripts.Execute("powerup_spawn hypo 9");
+        Assert.Equal(new[] { "rifle", "Hypo" }, world.Combat.Items.Select(i => i.Weapon?.Class.Name ?? i.PowerUp.ToString()));
+        Assert.All(world.Combat.Items, i => Assert.Equal(new Vector3(-40, 0, 25), i.Position));
+        Assert.Equal(1, world.Log.MissingObjects["flag 9"]);
+    }
+
+    [Fact]
+    public void Lock_keys_lets_only_the_allowed_groups_through_and_mouse_look_stays_live()
+    {
+        var (world, _) = World();
+        var all = new PlayerInput(1, 1, 0.5f, Walk: true, Sprint: true, Jump: true, Crouch: true, Punch: true, Kick: true,
+            Fire: true, AltFire: true, Reload: true, Swap: true, DropWeapon: true, Aim: new AimRay(Vector3.Zero, Vector3.UnitZ),
+            Use: true, Hypo: true);
+        var lockKeys = world.InputLock;
+        Assert.Equal(all, lockKeys.Filter(all));
+        world.Scripts.Execute("lock_keys");
+        Assert.Equal(KeyGroups.None, lockKeys.Allowed);
+        Assert.Equal(new PlayerInput(0, 0, 0.5f, Aim: all.Aim), lockKeys.Filter(all));   // look and aim pass
+        world.Scripts.Execute("lock_keys keys_pause");
+        world.Scripts.Execute("lock_keys keys_movement");
+        Assert.Equal(KeyGroups.Pause | KeyGroups.Movement, lockKeys.Allowed);
+        Assert.Equal(new PlayerInput(1, 1, 0.5f, Sprint: true, Aim: all.Aim), lockKeys.Filter(all));
+        world.Scripts.Execute("lock_keys keys_action");
+        world.Scripts.Execute("lock_keys keys_hypo");
+        Assert.Equal((true, true, false), (lockKeys.Filter(all).Use, lockKeys.Filter(all).Hypo, lockKeys.Filter(all).Jump));
+        world.Scripts.Execute("lock_keys keys_all");
+        Assert.Equal(all, lockKeys.Filter(all));
+
+        // The world filters the host's input before the brains think.
+        world.Scripts.Execute("lock_keys");
+        world.PlayerBrain.Input = all;
+        world.Step();
+        Assert.Equal(new PlayerInput(0, 0, 0.5f, Aim: all.Aim), world.PlayerBrain.Input);
+    }
+
+    [Fact]
+    public void Input_0_blocks_look_too_until_input_1()
+    {
+        var (world, _) = World();
+        var lockKeys = world.InputLock;
+        lockKeys.Filter(new PlayerInput(0, 0, 0.75f));
+        world.Scripts.Execute("input 0");
+        Assert.Equal(new PlayerInput(0, 0, 0.75f), lockKeys.Filter(new PlayerInput(1, 0, 2f, Punch: true)));   // the yaw stays
+        world.Scripts.Execute("input 1");
+        Assert.Equal(new PlayerInput(1, 0, 2f, Punch: true), lockKeys.Filter(new PlayerInput(1, 0, 2f, Punch: true)));
+    }
+
+    [Fact]
+    public void Force_holster_puts_the_weapon_away_until_released()
+    {
+        var (world, _) = World();
+        var dummy = Get(world, "dummy");
+        world.Scripts.Execute("chr_forceholster dummy 1");
+        Assert.Equal((true, true, false), (dummy.HolsterForced, dummy.Holstered, dummy.Armed));
+        dummy.Brain = new DelegateBrain((_, _) => new CombatIntent(MovementIntent.None, Holster: true));
+        world.Step();
+        world.Step();
+        Assert.True(dummy.Holstered);   // a draw is refused
+        dummy.Brain = IdleBrain.Instance;
+        world.Scripts.Execute("chr_forceholster dummy 0 1");
+        Assert.Equal((false, true), (dummy.HolsterForced, dummy.Armed));
+    }
+}
