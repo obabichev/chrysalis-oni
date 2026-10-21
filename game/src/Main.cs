@@ -575,26 +575,28 @@ public partial class Main : Node3D
     /// <summary>
     /// The playthrough ended: its line is taken now (the FPS after --settle frames with a window); failures are a failed
     /// step, script errors, stubs outside <see cref="ScriptCheck.AllowedStubs"/> and, with a window, FPS below 60. With
-    /// --screenshot a finished run saves the picture after --settle frames instead (exit 0).
+    /// --screenshot a finished run saves the picture after --settle frames instead (exit 0, or 9 after script errors or
+    /// stubs outside the allow-list, printed as failures).
     /// </summary>
     private void OnPlaythroughEnded()
     {
         var run = _playthrough!;
         _playthrough = null;
-        if (_args.Screenshot is not null && run.Finished)
-        {
-            // A screenshot of where the route ends (Task 32's pictures): the world stands still, the view settles.
-            GD.Print(run.Line);
-            _screenshotCountdown = _args.SettleFrames;
-            return;
-        }
-        _playthroughLine = run.Line;
         var failures = new List<string>();
         if (!run.Finished) failures.Add(run.Status);
         if (run.Errors > 0) failures.Add($"{run.Errors} script error(s)");
         if (run.StubsUsed.Where(s => !ScriptCheck.AllowedStubs.Contains(s)).Order(StringComparer.Ordinal).ToList() is { Count: > 0 } stubs)
             failures.Add("stubs outside the allow-list: " + string.Join(", ", stubs));
         _playthroughFailures = failures;
+        if (_args.Screenshot is not null && run.Finished)
+        {
+            // A screenshot of where the route ends (Task 32's pictures): the world stands still, the view settles.
+            GD.Print(run.Line);
+            foreach (var failure in failures) GD.Print($"playthrough check failed: {failure}");
+            _screenshotCountdown = _args.SettleFrames;
+            return;
+        }
+        _playthroughLine = run.Line;
         foreach (var skip in run.Skips) GD.Print($"playthrough skip {skip}");
         _playthroughCountdown = DisplayServer.GetName() == "headless" ? 1 : _args.SettleFrames;
     }
@@ -870,7 +872,7 @@ public partial class Main : Node3D
             return;
         }
         GD.Print($"screenshot: {path}");
-        GetTree().Quit(0);
+        GetTree().Quit(_playthroughFailures.Count == 0 ? 0 : 9);   // a playthrough's script errors still fail the run
     }
 
     private void SaveScreenshot()
