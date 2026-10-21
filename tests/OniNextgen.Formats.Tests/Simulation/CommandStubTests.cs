@@ -22,7 +22,9 @@ public class CommandStubTests
         Assert.Equal(new[]
             {
                 "dmsg", "dprint", "env_anim", "env_broken", "env_setanim", "env_show", "gl_fog_start_changeto", "gs_farclipplane_set",
-                "obj_create", "obj_kill", "obj_show", "particle",
+                "obj_create", "obj_kill", "obj_show", "particle", "trig_activate", "trig_deactivate", "trig_hide", "trig_reset",
+                "trig_show", "trig_speed", "trigvolume_corpse", "trigvolume_count", "trigvolume_enable", "trigvolume_kill",
+                "trigvolume_reset",
             },
             names.Where(n => world.Commands.Find(n)!.Kind == CommandKind.Implemented).Order(StringComparer.Ordinal));
     }

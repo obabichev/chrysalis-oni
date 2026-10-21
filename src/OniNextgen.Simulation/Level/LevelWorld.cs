@@ -114,6 +114,7 @@ public sealed class LevelWorld
     public const float SpawnSearch = 50f;
 
     private readonly List<ILevelSystem> _systems = new();
+    private readonly Dictionary<ObjectEventType, List<Action<ObjectEvent, Fighter?>>> _eventHandlers = new();
     private readonly Dictionary<Fighter, (string Name, CharacterScripts Scripts)> _characters = new();
     private float _fogTarget, _fogDelta;
     private int _fogTicks;
@@ -136,6 +137,8 @@ public sealed class LevelWorld
         Add(EnvironmentParticles = new EnvironmentParticles(this));
         Add(Scenery = new Scenery(this));
         Combat.Particles.Environment = Scenery;
+        Add(new TriggerVolumes(this));
+        Add(new LaserTriggers(this));
     }
 
     public LevelData Data { get; }
@@ -281,6 +284,29 @@ public sealed class LevelWorld
             return null;
         }
         return Scripts.Start(function, who is null ? "none" : NameOf(who), origin);
+    }
+
+    /// <summary>
+    /// Runs an object's event list (doors, consoles, laser triggers; level-objects.md §3.2) in order for
+    /// <paramref name="who"/>: a Script event starts its function (<see cref="RunEvent"/>); the other types go to the
+    /// handlers systems registered with <see cref="OnObjectEvent"/> (none yet: nothing happens, as for the turret
+    /// events of 5b).
+    /// </summary>
+    public void RunEvents(IEnumerable<ObjectEvent> events, Fighter? who, string origin)
+    {
+        foreach (var e in events)
+        {
+            if (e.Type == ObjectEventType.Script) RunEvent(e.Function ?? "", who, origin);
+            else if (_eventHandlers.TryGetValue(e.Type, out var handlers))
+                foreach (var handler in handlers) handler(e, who);
+        }
+    }
+
+    /// <summary>A system handles one type of object event (laser triggers: ActivateTrigger and DeactivateTrigger).</summary>
+    public void OnObjectEvent(ObjectEventType type, Action<ObjectEvent, Fighter?> handler)
+    {
+        if (!_eventHandlers.TryGetValue(type, out var list)) _eventHandlers[type] = list = new();
+        list.Add(handler);
     }
 
     /// <summary>Gives a fighter the name scripts know it by and its character scripts (die, hurt, defeated, …).</summary>

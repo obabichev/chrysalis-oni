@@ -63,12 +63,21 @@ public static class LevelWorlds
         };
     }
 
-    /// <summary>Level objects with the given scenery objects (their OBANs also by name), PART objects and ENVP particles.</summary>
+    /// <summary>
+    /// Level objects with the given scenery objects (their OBANs also by name), PART objects, ENVP particles, OBANs,
+    /// trigger volumes and laser triggers (their records too).
+    /// </summary>
     public static LevelObjects Objects(IReadOnlyList<SceneryObject>? scenery = null, IReadOnlyList<ParticleObject>? particles = null,
-        IReadOnlyList<EnvParticle>? envParticles = null, IReadOnlyList<ObjectAnimation>? animations = null) => new()
+        IReadOnlyList<EnvParticle>? envParticles = null, IReadOnlyList<ObjectAnimation>? animations = null,
+        IReadOnlyList<TriggerVolumeObject>? volumes = null, IReadOnlyList<LevelLaserTrigger>? lasers = null) => new()
     {
-        Records = LevelObjectRecords.Empty with { Particles = particles ?? Array.Empty<ParticleObject>() },
-        Doors = Array.Empty<LevelDoor>(), Consoles = Array.Empty<LevelConsole>(), LaserTriggers = Array.Empty<LevelLaserTrigger>(),
+        Records = LevelObjectRecords.Empty with
+        {
+            Particles = particles ?? Array.Empty<ParticleObject>(),
+            TriggerVolumes = volumes ?? Array.Empty<TriggerVolumeObject>(),
+            LaserTriggers = (lasers ?? Array.Empty<LevelLaserTrigger>()).Select(l => l.Object).ToList(),
+        },
+        Doors = Array.Empty<LevelDoor>(), Consoles = Array.Empty<LevelConsole>(), LaserTriggers = lasers ?? Array.Empty<LevelLaserTrigger>(),
         Scenery = scenery ?? Array.Empty<SceneryObject>(), ObjectSlots = scenery ?? Array.Empty<SceneryObject>(),
         EnvParticles = envParticles ?? Array.Empty<EnvParticle>(), ObjectQuads = Array.Empty<ObjectQuads>(),
         Flags = new Dictionary<int, FlagObject>(),
