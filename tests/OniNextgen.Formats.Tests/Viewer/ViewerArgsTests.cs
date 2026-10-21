@@ -197,6 +197,17 @@ public class ViewerArgsTests
     }
 
     [Fact]
+    public void A_playthrough_plays_unattended()
+    {
+        var args = ViewerArgs.Parse(new[] { "--level=1", "--playthrough=scripts/playthroughs/level1.txt" });
+        Assert.Equal("scripts/playthroughs/level1.txt", args.Playthrough);
+        Assert.True(args.Play);
+        Assert.True(args.Batch);
+        Assert.Null(ViewerArgs.Parse(new[] { "--level=1", "--playthrough=" }).Playthrough);
+        Assert.False(ViewerArgs.Parse(new[] { "--level=1" }).Play);
+    }
+
+    [Fact]
     public void Character_all_is_the_smoke_run()
     {
         Assert.True(ViewerArgs.Parse(new[] { "--character=all", "--exit-after-load" }).AllCharacters);

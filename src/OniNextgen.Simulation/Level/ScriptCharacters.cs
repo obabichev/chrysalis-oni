@@ -61,7 +61,7 @@ public enum KeyGroups : uint
 /// <summary>
 /// R-Keys: what the scripts let through of the player's controls. <c>lock_keys</c> keeps a mask of allowed button
 /// groups (all at level load); it applies to buttons only, so mouse look (<see cref="PlayerInput.CameraYaw"/>) and the
-/// aim ray stay live. <c>input 0</c> blocks everything, look included: the yaw stays where it was when input stopped.
+/// aim ray stay live; while movement is locked mouse look turns her (R-MouseTurn, <see cref="PlayerInput.MouseTurn"/>). <c>input 0</c> blocks everything, look included: the yaw stays where it was when input stopped.
 /// </summary>
 public sealed class InputLock
 {
@@ -77,7 +77,9 @@ public sealed class InputLock
         if (!InputEnabled) return new PlayerInput(0, 0, _yaw);
         _yaw = input.CameraYaw;
         bool On(KeyGroups g) => (Allowed & g) != 0;
-        if (!On(KeyGroups.Movement)) input = input with { Forward = 0, Right = 0, Sprint = false };
+        // R-MouseTurn: with the movement keys locked, mouse look still turns her where she stands (Oni's mouse turned
+        // Konoko; level 1's first lesson waits for that turn).
+        if (!On(KeyGroups.Movement)) input = input with { Forward = 0, Right = 0, Sprint = false, MouseTurn = true };
         if (!On(KeyGroups.Jump)) input = input with { Jump = false };
         if (!On(KeyGroups.Crouch)) input = input with { Crouch = false };
         if (!On(KeyGroups.Attack)) input = input.WithoutAttacks();

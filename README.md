@@ -118,6 +118,9 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
   Oni: each level starts Konoko with what it places. After level 19 Play returns to the level list.
 
   **Before you play:**
+  - Level 1's training teaches Oni's own controls, where the mouse always turned Konoko: while a lesson waits for a
+    move she faces where the camera looks (S with crouch is the back roll), and while the training locks the
+    movement keys moving the mouse turns her where she stands. Elsewhere the camera turns freely as usual.
   - On macOS, Ctrl+Space (switch input source) and Ctrl+arrows (switch Spaces) are system shortcuts, so using (Ctrl)
     while jumping or with the arrow keys can trigger them instead; move with W/A/S/D.
   - The vanilla data set plays Oni's intro video first (converted once with ffmpeg if it is installed; any key skips
@@ -153,7 +156,8 @@ every door is unlocked: the sandbox of earlier milestones; the walk, duel and ra
 `--script-trace` prints every script task's start and end and every command with its arguments, `--from-save=K` starts
 at save point K (level 1: 1 skips the training), `--exec=T:LINE` (repeatable) runs one console line before world tick T
 (e.g. `"--exec=60:win"`), `--script-check=S` plays S seconds of game time and prints the script-check line (exit 0 or
-8), `--labels` starts with the character labels on. Sound and text: `--mute` (the sound player runs, silently),
+8), `--labels` starts with the character labels on, `--playthrough=FILE` plays the level with a step file (below;
+exit 0 or 9). Sound and text: `--mute` (the sound player runs, silently),
 `--no-intro` (no intro video), `--keep-modals` (an unattended run shows the scripts' text pages and splash screens
 instead of closing them, for screenshots). `--input`, `--exec`, `--spawn`, `--duel`, `--range`, `--from-save` and
 `--script-check` apply to the level `--level` names, not to the next level a win loads. Unattended runs keep save
@@ -189,6 +193,17 @@ Caveats:
   rate held: the average over the final settle frames is 60+ and it never stays below 60 for 120 consecutive frames
   while 200+ particles live. One line per run (22). Windowed by default (about 15 min);
   `RANGE_HEADLESS=1 bash scripts/range-check.sh` runs headless in about 45 s.
+- `scripts/script-check.sh`: every level of both data sets plays 3 minutes of game time with its scripts running and
+  prints one line per level (ticks, tasks, errors, unknown commands, stubs used, missing objects, lone names, state
+  hash) and the path points scripted characters skipped as stuck; it fails on any interpreter error, and in levels 1
+  and 2 on unknown commands and on stubs outside the frozen allow-list (`cm_jello`). AE's bundled mods (levels 12 and
+  14) are only reported. `SCRIPT_HEADLESS=1` runs it headless (about 20 min); otherwise a windowed level 1 run per set
+  checks 60+ FPS. `SCRIPT_LEVELS="1 2"` limits the levels.
+- `scripts/playthrough-check.sh`: in both data sets, our own route (`scripts/playthroughs/level1.txt`, identifiers
+  only) plays level 1 from the training to the warehouse's end (every lesson with the keys, fights and travel by
+  cheats, cutscenes skipped), follows the level's win into level 2 and runs its opening for 600 ticks; it fails on a
+  stage that does not complete, any script error, a stub outside the allow-list and, windowed, under 60 FPS.
+  `PLAYTHROUGH_HEADLESS=1` runs headless (about 70 s per set); windowed takes about 4½ min per set.
 
 ## onitool commands
 `dotnet run --project src/OniNextgen.Tools -- [--data <folder>] <command> [args]`

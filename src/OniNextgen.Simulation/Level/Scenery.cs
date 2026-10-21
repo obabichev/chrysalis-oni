@@ -157,6 +157,19 @@ public sealed class Scenery : ILevelSystem, IEnvironmentDamage
     /// <summary>A pane neither broken nor hidden with its group (the original's "broken glass" bit covers both).</summary>
     public bool Intact(PieceKey glass) => IsBreakable(glass) && (_pieces.Reasons(glass) & (PieceHide.Broken | PieceHide.Group)) == 0;
 
+    /// <summary>The intact breakable panes of the groups a…b (inclusive), in group order (the playthrough's targets).</summary>
+    public IEnumerable<PieceKey> IntactPanes(int from, int to)
+    {
+        int low = Math.Min(from, to), high = Math.Max(from, to);
+        for (int group = low; group <= high; group++)
+            foreach (var key in _pieces.Pieces.InGroup(group).Where(Intact))
+                yield return key;
+    }
+
+    /// <summary>The middle of a pane's triangles (units), or null when its collision mesh is unknown.</summary>
+    public Vector3? PaneCenter(PieceKey glass) =>
+        _glass.TryGetValue(glass, out var triangles) ? triangles.Aggregate(Vector3.Zero, (sum, v) => sum + v) / triangles.Length : null;
+
     /// <summary><c>env_broken a b</c>: how many of the groups a…b (inclusive) have no intact breakable pane.</summary>
     public int Broken(int from, int to)
     {

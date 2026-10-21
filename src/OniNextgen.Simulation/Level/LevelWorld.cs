@@ -329,6 +329,8 @@ public sealed class LevelWorld
         }
         Run(LevelPhase.Timer);
         PlayerBrain.Input = InputLock.Filter(PlayerBrain.Input);
+        // R-LessonControls: while a script waits for one of her moves she faces the camera heading, as Oni's mouse made her.
+        if (Overrides.PlayerLesson) PlayerBrain.Input = PlayerBrain.Input with { FaceCamera = true };
         if (TakeControl) PlayerBrain.Input = new PlayerInput(0, 0, PlayerBrain.Input.CameraYaw);
         Combat.Think();
         if (Options.Scripts)

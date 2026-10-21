@@ -610,6 +610,22 @@ Blocked segments that matter for finishing level 1 or starting level 2:
   resolve). Level 1's `chr_wait_animation 0 …` also names `KONOKOcrouch_fw`, which the player's class lacks (that name
   never matches; another name of the call does). `chr_focus` moves only the camera (`LevelWorld.CameraStar`, back to
   the player when the star leaves the world); `ai2_takecontrol 1` zeroes the player's input.
+- As built (milestone 5a Task 31, the level 1 playthrough): the training's lessons wait for moves that only Oni's own
+  controls make, where the mouse always turned Konoko. Two rules make them playable with the remaster's free camera:
+  **R-MouseTurn** — while `lock_keys` keeps the movement keys locked (the first lesson), mouse look turns her where she
+  stands with the standing-turn animations (any turn of more than 2° plays one; she turns at the face rate, 15° a
+  tick); **R-LessonControls** — while a script waits (`chr_wait_animtype`, `chr_wait_animation`, `chr_wait_animstate`)
+  for one of the player's moves, her controls are the combat stance's: she faces the camera heading, so S with crouch
+  is the back roll and A/D sidestep, as the lessons expect. Outside those waits and locks the free camera is unchanged.
+  The scripted route `scripts/playthroughs/level1.txt` plays every lesson with the keys (turn, run, sprint, the timed
+  track, jumps, crouch, crouch-run, roll, back roll, slide, flip, punch, kick, the combos, the hit-flash dummy, a throw,
+  the pistol and the 18 glass targets with a reload, the rifle) and reaches level 2 in 38,801 ticks on both sets
+  (4 skipped cutscenes). Its unstick set, 5b's first path-finding test set for levels 1–2, once each: level 1
+  `Alarm_Bay4_Striker_1 Alarm_Bay4_Striker_1 #3`, `Alarm_Bay4_Striker_2 Alarm_Bay4_Striker_2 #1` and `#3` (the
+  alarm run behind the skipped alarm cutscene); Task 18's 3-minute check also saw level 2's `partner_cop_1 partner_1
+  #1`, `#2` and `partner_cop_2 partner_2 #2`, which the current 3-minute check no longer reaches (its AIs now fight
+  and die first). A death caused between ticks or after the fight (a console line, a die script, the countdown's
+  function) runs its die script on the next tick (Task 30; it was lost before).
 
 ## Spec amendments (proposed)
 

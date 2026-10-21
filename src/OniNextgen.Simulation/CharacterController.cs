@@ -495,7 +495,7 @@ public sealed class CharacterController
                     MoveDirection.Back => T.RunBackwardsStart,
                     MoveDirection.Left => T.RunSidestepLeftStart,
                     MoveDirection.Right => T.RunSidestepRightStart,
-                    _ => new Request(T.Stand, Passive: true),
+                    _ => MouseTurnType(intent) ?? new Request(T.Stand, Passive: true),
                 };
             case StateGroup.RunStart:
                 if (jump) return T.Jump;
@@ -590,6 +590,17 @@ public sealed class CharacterController
         MoveDirection.Right => T.CrouchRight,
         _ => T.CrouchForward,
     };
+
+    /// <summary>
+    /// R-MouseTurn: standing still with <see cref="MovementIntent.MouseTurn"/>, the standing turn toward the facing while
+    /// it is more than <see cref="ControllerSettings.MouseTurnAngle"/> away (the facing itself turns at the face rate).
+    /// </summary>
+    private AnimationType? MouseTurnType(MovementIntent intent)
+    {
+        if (!intent.MouseTurn || intent.Face is not { } face) return null;
+        float diff = Degrees(AngleTo(face));
+        return MathF.Abs(diff) > Settings.MouseTurnAngle ? diff > 0 ? T.StandingTurnLeft : T.StandingTurnRight : null;
+    }
 
     /// <summary>R-Turn: the turn-in-place type while the wanted direction is far off, null once she can set off.</summary>
     private AnimationType? TurnInPlace(MovementIntent intent, AnimationType left, AnimationType right)

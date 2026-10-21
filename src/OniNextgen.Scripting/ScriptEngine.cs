@@ -39,6 +39,9 @@ public sealed class ScriptEngine(CommandRegistry commands, EngineVariables varia
 
     public bool HasFunction(string name) => _functions.ContainsKey(name);
 
+    /// <summary>Raised with the function's name whenever a script function starts: as a task or called by another (the playthrough's waits).</summary>
+    public event Action<string>? FunctionEntered;
+
     public FunctionDef? Function(string name) => _functions.GetValueOrDefault(name);
 
     public bool TryGetGlobal(string name, out BslValue value) => _globals.TryGetValue(name, out value);
@@ -385,6 +388,7 @@ public sealed class ScriptEngine(CommandRegistry commands, EngineVariables varia
             frame.Locals[p.Name] = value;
         }
         frame.Blocks.Add(new Cursor(fn.Body.Body));
+        FunctionEntered?.Invoke(fn.Name);
         return frame;
     }
 

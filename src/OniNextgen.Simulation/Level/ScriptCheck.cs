@@ -21,6 +21,15 @@ public sealed class ScriptCheck(LevelWorld world, int ticks, IReadOnlySet<string
         "'end_counter' is not a variable", "'final_count' is not a variable", "'ai2_allpassive' is not a variable",
     };
 
+    /// <summary>
+    /// The stub commands levels 1 and 2 may call (the frozen allow-list; measured by the level 1 playthrough, which
+    /// reaches every part of level 1 and level 2's opening): any other stub fails them.
+    /// </summary>
+    public static readonly IReadOnlySet<string> AllowedStubs = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "cm_jello",   // level 1's Chung cutscene (the camera wobble is not reproduced)
+    };
+
     /// <summary>AE's bundled mods (level 12 roof, level 14 neuro): reported, never failed (spec §7.7).</summary>
     public static bool IsModLevel(DataEdition edition, int level) => edition == DataEdition.AnniversaryEdition && level is 12 or 14;
 

@@ -64,6 +64,14 @@ public partial class Main : Node3D
     private JsonCheckpointStore? _checkpoints;
     // The per-run flags (--input, --exec, --spawn, --duel, --range, --script-check…) have been given to their level.
     private bool _argsApplied;
+    // --playthrough: parsed with its level; it drives every level Play loads until it ends.
+    private Playthrough? _playthrough;
+    private string? _playthroughLine;
+    private IReadOnlyList<string> _playthroughFailures = Array.Empty<string>();
+    private int _playthroughCountdown = -1;
+
+    /// <summary>A playthrough's wall-clock allowance on top of <see cref="BatchTimeoutSeconds"/> (it plays whole levels).</summary>
+    private const double PlaythroughTimeoutSeconds = 1800;
     // Uploads of the current level's characters; cleared and disposed when the level (or its characters) is unloaded.
     private Dictionary<OniTexture, ImageTexture> _characterTextures = new();
 
@@ -100,6 +108,7 @@ public partial class Main : Node3D
         _play.CheckpointSaved += OnCheckpointSaved;
         // Deferred: the level is replaced after Play's physics tick has finished with it.
         _play.LevelWon += () => Callable.From(OnLevelWon).CallDeferred();
+        _play.PlaythroughEnded += OnPlaythroughEnded;
         _play.RangeFailed += message => Fail($"Range: {message}");
 
         var ui = new CanvasLayer();
@@ -458,6 +467,19 @@ public partial class Main : Node3D
         // a retry or the picker).
         bool fromArgs = !_argsApplied && _args.Level == data.Number;
         _argsApplied |= fromArgs;
+        if (fromArgs && _args.Playthrough is { } path)
+        {
+            try
+            {
+                _playthrough = Playthrough.Parse(File.ReadAllText(path));
+                _playthrough.DataSet = data.Edition == DataEdition.AnniversaryEdition ? "ae" : "vanilla";
+            }
+            catch (Exception ex) when (ex is FormatException or IOException)
+            {
+                Fail($"Bad --playthrough: {ex.Message}");
+                return;
+            }
+        }
         InputScript? script = null;
         if (_args.ScriptedPlay && fromArgs)
         {
@@ -486,7 +508,8 @@ public partial class Main : Node3D
         _play.SetClasses(data.Placements.Select(p => p.ClassName).Distinct(StringComparer.Ordinal)
             .Where(data.Classes.ContainsKey).Select(name => data.Classes[name]).ToList());
         if (fromArgs && _args.ScriptCheck is { } seconds)
-            _play.ScriptCheck = new ScriptCheck(_play.Level!, seconds * 60, null, false, ScriptCheck.IsModLevel(data.Edition, data.Number));
+            _play.ScriptCheck = new ScriptCheck(_play.Level!, seconds * 60, ScriptCheck.AllowedStubs, strict: true,
+                ScriptCheck.IsModLevel(data.Edition, data.Number));
         if (_args.Aggression is { } aggression) _play.Roster.SetAggression(aggression);
         if (_args.Passive) _play.Roster.SetPassive(true);
         if (fromArgs && _args.Duel is { } duel) _play.StartDuel(duel);
@@ -500,6 +523,7 @@ public partial class Main : Node3D
             }
             _play.StartRange(range, weapon, _args.PartnerWeapon, _args.Partners);
         }
+        _play.Playthrough = _playthrough;
         _play.ScriptedLook = fromArgs && _args.Look is [var lookX, var lookY] ? new Vector2(lookX, lookY) : null;
         _play.ExecLines = fromArgs ? _args.Exec : Array.Empty<(int, string)>();
         if (fromArgs && _args.Labels) _play.LabelsVisible = true;
@@ -554,6 +578,36 @@ public partial class Main : Node3D
             return;
         }
         file.StoreString(Checkpoints.ToJson());
+    }
+
+    /// <summary>
+    /// The playthrough ended: its line is taken now (the FPS after --settle frames with a window); failures are a failed
+    /// step, script errors, stubs outside <see cref="ScriptCheck.AllowedStubs"/> and, with a window, FPS below 60.
+    /// </summary>
+    private void OnPlaythroughEnded()
+    {
+        var run = _playthrough!;
+        _playthrough = null;
+        _playthroughLine = run.Line;
+        var failures = new List<string>();
+        if (!run.Finished) failures.Add(run.Status);
+        if (run.Errors > 0) failures.Add($"{run.Errors} script error(s)");
+        if (run.StubsUsed.Where(s => !ScriptCheck.AllowedStubs.Contains(s)).Order(StringComparer.Ordinal).ToList() is { Count: > 0 } stubs)
+            failures.Add("stubs outside the allow-list: " + string.Join(", ", stubs));
+        _playthroughFailures = failures;
+        foreach (var skip in run.Skips) GD.Print($"playthrough skip {skip}");
+        _playthroughCountdown = DisplayServer.GetName() == "headless" ? 1 : _args.SettleFrames;
+    }
+
+    /// <summary>Prints the playthrough line (with the FPS when windowed) and its failures, and quits: 0 passed, 9 failed.</summary>
+    private void ReportPlaythrough()
+    {
+        double? fps = DisplayServer.GetName() == "headless" ? null : Engine.GetFramesPerSecond();
+        var failures = _playthroughFailures.ToList();
+        if (fps < 60) failures.Add($"fps {fps:0} below 60");
+        GD.Print(_playthroughLine + (fps is { } f ? $" fps={f:0}" : ""));
+        foreach (var failure in failures) GD.Print($"playthrough check failed: {failure}");
+        GetTree().Quit(failures.Count == 0 ? 0 : 9);
     }
 
     /// <summary>
@@ -775,7 +829,7 @@ public partial class Main : Node3D
     public override void _Process(double delta)
     {
         // Real time, not game time: with --fixed-fps a slow load would otherwise use up the budget in a few seconds.
-        double timeout = BatchTimeoutSeconds + (_args.ScriptCheck ?? 0);
+        double timeout = BatchTimeoutSeconds + (_args.ScriptCheck ?? 0) + (_args.Playthrough is null ? 0 : PlaythroughTimeoutSeconds);
         if (_args.Batch && _batchClock.Elapsed.TotalSeconds > timeout)
         {
             GD.PushError($"batch run did not finish within {timeout} s");
@@ -787,6 +841,12 @@ public partial class Main : Node3D
             _scriptLine = check.Line;
             _scriptFailures = check.Failures;
             _scriptCheckCountdown = DisplayServer.GetName() == "headless" ? 1 : _args.SettleFrames;
+        }
+        if (_playthroughCountdown >= 0 && --_playthroughCountdown == 0)
+        {
+            _playthroughCountdown = -1;
+            ReportPlaythrough();
+            return;
         }
         if (_scriptCheckCountdown >= 0 && --_scriptCheckCountdown == 0)
         {

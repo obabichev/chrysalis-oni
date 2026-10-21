@@ -2,11 +2,12 @@
 # Script check (milestone 5a spec §1 Done-when 2, §4). Every level of both data sets plays with its scripts running for
 # SCRIPT_SECONDS (default 180) seconds of game time, headless at a fixed 60 ticks per frame; one line per run:
 # "script level N SET: ticks=… tasks=… errors=… unknown=… stubs=… missing=… lone=… hash=…". Pass: exit 0 (no
-# interpreter error in any level, no unknown command in levels 1 and 2; AE's bundled mods, levels 12 and 14, are
-# reported only) and no exception or ERROR line. Without SCRIPT_HEADLESS=1 a windowed level 1 run per set follows,
+# interpreter error in any level; in levels 1 and 2 no unknown command and no stub outside the frozen allow-list,
+# ScriptCheck.AllowedStubs, measured by the level 1 playthrough; AE's bundled mods, levels 12 and 14, are reported
+# only) and no exception or ERROR line. Without SCRIPT_HEADLESS=1 a windowed level 1 run per set follows,
 # 10 s of game time then --settle=300 frames, which must show 60+ FPS with the scripts running. SCRIPT_LEVELS="1 2"
 # limits the levels. Every path point a scripted character skipped as stuck follows its level's line as
-# "[SET]   unstick <character> <path> #<point>" (5b's path-finding test set). A run that Godot aborts (exit 134)
+# "[SET]   unstick <character> <path> #<point>", once each (5b's path-finding test set; looping paths repeat them). A run that Godot aborts (exit 134)
 # after printing its line is retried once. Works with macOS's bash 3.2.
 set -euo pipefail
 GODOT="${GODOT:-$(command -v godot-mono || echo /Applications/Godot_mono.app/Contents/MacOS/Godot)}"
@@ -39,7 +40,7 @@ run() {
   errors="$(echo "$OUT" | grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)|Exception|^script check failed' | head -5 || true)"
   if [ "$CODE" -eq 0 ] && [ -n "$LINE" ] && [ -z "$errors" ]; then
     echo "[$set] $LINE$note"
-    echo "$OUT" | grep -E '^unstick ' | sed "s/^/[$set]   /" || true
+    echo "$OUT" | grep -E '^unstick ' | sort -u | sed "s/^/[$set]   /" || true
     return 0
   fi
   echo "[$set] $label FAILED (exit $CODE)$note $LINE"

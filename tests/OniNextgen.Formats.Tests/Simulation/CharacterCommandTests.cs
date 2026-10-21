@@ -3,6 +3,7 @@ using OniNextgen.Formats.Templates;
 using OniNextgen.Formats.Tests.Support;
 using OniNextgen.Scripting;
 using OniNextgen.Simulation;
+using T = OniNextgen.Formats.Templates.AnimationType;
 using F = OniNextgen.Formats.Templates.CharacterFlags;
 
 namespace OniNextgen.Formats.Tests.Simulation;
@@ -171,7 +172,7 @@ public class CharacterCommandTests
         Assert.Equal(all, lockKeys.Filter(all));
         world.Scripts.Execute("lock_keys");
         Assert.Equal(KeyGroups.None, lockKeys.Allowed);
-        Assert.Equal(new PlayerInput(0, 0, 0.5f, Aim: all.Aim), lockKeys.Filter(all));   // look and aim pass
+        Assert.Equal(new PlayerInput(0, 0, 0.5f, Aim: all.Aim, MouseTurn: true), lockKeys.Filter(all));   // look and aim pass
         world.Scripts.Execute("lock_keys keys_pause");
         world.Scripts.Execute("lock_keys keys_movement");
         Assert.Equal(KeyGroups.Pause | KeyGroups.Movement, lockKeys.Allowed);
@@ -186,7 +187,72 @@ public class CharacterCommandTests
         world.Scripts.Execute("lock_keys");
         world.PlayerBrain.Input = all;
         world.Step();
-        Assert.Equal(new PlayerInput(0, 0, 0.5f, Aim: all.Aim), world.PlayerBrain.Input);
+        Assert.Equal(new PlayerInput(0, 0, 0.5f, Aim: all.Aim, MouseTurn: true), world.PlayerBrain.Input);
+    }
+
+    [Fact]
+    public void With_the_movement_keys_locked_the_mouse_turns_her_with_the_standing_turns()
+    {
+        // R-MouseTurn: level 1's first lesson locks every key and waits for a standing turn made with the mouse.
+        var (world, log) = World("func void lesson(void)\n{\nchr_wait_animtype 0 standing_turn_left standing_turn_right\ndprint(\"turned\")\n}");
+        world.Scripts.Execute("lock_keys");
+        world.Scripts.Execute("lesson");
+        var konoko = world.Player!;
+        float yaw = konoko.Facing + MathF.PI;   // the camera behind her
+        for (int i = 0; i < 30; i++)
+        {
+            world.PlayerBrain.Input = new PlayerInput(1, 0, yaw);   // W is locked: she does not run
+            world.Step();
+        }
+        Assert.Empty(log);
+        for (int i = 0; i < 30; i++)
+        {
+            world.PlayerBrain.Input = new PlayerInput(0, 0, yaw + MathF.PI / 2);   // the mouse turns the camera 90° left
+            world.Step();
+        }
+        Assert.Equal(new[] { "turned" }, log);
+        Assert.Equal(Vector3.Zero, konoko.Position);
+        Assert.Equal(MathF.PI / 2, konoko.Facing, 3);
+
+        // With the keys free, mouse look only moves the camera (outside the combat stance).
+        world.Scripts.Execute("lock_keys keys_all");
+        for (int i = 0; i < 30; i++)
+        {
+            world.PlayerBrain.Input = new PlayerInput(0, 0, yaw + MathF.PI);
+            world.Step();
+        }
+        Assert.Equal(MathF.PI / 2, konoko.Facing, 3);
+    }
+
+    [Fact]
+    public void While_a_script_waits_for_her_animation_she_faces_the_camera_as_in_Oni()
+    {
+        // R-LessonControls: level 1's back-roll lesson waits for crouch_back, which only Oni's controls (she faces the
+        // mouse heading; S and crouch is the back escape) can make; our free movement would turn her and roll forward.
+        var world = LevelWorlds.Box("func void lesson(void)\n{\nchr_wait_animtype 0 crouch_back\ndprint(\"rolled\")\n}");
+        var log = new List<string>();
+        world.DebugPrinted += log.Add;
+        world.Start();
+        var konoko = world.Player!;
+        float yaw = konoko.Facing + MathF.PI;   // the camera behind her
+        world.PlayerBrain.Input = new PlayerInput(-1, 0, yaw, Crouch: true);
+        world.Step();
+        Assert.Equal(T.CrouchForward, konoko.Controller.Animation.Type);   // no lesson: she turns and rolls toward S
+        for (int i = 0; i < 80; i++)
+        {
+            world.PlayerBrain.Input = new PlayerInput(0, 0, yaw);
+            world.Step();
+        }
+        world.Scripts.Execute("lesson");
+        world.Step();
+        float facing = konoko.Facing;
+        world.PlayerBrain.Input = new PlayerInput(-1, 0, facing + MathF.PI, Crouch: true);
+        world.Step();
+        Assert.Equal(T.CrouchBack, konoko.Controller.Animation.Type);
+        Assert.Equal(facing, konoko.Facing, 4);
+        world.PlayerBrain.Input = new PlayerInput(0, 0, facing + MathF.PI);
+        world.Step();
+        Assert.Equal(new[] { "rolled" }, log);
     }
 
     [Fact]

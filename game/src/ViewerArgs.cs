@@ -44,6 +44,9 @@ namespace OniNextgen.Game;
 /// Play tools (milestone 5a): --labels starts with the character labels shown (L toggles them). A level's end (win)
 /// loads the next level at save point 0; --input, --exec, --spawn, --duel, --range, --from-save and --script-check
 /// apply only to the level named by --level, not to a level reached by win or a retry.
+/// --playthrough=FILE (milestone 5a Task 31, implies --play, unattended): the step file (Playthrough) drives Konoko
+/// through the level and on into the next one; the run prints the playthrough line and exits 0 (finished, no script
+/// error, only allow-listed stubs, 60+ FPS with a window) or 9.
 /// Pure C# (no Godot types) so the tests can compile it.
 /// </summary>
 public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels, float[]? Camera = null, string? Screenshot = null,
@@ -53,13 +56,14 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     string? Weapon = null, string? PartnerWeapon = null, int Partners = 1, float[]? FreezeOrbit = null,
     bool WeaponFade = false, bool LayOutWeapons = false, bool NoScripts = false, bool ScriptTrace = false, int? FromSave = null,
     int? ScriptCheck = null, IReadOnlyList<(int Tick, string Line)>? Exec = null, bool Mute = false,
-    bool NoIntro = false, bool KeepModals = false, bool Labels = false)
+    bool NoIntro = false, bool KeepModals = false, bool Labels = false, string? Playthrough = null)
 {
     /// <summary>--exec: BSL lines and the world tick before which each runs (never null after <see cref="Parse"/>).</summary>
     public IReadOnlyList<(int Tick, string Line)> Exec { get; init; } = Exec ?? Array.Empty<(int, string)>();
 
     /// <summary>Running unattended: never open dialogs, quit with an exit code instead.</summary>
-    public bool Batch => ExitAfterLoad || PrintLevels || Screenshot is not null || ScriptedPlay || ScriptCheck is not null;
+    public bool Batch => ExitAfterLoad || PrintLevels || Screenshot is not null || ScriptedPlay || ScriptCheck is not null
+                         || Playthrough is not null;
 
     /// <summary>--play with --input: an automated Play run.</summary>
     public bool ScriptedPlay => Play && Input is not null;
@@ -77,7 +81,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
         int? fromSave = null, scriptCheck = null;
         float[]? camera = null, orbit = null, spawn = null, look = null, freezeOrbit = null;
         string? screenshot = null, character = null, animation = null, input = null, duel = null;
-        string? range = null, weapon = null, partnerWeapon = null;
+        string? range = null, weapon = null, partnerWeapon = null, playthrough = null;
         float? aggression = null;
         var exec = new List<(int Tick, string Line)>();
         foreach (var arg in args)
@@ -147,6 +151,8 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 keepModals = true;
             else if (arg == "--labels")
                 labels = true;
+            else if (arg.StartsWith("--playthrough=", StringComparison.Ordinal) && arg.Length > "--playthrough=".Length)
+                playthrough = arg["--playthrough=".Length..];
             else if (arg.StartsWith("--from-save=", StringComparison.Ordinal) && int.TryParse(arg["--from-save=".Length..], out int k) && k >= 0)
                 fromSave = k;
             else if (arg.StartsWith("--script-check=", StringComparison.Ordinal) && int.TryParse(arg["--script-check=".Length..], out int seconds)
@@ -157,9 +163,10 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 exec.Add((beforeTick, line));
         }
         return new ViewerArgs(level, exitAfterLoad, printLevels, camera, screenshot, character, animation, frame, orbit, settle,
-            collision, play || range is not null || scriptCheck is not null, input, spawn, look, flipLift, duel, aggression, passive,
+            collision, play || range is not null || scriptCheck is not null || playthrough is not null, input, spawn, look, flipLift,
+            duel, aggression, passive,
             range, weapon, partnerWeapon, partners, freezeOrbit, weaponFade, layOutWeapons, noScripts, scriptTrace, fromSave, scriptCheck,
-            exec.Count == 0 ? null : exec, mute, noIntro, keepModals, labels);
+            exec.Count == 0 ? null : exec, mute, noIntro, keepModals, labels, playthrough);
     }
 
     private static float[]? ParseFloats(string text, int count)

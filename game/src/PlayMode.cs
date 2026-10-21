@@ -72,6 +72,7 @@ public partial class PlayMode : Node3D
     private bool _skipRequested;
     private readonly Stopwatch _skipClock = new();
     private Checkpoint? _lastContinue;
+    private string? _playthroughStatus;
     private PlayCamera _camera = null!;
     private PlayerSetup? _setup;
     private LevelWorld? _levelWorld;
@@ -217,6 +218,15 @@ public partial class PlayMode : Node3D
 
     /// <summary>A skip is fading out, running or fading in.</summary>
     public bool SkipInProgress => _skip != SkipPhase.None;
+
+    /// <summary>
+    /// <c>--playthrough</c> (Task 31): the run that gives the player's input before every world step (Main keeps it
+    /// across the level transition); its status changes are printed with the tick.
+    /// </summary>
+    public Playthrough? Playthrough { get; set; }
+
+    /// <summary>Raised once when <see cref="Playthrough"/> has finished or failed (it then gives no more input).</summary>
+    public event Action? PlaythroughEnded;
 
     /// <summary>The text, HUD and cutscene presentation (milestone 5a).</summary>
     public HudLayer Hud => _hudLayer;
@@ -611,6 +621,7 @@ public partial class PlayMode : Node3D
                 var (ok, error) = _levelWorld.Scripts.Execute(line);
                 GD.Print($"exec tick {tick}: {line}{(ok ? "" : $": {error}")}");
             }
+        if (Playthrough is { } run && !RunPlaythrough(run, aimRay)) return;
         bool scripted = _script?.Skips(_scriptTick) == true;
         bool skip = _skipRequested || scripted;
         _skipRequested = false;
@@ -637,6 +648,32 @@ public partial class PlayMode : Node3D
             UpdatePartners();   // the roster's settings again: they fight
         }
         if (_script is not null && ++_scriptTick == _script.TotalTicks) ScriptFinished?.Invoke();
+    }
+
+    /// <summary>
+    /// The playthrough's input for this tick (its console lines, gotos and skips happen now); false when it has ended
+    /// (finished or failed): the world is not stepped any more and <see cref="PlaythroughEnded"/> is raised once.
+    /// </summary>
+    private bool RunPlaythrough(Playthrough run, AimRay aim)
+    {
+        var world = _levelWorld!;
+        int before = world.Tick;
+        var input = run.Next(world, _camera.Yaw);
+        if (world.Tick != before) AfterTicks();   // a skip ran ticks unseen
+        if (run.Status != _playthroughStatus)
+        {
+            _playthroughStatus = run.Status;
+            GD.Print($"playthrough: level {world.Data.Number} tick {world.Tick} " +
+                     $"({world.Player?.Controller.Animation.ShortName ?? "-"}): {run.Status}");
+        }
+        if (run.Finished || run.Failed)
+        {
+            Playthrough = null;
+            PlaythroughEnded?.Invoke();
+            return false;
+        }
+        world.PlayerBrain.Input = (input ?? new PlayerInput(0, 0, _camera.Yaw)) with { Aim = input?.Aim ?? aim };
+        return true;
     }
 
     /// <summary>

@@ -1,0 +1,265 @@
+# Level 1 (EnvWarehouse) from the start of the training to level 2's opening: our own route for the playthrough check
+# (scripts/playthrough-check.sh; the step language is documented on OniNextgen.Simulation.Playthrough). It names only
+# the level's identifiers (trigger volumes, consoles, flags, characters, objectives, function names) and uses console
+# lines as cheats: enemies are killed with chr_set_health, the player is moved with goto. The lessons themselves are
+# played with the keys (turns, runs, jumps, crouches, rolls, slides, flips, punches, kicks, combos, a throw, pick-ups,
+# shooting the range's glass targets). Cutscenes are skipped as the Esc key does.
+
+stage training: movement
+wait function train_movement_internal within 600
+wait stalled chr_wait_animtype within 4000          # the turn lesson: every key is locked, the mouse turns her
+turn 90
+wait stalled chr_wait_animtype within 600           # the run lesson
+input forward:60t
+wait active 10 within 1000
+goto volume trigger_volume_54
+wait function move2 within 60
+goto console 10
+use
+wait function move3 within 200
+wait stalled chr_wait_animation within 900          # the sprint lesson
+input sprint+forward:60t
+wait enabled tv_move4 within 1200
+goto volume tv_move4
+wait function move4 within 60
+wait ticks 70
+goto volume tv1                                      # the timed track: every marker, then its end
+goto volume tv2
+goto volume tv3
+goto volume tv4
+goto volume tv5
+goto volume tv6
+goto volume tv7
+goto volume tv8
+goto volume tv9
+goto volume tv10
+goto volume tv11
+goto volume tv12
+goto volume tv13
+goto volume tv14
+goto volume tv15
+goto volume tv16
+goto volume tv17
+goto volume tv_end
+wait function track_end within 60
+wait active 11 within 1200
+goto volume tv_review
+wait function review within 60
+goto console 11
+use
+wait function review2 within 200
+wait enabled tv_train_door within 600
+goto volume tv_train_door
+wait function train_door within 60
+wait ticks 400
+
+stage training: jumping
+goto volume tv_train_jump_copy
+wait function train_jump within 60
+wait stalled chr_wait_animtype within 1200          # a jump
+input jump:10t,wait:60t
+wait stalled chr_wait_animation within 1200         # a running jump
+input forward:30t,forward+jump:5t,wait:60t
+wait ticks 600
+
+stage training: crouching
+goto volume tv_train_crouch
+wait function train_crouch within 60
+wait stalled chr_wait_animtype within 1200          # crouch
+input crouch:40t
+wait enabled trigger_volume_71 within 1500
+goto volume trigger_volume_71
+wait function t71 within 60
+console chr_set_health demo3 0
+wait function crouch2 within 600
+wait stalled chr_wait_animtype within 1200          # crouch-run
+input crouch:15t,crouch+forward:40t,wait:20t
+wait stalled chr_wait_animation within 1200         # a roll from a run
+input forward:40t,forward+crouch:10t,wait:60t
+wait stalled chr_wait_animtype within 1200          # the back roll
+input crouch+back:10t,wait:60t
+wait stalled chr_wait_animstate within 1200         # a slide from a sprint
+input sprint+forward:60t,sprint+forward+crouch:10t,wait:60t
+wait stalled chr_wait_animtype within 3000          # a flip
+input jump:8t,jump+crouch:20t,wait:90t
+wait enabled tv_train_fighting within 3000
+
+stage training: fighting
+goto volume tv_train_fighting
+wait function train_fighting within 60
+wait stalled chr_wait_animtype within 1200          # punch
+input punch:3t,wait:40t
+wait stalled chr_wait_animtype within 1200          # kick
+input kick:3t,wait:40t
+wait stalled chr_wait_animtype within 1200          # two punches
+input punch:3t,wait:10t,punch:3t,wait:40t
+wait stalled chr_wait_animtype within 1200          # punch, punch, kick
+input punch:3t,wait:10t,punch:3t,wait:10t,kick:3t,wait:60t
+wait alive dum_hit_flash within 1500
+goto volume tv_train_hit_flash
+wait function train_hit_flash within 60
+goto character dum_hit_flash
+input punch:3t,wait:40t
+wait function hurt_dummy1 within 60
+wait alive dum_train_throw within 2400
+goto volume tv_train_throw
+wait function train_throw within 60
+wait stalled chr_wait_animtype within 600           # a throw
+goto character dum_train_throw
+input forward:6t,forward+punch:3t,wait:80t
+wait alive dum_train_block within 2400
+
+stage training: blocking
+goto volume tv_train_block
+wait function train_block within 60
+goto volume trigger_volume_46
+wait function train_block2 within 60
+wait alive dum_train_shoot within 4000
+
+stage training: firing range
+goto volume tv_train_shoot
+wait function train_shoot within 60
+wait ticks 30
+goto flag 7042                                       # the pistol
+input swap:3t,wait:60t
+wait stalled chr_wait_animtype within 600           # a shot
+input fire:3t,wait:60t
+shoot glass 3001 3018 within 600                     # the first magazine at the glass targets
+wait stalled chr_wait_animtype within 600           # out of ammo: a clip appears on flag 7042
+goto flag 7042
+input swap:3t,wait:60t
+input reload:3t,wait:90t
+shoot glass 3001 3018 within 600
+wait function targets_are_gone within 300
+wait stalled chr_wait_animtype within 600           # the rifle
+goto flag 7045
+input swap:3t,wait:60t
+wait ticks 60
+console chr_set_health dum_train_shoot 0
+wait function droid1_gone within 120
+wait ticks 60
+console chr_invincible dum_train_shoot2 0
+console chr_set_health dum_train_shoot2 0
+wait function droid2_gone within 120
+wait active 12 within 5000
+goto console 12
+use
+wait function lastreview within 200
+
+stage swing cutscene
+skip within 600                                      # stops at its letterbox 0; the health lesson follows
+
+stage office
+wait input within 3000
+goto volume trigger_volume_64
+wait function t64 within 60
+console chr_set_health A_t48 0
+wait function t48_dead within 60
+wait objective 1 within 3000                         # after the compass lesson
+
+stage loading bays
+goto console 1
+use
+wait function unlock6 within 200
+goto console 2
+use
+wait function unlock1 within 200
+wait input within 600
+wait alive Bay1_Thug_1 within 600
+console chr_set_health Bay1_Thug_1 0
+goto volume intro_enemies_tv
+wait function intro_enemies within 60
+wait alive Bay2_Thug_2 within 120
+console chr_set_health Bay2_Thug_1 0
+console chr_set_health Bay2_Thug_2 0
+goto console 3
+use
+wait function unlock2 within 200
+wait input within 600
+goto volume setup_bay3_tv
+wait function setup_bay3 within 60
+
+stage LSI
+goto volume find_body
+wait function Chung within 60
+skip within 600
+wait function checkLSI within 600
+goto point 423.9 51 -638.7                           # where the LSI lies
+input swap:3t,wait:60t
+goto volume gotLSI_tv
+wait objective 2 within 1500
+console chr_set_health Ambush_Striker_1 0
+console chr_set_health Mid_Thug_1 0
+console chr_set_health Mid_Thug_2 0
+
+stage upper bays
+goto volume trigger_volume_03
+wait function s2 within 60
+goto volume trigger_volume_05
+wait function t05 within 60
+console chr_set_health ambush_striker 0
+goto volume trigger_volume_07
+wait function t07 within 60
+console chr_set_health Top_Thug_5 0
+goto volume trigger_volume_69
+wait function t69 within 60
+console chr_set_health Top_Striker_1 0
+console chr_set_health Top_Comguy_1 0
+console chr_set_health Top_Thug_3 0
+goto volume spawn_mid2
+wait function spawn_mid2 within 60
+console chr_set_health Mid2_Striker_1 0
+console chr_set_health Mid2_Striker_2 0
+goto console 5
+use
+wait function unlock4 within 200
+wait input within 600
+goto volume trigger_volume_68
+wait function s3 within 60
+
+stage alarm cutscene
+goto volume trig_train_alarm
+wait function train_alarm within 60
+wait alive Bay4_Comguy_1 within 120
+goto console 6
+use
+wait function alarm_trig within 200
+skip within 600
+wait input within 1200
+console chr_set_health Alarm_Bay4_Striker_1 0
+console chr_set_health Alarm_Bay4_Striker_2 0
+console chr_set_health Bay5_Thug_2 0
+console chr_set_health Bay4_Comguy_1 0
+
+stage neutral and console 9
+goto volume spawn_bay6_top_tv
+wait function spawn_bay6_top within 60
+wait alive Bay6_Neutral_2 within 60
+console chr_set_health Bay6_Striker_1 0
+wait ticks 600
+goto character Bay6_Neutral_2
+use                                                  # the talk; then he runs to console 9
+wait function open_warehouse within 3000
+
+stage warehouse and countdown
+goto volume mid_warehouse_target
+wait function train_timer within 60
+wait objective 4 within 1200
+goto volume tv78
+wait function s4 within 60
+console chr_set_health WH_Striker_C 0
+wait function end_striker within 60
+goto console 8
+use
+wait function end_console within 200
+console trigvolume_kill 76
+goto volume trigger_volume_70
+wait function outro within 200
+
+stage outro
+skip within 600                                      # stops at win
+wait level 2 within 3000
+
+stage level 2 opening
+wait function intro within 600
+wait ticks 600

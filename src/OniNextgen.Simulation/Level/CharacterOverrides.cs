@@ -68,6 +68,7 @@ public sealed class CharacterOverrides : ILevelSystem
 
     private readonly LevelWorld _world;
     private readonly Dictionary<Fighter, CharacterOverride> _all = new();
+    private int _lessonTick = -1;
 
     public CharacterOverrides(LevelWorld world)
     {
@@ -256,6 +257,7 @@ public sealed class CharacterOverrides : ILevelSystem
     public void Hash(StateHasher hasher)
     {
         hasher.Add(_world.TakeControl ? 1 : 0);
+        hasher.Add(PlayerLesson ? 1 : 0);
         hasher.Add(_world.CameraStar?.Id ?? -1);
         foreach (var c in _world.Characters.All)
         {
@@ -357,8 +359,16 @@ public sealed class CharacterOverrides : ILevelSystem
             return CommandResult.Done();
         }
         var names = call.Args.Skip(1).Where(a => a.Type == BslType.String).Select(a => a.Text).ToList();
-        return met(ch, names) ? CommandResult.Done() : CommandResult.Stall;
+        if (met(ch, names)) return CommandResult.Done();
+        if (ch.Index == 0) _lessonTick = _world.Tick;
+        return CommandResult.Stall;
     }
+
+    /// <summary>
+    /// R-LessonControls: a script waited (in the last tick's script phase) for one of the player's animations, types or
+    /// states, as level 1's training lessons do: the next tick's controls are Oni's (she faces the camera heading).
+    /// </summary>
+    public bool PlayerLesson => _lessonTick >= 0 && _lessonTick >= _world.Tick - 1;
 
     /// <summary>The names that resolve (at most 16), each unknown one a warning (once per name).</summary>
     private static List<T> Names<T>(CommandContext call, IReadOnlyList<string> names, Func<string, T?> resolve, string kind) where T : struct
