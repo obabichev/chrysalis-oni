@@ -126,6 +126,30 @@ public class CharacterLifecycleTests
     }
 
     [Fact]
+    public void The_players_body_never_enters_the_corpse_ring_so_it_is_never_recycled()
+    {
+        var world = LevelWorlds.World(LevelWorlds.Data(new[] { "func void main(void) { }" }, characters: Corpses(2, 1)));
+        var hook = new ScriptPhase();
+        world.Add(hook);
+        world.Start();
+        var player = world.Player!;
+        hook.Next = () => player.SetHealth(0);
+        world.Step();
+        Assert.False(player.Alive);
+        Assert.DoesNotContain(player, world.Lifecycle.Ring.Bodies);
+
+        // Two more deaths overflow the one dynamic slot: her body stays in the world.
+        for (int i = 0; i < 2; i++)
+        {
+            var other = world.Combat.Spawn(CombatDriver.Konoko, new Vector3(-50 - 20 * i, 0, 0), 0, Idle, Teams.Syndicate);
+            hook.Next = () => other.SetHealth(0);
+            world.Step();
+        }
+        Assert.Contains(player, world.Combat.Fighters);
+        Assert.DoesNotContain(player, world.Lifecycle.Ring.Bodies);
+    }
+
+    [Fact]
     public void A_revived_character_gets_up_with_its_new_health_and_collides_again()
     {
         var (d, konoko, dummy) = CombatDriver.Duel(12);

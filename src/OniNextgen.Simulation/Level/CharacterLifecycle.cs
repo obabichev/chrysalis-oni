@@ -41,7 +41,7 @@ public sealed class CorpseRing(int dynamicSlots)
 /// <summary>
 /// The character lifecycle of a level (R-Death, R-Delete): in the CharacterEvents phase every death of the tick drops
 /// the character's death candy (<see cref="Drop"/>), puts the body in the <see cref="CorpseRing"/> (death-locked
-/// characters never enter it) and a recycled body leaves the world (<see cref="CombatWorld.Remove"/>). The ring's size
+/// characters and the player never enter it) and a recycled body leaves the world (<see cref="CombatWorld.Remove"/>). The ring's size
 /// is the level's dynamic corpse slots; a level without a corpse array keeps every body.
 /// </summary>
 public sealed class CharacterLifecycle(LevelWorld world) : ILevelSystem
@@ -66,7 +66,7 @@ public sealed class CharacterLifecycle(LevelWorld world) : ILevelSystem
         {
             if (e.Kind != CharacterEventKind.Died || !world.Combat.Fighters.Contains(e.Fighter)) continue;
             Drop(e.Fighter);
-            if (e.Fighter.DeathLocked) continue;
+            if (e.Fighter.DeathLocked || e.Fighter == world.Player) continue;   // her body stays (the death flow ends the level)
             Ring.Died(e.Fighter);
             if (Ring.LastRecycled is not { } body) continue;
             world.Combat.Remove(body);
