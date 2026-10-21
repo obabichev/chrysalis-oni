@@ -478,6 +478,26 @@ Footsteps play only when the character is on the ground, at the foot (left/right
   impulse when tripped; particles' AmbientSound/EndAmbientSound/ImpulseSound actions and impact effects cue at the
   particle (an ambient stays where it started; slot 2²⁰ + particle id; it stops with the particle).
 
+### 10.2 As built (milestone 5a Task 28, the Godot sound player)
+
+- `SoundPlayer` reads the world after every tick and never writes to it: the tick's cues (impulses, dialogue lines,
+  laser and particle ambients; silent cues play nothing), the script ambients and music straight from
+  `SoundState.Ambients` (a slot that appears starts, one that goes stops gracefully, volumes ramp as the world's —
+  so after a skip music is right again without special handling), the placed volumes (`PlacedVolumeMixer`, one voice
+  per ambient name at its loudest) and detail sounds, all in world ticks. AE level 1 with scripts for 3,600 ticks has
+  the same state hash (`d662d287930040e3`) windowed with sound, windowed with `--mute` and headless.
+- Ambients play gapless through one `AudioStreamGenerator` per track (0.25 s queued) at the first segment's rate; a
+  later segment of another rate is resampled (nearest sample). One-shots are `AudioStreamWav` of the decoded PCM.
+  Godot's own attenuation is off; the loudness is master × bus (settings file) × call × permutation × group volume ×
+  our linear distance factor, converted by R-SndVolume; Godot pans positioned voices (CanPan is not honoured: every
+  positioned sound pans) and the buses stay at 0 dB (`--mute` mutes Master). Impact-velocity scaling (§6.4) is not
+  applied (no impact speed reaches the player).
+- Listener: Konoko's feet + 15 units × the body scale with the play camera's facing in follow mode, the camera
+  director's pose otherwise. Detail sounds play at a random x/z offset within ±`SphereRadius` × 3 units.
+- The closure decoded in the background at load: level 1 880 samples (AE, 0.3–1.5 s), level 1 without scripts 740.
+  In level 1's first idle minute: 11 ambients (5 dialogue lines) and no one-shot; a short run with two punches 8
+  one-shots.
+
 ## 11. What levels 1–2 need [D]
 
 - **Level 1** (`EnvWarehouse`): dialogue 44 plain / 50 blocking / 4 interrupt distinct lines (115 blocking calls

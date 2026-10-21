@@ -43,6 +43,7 @@ public partial class PlayMode : Node3D
     private WeaponAssets _weaponAssets = new(Armory.Empty);
     private ParticleView? _particles;
     private LevelObjectsView? _objects;
+    private SoundPlayer _sound = null!;
     private PlayCamera _camera = null!;
     private PlayerSetup? _setup;
     private LevelWorld? _levelWorld;
@@ -150,7 +151,12 @@ public partial class PlayMode : Node3D
         _camera = new PlayCamera { Name = "PlayCamera" };
         AddChild(_camera);
         _hud = new WeaponHud(this);
+        _sound = new SoundPlayer { Name = "Sound" };
+        AddChild(_sound);
     }
+
+    /// <summary>The level's sounds (milestone 5a): attached while a level world plays.</summary>
+    public SoundPlayer Sound => _sound;
 
     /// <summary>Quitting during Play frees the fighters and the collision world's shapes before Godot checks for leaks.</summary>
     public override void _ExitTree() => Stop();
@@ -193,6 +199,7 @@ public partial class PlayMode : Node3D
         AddChild(_objects);
         _objects.Build(_levelWorld, textures);
         _objects.SetVolumesVisible(level?.CollisionVisible == true);
+        _sound.Attach(_levelWorld);
         _script = script;
         _scriptTick = 0;
         Check = script is null ? null : new WalkCheck(expectJump: script.Text.Contains("jump", StringComparison.Ordinal));
@@ -309,6 +316,7 @@ public partial class PlayMode : Node3D
         Duel = null;
         Range = null;
         _rangeHoldsFire = false;
+        _sound.Detach();
         foreach (var view in _views) view.Free();
         _views.Clear();
         foreach (var item in _items.Values) item.Free();
@@ -506,6 +514,7 @@ public partial class PlayMode : Node3D
             }
         _levelWorld.Step();
         _objects?.AfterTick();
+        _sound.AfterTick();
         SyncPieces();
         SyncViews();
         foreach (var view in _views) view.AfterTick();
@@ -649,7 +658,8 @@ public partial class PlayMode : Node3D
                             "LMB fire · MMB fire2 · R reload · Q pick up/holster · E drop · B weapon rack";
             var particles = _world.Particles;
             string shots = $"particles {particles.Particles.Count} (dropped {particles.Dropped}) · drawn {_particles?.Drawn ?? 0} " +
-                           $"in {_particles?.DrawCalls ?? 0} draw calls";
+                           $"in {_particles?.DrawCalls ?? 0} draw calls · sound {_sound.Playing}/{SoundPlayer.VoiceCount} voices, " +
+                           $"peak {AudioServer.GetBusPeakVolumeLeftDb(0, 0):0} dB";
             return $"{move}\nfight: health {p.Health}/{p.MaxHealth}{(p.Alive ? "" : " (dead: F5 respawns)")} · attack {attack} · " +
                    $"{(brain.InStance ? "combat stance" : "free movement")} · last hit {last}\n{weapon}\n{shots}\n{sparring}";
         }
@@ -680,7 +690,32 @@ public partial class PlayMode : Node3D
         _objects?.Sync(alpha);
         _camera.Aiming = p.Armed && p.Alive;   // R-ShoulderCam: over the shoulder while a weapon is drawn
         _camera.Follow(Target(p.Controller.InterpolatedPosition(alpha)), delta);
+        SyncListener(alpha);
         RenderHud();
+    }
+
+    /// <summary>
+    /// R-Listener: Konoko's head and the play camera's facing while the camera follows her; the camera director's pose
+    /// while it does not (cutscenes).
+    /// </summary>
+    private void SyncListener(float alpha)
+    {
+        var director = _levelWorld!.Camera;
+        if (director.Mode != CameraMode.Follow)
+        {
+            var pose = director.Pose;
+            var at = OniSpace.ToEngine(pose.Location);
+            var view = new Vector3(pose.View.X, pose.View.Y, pose.View.Z);
+            var up = new Vector3(pose.Up.X, pose.Up.Y, pose.Up.Z);
+            if (view.LengthSquared() > 1e-8f && up.LengthSquared() > 1e-8f && view.Cross(up).LengthSquared() > 1e-8f)
+            {
+                _sound.Sync(new Vector3(at.X, at.Y, at.Z), Basis.LookingAt(view, up));
+                return;
+            }
+        }
+        var head = OniSpace.ToEngine(_player!.Controller.InterpolatedPosition(alpha));
+        float height = SoundPlayer.ListenerHeight * OniSpace.Scale * (_setup?.Character.BodyScale ?? 1);
+        _sound.Sync(new Vector3(head.X, head.Y + height, head.Z), _camera.View.GlobalBasis);
     }
 
     /// <summary>

@@ -172,6 +172,14 @@ public class ViewerArgsTests
     }
 
     [Fact]
+    public void Mute_silences_the_sound_but_is_not_a_batch_flag()
+    {
+        Assert.True(ViewerArgs.Parse(new[] { "--level=1", "--play", "--mute" }).Mute);
+        Assert.False(ViewerArgs.Parse(new[] { "--level=1", "--mute" }).Batch);
+        Assert.False(ViewerArgs.Parse(new[] { "--level=1", "--play" }).Mute);
+    }
+
+    [Fact]
     public void Character_all_is_the_smoke_run()
     {
         Assert.True(ViewerArgs.Parse(new[] { "--character=all", "--exit-after-load" }).AllCharacters);

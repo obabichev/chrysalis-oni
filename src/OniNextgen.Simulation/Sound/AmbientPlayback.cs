@@ -20,18 +20,23 @@ public sealed class AmbientPlayback
     /// <summary>A PreventRepeat group rolls at most this many times [L].</summary>
     public const int MaxRolls = 10;
 
-    private readonly SoundLibrary _library;
     private readonly Random _random;
-    private readonly Dictionary<string, int> _lastPick = new(StringComparer.Ordinal);
+    private readonly GroupPicker _picker;
     private bool _played1, _played2;
 
     public AmbientPlayback(AmbientSound ambient, SoundLibrary library, Random random)
     {
         Ambient = ambient;
-        _library = library;
         _random = random;
+        _picker = new GroupPicker(library, random);
         Stage = Group(ambient.In) is not null ? AmbientStage.In : AmbientStage.Body;
     }
+
+    /// <summary>The group and permutation of the last pick (its volume and pitch ranges), null before the first.</summary>
+    public (SoundGroup Group, SoundPermutation Permutation)? Picked { get; private set; }
+
+    /// <summary>The picker this playback uses (the volume and pitch of a pick).</summary>
+    public GroupPicker Picker => _picker;
 
     public AmbientSound Ambient { get; }
     public AmbientStage Stage { get; private set; }
@@ -90,29 +95,12 @@ public sealed class AmbientPlayback
     /// <summary>A detail sound's sample (null: the ambient has none).</summary>
     public string? NextDetail() => Pick(Ambient.Detail);
 
-    /// <summary>The weighted pick of a group's permutation (PreventRepeat rolls again on the last pick).</summary>
+    /// <summary>The weighted pick of a group's permutation (PreventRepeat rolls again on the last pick): its sample.</summary>
     public string? Pick(string? groupName)
     {
-        if (Group(groupName) is not { Permutations.Count: > 0 } group) return null;
-        int total = group.Permutations.Sum(p => p.Weight);
-        int index = 0;
-        for (int roll = 0; roll < MaxRolls; roll++)
-        {
-            int target = _random.Next(total + 1), sum = 0;
-            index = group.Permutations.Count - 1;
-            for (int i = 0; i < group.Permutations.Count; i++)
-            {
-                sum += group.Permutations[i].Weight;
-                if (sum >= target)
-                {
-                    index = i;
-                    break;
-                }
-            }
-            if (!group.PreventRepeat || group.Permutations.Count < 2 || _lastPick.GetValueOrDefault(group.Name, -1) != index) break;
-        }
-        _lastPick[group.Name] = index;
-        return group.Permutations[index].Sample;
+        if (_picker.Pick(groupName) is not { } pick) return null;
+        Picked = pick;
+        return pick.Permutation.Sample;
     }
 
     private string? Out()
@@ -121,5 +109,5 @@ public sealed class AmbientPlayback
         return Pick(Ambient.Out);
     }
 
-    private SoundGroup? Group(string? name) => string.IsNullOrEmpty(name) ? null : _library.Group(name);
+    private SoundGroup? Group(string? name) => _picker.Group(name);
 }

@@ -81,6 +81,8 @@ public partial class Main : Node3D
         AddChild(_play);
         _play.ScriptFinished += OnScriptFinished;
         _play.DuelFailed += message => Fail($"Duel: {message}");
+        SoundPlayer.CreateBuses(_args.Mute);
+        _play.Sound.Settings = _settings;
         _play.RangeFailed += message => Fail($"Range: {message}");
 
         var ui = new CanvasLayer();
@@ -291,7 +293,7 @@ public partial class Main : Node3D
                 (Armory Armory, IReadOnlyDictionary<string, ParticleArt> Art)? weapons = play && armory is null ? LoadArmory(data) : null;
                 var progress = new LoadOptions { Progress = p => _loading.Report(0.8f * p) };
                 var forPlay = play
-                    ? LevelDataLoader.Load(data, number, weapons?.Armory ?? armory!, new LevelDataOptions(Scripts: !_args.NoScripts, Load: progress))
+                    ? LevelDataLoader.Load(data, number, weapons?.Armory ?? armory!, new LevelDataOptions(Scripts: !_args.NoScripts, TextEncoding: _settings.TextEncoding, Load: progress))
                     : null;
                 // The level's environment particle classes (forcefields, lock lights…) need their art too (milestone 5a).
                 var levelArt = forPlay?.Particles is { } library
