@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
 using Godot;
@@ -10,16 +9,13 @@ namespace OniNextgen.Game;
 /// The intro video (R-VIDEO, spec §7.23; cutscenes.md §10): the vanilla data's <c>intro.bik</c> (Bink 1, which Godot
 /// cannot play) is converted once with ffmpeg to Ogg Theora in the user folder (<c>user://video/intro.ogv</c>; never
 /// next to the data or in the repository) and played full screen at start-up; any key or click skips it. Without the
-/// file (AE has none), without ffmpeg or when the conversion fails it is skipped silently.
+/// file (AE has none), without ffmpeg or when the conversion fails or times out it is skipped (a log line;
+/// <see cref="IntroConversion"/>).
 /// </summary>
 public static partial class IntroVideo
 {
     public const string BinkName = "intro.bik";
     public const string CachePath = "user://video/intro.ogv";
-
-    /// <summary>The ffmpeg arguments of the conversion (input, output).</summary>
-    public static string[] Arguments(string input, string output) =>
-        new[] { "-y", "-loglevel", "error", "-i", input, "-c:v", "libtheora", "-q:v", "7", "-c:a", "libvorbis", "-q:a", "5", output };
 
     /// <summary>
     /// Plays the intro over everything (converting it first if needed, with a "preparing" line; a key skips that too and
@@ -85,30 +81,12 @@ public static partial class IntroVideo
         });
     }
 
-    /// <summary>Converts the Bink file with ffmpeg into <paramref name="output"/> (through a temporary file); false when it cannot.</summary>
+    /// <summary>Converts the Bink file with ffmpeg into <paramref name="output"/>; false when it cannot.</summary>
     private static bool Convert(string bink, string output)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(output)!);
-        string partial = output + ".part.ogv";
-        try
-        {
-            var start = new ProcessStartInfo("ffmpeg") { RedirectStandardError = true, RedirectStandardOutput = true, UseShellExecute = false };
-            foreach (string argument in Arguments(bink, partial)) start.ArgumentList.Add(argument);
-            using var process = Process.Start(start);
-            if (process is null) return false;
-            process.StandardOutput.ReadToEnd();
-            process.StandardError.ReadToEnd();
-            process.WaitForExit();
-            if (process.ExitCode != 0 || !File.Exists(partial)) return false;
-            File.Move(partial, output, overwrite: true);
-            GD.Print($"intro: converted {bink} to {output}");
-            return true;
-        }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
-        {
-            GD.Print($"intro: not played ({ex.Message})");
-            return false;
-        }
+        if (!IntroConversion.Run(bink, output, message => GD.Print(message))) return false;
+        GD.Print($"intro: converted {bink} to {output}");
+        return true;
     }
 
     /// <summary>Any key or click skips.</summary>
