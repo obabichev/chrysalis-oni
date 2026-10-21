@@ -443,6 +443,14 @@ Godot 4 plays only Ogg Theora natively; this ffmpeg has `libtheora` and `libvorb
 conversion of R-VIDEO works here. The original played the intro once before level 0 loads and the outro after the
 level 19 win splash.
 
+As built (milestone 5a Task 29): Play converts `intro.bik` once with `ffmpeg -i intro.bik -c:v libtheora -q:v 7
+-c:a libvorbis -q:a 5` into `user://video/intro.ogv` (vanilla: 7 MB, 91 s, 512 × 384 at 15 fps, a few seconds on the
+M1 Max) and plays it at every interactive start (not in batch runs, not with `--no-intro`), 4:3 in any window; any key
+or click skips it, also while it is still being converted (the conversion then finishes in the background).
+The splash screens are `TXMB` mosaics (`training_splash_screen`: 640 × 480 from six tiles, 256 + 256 + 128 wide in two
+rows of 256, cut to 480), drawn over black keeping their aspect. Portraits are drawn at their virtual position scaled
+by width/1024 and height/768 (mirrored by a negative width); level 1 names 8 portrait textures, level 2 11, all found.
+
 ## 11. Open questions
 
 1. Did the shipped game (retail 2001 / AE) let players skip cutscenes? Our engine source has the machinery but no

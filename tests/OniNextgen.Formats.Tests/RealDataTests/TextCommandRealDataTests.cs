@@ -77,4 +77,31 @@ public class TextCommandRealDataTests(ITestOutputHelper output)
             output.WriteLine($"{set} L2: {consoles.Count} consoles, objective pages {string.Join(' ', Names(world, "objective_set"))}, target flags {string.Join(' ', targets)}");
         }
     }
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Splash_screens_portraits_and_pictures_are_found_by_name()
+    {
+        foreach (int number in new[] { 1, 2 })
+            foreach (var (set, world) in Worlds(number))
+            {
+                var data = world.Data;
+                var names = LevelDataLoader.PresentationTextures(data.Scripts, data.Text).ToList();
+                var named = names.Where(n => !n.StartsWith("PSpc", StringComparison.Ordinal) && !IsPicture(data, n)).ToList();
+                var pictures = data.Text.Consoles.SelectMany(c => c.Pages).Concat(data.Text.Objectives?.Pages ?? Array.Empty<Formats.Templates.TextPage>())
+                    .Select(p => p.Picture).OfType<string>().Distinct().ToList();
+                output.WriteLine($"{set} L{number}: {named.Count} splash/portrait textures ({string.Join(" ", named)}), pictures {string.Join(" ", pictures)}");
+                Assert.All(named, n => Assert.True(data.NamedTextures.ContainsKey(n), n));
+                Assert.All(pictures, p => Assert.True(data.NamedTextures.ContainsKey("TXMP" + p) || data.NamedTextures.ContainsKey("PSpc" + p), p));
+                Assert.Contains(names, n => n.StartsWith("TXMP", StringComparison.Ordinal));
+                if (number == 1)   // level 2 shows no splash screen
+                {
+                    Assert.Equal(2, named.Count(n => n.StartsWith("TXMB", StringComparison.Ordinal)));
+                    var splash = data.NamedTextures["TXMBtraining_splash_screen"];
+                    Assert.Equal((640, 480), (splash.Width, splash.Height));
+                }
+            }
+    }
+
+    private static bool IsPicture(LevelData data, string name) =>
+        data.Text.Consoles.SelectMany(c => c.Pages).Concat(data.Text.Objectives?.Pages ?? Array.Empty<Formats.Templates.TextPage>())
+            .Any(p => p.Picture is { } picture && name.Equals("TXMP" + picture, StringComparison.OrdinalIgnoreCase));
 }

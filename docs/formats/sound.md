@@ -498,6 +498,17 @@ Footsteps play only when the character is on the ground, at the foot (left/right
   In level 1's first idle minute: 11 ambients (5 dialogue lines) and no one-shot; a short run with two punches 8
   one-shots.
 
+### 10.3 As built (milestone 5a Task 29, text on screen)
+
+- The UI font is a `SystemFont` (Helvetica Neue, Arial, Segoe UI, DejaVu Sans, Noto Sans; Godot's default as the
+  fallback); every decoded string of levels 1 and 2 of both sets has its glyphs (`text glyphs missing: 0
+  (windows-1251)` at load).
+- Messages are drawn centred from 16 % of the window height down, subtitles centred above the HUD (ending at 86 %),
+  in the lower letterbox bar while it is up; colour spans as §5.4 (e.g. the cyan `TAB` of `xtabhypo`); a shadow
+  under every line. Text consoles are a modal page reader (picture: `TXMP` or `PSpc` of the page's name; a `PSpc` is
+  drawn as its whole texture; headings in their stored colour, larger and bold), e.g. `level_1a`'s orange heading,
+  three paragraphs and the picture `level_1_part` (`TXMPh_01`, 128 × 32).
+
 ## 11. What levels 1–2 need [D]
 
 - **Level 1** (`EnvWarehouse`): dialogue 44 plain / 50 blocking / 4 interrupt distinct lines (115 blocking calls

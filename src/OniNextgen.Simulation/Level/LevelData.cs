@@ -62,7 +62,9 @@ public sealed class LevelData : IDisposable
 
     /// <summary>
     /// Textures the presentation finds by name (<see cref="Formats.Domain.NamedTextures"/>): the console screens
-    /// (<see cref="Consoles.ScreenNames"/>), keyed by full instance name, case ignored; names found nowhere are absent.
+    /// (<see cref="Consoles.ScreenNames"/>) and the splash screens, portraits and text pictures
+    /// (<see cref="LevelDataLoader.PresentationTextures"/>), keyed by full instance name, case ignored; names found
+    /// nowhere are absent.
     /// </summary>
     public IReadOnlyDictionary<string, Texture> NamedTextures { get; init; } = new Dictionary<string, Texture>();
 
@@ -97,6 +99,7 @@ public static class LevelDataLoader
         IReadOnlyList<PowerUpPlacement> powerUps;
         var classes = new Dictionary<string, CombatClass>(StringComparer.Ordinal);
         GameSoundSources gameSounds;
+        var text = GameTextLoader.Load(data, level, options.TextEncoding, load);
         var scripts = options.Scripts && ScriptFolder.Find(data.Folder, geometry.Name) is { } folder ? ScriptFolder.Load(folder) : null;
         Dictionary<string, MoveAnimation> scriptAnimations;
         IReadOnlyDictionary<string, Texture> namedTextures;
@@ -116,10 +119,10 @@ public static class LevelDataLoader
             progress?.Invoke(0.9f);
             gameSounds = GameSoundSourcesLoader.Load(data, files, classes.Keys);
             scriptAnimations = LoadScriptAnimations(files, scripts, classes.Values);
-            namedTextures = Formats.Domain.NamedTextures.Load(files, Consoles.ScreenNames(objects));
+            namedTextures = Formats.Domain.NamedTextures.Load(files,
+                Consoles.ScreenNames(objects).Concat(PresentationTextures(scripts, text)));
         }
 
-        var text = GameTextLoader.Load(data, level, options.TextEncoding, load);
         var sounds = SoundLibraryLoader.Load(data, level, load);
         progress?.Invoke(1f);
         var start = placements.FirstOrDefault(p => p.IsPlayer);
@@ -173,6 +176,31 @@ public static class LevelDataLoader
                 return new InstanceRef(file, d.Index);
         }
         return null;
+    }
+
+    /// <summary>
+    /// The full names of the textures the scripts and the text show by name: every <c>splash_screen</c> picture
+    /// (<c>TXMB</c> + its literal argument), every <c>cinematic_start</c> portrait (<c>TXMP</c> + its first argument) and
+    /// every text console and objective page picture (<c>TXMP</c> and <c>PSpc</c> + its name: the page records only the
+    /// name), distinct ignoring case.
+    /// </summary>
+    public static IEnumerable<string> PresentationTextures(ScriptLoad? scripts, GameText text)
+    {
+        var names = new List<string>();
+        foreach (var call in (scripts?.Files ?? Array.Empty<ScriptFile>()).SelectMany(f => f.Functions).SelectMany(f => Calls(f.Body)))
+        {
+            string? tag = call.Name switch { "splash_screen" => "TXMB", "cinematic_start" => "TXMP", _ => null };
+            if (tag is null || call.Args.Count == 0) continue;
+            string name = call.Args[0] switch { Literal l => l.Value.Text, NameRef n => n.Name, _ => "" };
+            if (name.Length > 0) names.Add(tag + name);
+        }
+        var pages = text.Consoles.SelectMany(c => c.Pages).Concat(text.Objectives?.Pages ?? Array.Empty<TextPage>());
+        foreach (var picture in pages.Select(p => p.Picture).OfType<string>())
+        {
+            names.Add("TXMP" + picture);
+            names.Add("PSpc" + picture);
+        }
+        return names.Distinct(StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>Every call in a statement, nested calls included (the loader's and the sound closure's scan of the scripts).</summary>

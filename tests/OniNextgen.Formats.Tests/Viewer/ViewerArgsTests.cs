@@ -180,6 +180,15 @@ public class ViewerArgsTests
     }
 
     [Fact]
+    public void No_intro_and_keep_modals_parse_and_are_not_batch_flags()
+    {
+        var args = ViewerArgs.Parse(new[] { "--level=1", "--play", "--no-intro", "--keep-modals" });
+        Assert.Equal((true, true, false), (args.NoIntro, args.KeepModals, args.Batch));
+        var plain = ViewerArgs.Parse(new[] { "--level=1" });
+        Assert.Equal((false, false), (plain.NoIntro, plain.KeepModals));
+    }
+
+    [Fact]
     public void Character_all_is_the_smoke_run()
     {
         Assert.True(ViewerArgs.Parse(new[] { "--character=all", "--exit-after-load" }).AllCharacters);

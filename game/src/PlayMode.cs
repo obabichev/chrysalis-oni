@@ -44,6 +44,11 @@ public partial class PlayMode : Node3D
     private ParticleView? _particles;
     private LevelObjectsView? _objects;
     private SoundPlayer _sound = null!;
+    private HudLayer _hudLayer = null!;
+    private TextConsoleScreen _consoleScreen = null!;
+    private SplashScreen _splashScreen = null!;
+    private DeathScreen _deathScreen = null!;
+    private bool _modalShown, _deathShown;
     private PlayCamera _camera = null!;
     private PlayerSetup? _setup;
     private LevelWorld? _levelWorld;
@@ -153,7 +158,28 @@ public partial class PlayMode : Node3D
         _hud = new WeaponHud(this);
         _sound = new SoundPlayer { Name = "Sound" };
         AddChild(_sound);
+        _hudLayer = new HudLayer { Name = "Hud" };
+        AddChild(_hudLayer);
+        // The modal screens (milestone 5a): over the HUD, under the debug overlay's own layer.
+        var screens = new CanvasLayer { Name = "Screens", Layer = 20 };
+        AddChild(screens);
+        screens.AddChild(_consoleScreen = new TextConsoleScreen { Name = "TextConsole" });
+        screens.AddChild(_splashScreen = new SplashScreen { Name = "Splash" });
+        screens.AddChild(_deathScreen = new DeathScreen { Name = "Death" });
+        _consoleScreen.SetPictures(_hudLayer.Named);
     }
+
+    /// <summary>The text, HUD and cutscene presentation (milestone 5a).</summary>
+    public HudLayer Hud => _hudLayer;
+
+    /// <summary>A modal or death screen is up: it has the keys and the mouse.</summary>
+    public bool ScreenOpen => _consoleScreen.Visible || _splashScreen.Visible || _deathScreen.Visible;
+
+    /// <summary>Raised when a screen opens or closes (the mouse is freed or captured again).</summary>
+    public event Action? ScreensChanged;
+
+    /// <summary>The death screen's choice: true = retry from the last save point, false = restart the level.</summary>
+    public event Action<bool>? DeathChosen;
 
     /// <summary>The level's sounds (milestone 5a): attached while a level world plays.</summary>
     public SoundPlayer Sound => _sound;
@@ -317,6 +343,11 @@ public partial class PlayMode : Node3D
         Range = null;
         _rangeHoldsFire = false;
         _sound.Detach();
+        _consoleScreen.Hide();
+        _splashScreen.Hide();
+        _deathScreen.Hide();
+        _modalShown = _deathShown = false;
+        _hudLayer.Sync(null, 1);
         foreach (var view in _views) view.Free();
         _views.Clear();
         foreach (var item in _items.Values) item.Free();
@@ -506,6 +537,7 @@ public partial class PlayMode : Node3D
             brain.Input = MouseFree ? held.WithoutAttacks() : held;   // the F10 panel frees the mouse: a click there never attacks
         }
         _fireClicked = _altFireClicked = _punchClicked = _kickClicked = false;
+        if (ShowModal()) return;
         foreach (var (tick, line) in ExecLines)
             if (tick == _levelWorld.Tick)
             {
@@ -527,7 +559,47 @@ public partial class PlayMode : Node3D
             _rangeHoldsFire = false;
             UpdatePartners();   // the roster's settings again: they fight
         }
+        if (_levelWorld.Outcome == LevelOutcome.Lost && !_deathShown)
+        {
+            _deathShown = true;
+            _deathScreen.Open(() => Choose(true), () => Choose(false));
+            ScreensChanged?.Invoke();
+        }
         if (_script is not null && ++_scriptTick == _script.TotalTicks) ScriptFinished?.Invoke();
+    }
+
+    private void Choose(bool retry)
+    {
+        ScreensChanged?.Invoke();
+        DeathChosen?.Invoke(retry);
+    }
+
+    /// <summary>
+    /// R-BslModal: a modal screen the scripts opened shows (unless the world dismisses them itself, as batch runs do);
+    /// the world stands still until it closes and <see cref="LevelWorld.DismissModal"/> lets the script go on. True
+    /// while one is up (the scripted input still counts its ticks, so a screenshot can show it).
+    /// </summary>
+    private bool ShowModal()
+    {
+        var world = _levelWorld!;
+        if (world.Modal is not { } modal || world.Options.AutoDismissModals) return false;
+        if (_modalShown)
+        {
+            if (_script is not null && ++_scriptTick == _script.TotalTicks) ScriptFinished?.Invoke();
+            return true;
+        }
+        _modalShown = true;
+        _hudLayer.Sync(world, 1);   // the screens' pictures are the level's named textures
+        void Closed()
+        {
+            _modalShown = false;
+            if (ReferenceEquals(world, _levelWorld)) world.DismissModal();
+            ScreensChanged?.Invoke();
+        }
+        if (modal.Kind == ModalKind.TextConsole && modal.Console is { } console) _consoleScreen.Open(console, Closed);
+        else _splashScreen.Open(_hudLayer.Named("TXMB" + modal.Texture), Closed);
+        ScreensChanged?.Invoke();
+        return true;
     }
 
     public override void _Process(double delta)
@@ -546,7 +618,7 @@ public partial class PlayMode : Node3D
     /// </summary>
     public override void _UnhandledInput(InputEvent e)
     {
-        if (_player is null || Paused || _script is not null || !_camera.Current) return;
+        if (_player is null || Paused || _script is not null || !_camera.Current || ScreenOpen) return;
         bool captured = Input.MouseMode == Input.MouseModeEnum.Captured;
         if (e is InputEventMouseMotion motion && captured) _camera.Look(motion.Relative);
         else if (e.IsActionPressed(PlayInput.ZoomIn)) _camera.Zoom(-1);
@@ -692,6 +764,7 @@ public partial class PlayMode : Node3D
         _camera.Follow(Target(p.Controller.InterpolatedPosition(alpha)), delta);
         SyncListener(alpha);
         RenderHud();
+        _hudLayer.Sync(_camera.Current ? _levelWorld : null, alpha);
     }
 
     /// <summary>
@@ -725,7 +798,10 @@ public partial class PlayMode : Node3D
     private void RenderHud()
     {
         if (_hud is null) return;
-        if (!_camera.Current || _world is null || _player is null)
+        var cutscene = _levelWorld?.Cutscene;
+        bool hidden = cutscene is null || cutscene.HudHidden || cutscene.Skipping
+                      || !_levelWorld!.Text.UiShown.GetValueOrDefault("right", true);
+        if (!_camera.Current || _world is null || _player is null || hidden)
         {
             _hud.Hide();
             return;

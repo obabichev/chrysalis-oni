@@ -83,6 +83,10 @@ public partial class Main : Node3D
         _play.DuelFailed += message => Fail($"Duel: {message}");
         SoundPlayer.CreateBuses(_args.Mute);
         _play.Sound.Settings = _settings;
+        _play.Hud.Settings = _settings;
+        _play.ScreensChanged += UpdatePlayFocus;
+        // Until Task 30's checkpoints: both choices of the death screen restart the level.
+        _play.DeathChosen += retry => { _ = LoadLevelAsync(_levelNumber, play: true); };
         _play.RangeFailed += message => Fail($"Range: {message}");
 
         var ui = new CanvasLayer();
@@ -235,8 +239,14 @@ public partial class Main : Node3D
         _overlay.SetData(data.Folder, data.Edition);
         GD.Print($"data: {data.Folder} ({data.Edition}), levels {string.Join(", ", data.LevelNumbers)}");
         _ = FillPickerAsync(data);
-        if (_args.Character is not null) _ = RunCharacterArgsAsync();
-        else if (_args.Level is int number) _ = LoadLevelAsync(number, _args.Play);
+        void Continue()
+        {
+            if (_args.Character is not null) _ = RunCharacterArgsAsync();
+            else if (_args.Level is int number) _ = LoadLevelAsync(number, _args.Play);
+        }
+        // R-VIDEO: the intro plays at start-up (vanilla only; never in batch runs or with --no-intro).
+        if (_args.Batch || _args.NoIntro) Continue();
+        else IntroVideo.PlayIfAvailable(this, data.Folder, Continue);
     }
 
     private async Task FillPickerAsync(GameData data)
@@ -314,6 +324,10 @@ public partial class Main : Node3D
                 _levelData = levelData;
                 levelData = null;
                 StartPlay(_levelData);
+                // The ruling "Text from the user's files": every decoded string of the level must have its glyphs.
+                var missing = UiFonts.Missing(_levelData.Text.AllText);
+                GD.Print($"text glyphs missing: {missing.Count}{(missing.Count > 0 ? $" ({string.Concat(missing.Take(40))})" : "")} " +
+                         $"({_levelData.Text.Encoding.WebName})");
             }
             long totalMs = clock.ElapsedMilliseconds;
 
@@ -438,7 +452,8 @@ public partial class Main : Node3D
         var options = new LevelWorldOptions
         {
             SavePoint = _args.FromSave ?? 0, Scripts = !_args.NoScripts, Trace = _args.ScriptTrace,
-            AutoDismissModals = true,   // until the modal screens are drawn (Task 29)
+            // Modal screens are shown and dismissed by the player; unattended runs dismiss them (unless --keep-modals).
+            AutoDismissModals = _args.Batch && !_args.KeepModals,
             Combat = new CombatSettings { DisableFade = !_args.WeaponFade }, FlipLift = _args.FlipLift,
             PlayerStart = _args.Spawn is [var x, var y, var z, var degrees]
                 ? (new System.Numerics.Vector3(x, y, z), Mathf.DegToRad(degrees))
@@ -512,6 +527,8 @@ public partial class Main : Node3D
         if (!_play.Active) return;
         bool playing = !_picker.Visible && !_flying;
         _play.Paused = !playing;
+        // A modal or death screen needs the mouse (its buttons) and has the keys.
+        playing &= !_play.ScreenOpen;
         // The sparring panel keeps the fight going but needs the mouse: a world click must not take it back.
         _play.MouseFree = _sparring.Visible;
         if (!_args.Batch) Input.MouseMode = playing && !_sparring.Visible ? Input.MouseModeEnum.Captured : Input.MouseModeEnum.Visible;
