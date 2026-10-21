@@ -244,9 +244,9 @@ wait function open_warehouse within 3000
 stage warehouse and countdown
 goto volume mid_warehouse_target
 wait function train_timer within 60
+wait function s4 within 60                           # the same volume starts both
 wait objective 4 within 1200
 goto volume tv78
-wait function s4 within 60
 console chr_set_health WH_Striker_C 0
 wait function end_striker within 60
 goto console 8

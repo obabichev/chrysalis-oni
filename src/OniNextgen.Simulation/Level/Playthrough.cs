@@ -13,8 +13,8 @@ namespace OniNextgen.Simulation;
 /// <item><c>wait CONDITION [within TICKS]</c>: no buttons until the condition holds; it fails after TICKS (default
 /// <see cref="DefaultTimeout"/>) ticks. Conditions: <c>volume NAME</c> (the player is inside the trigger volume),
 /// <c>objective N</c> (the current objective), <c>function NAME</c> (the script function started, as a task or a call,
-/// since the previous wait or skip step began: the steps between, such as the <c>goto</c> that triggers it, count, an
-/// entry from before that does not), <c>dead NAME</c> (the character is dead or gone), <c>alive NAME</c>, <c>level N</c>
+/// since the last wait on anything else or skip: the steps between, such as the <c>goto</c> that triggers it, count, and
+/// so do the function waits in a row after one trigger; an entry from before that does not), <c>dead NAME</c> (the character is dead or gone), <c>alive NAME</c>, <c>level N</c>
 /// (the level being played), <c>ticks N</c> (N ticks pass), <c>modal</c>, <c>nomodal</c>, <c>input</c> (the scripts let
 /// her move: <c>input 1</c>, no cutscene), <c>skippable</c> (a skip is offered), <c>stalled COMMAND</c> (a script task
 /// waits in that command, e.g. <c>chr_wait_animtype</c>: the lesson is ready for the move; not the stall the last such
@@ -72,7 +72,8 @@ public sealed class Playthrough
     };
 
     private readonly List<Step> _steps;
-    // The functions entered, with the step running when they were (a function wait counts those from _since on).
+    // The functions entered, with the step running when they were (a function wait counts those from _since on: the
+    // last wait on something else than a function, or skip).
     private readonly Dictionary<string, int> _entered = new(StringComparer.Ordinal);
     private int _index, _stepTicks, _ticks, _errors, _since;
     private float _yaw;
@@ -347,7 +348,7 @@ public sealed class Playthrough
 
     private void Advance()
     {
-        if (_steps[_index].Kind is Kind.Wait or Kind.Skip) _since = _index;
+        if (_steps[_index] is { Kind: Kind.Skip } or { Kind: Kind.Wait, Args: [not "function", ..] }) _since = _index;
         _index++;
         _stepTicks = 0;
     }

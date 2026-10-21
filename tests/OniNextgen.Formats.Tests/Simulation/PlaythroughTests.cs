@@ -105,8 +105,9 @@ public class PlaythroughTests
     [Fact]
     public void A_function_wait_counts_entries_since_the_previous_wait_only()
     {
-        // hall_in runs during the goto: the wait right after it sees it; behind another wait it is stale.
-        var fresh = Playthrough.Parse("goto volume hall\nwait function hall_in within 30");
+        // hall_in and yard_in run during the gotos: the function waits right after them see them (one after the other);
+        // behind a wait on something else it is stale.
+        var fresh = Playthrough.Parse("goto volume hall\ngoto volume yard\nwait function hall_in within 30\nwait function yard_in within 30");
         Drive(fresh, World());
         Assert.True(fresh.Finished, fresh.Status);
 
