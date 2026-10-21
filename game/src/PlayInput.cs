@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Godot;
 using OniNextgen.Simulation;
 
@@ -70,14 +71,25 @@ public static class PlayInput
     /// <see cref="PlayerInput.Hypo"/>): the level world applies <c>lock_keys</c> and <c>input</c> itself.
     /// </summary>
     public static PlayerInput Read(float cameraYaw, AimRay? aim, bool fireClicked = false, bool altFireClicked = false,
-        bool punchClicked = false, bool kickClicked = false) => new(
-        Input.GetActionStrength(Forward) - Input.GetActionStrength(Back),
-        Input.GetActionStrength(Right) - Input.GetActionStrength(Left),
-        cameraYaw, Input.IsActionPressed(Walk), Input.IsActionPressed(Sprint), Input.IsActionPressed(Jump),
-        Input.IsActionPressed(Crouch), Input.IsActionPressed(Punch) || punchClicked, Input.IsActionPressed(Kick) || kickClicked,
-        Input.IsActionPressed(Fire) || fireClicked, Input.IsActionPressed(AltFire) || altFireClicked,
-        Input.IsActionPressed(Reload), Input.IsActionPressed(Swap), Input.IsActionPressed(DropWeapon), aim,
-        Use: Input.IsActionPressed(Use), Hypo: Input.IsActionPressed(Hypo));
+        bool punchClicked = false, bool kickClicked = false, IReadOnlySet<string>? masked = null)
+    {
+        bool Held(string action) => masked?.Contains(action) != true && Input.IsActionPressed(action);
+        float Strength(string action) => masked?.Contains(action) == true ? 0 : Input.GetActionStrength(action);
+        return new(
+            Strength(Forward) - Strength(Back),
+            Strength(Right) - Strength(Left),
+            cameraYaw, Held(Walk), Held(Sprint), Held(Jump),
+            Held(Crouch), Held(Punch) || punchClicked, Held(Kick) || kickClicked,
+            Held(Fire) || fireClicked, Held(AltFire) || altFireClicked,
+            Held(Reload), Held(Swap), Held(DropWeapon), aim,
+            Use: Held(Use), Hypo: Held(Hypo));
+    }
+
+    /// <summary>The actions <see cref="Read"/> polls (what a closing screen's key may still be holding).</summary>
+    public static readonly IReadOnlyList<string> Controls = new[]
+    {
+        Forward, Back, Left, Right, Walk, Sprint, Jump, Crouch, Punch, Kick, Fire, AltFire, Reload, Swap, DropWeapon, Use, Hypo,
+    };
 
     private static void Add(string action, params Key[] keys)
     {

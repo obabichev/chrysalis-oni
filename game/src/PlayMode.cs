@@ -64,6 +64,12 @@ public partial class PlayMode : Node3D
     private SplashScreen _splashScreen = null!;
     private DeathScreen _deathScreen = null!;
     private bool _modalShown, _deathShown, _wonRaised;
+
+    /// <summary>
+    /// Controls held when a screen closed (the key that closed it among them): ignored until released, so closing a
+    /// text console with Space or Right, or a splash with a click, never jumps, strafes or attacks.
+    /// </summary>
+    private readonly HashSet<string> _swallowed = new();
     private ScriptConsole _console = null!;
     private CharacterLabels _labels = null!;
     private ColorRect _skipFade = null!;
@@ -417,6 +423,7 @@ public partial class PlayMode : Node3D
         _deathScreen.Hide();
         _console.Close();
         _modalShown = _deathShown = _wonRaised = false;
+        _swallowed.Clear();
         _skip = SkipPhase.None;
         _skipRequested = false;
         _skipFade.Visible = false;
@@ -621,7 +628,8 @@ public partial class PlayMode : Node3D
         else if (_console.Visible) brain.Input = new PlayerInput(0, 0, _camera.Yaw, Aim: aimRay);   // typing moves nobody
         else
         {
-            var held = PlayInput.Read(_camera.Yaw, aimRay, _fireClicked, _altFireClicked, _punchClicked, _kickClicked);
+            _swallowed.RemoveWhere(action => !Input.IsActionPressed(action));
+            var held = PlayInput.Read(_camera.Yaw, aimRay, _fireClicked, _altFireClicked, _punchClicked, _kickClicked, _swallowed);
             brain.Input = MouseFree ? held.WithoutAttacks() : held;   // the F10 panel frees the mouse: a click there never attacks
         }
         _fireClicked = _altFireClicked = _punchClicked = _kickClicked = false;
@@ -781,6 +789,7 @@ public partial class PlayMode : Node3D
         void Closed()
         {
             _modalShown = false;
+            SwallowHeldControls();
             _skipRequested = false;
             if (ReferenceEquals(world, _levelWorld)) world.DismissModal();
             ScreensChanged?.Invoke();
@@ -789,6 +798,13 @@ public partial class PlayMode : Node3D
         else _splashScreen.Open(_hudLayer.Named("TXMB" + modal.Texture), Closed);
         ScreensChanged?.Invoke();
         return true;
+    }
+
+    /// <summary>Every control held now is ignored until it is released (<see cref="_swallowed"/>).</summary>
+    private void SwallowHeldControls()
+    {
+        foreach (string action in PlayInput.Controls)
+            if (Input.IsActionPressed(action)) _swallowed.Add(action);
     }
 
     public override void _Process(double delta)
