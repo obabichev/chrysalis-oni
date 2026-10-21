@@ -614,7 +614,13 @@ public partial class PlayMode : Node3D
             return;
         }
         if (_skip == SkipPhase.FadeIn && ++_skipFrames >= SkipFadeTicks) _skip = SkipPhase.None;
-        if (ShowModal()) return;
+        if (ShowModal())
+        {
+            // A skip asked for before the screen opened belongs to the cutscene that was offered then, not to a later
+            // one after the screen (its keys never reach here while it is open).
+            _skipRequested = false;
+            return;
+        }
         foreach (var (tick, line) in ExecLines)
             if (tick == _levelWorld.Tick)
             {
@@ -757,6 +763,7 @@ public partial class PlayMode : Node3D
         void Closed()
         {
             _modalShown = false;
+            _skipRequested = false;
             if (ReferenceEquals(world, _levelWorld)) world.DismissModal();
             ScreensChanged?.Invoke();
         }
