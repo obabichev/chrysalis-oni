@@ -84,6 +84,9 @@ public sealed class CharacterOverrides : ILevelSystem
         return _all[fighter] = new CharacterOverride(c);
     }
 
+    /// <summary>The override record of <paramref name="fighter"/> if it has one; creates none (the labels read it).</summary>
+    public CharacterOverride? Find(Fighter fighter) => _all.GetValueOrDefault(fighter);
+
     /// <summary>
     /// R-Animate: plays <paramref name="animation"/>, a TRAM of its class, else of another class or one the level holds
     /// alone (<see cref="LevelData.ScriptAnimations"/>); false when there is none.

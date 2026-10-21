@@ -104,6 +104,38 @@ public class LevelWorldTests
     }
 
     [Fact]
+    public void A_death_between_ticks_or_after_the_fight_runs_its_die_script_on_the_next_tick()
+    {
+        // A console line (or --exec) between ticks, a countdown function or a die script can kill: the death is not
+        // lost with the next tick's think but handled in that tick's character events.
+        var first = SpawnTests.Placement(2, "first") with { Scripts = CharacterScripts.None with { Die = "died_first" } };
+        var second = SpawnTests.Placement(3, "second", x: 40) with { Scripts = CharacterScripts.None with { Die = "died_second" } };
+        var log = new List<string>();
+        var world = LevelWorlds.World(LevelWorlds.Data(new[]
+        {
+            "func void main(void)\n{\nai2_spawn first\nai2_spawn second\n}\n" +
+            "func void died_first(string who)\n{\nnote(who)\nchr_set_health second 0\n}\n" +
+            "func void died_second(string who)\n{\nnote(who)\n}",
+        }, placements: new[] { LevelWorlds.Player(), first, second }));
+        world.Add(new RecordingSystem(log, "-"));
+        world.Start();
+        world.Step();
+        world.Scripts.Execute("chr_set_health first 0");
+        Assert.DoesNotContain("note first", log);
+        world.Step();
+        Assert.Contains("note first", log);
+        Assert.DoesNotContain("note second", log);
+        Assert.False(world.Characters.Find(BslValue.Of("second"), includeDead: true)!.Fighter.Alive);
+        world.Step();
+        Assert.Contains("note second", log);
+        Assert.Equal(new[] { CharacterEventKind.Died }, world.Combat.CharacterEvents.Select(e => e.Kind));
+        world.Step();
+        Assert.Empty(world.Combat.CharacterEvents);
+        Assert.Single(log, l => l == "note first");
+        Assert.Single(log, l => l == "note second");
+    }
+
+    [Fact]
     public void The_hurt_script_runs_once_per_character()
     {
         var log = new List<string>();

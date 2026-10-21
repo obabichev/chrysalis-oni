@@ -70,6 +70,10 @@ public sealed class CombatWorld
     private readonly List<ShotEvent> _shots = new();
     private readonly List<WorldItem> _items = new();
     private readonly List<CharacterEvent> _events = new();
+    // Events raised after Act (die scripts, the level's later phases, console lines between ticks, the next tick's
+    // Timer phase): they belong to the next tick's list, so the next Think does not drop them.
+    private readonly List<CharacterEvent> _late = new();
+    private bool _acted = true;
     private readonly Dictionary<Fighter, CombatIntent> _intents = new();
     private int _nextId = 1, _nextItemId = 1;
 
@@ -113,7 +117,8 @@ public sealed class CombatWorld
 
     /// <summary>
     /// What happened to the characters this tick, in the order it happened (R-Hurt, R-Death): cleared when the tick's
-    /// brains think, filled while it runs.
+    /// brains think, filled until its <see cref="Act"/> ends; what happens after that (a die script, a console line
+    /// between ticks) opens the next tick's list.
     /// </summary>
     public IReadOnlyList<CharacterEvent> CharacterEvents => _events;
 
@@ -201,13 +206,17 @@ public sealed class CombatWorld
     }
 
     /// <summary>
-    /// The first half of a tick: the tick count advances, the last tick's character events are cleared and every living
+    /// The first half of a tick: the tick count advances, the last tick's character events are cleared (those raised
+    /// after its <see cref="Act"/> become this tick's first) and every living
     /// fighter's brain (its <see cref="Fighter.Driver"/> while it has one) decides on the world as the last tick left it.
     /// </summary>
     public void Think()
     {
         Tick++;
         _events.Clear();
+        _events.AddRange(_late);
+        _late.Clear();
+        _acted = false;
         _intents.Clear();
         foreach (var f in _fighters) _intents[f] = f.Alive ? (f.Driver ?? f.Brain).Think(this, f) : CombatIntent.None;
     }
@@ -239,6 +248,7 @@ public sealed class CombatWorld
         }
         foreach (var item in _items) item.Step(Level, Settings);
         _items.RemoveAll(i => i.Gone);
+        _acted = true;
     }
 
     internal void RecordShot(ShotEvent shot) => _shots.Add(shot);
@@ -246,7 +256,7 @@ public sealed class CombatWorld
     /// <summary>The fighter does nothing in this tick's <see cref="Act"/> (what it thought is dropped): <c>begin_cutscene</c> stands the player still.</summary>
     internal void CancelIntent(Fighter fighter) => _intents.Remove(fighter);
 
-    internal void RecordEvent(CharacterEvent e) => _events.Add(e);
+    internal void RecordEvent(CharacterEvent e) => (_acted ? _late : _events).Add(e);
 
     /// <summary>A landed part: blocked (R-Block) or a hit with its damage, knockback and reaction (all apply, R-Trade).</summary>
     private void Apply(Fighter attacker, Fighter victim, MoveAnimation attack, TramAttack part, int frame)

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using Godot;
 using OniNextgen.Formats.Domain;
@@ -18,6 +19,12 @@ namespace OniNextgen.Game;
 /// Milestone 5a: the fight is a <see cref="LevelWorld"/>'s, which runs the level's scripts (unless they are off) and
 /// owns the switchable pieces; it starts once the level's collision is in the physics space, and every physics tick
 /// steps it and copies the pieces that changed to the built level.
+/// Milestone 5a Task 30: the keys of the rulings "Use key" and "Other keys" (Ctrl and Tab go to the world raw; O shows
+/// the objective, L the labels, backquote the script console; Esc or Enter skip a cutscene), the camera director's pose
+/// as the view outside follow mode (the camera follows <see cref="LevelWorld.CameraStar"/>), the skip (R-SKIP-RUN,
+/// R-SKIP-BUDGET: a fade to black over <see cref="SkipFadeTicks"/> ticks, then whole ticks for at most
+/// <see cref="SkipBudgetMs"/> of wall time per physics tick until the span ends, then a fade back in), and the events
+/// Main turns into checkpoint files and level transitions (<see cref="CheckpointSaved"/>, <see cref="LevelWon"/>).
 /// </summary>
 public partial class PlayMode : Node3D
 {
@@ -32,6 +39,14 @@ public partial class PlayMode : Node3D
 
     /// <summary>Physics ticks to wait for the level's static body before giving up on the floor (she then falls).</summary>
     private const int SpawnTicks = 10;
+
+    /// <summary>R-SKIP-RUN: the skip's fade to black and back, in physics ticks each.</summary>
+    public const int SkipFadeTicks = 20;
+
+    /// <summary>R-SKIP-BUDGET: wall time spent running skipped ticks per physics tick (milliseconds).</summary>
+    public const double SkipBudgetMs = 12;
+
+    private enum SkipPhase { None, FadeOut, Running, FadeIn }
 
     private WeaponRack _rack = new();
     private bool _pendingRack;
@@ -48,7 +63,15 @@ public partial class PlayMode : Node3D
     private TextConsoleScreen _consoleScreen = null!;
     private SplashScreen _splashScreen = null!;
     private DeathScreen _deathScreen = null!;
-    private bool _modalShown, _deathShown;
+    private bool _modalShown, _deathShown, _wonRaised;
+    private ScriptConsole _console = null!;
+    private CharacterLabels _labels = null!;
+    private ColorRect _skipFade = null!;
+    private SkipPhase _skip;
+    private int _skipFrames, _skipTicks;
+    private bool _skipRequested;
+    private readonly Stopwatch _skipClock = new();
+    private Checkpoint? _lastContinue;
     private PlayCamera _camera = null!;
     private PlayerSetup? _setup;
     private LevelWorld? _levelWorld;
@@ -166,14 +189,40 @@ public partial class PlayMode : Node3D
         screens.AddChild(_consoleScreen = new TextConsoleScreen { Name = "TextConsole" });
         screens.AddChild(_splashScreen = new SplashScreen { Name = "Splash" });
         screens.AddChild(_deathScreen = new DeathScreen { Name = "Death" });
+        screens.AddChild(_console = new ScriptConsole { Name = "ScriptConsole", World = () => _levelWorld });
+        _console.Toggled += () => ScreensChanged?.Invoke();
         _consoleScreen.SetPictures(_hudLayer.Named);
+        // The skip's black (R-SKIP-RUN): over the HUD (which draws nothing while skipping), under the screens.
+        var fade = new CanvasLayer { Name = "SkipFade", Layer = 10 };
+        AddChild(fade);
+        fade.AddChild(_skipFade = new ColorRect
+        {
+            Color = new Color(0, 0, 0, 0), AnchorRight = 1, AnchorBottom = 1, MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false,
+        });
+        AddChild(_labels = new CharacterLabels { Name = "Labels", Visible = false });
     }
+
+    /// <summary>L: the character labels (<see cref="CharacterLabel"/>) are shown.</summary>
+    public bool LabelsVisible
+    {
+        get => _labels.Visible;
+        set => _labels.Visible = value;
+    }
+
+    /// <summary>Raised after a tick in which <c>save_game</c> stored a continue (<see cref="LevelFlow.Continue"/>; Main writes the file).</summary>
+    public event Action<Checkpoint>? CheckpointSaved;
+
+    /// <summary>Raised once when the level is won (<see cref="LevelOutcome.Won"/>; Main loads the next level).</summary>
+    public event Action? LevelWon;
+
+    /// <summary>A skip is fading out, running or fading in.</summary>
+    public bool SkipInProgress => _skip != SkipPhase.None;
 
     /// <summary>The text, HUD and cutscene presentation (milestone 5a).</summary>
     public HudLayer Hud => _hudLayer;
 
     /// <summary>A modal or death screen is up: it has the keys and the mouse.</summary>
-    public bool ScreenOpen => _consoleScreen.Visible || _splashScreen.Visible || _deathScreen.Visible;
+    public bool ScreenOpen => _consoleScreen.Visible || _splashScreen.Visible || _deathScreen.Visible || _console.Visible;
 
     /// <summary>Raised when a screen opens or closes (the mouse is freed or captured again).</summary>
     public event Action? ScreensChanged;
@@ -232,6 +281,9 @@ public partial class PlayMode : Node3D
         Paused = false;
         _started = false;
         _spawnTicks = 0;
+        _skip = SkipPhase.None;
+        _skipRequested = _wonRaised = false;
+        _lastContinue = null;
         var (at, facing) = options.PlayerStart ?? (_setup.Placement.Position, _setup.Facing);
         _startAt = at;
         _camera.Reset(Target(at), facing);
@@ -346,7 +398,13 @@ public partial class PlayMode : Node3D
         _consoleScreen.Hide();
         _splashScreen.Hide();
         _deathScreen.Hide();
-        _modalShown = _deathShown = false;
+        _console.Close();
+        _modalShown = _deathShown = _wonRaised = false;
+        _skip = SkipPhase.None;
+        _skipRequested = false;
+        _skipFade.Visible = false;
+        _lastContinue = null;
+        _labels.Sync(null, 1);
         _hudLayer.Sync(null, 1);
         foreach (var view in _views) view.Free();
         _views.Clear();
@@ -431,6 +489,7 @@ public partial class PlayMode : Node3D
     {
         if (_collision!.FindFloor(_startAt, 25, SpawnSearch) is null && ++_spawnTicks < SpawnTicks) return false;
         _levelWorld!.Start();
+        _lastContinue = _levelWorld.Flow.Continue;
         _player = _levelWorld.Player ?? throw new InvalidOperationException($"level {_levelWorld.Data.Number}: no player spawned");
         AddView(_player, _setup!.Character);
         _started = true;
@@ -531,12 +590,20 @@ public partial class PlayMode : Node3D
         // The weapon aims where the camera's centre ray first meets the level or a character (R-AimPoint).
         var aimRay = _camera.CentreRay();
         if (_script is not null) brain.Input = _script.Controls(_scriptTick, _camera.Yaw) with { Aim = aimRay };
+        else if (_console.Visible) brain.Input = new PlayerInput(0, 0, _camera.Yaw, Aim: aimRay);   // typing moves nobody
         else
         {
             var held = PlayInput.Read(_camera.Yaw, aimRay, _fireClicked, _altFireClicked, _punchClicked, _kickClicked);
             brain.Input = MouseFree ? held.WithoutAttacks() : held;   // the F10 panel frees the mouse: a click there never attacks
         }
         _fireClicked = _altFireClicked = _punchClicked = _kickClicked = false;
+        // R-SKIP-RUN: while the skip fades out or runs, the world steps only inside RunSkip (and the input script waits).
+        if (_skip is SkipPhase.FadeOut or SkipPhase.Running)
+        {
+            StepSkip();
+            return;
+        }
+        if (_skip == SkipPhase.FadeIn && ++_skipFrames >= SkipFadeTicks) _skip = SkipPhase.None;
         if (ShowModal()) return;
         foreach (var (tick, line) in ExecLines)
             if (tick == _levelWorld.Tick)
@@ -544,12 +611,22 @@ public partial class PlayMode : Node3D
                 var (ok, error) = _levelWorld.Scripts.Execute(line);
                 GD.Print($"exec tick {tick}: {line}{(ok ? "" : $": {error}")}");
             }
+        bool scripted = _script?.Skips(_scriptTick) == true;
+        bool skip = _skipRequested || scripted;
+        _skipRequested = false;
+        if (skip && _levelWorld.Cutscene.RequestSkip())
+        {
+            // Esc, Enter or the script's skip: the cues go silent at once, the picture fades to black first. The
+            // script's skip step is used up (its tick counts), so it does not ask again when the skip ends.
+            _skip = SkipPhase.FadeOut;
+            _skipFrames = _skipTicks = 0;
+            _skipClock.Restart();
+            GD.Print($"skip: requested at tick {_levelWorld.Tick}");
+            if (scripted && ++_scriptTick == _script!.TotalTicks) ScriptFinished?.Invoke();
+            return;
+        }
         _levelWorld.Step();
-        _objects?.AfterTick();
-        _sound.AfterTick();
-        SyncPieces();
-        SyncViews();
-        foreach (var view in _views) view.AfterTick();
+        AfterTicks();
         ScriptCheck?.Record();
         Check?.Record(_player.Controller, _collision);
         Duel?.Record(_world, _collision);
@@ -559,13 +636,61 @@ public partial class PlayMode : Node3D
             _rangeHoldsFire = false;
             UpdatePartners();   // the roster's settings again: they fight
         }
-        if (_levelWorld.Outcome == LevelOutcome.Lost && !_deathShown)
+        if (_script is not null && ++_scriptTick == _script.TotalTicks) ScriptFinished?.Invoke();
+    }
+
+    /// <summary>
+    /// One physics tick of a skip (R-SKIP-RUN, R-SKIP-BUDGET): the fade to black, then whole world ticks while
+    /// <see cref="SkipBudgetMs"/> of wall time lasts, until the cutscene system ends the skip; then the fade back in.
+    /// </summary>
+    private void StepSkip()
+    {
+        var world = _levelWorld!;
+        if (_skip == SkipPhase.FadeOut)
+        {
+            if (++_skipFrames >= SkipFadeTicks) _skip = SkipPhase.Running;
+            return;
+        }
+        var clock = Stopwatch.StartNew();
+        int ticks = world.RunSkip(() => clock.Elapsed.TotalMilliseconds < SkipBudgetMs);
+        _skipTicks += ticks;
+        if (ticks > 0) AfterTicks();
+        if (world.Cutscene.Skipping) return;
+        GD.Print($"skip: {_skipTicks} ticks to tick {world.Tick}, stopped by {world.Cutscene.SkipStoppedBy}, " +
+                 $"{_skipClock.ElapsedMilliseconds} ms with the fade-out");
+        _skip = SkipPhase.FadeIn;
+        _skipFrames = 0;
+    }
+
+    /// <summary>
+    /// After one or more world ticks: the views and the sound player read the world (the sound player follows the
+    /// ambients itself after a skipped span), the pieces and character views follow it, a stored continue raises
+    /// <see cref="CheckpointSaved"/>, a lost level opens the death screen, a won one raises <see cref="LevelWon"/>.
+    /// </summary>
+    private void AfterTicks()
+    {
+        var world = _levelWorld!;
+        _objects?.AfterTick();
+        _sound.AfterTick();
+        SyncPieces();
+        SyncViews();
+        foreach (var view in _views) view.AfterTick();
+        if (!ReferenceEquals(world.Flow.Continue, _lastContinue))
+        {
+            _lastContinue = world.Flow.Continue;
+            if (_lastContinue is { } saved) CheckpointSaved?.Invoke(saved);
+        }
+        if (world.Outcome == LevelOutcome.Lost && !_deathShown)
         {
             _deathShown = true;
             _deathScreen.Open(() => Choose(true), () => Choose(false));
             ScreensChanged?.Invoke();
         }
-        if (_script is not null && ++_scriptTick == _script.TotalTicks) ScriptFinished?.Invoke();
+        if (world.Outcome == LevelOutcome.Won && !_wonRaised)
+        {
+            _wonRaised = true;
+            LevelWon?.Invoke();
+        }
     }
 
     private void Choose(bool retry)
@@ -614,7 +739,8 @@ public partial class PlayMode : Node3D
     /// <summary>
     /// Mouse look and zoom while playing interactively; a click takes back a mouse released by focus loss, otherwise
     /// the left, middle and right buttons fire, fire the secondary mode and kick, and F punches (latched, so a press
-    /// shorter than a tick still counts); F5 respawns; B lays out the weapon rack.
+    /// shorter than a tick still counts); F5 respawns; B lays out the weapon rack; O shows the objective, L the labels,
+    /// backquote the script console; Esc or Enter skip when a skip is offered (else Esc is left to Main).
     /// </summary>
     public override void _UnhandledInput(InputEvent e)
     {
@@ -631,6 +757,15 @@ public partial class PlayMode : Node3D
         else if (e.IsActionPressed(PlayInput.Kick)) _kickClicked = true;
         else if (e.IsActionPressed(PlayInput.Respawn)) RespawnPlayer();
         else if (e.IsActionPressed(PlayInput.WeaponRack)) LayOutWeapons();
+        else if (e.IsActionPressed(PlayInput.Objective)) _levelWorld?.Text.ShowObjective();
+        else if (e.IsActionPressed(PlayInput.Labels)) LabelsVisible = !LabelsVisible;
+        else if (e.IsActionPressed(PlayInput.ScriptConsoleKey)) _console.Open();
+        else if (e.IsActionPressed(PlayInput.Skip))
+        {
+            // Esc or Enter skip when a skip is offered; otherwise Esc goes on to Main (the level picker).
+            if (_levelWorld is not { Cutscene.CanSkip: true } || SkipInProgress) return;
+            _skipRequested = true;
+        }
         else if (!HandleSparringKey(e)) return;
         GetViewport().SetInputAsHandled();
     }
@@ -753,18 +888,45 @@ public partial class PlayMode : Node3D
     private void Render(float alpha, double delta)
     {
         var p = _player!;
+        var world = _levelWorld!;
         var camera = _camera.Current ? _camera.View : GetViewport().GetCamera3D();
+        bool directed = world.Camera.Mode != CameraMode.Follow;
         foreach (var view in _views)
             // A wall right behind her pulls the camera into her body: hide her rather than show her insides.
-            view.Render(alpha, delta, camera, view.Fighter != p || _camera.ArmLength >= HideWithin);
+            view.Render(alpha, delta, camera, view.Fighter != p || directed || _camera.ArmLength >= HideWithin);
         RenderItems(alpha);
         if (camera is not null) _particles?.Render(alpha, camera);
         _objects?.Sync(alpha);
         _camera.Aiming = p.Armed && p.Alive;   // R-ShoulderCam: over the shoulder while a weapon is drawn
-        _camera.Follow(Target(p.Controller.InterpolatedPosition(alpha)), delta);
+        // R-Focus: the camera follows the camera star (chr_focus), Konoko unless a script chose another.
+        var star = world.CameraStar ?? p;
+        _camera.Follow(Target(star.Controller.InterpolatedPosition(alpha)), delta);
+        // R-CAM-DIRECTOR: outside follow mode the director's pose is the view; its return to follow (cm_reset) is a cut.
+        if (_camera.ApplyDirector(world.Camera, world.Tick, alpha))
+        {
+            _camera.Reset(Target(star.Position), star.Facing);
+            _camera.ApplyDirector(world.Camera, world.Tick, alpha);
+        }
         SyncListener(alpha);
         RenderHud();
-        _hudLayer.Sync(_camera.Current ? _levelWorld : null, alpha);
+        _hudLayer.Sync(_camera.Current ? world : null, alpha);
+        _labels.Sync(_camera.Current ? world : null, alpha);
+        RenderSkipFade(world);
+    }
+
+    /// <summary>R-SKIP-RUN's black: rising over the fade-out, full while ticks run unseen, falling over the fade-in.</summary>
+    private void RenderSkipFade(LevelWorld world)
+    {
+        float black = _skip switch
+        {
+            SkipPhase.FadeOut => (_skipFrames + (float)Engine.GetPhysicsInterpolationFraction()) / SkipFadeTicks,
+            SkipPhase.Running => 1,
+            SkipPhase.FadeIn => 1 - (_skipFrames + (float)Engine.GetPhysicsInterpolationFraction()) / SkipFadeTicks,
+            _ => world.Cutscene.Skipping ? 1 : 0,
+        };
+        black = Mathf.Clamp(black, 0, 1);
+        _skipFade.Visible = black > 0;
+        _skipFade.Color = new Color(0, 0, 0, black);
     }
 
     /// <summary>

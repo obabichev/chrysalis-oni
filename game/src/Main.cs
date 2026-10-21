@@ -16,7 +16,10 @@ namespace OniNextgen.Game;
 /// <summary>
 /// Viewer entry point: data folder → start screen (Levels or Characters) → background load → fly-through with debug
 /// tools and placed characters, Play (Konoko under the movement controller, the level's scripts running), or the
-/// Characters mode.
+/// Characters mode. Milestone 5a Task 30: the level's continues live in <c>user://checkpoints.json</c> (read and written
+/// by interactive runs only; unattended runs keep theirs in memory and never touch the file); the death screen retries
+/// from the level's latest save point or restarts it; a won level loads the next one (<see cref="LevelOrder"/>) at save
+/// point 0 with nothing carried over.
 /// </summary>
 public partial class Main : Node3D
 {
@@ -25,6 +28,9 @@ public partial class Main : Node3D
     /// check gets its game time on top (a window runs it in real time).
     /// </summary>
     private const double BatchTimeoutSeconds = 180;
+
+    /// <summary>The continues file (spec §7.30), in the OS user-data folder.</summary>
+    public const string CheckpointsPath = "user://checkpoints.json";
 
     private readonly Settings _settings = Settings.Load();
     private readonly ViewerArgs _args = ViewerArgs.Parse(OS.GetCmdlineUserArgs());
@@ -54,6 +60,10 @@ public partial class Main : Node3D
     private bool _charactersLit;
     private bool _startOnly;
     private int _screenshotCountdown = -1;
+    // The level's continues (R-BslSave): loaded once, written after every save_game in interactive runs.
+    private JsonCheckpointStore? _checkpoints;
+    // The per-run flags (--input, --exec, --spawn, --duel, --range, --script-check…) have been given to their level.
+    private bool _argsApplied;
     // Uploads of the current level's characters; cleared and disposed when the level (or its characters) is unloaded.
     private Dictionary<OniTexture, ImageTexture> _characterTextures = new();
 
@@ -85,8 +95,11 @@ public partial class Main : Node3D
         _play.Sound.Settings = _settings;
         _play.Hud.Settings = _settings;
         _play.ScreensChanged += UpdatePlayFocus;
-        // Until Task 30's checkpoints: both choices of the death screen restart the level.
-        _play.DeathChosen += retry => { _ = LoadLevelAsync(_levelNumber, play: true); };
+        // The death screen: retry from the level's latest save point, or restart it (a new level world either way).
+        _play.DeathChosen += retry => _ = LoadLevelAsync(_levelNumber, play: true, retry ? Checkpoints.Latest(_levelNumber) ?? 0 : 0);
+        _play.CheckpointSaved += OnCheckpointSaved;
+        // Deferred: the level is replaced after Play's physics tick has finished with it.
+        _play.LevelWon += () => Callable.From(OnLevelWon).CallDeferred();
         _play.RangeFailed += message => Fail($"Range: {message}");
 
         var ui = new CanvasLayer();
@@ -118,7 +131,7 @@ public partial class Main : Node3D
         if (_characters.Visible && key.Keycode != Key.F12) return;   // the Characters mode handles its own keys
         switch (key.Keycode)
         {
-            case Key.Escape:
+            case Key.Escape when !_play.SkipInProgress:
                 if (_data is not null && !_loading.Visible)
                 {
                     _picker.Visible = !_picker.Visible;
@@ -242,7 +255,7 @@ public partial class Main : Node3D
         void Continue()
         {
             if (_args.Character is not null) _ = RunCharacterArgsAsync();
-            else if (_args.Level is int number) _ = LoadLevelAsync(number, _args.Play);
+            else if (_args.Level is int number) _ = LoadLevelAsync(number, _args.Play, _args.FromSave ?? 0);
         }
         // R-VIDEO: the intro plays at start-up (vanilla only; never in batch runs or with --no-intro).
         if (_args.Batch || _args.NoIntro) Continue();
@@ -282,7 +295,12 @@ public partial class Main : Node3D
         }
     }
 
-    private async Task LoadLevelAsync(int number, bool play)
+    /// <summary>
+    /// Loads level <paramref name="number"/> behind the loading screen and shows it, or plays it entered at save point
+    /// <paramref name="savePoint"/> (the engine variable <c>save_point</c>; its stored continue, if any, is restored by
+    /// the level's scripts).
+    /// </summary>
+    private async Task LoadLevelAsync(int number, bool play, int savePoint = 0)
     {
         if (_data is not { } data || _loading.Visible) return;
         _picker.Hide();
@@ -323,7 +341,7 @@ public partial class Main : Node3D
             {
                 _levelData = levelData;
                 levelData = null;
-                StartPlay(_levelData);
+                StartPlay(_levelData, savePoint);
                 // The ruling "Text from the user's files": every decoded string of the level must have its glyphs.
                 var missing = UiFonts.Missing(_levelData.Text.AllText);
                 GD.Print($"text glyphs missing: {missing.Count}{(missing.Count > 0 ? $" ({string.Concat(missing.Take(40))})" : "")} " +
@@ -434,10 +452,14 @@ public partial class Main : Node3D
     /// scripts running unless --no-scripts) with its placed classes as sparring partners; scripted runs take their input
     /// from --input; --script-check records the script check.
     /// </summary>
-    private void StartPlay(LevelData data)
+    private void StartPlay(LevelData data, int savePoint)
     {
+        // The per-run flags belong to the level --level names, the first time it starts (not to a level reached by win,
+        // a retry or the picker).
+        bool fromArgs = !_argsApplied && _args.Level == data.Number;
+        _argsApplied |= fromArgs;
         InputScript? script = null;
-        if (_args.ScriptedPlay)
+        if (_args.ScriptedPlay && fromArgs)
         {
             try
             {
@@ -451,25 +473,25 @@ public partial class Main : Node3D
         }
         var options = new LevelWorldOptions
         {
-            SavePoint = _args.FromSave ?? 0, Scripts = !_args.NoScripts, Trace = _args.ScriptTrace,
+            SavePoint = savePoint, Scripts = !_args.NoScripts, Trace = _args.ScriptTrace, Checkpoints = Checkpoints,
             // Modal screens are shown and dismissed by the player; unattended runs dismiss them (unless --keep-modals).
             AutoDismissModals = _args.Batch && !_args.KeepModals,
             Combat = new CombatSettings { DisableFade = !_args.WeaponFade }, FlipLift = _args.FlipLift,
-            PlayerStart = _args.Spawn is [var x, var y, var z, var degrees]
+            PlayerStart = fromArgs && _args.Spawn is [var x, var y, var z, var degrees]
                 ? (new System.Numerics.Vector3(x, y, z), Mathf.DegToRad(degrees))
                 : null,
         };
         _play.SetArmory(_weapons ?? new WeaponAssets(Armory.Empty), data.Placements);
-        _play.Start(data, options, _characterTextures, script, _args.Play ? _args.Orbit : null, _level);
+        _play.Start(data, options, _characterTextures, script, _args.Play && fromArgs ? _args.Orbit : null, _level);
         _play.SetClasses(data.Placements.Select(p => p.ClassName).Distinct(StringComparer.Ordinal)
             .Where(data.Classes.ContainsKey).Select(name => data.Classes[name]).ToList());
-        if (_args.ScriptCheck is { } seconds)
+        if (fromArgs && _args.ScriptCheck is { } seconds)
             _play.ScriptCheck = new ScriptCheck(_play.Level!, seconds * 60, null, false, ScriptCheck.IsModLevel(data.Edition, data.Number));
         if (_args.Aggression is { } aggression) _play.Roster.SetAggression(aggression);
         if (_args.Passive) _play.Roster.SetPassive(true);
-        if (_args.Duel is { } duel) _play.StartDuel(duel);
-        if (_args.LayOutWeapons) _play.LayOutWeaponsWhenPlaced();
-        if (_args.Range is { } range)
+        if (fromArgs && _args.Duel is { } duel) _play.StartDuel(duel);
+        if (fromArgs && _args.LayOutWeapons) _play.LayOutWeaponsWhenPlaced();
+        if (fromArgs && _args.Range is { } range)
         {
             if (_args.Weapon is not { } weapon)
             {
@@ -478,13 +500,78 @@ public partial class Main : Node3D
             }
             _play.StartRange(range, weapon, _args.PartnerWeapon, _args.Partners);
         }
-        _play.ScriptedLook = _args.Look is [var lookX, var lookY] ? new Vector2(lookX, lookY) : null;
-        _play.ExecLines = _args.Exec;
+        _play.ScriptedLook = fromArgs && _args.Look is [var lookX, var lookY] ? new Vector2(lookX, lookY) : null;
+        _play.ExecLines = fromArgs ? _args.Exec : Array.Empty<(int, string)>();
+        if (fromArgs && _args.Labels) _play.LabelsVisible = true;
+        GD.Print($"play: level {data.Number} at save point {savePoint}" +
+                 (Checkpoints.Latest(data.Number) is { } latest ? $" (latest stored: {latest})" : ""));
         _play.SetLit(_charactersLit);
         _levelCharacters?.SetPlayerHidden(true);
+        // With scripts the world spawns the level's characters: the viewer's static placements would stand beside them
+        // (F4 still shows them).
+        if (!_args.NoScripts) _levelCharacters?.SetEnabled(false);
         if (_levelCharacters is not null) _overlay.SetCharacters(_levelCharacters.Summary);
         _flying = false;
         _camera.Current = false;
+        UpdatePlayFocus();
+    }
+
+    /// <summary>
+    /// The continues (spec §7.30): an interactive run reads <see cref="CheckpointsPath"/> once (an unreadable file is
+    /// logged and replaced by an empty store); an unattended run starts empty and never writes, so checks never touch
+    /// the player's saves.
+    /// </summary>
+    private JsonCheckpointStore Checkpoints
+    {
+        get
+        {
+            if (_checkpoints is not null) return _checkpoints;
+            string json = "";
+            if (!_args.Batch && Godot.FileAccess.FileExists(CheckpointsPath))
+                json = Godot.FileAccess.GetFileAsString(CheckpointsPath);
+            try
+            {
+                _checkpoints = JsonCheckpointStore.Parse(json);
+            }
+            catch (FormatException ex)
+            {
+                GD.PushWarning($"{CheckpointsPath}: {ex.Message}; starting without stored continues");
+                _checkpoints = JsonCheckpointStore.Parse("");
+            }
+            return _checkpoints;
+        }
+    }
+
+    /// <summary><c>save_game</c> stored a continue: the store is written to <see cref="CheckpointsPath"/> (interactive runs).</summary>
+    private void OnCheckpointSaved(Checkpoint saved)
+    {
+        GD.Print($"checkpoint: level {saved.Level} save point {saved.SavePoint}");
+        if (_args.Batch) return;
+        using var file = Godot.FileAccess.Open(CheckpointsPath, Godot.FileAccess.ModeFlags.Write);
+        if (file is null)
+        {
+            GD.PushWarning($"{CheckpointsPath}: {Godot.FileAccess.GetOpenError()}");
+            return;
+        }
+        file.StoreString(Checkpoints.ToJson());
+    }
+
+    /// <summary>
+    /// The level was won (<c>win</c>): the next level of <see cref="LevelOrder"/> loads at save point 0, nothing carried
+    /// over (bsl.md §8.1); after the last level, or when the data lacks the next one, Play ends at the level picker.
+    /// </summary>
+    private void OnLevelWon()
+    {
+        if (!_play.Active || _data is null) return;
+        int? next = LevelOrder.Next(_levelNumber);
+        GD.Print($"level {_levelNumber} won at tick {_play.Level?.Tick ?? 0}; next: {(next is { } n ? $"level {n}" : "none")}");
+        if (next is { } number && _data.LevelNumbers.Contains(number))
+        {
+            _ = LoadLevelAsync(number, play: true);
+            return;
+        }
+        StopPlay();
+        _picker.Show();
         UpdatePlayFocus();
     }
 
@@ -497,6 +584,7 @@ public partial class Main : Node3D
         if (!active) return;
         _sparring.Visible = false;
         _levelCharacters?.SetPlayerHidden(false);
+        _levelCharacters?.SetEnabled(true);
         if (_levelCharacters is not null) _overlay.SetCharacters(_levelCharacters.Summary);
         _flying = false;
         _camera.Current = true;

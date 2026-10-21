@@ -461,3 +461,30 @@ Final windowed checks (2026-10-19, on 25e4ff6 plus docs): `dotnet test` 692 pass
   `--range=striker_easy_1 --weapon=w1_tap --passive`): Konoko left of centre, the locked crosshair on the striker, the
   laser ending at its ring; arm 2.1 m. A wall behind her (arm 0.9 m) keeps the camera outside it. The wall-on-the-right
   case is still not screenshot-checked: no scripted set-up put a wall within 0.85 m of her right side (fix round 1).
+
+# Viewer checklist: milestone 5a (level scripts, objects, sound, cutscenes)
+
+Visual judgments made by Claude from `--screenshot` runs (never desktop captures), pending user review. Screenshots
+stay outside the repository.
+
+## Play integration (Task 30)
+- Ctrl uses: at console 11 of level 1 (`--spawn=-1100.3,-340,-100.3,0`) the bottom prompt names CTRL and the console
+  (the data's own message); `use` in an input script uses it (the screen turns to static). Shift and C crouch, Ctrl
+  does not.
+- Cutscene camera: from save point 1 the swing cutscene's `KonokoCam01`/`KonokoCam02` move frames Konoko on the beam
+  from above with the 45° vertical field of view, the bars, Griffin's portrait and the subtitle in the lower bar. The
+  original's camera has a vertical field of view with a fixed 4:3 aspect [L], so a wider window shows more at the sides
+  and the same height.
+- Skip: `--from-save=1 --input=wait:100t,skip,…` fades to black, runs the swing cutscene's remaining 3,158 ticks unseen
+  and stops at its `letterbox 0` (tick 3,258) in about 1.4 s including the 20-tick fade; play resumes in the office
+  with the health tutorial and the autosave of save point 2 already made, 0 script errors.
+- Labels (L or `--labels`): yellow for Konoko (`char_0 · Konoko`, `player`, the training task waiting on her animation
+  type), white for the others, a constant size on screen, through walls.
+- Level end: `--from-save=1 "--exec=60:win"` loads level 2 at save point 0 (Konoko with level 2's `w1_tap` and one clip:
+  nothing carried over) and its `intro` cutscene runs with the bars and the director's camera.
+- Death: Konoko's death runs the level's own die script (its fade), then the death screen; Retry loads the level's
+  latest save point (`play: level 1 at save point 2 (latest stored: 2)`, her saved weapon back), Restart point 0.
+
+## Pending the user (needs a person at the keyboard)
+- Play level 1 from the start to its end with Ctrl, Tab, O, Esc/Enter and the console, die once and retry, and watch
+  level 2's opening (spec Done-when 5).

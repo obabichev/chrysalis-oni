@@ -48,6 +48,16 @@ public class InputScriptTests
     }
 
     [Fact]
+    public void Skip_asks_the_host_for_a_cutscene_skip_and_presses_no_button()
+    {
+        var script = InputScript.Parse("wait:2t,skip,forward+skip:2t");
+        Assert.Equal((false, false, true, true, true, false), (script.Skips(0), script.Skips(1), script.Skips(2), script.Skips(3),
+            script.Skips(4), script.Skips(5)));
+        Assert.Equal(new PlayerInput(0, 0, 0), script.Controls(2, 0));
+        Assert.Equal(new PlayerInput(1, 0, 0), script.Controls(3, 0));
+    }
+
+    [Fact]
     public void Directions_follow_the_camera_yaw()
     {
         var script = InputScript.Parse("forward:1t,back+left:1t");
@@ -65,7 +75,7 @@ public class InputScriptTests
     }
 
     [Theory]
-    [InlineData("fly:1s", "unknown action 'fly' in step 'fly:1s' (known: wait, forward, back, left, right, walk, sprint, jump, crouch, punch, kick, fire, fire2, reload, swap, drop, use, hypo)")]
+    [InlineData("fly:1s", "unknown action 'fly' in step 'fly:1s' (known: wait, forward, back, left, right, walk, sprint, jump, crouch, punch, kick, fire, fire2, reload, swap, drop, use, hypo, skip)")]
     [InlineData("forward:3", "duration '3' in step 'forward:3' needs a unit: s, ms or t")]
     [InlineData("forward:xs", "bad duration 'xs' in step 'forward:xs'")]
     [InlineData("forward:1ms", "duration '1ms' in step 'forward:1ms' is shorter than one tick")]

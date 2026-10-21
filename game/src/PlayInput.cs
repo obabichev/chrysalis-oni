@@ -9,6 +9,10 @@ namespace OniNextgen.Game;
 /// stays put on other layouts). Mouse look is raw mouse motion (an action cannot carry a delta); zoom, fire (left
 /// button), the secondary fire (middle button) and kick (right button) are mouse actions; F punches, Q picks up or
 /// holsters and draws, E drops, R reloads, F5 respawns, B lays out the weapon rack (a testing aid).
+/// Milestone 5a (the rulings "Use key" and "Other keys"): Ctrl uses (consoles, neutral characters, manual doors), so
+/// crouch is Shift and C only; Tab uses a hypo; O shows the current objective; backquote opens the script console; L
+/// toggles the character labels; Esc or Enter skip a cutscene when one can be skipped (Esc otherwise opens the level
+/// picker).
 /// </summary>
 public static class PlayInput
 {
@@ -20,6 +24,8 @@ public static class PlayInput
     public const string SparSpawn = "spar_spawn", SparClear = "spar_clear", SparPrevious = "spar_previous", SparNext = "spar_next";
     public const string SparPassive = "spar_passive", SparCalmer = "spar_calmer", SparFiercer = "spar_fiercer";
     public const string ZoomIn = "camera_zoom_in", ZoomOut = "camera_zoom_out";
+    public const string Use = "use", Hypo = "hypo", Objective = "objective", ScriptConsoleKey = "script_console";
+    public const string Labels = "labels", Skip = "skip";
 
     public static void Register()
     {
@@ -30,7 +36,13 @@ public static class PlayInput
         Add(Sprint, Key.Capslock);
         Add(Walk, Key.Alt);
         Add(Jump, Key.Space);
-        Add(Crouch, Key.Shift, Key.Ctrl, Key.C);
+        Add(Crouch, Key.Shift, Key.C);
+        Add(Use, Key.Ctrl);
+        Add(Hypo, Key.Tab);
+        Add(Objective, Key.O);
+        Add(ScriptConsoleKey, Key.Quoteleft);
+        Add(Labels, Key.L);
+        Add(Skip, Key.Escape, Key.Enter, Key.KpEnter);
         Add(Punch, Key.F);
         Add(Swap, Key.Q);
         Add(DropWeapon, Key.E);
@@ -54,7 +66,8 @@ public static class PlayInput
     /// <summary>
     /// The held controls, with directions relative to the camera yaw (in the combat stance she faces the camera
     /// heading, so they are also hers) and the camera's centre ray <paramref name="aim"/>. The <c>clicked</c> flags count
-    /// a press shorter than a tick (latched by the caller).
+    /// a press shorter than a tick (latched by the caller). Ctrl and Tab are passed raw (<see cref="PlayerInput.Use"/>,
+    /// <see cref="PlayerInput.Hypo"/>): the level world applies <c>lock_keys</c> and <c>input</c> itself.
     /// </summary>
     public static PlayerInput Read(float cameraYaw, AimRay? aim, bool fireClicked = false, bool altFireClicked = false,
         bool punchClicked = false, bool kickClicked = false) => new(
@@ -63,7 +76,8 @@ public static class PlayInput
         cameraYaw, Input.IsActionPressed(Walk), Input.IsActionPressed(Sprint), Input.IsActionPressed(Jump),
         Input.IsActionPressed(Crouch), Input.IsActionPressed(Punch) || punchClicked, Input.IsActionPressed(Kick) || kickClicked,
         Input.IsActionPressed(Fire) || fireClicked, Input.IsActionPressed(AltFire) || altFireClicked,
-        Input.IsActionPressed(Reload), Input.IsActionPressed(Swap), Input.IsActionPressed(DropWeapon), aim);
+        Input.IsActionPressed(Reload), Input.IsActionPressed(Swap), Input.IsActionPressed(DropWeapon), aim,
+        Use: Input.IsActionPressed(Use), Hypo: Input.IsActionPressed(Hypo));
 
     private static void Add(string action, params Key[] keys)
     {

@@ -54,19 +54,28 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
   characters on/off, F5 class labels, F6 only the characters present at start, F7 character lighting, F9 the collision
   triangles (green edges; invisible blockers show up).
 - **Play** (button): control Konoko from the level's player start, with the
-  camera behind her. Keys:
+  camera behind her. The level's own scripts run (milestone 5a): characters spawn and walk their paths, doors,
+  consoles, trigger volumes and cutscenes work, dialogue, music and sounds play with subtitles, and the level's end
+  loads the next level (below). Keys:
   - W/A/S/D (or the arrows): move relative to the camera; W is always into the screen.
   - Mouse: look (orbits the camera around her); wheel: zoom.
   - Sprint: double-tap W (or any direction: release and press it again quickly), as in Oni, or Caps Lock (held; on
     macOS Caps Lock reports its lock state, so there it switches sprint on and off).
   - Alt: walk.
-  - Shift (as in Oni), C or Ctrl: hold to crouch (with a direction: crouch-walk or crouch-run). Pressing crouch while running or
+  - Shift (as in Oni) or C: hold to crouch (with a direction: crouch-walk or crouch-run). Pressing crouch while running or
     sprinting rolls or slides instead (below).
+  - Ctrl: use (Oni's action key): a console in front of her, then a neutral character to talk to, then a manual door;
+    the prompt at the bottom says what Ctrl will do. Tab: use a hypo. O: show the current objective again.
+  - Esc or Enter during a cutscene (or a scripted camera shot with her input off): skip it. The screen fades to black,
+    the rest of the scene runs unseen (about a second for a long one), and play resumes where it would have; a text
+    page or the level's end met on the way stops the skip there. Outside a cutscene Esc opens the level list.
+  - Backquote (`` ` ``): the script console: type one line of the level's script language (BSL) and Enter runs it
+    (e.g. `chr_set_health 0 200`, `give_powerup hypo 2`, `win`); ok or the error shows above the line; Up and Down
+    recall earlier lines; backquote or Esc close it. L: labels over every character (name, team, what it is doing:
+    its path point, fight, film or animation, and the script waiting on it).
   - Space: jump (tap for a short jump, hold for higher; no steering in the air).
-  - F8: free camera and back (Konoko waits). F9: collision view (green edges of the collision triangles). At level
-    start, invisible quads whose script group the level's `main()` hides are left out (level 1's start hall is open);
-    everything that is drawn collides, and barriers that later scripts switch (level 1's forcefields) stay solid until
-    the script runtime exists.
+  - F8: free camera and back (Konoko waits). F9: collision view (green edges of the collision triangles) with the
+    trigger-volume boxes.
   - Esc: level list (Play pauses and the mouse is released; Esc again resumes). A click takes the mouse back.
   - F (or left click with no weapon drawn): punch. Right click: kick. With a direction: forward, back and side attacks; crouched: low attacks;
     running: running attacks; in the air: jump attacks, and crouch is the jump flip. Press again during an attack for
@@ -90,8 +99,8 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
     meter bottom right shows the magazine and the spares; `w1_tap` and `w3_phr` have a laser sight.
     Holstered weapons are not drawn. A forward throw next to an armed opponent while she is unarmed or holstered takes
     his gun (disarm); knockdowns and blow-ups make the victim drop it. Konoko starts armed in levels 2, 3, 4 and 18;
-    weapons, clips and cells lie where the levels place them (hypos, shields, cloaks and LSI are drawn but cannot be
-    picked up yet). Sounds are not played yet.
+    weapons, clips, cells and power-ups lie where the levels place them (hypos heal with Tab; shields and cloaks are
+    counted but have no effect yet).
   - Sparring partners: G spawns one in front of her (the class shown on the overlay's sparring line), [ and ] change the
     class, P makes them passive (they block and never attack or shoot), − and = change their aggression, X clears them,
     F10 opens the settings panel (also the partners' weapon: the class's own in this level, none, or one of the ten
@@ -101,11 +110,20 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
   **Roll vs slide:** press crouch while *running* and she rolls forward (`KONCOMcrouch_fw`); press it while
   *sprinting* (double-tapped or Caps Lock) and she slides feet first (`KONOKOrun_slide`).
 
+  **Death, save points and the next level:** when Konoko dies the level's own fade plays, then a screen offers
+  *Retry from last save point* (Enter) and *Restart level* (R). The level's autosaves (`save_game`, shown as
+  "autosave") are kept per level in Godot's user folder (`checkpoints.json`; on macOS
+  `~/Library/Application Support/Godot/app_userdata/oni-nextgen/`), so a retry also works after quitting. When a
+  level is won the next one loads at its start (level 1 → level 2 → 3 → 4 → 6 → 8 …); nothing carries over, as in
+  Oni: each level starts Konoko with what it places. After level 19 Play returns to the level list.
+
   **Before you play:**
-  - Level 1's forcefields are invisible walls in the start area until scripting arrives (milestone 5): their particles
-    are not drawn yet, but the barriers still block her, so she bumps into nothing visible there.
-  - On macOS prefer Shift or C for crouch: Ctrl+Space (switch input source) and Ctrl+arrows (switch Spaces) are system
-    shortcuts, so Ctrl plus jump or plus the arrow keys can trigger them instead.
+  - On macOS, Ctrl+Space (switch input source) and Ctrl+arrows (switch Spaces) are system shortcuts, so using (Ctrl)
+    while jumping or with the arrow keys can trigger them instead; move with W/A/S/D.
+  - The vanilla data set plays Oni's intro video first (converted once with ffmpeg if it is installed; any key skips
+    it). The settings file `settings.cfg` in the same user folder holds the sound volumes (`[audio]` `master`,
+    `effects`, `dialogue`, `music`, each 0–2), `[text]` `subtitles` (true/false) and `text_encoding` (empty = detect;
+    e.g. `windows-1252` for an English data set that is detected wrongly), and `[hud]` `target_marker` (true/false).
 - **Characters**: pick a class and an animation (type in the filter box). Space play/pause, Left/Right step a frame,
   the slider sets the speed (0.1×–2×), Loop and Root motion check boxes, L lighting, right mouse drag orbits, the wheel
   zooms, Esc goes back. Overlay animations (recoils, hits) play on top of the idle.
@@ -115,7 +133,8 @@ Scripted runs (arguments after `--`): `--level=N`, `--exit-after-load`, `--print
 reading, since the first frames include shader compilation), `--collision`, `--character=CLASS` (or `all` with
 `--exit-after-load`), `--anim=NAME`, `--frame=N`, `--orbit=yaw,pitch,distance`. Play: `--play` (with `--level=N`),
 `--input=SCRIPT` (for example `wait:1s,forward:3s,forward+jump:20t,wait:2s`; actions `wait forward back left right walk
-sprint jump crouch punch kick`, joined with `+`, durations `s`, `ms` or `t` ticks; the run then either freezes for `--screenshot`
+sprint jump crouch punch kick use hypo skip`, joined with `+` (`use` is Ctrl, `hypo` Tab, `skip` asks for a cutscene
+skip as Esc does), durations `s`, `ms` or `t` ticks; the run then either freezes for `--screenshot`
 or prints a walk-check line and exits 0 or 5), `--spawn=x,y,z,facing` (Oni units, degrees), `--orbit` relative to
 Konoko's facing, `--look=dx,dy` (turns the play camera by that much mouse motion, in pixels, every frame),
 `--flip-lift` (the jump flip's optional extra lift), `--weapon-fade` (dropped weapons fade out as in the original:
@@ -129,6 +148,16 @@ the same weapon (`--partner-weapon=NAME` for another, `--partners=N` for up to 8
 the camera aims at the nearest partner, and the run prints a range-check line and exits 0 or 7.
 `--freeze-orbit=yaw,pitch,distance` moves the camera around Konoko when a scripted run freezes for its `--screenshot`
 (a side view of a range). Unattended runs give up after 180 s.
+Level scripts (milestone 5a): `--no-scripts` plays without the level's scripts (nobody spawns, triggers are inert,
+every door is unlocked: the sandbox of earlier milestones; the walk, duel and range checks use it),
+`--script-trace` prints every script task's start and end and every command with its arguments, `--from-save=K` starts
+at save point K (level 1: 1 skips the training), `--exec=T:LINE` (repeatable) runs one console line before world tick T
+(e.g. `"--exec=60:win"`), `--script-check=S` plays S seconds of game time and prints the script-check line (exit 0 or
+8), `--labels` starts with the character labels on. Sound and text: `--mute` (the sound player runs, silently),
+`--no-intro` (no intro video), `--keep-modals` (an unattended run shows the scripts' text pages and splash screens
+instead of closing them, for screenshots). `--input`, `--exec`, `--spawn`, `--duel`, `--range`, `--from-save` and
+`--script-check` apply to the level `--level` names, not to the next level a win loads. Unattended runs keep save
+points in memory and never write `checkpoints.json`; they never capture the mouse.
 
 Caveats:
 - The Godot editor builds C# with the system dotnet (`/usr/local/share/dotnet`, currently 6.0) and ignores `~/.dotnet`.

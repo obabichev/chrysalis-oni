@@ -189,6 +189,14 @@ public class ViewerArgsTests
     }
 
     [Fact]
+    public void Labels_start_shown_with_the_flag_and_are_not_a_batch_flag()
+    {
+        var args = ViewerArgs.Parse(new[] { "--level=1", "--play", "--labels" });
+        Assert.Equal((true, false), (args.Labels, args.Batch));
+        Assert.False(ViewerArgs.Parse(new[] { "--level=1", "--play" }).Labels);
+    }
+
+    [Fact]
     public void Character_all_is_the_smoke_run()
     {
         Assert.True(ViewerArgs.Parse(new[] { "--character=all", "--exit-after-load" }).AllCharacters);

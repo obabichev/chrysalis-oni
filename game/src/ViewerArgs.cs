@@ -41,6 +41,9 @@ namespace OniNextgen.Game;
 /// (e.g. --exec=0:trig_activate 3). Sound (milestone 5a): --mute plays nothing (the sound player still runs).
 /// Presentation (milestone 5a): --no-intro skips the intro video (batch runs never play it); --keep-modals keeps a
 /// batch run from dismissing the scripts' modal screens (text consoles, splash screens), e.g. to screenshot them.
+/// Play tools (milestone 5a): --labels starts with the character labels shown (L toggles them). A level's end (win)
+/// loads the next level at save point 0; --input, --exec, --spawn, --duel, --range, --from-save and --script-check
+/// apply only to the level named by --level, not to a level reached by win or a retry.
 /// Pure C# (no Godot types) so the tests can compile it.
 /// </summary>
 public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels, float[]? Camera = null, string? Screenshot = null,
@@ -50,7 +53,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     string? Weapon = null, string? PartnerWeapon = null, int Partners = 1, float[]? FreezeOrbit = null,
     bool WeaponFade = false, bool LayOutWeapons = false, bool NoScripts = false, bool ScriptTrace = false, int? FromSave = null,
     int? ScriptCheck = null, IReadOnlyList<(int Tick, string Line)>? Exec = null, bool Mute = false,
-    bool NoIntro = false, bool KeepModals = false)
+    bool NoIntro = false, bool KeepModals = false, bool Labels = false)
 {
     /// <summary>--exec: BSL lines and the world tick before which each runs (never null after <see cref="Parse"/>).</summary>
     public IReadOnlyList<(int Tick, string Line)> Exec { get; init; } = Exec ?? Array.Empty<(int, string)>();
@@ -70,7 +73,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
         int settle = 30, partners = 1;
         bool exitAfterLoad = false, printLevels = false, collision = false, play = false, flipLift = false, passive = false;
         bool weaponFade = false, layOutWeapons = false, noScripts = false, scriptTrace = false, mute = false;
-        bool noIntro = false, keepModals = false;
+        bool noIntro = false, keepModals = false, labels = false;
         int? fromSave = null, scriptCheck = null;
         float[]? camera = null, orbit = null, spawn = null, look = null, freezeOrbit = null;
         string? screenshot = null, character = null, animation = null, input = null, duel = null;
@@ -142,6 +145,8 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 noIntro = true;
             else if (arg == "--keep-modals")
                 keepModals = true;
+            else if (arg == "--labels")
+                labels = true;
             else if (arg.StartsWith("--from-save=", StringComparison.Ordinal) && int.TryParse(arg["--from-save=".Length..], out int k) && k >= 0)
                 fromSave = k;
             else if (arg.StartsWith("--script-check=", StringComparison.Ordinal) && int.TryParse(arg["--script-check=".Length..], out int seconds)
@@ -154,7 +159,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
         return new ViewerArgs(level, exitAfterLoad, printLevels, camera, screenshot, character, animation, frame, orbit, settle,
             collision, play || range is not null || scriptCheck is not null, input, spawn, look, flipLift, duel, aggression, passive,
             range, weapon, partnerWeapon, partners, freezeOrbit, weaponFade, layOutWeapons, noScripts, scriptTrace, fromSave, scriptCheck,
-            exec.Count == 0 ? null : exec, mute, noIntro, keepModals);
+            exec.Count == 0 ? null : exec, mute, noIntro, keepModals, labels);
     }
 
     private static float[]? ParseFloats(string text, int count)
