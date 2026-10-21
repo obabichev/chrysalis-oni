@@ -151,6 +151,9 @@ internal sealed class CompiledAction
     /// <summary>The class an action names (CollisionEffect's Effect), resolved by the library; null when missing.</summary>
     public ParticleClass? Target { get; set; }
 
+    /// <summary>An action the engine does not implement in an environment-only class: it is skipped (the library warned).</summary>
+    public bool Skip { get; set; }
+
     public ParticleInput In(int i) => i < Inputs.Length ? Inputs[i] : ParticleInput.None;
     public int Out(int i) => i < Outputs.Length ? Outputs[i] : -1;
 }
@@ -195,6 +198,7 @@ public sealed class ParticleClass
             // SwirlAngle is a variable in radians (w7_scc_p01 draws it in 0–6.28); the rates are degrees per second.
             [ParticleActionType.RandomSwirl] = new[] { ParticleUnit.AngularRate, ParticleUnit.AngularRate, ParticleUnit.Speed },
             [ParticleActionType.SuperBallTrigger] = new[] { ParticleUnit.None, ParticleUnit.Time },
+            [ParticleActionType.GlassCharge] = new[] { ParticleUnit.Speed, ParticleUnit.None },
         };
 
     internal ParticleClass(ParticleClassRecord data)

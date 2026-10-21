@@ -9,18 +9,24 @@ public static class LevelGeometryBuilder
     /// <summary>
     /// Quads the game never draws. Besides Invisible, Ghost and StairsUp/StairsDown quads are editor/AI marker panels
     /// (always textured BLUEGRID02 or NONE in the shipped levels); verified in the viewer, see docs/formats/environment.md.
+    /// DoorFrame quads are the editor's door-frame markers (`_DOOR_FRAME`), never drawn by the engine (R-NoDoorFrames).
     /// </summary>
-    public const GunkFlags NotRendered = GunkFlags.Invisible | GunkFlags.Ghost | GunkFlags.StairsUp | GunkFlags.StairsDown;
+    public const GunkFlags NotRendered = GunkFlags.Invisible | GunkFlags.Ghost | GunkFlags.StairsUp | GunkFlags.StairsDown
+        | GunkFlags.DoorFrame;
 
     /// <param name="onSkippedQuad">Called with a message for each quad with out-of-range indices, which is then skipped.
     /// When null, such a quad throws <see cref="OniFormatException"/> instead (strict mode).</param>
-    public static LevelGeometry Build(EnvironmentData env, string context, Action<string>? onSkippedQuad = null)
+    /// <param name="pieces">When given, the quads of each piece leave the static groups and go to
+    /// <see cref="LevelGeometry.Pieces"/>.</param>
+    public static LevelGeometry Build(EnvironmentData env, string context, Action<string>? onSkippedQuad = null,
+        LevelPieces? pieces = null)
     {
         if (env.QuadTextures.Length != env.Quads.Length)
             throw new OniFormatException(context,
                 $"{env.Quads.Length} quads but {env.QuadTextures.Length} quad texture entries");
 
         var groups = new Dictionary<MaterialKey, GroupBuilder>();
+        var pieceGroups = new Dictionary<PieceKey, Dictionary<MaterialKey, GroupBuilder>>();
         int skipped = 0;
         for (int q = 0; q < env.Quads.Length; q++)
         {
@@ -43,8 +49,11 @@ public static class LevelGeometryBuilder
             var key = new MaterialKey(env.QuadTextures[q],
                 (quad.Flags & GunkFlags.Transparent) != 0,
                 (quad.Flags & GunkFlags.TwoSided) != 0);
-            if (!groups.TryGetValue(key, out var group))
-                groups[key] = group = new GroupBuilder();
+            var target = groups;
+            if (pieces?.Of(q) is { } piece && !pieceGroups.TryGetValue(piece, out target))
+                pieceGroups[piece] = target = new Dictionary<MaterialKey, GroupBuilder>();
+            if (!target.TryGetValue(key, out var group))
+                target[key] = group = new GroupBuilder();
 
             int first = group.Positions.Count;
             for (int c = 0; c < corners; c++)
@@ -62,13 +71,18 @@ public static class LevelGeometryBuilder
             if (corners == 4) AddTriangle(group, first, 0, 2, 3);
         }
 
-        var result = groups
-            .OrderBy(g => g.Key.TextureIndex).ThenBy(g => g.Key.Transparent).ThenBy(g => g.Key.TwoSided)
-            .Select(g => new SurfaceGroup(g.Key, g.Value.Positions.ToArray(), g.Value.Uvs.ToArray(),
-                g.Value.Colors.ToArray(), g.Value.Indices.ToArray()))
-            .ToList();
-        return new LevelGeometry(result, skipped);
+        return new LevelGeometry(Groups(groups), skipped)
+        {
+            Pieces = pieceGroups.OrderBy(p => p.Key.Kind).ThenBy(p => p.Key.Id)
+                .ToDictionary(p => p.Key, p => (IReadOnlyList<SurfaceGroup>)Groups(p.Value)),
+        };
     }
+
+    private static List<SurfaceGroup> Groups(Dictionary<MaterialKey, GroupBuilder> groups) => groups
+        .OrderBy(g => g.Key.TextureIndex).ThenBy(g => g.Key.Transparent).ThenBy(g => g.Key.TwoSided)
+        .Select(g => new SurfaceGroup(g.Key, g.Value.Positions.ToArray(), g.Value.Uvs.ToArray(),
+            g.Value.Colors.ToArray(), g.Value.Indices.ToArray()))
+        .ToList();
 
     private static string? FindIndexProblem(EnvironmentData env, GunkQuad quad, int q, int corners)
     {

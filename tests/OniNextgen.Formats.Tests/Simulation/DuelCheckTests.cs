@@ -36,12 +36,12 @@ public class DuelCheckTests
         var level = BoxCollisionWorld.Flat().Add(new Vector3(-5, 0, 18), new Vector3(5, 30, 22));   // a pillar around b
         var d = new CombatDriver(level);
         var a = d.Add(Vector3.Zero, 0);
-        var b = d.Add(new Vector3(0, 0, 20), MathF.PI, team: 1, floorSearch: null);
+        var b = d.Add(new Vector3(0, 0, 20), MathF.PI, team: Teams.Syndicate, floorSearch: null);
         var check = new DuelCheck(a, b);
         check.Record(d.World, level);
         Assert.Equal(1, check.InsideTicks);
         Assert.Equal(0, check.OverlapTicks);
-        var c = d.Add(new Vector3(1, 0, 0), 0, team: 1, floorSearch: null);                          // standing inside a
+        var c = d.Add(new Vector3(1, 0, 0), 0, team: Teams.Syndicate, floorSearch: null);                          // standing inside a
         check.Record(d.World, level);
         Assert.Equal(1, check.OverlapTicks);
         Assert.Equal(2, check.Ticks);

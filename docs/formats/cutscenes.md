@@ -101,6 +101,21 @@ ticks (26–69).
 
 `playback_block` does the same and then **sleeps `FrameCount` ticks** (a fixed time, not "until the film ends").
 
+As built (milestone 5a Task 20): the film's input goes through a private player brain of the character
+(`Fighter.Driver`; the player's own brain and an AI's scripted brain are left suspended, so a film overrides
+`input 0`, `lock_keys` and `ai2_takecontrol`). Frames are given from the first think after `playback` (main's films
+from tick 0); the film ends after the Objects phase of its last frame, so its owner thinks again on tick start +
+`FrameCount` + 1 (a 26-tick set film started before tick 0 is over after 26 ticks). The input carries the film's
+desired facing (turned by the deltas) as the camera yaw with "face the camera" set, so Forward/Backward/steps are the
+character's own directions and she turns at the combat stance's 15°/tick; Block guards; Action is the use key.
+Facings snap even when an `interp` start is refused [L]; the glide moves (start − position)/N per tick from the first
+frame's tick on, ignoring collision. A refused or missing film makes a scripted AI's current path end as if
+finished [L]; a knock-down during a path's film stops it and sends the AI back to its job [L]; death stops any film.
+`chr_delete` stops it with the rest (Review Focus 4). Measured on a box floor (both sets): every film of levels 1–2
+plays to its end; the 25 films (10 + 15) that hold a movement key for 60 ticks or more move Konoko 21–464 units
+(`OutroKonokoWalk` 21.0, `IntroKonoko01` 149.9); the missing patrol films (L1 `alarm2`, `pod2alarm1/2`; L2 also
+`alarm1`) warn (`film <name>`) and return at once.
+
 `chr_envanim <character> <OBAN> [norotation]` drives a character's position (and with rotation, its whole base
 transform converted from the Max frame) from an object animation, starting at frame 2, one frame per tick; it ends by
 itself on the last frame; `chr_envanim_stop` and `playback` cancel it. Level 1 pairs it with `chr_animate` for
@@ -141,7 +156,9 @@ Interpolated and follow cameras rebuild "up" without roll (from the view vector 
 animation's roll.
 
 **FOV:** not in the data. The game uses one fixed 45° field of view (`gs_fov_set` changes it; no level script
-calls it) [L].
+calls it) [L]. It is the **vertical** angle, with a fixed 4:3 aspect [L] (confirmed in milestone 5a Task 30): Play
+shows the director's shots with a 45° vertical field of view, so a wider window shows more at the sides and frames
+the same height (`KonokoCam01`, level 1's swing cutscene, frames Konoko on the beam from above as authored).
 
 ### 2.3 Name lookup
 
@@ -177,6 +194,14 @@ command. `cm_interpolate X 0` is therefore a **cut** visible from the same tick 
 Because a script statement and the next one run in the same tick, `cm_interpolate A 0` followed by
 `cm_interpolate_block B 300` cuts to A, then (A's 1-tick blend makes the camera busy) starts B on the **next** tick
 from A. Scripts use exactly this pair to set a start shot and a slow move.
+
+As built (milestone 5a Task 24, `CameraDirector`): exactly this, stepped in the Camera phase after the tick's
+scripts; a blend out of follow mode starts from the pose the host's gameplay camera last reported; the orbit sits at
+the star's feet − (rotY(angle + facing)·(0, 0, `cm_distance`) − (0, 8, 0)) + (0, `cm_height`, 0), looking along that
+vector (the aim-LR term is left out: our characters have no separate aim angle); the up vector of blends and orbits
+is view × (view.z, 0, −view.x), normalised; a missing OBAN is the missing object `object animation <name>`. Measured
+(both sets): `cm_anim both Cam4` keeps the camera busy for 344 ticks and shows frame k after k ticks (1e-3); every
+camera OBAN levels 1–2 name exists (vanilla 38 + 37, AE 38 + 36 names).
 
 **Follow camera** (for reference, our milestone 3 camera replaces it): distance 33, height 15, canter 8 unarmed /
 7 armed, never below the feet + 0.5; non-rigid follow eases position and focus towards the goal each tick.
@@ -227,6 +252,18 @@ pushed off-screen (fly-in starts). `cinematic_stop (TXMP, end, speed)` moves the
 Levels 1–2 use starts 15/16/19/20 (off-screen) → ends 1/3/7/9, speed 10–20, sizes 180×180. Inserts are not drawn
 while skipping and are all deleted by `end_cutscene`. Our HUD layer draws them; they are pure presentation.
 
+As built (milestone 5a Task 25) [L]: the size is taken as virtual pixels (the original scaled by 1024/640 and 768/480
+in integer arithmetic, i.e. by 1); a code's corner is x = ±20 (or 0) plus 1024 when the code adds the screen width,
+y = ±65 (or 0) plus 728 when it adds the height, then the insert's own width/height is subtracted for right/bottom
+codes and centre codes are centred. Codes 10–25 (all off-screen): 10 bottom-right at (−20, −65), 11 bottom-left at
+(20, −65), 12 bottom-centre at y −65, 13 bottom-right at (1004, −65), 14 bottom-left at (1044, −65), 15 top-right at
+(−20, 65), 16 top-left at (1044, 65), 17 centre-right at x −20, 18 centre-left at x 1044, 19 bottom-right at
+(−20, 663), 20 bottom-left at (1044, 663), 21 top-right at (−20, 793), 22 top-left at (20, 793), 23 top-centre at
+y 793, 24 top-right at (1004, 793), 25 top-left at (1044, 793). A move takes ⌊distance / speed⌋ whole steps, then
+snaps onto the end on the next tick (a stopped insert is deleted on that tick). Codes above 25, a moving insert
+with speed ≤ 0 or sizes below −1 show nothing; `cinematic_stop` acts on the first insert with that texture. The
+inserts are world state (hashed), so a skip leaves them where play would have.
+
 ### 4.5 Fades
 
 `fade_out [r g b] ticks`: colour components 0–1 (ints allowed, clamped), alpha 0 → 1 over `ticks` **game ticks**;
@@ -234,6 +271,9 @@ while skipping and are all deleted by `end_cutscene`. Our HUD layer draws them; 
 same colour. Blend weight `t^1.9` (`t` = elapsed/length) in both directions; when alpha reaches 0 the fade ends. The
 fade is drawn over the letterbox and HUD, under the portraits. Missing integer arguments default to 0 [L]: level 1's
 bare `fade_in` (alarm sequences) is an instant fade-in, `cm_interpolate KonCamFinish01` (no frames) a cut.
+As built (Task 25) [L]: the fade's elapsed time is game time after the tick that issued it, so `fade_out 0 0 0 30`
+in `main` is at 0.5^1.9 = 0.268 after 15 ticks; a fade-in that has come back to 0 ends the fade (a later `fade_in`
+does nothing); a fade-in issued before a fade-out has finished starts from full opacity.
 
 ### 4.6 `cutscene_sync on|off|mark`
 
@@ -292,7 +332,28 @@ character animations — counts game ticks):
 4. `cutscene_sync` — wall-clock catch-up (§4.6).
 5. Music/ambient volume ramps (`sound_music_volume x v t`) are timed by the mixer in seconds; they do not gate
    scripts.
-6. `timer_start` (OutroLose's countdown), `gl_fog_start_changeto` — not checked (open questions).
+6. `timer_start` (OutroLose's countdown), `gl_fog_start_changeto` — both count game ticks (answered in milestone
+   5a: `timer_start s f` is round(s × 60) ticks, Task 26 [L]; `gl_fog_start_changeto v n` moves the fog start
+   linearly over n ticks, Task 11).
+
+**As built (milestone 5a Task 25).** `Cutscene.RequestSkip` (offered by R-SKIP-SCOPE after the span's first 30 ticks)
+marks the sound cues silent and drops the subtitle; `LevelWorld.RunSkip(budget)` then steps whole ticks while the
+host's budget lasts, and the cutscene system stops the skip after the tick in which `end_cutscene` or `letterbox 0`
+ran, a modal screen opened, the level ended, the player died, or (outside a cutscene) input came back or the camera
+returned to follow mode. Nothing the world does reads the skip, so the state hash after a skip equals the played one:
+measured on a box world (both sets), level 2's `intro` skipped from 40 ticks in stops at its `end_cutscene` on tick
+4,667 (AE; 4,665 vanilla) after 4,612 skipped ticks, and level 1's `swing_cutscene` stops at its `letterbox 0` on
+tick 3,258 after 3,202 skipped ticks, each with the played state hash; about 7,000–8,000 ticks a second on this
+machine (M1 Max), so the level 2 intro skips in ≈ 0.6 s of 12 ms budgets. The fades to and from black are the host's
+(Task 30).
+
+**As built (milestone 5a Task 30, the feel).** Esc or Enter while a skip is offered: the cues go silent at once, the
+picture fades to black over 20 physics ticks (the world waits), then each physics tick runs up to 12 ms of whole
+ticks unseen, then the picture fades back in over 20 ticks while play goes on (a text page met by the skip shows
+under the fade-in). Outside a skippable span Esc opens the level list as before. In the real level the swing
+cutscene's 3,158 remaining ticks take 1.4 s from the key including the fade-out (about 2,900 ticks a second with the
+level's characters, particles and sounds, against 7,000–8,000 on a box world); the level 1 playthrough skips the
+swing, Chung, alarm and outro scenes (3,213, 514, 541 and 4,450 ticks), each ending where the played scene ends.
 
 ## 7. Rules for implementation
 
@@ -317,7 +378,8 @@ character animations — counts game ticks):
   `cm_reset`: instant cut back to follow (a short optional blend may be added later as a modern option, but it must
   not change "busy" timing: busy is false immediately).
 - **[R-CAM-FOV]** Keep the gameplay FOV in cutscenes (the original had one fixed 45° FOV; our gameplay FOV setting
-  applies). Letterbox bars cover, they do not change the FOV.
+  applies). Letterbox bars cover, they do not change the FOV. **Superseded** (spec §7.20, the plan's ruling
+  "Camera"): outside follow mode the view uses the original's fixed 45°, vertical (§2.2).
 - **[R-CUTSCENE]** `begin_cutscene`/`end_cutscene`/`letterbox`/`input` as §4.1–4.3: flags parsed; the "AI passive"
   switch makes every brain idle (the stand-in sparring brain too); holster/unholster via the 4b inventory; HUD hidden
   while the letterbox is active; bars 75/480 of the screen height, 60 ticks in/out.
@@ -381,6 +443,9 @@ character animations — counts game ticks):
   `cm_distance = 33` after the intro. Note: a stop angle of 720° is never crossed (the angle wraps at 360°), so the
   orbit runs until the next camera command. `manplant_level_logic.bsl` (AE) adds `env_show 560 0` on save point 1.
   These commands (`chr_focus`, `ai2_takecontrol`, `cm_distance` as a variable) are AE-only extras for the allow-list.
+  Corrected in milestone 5a Task 24 [L]: the hold test also compares the stop angle ± 360° and runs before the wrap,
+  so 720° holds when the angle wraps after one full turn (back at the start angle). At 0.07°/tick a turn takes 5,143
+  ticks, longer than the intro, so in the data the orbit still runs until the next camera command.
 - `intro.bik` exists only in vanilla; `outro.bik` in both (identical).
 
 ## 10. Videos
@@ -391,19 +456,35 @@ Godot 4 plays only Ogg Theora natively; this ffmpeg has `libtheora` and `libvorb
 conversion of R-VIDEO works here. The original played the intro once before level 0 loads and the outro after the
 level 19 win splash.
 
+As built (milestone 5a Task 29): Play converts `intro.bik` once with `ffmpeg -i intro.bik -c:v libtheora -q:v 7
+-c:a libvorbis -q:a 5` into `user://video/intro.ogv` (vanilla: 7 MB, 91 s, 512 × 384 at 15 fps, a few seconds on the
+M1 Max) and plays it at every interactive start (not in batch runs, not with `--no-intro`), 4:3 in any window; any key
+or click skips it, also while it is still being converted (the conversion then finishes in the background).
+The splash screens are `TXMB` mosaics (`training_splash_screen`: 640 × 480 from six tiles, 256 + 256 + 128 wide in two
+rows of 256, cut to 480), drawn over black keeping their aspect. Portraits are drawn at their virtual position scaled
+by width/1024 and height/768 (mirrored by a negative width); level 1 names 8 portrait textures, level 2 11, all found.
+
 ## 11. Open questions
 
 1. Did the shipped game (retail 2001 / AE) let players skip cutscenes? Our engine source has the machinery but no
-   key. Irrelevant for us (we add a skip) except as a reference for its feel.
+   key. Irrelevant for us (we add a skip) except as a reference for its feel. As built: Esc or Enter (§6, Task 30).
 2. `chr_envanim` + `chr_animate` alignment: how the TRAM's root motion combines with the envanim position (characters
    survey). `KONOKOlev1_Outro2 770` third argument (characters survey).
+   As built (milestone 5a Task 19) [L]: the environment animation replaces the root motion: the body's base is the
+   OBAN matrix (after a +90° turn about X from the Max frame unless `norotation`), the feet are its point less the
+   pelvis height; frame 2 is applied in the first tick's Objects phase, one frame a tick, and the last frame is never
+   applied (the animation ends when it is reached). We keep only the yaw of the rotation (no tilt is drawn in 5a). A
+   driven character neither moves by itself, falls nor collides. The third `chr_animate` argument is a lock in ticks.
 3. Dialogue line lengths in ticks (sound survey) decide every cutscene's real length; the "pause" dialogue name used
-   after each line must exist as a sound (or default to 120 ticks).
-4. `gl_fog_start_changeto 0.92 60` (level 2 outro): ticks or frames; `timer_start` seconds or ticks.
+   after each line must exist as a sound (or default to 120 ticks). Answered (milestone 5a Task 21): a line lasts its
+   sample's stored `Duration` (120 ticks when unknown); `sound_dialog_play_block pause` waits for the current line.
+4. `gl_fog_start_changeto 0.92 60` (level 2 outro): ticks or frames; `timer_start` seconds or ticks. Answered: ticks
+   for the fog change (Task 11), seconds × 60 ticks for the countdown (Task 26 [L]); §6 item 6.
 5. Hypo bit in level 2 films (43 records): which films and whether the character has hypos (then playback would use
    one).
 6. The patrol-script films `alarm1/2`, `pod2alarm1/2` are missing: are those scripts ever called by a patrol path
    (path survey)? If so, the original printed an error and the AI fell off its patrol.
+   As built (Task 20): a missing film is the allow-listed `film <name>` warning and ends the AI's current path [L].
 
 ## Spec amendments (proposed)
 

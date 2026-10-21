@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using Godot;
 using OniNextgen.Formats.Domain;
@@ -15,6 +16,15 @@ namespace OniNextgen.Game;
 /// <see cref="WalkCheck"/> of the player. Milestone 4b: the data set's <see cref="Armory"/> runs the world's particles,
 /// the level's placed weapons and power-ups lie in it, the player and the partners carry their starting weapons; the
 /// player aims along the camera's centre ray and the <see cref="WeaponHud"/> shows her crosshair, laser and ammo.
+/// Milestone 5a: the fight is a <see cref="LevelWorld"/>'s, which runs the level's scripts (unless they are off) and
+/// owns the switchable pieces; it starts once the level's collision is in the physics space, and every physics tick
+/// steps it and copies the pieces that changed to the built level.
+/// Milestone 5a Task 30: the keys of the rulings "Use key" and "Other keys" (Ctrl and Tab go to the world raw; O shows
+/// the objective, L the labels, backquote the script console; Esc or Enter skip a cutscene), the camera director's pose
+/// as the view outside follow mode (the camera follows <see cref="LevelWorld.CameraStar"/>), the skip (R-SKIP-RUN,
+/// R-SKIP-BUDGET: a fade to black over <see cref="SkipFadeTicks"/> ticks, then whole ticks for at most
+/// <see cref="SkipBudgetMs"/> of wall time per physics tick until the span ends, then a fade back in), and the events
+/// Main turns into checkpoint files and level transitions (<see cref="CheckpointSaved"/>, <see cref="LevelWon"/>).
 /// </summary>
 public partial class PlayMode : Node3D
 {
@@ -30,7 +40,14 @@ public partial class PlayMode : Node3D
     /// <summary>Physics ticks to wait for the level's static body before giving up on the floor (she then falls).</summary>
     private const int SpawnTicks = 10;
 
-    private readonly PlayerBrain _brain = new();
+    /// <summary>R-SKIP-RUN: the skip's fade to black and back, in physics ticks each.</summary>
+    public const int SkipFadeTicks = 20;
+
+    /// <summary>R-SKIP-BUDGET: wall time spent running skipped ticks per physics tick (milliseconds).</summary>
+    public const double SkipBudgetMs = 12;
+
+    private enum SkipPhase { None, FadeOut, Running, FadeIn }
+
     private WeaponRack _rack = new();
     private bool _pendingRack;
     private readonly List<FighterView> _views = new();
@@ -40,17 +57,41 @@ public partial class PlayMode : Node3D
     private IReadOnlyList<CharacterPlacement> _placements = Array.Empty<CharacterPlacement>();
     private WeaponAssets _weaponAssets = new(Armory.Empty);
     private ParticleView? _particles;
+    private LevelObjectsView? _objects;
+    private SoundPlayer _sound = null!;
+    private HudLayer _hudLayer = null!;
+    private TextConsoleScreen _consoleScreen = null!;
+    private SplashScreen _splashScreen = null!;
+    private DeathScreen _deathScreen = null!;
+    private bool _modalShown, _deathShown, _wonRaised;
+
+    /// <summary>
+    /// Controls held when a screen closed (the key that closed it among them): ignored until released, so closing a
+    /// text console with Space or Right, or a splash with a click, never jumps, strafes or attacks.
+    /// </summary>
+    private readonly HashSet<string> _swallowed = new();
+    private ScriptConsole _console = null!;
+    private CharacterLabels _labels = null!;
+    private ColorRect _skipFade = null!;
+    private SkipPhase _skip;
+    private int _skipFrames, _skipTicks;
+    private bool _skipRequested;
+    private readonly Stopwatch _skipClock = new();
+    private Checkpoint? _lastContinue;
+    private string? _playthroughStatus;
     private PlayCamera _camera = null!;
     private PlayerSetup? _setup;
+    private LevelWorld? _levelWorld;
     private CombatWorld? _world;
-    private GodotCollisionWorld? _level;
+    private GodotCollisionWorld? _collision;
+    private BuiltLevel? _built;
     private Fighter? _player;
     private Dictionary<OniTexture, ImageTexture> _textures = new();
-    private float[]? _spawn;
+    private System.Numerics.Vector3 _startAt;
     private InputScript? _script;
     private int _scriptTick;
     private int _spawnTicks;
-    private bool _placed, _lit;
+    private bool _started, _lit;
     private bool _fireClicked, _altFireClicked, _punchClicked, _kickClicked;
     private WeaponHud? _hud;
     private string? _pendingDuel;
@@ -86,7 +127,8 @@ public partial class PlayMode : Node3D
     /// </summary>
     public const int RangePartnerHealth = 500;
 
-    public bool Active => _player is not null;
+    /// <summary>A level is in Play (its world may still wait for the physics space to start).</summary>
+    public bool Active => _levelWorld is not null;
 
     /// <summary>The sparring partners' class list and settings (the level's placed classes).</summary>
     public SparringRoster Roster { get; private set; } = new(Array.Empty<string>());
@@ -102,25 +144,22 @@ public partial class PlayMode : Node3D
 
     public CombatWorld? World => _world;
 
+    /// <summary>The level world: scripts, pieces, the fight (null outside Play).</summary>
+    public LevelWorld? Level => _levelWorld;
+
+    /// <summary><c>--script-check</c>: recorded after every step.</summary>
+    public ScriptCheck? ScriptCheck { get; set; }
+
     /// <summary>The data set's weapons, particle classes and impact tables (<see cref="Armory.Empty"/> until set).</summary>
     public Armory Armory => _weaponAssets.Armory;
     public WeaponAssets WeaponAssets => _weaponAssets;
     public Fighter? Player => _player;
-    public PlayerBrain Brain => _brain;
+    public PlayerBrain? Brain => _levelWorld?.PlayerBrain;
     public CharacterController? Controller => _player?.Controller;
     public PlayerSetup? Setup => _setup;
     public PlayCamera Camera => _camera;
     public WalkCheck? Check { get; private set; }
     public InputScript? Script => _script;
-
-    /// <summary>R-FlipPhysics option for the player (<c>--flip-lift</c>): a flip restarts the jump-hold lift once per jump.</summary>
-    public bool FlipLift { get; set; }
-
-    /// <summary>
-    /// R-Drop (<c>--weapon-fade</c>): dropped weapons fade out as in the original (4800 ticks, then 600 of fading);
-    /// by default they stay (<see cref="CombatSettings.DisableFade"/>). Read by <see cref="Start"/>.
-    /// </summary>
-    public bool WeaponFade { get; set; }
 
     /// <summary>
     /// B: every real weapon, full, with two spares each, laid in a row in front of Konoko (<see cref="WeaponRack"/>; the
@@ -136,6 +175,9 @@ public partial class PlayMode : Node3D
     /// <summary><c>--armory</c>: <see cref="LayOutWeapons"/> once Konoko stands on the floor.</summary>
     public void LayOutWeaponsWhenPlaced() => _pendingRack = true;
 
+    /// <summary><c>--exec</c>: BSL lines run as console lines before the world tick each names (after main).</summary>
+    public IReadOnlyList<(int Tick, string Line)> ExecLines { get; set; } = Array.Empty<(int, string)>();
+
     /// <summary>Scripted mouse look: this much mouse motion (pixels) every rendered frame (<c>--look</c>), or null.</summary>
     public Vector2? ScriptedLook { get; set; }
 
@@ -144,7 +186,71 @@ public partial class PlayMode : Node3D
         _camera = new PlayCamera { Name = "PlayCamera" };
         AddChild(_camera);
         _hud = new WeaponHud(this);
+        _sound = new SoundPlayer { Name = "Sound" };
+        AddChild(_sound);
+        _hudLayer = new HudLayer { Name = "Hud" };
+        AddChild(_hudLayer);
+        // The modal screens (milestone 5a): over the HUD, under the debug overlay's own layer.
+        var screens = new CanvasLayer { Name = "Screens", Layer = 20 };
+        AddChild(screens);
+        screens.AddChild(_consoleScreen = new TextConsoleScreen { Name = "TextConsole" });
+        screens.AddChild(_splashScreen = new SplashScreen { Name = "Splash" });
+        screens.AddChild(_deathScreen = new DeathScreen { Name = "Death" });
+        screens.AddChild(_console = new ScriptConsole { Name = "ScriptConsole", World = () => _levelWorld });
+        _console.Toggled += () => ScreensChanged?.Invoke();
+        _consoleScreen.SetPictures(_hudLayer.Named);
+        // The skip's black (R-SKIP-RUN): over the HUD (which draws nothing while skipping), under the screens.
+        var fade = new CanvasLayer { Name = "SkipFade", Layer = 10 };
+        AddChild(fade);
+        fade.AddChild(_skipFade = new ColorRect
+        {
+            Color = new Color(0, 0, 0, 0), AnchorRight = 1, AnchorBottom = 1, MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false,
+        });
+        AddChild(_labels = new CharacterLabels { Name = "Labels", Visible = false });
     }
+
+    /// <summary>L: the character labels (<see cref="CharacterLabel"/>) are shown.</summary>
+    public bool LabelsVisible
+    {
+        get => _labels.Visible;
+        set => _labels.Visible = value;
+    }
+
+    /// <summary>Raised after a tick in which <c>save_game</c> stored a continue (<see cref="LevelFlow.Continue"/>; Main writes the file).</summary>
+    public event Action<Checkpoint>? CheckpointSaved;
+
+    /// <summary>Raised when the level world fails to start (a bug or unexpected data; Main shows the error).</summary>
+    public event Action<string>? StartFailed;
+
+    /// <summary>Raised once when the level is won (<see cref="LevelOutcome.Won"/>; Main loads the next level).</summary>
+    public event Action? LevelWon;
+
+    /// <summary>A skip is fading out, running or fading in.</summary>
+    public bool SkipInProgress => _skip != SkipPhase.None;
+
+    /// <summary>
+    /// <c>--playthrough</c> (Task 31): the run that gives the player's input before every world step (Main keeps it
+    /// across the level transition); its status changes are printed with the tick.
+    /// </summary>
+    public Playthrough? Playthrough { get; set; }
+
+    /// <summary>Raised once when <see cref="Playthrough"/> has finished or failed (it then gives no more input).</summary>
+    public event Action? PlaythroughEnded;
+
+    /// <summary>The text, HUD and cutscene presentation (milestone 5a).</summary>
+    public HudLayer Hud => _hudLayer;
+
+    /// <summary>A modal or death screen is up: it has the keys and the mouse.</summary>
+    public bool ScreenOpen => _consoleScreen.Visible || _splashScreen.Visible || _deathScreen.Visible || _console.Visible;
+
+    /// <summary>Raised when a screen opens or closes (the mouse is freed or captured again).</summary>
+    public event Action? ScreensChanged;
+
+    /// <summary>The death screen's choice: true = retry from the last save point, false = restart the level.</summary>
+    public event Action<bool>? DeathChosen;
+
+    /// <summary>The level's sounds (milestone 5a): attached while a level world plays.</summary>
+    public SoundPlayer Sound => _sound;
 
     /// <summary>Quitting during Play frees the fighters and the collision world's shapes before Godot checks for leaks.</summary>
     public override void _ExitTree() => Stop();
@@ -160,33 +266,50 @@ public partial class PlayMode : Node3D
     }
 
     /// <summary>
-    /// Spawns the player at the level's player start, or at <paramref name="spawn"/> (x, y, z in Oni units, facing in degrees).
+    /// Plays <paramref name="data"/> (its player start is required) as a <see cref="LevelWorld"/> with
+    /// <paramref name="options"/> (the player start may move: <see cref="LevelWorldOptions.PlayerStart"/>). The world
+    /// starts (the player spawns, <c>main</c> runs) on the first physics tick that finds the floor under the start.
     /// <paramref name="orbit"/>: yaw relative to her facing, pitch (degrees), distance (m).
     /// </summary>
-    public void Start(PlayerSetup setup, Dictionary<OniTexture, ImageTexture> textures, InputScript? script, float[]? orbit = null,
-        float[]? spawn = null, ShotCollision? shots = null)
+    public void Start(LevelData data, LevelWorldOptions options, Dictionary<OniTexture, ImageTexture> textures, InputScript? script,
+        float[]? orbit = null, BuiltLevel? level = null)
     {
         Stop();
-        _setup = setup;
+        _setup = data.Player ?? throw new ArgumentException($"level {data.Number} has no usable player start", nameof(data));
         _textures = textures;
-        _spawn = spawn;
-        _level = new GodotCollisionWorld(this) { Shots = shots ?? ShotCollision.Empty };
-        _camera.IgnoreBody(_level.Body);
-        _world = new CombatWorld(_level, new CombatSettings { DisableFade = !WeaponFade }, Armory.Particles);
+        _built = level;
+        _collision = new GodotCollisionWorld(this, level);
+        _camera.IgnoreBody(_collision.Body);
+        _levelWorld = new LevelWorld(data, _collision, _collision, options);
+        _levelWorld.Log.Output = line => GD.Print(line);
+        if (options.Trace) _levelWorld.DebugPrinted += line => GD.Print($"dprint {line}");
+        _world = _levelWorld.Combat;
         _rack = new WeaponRack();
-        LevelItems.Populate(_world, setup.Weapons, setup.PowerUps, Armory);
         _particles = new ParticleView(_world.Particles, _weaponAssets, this);
-        _particles.Prewarm(Armory.Particles.Classes);   // every texture and mesh uploaded now, not on the first shot
-        SpawnPlayer();
+        // Every texture and mesh uploaded now, not on the first shot: the level's classes (the armory's and its
+        // environment particles').
+        _particles.Prewarm((data.Particles ?? Armory.Particles).Classes);
+        _objects = new LevelObjectsView { Name = "LevelObjects" };
+        AddChild(_objects);
+        _objects.Build(_levelWorld, textures);
+        _objects.SetVolumesVisible(level?.CollisionVisible == true);
+        _sound.Attach(_levelWorld);
         _script = script;
         _scriptTick = 0;
         Check = script is null ? null : new WalkCheck(expectJump: script.Text.Contains("jump", StringComparison.Ordinal));
         Paused = false;
-        _camera.Reset(Target(_player!.Position), _player.Facing);
+        _started = false;
+        _spawnTicks = 0;
+        _skip = SkipPhase.None;
+        _skipRequested = _wonRaised = false;
+        _lastContinue = null;
+        var (at, facing) = options.PlayerStart ?? (_setup.Placement.Position, _setup.Facing);
+        _startAt = at;
+        _camera.Reset(Target(at), facing);
         if (orbit is [var yaw, var pitch, var distance])
             _camera.Orbit(_camera.Yaw + Mathf.DegToRad(yaw), Mathf.DegToRad(pitch), distance);
         _camera.Current = true;
-        Render(1, 0);
+        SyncPieces();
     }
 
     /// <summary>The classes a sparring partner can be (the level's placed classes, loaded with their animations).</summary>
@@ -208,10 +331,10 @@ public partial class PlayMode : Node3D
     public const int PartnerSpares = 2;
 
     /// <summary>
-    /// G: a sparring partner of the roster's class in front of Konoko (or where there is room), facing her, on the other
-    /// team, armed by <paramref name="weapon"/> (else the roster's choice): null is the class's starting weapon in this
-    /// level, <see cref="SparringRoster.NoWeapon"/> unarmed; <paramref name="distance"/> units away, with
-    /// <paramref name="health"/> (null: the class's). Null when there is no class or no room.
+    /// G: a sparring partner of the roster's class in front of Konoko (or where there is room), facing her, on team
+    /// Syndicate (hostile to Konoko, R-Teams), armed by <paramref name="weapon"/> (else the roster's choice): null is the
+    /// class's starting weapon in this level, <see cref="SparringRoster.NoWeapon"/> unarmed; <paramref name="distance"/>
+    /// units away, with <paramref name="health"/> (null: the class's). Null when there is no class or no room.
     /// </summary>
     public Fighter? SpawnPartner(string? className = null, string? weapon = null, float distance = SparringRoster.SpawnDistance,
         int? health = null)
@@ -221,7 +344,7 @@ public partial class PlayMode : Node3D
         if (SparringRoster.SpawnPoint(_world, _player, distance) is not { } spot) return null;
         var to = _player.Ground - new System.Numerics.Vector2(spot.X, spot.Z);
         var settings = Roster.NextSettings();
-        var partner = AddFighter(combatClass, spot, MathF.Atan2(to.X, to.Y), new SparringBrain(settings), team: 1, health);
+        var partner = AddFighter(combatClass, spot, MathF.Atan2(to.X, to.Y), new SparringBrain(settings), Teams.Syndicate, health);
         ArmPartner(partner, weapon ?? settings.Weapon);
         return partner;
     }
@@ -248,11 +371,15 @@ public partial class PlayMode : Node3D
         }
     }
 
-    /// <summary>X: removes every sparring partner (and the bodies of the dead).</summary>
+    /// <summary>
+    /// X: removes every sparring partner the partner, duel and range tools spawned (and their bodies). Level and script
+    /// characters stay: removing them behind the scripts' back would leave tasks waiting on them for ever.
+    /// </summary>
     public void ClearPartners()
     {
         if (_world is null) return;
-        foreach (var f in _world.Fighters.Where(f => f != _player).ToList()) RemoveFighter(f);
+        foreach (var f in SparringRoster.Partners(_world.Fighters, _player, f => _levelWorld?.Characters.Of(f) is not null))
+            RemoveFighter(f);
     }
 
     /// <summary>Applies the roster's passive mode and aggression to every partner (each keeps its own seed).</summary>
@@ -285,19 +412,37 @@ public partial class PlayMode : Node3D
         _pendingDuel = null;
         _pendingRange = null;
         _pendingRack = false;
+        ScriptCheck = null;
         _scriptTargets = new List<Fighter>();
         Duel = null;
         Range = null;
         _rangeHoldsFire = false;
+        _sound.Detach();
+        _consoleScreen.Hide();
+        _splashScreen.Hide();
+        _deathScreen.Hide();
+        _console.Close();
+        _modalShown = _deathShown = _wonRaised = false;
+        _swallowed.Clear();
+        _skip = SkipPhase.None;
+        _skipRequested = false;
+        _skipFade.Visible = false;
+        _lastContinue = null;
+        _labels.Sync(null, 1);
+        _hudLayer.Sync(null, 1);
         foreach (var view in _views) view.Free();
         _views.Clear();
         foreach (var item in _items.Values) item.Free();
         _items.Clear();
         _particles?.Free();
         _particles = null;
+        _objects?.QueueFree();
+        _objects = null;
         _assets.Clear();
-        _level?.Free();
-        _level = null;
+        _collision?.Free();
+        _collision = null;
+        _built = null;
+        _levelWorld = null;
         _world = null;
         _player = null;
         _setup = null;
@@ -320,9 +465,10 @@ public partial class PlayMode : Node3D
     /// <summary>F5: Konoko again at the player start (or the --spawn spot) with full health; the fight goes on.</summary>
     public void RespawnPlayer()
     {
-        if (_world is null || _player is null) return;
-        RemoveFighter(_player);
-        SpawnPlayer();
+        if (_levelWorld is null || _player is null) return;
+        RemoveView(_player);
+        _player = _levelWorld.RespawnPlayer()!;
+        AddView(_player, _setup!.Character);
         _camera.Reset(Target(_player.Position), _player.Facing);
     }
 
@@ -347,27 +493,77 @@ public partial class PlayMode : Node3D
     public void RemoveFighter(Fighter fighter)
     {
         _world?.Remove(fighter);
+        RemoveView(fighter);
+    }
+
+    private void RemoveView(Fighter fighter)
+    {
         var view = _views.FirstOrDefault(v => v.Fighter == fighter);
         if (view is null) return;
         view.Free();
         _views.Remove(view);
     }
 
-    private void SpawnPlayer()
+    /// <summary>
+    /// The level's static body joins the physics space with the scene: the world starts (Konoko spawns on the floor
+    /// below her start, <c>main</c> runs) once a floor is found there, or after <see cref="SpawnTicks"/> ticks (she then
+    /// falls). False while it waits.
+    /// </summary>
+    private bool BeginLevel()
     {
-        var setup = _setup!;
-        var (position, facing) = _spawn is [var x, var y, var z, var degrees]
-            ? (new System.Numerics.Vector3(x, y, z), Mathf.DegToRad(degrees))
-            : (setup.Placement.Position, setup.Facing);
-        // Placed on the floor by the first physics ticks: the level's static body joins the space with the scene.
-        var fighter = FighterSetup.From(setup.Class);
-        if (FlipLift) fighter = fighter with { Settings = fighter.Settings with { FlipLift = true } };
-        _brain.Reset();
-        _player = _world!.Spawn(fighter, position, facing, _brain, team: 0, health: setup.Health, floorSearch: null);
-        Armory.Equip(_player, setup.Placement, player: true);
-        AddView(_player, setup.Character);
-        _spawnTicks = 0;
-        _placed = false;
+        if (_collision!.FindFloor(_startAt, 25, SpawnSearch) is null && ++_spawnTicks < SpawnTicks) return false;
+        // Set first: a start that throws must not be retried every tick (the world refuses a second start).
+        _started = true;
+        try
+        {
+            _levelWorld!.Start();
+            _lastContinue = _levelWorld.Flow.Continue;
+            _player = _levelWorld.Player ?? throw new InvalidOperationException($"level {_levelWorld.Data.Number}: no player spawned");
+        }
+        catch (Exception e)
+        {
+            GD.PushError(e.ToString());
+            _player = null;   // the world stays frozen (no player) until Main leaves the level
+            StartFailed?.Invoke(e.Message);
+            return false;
+        }
+        AddView(_player, _setup!.Character);
+        SyncPieces();
+        var start = _player.Controller;
+        var data = _levelWorld.Data;
+        GD.Print($"play: {_setup.Character.ClassName} at {start.Position} facing {Mathf.RadToDeg(start.Facing):0.#}°, " +
+                 $"{_setup.Moves.Animations.Count} movement animations, {_player.Weapon?.Class.Name ?? "unarmed"}, " +
+                 $"{_world!.Items.Count} items{(_script is null ? "" : $", script of {_script.TotalTicks} ticks")}, " +
+                 (_levelWorld.Options.Scripts
+                     ? $"scripts {data.Scripts?.Files.Count ?? 0} files, {_levelWorld.Scripts.FunctionNames.Count} functions, " +
+                       $"{_levelWorld.Scripts.Tasks.Count} tasks after main"
+                     : "scripts off"));
+        return true;
+    }
+
+    /// <summary>F9: the trigger-volume boxes with the collision view (Play only).</summary>
+    public void SetVolumesVisible(bool visible) => _objects?.SetVolumesVisible(visible);
+
+    /// <summary>The pieces whose state changed (scripts, doors, glass) are shown, hidden, made solid or passable in the built level.</summary>
+    private void SyncPieces()
+    {
+        if (_levelWorld is null) return;
+        var pieces = _levelWorld.Pieces;
+        foreach (var key in pieces.DrainChanged()) _built?.SetPiece(key, pieces.Visible(key), pieces.Solid(key));
+    }
+
+    /// <summary>A view for every fighter that has none (characters the scripts spawn), and none for those that left.</summary>
+    private void SyncViews()
+    {
+        var fighters = _world!.Fighters;
+        foreach (var view in _views.Where(v => !fighters.Contains(v.Fighter)).ToList())
+        {
+            view.Free();
+            _views.Remove(view);
+        }
+        foreach (var fighter in fighters)
+            if (_views.All(v => v.Fighter != fighter) && _levelWorld!.Data.Classes.TryGetValue(fighter.Name, out var combatClass))
+                AddView(fighter, combatClass.Character);
     }
 
     private void AddView(Fighter fighter, Character character)
@@ -382,12 +578,9 @@ public partial class PlayMode : Node3D
 
     public override void _PhysicsProcess(double delta)
     {
-        if (_world is null || _player is null || _level is null || Paused) return;
-        if (!_placed)
-        {
-            _placed = _player.Controller.PlaceOnFloor(_level, SpawnSearch) || ++_spawnTicks >= SpawnTicks;
-            if (!_placed) return;
-        }
+        if (_levelWorld is null || _world is null || _collision is null || Paused) return;
+        if (!_started && !BeginLevel()) return;
+        if (_player is null) return;
         if (_pendingDuel is { } duel)
         {
             _pendingDuel = null;
@@ -419,6 +612,7 @@ public partial class PlayMode : Node3D
                 RangeFailed?.Invoke(failure);
         }
         var player = _player;
+        var brain = _levelWorld.PlayerBrain;
         if (_script is not null && _scriptTargets.Where(f => f.Alive)
                 .OrderBy(f => System.Numerics.Vector2.Distance(f.Ground, player.Ground)).FirstOrDefault() is { } aim)
         {
@@ -430,17 +624,55 @@ public partial class PlayMode : Node3D
         }
         // The weapon aims where the camera's centre ray first meets the level or a character (R-AimPoint).
         var aimRay = _camera.CentreRay();
-        if (_script is not null) _brain.Input = _script.Controls(_scriptTick, _camera.Yaw) with { Aim = aimRay };
+        if (_script is not null) brain.Input = _script.Controls(_scriptTick, _camera.Yaw) with { Aim = aimRay };
+        else if (_console.Visible) brain.Input = new PlayerInput(0, 0, _camera.Yaw, Aim: aimRay);   // typing moves nobody
         else
         {
-            var held = PlayInput.Read(_camera.Yaw, aimRay, _fireClicked, _altFireClicked, _punchClicked, _kickClicked);
-            _brain.Input = MouseFree ? held.WithoutAttacks() : held;   // the F10 panel frees the mouse: a click there never attacks
+            _swallowed.RemoveWhere(action => !Input.IsActionPressed(action));
+            var held = PlayInput.Read(_camera.Yaw, aimRay, _fireClicked, _altFireClicked, _punchClicked, _kickClicked, _swallowed);
+            brain.Input = MouseFree ? held.WithoutAttacks() : held;   // the F10 panel frees the mouse: a click there never attacks
         }
         _fireClicked = _altFireClicked = _punchClicked = _kickClicked = false;
-        _world.Step();
-        foreach (var view in _views) view.AfterTick();
-        Check?.Record(_player.Controller, _level);
-        Duel?.Record(_world, _level);
+        // R-SKIP-RUN: while the skip fades out or runs, the world steps only inside RunSkip (and the input script waits).
+        if (_skip is SkipPhase.FadeOut or SkipPhase.Running)
+        {
+            StepSkip();
+            return;
+        }
+        if (_skip == SkipPhase.FadeIn && ++_skipFrames >= SkipFadeTicks) _skip = SkipPhase.None;
+        if (ShowModal())
+        {
+            // A skip asked for before the screen opened belongs to the cutscene that was offered then, not to a later
+            // one after the screen (its keys never reach here while it is open).
+            _skipRequested = false;
+            return;
+        }
+        foreach (var (tick, line) in ExecLines)
+            if (tick == _levelWorld.Tick)
+            {
+                var (ok, error) = _levelWorld.Scripts.Execute(line);
+                GD.Print($"exec tick {tick}: {line}{(ok ? "" : $": {error}")}");
+            }
+        if (Playthrough is { } run && !RunPlaythrough(run, aimRay)) return;
+        bool scripted = _script?.Skips(_scriptTick) == true;
+        bool skip = _skipRequested || scripted;
+        _skipRequested = false;
+        if (skip && _levelWorld.Cutscene.RequestSkip())
+        {
+            // Esc, Enter or the script's skip: the cues go silent at once, the picture fades to black first. The
+            // script's skip step is used up (its tick counts), so it does not ask again when the skip ends.
+            _skip = SkipPhase.FadeOut;
+            _skipFrames = _skipTicks = 0;
+            _skipClock.Restart();
+            GD.Print($"skip: requested at tick {_levelWorld.Tick}");
+            if (scripted && ++_scriptTick == _script!.TotalTicks) ScriptFinished?.Invoke();
+            return;
+        }
+        _levelWorld.Step();
+        AfterTicks();
+        ScriptCheck?.Record();
+        Check?.Record(_player.Controller, _collision);
+        Duel?.Record(_world, _collision);
         Range?.Record(_world);
         if (_rangeHoldsFire && Range is { Engaged: true })
         {
@@ -450,9 +682,136 @@ public partial class PlayMode : Node3D
         if (_script is not null && ++_scriptTick == _script.TotalTicks) ScriptFinished?.Invoke();
     }
 
+    /// <summary>
+    /// The playthrough's input for this tick (its console lines, gotos and skips happen now); false when it has ended
+    /// (finished or failed): the world is not stepped any more and <see cref="PlaythroughEnded"/> is raised once.
+    /// </summary>
+    private bool RunPlaythrough(Playthrough run, AimRay aim)
+    {
+        var world = _levelWorld!;
+        int before = world.Tick;
+        var input = run.Next(world, _camera.Yaw);
+        if (world.Tick != before) AfterTicks();   // a skip ran ticks unseen
+        if (run.Status != _playthroughStatus)
+        {
+            _playthroughStatus = run.Status;
+            GD.Print($"playthrough: level {world.Data.Number} tick {world.Tick} " +
+                     $"({world.Player?.Controller.Animation.ShortName ?? "-"}): {run.Status}");
+        }
+        if (run.Finished || run.Failed)
+        {
+            Playthrough = null;
+            PlaythroughEnded?.Invoke();
+            return false;
+        }
+        world.PlayerBrain.Input = (input ?? new PlayerInput(0, 0, _camera.Yaw)) with { Aim = input?.Aim ?? aim };
+        // The route's camera is the view's (its turns and the camera behind her after a goto), as the mouse would be.
+        if (input is { } given) _camera.Orbit(given.CameraYaw, _camera.Pitch, _camera.Distance);
+        return true;
+    }
+
+    /// <summary>
+    /// One physics tick of a skip (R-SKIP-RUN, R-SKIP-BUDGET): the fade to black, then whole world ticks while
+    /// <see cref="SkipBudgetMs"/> of wall time lasts, until the cutscene system ends the skip; then the fade back in.
+    /// </summary>
+    private void StepSkip()
+    {
+        var world = _levelWorld!;
+        if (_skip == SkipPhase.FadeOut)
+        {
+            if (++_skipFrames >= SkipFadeTicks) _skip = SkipPhase.Running;
+            return;
+        }
+        var clock = Stopwatch.StartNew();
+        int ticks = world.RunSkip(() => clock.Elapsed.TotalMilliseconds < SkipBudgetMs);
+        _skipTicks += ticks;
+        if (ticks > 0) AfterTicks();
+        if (world.Cutscene.Skipping) return;
+        GD.Print($"skip: {_skipTicks} ticks to tick {world.Tick}, stopped by {world.Cutscene.SkipStoppedBy}, " +
+                 $"{_skipClock.ElapsedMilliseconds} ms with the fade-out");
+        _skip = SkipPhase.FadeIn;
+        _skipFrames = 0;
+    }
+
+    /// <summary>
+    /// After one or more world ticks: the views and the sound player read the world (the sound player follows the
+    /// ambients itself after a skipped span), the pieces and character views follow it, a stored continue raises
+    /// <see cref="CheckpointSaved"/>, a lost level opens the death screen, a won one raises <see cref="LevelWon"/>.
+    /// </summary>
+    private void AfterTicks()
+    {
+        var world = _levelWorld!;
+        _objects?.AfterTick();
+        _sound.AfterTick();
+        SyncPieces();
+        SyncViews();
+        foreach (var view in _views) view.AfterTick();
+        if (!ReferenceEquals(world.Flow.Continue, _lastContinue))
+        {
+            _lastContinue = world.Flow.Continue;
+            if (_lastContinue is { } saved) CheckpointSaved?.Invoke(saved);
+        }
+        if (world.Outcome == LevelOutcome.Lost && !_deathShown)
+        {
+            _deathShown = true;
+            _deathScreen.Open(() => Choose(true), () => Choose(false));
+            ScreensChanged?.Invoke();
+        }
+        if (world.Outcome == LevelOutcome.Won && !_wonRaised)
+        {
+            _wonRaised = true;
+            LevelWon?.Invoke();
+        }
+    }
+
+    private void Choose(bool retry)
+    {
+        ScreensChanged?.Invoke();
+        DeathChosen?.Invoke(retry);
+    }
+
+    /// <summary>
+    /// R-BslModal: a modal screen the scripts opened shows (unless the world dismisses them itself, as batch runs do);
+    /// the world stands still until it closes and <see cref="LevelWorld.DismissModal"/> lets the script go on. True
+    /// while one is up (the scripted input still counts its ticks, so a screenshot can show it).
+    /// </summary>
+    private bool ShowModal()
+    {
+        var world = _levelWorld!;
+        if (world.Modal is not { } modal || world.Options.AutoDismissModals) return false;
+        if (_modalShown)
+        {
+            if (_script is not null && ++_scriptTick == _script.TotalTicks) ScriptFinished?.Invoke();
+            return true;
+        }
+        _modalShown = true;
+        _hudLayer.Sync(world, 1);   // the screens' pictures are the level's named textures
+        void Closed()
+        {
+            _modalShown = false;
+            SwallowHeldControls();
+            _skipRequested = false;
+            if (ReferenceEquals(world, _levelWorld)) world.DismissModal();
+            ScreensChanged?.Invoke();
+        }
+        if (modal.Kind == ModalKind.TextConsole && modal.Console is { } console) _consoleScreen.Open(console, Closed);
+        else _splashScreen.Open(_hudLayer.Named("TXMB" + modal.Texture), Closed);
+        ScreensChanged?.Invoke();
+        return true;
+    }
+
+    /// <summary>Every control held now is ignored until it is released (<see cref="_swallowed"/>).</summary>
+    private void SwallowHeldControls()
+    {
+        foreach (string action in PlayInput.Controls)
+            if (Input.IsActionPressed(action)) _swallowed.Add(action);
+    }
+
     public override void _Process(double delta)
     {
         if (_player is null) return;
+        // The sound stands still with the world: Esc's picker or F8's free camera (Paused), or a scripts' modal screen.
+        _sound.Frozen = Paused || _modalShown;
         if (ScriptedLook is { } look && !Paused) _camera.Look(look);
         if (Range is { } check && _world is not null && !Paused && DisplayServer.GetName() != "headless")
             check.RecordFps(Engine.GetFramesPerSecond(), _world.Particles.Particles.Count);
@@ -462,11 +821,12 @@ public partial class PlayMode : Node3D
     /// <summary>
     /// Mouse look and zoom while playing interactively; a click takes back a mouse released by focus loss, otherwise
     /// the left, middle and right buttons fire, fire the secondary mode and kick, and F punches (latched, so a press
-    /// shorter than a tick still counts); F5 respawns; B lays out the weapon rack.
+    /// shorter than a tick still counts); F5 respawns; B lays out the weapon rack; O shows the objective, L the labels,
+    /// backquote the script console; Esc or Enter skip when a skip is offered (else Esc is left to Main).
     /// </summary>
     public override void _UnhandledInput(InputEvent e)
     {
-        if (_player is null || Paused || _script is not null || !_camera.Current) return;
+        if (_player is null || Paused || _script is not null || !_camera.Current || ScreenOpen) return;
         bool captured = Input.MouseMode == Input.MouseModeEnum.Captured;
         if (e is InputEventMouseMotion motion && captured) _camera.Look(motion.Relative);
         else if (e.IsActionPressed(PlayInput.ZoomIn)) _camera.Zoom(-1);
@@ -479,6 +839,15 @@ public partial class PlayMode : Node3D
         else if (e.IsActionPressed(PlayInput.Kick)) _kickClicked = true;
         else if (e.IsActionPressed(PlayInput.Respawn)) RespawnPlayer();
         else if (e.IsActionPressed(PlayInput.WeaponRack)) LayOutWeapons();
+        else if (e.IsActionPressed(PlayInput.Objective)) _levelWorld?.Text.ShowObjective();
+        else if (e.IsActionPressed(PlayInput.Labels)) LabelsVisible = !LabelsVisible;
+        else if (e.IsActionPressed(PlayInput.ScriptConsoleKey)) _console.Open();
+        else if (e.IsActionPressed(PlayInput.Skip))
+        {
+            // Esc or Enter skip when a skip is offered; otherwise Esc goes on to Main (the level picker).
+            if (_levelWorld is not { Cutscene.CanSkip: true } || SkipInProgress) return;
+            _skipRequested = true;
+        }
         else if (!HandleSparringKey(e)) return;
         GetViewport().SetInputAsHandled();
     }
@@ -569,7 +938,8 @@ public partial class PlayMode : Node3D
             string sparring = $"sparring: {partners.Count(f => f.Alive)} up, {partners.Count(f => !f.Alive)} down · next {Roster.Selected ?? "-"} " +
                               $"({(Roster.Settings.Passive ? "passive" : $"aggression {Roster.Settings.Aggression:0.##}")}) · " +
                               "G spawn · [ ] class · P passive · −/= aggression · X clear · F10 panel";
-            string aimed = _brain.AimTarget is { } target ? $"{target.Name}#{target.Id}" : "-";
+            var brain = _levelWorld!.PlayerBrain;
+            string aimed = brain.AimTarget is { } target ? $"{target.Name}#{target.Id}" : "-";
             string shot = p.LastShot is { } s
                 ? $"{s.ParticleClass} {s.Owner?.Name ?? "?"} → {s.Victim.Name}: {s.Damage} dmg{(s.Reaction is { } sr ? $", {sr}" : s.Overlay ? ", overlay" : "")}"
                 : "-";
@@ -577,24 +947,92 @@ public partial class PlayMode : Node3D
                             "LMB fire · MMB fire2 · R reload · Q pick up/holster · E drop · B weapon rack";
             var particles = _world.Particles;
             string shots = $"particles {particles.Particles.Count} (dropped {particles.Dropped}) · drawn {_particles?.Drawn ?? 0} " +
-                           $"in {_particles?.DrawCalls ?? 0} draw calls";
+                           $"in {_particles?.DrawCalls ?? 0} draw calls · sound {_sound.Playing}/{SoundPlayer.VoiceCount} voices, " +
+                           $"peak {AudioServer.GetBusPeakVolumeLeftDb(0, 0):0} dB";
             return $"{move}\nfight: health {p.Health}/{p.MaxHealth}{(p.Alive ? "" : " (dead: F5 respawns)")} · attack {attack} · " +
-                   $"{(_brain.InStance ? "combat stance" : "free movement")} · last hit {last}\n{weapon}\n{shots}\n{sparring}";
+                   $"{(brain.InStance ? "combat stance" : "free movement")} · last hit {last}\n{weapon}\n{shots}\n{sparring}";
+        }
+    }
+
+    /// <summary>The level scripts: game time, live tasks, errors, stubs used, missing objects and the last <c>dprint</c>.</summary>
+    public string? ScriptStatus
+    {
+        get
+        {
+            if (_levelWorld is not { } w) return null;
+            if (!w.Options.Scripts) return "scripts off (--no-scripts)";
+            var log = w.Log;
+            return $"scripts: tick {w.Tick} · {w.Scripts.Tasks.Count} tasks · {log.Errors} errors · {log.StubsUsed.Count} stubs used · " +
+                   $"{log.MissingObjects.Count} missing · dprint: {w.DebugLine}";
         }
     }
 
     private void Render(float alpha, double delta)
     {
         var p = _player!;
+        var world = _levelWorld!;
         var camera = _camera.Current ? _camera.View : GetViewport().GetCamera3D();
+        bool directed = world.Camera.Mode != CameraMode.Follow;
         foreach (var view in _views)
             // A wall right behind her pulls the camera into her body: hide her rather than show her insides.
-            view.Render(alpha, delta, camera, view.Fighter != p || _camera.ArmLength >= HideWithin);
+            view.Render(alpha, delta, camera, view.Fighter != p || directed || _camera.ArmLength >= HideWithin);
         RenderItems(alpha);
         if (camera is not null) _particles?.Render(alpha, camera);
+        _objects?.Sync(alpha);
         _camera.Aiming = p.Armed && p.Alive;   // R-ShoulderCam: over the shoulder while a weapon is drawn
-        _camera.Follow(Target(p.Controller.InterpolatedPosition(alpha)), delta);
+        // R-Focus: the camera follows the camera star (chr_focus), Konoko unless a script chose another.
+        var star = world.CameraStar ?? p;
+        _camera.Follow(Target(star.Controller.InterpolatedPosition(alpha)), delta);
+        // R-CAM-DIRECTOR: outside follow mode the director's pose is the view; its return to follow (cm_reset) is a cut.
+        if (_camera.ApplyDirector(world.Camera, world.Tick, alpha))
+        {
+            _camera.Reset(Target(star.Position), star.Facing);
+            _camera.ApplyDirector(world.Camera, world.Tick, alpha);
+        }
+        SyncListener(alpha);
         RenderHud();
+        _hudLayer.Sync(_camera.Current ? world : null, alpha);
+        _labels.Sync(_camera.Current ? world : null, alpha);
+        RenderSkipFade(world);
+    }
+
+    /// <summary>R-SKIP-RUN's black: rising over the fade-out, full while ticks run unseen, falling over the fade-in.</summary>
+    private void RenderSkipFade(LevelWorld world)
+    {
+        float black = _skip switch
+        {
+            SkipPhase.FadeOut => (_skipFrames + (float)Engine.GetPhysicsInterpolationFraction()) / SkipFadeTicks,
+            SkipPhase.Running => 1,
+            SkipPhase.FadeIn => 1 - (_skipFrames + (float)Engine.GetPhysicsInterpolationFraction()) / SkipFadeTicks,
+            _ => world.Cutscene.Skipping ? 1 : 0,
+        };
+        black = Mathf.Clamp(black, 0, 1);
+        _skipFade.Visible = black > 0;
+        _skipFade.Color = new Color(0, 0, 0, black);
+    }
+
+    /// <summary>
+    /// R-Listener: Konoko's head and the play camera's facing while the camera follows her; the camera director's pose
+    /// while it does not (cutscenes).
+    /// </summary>
+    private void SyncListener(float alpha)
+    {
+        var director = _levelWorld!.Camera;
+        if (director.Mode != CameraMode.Follow)
+        {
+            var pose = director.Pose;
+            var at = OniSpace.ToEngine(pose.Location);
+            var view = new Vector3(pose.View.X, pose.View.Y, pose.View.Z);
+            var up = new Vector3(pose.Up.X, pose.Up.Y, pose.Up.Z);
+            if (view.LengthSquared() > 1e-8f && up.LengthSquared() > 1e-8f && view.Cross(up).LengthSquared() > 1e-8f)
+            {
+                _sound.Sync(new Vector3(at.X, at.Y, at.Z), Basis.LookingAt(view, up));
+                return;
+            }
+        }
+        var head = OniSpace.ToEngine(_player!.Controller.InterpolatedPosition(alpha));
+        float height = SoundPlayer.ListenerHeight * OniSpace.Scale * (_setup?.Character.BodyScale ?? 1);
+        _sound.Sync(new Vector3(head.X, head.Y + height, head.Z), _camera.View.GlobalBasis);
     }
 
     /// <summary>
@@ -604,7 +1042,10 @@ public partial class PlayMode : Node3D
     private void RenderHud()
     {
         if (_hud is null) return;
-        if (!_camera.Current || _world is null || _player is null)
+        var cutscene = _levelWorld?.Cutscene;
+        bool hidden = cutscene is null || cutscene.HudHidden || cutscene.Skipping
+                      || !_levelWorld!.Text.UiShown.GetValueOrDefault("right", true);
+        if (!_camera.Current || _world is null || _player is null || hidden)
         {
             _hud.Hide();
             return;

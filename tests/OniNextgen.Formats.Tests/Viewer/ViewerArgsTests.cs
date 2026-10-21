@@ -142,6 +142,72 @@ public class ViewerArgsTests
     }
 
     [Fact]
+    public void Script_flags_parse_and_the_script_check_plays_unattended()
+    {
+        var args = ViewerArgs.Parse(new[] { "--level=1", "--play", "--no-scripts", "--script-trace", "--from-save=3" });
+        Assert.Equal((true, true, (int?)3, (int?)null), (args.NoScripts, args.ScriptTrace, args.FromSave, args.ScriptCheck));
+        Assert.False(args.Batch);
+        var plain = ViewerArgs.Parse(new[] { "--level=1", "--play" });
+        Assert.Equal((false, false, (int?)null), (plain.NoScripts, plain.ScriptTrace, plain.FromSave));
+
+        var check = ViewerArgs.Parse(new[] { "--level=2", "--script-check=180" });
+        Assert.Equal(180, check.ScriptCheck);
+        Assert.True(check.Play);
+        Assert.True(check.Batch);
+        Assert.Null(ViewerArgs.Parse(new[] { "--script-check=0" }).ScriptCheck);
+        Assert.Null(ViewerArgs.Parse(new[] { "--from-save=-1" }).FromSave);
+    }
+
+    [Fact]
+    public void Exec_lines_run_at_their_ticks_in_order()
+    {
+        var args = ViewerArgs.Parse(new[]
+        {
+            "--level=1", "--play", "--exec=60:trig_activate 3", "--exec=0:particle forcefield1 do start", "--exec=60:trig_activate 2",
+            "--exec=x:bad", "--exec=5", "--exec=-1:bad",
+        });
+        Assert.Equal(new[] { (60, "trig_activate 3"), (0, "particle forcefield1 do start"), (60, "trig_activate 2") }, args.Exec);
+        Assert.False(args.Batch);
+        Assert.Empty(ViewerArgs.Parse(new[] { "--level=1" }).Exec);
+    }
+
+    [Fact]
+    public void Mute_silences_the_sound_but_is_not_a_batch_flag()
+    {
+        Assert.True(ViewerArgs.Parse(new[] { "--level=1", "--play", "--mute" }).Mute);
+        Assert.False(ViewerArgs.Parse(new[] { "--level=1", "--mute" }).Batch);
+        Assert.False(ViewerArgs.Parse(new[] { "--level=1", "--play" }).Mute);
+    }
+
+    [Fact]
+    public void No_intro_and_keep_modals_parse_and_are_not_batch_flags()
+    {
+        var args = ViewerArgs.Parse(new[] { "--level=1", "--play", "--no-intro", "--keep-modals" });
+        Assert.Equal((true, true, false), (args.NoIntro, args.KeepModals, args.Batch));
+        var plain = ViewerArgs.Parse(new[] { "--level=1" });
+        Assert.Equal((false, false), (plain.NoIntro, plain.KeepModals));
+    }
+
+    [Fact]
+    public void Labels_start_shown_with_the_flag_and_are_not_a_batch_flag()
+    {
+        var args = ViewerArgs.Parse(new[] { "--level=1", "--play", "--labels" });
+        Assert.Equal((true, false), (args.Labels, args.Batch));
+        Assert.False(ViewerArgs.Parse(new[] { "--level=1", "--play" }).Labels);
+    }
+
+    [Fact]
+    public void A_playthrough_plays_unattended()
+    {
+        var args = ViewerArgs.Parse(new[] { "--level=1", "--playthrough=scripts/playthroughs/level1.txt" });
+        Assert.Equal("scripts/playthroughs/level1.txt", args.Playthrough);
+        Assert.True(args.Play);
+        Assert.True(args.Batch);
+        Assert.Null(ViewerArgs.Parse(new[] { "--level=1", "--playthrough=" }).Playthrough);
+        Assert.False(ViewerArgs.Parse(new[] { "--level=1" }).Play);
+    }
+
+    [Fact]
     public void Character_all_is_the_smoke_run()
     {
         Assert.True(ViewerArgs.Parse(new[] { "--character=all", "--exit-after-load" }).AllCharacters);

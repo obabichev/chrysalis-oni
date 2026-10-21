@@ -51,6 +51,9 @@ public sealed class Particle
     /// </summary>
     public Vector3 Offset { get; internal set; }
 
+    /// <summary>The ambient sound the particle plays (AmbientSound; null: none); it stops with EndAmbientSound or the particle.</summary>
+    public string? Ambient { get; internal set; }
+
     /// <summary>At rest for good (StopIfSlow, StickToWall): MoveLine, gravity, drag and SetVelocity no longer move it.</summary>
     public bool Stopped { get; internal set; }
 

@@ -37,7 +37,7 @@ public class PlayerBrainTests
     public void Outside_a_fight_the_controls_are_camera_relative_and_she_turns_toward_her_move()
     {
         var (d, k, brain) = Player();
-        d.Add(new Vector3(0, 0, 15), MathF.PI, team: 1);                    // an opponent close in front locks nothing
+        d.Add(new Vector3(0, 0, 15), MathF.PI, team: Teams.Syndicate);                    // an opponent close in front locks nothing
         brain.Input = new PlayerInput(Forward: 1, Right: 0, CameraYaw: MathF.PI / 2);
         var intent = brain.Think(d.World, k);
         Assert.Null(intent.Target);
@@ -113,7 +113,7 @@ public class PlayerBrainTests
     public void Forward_and_punch_next_to_an_opponent_ahead_throws_him()
     {
         var (d, k, brain) = Player();
-        var v = d.Add(new Vector3(0, 0, 10), MathF.PI, team: 1);
+        var v = d.Add(new Vector3(0, 0, 10), MathF.PI, team: Teams.Syndicate);
         Play(d, brain, _ => new PlayerInput(0, 0, LookNorth), 2);
         Play(d, brain, t => new PlayerInput(1, 0, LookNorth, Punch: t == 1), 1);
         Assert.Equal("KONCOMthrow_fw_p", k.Controller.Animation.ShortName);
@@ -163,7 +163,7 @@ public class PlayerBrainTests
         Assert.Equal((true, false), (unarmed.Punch, unarmed.Fire));
 
         var (d2, armed, brain2) = ArmedPlayer(WeaponClasses.Pistol());
-        var partner = d2.Add(new Vector3(0, 0, 40), MathF.PI, team: 1);
+        var partner = d2.Add(new Vector3(0, 0, 40), MathF.PI, team: Teams.Syndicate);
         var eye = new Vector3(0, 12, -20);
         brain2.Input = new PlayerInput(0, 0, LookNorth, Fire: true, Aim: new AimRay(eye, partner.Position + new Vector3(0, 10, 0) - eye));
         var intent = brain2.Think(d2.World, armed);

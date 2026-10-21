@@ -1,0 +1,132 @@
+using System.Numerics;
+using OniNextgen.Formats.Container;
+using OniNextgen.Formats.Domain;
+using OniNextgen.Formats.Templates;
+using OniNextgen.Formats.Tests.Support;
+using OniNextgen.Scripting;
+using OniNextgen.Simulation;
+using Xunit.Abstractions;
+
+namespace OniNextgen.Formats.Tests.RealDataTests;
+
+/// <summary>The doors of levels 1 and 2 in play, both sets (level-objects.md §2, the script cross-check, ruling "Door panels").</summary>
+public class DoorRealDataTests(ITestOutputHelper output)
+{
+    private static readonly string[] DoorCommands = { "door_lock", "door_unlock", "door_open", "door_close", "door_jam", "door_unjam" };
+
+    private static IEnumerable<(string Set, LevelWorld World)> Worlds(int number, bool scripts)
+    {
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            using var level = LevelDataLoader.Load(data, number, Armory.Load(data));
+            var collision = BoxCollisionWorld.Flat(level.Player!.Placement.Position.Y);
+            yield return (set, new LevelWorld(level, collision, collision, new LevelWorldOptions { Scripts = scripts, AutoDismissModals = true }));
+        }
+    }
+
+    /// <summary>The literal door ids of the door commands in the level's scripts.</summary>
+    private static IReadOnlySet<int> UsedIds(LevelWorld world) =>
+        world.Data.Scripts!.Files.SelectMany(f => f.Functions).SelectMany(f => TriggerVolumeRealDataTests.Calls(f.Body))
+            .Where(c => DoorCommands.Contains(c.Name) && c.Args.Count > 0 && c.Args[0] is Literal)
+            .Select(c => CommandContext.ReadInt(((Literal)c.Args[0]).Value.Text)).ToHashSet();
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Every_door_id_the_scripts_use_exists()
+    {
+        var expected = new Dictionary<int, int[]>
+        {
+            [1] = new[] { 6, 11, 15, 16, 24, 26, 37, 48, 65, 73, 74, 81, 82, 84, 85, 86, 98, 99, 100, 101, 102, 108 },
+            [2] = new[] { 1, 3, 4, 6, 10, 11, 12, 13, 14, 19, 21, 22, 23, 25, 26, 27 },
+        };
+        foreach (var (number, ids) in expected)
+            foreach (var (set, world) in Worlds(number, scripts: true))
+            {
+                var used = UsedIds(world);
+                Assert.Equal(ids, used.Order());
+                Assert.All(used, id => Assert.Single(world.Doors.WithId(id)));
+                output.WriteLine($"{set} level {number}: {world.Doors.All.Count} doors, scripts use {used.Count} ids");
+            }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Level_1_starts_with_its_locked_doors_shut_and_solid_and_without_scripts_all_unlocked()
+    {
+        foreach (var (set, world) in Worlds(1, scripts: true))
+        {
+            Assert.Equal(97, world.Doors.All.Count);
+            Assert.Equal(45, world.Doors.All.Count(d => d.Locked));
+            Assert.Equal(16, world.Doors.All.Count(d => d.Manual));
+            Assert.All(world.Doors.All, d => Assert.Equal((DoorPhase.Closed, PieceHide.None), (d.Phase, world.Pieces.Reasons(d.Piece))));
+            Assert.All(world.Doors.All, d => Assert.True(world.Pieces.Solid(d.Piece)));
+            output.WriteLine($"{set}: {world.Doors.All.Count(d => d.Locked)} locked, {world.Doors.All.Count(d => d.Manual)} manual");
+        }
+        foreach (var (_, world) in Worlds(1, scripts: false))
+            Assert.All(world.Doors.All, d => Assert.False(d.Locked));
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Level_1_door_1_is_a_double_door_whose_panels_part()
+    {
+        foreach (var (_, world) in Worlds(1, scripts: true))
+        {
+            world.Start();
+            var door = world.Doors.WithId(1).Single();
+            Assert.Equal(("wh_door1dbl", "object_door_1", "object_door_4097"),
+                (door.Door.Object.ClassName, door.Door.Panel!.Name, door.Door.SecondPanel!.Name));
+            Assert.Equal(new PieceKey(PieceKind.Door, 7233), door.Piece);
+            Assert.True(door.Locked);
+            var closed = (door.PanelPose.Translation, door.SecondPanelPose!.Value.Translation);
+            world.Scripts.Execute("door_open 1");
+            for (int i = 0; i < 50; i++) world.Step();
+            Assert.Equal((DoorPhase.Open, 50), (door.Phase, door.Frame));
+            var first = door.PanelPose.Translation - closed.Item1;
+            var second = door.SecondPanelPose!.Value.Translation - closed.Item2;
+            Assert.Equal(14.480f, first.Length(), 2);
+            Assert.Equal(14.480f, second.Length(), 2);
+            Assert.True(Vector3.Dot(first, second) < -200, $"{first} {second}");   // they move apart
+            Assert.False(world.Pieces.Visible(door.Piece));
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Every_door_opens_for_a_character_at_its_position_and_its_panels_rise_or_slide()
+    {
+        // Without scripts every door is unlocked; the 16 manual ones wait for the use key. small_anim's panel is 14.741
+        // units out at frame 25.
+        var rising = new[] { "wh_door2up", "wh_door4", "no_2", "MP_sgl03", "MP_sgl01" };
+        foreach (var number in new[] { 1, 2 })
+            foreach (var (set, world) in Worlds(number, scripts: false))
+            {
+                world.Start();
+                world.Combat.Remove(world.Player!);
+                int opened = 0;
+                foreach (var door in world.Doors.All)
+                {
+                    var walker = world.Combat.Spawn(world.Data.Setups[world.Data.Player!.Placement.ClassName], door.Door.Object.Position,
+                        0, IdleBrain.Instance, Teams.Konoko, floorSearch: null);
+                    var closed = door.PanelPose.Translation;
+                    for (int i = 0; i < 26; i++) world.Step();
+                    world.Combat.Remove(walker);
+                    if (door.Manual)
+                    {
+                        Assert.Equal(DoorPhase.Closed, door.Phase);
+                        continue;
+                    }
+                    Assert.Equal((DoorPhase.Opening, 25), (door.Phase, door.Frame));
+                    var move = door.PanelPose.Translation - closed;
+                    float travel = door.Door.Class!.Animation!.Pose(25).Translation.Length();
+                    if (rising.Contains(door.Door.Object.ClassName)) Assert.Equal(travel, move.Y, 2);
+                    else
+                    {
+                        Assert.Equal(0f, move.Y, 2);
+                        Assert.Equal(travel, new Vector2(move.X, move.Z).Length(), 2);
+                    }
+                    if (door.Door.Class.Animation.Name == "small_anim") Assert.Equal(14.741f, travel, 3);
+                    opened++;
+                }
+                Assert.Equal(world.Doors.All.Count(d => !d.Manual), opened);
+                output.WriteLine($"{set} level {number}: {opened} doors opened, {world.Doors.All.Count(d => d.Manual)} manual");
+            }
+    }
+}

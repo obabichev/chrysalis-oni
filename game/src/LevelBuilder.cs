@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Godot;
 using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Textures;
+using OniNextgen.Simulation;
 using OniTexture = OniNextgen.Formats.Domain.Texture;
 
 namespace OniNextgen.Game;
@@ -9,7 +10,12 @@ namespace OniNextgen.Game;
 /// <summary>One material per surface group. Texture is what Normal mode shows (a checkerboard when Missing).</summary>
 public sealed record MaterialSlot(StandardMaterial3D Material, Texture2D Texture, bool Missing);
 
-public sealed class BuiltLevel
+/// <summary>
+/// A built level. Its switchable pieces (doors, script groups, glass panes) are separate meshes and separate collision
+/// shapes on the character and shot bodies; <see cref="SetPiece"/> shows, hides, enables and disables them, and
+/// <see cref="Pieces"/> drives it as the level starts (doors drawn and passable, the start script's invisible blockers off).
+/// </summary>
+public sealed class BuiltLevel : ILevelPieces
 {
     public required Node3D Root { get; init; }
     public required Aabb Bounds { get; init; }
@@ -23,7 +29,41 @@ public sealed class BuiltLevel
     public required StaticBody3D ShotCollision { get; init; }
     public required ShotCollision ShotSource { get; init; }
 
+    /// <summary>Each drawn piece's mesh (pieces whose quads are all undrawn have none).</summary>
+    public required IReadOnlyDictionary<PieceKey, MeshInstance3D> PieceMeshes { get; init; }
+
+    /// <summary>Each piece's shape on the character body and on the shot body (either may be missing).</summary>
+    public required IReadOnlyDictionary<PieceKey, (CollisionShape3D? Character, CollisionShape3D? Shot)> PieceShapes { get; init; }
+
+    /// <summary>The shot body's shapes: the static one (no piece) and each piece's, with their triangles' textures.</summary>
+    public required IReadOnlyDictionary<CollisionShape3D, (PieceKey? Piece, string?[] Textures)> ShotShapes { get; init; }
+
+    /// <summary>The pieces' state for the free viewer and Play without a level world (doors passable, start groups applied).</summary>
+    public PieceSwitch Pieces { get; private set; } = null!;
+
     private MeshInstance3D? _collisionView;
+
+    internal void StartPieces(LevelPieces pieces, IReadOnlySet<int> hiddenGroups)
+    {
+        Pieces = new PieceSwitch(pieces, this);
+        Pieces.ApplyStartGroups(hiddenGroups);
+        Pieces.DrainChanged();
+    }
+
+    /// <summary>Shows or hides a piece's mesh and enables or disables its collision shapes.</summary>
+    public void SetPiece(PieceKey key, bool visible, bool solid)
+    {
+        if (PieceMeshes.TryGetValue(key, out var mesh)) mesh.Visible = visible;
+        SetSolid(key, solid);
+    }
+
+    /// <summary>Enables or disables a piece's collision shapes only (<see cref="GodotCollisionWorld"/>).</summary>
+    public void SetSolid(PieceKey key, bool solid)
+    {
+        if (!PieceShapes.TryGetValue(key, out var shapes)) return;
+        if (shapes.Character is { } character) character.Disabled = !solid;
+        if (shapes.Shot is { } shot) shot.Disabled = !solid;
+    }
 
     public bool CollisionVisible => _collisionView?.Visible == true;
 
@@ -63,43 +103,79 @@ public static class LevelBuilder
                 mesh = new ArrayMesh();
                 root.AddChild(new MeshInstance3D { Mesh = mesh, Name = $"Environment{root.GetChildCount()}" });
             }
+            AddSurface(level, mesh, group, textures, checker, slots, ref bounds);
+        }
 
-            var vertices = new Vector3[group.Positions.Length];
-            var uvs = new Vector2[group.Positions.Length];
-            var colors = new Color[group.Positions.Length];
-            for (int i = 0; i < vertices.Length; i++)
-            {
-                var p = group.Positions[i];
-                vertices[i] = new Vector3(p.X, p.Y, p.Z);
-                uvs[i] = new Vector2(group.Uvs[i].X, group.Uvs[i].Y);
-                colors[i] = Color.Color8(group.Colors[i * 4], group.Colors[i * 4 + 1], group.Colors[i * 4 + 2], group.Colors[i * 4 + 3]);
-                bounds = bounds is { } b ? b.Expand(vertices[i]) : new Aabb(vertices[i], Vector3.Zero);
-            }
-
-            var arrays = new Godot.Collections.Array();
-            arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = vertices;
-            arrays[(int)Mesh.ArrayType.TexUV] = uvs;
-            arrays[(int)Mesh.ArrayType.Color] = colors;
-            arrays[(int)Mesh.ArrayType.Index] = group.Indices;
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-
-            var source = level.TextureFor(group.Material.TextureIndex);
-            Texture2D albedo = source is null ? checker : GetTexture(textures, group.Material.TextureIndex, source);
-            var material = CreateMaterial(group.Material, source, albedo);
-            mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, material);
-            slots.Add(new MaterialSlot(material, albedo, source is null));
+        // R-DoorQuads, R-EnvShow, R-Glass: every piece is its own mesh so it can be shown and hidden.
+        var pieceMeshes = new Dictionary<PieceKey, MeshInstance3D>();
+        foreach (var (key, groups) in level.Geometry.Pieces)
+        {
+            var pieceMesh = new ArrayMesh();
+            foreach (var group in groups) AddSurface(level, pieceMesh, group, textures, checker, slots, ref bounds);
+            var instance = new MeshInstance3D { Mesh = pieceMesh, Name = $"Piece {key}" };
+            root.AddChild(instance);
+            pieceMeshes[key] = instance;
         }
 
         var collision = CollisionBody(level.Collision);
         root.AddChild(collision);
         var shots = TriangleBody("ShotCollision", ShotLayer, level.ShotCollision.Faces);
         root.AddChild(shots);
-        return new BuiltLevel
+        var shotShapes = new Dictionary<CollisionShape3D, (PieceKey? Piece, string?[] Textures)>();
+        if (shots.GetNodeOrNull<CollisionShape3D>("Triangles") is { } shotTriangles)
+            shotShapes[shotTriangles] = (null, level.ShotCollision.FaceTextures);
+        var pieceShapes = new Dictionary<PieceKey, (CollisionShape3D? Character, CollisionShape3D? Shot)>();
+        foreach (var piece in level.Pieces.All)
+        {
+            var character = level.Collision.Pieces.TryGetValue(piece.Key, out var c) ? AddShape(collision, $"Piece {piece.Key}", c.Faces) : null;
+            CollisionShape3D? shot = null;
+            if (level.ShotCollision.Pieces.TryGetValue(piece.Key, out var sp) && AddShape(shots, $"Piece {piece.Key}", sp.Faces) is { } added)
+            {
+                shot = added;
+                shotShapes[added] = (piece.Key, sp.Textures);
+            }
+            if (character is not null || shot is not null) pieceShapes[piece.Key] = (character, shot);
+        }
+
+        var built = new BuiltLevel
         {
             Root = root, Bounds = bounds ?? new Aabb(), Slots = slots, Collision = collision, CollisionSource = level.Collision,
-            ShotCollision = shots, ShotSource = level.ShotCollision,
+            ShotCollision = shots, ShotSource = level.ShotCollision, PieceMeshes = pieceMeshes, PieceShapes = pieceShapes,
+            ShotShapes = shotShapes,
         };
+        built.StartPieces(level.Pieces, level.StartScript.HiddenGroups);
+        return built;
+    }
+
+    /// <summary>Adds one surface group to <paramref name="mesh"/> with its own material slot.</summary>
+    private static void AddSurface(Level level, ArrayMesh mesh, SurfaceGroup group, Dictionary<int, ImageTexture> textures,
+        ImageTexture checker, List<MaterialSlot> slots, ref Aabb? bounds)
+    {
+        var vertices = new Vector3[group.Positions.Length];
+        var uvs = new Vector2[group.Positions.Length];
+        var colors = new Color[group.Positions.Length];
+        for (int i = 0; i < vertices.Length; i++)
+        {
+            var p = group.Positions[i];
+            vertices[i] = new Vector3(p.X, p.Y, p.Z);
+            uvs[i] = new Vector2(group.Uvs[i].X, group.Uvs[i].Y);
+            colors[i] = Color.Color8(group.Colors[i * 4], group.Colors[i * 4 + 1], group.Colors[i * 4 + 2], group.Colors[i * 4 + 3]);
+            bounds = bounds is { } b ? b.Expand(vertices[i]) : new Aabb(vertices[i], Vector3.Zero);
+        }
+
+        var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = vertices;
+        arrays[(int)Mesh.ArrayType.TexUV] = uvs;
+        arrays[(int)Mesh.ArrayType.Color] = colors;
+        arrays[(int)Mesh.ArrayType.Index] = group.Indices;
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+
+        var source = level.TextureFor(group.Material.TextureIndex);
+        Texture2D albedo = source is null ? checker : GetTexture(textures, group.Material.TextureIndex, source);
+        var material = CreateMaterial(group.Material, source, albedo);
+        mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, material);
+        slots.Add(new MaterialSlot(material, albedo, source is null));
     }
 
     /// <summary>Physics layer of level geometry; characters collide with it.</summary>
@@ -124,13 +200,24 @@ public static class LevelBuilder
     private static StaticBody3D TriangleBody(string name, uint layer, System.Numerics.Vector3[] triangles)
     {
         var body = new StaticBody3D { Name = name, CollisionLayer = layer, CollisionMask = 0 };
-        if (triangles.Length < 3) return body;
+        AddShape(body, "Triangles", triangles);
+        return body;
+    }
+
+    /// <summary>
+    /// Adds a two-sided concave shape of <paramref name="triangles"/> (engine space, three corners each) to the body; a
+    /// ray's face index counts this shape's triangles. Null (nothing added) for fewer than one triangle.
+    /// </summary>
+    private static CollisionShape3D? AddShape(StaticBody3D body, string name, System.Numerics.Vector3[] triangles)
+    {
+        if (triangles.Length < 3) return null;
         var faces = new Vector3[triangles.Length];
         for (int i = 0; i < faces.Length; i++) faces[i] = new Vector3(triangles[i].X, triangles[i].Y, triangles[i].Z);
         var shape = new ConcavePolygonShape3D { BackfaceCollision = true };
         shape.SetFaces(faces);
-        body.AddChild(new CollisionShape3D { Shape = shape, Name = "Triangles" });
-        return body;
+        var node = new CollisionShape3D { Shape = shape, Name = name };
+        body.AddChild(node);
+        return node;
     }
 
     /// <summary>The collision triangles' edges as green lines (unshaded; invisible blockers show as outlines).</summary>

@@ -22,6 +22,9 @@ public sealed record ControllerSettings
     /// <summary>R-FaceTurn: degrees per tick she turns toward her facing (combat stance: the camera heading; 900°/s, Oni turned with the mouse).</summary>
     public float FaceTurnRate { get; init; } = 15f;
 
+    /// <summary>R-MouseTurn: standing, a mouse turn plays the standing turn while the facing is more than this off (degrees).</summary>
+    public float MouseTurnAngle { get; init; } = 2f;
+
     /// <summary>R-Turn: from standing, a turn of more than this plays the turn-in-place animation first…</summary>
     public float TurnInPlaceAngle { get; init; } = 100f;
 

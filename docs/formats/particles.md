@@ -610,3 +610,22 @@ The rules of §10 are implemented as stated there; these are the ones running th
 - **The tunnel test (range check).** For every live wall-colliding particle that did not hit a wall this tick, the
   segment from where it was drawn last tick to where it is now is cast against the level; any hit is a particle that
   crossed a wall. Slot particles and particles locked to their link are skipped. 0 in all 22 range runs.
+
+## 13. Environment particles and breakable glass (milestone 5a)
+
+The level adds its environment particle classes to the weapons' library (`LevelData.Particles`; the classes of every
+PART object, ONLV ENVP element and OBOA object particle, plus `glass_shard`; level-objects.md §5.2, §6).
+
+- **Lenient environment classes [R].** A class only the environment reaches that uses an action the engine does not run
+  loads with a warning and that action skipped (a weapon class still fails the load, §9). GlassCharge (BlastVelocity,
+  Radius) is implemented for them: every breakable pane within Radius breaks. Measured warnings, both sets (beyond the
+  weapons' own missing classes): level 1 — `d_WH_DCTRBLUEMON`, `d_WH_DCTRFIBGLAS`, `d_WH_DCTRSIGN1` do not exist (PART
+  classes: those particles stay inert), `env_rat_p02` AttractGravity and `glass_shard` RotateZ skipped; level 2 —
+  `env_steam3_p01` MoveDrift and `glass_shard` RotateZ skipped. Level 1 reaches 202 classes (weapons 160) and has 514
+  environment particles (456 PART, 58 ENVP; 47 PARTs wait for `particle <tag> create`); level 2 182 classes, 185.
+- **Environment damage [R-Glass].** DamageEnvironment breaks the wall piece the particle hit (any damage); a DamageBlast
+  with its DamageEnvironment input set and GlassCharge break every pane their sphere touches; StopIfBreakable on a
+  breakable piece (broken or not) skips the rest of the hit list, so the particle flies on through the broken pane
+  (`w8_mbo`). A broken pane emits `glass_shard` particles: cells of 15 units, 5 shards each at random points (the
+  original at full detail), a random velocity up to 10 u/s, and a blast pushes them off the pane at 12 u/s away from its
+  side. Level 1's 18 shooting targets (6 × 6 units) shed 5 shards each.

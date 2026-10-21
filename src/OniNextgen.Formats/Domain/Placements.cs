@@ -4,9 +4,13 @@ using OniNextgen.Formats.Templates;
 
 namespace OniNextgen.Formats.Domain;
 
+/// <summary>The items a character leaves when it dies (CHAR inventory "drop" counts; scripted-characters.md §10.1).</summary>
+public readonly record struct CharacterDrops(int Clips, int Cells, int Hypos, int Shields, int Cloaks);
+
 /// <summary>
 /// A character placed by a level (spec §8.10). Position is the floor point under the feet (raw Oni units); only the Y
-/// rotation is used. Flags such as NotInitiallyPresent are kept but not acted on (scripting is milestone 5).
+/// rotation is used. The script fields (scripts, job, path and profile ids, drops) are what script control reads
+/// (scripted-characters.md §2); the stored Spawned flag (0x20) is run-time state and ignored (R-Spawn).
 /// </summary>
 public sealed record CharacterPlacement(uint Id, string ClassName, string Name, string Weapon, Vector3 Position,
     float FacingDegrees, CharacterFlags Flags, CharacterTeam Team)
@@ -22,6 +26,42 @@ public sealed record CharacterPlacement(uint Id, string ClassName, string Name, 
 
     /// <summary>Spare energy cells the character can use (CHAR 0x1DC).</summary>
     public int SpareCells { get; init; }
+
+    /// <summary>Spare hypos the character can use (CHAR 0x1E0).</summary>
+    public int SpareHypos { get; init; }
+
+    /// <summary>Shield "use" count (CHAR 0x1E4); 1 means a full shield.</summary>
+    public int Shield { get; init; }
+
+    /// <summary>Invisibility "use" count (CHAR 0x1E8).</summary>
+    public int Cloak { get; init; }
+
+    /// <summary>What the character drops at death (the "drop" half of each inventory pair).</summary>
+    public CharacterDrops Drops { get; init; }
+
+    /// <summary>The eight script functions (spawn, die, combat, alarm, hurt, defeated, out of ammo, no path).</summary>
+    public CharacterScripts Scripts { get; init; } = CharacterScripts.None;
+
+    /// <summary>The AI's job when it has nothing else to do (CHAR 0x1CC; 1 idle, 3 patrol).</summary>
+    public CharacterJob Job { get; init; }
+
+    /// <summary>The PATR <c>PatrolId</c> of the job's path (CHAR 0x1D0; not an object id).</summary>
+    public int PatrolId { get; init; }
+
+    /// <summary>Combat (CMBT), melee (MELE) and neutral (NEUT) profile ids; −1 none.</summary>
+    public int CombatId { get; init; } = -1;
+
+    public int MeleeId { get; init; } = -1;
+    public int NeutralId { get; init; } = -1;
+
+    /// <summary>The character carries the LSI (CHAR flag 0x200).</summary>
+    public bool HasLsi => (Flags & CharacterFlags.HasLSI) != 0;
+
+    /// <summary><c>ai2_spawn</c> may create it again while a copy exists or after it died (CHAR flag 0x10).</summary>
+    public bool CanSpawnMultiple => (Flags & CharacterFlags.CanSpawnMultiple) != 0;
+
+    /// <summary>Damage that would kill leaves 1 health (CHAR flag 0x40).</summary>
+    public bool Unkillable => (Flags & CharacterFlags.Unkillable) != 0;
 
     /// <summary>The magazine never empties (CHAR flag 0x80).</summary>
     public bool InfiniteAmmo => (Flags & CharacterFlags.InfiniteAmmo) != 0;
@@ -42,7 +82,10 @@ public sealed record CharacterPlacement(uint Id, string ClassName, string Name, 
         new(c.Id, c.ClassName, c.Name, c.Weapon, c.Position, c.Rotation.Y, c.Flags, c.Team)
         {
             AdditionalHealth = c.AdditionalHealth, AmmoPercentage = c.AmmoPercentage, SpareClips = c.Inventory[0],
-            SpareCells = c.Inventory[2],
+            SpareCells = c.Inventory[2], SpareHypos = c.Inventory[4], Shield = c.Inventory[6], Cloak = c.Inventory[8],
+            Drops = new CharacterDrops(c.Inventory[1], c.Inventory[3], c.Inventory[5], c.Inventory[7], c.Inventory[9]),
+            Scripts = CharacterScripts.From(c.Scripts), Job = c.Job, PatrolId = c.PatrolPath, CombatId = c.CombatId,
+            MeleeId = c.MeleeId, NeutralId = c.NeutralId,
         };
 }
 

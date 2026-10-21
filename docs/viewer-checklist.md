@@ -461,3 +461,61 @@ Final windowed checks (2026-10-19, on 25e4ff6 plus docs): `dotnet test` 692 pass
   `--range=striker_easy_1 --weapon=w1_tap --passive`): Konoko left of centre, the locked crosshair on the striker, the
   laser ending at its ring; arm 2.1 m. A wall behind her (arm 0.9 m) keeps the camera outside it. The wall-on-the-right
   case is still not screenshot-checked: no scripted set-up put a wall within 0.85 m of her right side (fix round 1).
+
+# Viewer checklist: milestone 5a (level scripts, objects, sound, cutscenes)
+
+Visual judgments made by Claude from `--screenshot` runs (never desktop captures), pending user review. Screenshots
+stay outside the repository.
+
+## Play integration (Task 30)
+- Ctrl uses: at console 11 of level 1 (`--spawn=-1100.3,-340,-100.3,0`) the bottom prompt names CTRL and the console
+  (the data's own message); `use` in an input script uses it (the screen turns to static). Shift and C crouch, Ctrl
+  does not.
+- Cutscene camera: from save point 1 the swing cutscene's `KonokoCam01`/`KonokoCam02` move frames Konoko on the beam
+  from above with the 45° vertical field of view, the bars, Griffin's portrait and the subtitle in the lower bar. The
+  original's camera has a vertical field of view with a fixed 4:3 aspect [L], so a wider window shows more at the sides
+  and the same height.
+- Skip: `--from-save=1 --input=wait:100t,skip,…` fades to black, runs the swing cutscene's remaining 3,158 ticks unseen
+  and stops at its `letterbox 0` (tick 3,258) in about 1.4 s including the 20-tick fade; play resumes in the office
+  with the health tutorial and the autosave of save point 2 already made, 0 script errors.
+- Labels (L or `--labels`): yellow for Konoko (`char_0 · Konoko`, `player`, the training task waiting on her animation
+  type), white for the others, a constant size on screen, through walls.
+- Level end: `--from-save=1 "--exec=60:win"` loads level 2 at save point 0 (Konoko with level 2's `w1_tap` and one clip:
+  nothing carried over) and its `intro` cutscene runs with the bars and the director's camera.
+- Death: Konoko's death runs the level's own die script (its fade), then the death screen; Retry loads the level's
+  latest save point (`play: level 1 at save point 2 (latest stored: 2)`, her saved weapon back), Restart point 0.
+
+## Level 1 to level 2 (Task 32, AE, 120 FPS in every picture taken after the level settled)
+Pictures from windowed runs (`--screenshot`; a route cut short with `--playthrough` for the moments deep in the level):
+- `32-training-start`: the training hall at tick 1,300, the orange training message at the top, Shinatama's portrait
+  at the top left, steam in the hall.
+- `32-console`: Konoko at training console 10 in its use animation, the console's static screen, the next
+  instruction at the top.
+- `32-door-opening`: past training door 98 after `train_door` unlocked it, the door instruction at the top.
+- `32-dummy-fight`: Konoko punching the red hit-flash dummy in the combat stance.
+- `32-glass`: the firing range after the first magazine: the pistol's muzzle flash, broken target frames, the two
+  droids standing by, shards on the floor, the last round of the magazine going.
+- `32-swing-cutscene` (save point 1, tick 400): the bars, Griffin's portrait at the top left, Kerr and Griffin in
+  the control room, Kerr's subtitle in the lower bar.
+- `32-alarm-cutscene` (save point 4 and the route's alarm stage): the bars and the alarm striker at the console.
+- `32-countdown` (save point 5): the countdown `02:58` at the top right, the compass arrow, Shinatama's subtitle.
+- `32-warehouse-fight` (save point 5, Konoko placed in the warehouse): a thug's running kick has knocked her down, a
+  striker shooting from behind, health 186, the countdown at `02:56`.
+- `32-outro` (save point 5 and the route's end stage): the bars, the forklift raised by the outro's scenery
+  animations and the truck.
+- `32-level2-intro` (level 2, tick 393): the bars and the intro's first shot of the office.
+
+Findings:
+- With `--from-save=K` in an unattended run there is no stored continue, so Konoko stays at the level's player start
+  while the level runs from point K (unattended runs never read the player's saves); pictures place her with
+  `--spawn` or a route's `goto`.
+- The sparring milestone's green health bars float over every character, Konoko and the cutscene actors included. Oni
+  had none (original); a modern game might keep them for enemies only and hide them in cutscenes (recommended).
+- The debug overlay (F1 hides its help) is on in every picture.
+
+## Pending the user (needs a person at the keyboard)
+- Play level 1 from the start to its end with Ctrl, Tab, O, Esc/Enter and the console, die once and retry, and watch
+  level 2's opening (spec Done-when 5). The training teaches Oni's controls: while a lesson waits for a move she faces
+  where the camera looks (R-LessonControls), and the first lesson's turn is made with the mouse (R-MouseTurn).
+- Listen to the dialogue, music, ambience and game sounds in level 1 (Task 28's mix), and judge the skip's feel
+  (20-tick fades, about 1.4 s for the swing cutscene).

@@ -13,10 +13,18 @@ public readonly record struct MaterialKey(int TextureIndex, bool Transparent, bo
 /// <summary>Triangles sharing one material. Positions are engine-space (see <see cref="OniSpace"/>); Colors is RGBA8 per vertex.</summary>
 public sealed record SurfaceGroup(MaterialKey Material, Vector3[] Positions, Vector2[] Uvs, byte[] Colors, int[] Indices);
 
-/// <summary>SkippedInvisibleQuads counts quads not rendered (see <see cref="LevelGeometryBuilder.NotRendered"/>).</summary>
+/// <summary>
+/// SkippedInvisibleQuads counts quads not rendered (see <see cref="LevelGeometryBuilder.NotRendered"/>). <see cref="Groups"/>
+/// is the static level; <see cref="Pieces"/> holds the drawn quads of each switchable piece (<see cref="LevelPieces"/>)
+/// grouped the same way, for pieces with at least one drawn quad.
+/// </summary>
 public sealed record LevelGeometry(IReadOnlyList<SurfaceGroup> Groups, int SkippedInvisibleQuads)
 {
-    public int TriangleCount => Groups.Sum(g => g.Indices.Length) / 3;
+    public IReadOnlyDictionary<PieceKey, IReadOnlyList<SurfaceGroup>> Pieces { get; init; } =
+        new Dictionary<PieceKey, IReadOnlyList<SurfaceGroup>>();
+
+    /// <summary>Triangles of the static level and of every piece.</summary>
+    public int TriangleCount => (Groups.Sum(g => g.Indices.Length) + Pieces.Values.Sum(p => p.Sum(g => g.Indices.Length))) / 3;
 }
 
 /// <summary>

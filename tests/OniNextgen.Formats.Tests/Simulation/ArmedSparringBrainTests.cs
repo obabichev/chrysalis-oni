@@ -37,7 +37,7 @@ public class ArmedSparringBrainTests
             Name = "partner", Moves = CombatAnimations.KonokoArmed(), Shape = StickHitShape.Instance,
             Shooter = ShooterStats.Default with { WeaponSkills = skills },
         };
-        var p = d.Add(new Vector3(0, 0, distance), MathF.PI, team: 1, setup: setup);
+        var p = d.Add(new Vector3(0, 0, distance), MathF.PI, team: Teams.Syndicate, setup: setup);
         if (weapon is not null) p.Arm(new Weapon(weapon, magazine ?? weapon.Data.MaxShots, infinite));
         p.Inventory.Clips = p.Inventory.Cells = spares;
         var brain = new SparringBrain(settings ?? new SparringSettings { Aggression = 1, Seed = 3 });

@@ -245,6 +245,20 @@ inactive → inactive) [L].
   Active from InitialActive. Id 65535 = all. L1: activate 5, deactivate 5, reset 10 (ids 4, 7, 9–20); L2: activate 1,
   deactivate 6, reset 17 (ids 1, 2, 4, 9–15, 21–24; **9 and 10 do not exist** → no-op).
 
+As built (milestone 5a Task 23, `Consoles` and `UseAction`): the acceptance test is §3.4's with the pelvis at the
+feet + the animation's pelvis height and the obstruction test as a level cast plus living characters within their
+radius of the segment; a use suspends the user's brain, slides her onto the marker and turns her (0.5 units a tick,
+at most 20 ticks, momentum cleared), then plays `Console`/`Console_Punch` without a blend; the console is activated at
+the animation's action frame (Konoko's `KONOKOconsole`: 150 frames, action 100; `KONOKOconsole_punch` 35, action 7;
+the civilians' `COMGUYconsole` 150/100; no class without a console animation in levels 1–2, else activation is
+immediate). The weapon is not holstered. ActivateConsole/DeactivateConsole events set the target id's Active; the
+alarm events (level 1 console 6) wait for 5b's alarm system. The use key (Ctrl, ruling "Use key"): console (any state:
+an inactive one only answers with `console_locked`) > neutral > the door `ManualDoorFor` picks; the prompt names the
+SUBTmessages autoprompt keys `autoprompt_useconsole`/`autoprompt_usealarm` (ready consoles only), `autoprompt_nci`,
+`autoprompt_usedoor` (doors she can open), shown in every level (the original's ONGS autoprompt table limits them by
+level; it is not read). Level 1: 21 consoles, 9 and 10 start inactive, 9 is the only IsAlarm console, console 9's
+inactive screen is `_con_WH7`; level 2: 17 consoles (4, 5 inactive; 15 IsAlarm).
+
 ## 4. Trigger volumes (TRGV, 352 bytes) [O, D: all 80 L1 volumes match the XML]
 
 | Offset | Type | Meaning |
@@ -445,15 +459,33 @@ Tags the scripts name but the data lacks (no-ops): L1 `bug6`, `bug7`, `rat7`, `l
 
 ## Open questions
 
-- OBAN axis composition (localized "from Max" conversion × OBOA transform) is described from the engine, not yet
-  checked visually: `wh_door2up`/`wh_door4`/`no_2`/`MP_sgl03` must rise, the others slide sideways.
+- OBAN axis composition (localized "from Max" conversion × OBOA transform): **measured** (milestone 5a Tasks 2 and
+  16, both sets): with each panel posed in its own OBOA transform, the panels of `wh_door2up`, `wh_door4`, `no_2`,
+  `MP_sgl03` and `MP_sgl01` rise straight up and all others slide horizontally by the class's travel; a double
+  door's second panel transform already carries the 180° turn, so the panels part with no extra mirror rule.
+  Checked by eye in Play (milestone 5a Task 27: level 1 door 1's two panels part halfway in its doorway; Task 32: the
+  training door 98 opens after `train_door` unlocks it).
 - The forcefield particles: whether `forcefield_e01` is visible before `do start` (created at start but possibly
-  waiting for the event) — check with the particle runtime.
+  waiting for the event) — check with the particle runtime. **Answered** (milestone 5a Task 27, by eye in Play): the
+  emitters are created at start but emit nothing until `do start` (the training's `train_movement_internal`, run when
+  Konoko enters `tv_train_movement`); after it the doorway shows the field's particles.
+- As drawn (milestone 5a Task 27): door panels (both panels of `wh_door1dbl` part as expected), console screens with the
+  state textures (`_con_WH1` inactive, `_con_INFO` active, `_con_USED` used; the data's names are found ignoring case,
+  e.g. `_con_WH7` is `TXMP_CON_WH7`), animated scenery, laser emitters and beams (level 1's slide-lesson lasers sweep
+  their red beams across the corridor) and the F9 trigger-volume boxes. Panels and scenery are unshaded without the
+  environment's baked light, so they look brighter than the walls around them.
 - Vanilla vs AE door-frame data (AKDA) does not change gameplay; confirm that nothing else reads it.
 - Moving door panels and characters: the original pauses a panel against a body and reverses; R-DoorClear is our
-  approximation — check the feel in level 1's double doors.
+  approximation — check the feel in level 1's double doors. As built (milestone 5a Task 16): a closing door does not
+  advance a frame while a living character's capsule (plus one unit) overlaps the box of the door's character
+  quads, so it waits at its current frame (at the open frame when it was held open) with its quads hidden and
+  closes once the doorway is clear; this applies to locked, jammed and script-closed doors alike. Like the original,
+  a closing door runs no proximity test, so an unlocked door finishes closing and then opens again for someone
+  near. Bodies do not hold a door.
 - `trigvolume_count` and corpses: dead characters are excluded by the count; confirm the training script that waits on
-  `trigvolume_count (80) eq 1` behaves with our spawned characters.
+  `trigvolume_count (80) eq 1` behaves with our spawned characters. Answered as far as completion goes (milestone 5a
+  Task 31): the level 1 playthrough runs `train_fathealth` (`Bay2_Thug_1`'s die script) and `outro_start`'s counts of
+  volumes 70 and 76 with 0 script errors and reaches the outro.
 
 ## Spec amendments (proposed)
 

@@ -15,12 +15,23 @@ namespace OniNextgen.Game;
 
 /// <summary>
 /// Viewer entry point: data folder → start screen (Levels or Characters) → background load → fly-through with debug
-/// tools and placed characters, Play (Konoko under the movement controller), or the Characters mode.
+/// tools and placed characters, Play (Konoko under the movement controller, the level's scripts running), or the
+/// Characters mode. Milestone 5a Task 30: the level's continues live in <c>user://checkpoints-ae.json</c> or
+/// <c>user://checkpoints-vanilla.json</c>, one file per data set (read and written by interactive runs only; unattended runs keep theirs in memory and never touch the file); the death screen retries
+/// from the level's latest save point or restarts it; a won level loads the next one (<see cref="LevelOrder"/>) at save
+/// point 0 with nothing carried over.
 /// </summary>
 public partial class Main : Node3D
 {
-    /// <summary>Unattended runs (--exit-after-load, --screenshot, --print-levels) quit with exit code 4 after this long.</summary>
+    /// <summary>
+    /// Unattended runs (--exit-after-load, --screenshot, --print-levels) quit with exit code 4 after this long; a script
+    /// check gets its game time on top (a window runs it in real time).
+    /// </summary>
     private const double BatchTimeoutSeconds = 180;
+
+    /// <summary>The continues file of the loaded data set (spec §7.30), in the OS user-data folder.</summary>
+    private string CheckpointsPath => ProjectSettings.GlobalizePath(
+        "user://" + JsonCheckpointStore.FileName(_data?.Edition ?? DataEdition.AnniversaryEdition));
 
     private readonly Settings _settings = Settings.Load();
     private readonly ViewerArgs _args = ViewerArgs.Parse(OS.GetCmdlineUserArgs());
@@ -39,12 +50,29 @@ public partial class Main : Node3D
     private int _walkCountdown = -1;
     private readonly Stopwatch _batchClock = Stopwatch.StartNew();
     private BuiltLevel? _level;
+    // What Play's level world reads (owns the level's sound file); disposed when Play stops.
+    private LevelData? _levelData;
+    private int _scriptCheckCountdown = -1;
+    private string? _scriptLine;
+    private IReadOnlyList<string> _scriptFailures = Array.Empty<string>();
     private LevelCharacterLayer? _levelCharacters;
     private int _levelNumber;
     private MaterialMode _mode = MaterialMode.Normal;
     private bool _charactersLit;
     private bool _startOnly;
     private int _screenshotCountdown = -1;
+    // The level's continues (R-BslSave): loaded once, written after every save_game in interactive runs.
+    private JsonCheckpointStore? _checkpoints;
+    // The per-run flags (--input, --exec, --spawn, --duel, --range, --script-check…) have been given to their level.
+    private bool _argsApplied;
+    // --playthrough: parsed with its level; it drives every level Play loads until it ends.
+    private Playthrough? _playthrough;
+    private string? _playthroughLine;
+    private IReadOnlyList<string> _playthroughFailures = Array.Empty<string>();
+    private int _playthroughCountdown = -1;
+
+    /// <summary>A playthrough's wall-clock allowance on top of <see cref="BatchTimeoutSeconds"/> (it plays whole levels).</summary>
+    private const double PlaythroughTimeoutSeconds = 1800;
     // Uploads of the current level's characters; cleared and disposed when the level (or its characters) is unloaded.
     private Dictionary<OniTexture, ImageTexture> _characterTextures = new();
 
@@ -72,13 +100,25 @@ public partial class Main : Node3D
         AddChild(_play);
         _play.ScriptFinished += OnScriptFinished;
         _play.DuelFailed += message => Fail($"Duel: {message}");
+        SoundPlayer.CreateBuses(_args.Mute);
+        _play.Sound.Settings = _settings;
+        _play.Hud.Settings = _settings;
+        _play.ScreensChanged += UpdatePlayFocus;
+        // The death screen: retry from the level's latest save point, or restart it (a new level world either way).
+        _play.DeathChosen += retry => _ = LoadLevelAsync(_levelNumber, play: true, retry ? Checkpoints.Latest(_levelNumber) ?? 0 : 0);
+        _play.CheckpointSaved += OnCheckpointSaved;
+        // Deferred: the level is replaced after Play's physics tick has finished with it.
+        _play.LevelWon += () => Callable.From(OnLevelWon).CallDeferred();
+        _play.PlaythroughEnded += OnPlaythroughEnded;
         _play.RangeFailed += message => Fail($"Range: {message}");
+        _play.StartFailed += message => Fail($"Could not start level {_levelNumber}:\n\n{message}", () => _picker.Show());
 
         var ui = new CanvasLayer();
         AddChild(ui);
         _overlay = new DebugOverlay
         {
             Camera = _camera, PlayCamera = _play.Camera, PlayStatus = () => _play.Active ? _play.Status : null,
+            ScriptStatus = () => _play.Active ? _play.ScriptStatus : null,
         };
         ui.AddChild(_overlay);
         _sparring = new SparringPanel { Name = "Sparring" };
@@ -102,7 +142,7 @@ public partial class Main : Node3D
         if (_characters.Visible && key.Keycode != Key.F12) return;   // the Characters mode handles its own keys
         switch (key.Keycode)
         {
-            case Key.Escape:
+            case Key.Escape when !_play.SkipInProgress:
                 if (_data is not null && !_loading.Visible)
                 {
                     _picker.Visible = !_picker.Visible;
@@ -152,6 +192,7 @@ public partial class Main : Node3D
                 break;
             case Key.F9 when _level is not null:
                 _level.SetCollisionVisible(!_level.CollisionVisible);
+                _play.SetVolumesVisible(_level.CollisionVisible);   // with the trigger-volume boxes in Play (R-TrigVol)
                 break;
             case Key.F12:
                 SaveScreenshot();
@@ -214,6 +255,7 @@ public partial class Main : Node3D
         _data?.Dispose();
         _data = data;
         _weapons = null;
+        _checkpoints = null;   // each data set has its own continues
         if (remember)
         {
             _settings.DataFolder = folder;
@@ -222,8 +264,14 @@ public partial class Main : Node3D
         _overlay.SetData(data.Folder, data.Edition);
         GD.Print($"data: {data.Folder} ({data.Edition}), levels {string.Join(", ", data.LevelNumbers)}");
         _ = FillPickerAsync(data);
-        if (_args.Character is not null) _ = RunCharacterArgsAsync();
-        else if (_args.Level is int number) _ = LoadLevelAsync(number, _args.Play);
+        void Continue()
+        {
+            if (_args.Character is not null) _ = RunCharacterArgsAsync();
+            else if (_args.Level is int number) _ = LoadLevelAsync(number, _args.Play, _args.FromSave ?? 0);
+        }
+        // R-VIDEO: the intro plays at start-up (vanilla only; never in batch runs or with --no-intro).
+        if (_args.Batch || _args.NoIntro) Continue();
+        else IntroVideo.PlayIfAvailable(this, data.Folder, Continue);
     }
 
     private async Task FillPickerAsync(GameData data)
@@ -259,31 +307,58 @@ public partial class Main : Node3D
         }
     }
 
-    private async Task LoadLevelAsync(int number, bool play)
+    /// <summary>
+    /// Loads level <paramref name="number"/> behind the loading screen and shows it, or plays it entered at save point
+    /// <paramref name="savePoint"/> (the engine variable <c>save_point</c>; its stored continue, if any, is restored by
+    /// the level's scripts).
+    /// </summary>
+    private async Task LoadLevelAsync(int number, bool play, int savePoint = 0)
     {
         if (_data is not { } data || _loading.Visible) return;
         _picker.Hide();
         StopPlay();
         _loading.Begin($"Loading level {number}…");
         var clock = Stopwatch.StartNew();
+        LevelData? levelData = null;
         try
         {
             var armory = _weapons?.Armory;
-            var (level, characters, player, classes, loadedArmory) = await Task.Run(() =>
+            var armoryArt = _weapons?.ParticleArt;
+            (Level, LevelData?, LevelCharacters, (Armory Armory, IReadOnlyDictionary<string, ParticleArt> Art)?,
+                IReadOnlyDictionary<string, ParticleArt>?) loadedAll = await Task.Run(() =>
             {
-                var loaded = LevelLoader.Load(data, number, new LoadOptions { Progress = p => _loading.Report(0.8f * p) });
-                // Play loads the player start's class once more, with its animations, and every placed class for the
-                // sparring partners (milestone 4 spec §3.2), while the files are open; the data set's armory once.
-                var setup = play ? PlayerLoader.Load(data, number) : null;
-                var placed = play ? CombatClassLoader.LoadPlaced(data, number) : null;
+                // Play loads the data set's armory once, then the level with everything its level world reads (objects,
+                // placements and their classes with animations, also the sparring partners', text, sounds and the
+                // scripts; milestone 5a); the viewer loads the level only.
                 (Armory Armory, IReadOnlyDictionary<string, ParticleArt> Art)? weapons = play && armory is null ? LoadArmory(data) : null;
-                return (loaded, LoadLevelCharacters(data, number), setup, placed, weapons);
+                var progress = new LoadOptions { Progress = p => _loading.Report(0.8f * p) };
+                var forPlay = play
+                    ? LevelDataLoader.Load(data, number, weapons?.Armory ?? armory!, new LevelDataOptions(Scripts: !_args.NoScripts, TextEncoding: _settings.TextEncoding, Load: progress))
+                    : null;
+                // The level's environment particle classes (forcefields, lock lights…) need their art too (milestone 5a).
+                var levelArt = forPlay?.Particles is { } library
+                    ? WeaponAssets.DecodeParticleArt(data, library, number, weapons?.Art ?? armoryArt)
+                    : null;
+                return (forPlay?.Level ?? LevelLoader.Load(data, number, progress), forPlay, LoadLevelCharacters(data, number), weapons,
+                    levelArt);
             });
+            var (level, loadedData, characters, loadedArmory, loadedLevelArt) = loadedAll;
+            levelData = loadedData;
             if (loadedArmory is { } fresh && ReferenceEquals(data, _data)) _weapons = new WeaponAssets(fresh.Armory, fresh.Art);
+            if (loadedLevelArt is not null) _weapons?.SetLevelParticleArt(loadedLevelArt);
             long decodeMs = clock.ElapsedMilliseconds;
             ShowLevel(level, characters);
-            if (play && player is null) throw new InvalidOperationException($"level {number} has no usable player start");
-            if (player is not null) StartPlay(player, classes ?? Array.Empty<CombatClass>(), characters.Placements);
+            if (levelData is { Player: null }) throw new InvalidOperationException($"level {number} has no usable player start");
+            if (levelData is not null)
+            {
+                _levelData = levelData;
+                levelData = null;
+                StartPlay(_levelData, savePoint);
+                // The ruling "Text from the user's files": every decoded string of the level must have its glyphs.
+                var missing = UiFonts.Missing(_levelData.Text.AllText);
+                GD.Print($"text glyphs missing: {missing.Count}{(missing.Count > 0 ? $" ({string.Concat(missing.Take(40))})" : "")} " +
+                         $"({_levelData.Text.Encoding.WebName})");
+            }
             long totalMs = clock.ElapsedMilliseconds;
 
             int issues = level.Issues.Count + characters.Issues.Count;
@@ -297,11 +372,12 @@ public partial class Main : Node3D
             foreach (var issue in level.Issues.Concat(characters.Issues)) GD.PushWarning(issue.Message);
             _overlay.SetLevel(level, totalMs);
             if (_args.ExitAfterLoad) GetTree().Quit(issues == 0 ? 0 : 3);
-            else if (_args.ScriptedPlay) { }   // the screenshot or the walk check follows when the script ends
+            else if (_args.ScriptedPlay || _args.Playthrough is not null) { }   // the screenshot or the check follows when the run ends
             else if (_args.Screenshot is not null) _screenshotCountdown = _args.SettleFrames; // let rendering settle first
         }
         catch (Exception ex)
         {
+            levelData?.Dispose();
             GD.PushError(ex.ToString());
             Fail($"Could not load level {number}:\n\n{ex.Message}", () => _picker.Show());
         }
@@ -384,13 +460,31 @@ public partial class Main : Node3D
     }
 
     /// <summary>
-    /// Spawns Konoko at the player start, armed as placed, with the level's weapons and power-ups lying around and its
-    /// classes as sparring partners; scripted runs take their input from --input.
+    /// Plays the level (Konoko at the player start, armed as placed, the level's weapons and power-ups lying around, its
+    /// scripts running unless --no-scripts) with its placed classes as sparring partners; scripted runs take their input
+    /// from --input; --script-check records the script check.
     /// </summary>
-    private void StartPlay(PlayerSetup player, IReadOnlyList<CombatClass> classes, IReadOnlyList<CharacterPlacement> placements)
+    private void StartPlay(LevelData data, int savePoint)
     {
+        // The per-run flags belong to the level --level names, the first time it starts (not to a level reached by win,
+        // a retry or the picker).
+        bool fromArgs = !_argsApplied && _args.Level == data.Number;
+        _argsApplied |= fromArgs;
+        if (fromArgs && _args.Playthrough is { } path)
+        {
+            try
+            {
+                _playthrough = Playthrough.Parse(File.ReadAllText(path));
+                _playthrough.DataSet = data.Edition == DataEdition.AnniversaryEdition ? "ae" : "vanilla";
+            }
+            catch (Exception ex) when (ex is FormatException or IOException)
+            {
+                Fail($"Bad --playthrough: {ex.Message}");
+                return;
+            }
+        }
         InputScript? script = null;
-        if (_args.ScriptedPlay)
+        if (_args.ScriptedPlay && fromArgs)
         {
             try
             {
@@ -402,16 +496,28 @@ public partial class Main : Node3D
                 return;
             }
         }
-        _play.FlipLift = _args.FlipLift;
-        _play.WeaponFade = _args.WeaponFade;
-        _play.SetArmory(_weapons ?? new WeaponAssets(Armory.Empty), placements);
-        _play.Start(player, _characterTextures, script, _args.Play ? _args.Orbit : null, _args.Spawn, _level?.ShotSource);
-        _play.SetClasses(classes);
+        var options = new LevelWorldOptions
+        {
+            SavePoint = savePoint, Scripts = !_args.NoScripts, Trace = _args.ScriptTrace, Checkpoints = Checkpoints,
+            // Modal screens are shown and dismissed by the player; unattended runs dismiss them (unless --keep-modals).
+            AutoDismissModals = _args.Batch && !_args.KeepModals,
+            Combat = new CombatSettings { DisableFade = !_args.WeaponFade }, FlipLift = _args.FlipLift,
+            PlayerStart = fromArgs && _args.Spawn is [var x, var y, var z, var degrees]
+                ? (new System.Numerics.Vector3(x, y, z), Mathf.DegToRad(degrees))
+                : null,
+        };
+        _play.SetArmory(_weapons ?? new WeaponAssets(Armory.Empty), data.Placements);
+        _play.Start(data, options, _characterTextures, script, _args.Play && fromArgs ? _args.Orbit : null, _level);
+        _play.SetClasses(data.Placements.Select(p => p.ClassName).Distinct(StringComparer.Ordinal)
+            .Where(data.Classes.ContainsKey).Select(name => data.Classes[name]).ToList());
+        if (fromArgs && _args.ScriptCheck is { } seconds)
+            _play.ScriptCheck = new ScriptCheck(_play.Level!, seconds * 60, ScriptCheck.AllowedStubs, strict: true,
+                ScriptCheck.IsModLevel(data.Edition, data.Number));
         if (_args.Aggression is { } aggression) _play.Roster.SetAggression(aggression);
         if (_args.Passive) _play.Roster.SetPassive(true);
-        if (_args.Duel is { } duel) _play.StartDuel(duel);
-        if (_args.LayOutWeapons) _play.LayOutWeaponsWhenPlaced();
-        if (_args.Range is { } range)
+        if (fromArgs && _args.Duel is { } duel) _play.StartDuel(duel);
+        if (fromArgs && _args.LayOutWeapons) _play.LayOutWeaponsWhenPlaced();
+        if (fromArgs && _args.Range is { } range)
         {
             if (_args.Weapon is not { } weapon)
             {
@@ -420,25 +526,122 @@ public partial class Main : Node3D
             }
             _play.StartRange(range, weapon, _args.PartnerWeapon, _args.Partners);
         }
-        _play.ScriptedLook = _args.Look is [var lookX, var lookY] ? new Vector2(lookX, lookY) : null;
+        _play.Playthrough = _playthrough;
+        _play.ScriptedLook = fromArgs && _args.Look is [var lookX, var lookY] ? new Vector2(lookX, lookY) : null;
+        _play.ExecLines = fromArgs ? _args.Exec : Array.Empty<(int, string)>();
+        if (fromArgs && _args.Labels) _play.LabelsVisible = true;
+        GD.Print($"play: level {data.Number} at save point {savePoint}" +
+                 (Checkpoints.Latest(data.Number) is { } latest ? $" (latest stored: {latest})" : ""));
         _play.SetLit(_charactersLit);
         _levelCharacters?.SetPlayerHidden(true);
+        // With scripts the world spawns the level's characters: the viewer's static placements would stand beside them
+        // (F4 still shows them).
+        if (!_args.NoScripts) _levelCharacters?.SetEnabled(false);
         if (_levelCharacters is not null) _overlay.SetCharacters(_levelCharacters.Summary);
         _flying = false;
         _camera.Current = false;
         UpdatePlayFocus();
-        var start = _play.Controller!;
-        GD.Print($"play: {player.Character.ClassName} at {start.Position} facing {Mathf.RadToDeg(start.Facing):0.#}°, " +
-                 $"{player.Moves.Animations.Count} movement animations, {_play.Player!.Weapon?.Class.Name ?? "unarmed"}, " +
-                 $"{_play.World!.Items.Count} items{(script is null ? "" : $", script of {script.TotalTicks} ticks")}");
+    }
+
+    /// <summary>
+    /// The continues (spec §7.30): an interactive run reads <see cref="CheckpointsPath"/> once per data set (an unreadable
+    /// or corrupt file is logged and replaced by an empty store); an unattended run starts empty and never writes, so checks never touch
+    /// the player's saves.
+    /// </summary>
+    private JsonCheckpointStore Checkpoints
+    {
+        get
+        {
+            if (_checkpoints is not null) return _checkpoints;
+            _checkpoints = _args.Batch ? new JsonCheckpointStore() : JsonCheckpointStore.Load(CheckpointsPath, w => GD.PushWarning(w));
+            return _checkpoints;
+        }
+    }
+
+    /// <summary><c>save_game</c> stored a continue: the store is written to <see cref="CheckpointsPath"/> (interactive runs).</summary>
+    private void OnCheckpointSaved(Checkpoint saved)
+    {
+        GD.Print($"checkpoint: level {saved.Level} save point {saved.SavePoint}");
+        if (_args.Batch) return;
+        try
+        {
+            Checkpoints.Save(CheckpointsPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            GD.PushWarning($"{CheckpointsPath}: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// The playthrough ended: its line is taken now (the FPS after --settle frames with a window); failures are a failed
+    /// step, script errors, stubs outside <see cref="ScriptCheck.AllowedStubs"/> and, with a window, FPS below 60. With
+    /// --screenshot a finished run saves the picture after --settle frames instead (exit 0, or 9 after script errors or
+    /// stubs outside the allow-list, printed as failures).
+    /// </summary>
+    private void OnPlaythroughEnded()
+    {
+        var run = _playthrough!;
+        _playthrough = null;
+        var failures = new List<string>();
+        if (!run.Finished) failures.Add(run.Status);
+        if (run.Errors > 0) failures.Add($"{run.Errors} script error(s)");
+        if (run.StubsUsed.Where(s => !ScriptCheck.AllowedStubs.Contains(s)).Order(StringComparer.Ordinal).ToList() is { Count: > 0 } stubs)
+            failures.Add("stubs outside the allow-list: " + string.Join(", ", stubs));
+        _playthroughFailures = failures;
+        if (_args.Screenshot is not null && run.Finished)
+        {
+            // A screenshot of where the route ends (Task 32's pictures): the world stands still, the view settles.
+            GD.Print(run.Line);
+            foreach (var failure in failures) GD.Print($"playthrough check failed: {failure}");
+            _screenshotCountdown = _args.SettleFrames;
+            return;
+        }
+        _playthroughLine = run.Line;
+        foreach (var skip in run.Skips) GD.Print($"playthrough skip {skip}");
+        _playthroughCountdown = DisplayServer.GetName() == "headless" ? 1 : _args.SettleFrames;
+    }
+
+    /// <summary>Prints the playthrough line (with the FPS when windowed) and its failures, and quits: 0 passed, 9 failed.</summary>
+    private void ReportPlaythrough()
+    {
+        double? fps = DisplayServer.GetName() == "headless" ? null : Engine.GetFramesPerSecond();
+        var failures = _playthroughFailures.ToList();
+        if (fps < 60) failures.Add($"fps {fps:0} below 60");
+        GD.Print(_playthroughLine + (fps is { } f ? $" fps={f:0}" : ""));
+        foreach (var failure in failures) GD.Print($"playthrough check failed: {failure}");
+        GetTree().Quit(failures.Count == 0 ? 0 : 9);
+    }
+
+    /// <summary>
+    /// The level was won (<c>win</c>): the next level of <see cref="LevelOrder"/> loads at save point 0, nothing carried
+    /// over (bsl.md §8.1); after the last level, or when the data lacks the next one, Play ends at the level picker.
+    /// </summary>
+    private void OnLevelWon()
+    {
+        if (!_play.Active || _data is null) return;
+        int? next = LevelOrder.Next(_levelNumber);
+        GD.Print($"level {_levelNumber} won at tick {_play.Level?.Tick ?? 0}; next: {(next is { } n ? $"level {n}" : "none")}");
+        if (next is { } number && _data.LevelNumbers.Contains(number))
+        {
+            _ = LoadLevelAsync(number, play: true);
+            return;
+        }
+        StopPlay();
+        _picker.Show();
+        UpdatePlayFocus();
     }
 
     private void StopPlay()
     {
-        if (!_play.Active) return;
-        _play.Stop();
+        bool active = _play.Active;
+        if (active) _play.Stop();
+        _levelData?.Dispose();
+        _levelData = null;
+        if (!active) return;
         _sparring.Visible = false;
         _levelCharacters?.SetPlayerHidden(false);
+        _levelCharacters?.SetEnabled(true);
         if (_levelCharacters is not null) _overlay.SetCharacters(_levelCharacters.Summary);
         _flying = false;
         _camera.Current = true;
@@ -469,6 +672,8 @@ public partial class Main : Node3D
         if (!_play.Active) return;
         bool playing = !_picker.Visible && !_flying;
         _play.Paused = !playing;
+        // A modal or death screen needs the mouse (its buttons) and has the keys.
+        playing &= !_play.ScreenOpen;
         // The sparring panel keeps the fight going but needs the mouse: a world click must not take it back.
         _play.MouseFree = _sparring.Visible;
         if (!_args.Batch) Input.MouseMode = playing && !_sparring.Visible ? Input.MouseModeEnum.Captured : Input.MouseModeEnum.Visible;
@@ -529,6 +734,20 @@ public partial class Main : Node3D
         bool onFloor = _play.Controller!.OnFloor;
         GD.Print($"walk level {_levelNumber} '{_play.Setup?.Character.ClassName}': {check.Summary(onFloor, fps)}");
         GetTree().Quit(check.Failures(onFloor, fps).Count == 0 ? 0 : 5);
+    }
+
+    /// <summary>
+    /// Prints the script check's line (taken when the check was done; with a window, the FPS after --settle frames is
+    /// added and must be 60 or more) and its failures, and quits: 0 passed, 8 failed.
+    /// </summary>
+    private void ReportScriptCheck()
+    {
+        double? fps = DisplayServer.GetName() == "headless" ? null : Engine.GetFramesPerSecond();
+        var failures = _scriptFailures.ToList();
+        if (fps < 60) failures.Add($"fps {fps:0} below 60");
+        GD.Print(_scriptLine + (fps is { } f ? $" fps={f:0}" : ""));
+        foreach (var failure in failures) GD.Print($"script check failed: {failure}");
+        GetTree().Quit(failures.Count == 0 ? 0 : 8);
     }
 
     private async Task EnterCharactersAsync()
@@ -613,10 +832,29 @@ public partial class Main : Node3D
     public override void _Process(double delta)
     {
         // Real time, not game time: with --fixed-fps a slow load would otherwise use up the budget in a few seconds.
-        if (_args.Batch && _batchClock.Elapsed.TotalSeconds > BatchTimeoutSeconds)
+        double timeout = BatchTimeoutSeconds + (_args.ScriptCheck ?? 0) + (_args.Playthrough is null ? 0 : PlaythroughTimeoutSeconds);
+        if (_args.Batch && _batchClock.Elapsed.TotalSeconds > timeout)
         {
-            GD.PushError($"batch run did not finish within {BatchTimeoutSeconds} s");
+            GD.PushError($"batch run did not finish within {timeout} s");
             GetTree().Quit(4);
+            return;
+        }
+        if (_play.ScriptCheck is { Done: true } check && _scriptLine is null)
+        {
+            _scriptLine = check.Line;
+            _scriptFailures = check.Failures;
+            _scriptCheckCountdown = DisplayServer.GetName() == "headless" ? 1 : _args.SettleFrames;
+        }
+        if (_playthroughCountdown >= 0 && --_playthroughCountdown == 0)
+        {
+            _playthroughCountdown = -1;
+            ReportPlaythrough();
+            return;
+        }
+        if (_scriptCheckCountdown >= 0 && --_scriptCheckCountdown == 0)
+        {
+            _scriptCheckCountdown = -1;
+            ReportScriptCheck();
             return;
         }
         if (_walkCountdown >= 0 && --_walkCountdown == 0)
@@ -635,7 +873,7 @@ public partial class Main : Node3D
             return;
         }
         GD.Print($"screenshot: {path}");
-        GetTree().Quit(0);
+        GetTree().Quit(_playthroughFailures.Count == 0 ? 0 : 9);   // a playthrough's script errors still fail the run
     }
 
     private void SaveScreenshot()

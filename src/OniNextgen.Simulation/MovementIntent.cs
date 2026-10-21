@@ -7,10 +7,11 @@ namespace OniNextgen.Simulation;
 /// world axes (x, z), length 0 to 1; zero means no move. The buttons are held states; the controller finds presses itself.
 /// <see cref="Face"/> is a world direction she keeps facing (the combat stance's camera heading, an AI's target);
 /// she then backs away and sidesteps with Oni's own back-run and sidestep animations instead of turning toward the
-/// move. Null: she turns toward where she moves (milestone 3).
+/// move. Null: she turns toward where she moves (milestone 3). <see cref="MouseTurn"/>: standing with no direction, she
+/// turns toward <see cref="Face"/> with the standing-turn animations, as Oni's mouse turned her (R-MouseTurn).
 /// </summary>
 public readonly record struct MovementIntent(Vector2 Direction, bool Walk = false, bool Sprint = false, bool Jump = false,
-    bool Crouch = false, Vector2? Face = null)
+    bool Crouch = false, Vector2? Face = null, bool MouseTurn = false)
 {
     public static readonly MovementIntent None = default;
 

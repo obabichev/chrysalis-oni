@@ -16,12 +16,19 @@ namespace OniNextgen.Game;
 /// (the centre) is clear of her body. The arm then sweeps sideways from the pivot to the shoulder point first, then back
 /// from there. A wall on the right pulls the side offset in over <see cref="SideShrinkSeconds"/> (clamped at once only
 /// where it would otherwise put the camera in the wall) and it grows back at the aim blend's pace.
+/// Milestone 5a (R-CAM-DIRECTOR; the ruling "Camera"): while the level's camera director is not following
+/// (<see cref="ApplyDirector"/>), the camera shows the director's pose, interpolated between the last two ticks unless
+/// the pose cut, with the director's fixed vertical field of view; the orbit keeps following its target meanwhile, so
+/// the return to follow mode is where the gameplay camera would be.
 /// </summary>
 public partial class PlayCamera : Node3D
 {
     public const float MinPitch = -1.3f, MaxPitch = 0.7f;
     public const float MinDistance = 1f, MaxDistance = 8f;
     public const float MouseSensitivity = 0.003f;
+
+    /// <summary>The gameplay camera's vertical field of view (degrees).</summary>
+    public const float GameplayFieldOfView = 70f;
 
     /// <summary>How fast the orbit point catches up with the target, per second (horizontal, vertical).</summary>
     public const float FollowRate = 18f, FollowRateVertical = 10f;
@@ -56,11 +63,15 @@ public partial class PlayCamera : Node3D
         Shape = new SphereShape3D { Radius = ProbeRadius },
         CollisionMask = LevelBuilder.LevelLayer,
     };
-    private readonly Camera3D _camera = new() { Name = "Camera", Near = 0.05f, Far = 2000f, Fov = 70f };
+    private readonly Camera3D _camera = new() { Name = "Camera", Near = 0.05f, Far = 2000f, Fov = GameplayFieldOfView };
     private bool _placed;
     private float _aimBlend;
     // The applied side offset (smoothed) and the sideways sweep's free distance at the last arm update.
     private float _side, _sideFree = float.MaxValue;
+    // The director's pose of the last two ticks (interpolated by the frame's alpha) and whether it is the view now.
+    private CameraPose _previousPose, _currentPose;
+    private int _poseTick = -1;
+    private bool _directed;
 
     public float Yaw { get; private set; }
     public float Pitch { get; private set; } = -0.25f;
@@ -182,6 +193,57 @@ public partial class PlayCamera : Node3D
         // The ray from pivot + right · s along forward passes the target when the target lies s to the right of the
         // pivot's forward line: turn by asin(s / length) toward the camera's left (yaw grows to the left).
         return straight + Mathf.Asin(SideOffset / length);
+    }
+
+    /// <summary>
+    /// R-CAM-DIRECTOR in Play, called every rendered frame after <see cref="Follow"/> with the world's tick count: in
+    /// follow mode the camera's pose (Oni space) is reported to <paramref name="director"/>
+    /// (<see cref="CameraDirector.ReportFollowPose"/>: a blend out of follow starts there) and the gameplay camera is the
+    /// view; otherwise the director's pose is the view, interpolated between the last two ticks by
+    /// <paramref name="alpha"/> (snapped when the tick cut, <see cref="CameraDirector.CutThisTick"/>, or ticks were
+    /// skipped), with its fixed vertical field of view (<see cref="CameraDirector.FieldOfView"/>: 45°). True on the
+    /// frame the director hands the view back to follow mode (the caller snaps the orbit behind the star:
+    /// <c>cm_reset</c> is a cut).
+    /// </summary>
+    public bool ApplyDirector(CameraDirector director, int tick, float alpha)
+    {
+        if (director.Mode == CameraMode.Follow)
+        {
+            bool returned = _directed;
+            if (_directed)
+            {
+                _directed = false;
+                _camera.Transform = Transform3D.Identity;
+                _camera.Fov = GameplayFieldOfView;
+                UpdateArm();
+            }
+            var at = _camera.GlobalPosition / OniSpace.Scale;
+            var view = -_camera.GlobalBasis.Z.Normalized();
+            var up = _camera.GlobalBasis.Y.Normalized();
+            _previousPose = _currentPose = new CameraPose(new System.Numerics.Vector3(at.X, at.Y, at.Z),
+                new System.Numerics.Vector3(view.X, view.Y, view.Z), new System.Numerics.Vector3(up.X, up.Y, up.Z));
+            _poseTick = tick;
+            director.ReportFollowPose(_currentPose);
+            return returned;
+        }
+        if (tick != _poseTick)
+        {
+            // A new tick: blend from the last tick's pose (the follow pose when the director just took over).
+            _previousPose = director.CutThisTick || tick != _poseTick + 1 && _directed ? director.Pose : _currentPose;
+            _currentPose = director.Pose;
+            _poseTick = tick;
+        }
+        _directed = true;
+        var location = System.Numerics.Vector3.Lerp(_previousPose.Location, _currentPose.Location, alpha);
+        var forward = System.Numerics.Vector3.Lerp(_previousPose.View, _currentPose.View, alpha);
+        var upward = System.Numerics.Vector3.Lerp(_previousPose.Up, _currentPose.Up, alpha);
+        var origin = OniSpace.ToEngine(location);
+        var f = new Vector3(forward.X, forward.Y, forward.Z);
+        var u = new Vector3(upward.X, upward.Y, upward.Z);
+        if (f.LengthSquared() < 1e-8f || u.LengthSquared() < 1e-8f || f.Cross(u).LengthSquared() < 1e-8f) return false;
+        _camera.GlobalTransform = new Transform3D(Basis.LookingAt(f.Normalized(), u.Normalized()), new Vector3(origin.X, origin.Y, origin.Z));
+        _camera.Fov = director.FieldOfView ?? GameplayFieldOfView;
+        return false;
     }
 
     /// <summary>Excludes the character's own body from the arm's cast (replaces the body of an earlier Play).</summary>

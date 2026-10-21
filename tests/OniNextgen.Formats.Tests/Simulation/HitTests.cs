@@ -57,7 +57,7 @@ public class HitTests
         };
         var d = new CombatDriver();
         var a = d.Add(Vector3.Zero, 0, setup: setup);
-        var b = d.Add(new Vector3(0, 0, 12), MathF.PI, team: 1);
+        var b = d.Add(new Vector3(0, 0, 12), MathF.PI, team: Teams.Syndicate);
         a.Controller.TryStart(T.Special1, force: true);
         Assert.Equal(2, Collect(d, 30).Count);
         Assert.Equal(194, b.Health);
@@ -78,8 +78,8 @@ public class HitTests
         Assert.Empty(Collect(d, 20));
 
         var mates = new CombatDriver();
-        var x = mates.Add(Vector3.Zero, 0, team: 2);
-        var y = mates.Add(new Vector3(0, 0, 12), MathF.PI, team: 2);
+        var x = mates.Add(Vector3.Zero, 0, team: Teams.TCTF);
+        var y = mates.Add(new Vector3(0, 0, 12), MathF.PI, team: Teams.TCTF);
         mates.Press(x, punch: true);
         Assert.Empty(Collect(mates, 30));
         Assert.Equal(200, y.Health);

@@ -28,6 +28,23 @@ public class FacingMovementTests
     }
 
     [Fact]
+    public void A_mouse_turn_where_she_stands_plays_the_standing_turn_until_she_faces_it()
+    {
+        // R-MouseTurn: facing west (+X, her left) from north: the left turn plays while she turns at the face rate.
+        var d = Konoko().Idle(2).Run(new MovementIntent(Vector2.Zero, Face: West, MouseTurn: true), 4);
+        Assert.Equal("KONOKOturn_left", d.Controller.Animation.ShortName);
+        d.Run(new MovementIntent(Vector2.Zero, Face: West, MouseTurn: true), 40);
+        Assert.Equal(MathF.PI / 2, d.Controller.Facing, 4);
+        Assert.Equal(Vector3.Zero, d.Controller.Position);
+        Assert.StartsWith("KONOKOidle", d.Controller.Animation.ShortName);
+
+        // The combat stance's facing turns her without the turn animations.
+        var stance = Konoko().Idle(2).Run(new MovementIntent(Vector2.Zero, Face: East), 40);
+        Assert.DoesNotContain(stance.Sequence(), n => n.StartsWith("KONOKOturn", StringComparison.Ordinal));
+        Assert.Equal(-MathF.PI / 2, stance.Controller.Facing, 4);
+    }
+
+    [Fact]
     public void Facing_S_backs_away_with_the_back_run_while_she_keeps_facing_the_target()
     {
         var d = Konoko().Idle(2).Run(Facing(South), 80);

@@ -27,14 +27,15 @@ public sealed record SparringSettings
 }
 
 /// <summary>
-/// A simple, readable rule-based fighter (spec §3.1 "SparringBrain", §7 item 1): it locks on to the nearest opponent,
-/// walks up until one of its attacks reaches (the attack ring and maximum reach of the data), attacks with a single move
-/// or a combo of its class, sometimes stands its ground in its combat stance when the opponent attacks (so the passive
-/// block works), and after a knockdown lies dazed for the class's random time before getting up the first way it can
-/// (R-Getup). Armed with a drawn weapon it shoots (R-AIWeapon, docs/formats/weapons.md §6.2): it keeps the weapon's
-/// shooting band, aims with lead and its class's skill error, pulls the trigger in bursts with the skill's delays,
-/// reloads, and fights hand to hand up close, without ammo, or for the switcher weapons' fight timer; unarmed it picks up
-/// a gun it stands next to. Deterministic: its choices come from a seeded random generator.
+/// A simple, readable rule-based fighter (spec §3.1 "SparringBrain", §7 item 1): it locks on to the nearest hostile
+/// character (R-Teams; or the one a script forced, <see cref="Forced"/>), walks up until one of its attacks reaches (the
+/// attack ring and maximum reach of the data), attacks with a single move or a combo of its class, sometimes stands its
+/// ground in its combat stance when the opponent attacks (so the passive block works), and after a knockdown lies dazed
+/// for the class's random time before getting up the first way it can (R-Getup). Armed with a drawn weapon it shoots
+/// (R-AIWeapon, docs/formats/weapons.md §6.2): it keeps the weapon's shooting band, aims with lead and its class's skill
+/// error, pulls the trigger in bursts with the skill's delays, reloads, and fights hand to hand up close, without ammo,
+/// or for the switcher weapons' fight timer; unarmed it picks up a gun it stands next to. Deterministic: its choices
+/// come from a seeded random generator.
 /// </summary>
 public sealed class SparringBrain : IBrain
 {
@@ -70,6 +71,25 @@ public sealed class SparringBrain : IBrain
     /// <summary>What it is doing, for the overlay.</summary>
     public string Activity { get; private set; } = "idle";
 
+    /// <summary>
+    /// Which hostile characters it may pick (R-StandIn: <c>ai2_makeignoreplayer</c> leaves the player out); null: every
+    /// hostile one.
+    /// </summary>
+    public Func<Fighter, bool>? Candidate { get; set; }
+
+    /// <summary>The opponent a script forced (<c>ai2_attack</c>): fought while it lives, whatever its team and distance.</summary>
+    public Fighter? Forced { get; set; }
+
+    /// <summary>
+    /// Whom it fights now: <see cref="Forced"/> while it lives, else the nearest living hostile character (R-Teams)
+    /// within <see cref="SparringSettings.SightRange"/> that <see cref="Candidate"/> admits; null when there is none.
+    /// </summary>
+    public Fighter? Opponent(CombatWorld world, Fighter self) =>
+        Forced is { Alive: true } forced && forced != self ? forced : world.Fighters
+            .Where(f => f != self && f.Alive && Teams.Hostile(self.Team, f.Team) && Candidate?.Invoke(f) != false
+                        && Vector2.Distance(self.Ground, f.Ground) <= Settings.SightRange)
+            .OrderBy(f => Vector2.Distance(self.Ground, f.Ground)).ThenBy(f => f.Id).FirstOrDefault();
+
     public CombatIntent Think(CombatWorld world, Fighter self)
     {
         var intent = Decide(world, self);
@@ -80,7 +100,7 @@ public sealed class SparringBrain : IBrain
     private CombatIntent Decide(CombatWorld world, Fighter self)
     {
         int tick = world.Tick;
-        var target = Nearest(world, self);
+        var target = Opponent(world, self);
         if (Reactions.StanceOf(self.Controller) == Stance.Fallen)
         {
             EndGroup();
@@ -336,10 +356,6 @@ public sealed class SparringBrain : IBrain
         int min = (int)(15 + 60 * (1 - a)), spread = (int)(15 + 45 * (1 - a));
         return min + _random.Next(spread);
     }
-
-    private Fighter? Nearest(CombatWorld world, Fighter self) => world.Fighters
-        .Where(f => f != self && f.Alive && f.Team != self.Team && Vector2.Distance(self.Ground, f.Ground) <= Settings.SightRange)
-        .OrderBy(f => Vector2.Distance(self.Ground, f.Ground)).ThenBy(f => f.Id).FirstOrDefault();
 
     private static CombatIntent Stand(Fighter target) => new(MovementIntent.None, Target: target);
 

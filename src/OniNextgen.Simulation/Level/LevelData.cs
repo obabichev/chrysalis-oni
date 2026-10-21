@@ -1,0 +1,229 @@
+using OniNextgen.Formats.Container;
+using OniNextgen.Formats.Domain;
+using OniNextgen.Formats.Templates;
+using OniNextgen.Scripting;
+
+namespace OniNextgen.Simulation;
+
+/// <summary>
+/// Everything a <see cref="LevelWorld"/> reads from a level (milestone 5a): the geometry and its pieces, the level
+/// objects, the script-character data, the character placements with their classes (as <see cref="CombatClass"/> for
+/// the views and as <see cref="FighterSetup"/> for the world), the placed weapons and power-ups, the data set's armory,
+/// text, sounds and game-sound sources, and the level's BSL files (null with scripts off or no folder). Owns the sound
+/// library, which keeps the level file open for lazy decoding: dispose the data when the level is left.
+/// </summary>
+public sealed class LevelData : IDisposable
+{
+    public required int Number { get; init; }
+
+    /// <summary>The ONLV name (e.g. <c>EnvWarehouse</c>), which names the script folder.</summary>
+    public required string Name { get; init; }
+
+    public required Level Level { get; init; }
+    public LevelObjects Objects { get; init; } = LevelObjects.Empty;
+    public LevelCharacterData Characters { get; init; } = LevelCharacterData.Empty;
+    public IReadOnlyList<CharacterPlacement> Placements { get; init; } = Array.Empty<CharacterPlacement>();
+
+    /// <summary>The classes of the placements and of the legacy setups, by class name, loaded with their animations.</summary>
+    public IReadOnlyDictionary<string, CombatClass> Classes { get; init; } = new Dictionary<string, CombatClass>();
+
+    /// <summary>What the world spawns for each class name (<see cref="FighterSetup.From(CombatClass)"/> of <see cref="Classes"/>).</summary>
+    public IReadOnlyDictionary<string, FighterSetup> Setups { get; init; } = new Dictionary<string, FighterSetup>();
+
+    /// <summary>The level's placed weapons (WEAP) and power-ups (PWRU).</summary>
+    public IReadOnlyList<WeaponPlacement> Weapons { get; init; } = Array.Empty<WeaponPlacement>();
+    public IReadOnlyList<PowerUpPlacement> PowerUps { get; init; } = Array.Empty<PowerUpPlacement>();
+
+    public Armory Armory { get; init; } = Armory.Empty;
+
+    /// <summary>
+    /// The level's particle classes: the armory's plus every environment particle class of the level and
+    /// <c>glass_shard</c> (ruling "Environment particle classes"); null: the armory's library.
+    /// </summary>
+    public ParticleLibrary? Particles { get; init; }
+
+    /// <summary>The player start with its class (the views draw it); null when the level has none or its class is missing.</summary>
+    public PlayerSetup? Player { get; init; }
+
+    public GameText Text { get; init; } = GameText.Empty;
+    public SoundLibrary Sounds { get; init; } = SoundLibrary.Empty;
+    public GameSoundSources GameSounds { get; init; } = GameSoundSources.Empty;
+
+    /// <summary>The level's script folder, parsed (R-BslFolder); null with scripts off or when the level has no folder.</summary>
+    public ScriptLoad? Scripts { get; init; }
+
+    /// <summary>
+    /// The TRAMs the scripts' <c>chr_animate</c> calls name, from any loaded class or stored alone in the level or level0
+    /// (cutscene animations such as <c>KONOKOcycle_ride</c>), by name without the TRAM tag, case ignored (R-Animate: the
+    /// engine finds any loaded TRAM by name, whatever the character's class).
+    /// </summary>
+    public IReadOnlyDictionary<string, MoveAnimation> ScriptAnimations { get; init; } =
+        new Dictionary<string, MoveAnimation>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Textures the presentation finds by name (<see cref="Formats.Domain.NamedTextures"/>): the console screens
+    /// (<see cref="Consoles.ScreenNames"/>) and the splash screens, portraits and text pictures
+    /// (<see cref="LevelDataLoader.PresentationTextures"/>), keyed by full instance name, case ignored; names found
+    /// nowhere are absent.
+    /// </summary>
+    public IReadOnlyDictionary<string, Texture> NamedTextures { get; init; } = new Dictionary<string, Texture>();
+
+    public string GameDataFolder { get; init; } = "";
+    public DataEdition Edition { get; init; }
+
+    public void Dispose() => Sounds.Dispose();
+}
+
+/// <summary>How <see cref="LevelDataLoader"/> loads: with or without the scripts, a text encoding override, the load options.</summary>
+public sealed record LevelDataOptions(bool Scripts = true, string? TextEncoding = null, LoadOptions? Load = null);
+
+public static class LevelDataLoader
+{
+    /// <summary>
+    /// Loads level <paramref name="level"/> for Play: the level (progress 0–0.7), its objects, script-character data,
+    /// placements and their classes (0.9), text, sounds, game-sound sources and the script folder (1). Level data that
+    /// fails to decode is a load issue of its part (lenient unless <see cref="LoadOptions.Strict"/>); a class that
+    /// resolves nowhere is left out; format errors in a class propagate, as in Play before.
+    /// </summary>
+    public static LevelData Load(GameData data, int level, Armory armory, LevelDataOptions? options = null)
+    {
+        options ??= new LevelDataOptions();
+        var load = options.Load ?? new LoadOptions();
+        var progress = load.Progress;
+        var geometry = LevelLoader.Load(data, level, new LoadOptions { Strict = load.Strict, Progress = p => progress?.Invoke(0.7f * p) });
+
+        LevelObjects objects;
+        LevelCharacterData characters;
+        IReadOnlyList<CharacterPlacement> placements;
+        IReadOnlyList<WeaponPlacement> weapons;
+        IReadOnlyList<PowerUpPlacement> powerUps;
+        var classes = new Dictionary<string, CombatClass>(StringComparer.Ordinal);
+        GameSoundSources gameSounds;
+        var text = GameTextLoader.Load(data, level, options.TextEncoding, load);
+        var scripts = options.Scripts && ScriptFolder.Find(data.Folder, geometry.Name) is { } folder ? ScriptFolder.Load(folder) : null;
+        Dictionary<string, MoveAnimation> scriptAnimations;
+        IReadOnlyDictionary<string, Texture> namedTextures;
+        using (var files = data.OpenLevel(level))
+        {
+            objects = LevelObjectsLoader.Load(files, load);
+            characters = LevelCharacterDataLoader.Load(files, load);
+            placements = PlacementLoader.Read(files.Level);
+            weapons = PlacementLoader.ReadWeapons(files.Level);
+            powerUps = PlacementLoader.ReadPowerUps(files.Level);
+            var animations = new Dictionary<InstanceRef, Animation>();
+            var bodies = new CharacterLoadCache();
+            var names = placements.Select(p => p.ClassName).Concat(characters.LegacySetups.Values.Select(s => s.ClassName));
+            foreach (string name in names.Distinct(StringComparer.Ordinal))
+                if (CharacterLoader.Find(files, name) is { } oncc)
+                    classes[name] = CombatClassLoader.Load(files, oncc, load, animations, bodies);
+            progress?.Invoke(0.9f);
+            gameSounds = GameSoundSourcesLoader.Load(data, files, classes.Keys);
+            scriptAnimations = LoadScriptAnimations(files, scripts, classes.Values);
+            namedTextures = Formats.Domain.NamedTextures.Load(files,
+                Consoles.ScreenNames(objects).Concat(PresentationTextures(scripts, text)));
+        }
+
+        var sounds = SoundLibraryLoader.Load(data, level, load);
+        progress?.Invoke(1f);
+        var start = placements.FirstOrDefault(p => p.IsPlayer);
+        return new LevelData
+        {
+            Number = level, Name = geometry.Name, Level = geometry, Objects = objects, Characters = characters,
+            Placements = placements, Classes = classes,
+            Setups = classes.ToDictionary(c => c.Key, c => FighterSetup.From(c.Value), StringComparer.Ordinal),
+            Weapons = weapons, PowerUps = powerUps, Armory = armory,
+            Particles = ParticleLibrary.Load(armory.Particles.Records, armory.Particles.Roots, armory.Impacts,
+                EnvironmentParticles.ClassNames(objects)),
+            Player = start is not null && classes.TryGetValue(start.ClassName, out var playerClass)
+                ? new PlayerSetup { Placement = start, Class = playerClass, Weapons = weapons, PowerUps = powerUps }
+                : null,
+            Text = text, Sounds = sounds, GameSounds = gameSounds, Scripts = scripts, ScriptAnimations = scriptAnimations,
+            NamedTextures = namedTextures,
+            GameDataFolder = data.Folder,
+            Edition = data.Edition,
+        };
+    }
+    /// <summary>
+    /// The TRAMs the scripts' <c>chr_animate</c>/<c>chr_animate_block</c> calls name (a literal second argument): a
+    /// loaded class's, else found by name in the level file, then level0 (exact name first, then ignoring case); names
+    /// found nowhere are left out (the command reports them).
+    /// </summary>
+    private static Dictionary<string, MoveAnimation> LoadScriptAnimations(LevelFiles files, ScriptLoad? scripts,
+        IEnumerable<CombatClass> classes)
+    {
+        var found = new Dictionary<string, MoveAnimation>(StringComparer.OrdinalIgnoreCase);
+        if (scripts is null) return found;
+        var loaded = new Dictionary<string, MoveAnimation>(StringComparer.OrdinalIgnoreCase);
+        foreach (var a in classes.SelectMany(c => c.Moves.Animations)) loaded.TryAdd(a.Name, a);
+        var names = scripts.Files.SelectMany(f => f.Functions).SelectMany(f => Calls(f.Body))
+            .Where(c => c.Name is "chr_animate" or "chr_animate_block" && c.Args.Count >= 2)
+            .Select(c => c.Args[1] switch { Literal l => l.Value.Text, NameRef n => n.Name, _ => "" })
+            .Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase);
+        foreach (string name in names)
+        {
+            if (loaded.TryGetValue("TRAM" + name, out var known)) found[name] = known;
+            else if (FindTram(files, "TRAM" + name) is { } tram) found[name] = MoveAnimation.FromAnimation(AnimationLoader.Load(tram), 100);
+        }
+        return found;
+    }
+
+    private static InstanceRef? FindTram(LevelFiles files, string fullName)
+    {
+        foreach (var file in new[] { files.Level, files.Globals })
+        {
+            if (file.TryFind(fullName, out int i)) return new InstanceRef(file, i);
+            if (file.Instances.FirstOrDefault(d => !d.IsPlaceholder && string.Equals(d.Name, fullName, StringComparison.OrdinalIgnoreCase)) is { } d)
+                return new InstanceRef(file, d.Index);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The full names of the textures the scripts and the text show by name: every <c>splash_screen</c> picture
+    /// (<c>TXMB</c> + its literal argument), every <c>cinematic_start</c> portrait (<c>TXMP</c> + its first argument) and
+    /// every text console and objective page picture (<c>TXMP</c> and <c>PSpc</c> + its name: the page records only the
+    /// name), distinct ignoring case.
+    /// </summary>
+    public static IEnumerable<string> PresentationTextures(ScriptLoad? scripts, GameText text)
+    {
+        var names = new List<string>();
+        foreach (var call in (scripts?.Files ?? Array.Empty<ScriptFile>()).SelectMany(f => f.Functions).SelectMany(f => Calls(f.Body)))
+        {
+            string? tag = call.Name switch { "splash_screen" => "TXMB", "cinematic_start" => "TXMP", _ => null };
+            if (tag is null || call.Args.Count == 0) continue;
+            string name = call.Args[0] switch { Literal l => l.Value.Text, NameRef n => n.Name, _ => "" };
+            if (name.Length > 0) names.Add(tag + name);
+        }
+        var pages = text.Consoles.SelectMany(c => c.Pages).Concat(text.Objectives?.Pages ?? Array.Empty<TextPage>());
+        foreach (var picture in pages.Select(p => p.Picture).OfType<string>())
+        {
+            names.Add("TXMP" + picture);
+            names.Add("PSpc" + picture);
+        }
+        return names.Distinct(StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Every call in a statement, nested calls included (the loader's and the sound closure's scan of the scripts).</summary>
+    internal static IEnumerable<Call> Calls(Stmt statement) => statement switch
+    {
+        BlockStmt b => b.Body.SelectMany(Calls),
+        VarDecl { Init: { } init } => Calls(init),
+        ExprStmt e => Calls(e.Expr),
+        SleepStmt s => Calls(s.Ticks),
+        ForkStmt f => Calls(f.Call),
+        ReturnStmt { Value: { } value } => Calls(value),
+        IfStmt i => Calls(i.Condition).Concat(Calls(i.Then)).Concat(i.Else is { } e ? Calls(e) : Array.Empty<Call>()),
+        ScheduleStmt s => Calls(s.Call),
+        IterateStmt i => Calls(i.Body),
+        _ => Array.Empty<Call>(),
+    };
+
+    private static IEnumerable<Call> Calls(Expr expression) => expression switch
+    {
+        Call c => new[] { c }.Concat(c.Args.SelectMany(Calls)),
+        Unary u => Calls(u.Operand),
+        Binary b => Calls(b.Left).Concat(Calls(b.Right)),
+        Assign a => Calls(a.Value),
+        _ => Array.Empty<Call>(),
+    };
+}

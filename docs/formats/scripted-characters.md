@@ -296,6 +296,22 @@ action key within 35 units and 60° of her facing. The neutral comes to talk ran
 play in order (speech, animations; a give-items line hands over the rewards), then the AfterTalk script runs.
 NoResume/NoResumeAfterGive stop it from starting again; an enemy coming close aborts a non-Uninterruptible talk.
 
+As built (milestone 5a Task 23, `NeutralTalk`): the automatic trigger (every 30 ticks, trigger range, a clear line
+between the pelvises, no enemy of the neutral within its enemy range, else retried 300 ticks later) only makes the
+neutral say its trigger line and run to the player (stopping at 25 units or inside its talk range) — the conversation
+itself starts once the player **accepts it with the use key** (within 35 units and 60° of her facing), as in the
+original [L]. Then both stand facing each other (her own input is suspended), the lines play through the dialogue
+system in order (a line waits while another line plays; speaker animation = the line's type, the other character's =
+its other type), a give-items line hands the rewards over at once (no walk-up and give animations), and at the end
+the neutral returns to its job and its AfterTalk runs with its name; a completed talk never runs again [L]. An enemy
+within the enemy range (checked every 10 ticks) aborts with the enemy line; the follow range and 1.5 × the trigger
+range end an approach; an aborted talk blocks the automatic trigger for 180 ticks and resumes at the first unfinished
+line. Not reproduced: the hail animation and timer, the player's keys aborting a talk (so Uninterruptible changes
+nothing). Level 1 (both sets, flat floor): Konoko 20 units in front of `Bay6_Neutral_2` presses the use key on tick 5,
+the talk starts on tick 7, `c07_02_06civmale` plays, `gotoconsole` activates console 9 on tick 485, `ai2_doalarm`
+starts the run on tick 492, the neutral uses console 9 on tick 707 (standing on its marker) and `open_warehouse`
+unlocks doors 84–86 and sets objective 3.
+
 ## 9. Player control by scripts
 
 ### 9.1 Keys and input [L]
@@ -354,8 +370,10 @@ it after that many ticks without a corpse.
 `chr_death_fade_start` (7200) and `chr_death_fade_frames` (180) exist as variables but nothing reads them in the
 shipped engine. Bodies stay: corpses live in a per-level ring (CRSA in ONLV): level 1 has 20 slots, 1 pre-placed
 corpse (`generic_male_1` at (419, 51, −627)), so the 19 newest dead bodies remain; level 2: 20 slots, 2 pre-placed
-(`bd_4`, `bd_5`), 18 dynamic. A 20th death recycles the oldest dynamic slot. This contradicts `combat.md` R-Death
-("fades out after 7200 ticks over 180"); see amendments.
+(`bd_4`, `bd_5`), 18 dynamic. A 20th death recycles the oldest dynamic slot. `combat.md` R-Death said bodies fade
+out after 7200 ticks over 180; corrected there in milestone 5a. The pre-placed corpses are drawn: their CRSA poses
+decode (19 part matrices in level space per corpse, translations within a body length of the pelvis, rows scaled by
+the class's scale, 0.966 for level 1's `generic_male_1`; milestone 5a Task 4).
 
 `chr_death_lock c 1`: the character still dies (scripts, drops, death animation, removed from the living) but never
 becomes a corpse or is deleted; `chr_set_health c n` (n > 0) brings it back. Level 1's dummies use exactly this.
@@ -486,6 +504,12 @@ Blocked segments that matter for finishing level 1 or starting level 2:
 - **R-Alarm (5a stand-in):** `ai2_doalarm c id` makes c run (straight, R-Move) to console `id`'s position and use
   it (its console script runs as if pressed) on arrival; id 0 or missing: the nearest alarm console. Gives up
   after 1,200 ticks. `ai2_tripalarm` is a no-op with a warning (5b).
+  As built (Task 23): the run is a path `alarm <id>` (run mode, then the marker within 4 units); on arrival (or when
+  the unstick rule skips the point) the character uses the console like the player (slide onto the marker, the
+  Console animation, activation at its action frame) and returns to its job. A given id must name a ready (active,
+  unused) console, else nothing happens [L]; id 0 takes the nearest ready console with the IsAlarm flag; a missing id
+  is `console <id>`; passive characters refuse with a warning [L]; `ai2_dopath` replaces the run. A synthetic runner
+  covers 77 units and uses the console in 164 ticks.
 - **R-Neutral (5a minimum):** a living, non-passive character with a NEUT id whose team is not hostile to the
   player starts its interaction when the player is within the trigger range and in a straight line of sight, no
   hostile is within the enemy range (retry after 300 ticks), checked every 30 ticks; or on the action key within 35
@@ -552,7 +576,58 @@ Blocked segments that matter for finishing level 1 or starting level 2:
   `ai2_dopath` (they always do in level 1, so the difference is invisible there).
 - Whether CHAR placements with `Spawned` stored set had any editor meaning (ignored either way).
 - Exact `chr_teleport` facing: the original keeps the facing; scripts follow it with nothing, so it is untested.
+- As built (milestone 5a Task 17): `ai2_spawn` of every name level 1 uses creates its placement (51; `kerr`,
+  `griffin` and `Bay6_Neutral_2` are CanSpawnMultiple, so a second call creates another copy); level 2's
+  `chr_create 1050` puts Muro (`muro_generic`, TCTF, unarmed) at flag 0, (159.60, −1, −39.90) facing 4.720 rad; a
+  character created by `chr_create` is named by its script id ("1050"). Hypos (R-Hypo): a hypo gives 25 % of the
+  maximum (ONGS NormalHypoStrength 0.25), the part that would pass the maximum rescaled by OverhealthHypoStrength 1,
+  never above 2 × the maximum (MaxOverhealthFactor); one point heals, then a pause of the class's 6 ticks (ONCC
+  0x064) below the maximum, one point a tick above it, and above the maximum health falls back one point per 11
+  ticks [L, D]. As built in Task 26 [L]: damage takes 2.5 × itself (rounded) from the pending hypo and death clears
+  it; a dying character other than the player drops its CHAR drop counts (clips, cells and hypos one by one, a shield,
+  a cloak) and, unless NoAutoDrop, the shield, cloak and LSI it carries, at its pelvis height spread 1 unit round the
+  body (a fixed spiral instead of the original's random deviation), and they fall; a death-locked or revived
+  character drops on every death. Level 1 has 12 placements with drops (11 hypos, 3 clips, a shield, a cloak), level
+  2 17 (10 hypos, 4 clips, 3 cells) [D].
 - `chr_envanim` / `playback` interplay with the brain is in `cutscenes.md`.
+- As built (milestone 5a Task 18, the ruling "Routes" replaces R-Move's 4-failure rule): a move point is skipped when
+  the character has not come 2 units closer in 120 ticks (`unstick <character> <path> #<point>` in the log); a face or
+  guard point stays "arrived" once its flag is within 4 units (the stop's slide does not send it back); creep and
+  crouch first crouch in place (a crouch pressed while moving would roll) and move upright when the class has no crouch
+  walk or run (strikers); looks, glances and scans are instant (no head aim). A path that runs through its instant
+  points back to where it started in one tick ends with a warning. The stand-in fights the nearest hostile within 300
+  units (the sparring brain's sight range, through walls), unless locked in or passive; a revived character
+  (`chr_set_health`/`chr_full_health` on a dead one) starts its job again. Measured on flat floors (both sets):
+  level 1's 23 `ai2_dopath` pairs and 40 job paths, level 2's 5 and 31 all run with no unstick; level 1's `WH_Thug_A`
+  guard point at flag 19 is skipped as a missing object.
+- As built (milestone 5a Task 19): `chr_animate` finds the TRAM among the character's class animations (with or
+  without the `TRAM` tag, case ignored), else, as the engine finds any loaded TRAM, among the other classes' or the
+  lone TRAMs of the level and level0 that the scripts name (loaded with the level: levels 3, 8 and 13 play 5, 11 and
+  13 such calls, e.g. `KONOKOcycle_ride` in level0); every name levels 1–2 use exists on its character's class. The
+  lock is frames + 1 ticks (the command's own tick counts), so `chr_animate 0 X 60` shows X for 60 ticks, repeating
+  it, then Stand; −1 locks one play; no frames: no lock. A forced animation (hit reaction, throw) ends the lock; while
+  it runs the brain's and the player's input are ignored. The waits see the main animation and both overlay tracks; the name
+  table matches our enum names ignoring case and underscores plus `Reload_Rifle`/`Reload_Stream` (a dozen other engine
+  names are spelled differently in our enums; none occurs in levels 1–2, whose 28 type names and `run_slide` all
+  resolve). Level 1's `chr_wait_animation 0 …` also names `KONOKOcrouch_fw`, which the player's class lacks (that name
+  never matches; another name of the call does). `chr_focus` moves only the camera (`LevelWorld.CameraStar`, back to
+  the player when the star leaves the world); `ai2_takecontrol 1` zeroes the player's input.
+- As built (milestone 5a Task 31, the level 1 playthrough): the training's lessons wait for moves that only Oni's own
+  controls make, where the mouse always turned Konoko. Two rules make them playable with the remaster's free camera:
+  **R-MouseTurn** — while `lock_keys` keeps the movement keys locked (the first lesson), mouse look turns her where she
+  stands with the standing-turn animations (any turn of more than 2° plays one; she turns at the face rate, 15° a
+  tick); **R-LessonControls** — while a script waits (`chr_wait_animtype`, `chr_wait_animation`, `chr_wait_animstate`)
+  for one of the player's moves, her controls are the combat stance's: she faces the camera heading, so S with crouch
+  is the back roll and A/D sidestep, as the lessons expect. Outside those waits and locks the free camera is unchanged.
+  The scripted route `scripts/playthroughs/level1.txt` plays every lesson with the keys (turn, run, sprint, the timed
+  track, jumps, crouch, crouch-run, roll, back roll, slide, flip, punch, kick, the combos, the hit-flash dummy, a throw,
+  the pistol and the 18 glass targets with a reload, the rifle) and reaches level 2 in 38,801 ticks on both sets
+  (4 skipped cutscenes). Its unstick set, 5b's first path-finding test set for levels 1–2, once each: level 1
+  `Alarm_Bay4_Striker_1 Alarm_Bay4_Striker_1 #3`, `Alarm_Bay4_Striker_2 Alarm_Bay4_Striker_2 #1` and `#3` (the
+  alarm run behind the skipped alarm cutscene); Task 18's 3-minute check also saw level 2's `partner_cop_1 partner_1
+  #1`, `#2` and `partner_cop_2 partner_2 #2`, which the current 3-minute check no longer reaches (its AIs now fight
+  and die first). A death caused between ticks or after the fight (a console line, a die script, the countdown's
+  function) runs its die script on the next tick (Task 30; it was lost before).
 
 ## Spec amendments (proposed)
 

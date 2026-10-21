@@ -17,7 +17,8 @@ public partial class DebugOverlay : MarginContainer
         "Play: WASD move (camera-relative; with a target in front: toward/around/away from it) · F punch · right click kick\n" +
         "left click fire (punch when unarmed) · middle click fire2 · R reload · Q pick up, else holster/draw · E drop\n" +
         "B lay out every weapon (full, two spares each) in front of her; again replaces the row\n" +
-        "mouse look (aims) · wheel zoom · Shift/Ctrl/C crouch (in the air: flip) · double-tap W or Caps Lock sprint · Alt walk · Space jump · F5 respawn · F8 free camera\n" +
+        "mouse look (aims) · wheel zoom · Shift/C crouch (in the air: flip) · double-tap W or Caps Lock sprint · Alt walk · Space jump · F5 respawn · F8 free camera\n" +
+        "Ctrl use (console, talk, door) · Tab hypo · O objective · Esc/Enter skip a cutscene · ` script console · L character labels\n" +
         "Sparring: G spawn a partner · [ ] partner class · P passive · −/= aggression · X clear · F10 settings panel";
 
     private readonly Label _stats = new();
@@ -35,6 +36,9 @@ public partial class DebugOverlay : MarginContainer
 
     /// <summary>The Play line (movement state, animation, floor, speed), or null when not playing.</summary>
     public Func<string?>? PlayStatus { get; set; }
+
+    /// <summary>The level scripts' line (tick, tasks, errors, stubs, the last dprint), or null when not playing.</summary>
+    public Func<string?>? ScriptStatus { get; set; }
 
     public override void _Ready()
     {
@@ -76,6 +80,7 @@ public partial class DebugOverlay : MarginContainer
             $"{speed}mode {_mode}\n" +
             $"{(playView ? "play camera" : "camera")} {position.X:0.0} {position.Y:0.0} {position.Z:0.0}\n{_level}\n" +
             (_characters.Length > 0 ? _characters + "\n" : "") +
-            (PlayStatus?.Invoke() is { Length: > 0 } play ? play + "\n" : "") + _data;
+            (PlayStatus?.Invoke() is { Length: > 0 } play ? play + "\n" : "") +
+            (ScriptStatus?.Invoke() is { Length: > 0 } scripts ? scripts + "\n" : "") + _data;
     }
 }

@@ -68,6 +68,7 @@ public class LevelGeometryBuilderTests
     [InlineData(GunkFlags.Ghost)]
     [InlineData(GunkFlags.StairsUp)]
     [InlineData(GunkFlags.StairsDown)]
+    [InlineData(GunkFlags.DoorFrame)]   // R-NoDoorFrames: the editor's _DOOR_FRAME markers
     public void Ghost_and_stair_marker_quads_are_skipped_and_counted(GunkFlags marker)
     {
         // Editor/AI marker panels (blue grid or NONE texture); the game never draws them.
@@ -114,5 +115,29 @@ public class LevelGeometryBuilderTests
         Assert.Equal(2, messages.Count);
         Assert.Contains("quad 1 corner 2", messages[0]);
         Assert.Contains("quad 2 corner 0", messages[1]);
+    }
+
+    [Fact]
+    public void Piece_quads_leave_the_static_mesh_and_are_grouped_per_piece()
+    {
+        var env = LevelPiecesTests.Env();
+        var pieces = LevelPiecesTests.Build();
+
+        var geometry = LevelGeometryBuilder.Build(env, "test", null, pieces);
+
+        // Static: the wall (0) and the unbreakable glass (6); the door frame (7) and the blocker (8) are not drawn.
+        Assert.Equal(new[] { new MaterialKey(0, false, false), new MaterialKey(2, true, false) }, geometry.Groups.Select(g => g.Material));
+        Assert.Equal(2, geometry.SkippedInvisibleQuads);
+        Assert.Equal(new[]
+        {
+            new PieceKey(PieceKind.Door, 7233), new PieceKey(PieceKind.Group, 101), new PieceKey(PieceKind.Glass, 4),
+            new PieceKey(PieceKind.Glass, 5),
+        }, geometry.Pieces.Keys);
+        var door = Assert.Single(geometry.Pieces[new PieceKey(PieceKind.Door, 7233)]);
+        Assert.Equal(8, door.Positions.Length);
+        Assert.Equal(new MaterialKey(1, true, true), Assert.Single(geometry.Pieces[new PieceKey(PieceKind.Glass, 5)]).Material);
+        Assert.Equal(7 * 2, geometry.TriangleCount);
+        Assert.Equal(geometry.TriangleCount, LevelGeometryBuilder.Build(env, "test").TriangleCount);
+        Assert.Empty(LevelGeometryBuilder.Build(env, "test").Pieces);
     }
 }

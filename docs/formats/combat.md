@@ -234,9 +234,14 @@ Damage: 0 or half; knockback: half [R-BlockPush]. Out-of-combat characters (plai
   crouching, force the knockdown matching the hit (Knockdown*/Behind; a light hit maps Head/Body/Foot to the
   knockdown of the same zone); if already fallen, play HitFallen; if airborne, LandDead on touchdown (its shortcuts
   from Falling/Flying exist). The body then stays in the fallen idle, never gets up, has no collision with other
-  characters, ignores hits, and fades out after `chr_death_fade_start` = 7200 ticks over `chr_death_fade_frames` = 180
-  [B] (our sparring "clear" key removes it sooner). ONCC death delete delay (0xC92) is 0 except the Mad Bomber (190).
-- Health 1 is "defeated" for scripts and `chr_death_lock` exists [W]: milestone 5+.
+  characters and ignores hits. **Corrected in milestone 5a:** bodies never fade. `chr_death_fade_start` (default
+  7200 ticks = 60 × 60 × 2, two minutes) and `chr_death_fade_frames` (default 180 ticks, three seconds) are engine
+  variables [B] whose values nothing reads [L]; a body stays until the level's corpse ring
+  (CRSA: level 1 keeps the 19 newest dead bodies) recycles it, and a `chr_death_lock`ed body stays for good
+  (scripted-characters.md §10, R-Death there; our sparring "clear" key removes bodies sooner). ONCC death delete delay
+  (0xC92) is 0 except the Mad Bomber (190).
+- Unkillable characters stop at health 1 and are "defeated" (their defeated script, once); `chr_death_lock` and the
+  revive by `chr_set_health` are milestone 5a (scripted-characters.md R-Hurt, R-Death).
 
 ## 8. Self-damage and throw targets
 

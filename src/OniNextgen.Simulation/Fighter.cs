@@ -62,8 +62,38 @@ public sealed class Fighter
     public IHitShape Shape => Setup.Shape;
     public IBrain Brain { get; set; }
 
-    /// <summary>Fighters of the same team never attack each other on purpose (brains use it; hits ignore it).</summary>
-    public int Team { get; }
+    /// <summary>
+    /// A brain that thinks instead of <see cref="Brain"/> while set: a film's recorded input (R-FILM-INPUT). The
+    /// fighter's own brain is left as it is, suspended.
+    /// </summary>
+    public IBrain? Driver { get; set; }
+
+    /// <summary>
+    /// Oni's team number (R-Teams, <see cref="Teams"/>): melee lands only on non-friends, brains fight hostiles. Scripts
+    /// change it (<c>chr_changeteam</c>).
+    /// </summary>
+    public int Team { get; set; }
+
+    /// <summary><c>chr_invincible</c>: hits, knockback and reactions as usual, but no damage and no hurt event (R-Hurt).</summary>
+    public bool Invincible { get; set; }
+
+    /// <summary><c>chr_unkillable</c>: lethal damage leaves 1 health and raises Defeated (once per character).</summary>
+    public bool Unkillable { get; set; }
+
+    /// <summary>
+    /// <c>chr_death_lock</c> (R-Death): she still dies (die event, weapon drop, death animation) but her body never leaves
+    /// the world (it never enters the corpse ring); <see cref="SetHealth"/> above 0 brings her back.
+    /// </summary>
+    public bool DeathLocked { get; set; }
+
+    /// <summary><c>chr_nocollision</c>: no collision with other characters.</summary>
+    public bool NoCollision { get; set; }
+
+    /// <summary>R-Hurt: her first damage while not invincible has raised Hurt (never reset, not even by a revive).</summary>
+    public bool HurtFired { get; private set; }
+
+    /// <summary>R-Hurt: lethal damage while unkillable has raised Defeated (once per character).</summary>
+    public bool DefeatedFired { get; private set; }
 
     public int Health { get; internal set; }
     public int MaxHealth { get; }
@@ -95,6 +125,34 @@ public sealed class Fighter
 
     /// <summary>Spare clips and cells, hypos, shields and cloaks (R-Inventory).</summary>
     public Inventory Inventory { get; } = new();
+
+    /// <summary>
+    /// Health a used hypo still has to give (R-Hypo): one point, then a pause of <see cref="HypoTicks"/> ticks, below the
+    /// maximum; one point every tick above it, up to <see cref="MaxOverhealth"/> × the maximum. Damage takes
+    /// <see cref="HurtHypoScale"/> × itself from it; death clears it.
+    /// </summary>
+    public int PendingHypo { get; private set; }
+
+    /// <summary>A script holds the weapon in its holster (<c>chr_forceholster c 1</c>): it cannot be drawn until released.</summary>
+    public bool HolsterForced { get; private set; }
+
+    /// <summary>R-Hypo: the pause after each point of hypo healing below the maximum (ONCC 0x064 HypoRegenerationRate: 6 in every class of both sets [D]).</summary>
+    public const int HypoTicks = 6;
+
+    /// <summary>R-Hypo: damage taken removes this many times itself from the hypo still to heal [L].</summary>
+    public const float HurtHypoScale = 2.5f;
+
+    /// <summary>R-Hypo: one hypo gives this fraction of the maximum health (ONGS NormalHypoStrength [D]).</summary>
+    public const float HypoStrength = 0.25f;
+
+    /// <summary>R-Hypo: above the maximum a hypo gives this fraction instead (ONGS OverhealthHypoStrength [D]).</summary>
+    public const float OverhealthHypoStrength = 1f;
+
+    /// <summary>R-Hypo: health never rises above this × the maximum (ONGS MaxOverhealthFactor [D]).</summary>
+    public const float MaxOverhealth = 2f;
+
+    /// <summary>R-Hypo: health above the maximum falls by one point every this many ticks once the hypo has run out [L].</summary>
+    public const int OverhealthDecayTicks = 10;
 
     /// <summary>The point the weapon aims at (the intent's, R-AimPoint), null when none.</summary>
     public Vector3? AimPoint { get; private set; }
@@ -160,9 +218,9 @@ public sealed class Fighter
 
     /// <summary>
     /// Character collision (vertical cylinders): living fighters collide; the dead do not (R-Death), nor does a thrown
-    /// victim until its animation ends (spec §3.1).
+    /// victim until its animation ends (spec §3.1), nor one a script made non-colliding (<see cref="NoCollision"/>).
     /// </summary>
-    public bool Collides => Alive && !Controller.Animation.Has(AnimationFlags.ThrowTarget);
+    public bool Collides => Alive && !NoCollision && !Controller.Driven && !Controller.Animation.Has(AnimationFlags.ThrowTarget);
 
     /// <summary>Who threw this fighter, while its thrown animation plays.</summary>
     public Fighter? ThrownBy => Controller.Animation.Has(AnimationFlags.ThrowTarget) ? _thrownBy : null;
@@ -209,7 +267,8 @@ public sealed class Fighter
     private int _handBone;
     private AnimationVarient _weaponVarient;
     private MoveAnimation? _reloadOverlay;
-    private bool _reloadStarted, _reloadHeld, _pickUpHeld, _holsterHeld, _dropHeld;
+    private bool _reloadStarted, _reloadHeld, _pickUpHeld, _holsterHeld, _dropHeld, _hypoHeld;
+    private int _hypoTimer;
     private WorldItem? _pickup;
     private MoveAnimation? _pickupAnimation, _holsterAnimation;
     private int _actionTransitions;
@@ -220,7 +279,7 @@ public sealed class Fighter
     /// <summary>First phase of a tick: take the intent (facing the target when it has one) and serve attack input.</summary>
     internal void Prepare(CombatIntent intent)
     {
-        if (!Alive) intent = CombatIntent.None;
+        if (!Alive || Controller.ScriptLocked) intent = CombatIntent.None;   // R-Animate: a locked scripted animation overrides the brain
         KnockdownSum *= World.Settings.KnockdownSumDecay;
         // R-Stagger: when the stagger (or stun) time is up she returns to standing, cutting a longer animation; a
         // MajorStun's stagger goes on into its stun (particles.md §6.2).
@@ -243,6 +302,9 @@ public sealed class Fighter
         if (intent.Drop && !_dropHeld) Drop();   // R-Drop
         if (intent.Holster && !_holsterHeld) StartHolster();   // R-Holster
         if (intent.PickUp && !_pickUpHeld) StartPickUp();   // R-Pickup
+        if (intent.Hypo && !_hypoHeld) UseHypo();   // R-Hypo
+        if (Alive) StepHypo();
+        _hypoHeld = intent.Hypo;
         _reloadHeld = intent.Reload;
         _dropHeld = intent.Drop;
         _holsterHeld = intent.Holster;
@@ -502,12 +564,88 @@ public sealed class Fighter
         Attacks.Break();
     }
 
-    private bool CanCarry(PowerUpKind kind) => kind switch
+    private bool CanCarry(PowerUpKind kind) => Inventory.CanCarry(kind);
+
+    /// <summary>
+    /// R-Hypo (the Tab key) [L]: with a hypo left and health plus what is still pending not above the maximum, the hypo
+    /// sets a new target: below the maximum + <see cref="HypoStrength"/> × maximum (the part that would pass the
+    /// maximum is rescaled by <see cref="OverhealthHypoStrength"/>), from the maximum on + <see cref="OverhealthHypoStrength"/>
+    /// × maximum, never above <see cref="MaxOverhealth"/> × maximum; <see cref="PendingHypo"/> is what remains to heal.
+    /// False when nothing happened.
+    /// </summary>
+    public bool UseHypo()
     {
-        PowerUpKind.Ammo => Inventory.Uncapped || Inventory.Clips < Inventory.Cap,
-        PowerUpKind.EnergyCell => Inventory.Uncapped || Inventory.Cells < Inventory.Cap,
-        _ => false,
-    };
+        int target = Health + PendingHypo;
+        if (!Alive || Inventory.Hypos <= 0 || target > MaxHealth) return false;
+        if (target >= MaxHealth) target += (int)MathF.Round(MaxHealth * OverhealthHypoStrength);
+        else
+        {
+            int amount = (int)MathF.Round(MaxHealth * HypoStrength);
+            if (target + amount > MaxHealth)
+            {
+                float remaining = 1f - (MaxHealth - target) / (float)amount;
+                target = MaxHealth + (int)MathF.Round(remaining * MaxHealth * OverhealthHypoStrength);
+            }
+            else target += amount;
+        }
+        target = Math.Min(target, (int)(MaxHealth * MaxOverhealth));
+        _hypoTimer = 0;
+        PendingHypo = Math.Max(0, target - Health);
+        Inventory.Hypos--;
+        return true;
+    }
+
+    /// <summary>One tick of hypo healing, and the slow fall of health above the maximum once nothing is pending (R-Hypo).</summary>
+    private void StepHypo()
+    {
+        if (_hypoTimer > 0)
+        {
+            _hypoTimer--;
+            return;
+        }
+        int boosted = (int)MathF.Round(MaxHealth * MaxOverhealth);
+        if (PendingHypo > 0)
+        {
+            if (Health >= boosted)
+            {
+                Health = boosted;
+                PendingHypo = 0;
+                _hypoTimer = OverhealthDecayTicks;
+                return;
+            }
+            PendingHypo--;
+            Health++;
+            if (Health < MaxHealth) _hypoTimer = HypoTicks;
+        }
+        else if (Health > MaxHealth)
+        {
+            Health--;
+            _hypoTimer = OverhealthDecayTicks;
+        }
+    }
+
+    /// <summary>
+    /// <c>chr_forceholster</c>: on, a drawn weapon goes into the holster at once (a cinematic holster, no animation) and
+    /// stays there; off releases it and, with <paramref name="draw"/>, draws it again at once.
+    /// </summary>
+    public void ForceHolster(bool on, bool draw = false)
+    {
+        HolsterForced = on;
+        if (Weapon is null) return;
+        if (on && !Holstered)
+        {
+            InterruptReload();
+            _holsterAnimation = null;
+            _drawing = false;
+            ToggleHolster();
+        }
+        else if (!on && draw && Holstered)
+        {
+            _holsterAnimation = null;
+            _drawing = true;
+            ToggleHolster();
+        }
+    }
 
     /// <summary>Takes an item that is still there: a weapon into her hand (drawn), a power-up into the inventory.</summary>
     private void Take(WorldItem item)
@@ -531,6 +669,7 @@ public sealed class Fighter
     {
         if (!Alive || Weapon is not { } weapon || _holsterAnimation is not null || _pickup is not null) return;
         _drawing = Holstered;
+        if (_drawing && HolsterForced) return;
         if (!_drawing && (weapon.Class.Data.Flags & WeaponFlags.NoHolster) != 0) return;
         if (!_drawing) InterruptReload();
         var type = _drawing ? (weapon.Class.IsRifle ? T.DrawRifle : T.DrawPistol) : T.Holster;
@@ -640,9 +779,8 @@ public sealed class Fighter
         int total = 0;
         foreach (var entry in a.SelfDamage)
             if (entry.Frame == frame) total += entry.Damage;
-        total = Math.Min(total, Health);
         if (total == 0) return 0;
-        Health -= total;
+        total = ApplyDamage(total, ThrownBy);
         EnterCombat();
         if (!Alive)
         {
@@ -653,8 +791,83 @@ public sealed class Fighter
         return total;
     }
 
+    /// <summary>
+    /// R-Hurt, R-Death: takes up to <paramref name="damage"/> (never more than her health) and returns what was taken.
+    /// Invincible: nothing. Otherwise her first damage raises a <see cref="CharacterEventKind.Hurt"/> event (once per
+    /// character); unkillable, a lethal blow leaves 1 health and raises <see cref="CharacterEventKind.Defeated"/> once;
+    /// the blow that empties her health raises <see cref="CharacterEventKind.Died"/> (the level's scripts run them in the
+    /// CharacterEvents phase, in this order).
+    /// </summary>
+    private int ApplyDamage(int damage, Fighter? cause)
+    {
+        if (damage <= 0 || Invincible || !Alive) return 0;
+        if (!HurtFired)
+        {
+            HurtFired = true;
+            World.RecordEvent(new CharacterEvent(this, CharacterEventKind.Hurt, cause));
+        }
+        if (Unkillable && damage >= Health)
+        {
+            damage = Health - 1;
+            if (!DefeatedFired)
+            {
+                DefeatedFired = true;
+                World.RecordEvent(new CharacterEvent(this, CharacterEventKind.Defeated, cause));
+            }
+        }
+        damage = Math.Min(damage, Health);
+        Health -= damage;
+        // R-Hypo [L]: damage eats 2.5 times itself of the hypo still to heal; death ends it.
+        PendingHypo = Alive ? Math.Max(0, PendingHypo - (int)MathF.Round(HurtHypoScale * damage)) : 0;
+        if (!Alive) World.RecordEvent(new CharacterEvent(this, CharacterEventKind.Died, cause));
+        return damage;
+    }
+
+    /// <summary>
+    /// <c>chr_set_health</c> (R-Death): above 0 a living character gets that health and a dead one is revived with it
+    /// (<see cref="Revive"/>); 0 or less kills a living one through the death path (Died event, weapon drop, the
+    /// knockdown) whatever her flags.
+    /// </summary>
+    public void SetHealth(int health)
+    {
+        if (health > 0)
+        {
+            if (Alive) Health = health;
+            else Revive(health);
+            return;
+        }
+        if (!Alive) return;
+        Health = 0;
+        PendingHypo = 0;
+        World.RecordEvent(new CharacterEvent(this, CharacterEventKind.Died, null));
+        Die(T.KnockdownHead, false, Reactions.StanceOf(Controller));
+    }
+
+    /// <summary>
+    /// R-Death: a dead character comes back in place with <paramref name="health"/>: she rejoins the living (collides, can
+    /// be hit, thinks again) and gets up from her fallen pose the first way she can (R-Getup's order); nothing when she
+    /// is alive or <paramref name="health"/> is not positive.
+    /// </summary>
+    public void Revive(int health)
+    {
+        if (Alive || health <= 0) return;
+        Health = health;
+        Controller.Hold(0);
+        Controller.LandAs = null;
+        DownHitTaken = false;
+        _knocks.Clear();
+        _staggerUntil = -1;
+        _stunAfterStagger = 0;
+        if (Reactions.StanceOf(Controller) != Stance.Fallen) return;
+        foreach (var type in SparringBrain.GetupOrder)
+            if (Controller.TryStart(type, FallenState(), force: true) is not null) return;
+    }
+
     /// <summary>Takes or deals damage: combat mode for the class's fight-mode time.</summary>
     internal void EnterCombat() => _combatUntil = World.Tick + Stats.FightModeTicks;
+
+    /// <summary><c>begin_cutscene</c> (R-CUTSCENE): she leaves fight mode at once (a target still keeps an AI in it).</summary>
+    public void ExitCombat() => _combatUntil = 0;
 
     /// <summary>Starts a knockback of <paramref name="distance"/> units away from <paramref name="from"/> on the next 8 ticks.</summary>
     internal void Knock(Fighter from, float distance)
@@ -688,8 +901,7 @@ public sealed class Fighter
         var direction = new Vector2(shot.Direction.X, shot.Direction.Z);
         // R-Behind by the shot: travelling the way she faces, it hits her back.
         bool behind = direction.LengthSquared() > 1e-8f && Vector2.Dot(direction, Forward) > 0;
-        int damage = Math.Clamp((int)MathF.Round(shot.Damage), 0, Health);
-        Health -= damage;
+        int damage = ApplyDamage((int)MathF.Round(shot.Damage), shot.Owner);
         EnterCombat();
         shot.Owner?.EnterCombat();
         T? reaction = null;
@@ -781,8 +993,7 @@ public sealed class Fighter
     {
         var stance = Reactions.StanceOf(Controller);
         bool behind = Reactions.FromBehind(this, attacker);
-        int damage = Math.Min(part.Damage, Health);
-        Health -= damage;
+        int damage = ApplyDamage(part.Damage, attacker);
         EnterCombat();
         attacker.EnterCombat();
         InterruptReload();   // R-ReloadCancel
@@ -816,8 +1027,7 @@ public sealed class Fighter
     /// </summary>
     internal (int Damage, T? Reaction) BlockHit(Fighter attacker, TramAttack part)
     {
-        int damage = (part.Flags & AttackFlags.HalfDamage) != 0 ? Math.Min(part.Damage / 2, Health) : 0;
-        Health -= damage;
+        int damage = ApplyDamage((part.Flags & AttackFlags.HalfDamage) != 0 ? part.Damage / 2 : 0, attacker);
         EnterCombat();
         attacker.EnterCombat();
         Knock(attacker, part.Knockback / 2);

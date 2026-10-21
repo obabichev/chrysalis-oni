@@ -6,13 +6,17 @@ namespace OniNextgen.Simulation;
 
 /// <summary>
 /// The action interpreter (docs/formats/particles.md §3). Parameters arrive in engine units (ticks, radians, units per
-/// tick, R-Units); random parameters are drawn at each read (R-Draw). Sounds are kept as names and never played, and
-/// DamageEnvironment does nothing until level objects can break (milestone 5).
+/// tick, R-Units); random parameters are drawn at each read (R-Draw). The sound actions cue the world's
+/// <see cref="ParticleWorld.Sounds"/> at the particle (an ambient stays where it started; milestone 5a).
+/// DamageEnvironment, a DamageBlast with its DamageEnvironment input set, GlassCharge and StopIfBreakable go to the
+/// world's <see cref="ParticleWorld.Environment"/> (R-Glass); without one nothing breaks. An action the library marked
+/// <see cref="CompiledAction.Skip"/> (an environment-only class's unimplemented action) does nothing.
 /// </summary>
 internal static class ParticleActions
 {
     public static void Run(ParticleWorld w, Particle p, CompiledAction a)
     {
+        if (a.Skip) return;
         switch (a.Type)
         {
             case A.AnimateLinear:
@@ -113,7 +117,31 @@ internal static class ParticleActions
                 if (ActionIndex(w, p, a) is { } kept) (p.Off[kept], p.DisableBelow[kept], p.EnableBelow[kept]) = (false, Read(w, p, a, 1), float.NaN);
                 break;
 
-            case A.AmbientSound or A.EndAmbientSound or A.ImpulseSound or A.DamageEnvironment:
+            case A.AmbientSound:
+                // One ambient per particle: a new one replaces the old; it stops with EndAmbientSound or the particle [L].
+                w.StopAmbient(p);
+                if (w.Sounds is not { } sink || a.In(0).Name is not { Length: > 0 } ambient) break;
+                p.Ambient = ambient;
+                sink.Cue(SoundCue.AmbientStart(ambient, p.Position + p.Offset, SoundCue.ParticleSlotBase + p.Id));
+                break;
+            case A.EndAmbientSound:
+                w.StopAmbient(p);
+                break;
+            case A.ImpulseSound:
+                if (a.In(0).Name is { Length: > 0 } impulse) w.Sounds?.Cue(SoundCue.Impulse(impulse, p.Position + p.Offset));
+                break;
+            case A.DamageEnvironment:
+                // R-Glass: any damage breaks the hit pane (the amount does not matter).
+                if (w.Environment is { } environment && p.LastHit is { Victim: null, Piece: { } hitPiece } wallHit)
+                    environment.Damage(hitPiece, wallHit.Point, p.Velocity);
+                break;
+            case A.GlassCharge:
+                // BlastVelocity (read for the draw order), Radius: every breakable pane within the radius shatters.
+                if (w.Environment is { } charged)
+                {
+                    Read(w, p, a, 0);
+                    charged.Blast(p.Position + p.Offset, Read(w, p, a, 1));
+                }
                 break;
 
             case A.MoveLine:
@@ -200,7 +228,9 @@ internal static class ParticleActions
                 p.Stopped = true;
                 break;
             case A.StopIfBreakable:
-                break;   // nothing breaks in 4b (milestone 5): never breakable, the list goes on
+                // On a breakable surface (glass, broken or not) the rest of the list is skipped: the particle flies on.
+                if (p.LastHit is { Victim: null, Piece: { } piece } && w.Environment?.IsBreakable(piece) == true) w.StopList();
+                break;
             case A.CollisionEffect:
                 ParticleCollision.CollisionEffect(w, p, a.Target, Read(w, p, a, 1), Index(w, p, a, 2));
                 break;
@@ -322,7 +352,8 @@ internal static class ParticleAttractors
             case AttractorTarget.Characters:
                 return w.Fighters.Where(f => f != p.Shooter);
             case AttractorTarget.Hostiles:
-                return w.Fighters.Where(f => p.Shooter is not { } shooter || f.Team != shooter.Team);
+                // R-Teams: every character the shooter is not friendly towards [L]
+                return w.Fighters.Where(f => p.Shooter is not { } shooter || !Teams.Friendly(shooter.Team, f.Team));
             case AttractorTarget.AllCharacters:
                 return w.Fighters;
             case AttractorTarget.EmittedTowards:

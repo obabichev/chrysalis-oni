@@ -24,7 +24,7 @@ public class BlockTests
     {
         var d = new CombatDriver();
         var a = d.Add(Vector3.Zero, 0, setup: attacker);
-        var b = d.Add(new Vector3(0, 0, distance), MathF.PI, team: 1);
+        var b = d.Add(new Vector3(0, 0, distance), MathF.PI, team: Teams.Syndicate);
         d.Hold(b, new CombatIntent(new MovementIntent(Vector2.Zero, Crouch: crouch), Target: a));
         d.Run(60);
         Assert.True(b.InCombat);

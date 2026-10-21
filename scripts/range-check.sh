@@ -9,7 +9,7 @@
 # a wall without a hit, none dropped by the cap, the heavy-fire run reached 200 live particles, and (windowed) 60+ FPS
 # while 200+ particles lived and after --settle=300 frames. Windowed by default (FPS is measured); RANGE_HEADLESS=1 runs
 # headless at a fixed 60 ticks per frame (fast, no FPS judgement). A run that Godot aborts (exit 134) after printing its
-# line is retried once. Works with macOS's bash 3.2.
+# line is retried once. The level scripts are off (--no-scripts). Works with macOS's bash 3.2.
 set -euo pipefail
 GODOT="${GODOT:-$(command -v godot-mono || echo /Applications/Godot_mono.app/Contents/MacOS/Godot)}"
 : "${ONI_DATA_AE:?set ONI_DATA_AE}"
@@ -30,7 +30,7 @@ attempt() {
   local folder="$1"
   shift
   CODE=0
-  OUT="$(ONI_DATA="$folder" "$GODOT" ${mode[@]+"${mode[@]}"} --path "$root/game" -- "$@" 2>&1)" || CODE=$?
+  OUT="$(ONI_DATA="$folder" "$GODOT" ${mode[@]+"${mode[@]}"} --path "$root/game" -- --no-scripts "$@" 2>&1)" || CODE=$?
   LINE="$(echo "$OUT" | grep -E '^range level ' | tail -1 || true)"
 }
 

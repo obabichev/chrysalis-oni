@@ -1,0 +1,197 @@
+using System.Numerics;
+using OniNextgen.Formats.Domain;
+using OniNextgen.Formats.Templates;
+using OniNextgen.Formats.Tests.Support;
+using OniNextgen.Scripting;
+using OniNextgen.Simulation;
+using static OniNextgen.Formats.Tests.Simulation.TriggerVolumeTests;
+
+namespace OniNextgen.Formats.Tests.Simulation;
+
+/// <summary>The playthrough step file and its runner (spec Done-when 3; the ruling "Playthrough route").</summary>
+public class PlaythroughTests
+{
+    /// <summary>
+    /// A level with two volumes (<c>hall</c> over x 0…20, z 30…50, calling <c>hall_in</c>; <c>yard</c> over x 100…120,
+    /// calling <c>yard_in</c>, which sets objective 2 of <see cref="TextStateTests.Text"/>) and console 7 at (0, 0, −60) whose use runs <c>console_used</c>
+    /// (which wins the level after 30 ticks).
+    /// </summary>
+    private static LevelWorld World()
+    {
+        var hall = Volume(1, "hall", entry: "hall_in", inside: "", exit: "");
+        var yard = Volume(2, "yard", corner: new Vector3(100, 0, 30), entry: "yard_in", inside: "", exit: "");
+        var console = ConsoleTests.Facing(9100, 7, 0, -60, events: ConsoleTests.Script("console_used"));
+        var objects = LevelWorlds.Objects(volumes: new[] { hall, yard }, consoles: new[] { console });
+        var data = LevelWorlds.Data(new[]
+        {
+            "func void main(void)\n{\ndprint(\"main\")\n}\n" +
+            "func void hall_in(string who)\n{\ndprint(\"hall\")\n}\n" +
+            "func void yard_in(string who)\n{\nobjective_set 2 silent\n}\n" +
+            "func void console_used(string who)\n{\nsleep 30\nwin\n}",
+        }, objects: objects, sounds: ConsoleTests.Sounds(), gameSounds: ConsoleTests.GameSounds(), text: TextStateTests.Text(),
+            setups: new Dictionary<string, FighterSetup> { [LevelWorlds.PlayerClass] = ConsoleTests.Konoko });
+        var world = LevelWorlds.World(data);
+        world.Start();
+        return world;
+    }
+
+    /// <summary>Runs <paramref name="run"/> on <paramref name="world"/> as Play does: its input, then a step, until it ends (or 5,000 ticks).</summary>
+    private static int Drive(Playthrough run, LevelWorld world)
+    {
+        int ticks = 0;
+        for (; ticks < 5000; ticks++)
+        {
+            var input = run.Next(world, 0);
+            if (run.Finished || run.Failed) break;
+            world.PlayerBrain.Input = input ?? new PlayerInput(0, 0, 0);
+            world.Step();
+        }
+        return ticks;
+    }
+
+    [Theory]
+    [InlineData("stage a\nwait volume hall\nfly away", "playthrough line 3: unknown step 'fly away'")]
+    [InlineData("wait sunrise", "playthrough line 1: unknown wait condition 'sunrise'")]
+    [InlineData("# a comment\n\nwait objective", "playthrough line 3: wait objective needs a value")]
+    [InlineData("wait ticks x", "playthrough line 1: bad number 'x'")]
+    [InlineData("wait modal soon", "playthrough line 1: unexpected 'soon' (only 'within TICKS' may follow)")]
+    [InlineData("input fly:1s", "playthrough line 1: unknown action 'fly' in step 'fly:1s' (known: wait, forward, back, left, right, walk, sprint, jump, crouch, punch, kick, fire, fire2, reload, swap, drop, use, hypo, skip)")]
+    [InlineData("goto flag x", "playthrough line 1: unknown step 'goto flag x'")]
+    [InlineData("stage", "playthrough line 1: a stage needs a name")]
+    public void Parse_errors_name_the_line(string text, string message)
+    {
+        var ex = Assert.Throws<FormatException>(() => Playthrough.Parse(text));
+        Assert.Equal(message, ex.Message);
+    }
+
+    [Fact]
+    public void A_wait_that_times_out_fails_naming_its_line_and_stage()
+    {
+        var run = Playthrough.Parse("stage opening\nwait ticks 5\nstage objective\nwait objective 5 within 30\nwait ticks 10");
+        Assert.Equal(2, run.Stages);
+        var world = World();
+        Drive(run, world);
+        Assert.True(run.Failed);
+        Assert.False(run.Finished);
+        Assert.Equal(1, run.StagesDone);
+        Assert.Equal("line 4 (objective): wait objective 5: timed out after 30 ticks at level 1 tick 35", run.Status);
+        Assert.StartsWith("playthrough level 1 ?: stages 1/2 FAILED line 4 (objective)", run.Line);
+        Assert.Null(run.Next(world, 0));
+    }
+
+    [Fact]
+    public void A_route_walks_volumes_and_uses_a_console_to_the_level_end()
+    {
+        var run = Playthrough.Parse(
+            "stage hall\ngoto volume hall\nwait function hall_in\n" +
+            "stage yard\ngoto volume yard   # the entry script sets the objective\nwait volume yard\nwait objective 2\n" +
+            "stage console\ngoto console 7\nuse\nwait function console_used within 120\nwait ticks 40\nconsole dprint(\"cheat\")");
+        run.DataSet = "test";
+        var world = World();
+        var lines = new List<string>();
+        world.DebugPrinted += lines.Add;
+        int ticks = Drive(run, world);
+        Assert.True(run.Finished, run.Status);
+        Assert.False(run.Failed);
+        Assert.Equal((3, 3), (run.StagesDone, run.Stages));
+        Assert.Equal(LevelOutcome.Won, world.Outcome);
+        Assert.Equal(new[] { "hall", "cheat" }, lines);
+        Assert.Equal(2, world.Text.Objective);
+        Assert.True(world.Consoles.WithId(7).Single().Used);
+        Assert.Equal(ticks, run.Ticks);
+        Assert.Equal($"playthrough level 1 test: stages 3/3 level 1 opening reached at tick {ticks} errors=0 stubs=- missing=-", run.Line);
+    }
+
+    [Fact]
+    public void A_function_wait_counts_entries_since_the_previous_wait_only()
+    {
+        // hall_in and yard_in run during the gotos: the function waits right after them see them (one after the other);
+        // behind a wait on something else it is stale.
+        var fresh = Playthrough.Parse("goto volume hall\ngoto volume yard\nwait function hall_in within 30\nwait function yard_in within 30");
+        Drive(fresh, World());
+        Assert.True(fresh.Finished, fresh.Status);
+
+        var stale = Playthrough.Parse("goto volume hall\nwait ticks 5\nwait function hall_in within 30");
+        Drive(stale, World());
+        Assert.True(stale.Failed);
+        Assert.Contains("wait function hall_in: timed out", stale.Status);
+    }
+
+    [Fact]
+    public void A_failing_console_line_fails_the_run_and_input_steps_face_her_way()
+    {
+        var run = Playthrough.Parse("input forward:30t\nconsole chr_set_health(\n");
+        var world = World();
+        var player = world.Player!;
+        player.Controller.SetFacing(MathF.PI / 2);   // facing +X: "forward" runs along +X, whatever the host camera
+        Drive(run, world);
+        Assert.True(player.Position.X > 5, $"ran to {player.Position}");
+        Assert.True(MathF.Abs(player.Position.Z) < 1, $"ran to {player.Position}");
+        Assert.True(run.Failed);
+        Assert.StartsWith("line 2 (start): console chr_set_health(: console line failed: ", run.Status);
+    }
+
+    [Fact]
+    public void Lesson_waits_need_a_new_stall_turns_turn_her_under_locked_keys_and_gotos_reach_characters_and_points()
+    {
+        var hall = Volume(1, "hall", entry: "", inside: "", exit: "");
+        var console = ConsoleTests.Facing(9100, 7, 0, -60, flags: ConsoleFlags.None);
+        var walker = SpawnTests.Placement(2, "walker", team: CharacterTeam.TCTF);
+        var world = LevelWorlds.World(LevelWorlds.Data(new[]
+        {
+            "func void main(void)\n{\nai2_spawn walker\nlock_keys\ntrigvolume_enable hall 0\n}\n" +
+            "func void spawned(string who) { }\n" +
+            "func void lesson(void)\n{\nchr_wait_animtype 0 standing_turn_left standing_turn_right\ndprint(\"one\")\nsleep 20\n" +
+            "lock_keys keys_crouch\nchr_wait_animtype 0 crouch\ndprint(\"two\")\nconsole_activate 7\ntrigvolume_enable hall 1\n}",
+        }, placements: new[] { LevelWorlds.Player(), walker }, objects: LevelWorlds.Objects(volumes: new[] { hall }, consoles: new[] { console }),
+            sounds: ConsoleTests.Sounds(), gameSounds: ConsoleTests.GameSounds(),
+            setups: new Dictionary<string, FighterSetup> { [LevelWorlds.PlayerClass] = ConsoleTests.Konoko }));
+        world.Start();
+        world.Scripts.Execute("lesson");
+        var lines = new List<string>();
+        world.DebugPrinted += lines.Add;
+        var run = Playthrough.Parse(
+            "wait stalled chr_wait_animtype\nturn 90\nwait stalled chr_wait_animtype within 120\ninput crouch:20t\n" +
+            "wait active 7 within 120\nwait enabled hall\ngoto character walker\nwait ticks 2\ngoto point 30 5 -20\nwait ticks 1");
+        var konoko = world.Player!;
+        var them = world.Characters.Find(BslValue.Of("walker"))!.Fighter;
+        int ticks = 0;
+        for (; ticks < 1000 && !run.Finished && !run.Failed; ticks++)
+        {
+            var input = run.Next(world, 0);
+            if (run.Status.Contains("wait ticks 2") && konoko.Controller.OnFloor)
+            {
+                // goto character: CharacterDistance in front of it, facing it.
+                var ahead = new Vector3(MathF.Sin(them.Facing), 0, MathF.Cos(them.Facing));
+                var spot = them.Position + ahead * Playthrough.CharacterDistance;
+                Assert.True(Vector2.Distance(konoko.Ground, new Vector2(spot.X, spot.Z)) < 1, $"at {konoko.Position}, not {spot}");
+                Assert.Equal(them.Facing + MathF.PI, konoko.Facing + (konoko.Facing < 0 ? 2 * MathF.PI : 0), 3);
+            }
+            world.PlayerBrain.Input = input ?? new PlayerInput(0, 0, 0);
+            world.Step();
+        }
+        Assert.True(run.Finished, run.Status);
+        Assert.Equal(new[] { "one", "two" }, lines);   // the second wait needed the second stall, not the first again
+        Assert.Equal(30, konoko.Position.X, 3);
+        Assert.Equal(-20, konoko.Position.Z, 3);
+    }
+
+    [Fact]
+    public void A_skip_step_waits_for_its_span_and_runs_it_unseen()
+    {
+        var world = LevelWorlds.World(LevelWorlds.Data(new[]
+        {
+            "func void main(void)\n{\nsleep 20\nbegin_cutscene\nsleep 300\nend_cutscene\ndprint(\"after\")\n}",
+        }));
+        world.Start();
+        var run = Playthrough.Parse("skip within 100\nwait ticks 1");
+        var lines = new List<string>();
+        world.DebugPrinted += lines.Add;
+        Drive(run, world);
+        Assert.True(run.Finished, run.Status);
+        Assert.Equal(new[] { "after" }, lines);
+        Assert.Single(run.Skips);
+        Assert.EndsWith("stopped by end_cutscene", run.Skips[0]);
+        Assert.True(world.Tick >= 320);
+    }
+}

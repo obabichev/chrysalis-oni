@@ -120,8 +120,8 @@ These are decided here so the tasks agree; each implementing agent confirms them
   `skip` step is used up when the skip starts. In the real level the swing cutscene's 3,158 ticks take 1.4 s with the
   fade-out (about 2,900 ticks/s against 7,000–8,300 on a box world).
   Measured in Task 25: `Cutscene.RequestSkip()` (only while `CanSkip`) silences the cues and drops the subtitle at once; `LevelWorld.RunSkip(budget)` steps ordinary ticks while the budget lasts and the cutscene system stops it after the tick that ends the span (`SkipStoppedBy`: `end_cutscene`, `letterbox 0`, `input`, `camera`, `modal`, `win`, `lose`, `death`); the 20-tick fades are the host's (Task 30). Throughput on a box world 7,000–8,300 ticks/s (level 2's intro, 4,612 ticks, ≈ 0.6 s of skipping). Level 1's `swing_cutscene` stops at `letterbox 0` with "in cutscene" still set (its `end_cutscene` comes after the health tutorial), so `CanSkip` stays true through `s1`/`yhealth` (R-SKIP-SCOPE as written).
-- **Checkpoints and level flow (R-BslSave, spec §7.30).** Continues are stored as JSON in `user://checkpoints.json` (`JsonCheckpointStore`, pure Simulation code; the file I/O is in `game/`). The death screen offers "Retry from last save point" (the level's latest stored point, else 0) and "Restart level" (point 0); both reload the level from scratch. The objective prompt is suppressed for 60 ticks after `restore_game` ("a short time" in sound.md §5.6) — measured in Task 22: the engine's constant is **300 ticks** [L] (`TextState.QuietAfterRestoreTicks`; Task 26 sets `TextState.RestoredAt`). `win` loads the next level of `LevelOrder` with save point 0; **nothing carries over** (the original clears the continue; the next level's player placement defines Konoko, e.g. level 2's w1_tap, 1 clip, 1 hypo). Why: bsl.md §8.1. Cost if wrong: an inventory carry-over rule.
-  Measured in Task 30: interactive runs read `user://checkpoints.json` once and write it after every `save_game`;
+- **Checkpoints and level flow (R-BslSave, spec §7.30).** Continues are stored as JSON in `user://checkpoints-ae.json` or `user://checkpoints-vanilla.json` (one file per data set) (`JsonCheckpointStore`, pure Simulation code; the file I/O is in `game/`). The death screen offers "Retry from last save point" (the level's latest stored point, else 0) and "Restart level" (point 0); both reload the level from scratch. The objective prompt is suppressed for 60 ticks after `restore_game` ("a short time" in sound.md §5.6) — measured in Task 22: the engine's constant is **300 ticks** [L] (`TextState.QuietAfterRestoreTicks`; Task 26 sets `TextState.RestoredAt`). `win` loads the next level of `LevelOrder` with save point 0; **nothing carries over** (the original clears the continue; the next level's player placement defines Konoko, e.g. level 2's w1_tap, 1 clip, 1 hypo). Why: bsl.md §8.1. Cost if wrong: an inventory carry-over rule.
+  Measured in Task 30: interactive runs read `user://checkpoints-ae.json` or `user://checkpoints-vanilla.json` (one file per data set) once and write it after every `save_game`;
   **unattended runs keep continues in memory and never read or write the file** (new: checks must not depend on or
   change the player's saves; so an unattended `--from-save=K` enters point K with no continue and Konoko stays at her
   placement). `--input`, `--exec`, `--spawn`, `--duel`, `--range`, `--from-save`, `--script-check`, `--orbit`,
@@ -38236,7 +38236,7 @@ critical-time condition sound of the last 10 s is not reproduced. Measured on a 
 point 5 spawns `WH_Thug_A`, `WH_Striker_B/C/D`, locks door 48, restores, opens `warehouse_splash_screen`, and 7 ticks
 after the splash `train_timer` starts a 10,800-tick countdown to `OutroLose`; level 2 at point 0 begins its intro's
 cutscene on tick 14; at point 1 no cutscene runs and `set_objective_1` prints on tick 30 (objective 1, silent after
-the restore). Continues live in the game's `user://checkpoints.json` (`JsonCheckpointStore`); a retry or restart
+the restore). Continues live in the game's `user://checkpoints-ae.json` or `user://checkpoints-vanilla.json` (one file per data set) (`JsonCheckpointStore`); a retry or restart
 builds a new world from the level data, so nothing of the old run survives (Review Focus 2's test).
 
 ## 9. Engine variables levels 1–2 touch [D, W]
@@ -41730,7 +41730,7 @@ Measured and ruled while building this task:
   the director is the view. **FOV axis confirmed vertical** [L]: the original sets a vertical field of view with a
   fixed 4:3 aspect; `KonokoCam01` (save point 1, about tick 650) frames Konoko on the beam from above, a 16:9 window
   showing more at the sides and the same height. The ruling "Camera" stands.
-- **Checkpoints and level flow.** Interactive runs read `user://checkpoints.json` once (`Main.CheckpointsPath`; a
+- **Checkpoints and level flow.** Interactive runs read `user://checkpoints-ae.json` or `user://checkpoints-vanilla.json` (one file per data set) once (`Main.CheckpointsPath`; a
   `FormatException` is logged and an empty store used) and write it after every `save_game` (`PlayMode.CheckpointSaved`,
   raised when `LevelFlow.Continue` changes reference after a step); **unattended runs keep continues in memory and
   never read or write the file** (new ruling: checks must not depend on or change the player's saves).
@@ -41775,7 +41775,7 @@ Measured and ruled while building this task:
   returns to follow mode); `PlayCamera.GameplayFieldOfView` = 70.
 - `PlayMode`: `SkipFadeTicks` 20, `SkipBudgetMs` 12, `SkipInProgress`, `LabelsVisible`, `event Action<Checkpoint>
   CheckpointSaved`, `event Action LevelWon`; `ScreenOpen` includes the script console.
-- `Main.LoadLevelAsync(int number, bool play, int savePoint = 0)`, `Main.CheckpointsPath` = `user://checkpoints.json`.
+- `Main.LoadLevelAsync(int number, bool play, int savePoint = 0)`, `Main.CheckpointsPath` = `user://checkpoints-ae.json` or `user://checkpoints-vanilla.json` (one file per data set).
 - `static class CharacterLabel { string Text(LevelWorld, Fighter); string Activity(LevelWorld, Fighter) }`;
   `sealed partial class CharacterLabels : Node3D { const float Height = 2.1f; void Sync(LevelWorld? world, float alpha) }`;
   `sealed partial class ScriptConsole : Control { Func<LevelWorld?> World; event Action Toggled; void Open(); void Close() }`.
@@ -44065,7 +44065,7 @@ In `README.md` (5 edits):
 
   **Death, save points and the next level:** when Konoko dies the level's own fade plays, then a screen offers
   *Retry from last save point* (Enter) and *Restart level* (R). The level's autosaves (`save_game`, shown as
-  "autosave") are kept per level in Godot's user folder (`checkpoints.json`; on macOS
+  "autosave") are kept per level in Godot's user folder (`checkpoints-ae.json` or `checkpoints-vanilla.json`; on macOS
   `~/Library/Application Support/Godot/app_userdata/oni-nextgen/`), so a retry also works after quitting. When a
   level is won the next one loads at its start (level 1 → level 2 → 3 → 4 → 6 → 8 …); nothing carries over, as in
   Oni: each level starts Konoko with what it places. After level 19 Play returns to the level list.
@@ -44133,7 +44133,7 @@ at save point K (level 1: 1 skips the training), `--exec=T:LINE` (repeatable) ru
 `--no-intro` (no intro video), `--keep-modals` (an unattended run shows the scripts' text pages and splash screens
 instead of closing them, for screenshots). `--input`, `--exec`, `--spawn`, `--duel`, `--range`, `--from-save` and
 `--script-check` apply to the level `--level` names, not to the next level a win loads. Unattended runs keep save
-points in memory and never write `checkpoints.json`; they never capture the mouse.
+points in memory and never write `checkpoints-ae.json` or `checkpoints-vanilla.json`; they never capture the mouse.
 
 Caveats:
 - The Godot editor builds C# with the system dotnet (`/usr/local/share/dotnet`, currently 6.0) and ignores `~/.dotnet`.
@@ -47188,7 +47188,7 @@ In `docs/formats/bsl.md` (2 edits):
 1. Replace
 
 ````markdown
-the restore). Continues live in the game's `user://checkpoints.json` (`JsonCheckpointStore`); a retry or restart
+the restore). Continues live in the game's `user://checkpoints-ae.json` or `user://checkpoints-vanilla.json` (one file per data set) (`JsonCheckpointStore`); a retry or restart
 builds a new world from the level data, so nothing of the old run survives (Review Focus 2's test).
 
 ## 9. Engine variables levels 1–2 touch [D, W]
@@ -47199,10 +47199,10 @@ builds a new world from the level data, so nothing of the old run survives (Revi
    with
 
 ````markdown
-the restore). Continues live in the game's `user://checkpoints.json` (`JsonCheckpointStore`); a retry or restart
+the restore). Continues live in the game's `user://checkpoints-ae.json` or `user://checkpoints-vanilla.json` (one file per data set) (`JsonCheckpointStore`); a retry or restart
 builds a new world from the level data, so nothing of the old run survives (Review Focus 2's test).
 
-**As built in Play (milestone 5a Tasks 30–31).** An interactive run reads `checkpoints.json` once and writes it after
+**As built in Play (milestone 5a Tasks 30–31).** An interactive run reads `checkpoints-ae.json` or `checkpoints-vanilla.json` once and writes it after
 every `save_game`; unattended runs (checks, screenshots) keep continues in memory and never touch the file, so
 `--from-save=K` in a check enters point K with no continue (the level's own `restore_game` then restores nothing and
 Konoko stays at her placement). The death screen's Retry enters the level's latest stored point, Restart point 0;

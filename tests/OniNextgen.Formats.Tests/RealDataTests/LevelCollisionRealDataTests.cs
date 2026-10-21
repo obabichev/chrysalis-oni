@@ -14,8 +14,8 @@ public class LevelCollisionRealDataTests(ITestOutputHelper output)
         foreach (var (set, folder) in RealData.DataSets())
         {
             using var data = GameData.Open(folder);
-            var level1 = LevelLoader.Load(data, 1).Collision;
-            var level19 = LevelLoader.Load(data, 19).Collision;
+            var level1 = Unsplit(data, 1);
+            var level19 = Unsplit(data, 19);
             // The mask alone (spec §8.1); the start script then hides the invisible ones among these quads (collision.md §4.1).
             Assert.Equal(23_084, level1.QuadCount + level1.HiddenAtStart);
             Assert.Equal(23_944, level19.QuadCount + level19.HiddenAtStart);
@@ -34,6 +34,16 @@ public class LevelCollisionRealDataTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>The character mesh without switchable pieces (the milestone 3 mesh the survey counted).</summary>
+    private static LevelCollision Unsplit(GameData data, int n)
+    {
+        using var files = data.OpenLevel(n);
+        var env = LevelLoader.ReadEnvironment(files);
+        var start = LevelStartScript.Find(data.Folder, env.Name);
+        return LevelCollisionBuilder.Build(env.Data,
+            env.QuadGroups.Where(kv => start.HiddenGroups.Contains(kv.Value)).Select(kv => kv.Key).ToHashSet());
+    }
+
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
     public void Shot_collision_builds_for_every_level_with_named_textures()
     {
@@ -47,19 +57,23 @@ public class LevelCollisionRealDataTests(ITestOutputHelper output)
             {
                 var level = LevelLoader.Load(data, n);
                 var shots = level.ShotCollision;
-                var textures = shots.FaceTextures;
+                // The static mesh and the script groups and glass panes (doors stop shots only since milestone 5a).
+                var textures = shots.FaceTextures
+                    .Concat(shots.Pieces.Where(p => p.Key.Kind != PieceKind.Door).SelectMany(p => p.Value.Textures)).ToArray();
                 int unnamed = textures.Count(t => t is null);
                 int listed = textures.Count(t => t is not null && impacts.TextureMaterials.ContainsKey(t));
                 var materials = textures.Where(t => t is not null).Select(impacts.MaterialOf).Distinct().Count();
                 output.WriteLine($"{set} level {n}: {shots.TriangleCount} shot triangles (character mesh {level.Collision.TriangleCount}), " +
                                  $"{unnamed} unnamed, {listed} in DBMT, {materials} materials");
-                Assert.Equal(shots.TriangleCount, textures.Length);
+                Assert.Equal(shots.TriangleCount, shots.FaceTextures.Length);
                 Assert.Equal(0, unnamed);
                 Assert.DoesNotContain(textures, t => t!.StartsWith("TXMP", StringComparison.Ordinal));
-                Assert.True(listed >= shots.TriangleCount * 0.85, $"{set} level {n}: only {listed} of {shots.TriangleCount} in DBMT");
+                Assert.True(listed >= textures.Length * 0.85, $"{set} level {n}: only {listed} of {textures.Length} in DBMT");
                 Assert.True(materials >= 9, $"{set} level {n}: {materials} materials");
-                Assert.True(shots.TriangleCount > level.Collision.TriangleCount);   // treads and detail in, blockers out
-                counts.Add((n, shots.TriangleCount, listed));
+                int character = level.Collision.TriangleCount
+                    + level.Collision.Pieces.Where(p => p.Key.Kind != PieceKind.Door).Sum(p => p.Value.TriangleCount);
+                Assert.True(textures.Length > character);   // treads and detail in, blockers out
+                counts.Add((n, textures.Length, listed));
             }
         }
         // AE = vanilla; level 1: 52,677 shot triangles, 52,271 of them on textures DBMT lists (exact case).
@@ -85,8 +99,15 @@ public class LevelCollisionRealDataTests(ITestOutputHelper output)
             Assert.Equal(new[] { 2010 }, level.StartScript.HiddenGroups);
             var withAll = LevelCollisionBuilder.Build(env.Data);
             var hidden = LevelCollisionBuilder.Build(env.Data, new HashSet<int> { 927 });
-            Assert.Equal(withAll.QuadCount - 1, level.Collision.QuadCount);
-            Assert.Equal(hidden.Faces, level.Collision.Faces);   // only 927 is out; 3511 and 241 stay in
+            Assert.Equal(withAll.QuadCount - 1, hidden.QuadCount);   // only 927 is out; 3511 and 241 stay in
+            Assert.Equal(1, level.Collision.HiddenAtStart);
+            // Since milestone 5a the groups are switchable pieces; the piece switch hides 2010 at start (it draws nothing).
+            var partition = level.Pieces[new PieceKey(PieceKind.Group, 2010)]!;
+            Assert.Equal(new[] { 927 }, partition.Quads);
+            Assert.False(partition.Drawn);
+            Assert.Equal(2, level.Collision.Pieces[partition.Key].TriangleCount);
+            Assert.Equal(new PieceKey(PieceKind.Group, 2011), level.Pieces.Of(3511));
+            Assert.Equal(new PieceKey(PieceKind.Group, 2012), level.Pieces.Of(241));
         }
     }
 

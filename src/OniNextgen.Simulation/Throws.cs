@@ -46,7 +46,7 @@ public static class Throws
         (Fighter Victim, MoveChoice Throw, MoveChoice Target, Vector3 Spot, float Distance, bool Disarm)? best = null;
         foreach (var victim in world.Fighters)
         {
-            if (victim == thrower || victim.Team == thrower.Team || !Throwable(victim)) continue;
+            if (victim == thrower || Teams.Friendly(thrower.Team, victim.Team) || !Throwable(victim)) continue;
             float distance = Vector2.Distance(thrower.Ground, victim.Ground);
             if (best is { } b && distance >= b.Distance) continue;
             if (thrower.BearingTo(victim) * 180f / MathF.PI > ConeDegrees) continue;

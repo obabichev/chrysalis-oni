@@ -41,7 +41,7 @@ public class ParticleCharacterTests
     public void A_bolt_at_15_units_per_tick_hits_a_fighter_it_would_skip_by_sampling()
     {
         var d = Range(null, Dart());
-        var victim = d.Add(new Vector3(0, 0, 40), MathF.PI, team: 1);
+        var victim = d.Add(new Vector3(0, 0, 40), MathF.PI, team: Teams.Syndicate);
         var dart = d.World.Spawn("dart", new Vector3(0, 10, 0), velocity: new Vector3(0, 0, 15));
 
         d.Run(2);
@@ -64,7 +64,7 @@ public class ParticleCharacterTests
         // A wall from z 35 to 36 between the shooter and a fighter at z 40: the segment 30 → 45 crosses both.
         var level = BoxCollisionWorld.Flat().Add(new Vector3(-50, 0, 35), new Vector3(50, 50, 36));
         var d = Range(level, Dart());
-        d.Add(new Vector3(0, 0, 40), MathF.PI, team: 1);
+        d.Add(new Vector3(0, 0, 40), MathF.PI, team: Teams.Syndicate);
         var blocked = d.World.Spawn("dart", new Vector3(0, 10, 0), velocity: new Vector3(0, 0, 15));
         // The same fighter seen from behind the wall: the fighter comes first.
         var free = d.World.Spawn("dart", new Vector3(0, 10, 55), velocity: new Vector3(0, 0, -15));
@@ -123,8 +123,8 @@ public class ParticleCharacterTests
     {
         // A slow pin passes through two fighters, several ticks inside each: one hit on each.
         var d = Range(null, Pin("drifter", moves: true));
-        var first = d.Add(new Vector3(0, 0, 40), MathF.PI, team: 1);
-        var second = d.Add(new Vector3(0, 0, 60), MathF.PI, team: 1);
+        var first = d.Add(new Vector3(0, 0, 40), MathF.PI, team: Teams.Syndicate);
+        var second = d.Add(new Vector3(0, 0, 60), MathF.PI, team: Teams.Syndicate);
         var drifter = d.World.Spawn("drifter", new Vector3(0, 10, 30), velocity: new Vector3(0, 0, 1));
         var victims = new List<Fighter>();
 
@@ -138,8 +138,8 @@ public class ParticleCharacterTests
     public void Hidden_particles_and_the_dead_are_not_hit()
     {
         var d = Range(null, Pin(), Pin("hidden", flags2: ParticleFlags2.InitiallyHidden));
-        d.Add(new Vector3(0, 0, 40), MathF.PI, team: 1);
-        d.Add(new Vector3(30, 0, 0), 0, team: 1, health: 0);   // dead from the start
+        d.Add(new Vector3(0, 0, 40), MathF.PI, team: Teams.Syndicate);
+        d.Add(new Vector3(30, 0, 0), 0, team: Teams.Syndicate, health: 0);   // dead from the start
         var hidden = d.World.Spawn("hidden", new Vector3(0, 10, 40));
         var onTheDead = d.World.Spawn("pin", new Vector3(30, 10, 0));
 
@@ -153,8 +153,8 @@ public class ParticleCharacterTests
     {
         // w9_scr_p02a: radius 20, 0.05 s (3 ticks), never moves: a fighter 15 units away is hit, one 30 away is not.
         var d = Range(null, Pin("puff", radius: 20, life: 0.05f));
-        var near = d.Add(new Vector3(0, 0, 15), MathF.PI, team: 1);
-        d.Add(new Vector3(0, 0, -30), 0, team: 1);
+        var near = d.Add(new Vector3(0, 0, 15), MathF.PI, team: Teams.Syndicate);
+        d.Add(new Vector3(0, 0, -30), 0, team: Teams.Syndicate);
         var puff = d.World.Spawn("puff", new Vector3(0, 10, 0));
 
         d.Run(1);
@@ -174,7 +174,7 @@ public class ParticleCharacterTests
             Shooter = ShooterStats.Default with { BodyMaterials = materials },
         };
         var d = Range(null, Dart());
-        var victim = d.Add(new Vector3(0, 0, 40), MathF.PI, team: 1, setup: armoured);
+        var victim = d.Add(new Vector3(0, 0, 40), MathF.PI, team: Teams.Syndicate, setup: armoured);
         d.Run(1);
         var spheres = new Sphere[Bones.Count];
         StickHitShape.Instance.Spheres(victim.Controller, spheres);

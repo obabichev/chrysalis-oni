@@ -127,7 +127,7 @@ public class ReactionTests
     {
         var d = new CombatDriver();                                         // the long arm reaches her wherever she slides
         var a = d.Add(Vector3.Zero, 0, setup: LongArm);
-        var b = d.Add(new Vector3(0, 0, 12), MathF.PI, team: 1);
+        var b = d.Add(new Vector3(0, 0, 12), MathF.PI, team: Teams.Syndicate);
         b.Controller.TryStart(T.KnockdownFoot, force: true);
         d.Run(55);
         var first = Attack(d, a, T.Special1);
@@ -180,7 +180,7 @@ public class ReactionTests
     {
         var d = new CombatDriver();
         var a = d.Add(Vector3.Zero, 0, setup: LongArm);
-        var striker = d.Add(new Vector3(0, 0, 12), MathF.PI, team: 1, health: 40);
+        var striker = d.Add(new Vector3(0, 0, 12), MathF.PI, team: Teams.Syndicate, health: 40);
         for (int i = 1; i <= 10; i++)
         {
             Assert.True(striker.Alive, $"dead before jab {i}");
@@ -206,7 +206,7 @@ public class ReactionTests
         var d = new CombatDriver();
         var a = d.Add(new Vector3(0, 0, -12), 0, setup: LongArm);
         var b = d.Add(new Vector3(0, 0, 12), MathF.PI, team: 0, setup: LongArm);   // a's teammate: they do not hit each other
-        var victim = d.Add(Vector3.Zero, 0, team: 1, health: 3);
+        var victim = d.Add(Vector3.Zero, 0, team: Teams.Syndicate, health: 3);
         a.Controller.TryStart(T.Special1, force: true);
         b.Controller.TryStart(T.Special1, force: true);
         var hits = new List<HitEvent>();

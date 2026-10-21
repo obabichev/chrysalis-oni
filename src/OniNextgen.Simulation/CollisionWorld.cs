@@ -1,4 +1,5 @@
 using System.Numerics;
+using OniNextgen.Formats.Domain;
 
 namespace OniNextgen.Simulation;
 
@@ -16,10 +17,19 @@ public readonly record struct CharacterShape(float Radius, float Bottom, float T
 /// <summary>
 /// The first level surface a segment touches (<see cref="ICollisionWorld.Cast"/>): the point and the surface normal
 /// facing the segment's start (Oni units, world space), the fraction of the segment travelled (0 = at its start, also
-/// when it starts inside geometry) and the hit triangle's level texture (name without the TXMP prefix, exact case, for
-/// the texture → material table; null when unknown).
+/// when it starts inside geometry), the hit triangle's level texture (name without the TXMP prefix, exact case, for
+/// the texture → material table; null when unknown) and the switchable piece it belongs to (null: the static level).
 /// </summary>
-public readonly record struct SurfaceHit(Vector3 Point, Vector3 Normal, float Fraction, string? Texture);
+public readonly record struct SurfaceHit(Vector3 Point, Vector3 Normal, float Fraction, string? Texture, PieceKey? Piece = null);
+
+/// <summary>
+/// Where the level's switchable pieces (doors, script groups, glass panes) are switched on and off (ruling "Switchable
+/// pieces", <see cref="PieceSwitch"/>): collision worlds use <c>solid</c>, views use <c>visible</c>.
+/// </summary>
+public interface ILevelPieces
+{
+    void SetPiece(PieceKey key, bool visible, bool solid);
+}
 
 /// <summary>Where a move ended, and what stopped it.</summary>
 public readonly record struct CollisionMove(Vector3 Position, bool HitWall, bool HitCeiling, bool HitFloor);

@@ -70,6 +70,39 @@ public sealed class ImpactData
         return result;
     }
 
+    /// <summary>
+    /// The sounds an impact plays (footsteps, landings, shots on walls; sound.md §7): per component, the same walk as
+    /// <see cref="Particles"/>; the first (impact, material) pair with an entry of that component for the modifier
+    /// gives the sound of its entry with exactly <paramref name="modifier"/>, else of its Any entry (none when that
+    /// entry has no sound). Components come in enum order.
+    /// </summary>
+    public IReadOnlyList<string> Sounds(string impact, string material, ImpactModifier modifier)
+    {
+        var impacts = Chain(impact, ImpactParents);
+        var materials = Chain(material, MaterialParents);
+        var result = new List<string>();
+        foreach (var component in Enum.GetValues<ImpactComponent>())
+        {
+            ImpactEffect? exact = null, any = null;
+            foreach (var i in impacts)
+            {
+                foreach (var m in materials)
+                {
+                    foreach (var e in Table.Effects)
+                    {
+                        if (e.Component != component || Table.Impacts[e.Impact] != i || Table.Materials[e.Material] != m) continue;
+                        if (e.Modifier == modifier) exact ??= e;
+                        else if (e.Modifier == ImpactModifier.Any) any ??= e;
+                    }
+                    if (exact is not null || any is not null) break;
+                }
+                if (exact is not null || any is not null) break;
+            }
+            if ((exact ?? any)?.Sound is { Length: > 0 } sound) result.Add(sound);
+        }
+        return result;
+    }
+
     private static List<string> Chain(string start, IReadOnlyDictionary<string, string?> parents)
     {
         var chain = new List<string>();

@@ -1,0 +1,468 @@
+using System.Globalization;
+using System.Numerics;
+using OniNextgen.Scripting;
+
+namespace OniNextgen.Simulation;
+
+/// <summary>
+/// A scripted playthrough (spec Done-when 3; the ruling "Playthrough route"): our own step file, naming only identifiers
+/// of the level (trigger volumes, flags, consoles, characters, objective numbers, function names), drives the player
+/// through a level with input-script fragments and console lines as cheats, across the level transition. One step per
+/// line; <c>#</c> starts a comment; <c>stage NAME</c> starts a stage (the line counts stages). Steps:
+/// <list type="bullet">
+/// <item><c>wait CONDITION [within TICKS]</c>: no buttons until the condition holds; it fails after TICKS (default
+/// <see cref="DefaultTimeout"/>) ticks. Conditions: <c>volume NAME</c> (the player is inside the trigger volume),
+/// <c>objective N</c> (the current objective), <c>function NAME</c> (the script function started, as a task or a call,
+/// since the last wait on anything else or skip: the steps between, such as the <c>goto</c> that triggers it, count, and
+/// so do the function waits in a row after one trigger; an entry from before that does not), <c>dead NAME</c> (the character is dead or gone), <c>alive NAME</c>, <c>level N</c>
+/// (the level being played), <c>ticks N</c> (N ticks pass), <c>modal</c>, <c>nomodal</c>, <c>input</c> (the scripts let
+/// her move: <c>input 1</c>, no cutscene), <c>skippable</c> (a skip is offered), <c>stalled COMMAND</c> (a script task
+/// waits in that command, e.g. <c>chr_wait_animtype</c>: the lesson is ready for the move; not the stall the last such
+/// wait saw), <c>enabled VOLUME</c> (the trigger volume is enabled), <c>active CONSOLE</c> (the console can be used:
+/// active and not used).</item>
+/// <item><c>input SCRIPT</c>: an <see cref="InputScript"/> fragment, directions relative to her facing when it starts.</item>
+/// <item><c>turn DEGREES</c>: the mouse turns the camera (positive: left) until the next input step; while the scripts
+/// lock the movement keys this turns her (R-MouseTurn).</item>
+/// <item><c>console LINE</c>: one line of BSL run as a console line (a cheat); an error fails the run.</item>
+/// <item><c>goto flag ID</c>, <c>goto volume NAME</c>, <c>goto console ID</c>, <c>goto character NAME</c>,
+/// <c>goto point X Y Z</c>: the player is moved there (a cheat): onto the flag facing its way, to the middle of the
+/// volume's floor, in front of the console's marker facing it, <see cref="CharacterDistance"/> units in front of the
+/// living character facing it, or to the point (Oni units, e.g. where an item lies); the camera turns behind her and
+/// the step ends when she stands on a floor (within <see cref="GotoTimeout"/> ticks).</item>
+/// <item><c>shoot glass FIRST LAST [within TICKS]</c>: with a weapon drawn, she aims at each intact breakable pane of
+/// the quad groups FIRST…LAST in turn (the camera turned toward it) and pulls the trigger every
+/// <see cref="ShotInterval"/> ticks until none is intact or the magazine is empty.</item>
+/// <item><c>use</c>: Ctrl for two ticks. <c>skip</c>: waits (as a wait) until a skip is offered, then skips the span
+/// (<see cref="Cutscene.RequestSkip"/>, <see cref="LevelWorld.RunSkip"/>). <c>dismiss</c>: closes a modal screen.</item>
+/// </list>
+/// The host calls <see cref="Next"/> before every world step (a level reached by <c>win</c> is a new world; the run
+/// goes on in it) and uses the input it returns (null: none).
+/// </summary>
+public sealed class Playthrough
+{
+    /// <summary>How long a wait (or a skip waiting for its span) may take, in ticks, unless it says <c>within</c>.</summary>
+    public const int DefaultTimeout = 3600;
+
+    /// <summary><c>shoot</c>: ticks between trigger pulls (a semi-automatic pistol fires once per pull).</summary>
+    public const int ShotInterval = 20;
+
+    /// <summary><c>shoot</c>: where she aims from, above her feet (units).</summary>
+    public const float EyeHeight = 15;
+
+    /// <summary>How long a <c>goto</c> waits for her to stand on a floor at the target (ticks).</summary>
+    public const int GotoTimeout = 120;
+
+    /// <summary>How far in front of a character <c>goto character</c> puts her (units: within reach of a punch).</summary>
+    public const float CharacterDistance = 9;
+
+    /// <summary>How far in front of a console's marker <c>goto console</c> puts her (units; R-Console accepts −2 to 10).</summary>
+    public const float ConsoleDistance = 4;
+
+    private enum Kind { Wait, Input, Console, Goto, Use, Skip, Dismiss, Turn, Shoot }
+
+    private sealed record Step(int Line, string Stage, Kind Kind, string[] Args, int Timeout, InputScript? Input = null)
+    {
+        public override string ToString() => $"line {Line} ({Stage})";
+    }
+
+    private static readonly HashSet<string> Conditions = new(StringComparer.Ordinal)
+    {
+        "volume", "objective", "function", "dead", "alive", "level", "ticks", "modal", "nomodal", "input", "skippable", "stalled",
+        "enabled", "active",
+    };
+
+    private readonly List<Step> _steps;
+    // The functions entered, with the step running when they were (a function wait counts those from _since on: the
+    // last wait on something else than a function, or skip).
+    private readonly Dictionary<string, int> _entered = new(StringComparer.Ordinal);
+    private int _index, _stepTicks, _ticks, _errors, _since;
+    private float _yaw;
+    private string? _lastStall;
+    private LevelWorld? _world;
+    private readonly SortedSet<string> _stubs = new(StringComparer.Ordinal), _missing = new(StringComparer.Ordinal);
+    private readonly List<string> _skips = new();
+
+    private Playthrough(List<Step> steps, int stages)
+    {
+        _steps = steps;
+        Stages = stages;
+    }
+
+    /// <summary>How many stages the file has.</summary>
+    public int Stages { get; }
+
+    /// <summary>The stages whose steps have all been done.</summary>
+    public int StagesDone => _index >= _steps.Count
+        ? Stages
+        : _steps.Take(_index).Select(s => s.Stage).Distinct().Count(stage => stage != _steps[_index].Stage);
+
+    /// <summary>Every step has been done.</summary>
+    public bool Finished { get; private set; }
+
+    /// <summary>A step failed (<see cref="Status"/> says which and why); the run stops giving input.</summary>
+    public bool Failed { get; private set; }
+
+    /// <summary>The step being run, or the failure.</summary>
+    public string Status { get; private set; } = "not started";
+
+    /// <summary>The data set's name in <see cref="Line"/> (e.g. <c>ae</c>).</summary>
+    public string DataSet { get; set; } = "?";
+
+    /// <summary>Every world tick the run has seen (all levels).</summary>
+    public int Ticks => _ticks;
+
+    /// <summary>The script errors of every level played so far.</summary>
+    public int Errors => _errors + (_world?.Log.Errors ?? 0);
+
+    /// <summary>The stub commands the scripts called, over every level played (the frozen allow-list of levels 1–2).</summary>
+    public IReadOnlyCollection<string> StubsUsed => _stubs.Union(_world?.Log.StubsUsed.Keys ?? Enumerable.Empty<string>()).ToList();
+
+    /// <summary>The missing objects the scripts named (R-MissingIds), over every level played.</summary>
+    public IReadOnlyCollection<string> Missing => _missing.Union(_world?.Log.MissingObjects.Keys ?? Enumerable.Empty<string>()).ToList();
+
+    /// <summary>What each <c>skip</c> step ran into: <c>line N: T ticks, stopped by X</c>.</summary>
+    public IReadOnlyList<string> Skips => _skips;
+
+    /// <summary>
+    /// The check's line: <c>playthrough level 1 SET: stages S/S level 2 opening reached at tick T errors=E stubs=… missing=…</c>
+    /// (T counts every world tick of the run), or the failure in place of the opening.
+    /// </summary>
+    public string Line
+    {
+        get
+        {
+            string outcome = Failed ? $"FAILED {Status}" : Finished ? $"level {_world?.Data.Number} opening reached at tick {_ticks}" : $"running {Status}";
+            return $"playthrough level {FirstLevel} {DataSet}: stages {StagesDone}/{Stages} {outcome} errors={Errors} " +
+                   $"stubs={(StubsUsed.Count == 0 ? "-" : string.Join(",", StubsUsed.OrderBy(s => s, StringComparer.Ordinal)))} " +
+                   $"missing={(Missing.Count == 0 ? "-" : string.Join(",", Missing.OrderBy(s => s, StringComparer.Ordinal)))}";
+        }
+    }
+
+    /// <summary>The level the run started in.</summary>
+    public int FirstLevel { get; private set; }
+
+    /// <exception cref="FormatException">An unknown step or condition, a bad number or input script; the message names the line.</exception>
+    public static Playthrough Parse(string text)
+    {
+        var steps = new List<Step>();
+        string stage = "start";
+        int stages = 0;
+        var lines = text.Replace("\r\n", "\n").Split('\n');
+        for (int n = 1; n <= lines.Length; n++)
+        {
+            string line = lines[n - 1];
+            int hash = line.IndexOf('#');
+            if (hash >= 0 && !line.TrimStart().StartsWith("console ", StringComparison.Ordinal)) line = line[..hash];
+            line = line.Trim();
+            if (line.Length == 0 || line.StartsWith('#')) continue;
+            var words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            string rest = line[words[0].Length..].Trim();
+            try
+            {
+                switch (words[0])
+                {
+                    case "stage":
+                        stage = rest.Length > 0 ? rest : throw new FormatException("a stage needs a name");
+                        stages++;
+                        break;
+                    case "wait":
+                        steps.Add(Wait(n, stage, words));
+                        break;
+                    case "skip":
+                        steps.Add(new Step(n, stage, Kind.Skip, Array.Empty<string>(), TimeoutOf(words, 1)));
+                        break;
+                    case "input":
+                        steps.Add(new Step(n, stage, Kind.Input, new[] { rest }, 0, InputScript.Parse(rest)));
+                        break;
+                    case "console":
+                        steps.Add(new Step(n, stage, Kind.Console, new[] { rest.Length > 0 ? rest : throw new FormatException("an empty console line") }, 0));
+                        break;
+                    case "goto" when words.Length == 3 && words[1] is "flag" or "console" && Int(words[2]) >= 0:
+                    case "goto" when words.Length == 3 && words[1] is "volume" or "character":
+                    case "goto" when words.Length == 5 && words[1] == "point" && words[2..].All(w => float.TryParse(w, NumberStyles.Float, CultureInfo.InvariantCulture, out _)):
+                        steps.Add(new Step(n, stage, Kind.Goto, words[1..], GotoTimeout));
+                        break;
+                    case "turn" when words.Length == 2 && float.TryParse(words[1], NumberStyles.Float, CultureInfo.InvariantCulture, out _):
+                        steps.Add(new Step(n, stage, Kind.Turn, new[] { words[1] }, 0));
+                        break;
+                    case "shoot" when words.Length >= 4 && words[1] == "glass" && Int(words[2]) >= 0 && Int(words[3]) >= 0:
+                        steps.Add(new Step(n, stage, Kind.Shoot, words[2..4], TimeoutOf(words, 4)));
+                        break;
+                    case "use" when words.Length == 1:
+                        steps.Add(new Step(n, stage, Kind.Use, Array.Empty<string>(), 0));
+                        break;
+                    case "dismiss" when words.Length == 1:
+                        steps.Add(new Step(n, stage, Kind.Dismiss, Array.Empty<string>(), 0));
+                        break;
+                    default:
+                        throw new FormatException($"unknown step '{line}'");
+                }
+            }
+            catch (FormatException ex)
+            {
+                throw new FormatException($"playthrough line {n}: {ex.Message}");
+            }
+        }
+        if (stages == 0) stages = 1;
+        return new Playthrough(steps, stages);
+    }
+
+    private static Step Wait(int n, string stage, string[] words)
+    {
+        if (words.Length < 2 || !Conditions.Contains(words[1])) throw new FormatException($"unknown wait condition '{string.Join(' ', words.Skip(1))}'");
+        int argc = words[1] is "modal" or "nomodal" or "input" or "skippable" ? 0 : 1;
+        if (words.Length < 2 + argc) throw new FormatException($"wait {words[1]} needs a value");
+        if (words[1] is "objective" or "level" or "ticks" or "active" && Int(words[2]) < 0) throw new FormatException($"bad number '{words[2]}'");
+        int timeout = TimeoutOf(words, 2 + argc);
+        if (words[1] == "ticks") timeout = Math.Max(timeout, Int(words[2]) + 1);
+        return new Step(n, stage, Kind.Wait, words[1..(2 + argc)], timeout);
+    }
+
+    private static int TimeoutOf(string[] words, int at)
+    {
+        if (words.Length == at) return DefaultTimeout;
+        if (words.Length == at + 2 && words[at] == "within" && Int(words[at + 1]) > 0) return Int(words[at + 1]);
+        throw new FormatException($"unexpected '{string.Join(' ', words.Skip(at))}' (only 'within TICKS' may follow)");
+    }
+
+    private static int Int(string text) =>
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int v) ? v : -1;
+
+    /// <summary>
+    /// The player's input for the next tick of <paramref name="world"/> (null: none), after doing the steps that take no
+    /// tick (console lines, gotos, met waits, skips). <paramref name="cameraYaw"/> is the host camera's yaw, used only
+    /// until the first input step sets its own (behind her).
+    /// </summary>
+    public PlayerInput? Next(LevelWorld world, float cameraYaw)
+    {
+        if (!ReferenceEquals(world, _world)) Enter(world, cameraYaw);
+        else _ticks++;
+        if (Finished || Failed) return null;
+        for (int guard = 0; guard < 1000 && _index < _steps.Count; guard++)
+        {
+            var step = _steps[_index];
+            Status = $"{step}: {Describe(step)}";
+            switch (step.Kind)
+            {
+                case Kind.Wait:
+                    if (Met(world, step)) Advance();
+                    else return Tick(step, world);
+                    break;
+                case Kind.Skip:
+                    if (!world.Cutscene.CanSkip) return Tick(step, world);
+                    int before = world.Tick;
+                    world.Cutscene.RequestSkip();
+                    world.RunSkip(() => true);
+                    _ticks += world.Tick - before;
+                    _skips.Add($"line {step.Line}: {world.Tick - before} ticks, stopped by {world.Cutscene.SkipStoppedBy}");
+                    Advance();
+                    break;
+                case Kind.Input:
+                    if (_stepTicks == 0 && world.Player is { } p) _yaw = p.Facing + MathF.PI;
+                    if (_stepTicks < step.Input!.TotalTicks) return step.Input.Controls(_stepTicks++, _yaw);
+                    Advance();
+                    break;
+                case Kind.Use:
+                    if (_stepTicks < 2)
+                    {
+                        _stepTicks++;
+                        return new PlayerInput(0, 0, _yaw, Use: true);
+                    }
+                    Advance();
+                    break;
+                case Kind.Console:
+                    var (ok, error) = world.Scripts.Execute(step.Args[0]);
+                    if (!ok) return Fail(step, $"console line failed: {error}");
+                    Advance();
+                    break;
+                case Kind.Goto:
+                    // Moved on the step's first tick; done once she stands on a floor there (she may drop onto it).
+                    if (_stepTicks == 0)
+                    {
+                        if (Goto(world, step.Args[0], string.Join(' ', step.Args.Skip(1))) is { } failure) return Fail(step, failure);
+                        _yaw = world.Player!.Facing + MathF.PI;   // the camera behind her, as after a respawn
+                    }
+                    if (_stepTicks > 0 && world.Player is { Controller.OnFloor: true }) Advance();
+                    else return Tick(step, world);
+                    break;
+                case Kind.Dismiss:
+                    world.DismissModal();
+                    Advance();
+                    break;
+                case Kind.Shoot:
+                    if (Shoot(world, Int(step.Args[0]), Int(step.Args[1])) is { } shot)
+                    {
+                        if (++_stepTicks > step.Timeout) return Fail(step, $"timed out after {step.Timeout} ticks at level {world.Data.Number} tick {world.Tick}");
+                        return shot;
+                    }
+                    Advance();
+                    break;
+                case Kind.Turn:
+                    _yaw += float.Parse(step.Args[0], CultureInfo.InvariantCulture) * MathF.PI / 180;
+                    Advance();
+                    break;
+            }
+        }
+        if (_index >= _steps.Count)
+        {
+            Finished = true;
+            Status = "finished";
+        }
+        return null;
+    }
+
+    /// <summary>A new world (the first, or the level <c>win</c> loaded): its log's counts are kept, its function starts watched.</summary>
+    private void Enter(LevelWorld world, float cameraYaw)
+    {
+        if (_world is { } old)
+        {
+            _errors += old.Log.Errors;
+            _stubs.UnionWith(old.Log.StubsUsed.Keys);
+            _missing.UnionWith(old.Log.MissingObjects.Keys);
+        }
+        else
+        {
+            FirstLevel = world.Data.Number;
+            _yaw = cameraYaw;
+        }
+        _world = world;
+        // The functions running already (main ran before the first step: level 2's intro) count as started.
+        foreach (var task in world.Scripts.Tasks)
+            foreach (string name in task.CallStack) _entered[name] = _index;
+        world.Scripts.FunctionEntered += name => _entered[name] = _index;
+        if (world.Player is { } p) _yaw = p.Facing + MathF.PI;
+    }
+
+    private PlayerInput? Tick(Step step, LevelWorld world)
+    {
+        if (++_stepTicks > step.Timeout) return Fail(step, $"timed out after {step.Timeout} ticks at level {world.Data.Number} tick {world.Tick}");
+        return new PlayerInput(0, 0, _yaw);
+    }
+
+    private PlayerInput? Fail(Step step, string reason)
+    {
+        Failed = true;
+        Status = $"{step}: {Describe(step)}: {reason}";
+        return null;
+    }
+
+    private void Advance()
+    {
+        if (_steps[_index] is { Kind: Kind.Skip } or { Kind: Kind.Wait, Args: [not "function", ..] }) _since = _index;
+        _index++;
+        _stepTicks = 0;
+    }
+
+    private static string Describe(Step step) => step.Kind switch
+    {
+        Kind.Wait => "wait " + string.Join(' ', step.Args),
+        Kind.Input => "input " + step.Args[0],
+        Kind.Console => "console " + step.Args[0],
+        Kind.Goto => "goto " + string.Join(' ', step.Args),
+        Kind.Turn => "turn " + step.Args[0],
+        Kind.Shoot => $"shoot glass {step.Args[0]} {step.Args[1]}",
+        _ => step.Kind.ToString().ToLowerInvariant(),
+    };
+
+    private bool Met(LevelWorld world, Step step)
+    {
+        string value = step.Args.Length > 1 ? step.Args[1] : "";
+        switch (step.Args[0])
+        {
+            case "volume":
+                return world.Player is { } p && world.System<TriggerVolumes>().Find(value) is { } v && v.Contains(p);
+            case "objective":
+                return world.Text.Objective == Int(value);
+            case "function":
+                return _entered.Remove(value, out int at) && at >= _since;
+            case "dead":
+                return world.Characters.Find(BslValue.Of(value), includeDead: true) is not { Fighter.Alive: true };
+            case "alive":
+                return world.Characters.Find(BslValue.Of(value)) is not null;
+            case "level":
+                return world.Data.Number == Int(value);
+            case "ticks":
+                return _stepTicks >= Int(value);
+            case "modal":
+                return world.Modal is not null;
+            case "nomodal":
+                return world.Modal is null;
+            case "input":
+                return world.InputLock.InputEnabled && !world.Cutscene.InCutscene && !world.Cutscene.Skipping;
+            case "skippable":
+                return world.Cutscene.CanSkip;
+            case "enabled":
+                return world.System<TriggerVolumes>().Find(value) is { Enabled: true };
+            case "active":
+                return world.Consoles.WithId(Int(value)).Any(c => c.Ready);
+            case "stalled":
+                // A new stall: not the one the last such wait saw (that lesson may still be waiting for its move).
+                var stall = world.Scripts.Tasks.Where(t => t.State == ScriptTaskState.Stalled && t.StalledOn is { } on
+                        && (on == value || on.StartsWith(value + " ", StringComparison.Ordinal)))
+                    .Select(t => $"{t.Id} {t.Pos}").FirstOrDefault(key => key != _lastStall);
+                if (stall is null) return false;
+                _lastStall = stall;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// <c>shoot glass</c>: aims from her head at the first intact pane of the groups (the camera turned that way, so she
+    /// faces it) and pulls the trigger every <see cref="ShotInterval"/> ticks; null once none is intact or the magazine
+    /// is empty.
+    /// </summary>
+    private PlayerInput? Shoot(LevelWorld world, int from, int to)
+    {
+        if (world.Player is not { } player || player.Weapon is { Magazine: 0 }) return null;
+        var scenery = world.System<Scenery>();
+        var target = scenery.IntactPanes(from, to).Select(scenery.PaneCenter).OfType<Vector3>().FirstOrDefault(new Vector3(float.NaN));
+        if (float.IsNaN(target.X)) return null;
+        var eye = player.Position + new Vector3(0, EyeHeight, 0);
+        var line = target - eye;
+        _yaw = MathF.Atan2(-line.X, -line.Z);
+        return new PlayerInput(0, 0, _yaw, Fire: _stepTicks % ShotInterval == 0, Aim: new AimRay(eye, Vector3.Normalize(line)));
+    }
+
+    /// <summary>Moves the player (a cheat); the reason when the target does not exist.</summary>
+    private static string? Goto(LevelWorld world, string kind, string target)
+    {
+        if (world.Player is not { } player) return "no player";
+        Vector3 at;
+        float facing;
+        switch (kind)
+        {
+            case "flag":
+                if (!world.Data.Objects.Flags.TryGetValue(Int(target), out var flag)) return $"no flag {target}";
+                (at, facing) = (flag.Position, flag.Facing);
+                break;
+            case "volume":
+                if (world.System<TriggerVolumes>().Find(target) is not { } volume) return $"no trigger volume '{target}'";
+                // BoxToWorld maps the unit cube onto the box: its floor's middle, a unit up (she lands on the floor).
+                at = Vector3.Transform(new Vector3(0.5f, 0, 0.5f), volume.BoxToWorld) + Vector3.UnitY;
+                facing = player.Facing;
+                break;
+            case "point":
+                var xyz = target.Split(' ').Select(w => float.Parse(w, CultureInfo.InvariantCulture)).ToArray();
+                (at, facing) = (new Vector3(xyz[0], xyz[1], xyz[2]), player.Facing);
+                break;
+            case "character":
+                if (world.Characters.Find(BslValue.Of(target)) is not { } character) return $"no living character '{target}'";
+                // In front of it, facing it.
+                var them = character.Fighter;
+                var ahead = new Vector3(MathF.Sin(them.Facing), 0, MathF.Cos(them.Facing));
+                at = them.Position + ahead * CharacterDistance + Vector3.UnitY;
+                facing = them.Facing + MathF.PI;
+                break;
+            default:
+                if (world.Consoles.WithId(Int(target)).FirstOrDefault() is not { } console) return $"no console {target}";
+                facing = console.Console.MarkerFacing;
+                at = console.Console.Marker - new Vector3(MathF.Sin(facing), 0, MathF.Cos(facing)) * ConsoleDistance;
+                break;
+        }
+        player.Controller.Teleport(at);
+        player.Controller.SetFacing(facing);
+        return null;
+    }
+}

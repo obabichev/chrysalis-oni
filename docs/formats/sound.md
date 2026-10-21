@@ -164,10 +164,14 @@ Unknown names do nothing (no error) [L]. Commands seen in the scripts but **not 
 
 ## 4. Placed sound volumes (OBJC `SNDG`, `BINACJBOSound`) [O + D]
 
-Object list header as in `characters.md`; each record is 0x68 bytes after its size word: tag `SNDG`, id, flags,
-position, rotation, then the sound OSD: char[32] ambient name, a volume-type tag (`VLME` box or `SPHR` sphere), then
-24 bytes: box min xyz + max xyz (relative to the position) or sphere inner + outer radius (sound units) followed by
-16 zero bytes, then float volume, float pitch.
+Object list header as in `characters.md`; each record is 0x68 bytes after its size word (offsets below from the
+tag): tag `SNDG`, id, flags, position, rotation, then the sound OSD: char[32] ambient name (0x24), a volume-type tag
+(0x44: `VLME` box or `SPHR` sphere), then the shape, **immediately followed by volume and pitch**: a box is min xyz
+(0x48) and max xyz (0x54), relative to the position, then float volume (0x60) and float pitch (0x64); a sphere is the
+inner and outer radius (0x48, 0x4C; sound units), then float volume (0x50) and float pitch (0x54), then 16 zero bytes
+to the end. (Corrected in milestone 5a Task 32: the survey had the sphere's volume and pitch after the zero bytes, at
+the box's offsets; Task 7 measured them right after the radii, e.g. level 1's first sphere `TransBox` radii 10/25,
+volume 1, pitch 0.6.)
 
 Counts (AE = vanilla, identical records) [D]: level1 **117** (82 box, 35 sphere, 19 ambients), level2 **75** (23
 box, 52 sphere, 19 ambients), level3 144, level4 63, level6 109, level8 213, level9 76, level10 108, level11 129,
@@ -246,6 +250,26 @@ picture `TXMPwh_1` and two text paragraphs); level 2: 4 pages; level 3…19: 6, 
 `objective_complete` only plays the `objective_complete` event sound. `diary_page_unlock` (DPge in level0, 32) is
 not used by levels 1–2. AE level0 adds 27 `IGSt` with English text (e.g. a diary note, a disarm hint) that vanilla lacks; level files 1–19
 have identical text in both sets [D].
+
+### 5.7 As built (milestone 5a Task 22)
+
+- Messages: the message area keeps the newest 10 texts (a full area drops its oldest) [L]; a text's alpha is 1 until
+  its last 64 ticks, then falls linearly to 0; `message_remove` cuts a longer (or endless) display to 64 ticks from
+  now. The subtitle fallback looks up the name without its first character with the §5.1 rule (which itself drops a
+  character before digit keys) and shows it in the subtitle area. A name found nowhere is the missing object
+  `message <name>`. `dmsg` shows its text for 600 ticks [L] and is still the debug line.
+- Subtitles: a dialogue start (not silent) shows its subtitle from the line's tick until its end + 60 ticks, in the
+  console area while the letterbox is up, else the subtitle area; a new line replaces the shown one (the original
+  stacked them). Subtitles are not part of the world's state hash.
+- Objectives [L]: a non-silent new page makes a prompt pending: at once (`objective_new`) and then every 1,800 ticks
+  (`objective_prompt`) the `new_objective` message shows for 240 ticks (unless shown), no sound while the letterbox is
+  up, nothing while `ui_suppress_prompt` is set, until the player looks at the objective (the O key). An objective
+  set within **300 ticks** of `restore_game` is silent (the plan's ruling said 60; the engine's constant is 300).
+  `target_set f 0` turns the compass off; a target within 10 units of the current one is ignored.
+- Modal screens: `text_console` (missing console: `text console <name>`, nothing opens) and `splash_screen` open the
+  modal and stall; a second one waits until the first is dismissed; after the dismissal the task continues at the
+  game time of the tick that opened it. All 95 message names, the 13 + 5 text consoles and the `target_set` flags of
+  levels 1–2 exist (both sets); level 1 names the splash screens `training_splash_screen` and `warehouse_splash_screen`.
 
 ## 6. Playback rules (original) [L]
 
@@ -427,8 +451,67 @@ Footsteps play only when the character is on the ground, at the foot (left/right
   `objective_prompt`, `objective_complete`, `autosave`, "", "".
 - Closure (scripts' sound names + placed volumes → groups → samples), both sets, level0 + level file: level 1
   133 names → 289 samples, level 2 83 names → 183 samples, **zero missing** [D].
+  As built (milestone 5a Task 21, `SoundState.ScriptSounds`: the starting commands only, `chr_talk`'s line included,
+  stops and volume changes left out): level 1 133 names (113 script ambients incl. `pause`, 1 impulse, 19 placed
+  ambients) → 289 samples; level 2 84 names → 184 samples (the extra one is `chr_talk`'s `c02_62_11sci`); `pause` is
+  the only name without a record; every reached sample exists, both sets.
 - Dialogue semantics (interpreter test, no data): `_block` A (100 ticks) then plain B at tick 10 → B dropped;
   `_block` C → starts at tick 100; `_block pause` at tick 50 during C → resumes at C's end; `_interrupt` D → C stops.
+
+### 10.1 As built (milestone 5a Task 21)
+
+- The world (`SoundState`, `GameSounds`) only cues: `SoundCue` (impulse, ambient start/stop/volume, dialogue
+  start/stop; tick, bus, slot, silent) and `SoundEvent`s; Godot realises them with its own random numbers
+  (`AmbientPlayback`, `PlacedVolumeMixer`, `VoicePool`, `SoundMath` are pure helpers for it). A cue lives for the
+  tick it was made on (cues of `main` until tick 0 is stepped). The state hash is unchanged by `Silent` (the skip)
+  and by the player's random numbers (tested on level 1, 600 ticks).
+- Dialogue: a line counts as playing for ticks [start, start + `Duration`); `_block` stalls and retries every tick;
+  `_interrupt` cuts at once; `pause` (no record) starts nothing; `sound_dialog_play_pause` is a registered no-op.
+  Unknown ambient and impulse names warn once in the sound library (`missing ambient sound X`), not in the script log.
+- Music and script ambients: slots 0–15 (first free); stop and volume act on the first slot with the name (case
+  ignored); a volume ramp of S seconds takes round(S × 60) ticks, linear, applied in the Presentation phase.
+- Character sounds: TRAM sound lists and footsteps travel with the animation (`MoveAnimation.Sounds/Footsteps`); the
+  variant chain search, the damage modifier (≥ 15 heavy, ≥ 10 medium, > 0 light) and the family tables of
+  `GameSounds.SoundType`/`ImpactKind` are ours, written from the rules above. Footsteps look up the floor texture under
+  the feet (a cast from 4 units above to 8 below) and play the impact table's sound per component (the exact
+  modifier's entry, else Any; `ImpactData.Sounds`); the footstep point is the character's feet (no foot bones).
+  Pain is simplified: a damaged living character's hurt sound plays 7 ticks after the first hit (later hits raise its
+  kind: knocked down → medium, blown up → heavy), then none for 30 ticks; death always plays the death sound.
+- Doors play their class sounds on Opening/Closing and the lock/unlock/fail/success event slots (unlock and success
+  are empty) at the door; laser triggers hum their active ambient while active (slot 1000 + index) and play the hit
+  impulse when tripped; particles' AmbientSound/EndAmbientSound/ImpulseSound actions and impact effects cue at the
+  particle (an ambient stays where it started; slot 2²⁰ + particle id; it stops with the particle).
+
+### 10.2 As built (milestone 5a Task 28, the Godot sound player)
+
+- `SoundPlayer` reads the world after every tick and never writes to it: the tick's cues (impulses, dialogue lines,
+  laser and particle ambients; silent cues play nothing), the script ambients and music straight from
+  `SoundState.Ambients` (a slot that appears starts, one that goes stops gracefully, volumes ramp as the world's —
+  so after a skip music is right again without special handling), the placed volumes (`PlacedVolumeMixer`, one voice
+  per ambient name at its loudest) and detail sounds, all in world ticks. AE level 1 with scripts for 3,600 ticks has
+  the same state hash (`d662d287930040e3`) windowed with sound, windowed with `--mute` and headless.
+- Ambients play gapless through one `AudioStreamGenerator` per track (0.25 s queued) at the first segment's rate; a
+  later segment of another rate is resampled (nearest sample). One-shots are `AudioStreamWav` of the decoded PCM.
+  Godot's own attenuation is off; the loudness is master × bus (settings file) × call × permutation × group volume ×
+  our linear distance factor, converted by R-SndVolume; Godot pans positioned voices (CanPan is not honoured: every
+  positioned sound pans) and the buses stay at 0 dB (`--mute` mutes Master). Impact-velocity scaling (§6.4) is not
+  applied (no impact speed reaches the player).
+- Listener: Konoko's feet + 15 units × the body scale with the play camera's facing in follow mode, the camera
+  director's pose otherwise. Detail sounds play at a random x/z offset within ±`SphereRadius` × 3 units.
+- The closure decoded in the background at load: level 1 880 samples (AE, 0.3–1.5 s), level 1 without scripts 740.
+  In level 1's first idle minute: 11 ambients (5 dialogue lines) and no one-shot; a short run with two punches 8
+  one-shots.
+
+### 10.3 As built (milestone 5a Task 29, text on screen)
+
+- The UI font is a `SystemFont` (Helvetica Neue, Arial, Segoe UI, DejaVu Sans, Noto Sans; Godot's default as the
+  fallback); every decoded string of levels 1 and 2 of both sets has its glyphs (`text glyphs missing: 0
+  (windows-1251)` at load).
+- Messages are drawn centred from 16 % of the window height down, subtitles centred above the HUD (ending at 86 %),
+  in the lower letterbox bar while it is up; colour spans as §5.4 (e.g. the cyan `TAB` of `xtabhypo`); a shadow
+  under every line. Text consoles are a modal page reader (picture: `TXMP` or `PSpc` of the page's name; a `PSpc` is
+  drawn as its whole texture; headings in their stored colour, larger and bold), e.g. `level_1a`'s orange heading,
+  three paragraphs and the picture `level_1_part` (`TXMPh_01`, 128 × 32).
 
 ## 11. What levels 1–2 need [D]
 

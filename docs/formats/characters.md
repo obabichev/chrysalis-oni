@@ -27,7 +27,7 @@ the rest as raw bytes.
 | 0x008–0x027 | jump / gravity / falling physics |
 | 0x028 | link TXMP shadow texture (vanilla: placeholder → level0) |
 | 0x02C–0x063 | shadow sizes, unused jump/cover/autofreeze settings |
-| 0x064–0x07B | hypo regeneration, LOD distances (squared) |
+| 0x064–0x07B | hypo regeneration (int16 at 0x064: the pause in ticks after each point a hypo heals below the maximum; 6 in every class of both sets [D]), LOD distances (squared) |
 | 0x07C–0x127 | hurt/death sound settings and names |
 | 0x128–0x433 | AI: options, aim prediction, 13 weapon-skill blocks of 24 bytes (0x15C–0x293), behaviour chances, vision, memory/alert timers, hearing |
 | 0x434–0x43F | links ONCV, ONCP, ONIA (below) |
@@ -190,8 +190,9 @@ The terminator ends exactly at the block size in every level of both sets.
 | 0x21C | int32 | lost-contact mode (0 return to job, 1 keep looking, 2 find alarm) |
 
 Flags (OniSplit names; counts over 974 AE placements): `0x1` IsPlayer (14) · `0x2` RandomCostume (187) ·
-`0x4` NotInitiallyPresent (952) · `0x8` NonCombatant (105) · `0x10` CanSpawnMultiple (42) · `0x20` Spawned (112,
-meaning unclear) · `0x40` Unkillable (14) · `0x80` InfiniteAmmo (6) · `0x100` Omniscient (17) · `0x200` HasLSI (2) ·
+`0x4` NotInitiallyPresent (952) · `0x8` NonCombatant (105) · `0x10` CanSpawnMultiple (42) · `0x20` Spawned (112:
+run-time bookkeeping the engine clears for every placement at level start and sets when it creates one; the stored bit
+is stale editor state and ignored, `scripted-characters.md` §2 [L]) · `0x40` Unkillable (14) · `0x80` InfiniteAmmo (6) · `0x100` Omniscient (17) · `0x200` HasLSI (2) ·
 `0x400` Boss (4) · `0x800` UpgradeDifficulty (114) · `0x1000` NoAutoDrop (4).
 
 Class names are resolved like placeholders: `ONCC` + name, first in the level file, then level0. AE: all 974 resolve

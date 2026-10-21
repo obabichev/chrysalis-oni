@@ -36,7 +36,7 @@ public class CombatWorldTests
         var d = new CombatDriver();
         var fighters = new[]
         {
-            d.Add(new Vector3(0, 0, -30), 0), d.Add(new Vector3(26, 0, 15), -2.1f, team: 1), d.Add(new Vector3(-26, 0, 15), 2.1f, team: 2),
+            d.Add(new Vector3(0, 0, -30), 0), d.Add(new Vector3(26, 0, 15), -2.1f, team: Teams.Syndicate), d.Add(new Vector3(-26, 0, 15), 2.1f, team: Teams.TCTF),
         };
         foreach (var f in fighters)
             d.Hold(f, new CombatIntent(new MovementIntent(-Vector2.Normalize(f.Ground))));   // all run at the origin
