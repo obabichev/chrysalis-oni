@@ -7,9 +7,10 @@ namespace OniNextgen.Simulation;
 /// <summary>
 /// A particle's hit this tick: the point and the surface normal (facing the particle), the hit material (the wall
 /// texture's through the texture → material table, or the hit bone's), the character hit (null for walls) and its bone
-/// (−1 for walls).
+/// (−1 for walls), and the switchable piece a wall hit belongs to (a glass pane, a door; null for static geometry).
 /// </summary>
-public readonly record struct ParticleHit(Vector3 Point, Vector3 Normal, string Material, Fighter? Victim, int Bone);
+public readonly record struct ParticleHit(Vector3 Point, Vector3 Normal, string Material, Fighter? Victim, int Bone,
+    PieceKey? Piece = null);
 
 /// <summary>
 /// Swept spheres against a segment (R-PartCollide): the first sphere a sphere of <c>radius</c> touches while it moves
@@ -82,7 +83,7 @@ public static class ParticleCollision
         }
         if (wall is not { } hit) return;
         p.Position = hit.Point + hit.Normal * SurfaceGap - p.Offset;
-        p.LastHit = new ParticleHit(hit.Point, hit.Normal, w.Library.Impacts.MaterialOf(hit.Texture), null, -1);
+        p.LastHit = new ParticleHit(hit.Point, hit.Normal, w.Library.Impacts.MaterialOf(hit.Texture), null, -1, hit.Piece);
         Raise(w, p, ParticleEvent.HitWall);
     }
 

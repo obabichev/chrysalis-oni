@@ -1,7 +1,24 @@
 using System.Numerics;
+using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
 
 namespace OniNextgen.Simulation;
+
+/// <summary>
+/// What particles can damage besides characters (R-Glass, particles.md §3.4): the level's breakable glass. A level world
+/// gives its <see cref="ParticleWorld"/> one (<see cref="ParticleWorld.Environment"/>); without one nothing breaks.
+/// </summary>
+public interface IEnvironmentDamage
+{
+    /// <summary>Whether the piece is breakable glass (StopIfBreakable's question; broken or not).</summary>
+    bool IsBreakable(PieceKey piece);
+
+    /// <summary>DamageEnvironment: a particle hit the piece at <paramref name="point"/> flying along <paramref name="direction"/>.</summary>
+    void Damage(PieceKey piece, Vector3 point, Vector3 direction);
+
+    /// <summary>A blast with environment damage (DamageBlast, GlassCharge): every breakable pane the sphere touches.</summary>
+    void Blast(Vector3 center, float radius);
+}
 
 /// <summary>
 /// Every live particle of a combat world, stepped once per tick after the characters move (spec §3.2, R-WorldOrder).
@@ -22,7 +39,7 @@ public sealed class ParticleWorld
     private readonly List<Particle> _particles = new();
     private readonly List<string> _warnings;
     private int _live, _depth, _nextId = 1;
-    private bool _stepping;
+    private bool _stepping, _stopList;
 
     internal ParticleWorld(ParticleLibrary library, ICollisionWorld level, CombatSettings settings, IReadOnlyList<Fighter> fighters)
     {
@@ -49,6 +66,9 @@ public sealed class ParticleWorld
     public IReadOnlyList<string> Warnings => _warnings;
 
     internal ICollisionWorld Level { get; }
+
+    /// <summary>The level's breakable glass (R-Glass), null in a fight without a level world: nothing breaks.</summary>
+    public IEnvironmentDamage? Environment { get; set; }
 
     /// <summary>The combat world's fighters (the characters particles hit, R-PartCollide).</summary>
     internal IReadOnlyList<Fighter> Fighters { get; }
@@ -107,17 +127,23 @@ public sealed class ParticleWorld
             return;
         }
         _depth++;
+        bool outer = _stopList;
+        _stopList = false;
         try
         {
             var actions = particle.Class.Actions;
-            for (int i = first; i < end && particle.Alive; i++)
+            for (int i = first; i < end && particle.Alive && !_stopList; i++)
                 if (e != ParticleEvent.Update || particle.Runs(i)) ParticleActions.Run(this, particle, actions[i]);
         }
         finally
         {
             _depth--;
+            _stopList = outer;
         }
     }
+
+    /// <summary>StopIfBreakable: the rest of the event list that is running is skipped (the particle flies on).</summary>
+    internal void StopList() => _stopList = true;
 
     /// <summary>EmitParticles: <paramref name="count"/> emissions of emitter #<paramref name="emitter"/> now, whether it is on or not; the particles created.</summary>
     public int Emit(Particle parent, int emitter, int count) => ParticleEmitters.Emit(this, parent, emitter, count);

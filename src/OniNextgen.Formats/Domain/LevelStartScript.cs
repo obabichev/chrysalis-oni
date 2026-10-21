@@ -10,7 +10,8 @@ public readonly record struct EnvShow(int Group, bool Visible);
 /// The script group visibility a level starts with (docs/formats/collision.md §4.1). Rule: in the level's BSL
 /// <c>func main</c>, take the statements directly in its body (brace depth 1; anything inside if/else or other nested
 /// blocks is ignored) up to the first top-level <c>sleep</c>, and apply every literal <c>env_show &lt;int&gt; &lt;0|1&gt;</c>
-/// among them in order. Groups whose last such statement is 0 are hidden at the start.
+/// among them in order. Groups whose last such statement is 0 are hidden at the start. Used only when scripts are off
+/// (<c>--no-scripts</c>, the free viewer): with scripts, <c>main</c> runs its <c>env_show</c> statements itself.
 /// </summary>
 public sealed partial class LevelStartScript
 {

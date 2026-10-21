@@ -8,7 +8,9 @@ namespace OniNextgen.Simulation;
 /// classes) and every class they name through emitters, CollisionEffect, the impact table of every ImpactType they use
 /// (all materials, impact parents included), the attractor class and any other action parameter that names a class.
 /// A named class that exists nowhere is null, inert, with one warning (R-MissingClass); an action type in a reached
-/// class that the engine does not run is a load-time error (spec §7.6).
+/// class that the engine does not run is a load-time error (spec §7.6). A level adds its environment particle classes
+/// as environment roots (ruling "Environment particle classes"): a class only they reach that uses such an action loads
+/// with a warning and the action skipped (a decorative light must not stop a level from loading).
 /// </summary>
 public sealed class ParticleLibrary
 {
@@ -16,8 +18,8 @@ public sealed class ParticleLibrary
     private readonly Dictionary<(string, string, ImpactModifier), IReadOnlyList<ImpactEffectParticle>> _impactParticles = new();
 
     /// <summary>
-    /// The action types the engine runs: exactly the 49 the weapons reach (particles.md §9); sounds and DamageEnvironment
-    /// are accepted and do nothing in 4b.
+    /// The action types the engine runs: the 49 the weapons reach (particles.md §9; sounds are accepted and do nothing)
+    /// and GlassCharge (milestone 5a, R-Glass).
     /// </summary>
     public static IReadOnlySet<ParticleActionType> Implemented { get; } = new HashSet<ParticleActionType>
     {
@@ -38,21 +40,31 @@ public sealed class ParticleLibrary
         ParticleActionType.CollisionEffect, ParticleActionType.ImpactEffect,
         ParticleActionType.DamageChar, ParticleActionType.DamageBlast,
         ParticleActionType.FindAttractor, ParticleActionType.AttractHoming, ParticleActionType.AttractSpring,
-        ParticleActionType.AvoidWalls,
+        ParticleActionType.AvoidWalls, ParticleActionType.GlassCharge,
     };
 
-    private ParticleLibrary(Dictionary<string, ParticleClass> classes, IReadOnlyList<string> warnings, ImpactData impacts)
+    private ParticleLibrary(Dictionary<string, ParticleClass> classes, IReadOnlyList<string> warnings, ImpactData impacts,
+        IReadOnlyDictionary<string, ParticleClassRecord> records, IReadOnlyList<string> roots)
     {
         _classes = classes;
         Warnings = warnings;
         Impacts = impacts;
+        Records = records;
+        Roots = roots;
     }
 
-    public static readonly ParticleLibrary Empty = new(new Dictionary<string, ParticleClass>(), Array.Empty<string>(), ImpactData.Empty);
+    public static readonly ParticleLibrary Empty = new(new Dictionary<string, ParticleClass>(), Array.Empty<string>(), ImpactData.Empty,
+        new Dictionary<string, ParticleClassRecord>(), Array.Empty<string>());
+
+    /// <summary>Every class record the library was loaded from (the data set's catalog), for a level's own library.</summary>
+    public IReadOnlyDictionary<string, ParticleClassRecord> Records { get; }
+
+    /// <summary>The strict roots it was loaded with (the weapons' slot classes).</summary>
+    public IReadOnlyList<string> Roots { get; }
 
     public IReadOnlyCollection<ParticleClass> Classes => _classes.Values;
 
-    /// <summary>One line per missing class.</summary>
+    /// <summary>One line per missing class, then one per skipped action of an environment-only class.</summary>
     public IReadOnlyList<string> Warnings { get; }
 
     public ImpactData Impacts { get; }
@@ -69,30 +81,41 @@ public sealed class ParticleLibrary
     }
 
     /// <summary>
-    /// Compiles the classes reachable from <paramref name="roots"/>. Throws <see cref="NotSupportedException"/> naming
-    /// the class and the action when a reached class uses an action type outside <see cref="Implemented"/>.
+    /// Compiles the classes reachable from <paramref name="roots"/> and <paramref name="environmentRoots"/>. Throws
+    /// <see cref="NotSupportedException"/> naming the class and the action when a class the strict roots reach uses an
+    /// action type outside <see cref="Implemented"/>; in a class only the environment roots reach, that action is
+    /// skipped with a warning.
     /// </summary>
     public static ParticleLibrary Load(IReadOnlyDictionary<string, ParticleClassRecord> records, IEnumerable<string> roots,
-        ImpactData? impacts = null)
+        ImpactData? impacts = null, IEnumerable<string>? environmentRoots = null)
     {
         impacts ??= ImpactData.Empty;
-        var (found, missing) = Reachable(records, roots, impacts);
+        var strictRoots = roots.ToList();
+        var strict = Reachable(records, strictRoots, impacts);
+        var (found, missing) = environmentRoots is null ? strict : Reachable(records, strictRoots.Concat(environmentRoots), impacts);
+        var skipped = new List<string>();
         foreach (var name in found.OrderBy(n => n, StringComparer.Ordinal))
             foreach (var action in records[name].Actions)
-                if (!Implemented.Contains(action.Type))
-                    throw new NotSupportedException($"particle class {name}: action {action.Type} is not implemented");
+            {
+                if (Implemented.Contains(action.Type)) continue;
+                string problem = $"particle class {name}: action {action.Type} is not implemented";
+                if (strict.Found.Contains(name)) throw new NotSupportedException(problem);
+                if (!skipped.Contains(problem + "; skipped")) skipped.Add(problem + "; skipped");
+            }
 
         var classes = found.ToDictionary(n => n, n => new ParticleClass(records[n]), StringComparer.Ordinal);
         foreach (var c in classes.Values)
         {
+            foreach (var a in c.Actions)
+                if (!Implemented.Contains(a.Type)) a.Skip = true;
             for (int i = 0; i < c.Data.Emitters.Count; i++)
                 c.SetEmitterClass(i, classes.GetValueOrDefault(c.Data.Emitters[i].ClassName));
             foreach (var a in c.Actions)
                 if (a.Type == ParticleActionType.CollisionEffect && a.In(0).Name is { } effect)
                     a.Target = classes.GetValueOrDefault(effect);
         }
-        var warnings = missing.Select(m => $"particle class {m} does not exist: what emits it is inert").ToList();
-        return new ParticleLibrary(classes, warnings, impacts);
+        var warnings = missing.Select(m => $"particle class {m} does not exist: what emits it is inert").Concat(skipped).ToList();
+        return new ParticleLibrary(classes, warnings, impacts, records, strictRoots);
     }
 
     /// <summary>The reachable class names that exist, and the names referenced that exist nowhere (sorted).</summary>

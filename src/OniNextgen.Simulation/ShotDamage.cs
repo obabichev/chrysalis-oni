@@ -53,8 +53,8 @@ internal static class ParticleDamage
     /// DamageBlast (Damage, StunDamage, KnockBack, Radius, FallOff, DamageType, SelfImmune, DamageEnvironment): every
     /// living character whose nearest bone sphere surface is within Radius of the particle (R-BlastDist), in fighter
     /// order; FallOff scales damage, stun and knockback by (Radius − d) / Radius; knockback away from the centre. No
-    /// line-of-sight test unless <see cref="CombatSettings.BlastLineOfSight"/> (R-BlastLOS). DamageEnvironment waits for
-    /// milestone 5.
+    /// line-of-sight test unless <see cref="CombatSettings.BlastLineOfSight"/> (R-BlastLOS). With DamageEnvironment set
+    /// (read only when the world has an environment) every breakable pane within Radius breaks too (R-Glass).
     /// </summary>
     public static void Blast(ParticleWorld w, Particle p, CompiledAction a)
     {
@@ -76,6 +76,7 @@ internal static class ParticleDamage
             float damage = Read(w, p, a, 0) * scale, stun = Read(w, p, a, 1) * scale, knockback = Read(w, p, a, 2) * scale;
             f.TakeShot(new ShotDamage(p.Owner, p.Class.Name, damage, stun, knockback, type, away));
         }
+        if (w.Environment is { } environment && Read(w, p, a, 7) != 0) environment.Blast(centre, radius);
     }
 
     /// <summary>The distance from <paramref name="point"/> to the nearest sphere surface (0 inside) and that sphere's centre.</summary>

@@ -123,15 +123,19 @@ public sealed class LevelWorld
     {
         Data = data;
         Options = options;
-        Combat = new CombatWorld(collision, options.Combat, data.Armory.Particles);
+        Combat = new CombatWorld(collision, options.Combat, data.Particles ?? data.Armory.Particles);
         Log = new ScriptLog { Tracing = options.Trace };
         Scripts = new ScriptEngine(Commands, Variables, Log);
-        // Until env_show is implemented (Task 14) the start groups are hidden as with scripts off.
         Pieces = new PieceSwitch(data.Level.Pieces, pieces);
-        Pieces.ApplyStartGroups(data.Level.StartScript.HiddenGroups);
+        // R-EnvShow: with scripts, main's env_show statements hide the start groups; without them (or without a script
+        // folder) the start rule of LevelStartScript does (ruling "--no-scripts").
+        if (!options.Scripts || data.Scripts is null) Pieces.ApplyStartGroups(data.Level.StartScript.HiddenGroups);
         CommandStubs.Register(Commands);
         BasicCommands.Register(this);
         Add(Lifecycle = new CharacterLifecycle(this));
+        Add(EnvironmentParticles = new EnvironmentParticles(this));
+        Add(Scenery = new Scenery(this));
+        Combat.Particles.Environment = Scenery;
     }
 
     public LevelData Data { get; }
@@ -172,6 +176,12 @@ public sealed class LevelWorld
 
     /// <summary>The corpse ring and the bodies' fate (R-Death); the first system of every level.</summary>
     public CharacterLifecycle Lifecycle { get; }
+
+    /// <summary>The environment particles by tag (R-Particles).</summary>
+    public EnvironmentParticles EnvironmentParticles { get; }
+
+    /// <summary>Quad groups, breakable glass and the animated objects (R-EnvShow, R-Glass, R-Scenery); the particles' environment.</summary>
+    public Scenery Scenery { get; }
 
     /// <summary>The system of type <typeparamref name="T"/>.</summary>
     /// <exception cref="InvalidOperationException">No such system was added.</exception>

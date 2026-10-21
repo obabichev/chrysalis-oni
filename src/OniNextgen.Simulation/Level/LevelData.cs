@@ -36,6 +36,12 @@ public sealed class LevelData : IDisposable
 
     public Armory Armory { get; init; } = Armory.Empty;
 
+    /// <summary>
+    /// The level's particle classes: the armory's plus every environment particle class of the level and
+    /// <c>glass_shard</c> (ruling "Environment particle classes"); null: the armory's library.
+    /// </summary>
+    public ParticleLibrary? Particles { get; init; }
+
     /// <summary>The player start with its class (the views draw it); null when the level has none or its class is missing.</summary>
     public PlayerSetup? Player { get; init; }
 
@@ -105,6 +111,8 @@ public static class LevelDataLoader
             Placements = placements, Classes = classes,
             Setups = classes.ToDictionary(c => c.Key, c => FighterSetup.From(c.Value), StringComparer.Ordinal),
             Weapons = weapons, PowerUps = powerUps, Armory = armory,
+            Particles = ParticleLibrary.Load(armory.Particles.Records, armory.Particles.Roots, armory.Impacts,
+                EnvironmentParticles.ClassNames(objects)),
             Player = start is not null && classes.TryGetValue(start.ClassName, out var playerClass)
                 ? new PlayerSetup { Placement = start, Class = playerClass, Weapons = weapons, PowerUps = powerUps }
                 : null,

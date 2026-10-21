@@ -23,9 +23,14 @@ public static class LevelWorlds
             Scripts = scripts ?? CharacterScripts.None,
         };
 
-    /// <summary>A level's data; any BSL text that does not parse fails the test.</summary>
+    /// <summary>
+    /// A level's data; any BSL text that does not parse fails the test. <paramref name="shots"/> is the level's shot
+    /// collision (its pieces' triangles in engine metres, as the loader builds them); <paramref name="particles"/> the
+    /// level's particle library.
+    /// </summary>
     public static LevelData Data(string[]? scripts = null, IReadOnlyList<CharacterPlacement>? placements = null,
-        LevelObjects? objects = null, LevelPieces? pieces = null, int number = 1, LevelCharacterData? characters = null)
+        LevelObjects? objects = null, LevelPieces? pieces = null, int number = 1, LevelCharacterData? characters = null,
+        ShotCollision? shots = null, ParticleLibrary? particles = null)
     {
         ScriptLoad? load = null;
         if (scripts is not null)
@@ -47,14 +52,30 @@ public static class LevelWorlds
                 Number = number, Name = "Test", Geometry = new LevelGeometry(Array.Empty<SurfaceGroup>(), 0),
                 Textures = Array.Empty<Texture?>(), TextureNames = Array.Empty<string?>(), Issues = Array.Empty<LoadIssue>(),
                 UnresolvedPlaceholders = Array.Empty<string>(), Pieces = pieces ?? LevelPieces.Empty,
+                ShotCollision = shots ?? ShotCollision.Empty,
             },
             Objects = objects ?? LevelObjects.Empty,
             Characters = characters ?? LevelCharacterData.Empty,
             Placements = placements ?? new[] { Player() },
             Setups = new Dictionary<string, FighterSetup> { [PlayerClass] = CombatDriver.Konoko },
             Scripts = load,
+            Particles = particles,
         };
     }
+
+    /// <summary>Level objects with the given scenery objects (their OBANs also by name), PART objects and ENVP particles.</summary>
+    public static LevelObjects Objects(IReadOnlyList<SceneryObject>? scenery = null, IReadOnlyList<ParticleObject>? particles = null,
+        IReadOnlyList<EnvParticle>? envParticles = null, IReadOnlyList<ObjectAnimation>? animations = null) => new()
+    {
+        Records = LevelObjectRecords.Empty with { Particles = particles ?? Array.Empty<ParticleObject>() },
+        Doors = Array.Empty<LevelDoor>(), Consoles = Array.Empty<LevelConsole>(), LaserTriggers = Array.Empty<LevelLaserTrigger>(),
+        Scenery = scenery ?? Array.Empty<SceneryObject>(), ObjectSlots = scenery ?? Array.Empty<SceneryObject>(),
+        EnvParticles = envParticles ?? Array.Empty<EnvParticle>(), ObjectQuads = Array.Empty<ObjectQuads>(),
+        Flags = new Dictionary<int, FlagObject>(),
+        Animations = (animations ?? Array.Empty<ObjectAnimation>()).Concat((scenery ?? Array.Empty<SceneryObject>()).Select(o => o.Animation).OfType<ObjectAnimation>())
+            .GroupBy(a => a.Name).ToDictionary(g => g.Key, g => g.First()),
+        Films = new Dictionary<string, FilmRecord>(), Issues = Array.Empty<LoadIssue>(),
+    };
 
     /// <summary>A level world on a flat floor at y 0 over <paramref name="data"/> (not started).</summary>
     public static LevelWorld World(LevelData data, LevelWorldOptions? options = null, BoxCollisionWorld? collision = null)

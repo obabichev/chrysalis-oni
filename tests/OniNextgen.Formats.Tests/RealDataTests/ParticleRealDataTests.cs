@@ -67,9 +67,11 @@ public class ParticleRealDataTests
             Assert.Equal(15, events.Count);
             Assert.DoesNotContain(E.NewAttractor, events);
             Assert.Equal(49, actions.Count);
-            Assert.True(ParticleLibrary.Implemented.SetEquals(actions),
-                $"implemented but not reached: {string.Join(", ", ParticleLibrary.Implemented.Except(actions))}; " +
-                $"reached but not implemented: {string.Join(", ", actions.Except(ParticleLibrary.Implemented))}");
+            // Every implemented action but GlassCharge (milestone 5a: environment classes only) is reached by the weapons.
+            var weaponActions = ParticleLibrary.Implemented.Where(a => a != ParticleActionType.GlassCharge).ToHashSet();
+            Assert.True(weaponActions.SetEquals(actions),
+                $"implemented but not reached: {string.Join(", ", weaponActions.Except(actions))}; " +
+                $"reached but not implemented: {string.Join(", ", actions.Except(weaponActions))}");
         }
     }
 

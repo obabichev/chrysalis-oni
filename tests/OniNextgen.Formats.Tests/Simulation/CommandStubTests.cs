@@ -19,7 +19,11 @@ public class CommandStubTests
         Assert.Equal(151, names.Distinct(StringComparer.Ordinal).Count());
         var world = LevelWorlds.Box();
         Assert.All(names, n => Assert.True(world.Commands.Contains(n), n));
-        Assert.Equal(new[] { "dmsg", "dprint", "gl_fog_start_changeto", "gs_farclipplane_set" },
+        Assert.Equal(new[]
+            {
+                "dmsg", "dprint", "env_anim", "env_broken", "env_setanim", "env_show", "gl_fog_start_changeto", "gs_farclipplane_set",
+                "obj_create", "obj_kill", "obj_show", "particle",
+            },
             names.Where(n => world.Commands.Find(n)!.Kind == CommandKind.Implemented).Order(StringComparer.Ordinal));
     }
 
