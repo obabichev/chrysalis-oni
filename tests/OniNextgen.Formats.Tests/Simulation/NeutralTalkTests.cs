@@ -102,6 +102,25 @@ public class NeutralTalkTests
     }
 
     [Fact]
+    public void A_line_missing_from_the_sound_library_is_skipped_with_a_warning_and_the_talk_completes()
+    {
+        var behavior = Behavior(lines: new[] { new NeutralLine(0, 0, 0, "no_such_line"), new NeutralLine(0, 202, 0, "hello") });
+        var (world, log) = World("ai2_spawn guide", After, placements: new[] { Guide() }, neutrals: new[] { behavior });
+        Step(world);
+        Step(world, use: true);
+        var said = new List<string>();
+        for (int i = 0; i < 400 && log.Count == 0; i++)
+        {
+            Step(world);
+            said.AddRange(world.Sound.Cues.Where(c => c.Kind == SoundCueKind.DialogueStart).Select(c => c.Name));
+        }
+        Assert.Single(log);   // the talk ended and ran its AfterTalk
+        Assert.Equal(new[] { "hello" }, said);
+        Assert.Null(world.Player!.Driver);
+        Assert.Contains(world.Data.Sounds.Warnings, w => w.Contains("no_such_line", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void A_give_items_line_hands_over_the_rewards()
     {
         var behavior = Behavior(NeutralFlags.NoResumeAfterGive, clips: 2, hypos: 1, other: 4,

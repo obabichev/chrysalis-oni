@@ -120,6 +120,9 @@ public sealed class SoundState : ILevelSystem, ISoundSink
         return (ambients, impulses);
     }
 
+    /// <summary>The sound library has <paramref name="line"/> (else <see cref="Say"/> never starts it).</summary>
+    public bool HasLine(string line) => Library.Ambient(line) is not null;
+
     /// <summary>R-Dialogue: a line at <paramref name="at"/> unless one is playing (then false, the line dropped).</summary>
     public bool Say(string line, Vector3? at)
     {

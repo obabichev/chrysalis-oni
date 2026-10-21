@@ -186,9 +186,12 @@ public sealed class NeutralTalk : ILevelSystem
         }
         var line = s.Behavior.Lines[s.Line];
         var (speaker, other) = line.PlayerSpeaks ? (player, neutral) : (neutral, player);
+        // A line the sound library lacks plays as one without speech (a warning), so the talk cannot wait on it for ever.
+        bool speech = line.Speech.Length > 0 && _world.Sound.HasLine(line.Speech);
         if (!s.LinePlayed)
         {
-            if (line.Speech.Length > 0 && !_world.Sound.Say(line.Speech, speaker.Position)) return;   // another line plays: wait
+            if (line.Speech.Length > 0 && !speech) _world.Data.Sounds.Warn($"missing neutral line {line.Speech}");
+            if (speech && !_world.Sound.Say(line.Speech, speaker.Position)) return;   // another line plays: wait
             s.LinePlayed = true;
             if (line.GivesItems)
             {
@@ -203,8 +206,8 @@ public sealed class NeutralTalk : ILevelSystem
             }
             return;
         }
-        bool speaking = line.Speech.Length > 0 && _world.Sound.DialoguePlaying && _world.Sound.DialogueLine == line.Speech;
-        bool animating = line.Speech.Length == 0 && line.Animation > 0 && speaker.Controller.Animation.Type == (AnimationType)line.Animation;
+        bool speaking = speech && _world.Sound.DialoguePlaying && _world.Sound.DialogueLine == line.Speech;
+        bool animating = !speech && line.Animation > 0 && speaker.Controller.Animation.Type == (AnimationType)line.Animation;
         if (speaking || animating) return;
         s.Line++;
         s.LinePlayed = false;
