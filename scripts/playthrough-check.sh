@@ -7,7 +7,8 @@
 # scripted character skipped as stuck, de-duplicated ("[SET]   unstick <character> <path> #<point>"). Pass: exit 0 (every
 # stage done, no script error, only allow-listed stubs, 60+ FPS with a window) and no exception or ERROR line.
 # PLAYTHROUGH_HEADLESS=1 runs headless (about 70 s per set); otherwise windowed (about 4½ min per set), both at a fixed
-# 60 ticks per frame. Works with macOS's bash 3.2.
+# 60 ticks per frame. A run that Godot aborts (exit 134) after printing its line is retried once (as script-check.sh
+# does). Works with macOS's bash 3.2.
 set -euo pipefail
 GODOT="${GODOT:-$(command -v godot-mono || echo /Applications/Godot_mono.app/Contents/MacOS/Godot)}"
 : "${ONI_DATA_AE:?set ONI_DATA_AE}"
@@ -18,20 +19,31 @@ status=0
 display=()
 [ "${PLAYTHROUGH_HEADLESS:-0}" = "1" ] && display=(--headless)
 
+# attempt FOLDER: one Godot run; sets out, code and line (the playthrough line, if any).
+attempt() {
+  code=0
+  out="$(ONI_DATA="$1" "$GODOT" ${display[@]+"${display[@]}"} --fixed-fps 60 --path "$root/game" -- --level=1 \
+    --playthrough="$route" --settle=300 2>&1)" || code=$?
+  line="$(echo "$out" | grep -E '^playthrough level ' | tail -1 || true)"
+}
+
 for set in AE VANILLA; do
   var="ONI_DATA_$set"
   folder="${!var}"
-  code=0
-  out="$(ONI_DATA="$folder" "$GODOT" ${display[@]+"${display[@]}"} --fixed-fps 60 --path "$root/game" -- --level=1 \
-    --playthrough="$route" --settle=300 2>&1)" || code=$?
-  line="$(echo "$out" | grep -E '^playthrough level ' | tail -1 || true)"
+  note=""
+  attempt "$folder"
+  if [ "$code" -eq 134 ] && [ -n "$line" ]; then
+    echo "[$set] Godot aborted (exit 134) after the playthrough line, retrying once"
+    note=" (after a retry)"
+    attempt "$folder"
+  fi
   errors="$(echo "$out" | grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)|Exception|^playthrough check failed' | head -5 || true)"
   if [ "$code" -eq 0 ] && [ -n "$line" ] && [ -z "$errors" ]; then
-    echo "[$set] $line"
+    echo "[$set] $line$note"
     echo "$out" | grep -E '^playthrough skip ' | sed "s/^/[$set]   /" || true
     echo "$out" | grep -E '^unstick ' | sort -u | sed "s/^/[$set]   /" || true
   else
-    echo "[$set] playthrough FAILED (exit $code) $line"
+    echo "[$set] playthrough FAILED (exit $code)$note $line"
     [ -n "$errors" ] && echo "$errors"
     [ -z "$line" ] && echo "$out" | tail -20
     status=1

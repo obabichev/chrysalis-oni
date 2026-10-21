@@ -13,7 +13,8 @@ namespace OniNextgen.Simulation;
 /// <item><c>wait CONDITION [within TICKS]</c>: no buttons until the condition holds; it fails after TICKS (default
 /// <see cref="DefaultTimeout"/>) ticks. Conditions: <c>volume NAME</c> (the player is inside the trigger volume),
 /// <c>objective N</c> (the current objective), <c>function NAME</c> (the script function started, as a task or a call,
-/// since the last wait for it), <c>dead NAME</c> (the character is dead or gone), <c>alive NAME</c>, <c>level N</c>
+/// since the previous wait or skip step began: the steps between, such as the <c>goto</c> that triggers it, count, an
+/// entry from before that does not), <c>dead NAME</c> (the character is dead or gone), <c>alive NAME</c>, <c>level N</c>
 /// (the level being played), <c>ticks N</c> (N ticks pass), <c>modal</c>, <c>nomodal</c>, <c>input</c> (the scripts let
 /// her move: <c>input 1</c>, no cutscene), <c>skippable</c> (a skip is offered), <c>stalled COMMAND</c> (a script task
 /// waits in that command, e.g. <c>chr_wait_animtype</c>: the lesson is ready for the move; not the stall the last such
@@ -71,8 +72,9 @@ public sealed class Playthrough
     };
 
     private readonly List<Step> _steps;
-    private readonly HashSet<string> _entered = new(StringComparer.Ordinal);
-    private int _index, _stepTicks, _ticks, _errors;
+    // The functions entered, with the step running when they were (a function wait counts those from _since on).
+    private readonly Dictionary<string, int> _entered = new(StringComparer.Ordinal);
+    private int _index, _stepTicks, _ticks, _errors, _since;
     private float _yaw;
     private string? _lastStall;
     private LevelWorld? _world;
@@ -324,8 +326,9 @@ public sealed class Playthrough
         }
         _world = world;
         // The functions running already (main ran before the first step: level 2's intro) count as started.
-        foreach (var task in world.Scripts.Tasks) _entered.UnionWith(task.CallStack);
-        world.Scripts.FunctionEntered += name => _entered.Add(name);
+        foreach (var task in world.Scripts.Tasks)
+            foreach (string name in task.CallStack) _entered[name] = _index;
+        world.Scripts.FunctionEntered += name => _entered[name] = _index;
         if (world.Player is { } p) _yaw = p.Facing + MathF.PI;
     }
 
@@ -344,6 +347,7 @@ public sealed class Playthrough
 
     private void Advance()
     {
+        if (_steps[_index].Kind is Kind.Wait or Kind.Skip) _since = _index;
         _index++;
         _stepTicks = 0;
     }
@@ -369,7 +373,7 @@ public sealed class Playthrough
             case "objective":
                 return world.Text.Objective == Int(value);
             case "function":
-                return _entered.Remove(value);
+                return _entered.Remove(value, out int at) && at >= _since;
             case "dead":
                 return world.Characters.Find(BslValue.Of(value), includeDead: true) is not { Fighter.Alive: true };
             case "alive":

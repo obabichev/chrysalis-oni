@@ -103,6 +103,20 @@ public class PlaythroughTests
     }
 
     [Fact]
+    public void A_function_wait_counts_entries_since_the_previous_wait_only()
+    {
+        // hall_in runs during the goto: the wait right after it sees it; behind another wait it is stale.
+        var fresh = Playthrough.Parse("goto volume hall\nwait function hall_in within 30");
+        Drive(fresh, World());
+        Assert.True(fresh.Finished, fresh.Status);
+
+        var stale = Playthrough.Parse("goto volume hall\nwait ticks 5\nwait function hall_in within 30");
+        Drive(stale, World());
+        Assert.True(stale.Failed);
+        Assert.Contains("wait function hall_in: timed out", stale.Status);
+    }
+
+    [Fact]
     public void A_failing_console_line_fails_the_run_and_input_steps_face_her_way()
     {
         var run = Playthrough.Parse("input forward:30t\nconsole chr_set_health(\n");
