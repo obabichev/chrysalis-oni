@@ -193,6 +193,14 @@ Because a script statement and the next one run in the same tick, `cm_interpolat
 `cm_interpolate_block B 300` cuts to A, then (A's 1-tick blend makes the camera busy) starts B on the **next** tick
 from A. Scripts use exactly this pair to set a start shot and a slow move.
 
+As built (milestone 5a Task 24, `CameraDirector`): exactly this, stepped in the Camera phase after the tick's
+scripts; a blend out of follow mode starts from the pose the host's gameplay camera last reported; the orbit sits at
+the star's feet − (rotY(angle + facing)·(0, 0, `cm_distance`) − (0, 8, 0)) + (0, `cm_height`, 0), looking along that
+vector (the aim-LR term is left out: our characters have no separate aim angle); the up vector of blends and orbits
+is view × (view.z, 0, −view.x), normalised; a missing OBAN is the missing object `object animation <name>`. Measured
+(both sets): `cm_anim both Cam4` keeps the camera busy for 344 ticks and shows frame k after k ticks (1e-3); every
+camera OBAN levels 1–2 name exists (vanilla 38 + 37, AE 38 + 36 names).
+
 **Follow camera** (for reference, our milestone 3 camera replaces it): distance 33, height 15, canter 8 unarmed /
 7 armed, never below the feet + 0.5; non-rigid follow eases position and focus towards the goal each tick.
 
@@ -396,6 +404,9 @@ character animations — counts game ticks):
   `cm_distance = 33` after the intro. Note: a stop angle of 720° is never crossed (the angle wraps at 360°), so the
   orbit runs until the next camera command. `manplant_level_logic.bsl` (AE) adds `env_show 560 0` on save point 1.
   These commands (`chr_focus`, `ai2_takecontrol`, `cm_distance` as a variable) are AE-only extras for the allow-list.
+  Corrected in milestone 5a Task 24 [L]: the hold test also compares the stop angle ± 360° and runs before the wrap,
+  so 720° holds when the angle wraps after one full turn (back at the start angle). At 0.07°/tick a turn takes 5,143
+  ticks, longer than the intro, so in the data the orbit still runs until the next camera command.
 - `intro.bik` exists only in vanilla; `outro.bik` in both (identical).
 
 ## 10. Videos

@@ -156,6 +156,7 @@ public sealed class LevelWorld
         Add(Consoles = new Consoles(this));
         Add(Neutrals = new NeutralTalk(this));
         Add(Use = new UseAction(this));
+        Add(Camera = new CameraDirector(this));
         Add(GameSounds = new GameSounds(this));
         // After the game sounds: the Presentation phase reads the tick's dialogue cues for the subtitles.
         Add(Text = new TextState(this));
@@ -214,6 +215,9 @@ public sealed class LevelWorld
 
     /// <summary>The player's use key and its prompt (the ruling "Use key").</summary>
     public UseAction Use { get; }
+
+    /// <summary>The cutscene camera: follow, blends, camera animations, orbit (R-CAM-DIRECTOR); stepped in the Camera phase.</summary>
+    public CameraDirector Camera { get; }
 
     /// <summary>Messages, subtitles, objectives, the compass target, the HUD switches and the modal text screens (R-Message, R-Objective).</summary>
     public TextState Text { get; }

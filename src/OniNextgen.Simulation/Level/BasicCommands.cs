@@ -6,7 +6,7 @@ namespace OniNextgen.Simulation;
 /// The commands and engine variables no level system owns (bsl.md §9, R-BslDebug): <c>dprint</c> (the debug line; the
 /// text state's <c>dmsg</c> also prints there), the fog and far clip plane, <c>save_point</c>, and the flags scripts assign: <c>wp_disable_fade</c>
 /// drives the fade of dropped weapons (R-Drop: set, they never fade; cleared, the configured setting holds), the
-/// others are kept for the systems that read them (<c>ui_suppress_prompt</c>, the cheats, <c>cm_distance</c>, …).
+/// others are kept for the systems that read them (<c>ui_suppress_prompt</c>, the cheats, …).
 /// </summary>
 public static class BasicCommands
 {
@@ -41,9 +41,6 @@ public static class BasicCommands
         variables.Define("gl_fog_start", BslValue.Of(fog.Start));
         variables.Define("gl_fog_end", BslValue.Of(fog.End));
         foreach (var flag in Flags) variables.Define(flag, BslValue.Of(false));
-        // The follow camera's distance and height (AE level 2's intro orbit assigns cm_distance); the camera director owns them.
-        variables.Define("cm_distance", BslValue.Of(33f));
-        variables.Define("cm_height", BslValue.Of(15f));
 
         bool configuredNoFade = world.Combat.DisableFade;
         variables.Changed += (name, value) =>
