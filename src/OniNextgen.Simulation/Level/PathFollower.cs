@@ -200,8 +200,10 @@ public sealed class PathFollower
         float distance = point.Type is PathPointType.MoveNearFlag or PathPointType.MoveThroughFlag ? Distance(point) : ArriveDistance;
         if (!_arrived)
         {
+            int index = Index;
             if (Move(world, self, flag.Position, distance, advance: !faces) is { } move) return move;
-            if (!faces) return null;
+            // Not a face point, or skipped as stuck: the path has moved on and the next point starts unarrived.
+            if (!faces || Index != index) return null;
             _arrived = true;   // a face or guard point stays arrived while the stop slides it a little further
         }
         if (!_turned)

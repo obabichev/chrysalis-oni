@@ -275,6 +275,30 @@ public class PathFollowerTests
         Assert.Single(unstuck);
     }
 
+    [Theory]
+    [InlineData(P.Guard, P.MoveToFlag)]
+    [InlineData(P.MoveAndFaceFlag, P.Guard)]
+    [InlineData(P.FaceToFlagAndFire, P.MoveAndFaceFlag)]
+    public void A_skipped_face_or_guard_point_does_not_count_the_next_point_as_arrived(P stuck, P next)
+    {
+        // Flag 1 behind a wall; flag 2 at (60, 20), away from it: after the skip the walker must walk to flag 2.
+        var collision = BoxCollisionWorld.Flat().Add(new Vector3(-200, 0, 80), new Vector3(200, 40, 85));
+        var flags = new[] { Flag(1, 0, 150), Flag(2, 60, 20, facing: 90) };
+        var path = Path("p", 1, Mode(PathMovementMode.Run), new PathPoint(stuck, Flag: 1, Frames: 30),
+            new PathPoint(next, Flag: 2, Frames: 0), new PathPoint(P.Pause, Frames: 100000));
+        var (world, walker, _) = World(flags, new[] { path }, collision: collision);
+        var follower = Follow(world, walker, path);
+        var unstuck = new List<int>();
+        follower.Unstuck += (_, index) => unstuck.Add(index);
+
+        RunUntil(world, () => follower.Index > 1);
+        Assert.Equal(new[] { 1 }, unstuck);
+        Run(world, 600);
+        // Arrived (a run's stop slides a few units past); unfixed, it stayed where the skip left it, 80 units away.
+        Assert.True(Distance(walker.Fighter, flags[1]) < 15,
+            $"{Distance(walker.Fighter, flags[1])} units from flag 2");
+    }
+
     [Fact]
     public void Resume_with_return_to_nearest_picks_the_nearest_movement_point()
     {
