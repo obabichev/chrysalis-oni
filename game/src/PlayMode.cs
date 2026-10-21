@@ -365,11 +365,15 @@ public partial class PlayMode : Node3D
         }
     }
 
-    /// <summary>X: removes every sparring partner (and the bodies of the dead).</summary>
+    /// <summary>
+    /// X: removes every sparring partner the partner, duel and range tools spawned (and their bodies). Level and script
+    /// characters stay: removing them behind the scripts' back would leave tasks waiting on them for ever.
+    /// </summary>
     public void ClearPartners()
     {
         if (_world is null) return;
-        foreach (var f in _world.Fighters.Where(f => f != _player).ToList()) RemoveFighter(f);
+        foreach (var f in SparringRoster.Partners(_world.Fighters, _player, f => _levelWorld?.Characters.Of(f) is not null))
+            RemoveFighter(f);
     }
 
     /// <summary>Applies the roster's passive mode and aggression to every partner (each keeps its own seed).</summary>

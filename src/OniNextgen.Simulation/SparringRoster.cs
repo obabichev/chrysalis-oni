@@ -33,6 +33,14 @@ public sealed class SparringRoster
         Weapons = new[] { NoWeapon }.Concat(weapons ?? Array.Empty<string>()).ToList();
     }
 
+    /// <summary>
+    /// The sparring partners among <paramref name="fighters"/> (debug key X clears them): fighters with a
+    /// <see cref="SparringBrain"/> of their own that are neither the player nor known to the scripts. Level and script
+    /// characters stay, so clearing never removes a character a script may still wait on.
+    /// </summary>
+    public static IReadOnlyList<Fighter> Partners(IEnumerable<Fighter> fighters, Fighter? player, Func<Fighter, bool> scriptKnown) =>
+        fighters.Where(f => f != player && f.Brain is SparringBrain && !scriptKnown(f)).ToList();
+
     /// <summary>The weapon choice that leaves a partner unarmed.</summary>
     public const string NoWeapon = "none";
 

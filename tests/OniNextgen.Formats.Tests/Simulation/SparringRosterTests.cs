@@ -104,4 +104,17 @@ public class SparringRosterTests
 
     private static void AssertNear(Vector3 expected, Vector3? actual) =>
         Assert.True(actual is { } a && Vector3.Distance(expected, a) < 1e-3f, $"expected {expected}, got {actual}");
+
+    [Fact]
+    public void Clearing_partners_takes_only_spawned_sparring_partners_not_the_player_or_script_characters()
+    {
+        var (world, walker, _) = PathFollowerTests.World(new[] { PathFollowerTests.Flag(1, 0, 50) }, Array.Empty<OniNextgen.Formats.Templates.PatrolPath>());
+        var player = world.Player!;
+        var partner = world.Combat.Spawn(CombatDriver.Konoko, new Vector3(0, 0, 30), 0, new SparringBrain(new SparringSettings()));
+        var second = world.Combat.Spawn(CombatDriver.Konoko, new Vector3(30, 0, 0), 0, new SparringBrain(new SparringSettings()));
+        walker.Brain = new SparringBrain(new SparringSettings());   // a script character with a fight brain stays too
+        Assert.Equal(new[] { partner, second },
+            SparringRoster.Partners(world.Combat.Fighters, player, f => world.Characters.Of(f) is not null));
+    }
 }
+
