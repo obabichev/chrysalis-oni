@@ -235,7 +235,8 @@ public sealed partial class SoundPlayer : Node
             }
             else if (start)
             {
-                _scriptSlots[a.Slot] = (a.Name, StartAmbient(a.Name, null, a.Bus, SoundPriority.Highest, a.Volume));
+                // Kept voices: nothing steals a slot's voice (a stolen one would not restart).
+                _scriptSlots[a.Slot] = (a.Name, StartAmbient(a.Name, null, a.Bus, SoundPriority.Highest, a.Volume, keep: true));
             }
         }
     }
@@ -297,14 +298,14 @@ public sealed partial class SoundPlayer : Node
     /// (sound.md §6.5) or gets no voice. <paramref name="priority"/> null = the record's.
     /// </summary>
     private Ambient? StartAmbient(string name, NVector3? at, SoundBus bus, SoundPriority? priority, float volume, bool distance = true,
-        float pitch = 1)
+        float pitch = 1, bool keep = false)
     {
         var library = _world!.Data.Sounds;
         if (library.Ambient(name) is not { } record) return null;
         if (_ambients.Count(a => !a.Stopping && a.Record == record) >= Math.Max(1, record.Threshold)) return null;
         var ambient = new Ambient(this, record, new AmbientPlayback(record, library, _random), bus, priority ?? record.Priority, at, distance)
         {
-            CallVolume = volume, Pitch = pitch,
+            CallVolume = volume, Pitch = pitch, Keep = keep,
         };
         if (!ambient.Begin()) return null;
         _ambients.Add(ambient);
@@ -435,6 +436,9 @@ public sealed partial class SoundPlayer : Node
         public SoundPriority Priority => priority;
         public NVector3? At => at;
 
+        /// <summary>A script slot's music or ambient: its voices are never stolen (<see cref="VoicePool.Take"/>).</summary>
+        public bool Keep { get; init; }
+
         /// <summary>The distance factor applies (not for placed volumes: the mixer's level has it).</summary>
         public bool UsesDistance => distance;
 
@@ -540,7 +544,7 @@ public sealed partial class SoundPlayer : Node
                 var owner = ambient.Owner;
                 var feet = ambient.UsesDistance ? (ambient.Record.MinDistance, ambient.Record.MaxDistance) : ((float, float)?)null;
                 var sound = new Sound(owner, null, ambient.Bus, ambient.At, feet, 1);
-                if (owner._pool.Take(ambient.Priority, first.Channels, sound.Loudness(1)) is not { } index) return null;
+                if (owner._pool.Take(ambient.Priority, first.Channels, sound.Loudness(1), ambient.Keep) is not { } index) return null;
                 var stream = new AudioStreamGenerator { MixRate = first.SampleRate, BufferLength = TrackBufferSeconds };
                 sound.Begin(index, stream, ambient.Pitch);
                 var track = new Track(ambient, number, sound, first.SampleRate) { _segment = first };

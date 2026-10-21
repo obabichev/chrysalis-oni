@@ -49,6 +49,21 @@ public class SoundMathTests
         Assert.Equal(32, new VoicePool().Count);
     }
 
+    [Fact]
+    public void A_kept_voice_music_or_a_script_ambient_is_never_stolen()
+    {
+        var pool = new VoicePool(2);
+        Assert.Equal(0, pool.Take(SoundPriority.Highest, 2, 0.05f, keep: true));
+        Assert.Equal(1, pool.Take(SoundPriority.Highest, 1, 1));
+        // A Highest line takes the other Highest voice, never the kept one (though quieter).
+        Assert.Equal(1, pool.Take(SoundPriority.Highest, 1, 1));
+        pool.Release(1);
+        Assert.Equal(1, pool.Take(SoundPriority.Highest, 1, 1, keep: true));
+        Assert.Null(pool.Take(SoundPriority.Highest, 1, 1));
+        pool.Release(0);
+        Assert.Equal(0, pool.Take(SoundPriority.Low, 1, 1));   // released, the voice is free again
+    }
+
     private static PlacedSound Box(string ambient) =>
         new(1, new Vector3(100, 0, 0), Vector3.Zero, ambient, SoundVolumeShape.Box, new Vector3(-10, -10, -10), new Vector3(10, 10, 10), 0, 0, 1, 1);
 

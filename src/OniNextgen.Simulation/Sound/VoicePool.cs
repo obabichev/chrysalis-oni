@@ -7,24 +7,28 @@ namespace OniNextgen.Simulation;
 /// original had about 16, split by channel count; ours is one pool). A new sound takes, in order: a free voice; the
 /// voice playing the lowest priority below its own (stopping it); a voice of lower or equal priority whose volume is
 /// at most 0.1; the quietest voice of lower or equal priority. Otherwise it does not play (null). Dialogue, music and
-/// script ambients are asked for at Highest, so nothing lower ever takes their voice.
+/// script ambients are asked for at Highest, so nothing lower ever takes their voice; music and script ambients also
+/// keep theirs (<c>keep</c>: never taken while busy, ours), since the player does not restart a slot whose voice went.
 /// </summary>
 public sealed class VoicePool
 {
     /// <summary>A voice this quiet may be taken by an equal priority [L].</summary>
     public const float QuietVolume = 0.1f;
 
-    private readonly (bool Busy, SoundPriority Priority, int Channels, float Volume)[] _voices;
+    private readonly (bool Busy, SoundPriority Priority, int Channels, float Volume, bool Kept)[] _voices;
 
-    public VoicePool(int voices = 32) => _voices = new (bool, SoundPriority, int, float)[voices];
+    public VoicePool(int voices = 32) => _voices = new (bool, SoundPriority, int, float, bool)[voices];
 
     public int Count => _voices.Length;
 
     /// <summary>The voices playing now.</summary>
     public int Busy => _voices.Count(v => v.Busy);
 
-    /// <summary>A voice for a sound (the one it replaces, if any, must be stopped by the caller), or null.</summary>
-    public int? Take(SoundPriority priority, int channels, float volume)
+    /// <summary>
+    /// A voice for a sound (the one it replaces, if any, must be stopped by the caller), or null; a <paramref name="keep"/>
+    /// voice is never taken from its sound.
+    /// </summary>
+    public int? Take(SoundPriority priority, int channels, float volume, bool keep = false)
     {
         int? chosen = Free();
         chosen ??= Best(i => _voices[i].Priority < priority, (a, b) => _voices[a].Priority != _voices[b].Priority
@@ -32,7 +36,7 @@ public sealed class VoicePool
             : _voices[a].Volume < _voices[b].Volume);
         chosen ??= Best(i => _voices[i].Priority <= priority && _voices[i].Volume <= QuietVolume, (a, b) => _voices[a].Volume < _voices[b].Volume);
         chosen ??= Best(i => _voices[i].Priority <= priority, (a, b) => _voices[a].Volume < _voices[b].Volume);
-        if (chosen is { } voice) _voices[voice] = (true, priority, channels, volume);
+        if (chosen is { } voice) _voices[voice] = (true, priority, channels, volume, keep);
         return chosen;
     }
 
@@ -59,7 +63,7 @@ public sealed class VoicePool
     {
         int? best = null;
         for (int i = 0; i < _voices.Length; i++)
-            if (_voices[i].Busy && allowed(i) && (best is null || better(i, best.Value))) best = i;
+            if (_voices[i].Busy && !_voices[i].Kept && allowed(i) && (best is null || better(i, best.Value))) best = i;
         return best;
     }
 }
