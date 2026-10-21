@@ -111,6 +111,7 @@ public partial class Main : Node3D
         _play.LevelWon += () => Callable.From(OnLevelWon).CallDeferred();
         _play.PlaythroughEnded += OnPlaythroughEnded;
         _play.RangeFailed += message => Fail($"Range: {message}");
+        _play.StartFailed += message => Fail($"Could not start level {_levelNumber}:\n\n{message}", () => _picker.Show());
 
         var ui = new CanvasLayer();
         AddChild(ui);

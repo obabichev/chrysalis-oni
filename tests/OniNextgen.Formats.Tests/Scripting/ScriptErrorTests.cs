@@ -120,4 +120,24 @@ public class ScriptErrorTests
         Assert.Equal(("flaky: gave up", "f"), (Assert.Single(s.Errors).Message, s.Errors.Single().Function));
         Assert.Equal(ScriptTaskState.Finished, f!.State);
     }
+
+    [Fact]
+    public void A_command_handler_that_throws_ends_only_its_task_with_a_script_error_naming_the_command()
+    {
+        int calls = 0;
+        var s = Scripts("func f\n{\nsay f\nboom\nsay never\n}\nfunc g\n{\nsleep 1\nboom_later\nsay never\n}\n"
+            + "func h\n{\nsleep 1\nsay h\n}\nfunc main\n{\nfork f\nfork g\nfork h\nsay main\n}");
+        s.Commands.Register("boom", "", _ => throw new InvalidOperationException("handler bug"));
+        s.Commands.Register("boom_later", "", _ => ++calls < 2 ? CommandResult.Stall : throw new KeyNotFoundException("gone"));
+        s.Engine.RunMain();
+        Assert.Equal(new[] { "0 f", "0 main" }, s.Calls);
+        Tick(s, 1);
+        Tick(s, 2);
+        Assert.Equal(new[] { "0 f", "0 main", "1 h" }, s.Calls);
+        Assert.Equal(new[] { ("boom: internal error InvalidOperationException: handler bug", "f", 4),
+                ("boom_later: internal error KeyNotFoundException: gone", "g", 10) },
+            s.Errors.Select(e => (e.Message, e.Function!, e.Pos.Line)));
+        Assert.Empty(s.Engine.Tasks);
+    }
 }
+

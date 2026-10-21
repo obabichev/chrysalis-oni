@@ -213,6 +213,9 @@ public partial class PlayMode : Node3D
     /// <summary>Raised after a tick in which <c>save_game</c> stored a continue (<see cref="LevelFlow.Continue"/>; Main writes the file).</summary>
     public event Action<Checkpoint>? CheckpointSaved;
 
+    /// <summary>Raised when the level world fails to start (a bug or unexpected data; Main shows the error).</summary>
+    public event Action<string>? StartFailed;
+
     /// <summary>Raised once when the level is won (<see cref="LevelOutcome.Won"/>; Main loads the next level).</summary>
     public event Action? LevelWon;
 
@@ -498,11 +501,22 @@ public partial class PlayMode : Node3D
     private bool BeginLevel()
     {
         if (_collision!.FindFloor(_startAt, 25, SpawnSearch) is null && ++_spawnTicks < SpawnTicks) return false;
-        _levelWorld!.Start();
-        _lastContinue = _levelWorld.Flow.Continue;
-        _player = _levelWorld.Player ?? throw new InvalidOperationException($"level {_levelWorld.Data.Number}: no player spawned");
-        AddView(_player, _setup!.Character);
+        // Set first: a start that throws must not be retried every tick (the world refuses a second start).
         _started = true;
+        try
+        {
+            _levelWorld!.Start();
+            _lastContinue = _levelWorld.Flow.Continue;
+            _player = _levelWorld.Player ?? throw new InvalidOperationException($"level {_levelWorld.Data.Number}: no player spawned");
+        }
+        catch (Exception e)
+        {
+            GD.PushError(e.ToString());
+            _player = null;   // the world stays frozen (no player) until Main leaves the level
+            StartFailed?.Invoke(e.Message);
+            return false;
+        }
+        AddView(_player, _setup!.Character);
         SyncPieces();
         var start = _player.Controller;
         var data = _levelWorld.Data;

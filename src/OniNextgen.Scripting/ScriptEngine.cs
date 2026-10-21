@@ -529,7 +529,18 @@ public sealed class ScriptEngine(CommandRegistry commands, EngineVariables varia
     {
         if (Log.Tracing) Log.Trace($"{pos} {info.Name}({string.Join(", ", match.Values)}){(isRetry ? " again" : "")}");
         if (info.Kind == CommandKind.Stub) Log.Stub(info.Name, pos);
-        return info.Handler(new CommandContext(info.Name, match, pos, this, function, task, isRetry));
+        try
+        {
+            return info.Handler(new CommandContext(info.Name, match, pos, this, function, task, isRetry));
+        }
+        catch (Exception e) when (e is not ScriptError)
+        {
+            // A handler bug must not unwind out of the tick (R-BslErrors: an error ends only its own task). The stack
+            // goes to the log once per command, as a debug line.
+            if (_warned.Add(info.Name + "\ninternal"))
+                Log.Report(new BslDiagnostic(BslSeverity.Debug, pos, $"{info.Name}: internal error\n{e}", function));
+            throw new ScriptError(pos, $"{info.Name}: internal error {e.GetType().Name}: {e.Message}");
+        }
     }
 
     internal void WarnOnce(CommandContext call, string message)
