@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text;
+using OniNextgen.Formats.Container;
 using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
 using OniNextgen.Formats.Tests.Support;
@@ -172,6 +173,49 @@ public class CheckpointTests
         Assert.Null(JsonCheckpointStore.Parse("").Latest(1));
         Assert.Throws<FormatException>(() => JsonCheckpointStore.Parse("{\"version\":1}"));
         Assert.Throws<FormatException>(() => JsonCheckpointStore.Parse("not json"));
+    }
+
+    [Theory]
+    [InlineData("{\"version\":1,\"latest\":{\"99999999999\":1},\"checkpoints\":[]}")]   // OverflowException
+    [InlineData("{\"version\":1,\"latest\":{\"x\":1},\"checkpoints\":[]}")]
+    [InlineData("{\"version\":1,\"latest\":{},\"checkpoints\":[{\"level\":1}]}")]
+    [InlineData("{\"version\":1,\"latest\":{},\"checkpoints\":[{\"level\":1,\"savePoint\":1,\"position\":[1]}]}")]
+    [InlineData("[]")]
+    [InlineData("{\"version\":\"1\"}")]
+    public void Any_malformed_continue_file_is_a_format_error(string json)
+    {
+        Assert.Throws<FormatException>(() => JsonCheckpointStore.Parse(json));
+    }
+
+    [Fact]
+    public void A_corrupt_or_missing_continue_file_loads_as_an_empty_store_with_a_warning()
+    {
+        using var dir = new TempDir();
+        var warnings = new List<string>();
+        string corrupt = dir.Write("checkpoints-ae.json", Encoding.UTF8.GetBytes("{\"version\":1,\"latest\":{\"99999999999\":1},\"checkpoints\":[]}"));
+        Assert.Null(JsonCheckpointStore.Load(corrupt, warnings.Add).Latest(1));
+        Assert.Single(warnings);
+        Assert.Null(JsonCheckpointStore.Load(Path.Combine(dir.Path, "none.json"), warnings.Add).Latest(1));
+        Assert.Single(warnings);   // a missing file is simply no continues
+    }
+
+    [Fact]
+    public void A_store_is_saved_atomically_and_each_data_set_has_its_own_file()
+    {
+        Assert.NotEqual(JsonCheckpointStore.FileName(DataEdition.AnniversaryEdition), JsonCheckpointStore.FileName(DataEdition.Vanilla));
+        using var dir = new TempDir();
+        string ae = Path.Combine(dir.Path, JsonCheckpointStore.FileName(DataEdition.AnniversaryEdition));
+        string vanilla = Path.Combine(dir.Path, JsonCheckpointStore.FileName(DataEdition.Vanilla));
+        var store = new JsonCheckpointStore();
+        store.Put(Sample(point: 5));
+        store.Save(ae);
+        store.Put(Sample(point: 3));
+        store.Save(ae);   // over the existing file
+        var warnings = new List<string>();
+        Assert.Equal(3, JsonCheckpointStore.Load(ae, warnings.Add).Latest(1));
+        Assert.Null(JsonCheckpointStore.Load(vanilla, warnings.Add).Latest(1));
+        Assert.Empty(warnings);
+        Assert.Equal(new[] { ae }, Directory.GetFiles(dir.Path));   // no temporary file left behind
     }
 
     [Fact]

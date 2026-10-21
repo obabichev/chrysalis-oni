@@ -16,8 +16,8 @@ namespace OniNextgen.Game;
 /// <summary>
 /// Viewer entry point: data folder → start screen (Levels or Characters) → background load → fly-through with debug
 /// tools and placed characters, Play (Konoko under the movement controller, the level's scripts running), or the
-/// Characters mode. Milestone 5a Task 30: the level's continues live in <c>user://checkpoints.json</c> (read and written
-/// by interactive runs only; unattended runs keep theirs in memory and never touch the file); the death screen retries
+/// Characters mode. Milestone 5a Task 30: the level's continues live in <c>user://checkpoints-ae.json</c> or
+/// <c>user://checkpoints-vanilla.json</c>, one file per data set (read and written by interactive runs only; unattended runs keep theirs in memory and never touch the file); the death screen retries
 /// from the level's latest save point or restarts it; a won level loads the next one (<see cref="LevelOrder"/>) at save
 /// point 0 with nothing carried over.
 /// </summary>
@@ -29,8 +29,9 @@ public partial class Main : Node3D
     /// </summary>
     private const double BatchTimeoutSeconds = 180;
 
-    /// <summary>The continues file (spec §7.30), in the OS user-data folder.</summary>
-    public const string CheckpointsPath = "user://checkpoints.json";
+    /// <summary>The continues file of the loaded data set (spec §7.30), in the OS user-data folder.</summary>
+    private string CheckpointsPath => ProjectSettings.GlobalizePath(
+        "user://" + JsonCheckpointStore.FileName(_data?.Edition ?? DataEdition.AnniversaryEdition));
 
     private readonly Settings _settings = Settings.Load();
     private readonly ViewerArgs _args = ViewerArgs.Parse(OS.GetCmdlineUserArgs());
@@ -253,6 +254,7 @@ public partial class Main : Node3D
         _data?.Dispose();
         _data = data;
         _weapons = null;
+        _checkpoints = null;   // each data set has its own continues
         if (remember)
         {
             _settings.DataFolder = folder;
@@ -541,8 +543,8 @@ public partial class Main : Node3D
     }
 
     /// <summary>
-    /// The continues (spec §7.30): an interactive run reads <see cref="CheckpointsPath"/> once (an unreadable file is
-    /// logged and replaced by an empty store); an unattended run starts empty and never writes, so checks never touch
+    /// The continues (spec §7.30): an interactive run reads <see cref="CheckpointsPath"/> once per data set (an unreadable
+    /// or corrupt file is logged and replaced by an empty store); an unattended run starts empty and never writes, so checks never touch
     /// the player's saves.
     /// </summary>
     private JsonCheckpointStore Checkpoints
@@ -550,18 +552,7 @@ public partial class Main : Node3D
         get
         {
             if (_checkpoints is not null) return _checkpoints;
-            string json = "";
-            if (!_args.Batch && Godot.FileAccess.FileExists(CheckpointsPath))
-                json = Godot.FileAccess.GetFileAsString(CheckpointsPath);
-            try
-            {
-                _checkpoints = JsonCheckpointStore.Parse(json);
-            }
-            catch (FormatException ex)
-            {
-                GD.PushWarning($"{CheckpointsPath}: {ex.Message}; starting without stored continues");
-                _checkpoints = JsonCheckpointStore.Parse("");
-            }
+            _checkpoints = _args.Batch ? new JsonCheckpointStore() : JsonCheckpointStore.Load(CheckpointsPath, w => GD.PushWarning(w));
             return _checkpoints;
         }
     }
@@ -571,13 +562,14 @@ public partial class Main : Node3D
     {
         GD.Print($"checkpoint: level {saved.Level} save point {saved.SavePoint}");
         if (_args.Batch) return;
-        using var file = Godot.FileAccess.Open(CheckpointsPath, Godot.FileAccess.ModeFlags.Write);
-        if (file is null)
+        try
         {
-            GD.PushWarning($"{CheckpointsPath}: {Godot.FileAccess.GetOpenError()}");
-            return;
+            Checkpoints.Save(CheckpointsPath);
         }
-        file.StoreString(Checkpoints.ToJson());
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            GD.PushWarning($"{CheckpointsPath}: {ex.Message}");
+        }
     }
 
     /// <summary>

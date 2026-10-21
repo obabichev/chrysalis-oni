@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Text;
 using System.Text.Json;
+using OniNextgen.Formats.Container;
 
 namespace OniNextgen.Simulation;
 
@@ -77,8 +78,10 @@ public sealed class MemoryCheckpointStore : ICheckpointStore
 }
 
 /// <summary>
-/// Continues as JSON text (spec §7.30: <c>user://checkpoints.json</c>; the file itself is read and written by the
-/// game): <c>{"version":1,"latest":{"1":5},"checkpoints":[{"level":1,"savePoint":5,"position":[x,y,z],…}]}</c>.
+/// Continues as JSON text (spec §7.30), one file per data set (<see cref="FileName"/>, in the game's user folder) so the
+/// Anniversary Edition and vanilla continues never mix:
+/// <c>{"version":1,"latest":{"1":5},"checkpoints":[{"level":1,"savePoint":5,"position":[x,y,z],…}]}</c>. A corrupt file
+/// loads as no continues (a warning); a save writes a temporary file and moves it over the old one.
 /// </summary>
 public sealed class JsonCheckpointStore : ICheckpointStore
 {
@@ -94,8 +97,47 @@ public sealed class JsonCheckpointStore : ICheckpointStore
 
     public void Clear(int level) => _store.Clear(level);
 
+    /// <summary>The continue file of a data set: <c>checkpoints-ae.json</c> or <c>checkpoints-vanilla.json</c>.</summary>
+    public static string FileName(DataEdition edition) =>
+        edition == DataEdition.AnniversaryEdition ? "checkpoints-ae.json" : "checkpoints-vanilla.json";
+
+    /// <summary>
+    /// Reads the continue file at <paramref name="path"/>: none there is an empty store; an unreadable or corrupt one is
+    /// an empty store and a <paramref name="warn"/>ing (the next save replaces it).
+    /// </summary>
+    public static JsonCheckpointStore Load(string path, Action<string> warn)
+    {
+        try
+        {
+            return File.Exists(path) ? Parse(File.ReadAllText(path)) : new JsonCheckpointStore();
+        }
+        catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
+        {
+            warn($"{path}: {e.Message}; starting without stored continues");
+            return new JsonCheckpointStore();
+        }
+    }
+
+    /// <summary>
+    /// Writes the store to <paramref name="path"/> atomically: a uniquely named temporary file next to it, moved over the
+    /// old file only once complete (a failed or concurrent save never leaves a half-written file).
+    /// </summary>
+    public void Save(string path)
+    {
+        string temp = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllText(temp, ToJson());
+            File.Move(temp, path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temp)) File.Delete(temp);
+        }
+    }
+
     /// <summary>Reads stored continues; an empty text is an empty store.</summary>
-    /// <exception cref="FormatException">The text is not a continue file.</exception>
+    /// <exception cref="FormatException">The text is not a continue file (anything malformed, e.g. a level number out of range).</exception>
     public static JsonCheckpointStore Parse(string json)
     {
         var store = new JsonCheckpointStore();
@@ -122,7 +164,8 @@ public sealed class JsonCheckpointStore : ICheckpointStore
             foreach (var latest in root.GetProperty("latest").EnumerateObject())
                 store._store.SetLatest(int.Parse(latest.Name, CultureInfo.InvariantCulture), latest.Value.GetInt32());
         }
-        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or IndexOutOfRangeException)
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException
+                                       or IndexOutOfRangeException or OverflowException or ArgumentException)
         {
             throw new FormatException($"not a checkpoint file: {e.Message}", e);
         }

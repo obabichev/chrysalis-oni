@@ -405,11 +405,11 @@ critical-time condition sound of the last 10 s is not reproduced. Measured on a 
 point 5 spawns `WH_Thug_A`, `WH_Striker_B/C/D`, locks door 48, restores, opens `warehouse_splash_screen`, and 7 ticks
 after the splash `train_timer` starts a 10,800-tick countdown to `OutroLose`; level 2 at point 0 begins its intro's
 cutscene on tick 14; at point 1 no cutscene runs and `set_objective_1` prints on tick 30 (objective 1, silent after
-the restore). Continues live in the game's `user://checkpoints.json` (`JsonCheckpointStore`); a retry or restart
+the restore). Continues live in the game's `user://checkpoints-ae.json` or `user://checkpoints-vanilla.json`, one file per data set (`JsonCheckpointStore`); a retry or restart
 builds a new world from the level data, so nothing of the old run survives (Review Focus 2's test).
 
-**As built in Play (milestone 5a Tasks 30–31).** An interactive run reads `checkpoints.json` once and writes it after
-every `save_game`; unattended runs (checks, screenshots) keep continues in memory and never touch the file, so
+**As built in Play (milestone 5a Tasks 30–31).** An interactive run reads its data set's checkpoint file once (a corrupt one
+is a warning and no continues) and writes it after every `save_game` (a temporary file moved over the old one); unattended runs (checks, screenshots) keep continues in memory and never touch the file, so
 `--from-save=K` in a check enters point K with no continue (the level's own `restore_game` then restores nothing and
 Konoko stays at her placement). The death screen's Retry enters the level's latest stored point, Restart point 0;
 `win` loads the next level of `LevelOrder` at point 0, nothing carried over (level 1's end gives level 2's Konoko her

@@ -112,7 +112,8 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
 
   **Death, save points and the next level:** when Konoko dies the level's own fade plays, then a screen offers
   *Retry from last save point* (Enter) and *Restart level* (R). The level's autosaves (`save_game`, shown as
-  "autosave") are kept per level in Godot's user folder (`checkpoints.json`; on macOS
+  "autosave") are kept per level in Godot's user folder, one file per data set (`checkpoints-ae.json`,
+  `checkpoints-vanilla.json`; on macOS
   `~/Library/Application Support/Godot/app_userdata/oni-nextgen/`), so a retry also works after quitting. When a
   level is won the next one loads at its start (level 1 → level 2 → 3 → 4 → 6 → 8 …); nothing carries over, as in
   Oni: each level starts Konoko with what it places. After level 19 Play returns to the level list.
@@ -162,7 +163,7 @@ pictures a moment deep in the level). Sound and text: `--mute` (the sound player
 `--no-intro` (no intro video), `--keep-modals` (an unattended run shows the scripts' text pages and splash screens
 instead of closing them, for screenshots). `--input`, `--exec`, `--spawn`, `--duel`, `--range`, `--from-save` and
 `--script-check` apply to the level `--level` names, not to the next level a win loads. Unattended runs keep save
-points in memory and never write `checkpoints.json`; they never capture the mouse.
+points in memory and never write the checkpoint files; they never capture the mouse.
 
 Caveats:
 - The Godot editor builds C# with the system dotnet (`/usr/local/share/dotnet`, currently 6.0) and ignores `~/.dotnet`.
