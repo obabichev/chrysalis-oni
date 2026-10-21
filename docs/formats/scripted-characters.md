@@ -561,6 +561,16 @@ Blocked segments that matter for finishing level 1 or starting level 2:
   0x064) below the maximum, one point a tick above it, and above the maximum health falls back one point per 11
   ticks [L, D]. Not reproduced yet: damage eating 2.5 × itself of the pending hypo, and the death drops of §10.1.
 - `chr_envanim` / `playback` interplay with the brain is in `cutscenes.md`.
+- As built (milestone 5a Task 18, the ruling "Routes" replaces R-Move's 4-failure rule): a move point is skipped when
+  the character has not come 2 units closer in 120 ticks (`unstick <character> <path> #<point>` in the log); a face or
+  guard point stays "arrived" once its flag is within 4 units (the stop's slide does not send it back); creep and
+  crouch first crouch in place (a crouch pressed while moving would roll) and move upright when the class has no crouch
+  walk or run (strikers); looks, glances and scans are instant (no head aim). A path that runs through its instant
+  points back to where it started in one tick ends with a warning. The stand-in fights the nearest hostile within 300
+  units (the sparring brain's sight range, through walls), unless locked in or passive; a revived character
+  (`chr_set_health`/`chr_full_health` on a dead one) starts its job again. Measured on flat floors (both sets):
+  level 1's 23 `ai2_dopath` pairs and 40 job paths, level 2's 5 and 31 all run with no unstick; level 1's `WH_Thug_A`
+  guard point at flag 19 is skipped as a missing object.
 
 ## Spec amendments (proposed)
 

@@ -102,7 +102,7 @@ public class SpawnTests
         Assert.Equal(MathF.PI / 2, t.Facing, 4);
         var w = world.Characters.Find(BslValue.Of("weak"))!.Fighter;
         Assert.Equal((1, Teams.TCTF), (w.Health, w.Team));   // at least 1
-        Assert.IsType<IdleBrain>(w.Brain);
+        Assert.IsType<ScriptedBrain>(w.Brain);   // the level world's brain factory: the scripted brain
     }
 
     [Fact]

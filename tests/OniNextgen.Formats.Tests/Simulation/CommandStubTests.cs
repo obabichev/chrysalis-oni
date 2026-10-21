@@ -21,9 +21,10 @@ public class CommandStubTests
         Assert.All(names, n => Assert.True(world.Commands.Contains(n), n));
         Assert.Equal(new[]
             {
-                "ai2_spawn", "chr_changeteam", "chr_create", "chr_death_lock", "chr_delete", "chr_forceholster", "chr_full_health",
-                "chr_giveweapon", "chr_has_empty_weapon", "chr_has_lsi", "chr_inv_reset", "chr_invincible", "chr_is_player",
-                "chr_lock_active", "chr_nocollision", "chr_set_health", "chr_teleport", "dmsg", "door_close", "door_jam",
+                "ai2_allpassive", "ai2_attack", "ai2_dopath", "ai2_makeignoreplayer", "ai2_passive", "ai2_setjobstate",
+                "ai2_setmovementmode", "ai2_spawn", "chr_changeteam", "chr_create", "chr_death_lock", "chr_delete", "chr_forceholster",
+                "chr_full_health", "chr_giveweapon", "chr_has_empty_weapon", "chr_has_lsi", "chr_inv_reset", "chr_invincible",
+                "chr_is_player", "chr_lock_active", "chr_neutral", "chr_nocollision", "chr_set_health", "chr_teleport", "dmsg", "door_close", "door_jam",
                 "door_lock", "door_open", "door_unjam", "door_unlock", "dprint", "env_anim", "env_broken", "env_setanim",
                 "env_show", "give_powerup", "gl_fog_start_changeto", "gs_farclipplane_set", "input", "lock_keys", "obj_create",
                 "obj_kill", "obj_show", "particle", "powerup_spawn", "trig_activate", "trig_deactivate", "trig_hide",

@@ -150,6 +150,9 @@ public sealed class ScriptCharacters : ILevelSystem
     /// <summary>Raised when a character leaves the world without dying (deleted) or its body is recycled.</summary>
     public event Action<ScriptCharacter>? Removed;
 
+    /// <summary>Raised when <c>chr_set_health</c> or <c>chr_full_health</c> brings a dead character back (R-Death: its AI restarts its job).</summary>
+    public event Action<ScriptCharacter>? Revived;
+
     public ScriptCharacter? Of(Fighter fighter) => _all.FirstOrDefault(c => c.Fighter == fighter);
 
     /// <summary>
@@ -275,8 +278,8 @@ public sealed class ScriptCharacters : ILevelSystem
             if (_world.Data.Objects.Flags.TryGetValue(c.Int(1), out var flag)) ch.Fighter.Controller.Teleport(flag.Position);
             else c.Missing("flag", c.Int(1).ToString(CultureInfo.InvariantCulture));
         }));
-        commands.Register("chr_set_health", $"{Who} hit_points:int", c => With(c, ch => ch.Fighter.SetHealth(c.Int(1)), dead: true));
-        commands.Register("chr_full_health", Who, c => With(c, ch => ch.Fighter.SetHealth(ch.Fighter.MaxHealth), dead: true));
+        commands.Register("chr_set_health", $"{Who} hit_points:int", c => With(c, ch => SetHealth(ch, c.Int(1)), dead: true));
+        commands.Register("chr_full_health", Who, c => With(c, ch => SetHealth(ch, ch.Fighter.MaxHealth), dead: true));
         commands.Register("chr_giveweapon", $"{Who} weapon_name:string", c => With(c, ch =>
         {
             if (_world.Data.Armory.Find(c.Str(1)) is null) c.Missing("weapon", c.Str(1));
@@ -391,6 +394,14 @@ public sealed class ScriptCharacters : ILevelSystem
         _world.Register(fighter, name, scripts);
         character.Brain = BrainFactory(character);
         return character;
+    }
+
+    /// <summary>R-Death: health set, a dead character revived (<see cref="Revived"/>), or 0 kills.</summary>
+    private void SetHealth(ScriptCharacter character, int health)
+    {
+        bool dead = !character.Fighter.Alive;
+        character.Fighter.SetHealth(health);
+        if (dead && character.Fighter.Alive) Revived?.Invoke(character);
     }
 
     private void Drop(ScriptCharacter character)

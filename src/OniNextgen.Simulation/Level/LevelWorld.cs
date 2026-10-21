@@ -139,6 +139,9 @@ public sealed class LevelWorld
         Combat.Particles.Environment = Scenery;
         Add(Doors = new Doors(this, unlockAll: !options.Scripts || data.Scripts is null));
         Add(Characters = new ScriptCharacters(this));
+        // R-StandIn: every created AI gets the scripted brain (also those created inside Start, before main runs).
+        Add(Brains = new ScriptedBrains(this));
+        Characters.BrainFactory = c => new ScriptedBrain(this, c, new SparringSettings { Seed = c.Index });
         Add(new TriggerVolumes(this));
         Add(new LaserTriggers(this));
     }
@@ -196,6 +199,12 @@ public sealed class LevelWorld
 
     /// <summary>What <c>lock_keys</c> and <c>input</c> let through of the player's controls; applied before the brains think.</summary>
     public InputLock InputLock { get; } = new();
+
+    /// <summary>The scripted brains' commands and their unstick log (R-Path, R-StandIn).</summary>
+    public ScriptedBrains Brains { get; }
+
+    /// <summary><c>ai2_allpassive</c>: no scripted brain thinks (cutscenes set it too).</summary>
+    public bool AllPassive { get; set; }
 
     /// <summary>The system of type <typeparamref name="T"/>.</summary>
     /// <exception cref="InvalidOperationException">No such system was added.</exception>
