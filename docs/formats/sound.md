@@ -247,6 +247,26 @@ picture `TXMPwh_1` and two text paragraphs); level 2: 4 pages; level 3…19: 6, 
 not used by levels 1–2. AE level0 adds 27 `IGSt` with English text (e.g. a diary note, a disarm hint) that vanilla lacks; level files 1–19
 have identical text in both sets [D].
 
+### 5.7 As built (milestone 5a Task 22)
+
+- Messages: the message area keeps the newest 10 texts (a full area drops its oldest) [L]; a text's alpha is 1 until
+  its last 64 ticks, then falls linearly to 0; `message_remove` cuts a longer (or endless) display to 64 ticks from
+  now. The subtitle fallback looks up the name without its first character with the §5.1 rule (which itself drops a
+  character before digit keys) and shows it in the subtitle area. A name found nowhere is the missing object
+  `message <name>`. `dmsg` shows its text for 600 ticks [L] and is still the debug line.
+- Subtitles: a dialogue start (not silent) shows its subtitle from the line's tick until its end + 60 ticks, in the
+  console area while the letterbox is up, else the subtitle area; a new line replaces the shown one (the original
+  stacked them). Subtitles are not part of the world's state hash.
+- Objectives [L]: a non-silent new page makes a prompt pending: at once (`objective_new`) and then every 1,800 ticks
+  (`objective_prompt`) the `new_objective` message shows for 240 ticks (unless shown), no sound while the letterbox is
+  up, nothing while `ui_suppress_prompt` is set, until the player looks at the objective (the O key). An objective
+  set within **300 ticks** of `restore_game` is silent (the plan's ruling said 60; the engine's constant is 300).
+  `target_set f 0` turns the compass off; a target within 10 units of the current one is ignored.
+- Modal screens: `text_console` (missing console: `text console <name>`, nothing opens) and `splash_screen` open the
+  modal and stall; a second one waits until the first is dismissed; after the dismissal the task continues at the
+  game time of the tick that opened it. All 95 message names, the 13 + 5 text consoles and the `target_set` flags of
+  levels 1–2 exist (both sets); level 1 names the splash screens `training_splash_screen` and `warehouse_splash_screen`.
+
 ## 6. Playback rules (original) [L]
 
 ### 6.1 Voices and priority

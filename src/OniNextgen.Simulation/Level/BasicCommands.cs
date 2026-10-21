@@ -3,8 +3,8 @@ using OniNextgen.Scripting;
 namespace OniNextgen.Simulation;
 
 /// <summary>
-/// The commands and engine variables no level system owns (bsl.md §9, R-BslDebug): <c>dprint</c> and <c>dmsg</c> (the
-/// debug line), the fog and far clip plane, <c>save_point</c>, and the flags scripts assign: <c>wp_disable_fade</c>
+/// The commands and engine variables no level system owns (bsl.md §9, R-BslDebug): <c>dprint</c> (the debug line; the
+/// text state's <c>dmsg</c> also prints there), the fog and far clip plane, <c>save_point</c>, and the flags scripts assign: <c>wp_disable_fade</c>
 /// drives the fade of dropped weapons (R-Drop: set, they never fade; cleared, the configured setting holds), the
 /// others are kept for the systems that read them (<c>ui_suppress_prompt</c>, the cheats, <c>cm_distance</c>, …).
 /// </summary>
@@ -22,8 +22,6 @@ public static class BasicCommands
         var commands = world.Commands;
         var variables = world.Variables;
         commands.Register("dprint", "astring:string", c => Print(world, c));
-        // dmsg (AE only) is on-screen text in the original; until the message area exists it is the debug line too.
-        commands.Register("dmsg", "astring:string", c => Print(world, c));
         commands.Register("gs_farclipplane_set", "plane:float", c =>
         {
             world.Fog = world.Fog with { FarClip = c.Float(0) };

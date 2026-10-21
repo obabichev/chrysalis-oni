@@ -28,12 +28,13 @@ public static class LevelWorlds
     /// collision (its pieces' triangles in engine metres, as the loader builds them); <paramref name="particles"/> the
     /// level's particle library; <paramref name="collision"/> the level's character collision (its pieces' triangles in
     /// engine metres: what the doors measure their doorways by); <paramref name="armory"/> the weapons scripts can make;
-    /// <paramref name="sounds"/> and <paramref name="gameSounds"/> the level's sound records and game-sound sources.
+    /// <paramref name="sounds"/> and <paramref name="gameSounds"/> the level's sound records and game-sound sources;
+    /// <paramref name="text"/> its messages, subtitles, text consoles and objectives.
     /// </summary>
     public static LevelData Data(string[]? scripts = null, IReadOnlyList<CharacterPlacement>? placements = null,
         LevelObjects? objects = null, LevelPieces? pieces = null, int number = 1, LevelCharacterData? characters = null,
         ShotCollision? shots = null, ParticleLibrary? particles = null, LevelCollision? collision = null, Armory? armory = null,
-        SoundLibrary? sounds = null, GameSoundSources? gameSounds = null)
+        SoundLibrary? sounds = null, GameSoundSources? gameSounds = null, GameText? text = null)
     {
         ScriptLoad? load = null;
         if (scripts is not null)
@@ -66,6 +67,7 @@ public static class LevelWorlds
             Armory = armory ?? Armory.Empty,
             Sounds = sounds ?? SoundLibrary.Empty,
             GameSounds = gameSounds ?? GameSoundSources.Empty,
+            Text = text ?? GameText.Empty,
         };
     }
 

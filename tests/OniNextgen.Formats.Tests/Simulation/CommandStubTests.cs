@@ -29,12 +29,13 @@ public class CommandStubTests
                 "chr_set_health", "chr_talk", "chr_teleport", "chr_wait_animation", "chr_wait_animstate", "chr_wait_animtype",
                 "chr_wait_health", "dmsg", "door_close", "door_jam", "door_lock", "door_open", "door_unjam", "door_unlock",
                 "dprint", "env_anim", "env_broken", "env_setanim", "env_show", "give_powerup", "gl_fog_start_changeto",
-                "gs_farclipplane_set", "input", "lock_keys", "obj_create", "obj_kill", "obj_show", "particle",
-                "playback", "playback_block", "powerup_spawn", "sound_ambient_start", "sound_ambient_stop", "sound_ambient_volume",
-                "sound_dialog_play", "sound_dialog_play_block", "sound_dialog_play_interrupt", "sound_impulse_play",
-                "sound_music_start", "sound_music_stop", "sound_music_volume", "trig_activate", "trig_deactivate", "trig_hide",
-                "trig_reset", "trig_show", "trig_speed", "trigvolume_corpse", "trigvolume_count", "trigvolume_enable",
-                "trigvolume_kill", "trigvolume_reset", "weapon_spawn",
+                "gs_farclipplane_set", "input", "lock_keys", "message", "message_remove", "obj_create", "obj_kill", "obj_show",
+                "objective_set", "particle", "playback", "playback_block", "powerup_spawn", "sound_ambient_start",
+                "sound_ambient_stop", "sound_ambient_volume", "sound_dialog_play", "sound_dialog_play_block",
+                "sound_dialog_play_interrupt", "sound_impulse_play", "sound_music_start", "sound_music_stop",
+                "sound_music_volume", "splash_screen", "target_set", "text_console", "trig_activate", "trig_deactivate",
+                "trig_hide", "trig_reset", "trig_show", "trig_speed", "trigvolume_corpse", "trigvolume_count",
+                "trigvolume_enable", "trigvolume_kill", "trigvolume_reset", "ui_flash_element", "ui_show_element", "weapon_spawn",
             },
             names.Where(n => world.Commands.Find(n)!.Kind == CommandKind.Implemented).Order(StringComparer.Ordinal));
     }
@@ -68,7 +69,7 @@ public class CommandStubTests
     }
 
     [Fact]
-    public void Dprint_and_dmsg_set_the_debug_line()
+    public void Dprint_and_dmsg_set_the_debug_line_and_dmsg_also_shows_a_message()
     {
         var world = LevelWorlds.Box("func void main(void) { dprint(\"hello\"); dmsg(\"there\"); }");
         var printed = new List<string>();
@@ -76,6 +77,7 @@ public class CommandStubTests
         world.Start();
         Assert.Equal(new[] { "hello", "there" }, printed);
         Assert.Equal("there", world.DebugLine);
+        Assert.Equal("there", world.Text.Messages.Single().Text);
         Assert.Equal(0, world.Log.Errors);
     }
 

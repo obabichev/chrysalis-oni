@@ -22,7 +22,7 @@ public class LevelWorldRealDataTests(ITestOutputHelper output)
             {
                 using var level = LevelDataLoader.Load(data, number, armory);
                 var collision = BoxCollisionWorld.Flat(level.Player!.Placement.Position.Y);
-                var world = new LevelWorld(level, collision, collision, new LevelWorldOptions());
+                var world = new LevelWorld(level, collision, collision, new LevelWorldOptions { AutoDismissModals = true });   // level 1 opens its training splash
                 world.Start();
                 for (int i = 0; i < 600; i++) world.Step();
                 var log = world.Log;

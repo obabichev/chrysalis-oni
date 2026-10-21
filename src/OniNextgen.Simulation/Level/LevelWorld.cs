@@ -64,8 +64,11 @@ public enum LevelOutcome { Playing, Won, Lost }
 
 public enum ModalKind { TextConsole, Splash }
 
-/// <summary>A modal screen a script opened (R-BslModal): the world is frozen until it is dismissed; then its task continues.</summary>
-public sealed record ModalScreen(ModalKind Kind, string Name, ScriptTask? Task);
+/// <summary>
+/// A modal screen a script opened (R-BslModal): the world is frozen until it is dismissed; then its task continues. A
+/// text console carries its pages (R-TextConsole), a splash screen its texture's name (TXMB).
+/// </summary>
+public sealed record ModalScreen(ModalKind Kind, string Name, ScriptTask? Task, TextConsole? Console = null, string? Texture = null);
 
 /// <summary>The fog and the far clip plane the scripts set (bsl.md §9): colour 0–1, start and end as fractions of the depth range.</summary>
 public readonly record struct FogState(Vector3 Color, float Start, float End, float FarClip)
@@ -150,6 +153,8 @@ public sealed class LevelWorld
         Add(new TriggerVolumes(this));
         Add(new LaserTriggers(this));
         Add(GameSounds = new GameSounds(this));
+        // After the game sounds: the Presentation phase reads the tick's dialogue cues for the subtitles.
+        Add(Text = new TextState(this));
     }
 
     public LevelData Data { get; }
@@ -196,6 +201,9 @@ public sealed class LevelWorld
 
     /// <summary>The game's own sounds: animations, footsteps, pain, doors, laser triggers (sound.md §7).</summary>
     public GameSounds GameSounds { get; }
+
+    /// <summary>Messages, subtitles, objectives, the compass target, the HUD switches and the modal text screens (R-Message, R-Objective).</summary>
+    public TextState Text { get; }
 
     /// <summary>The environment particles by tag (R-Particles).</summary>
     public EnvironmentParticles EnvironmentParticles { get; }

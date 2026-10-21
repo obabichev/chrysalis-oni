@@ -21,7 +21,7 @@ public class DoorRealDataTests(ITestOutputHelper output)
             using var data = GameData.Open(folder);
             using var level = LevelDataLoader.Load(data, number, Armory.Load(data));
             var collision = BoxCollisionWorld.Flat(level.Player!.Placement.Position.Y);
-            yield return (set, new LevelWorld(level, collision, collision, new LevelWorldOptions { Scripts = scripts }));
+            yield return (set, new LevelWorld(level, collision, collision, new LevelWorldOptions { Scripts = scripts, AutoDismissModals = true }));
         }
     }
 

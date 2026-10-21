@@ -42,7 +42,7 @@ public class SoundClosureRealDataTests(ITestOutputHelper output)
             using var data = GameData.Open(folder);
             using var level = LevelDataLoader.Load(data, 1, Armory.Load(data));
             var floor = BoxCollisionWorld.Flat(level.Player!.Placement.Position.Y);
-            var world = new LevelWorld(level, floor, floor, new LevelWorldOptions());
+            var world = new LevelWorld(level, floor, floor, new LevelWorldOptions { AutoDismissModals = true });
             world.Start();
             var cues = world.Sound.Cues.ToList();
             ulong silentHash = 0;
@@ -60,7 +60,7 @@ public class SoundClosureRealDataTests(ITestOutputHelper output)
             Assert.Empty(level.Sounds.Warnings);
             Assert.Equal(0, world.Log.Errors);
 
-            var again = new LevelWorld(level, floor, floor, new LevelWorldOptions());
+            var again = new LevelWorld(level, floor, floor, new LevelWorldOptions { AutoDismissModals = true });
             again.Start();
             again.Sound.Silent = true;
             for (int i = 0; i < 600; i++) again.Step();
