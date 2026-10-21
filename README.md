@@ -157,7 +157,8 @@ every door is unlocked: the sandbox of earlier milestones; the walk, duel and ra
 at save point K (level 1: 1 skips the training), `--exec=T:LINE` (repeatable) runs one console line before world tick T
 (e.g. `"--exec=60:win"`), `--script-check=S` plays S seconds of game time and prints the script-check line (exit 0 or
 8), `--labels` starts with the character labels on, `--playthrough=FILE` plays the level with a step file (below;
-exit 0 or 9). Sound and text: `--mute` (the sound player runs, silently),
+exit 0 or 9; with `--screenshot` a finished route saves the picture of where it stopped, so a route cut short
+pictures a moment deep in the level). Sound and text: `--mute` (the sound player runs, silently),
 `--no-intro` (no intro video), `--keep-modals` (an unattended run shows the scripts' text pages and splash screens
 instead of closing them, for screenshots). `--input`, `--exec`, `--spawn`, `--duel`, `--range`, `--from-save` and
 `--script-check` apply to the level `--level` names, not to the next level a win loads. Unattended runs keep save

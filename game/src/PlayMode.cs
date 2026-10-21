@@ -673,6 +673,8 @@ public partial class PlayMode : Node3D
             return false;
         }
         world.PlayerBrain.Input = (input ?? new PlayerInput(0, 0, _camera.Yaw)) with { Aim = input?.Aim ?? aim };
+        // The route's camera is the view's (its turns and the camera behind her after a goto), as the mouse would be.
+        if (input is { } given) _camera.Orbit(given.CameraYaw, _camera.Pitch, _camera.Distance);
         return true;
     }
 

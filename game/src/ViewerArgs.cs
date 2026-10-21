@@ -46,7 +46,8 @@ namespace OniNextgen.Game;
 /// apply only to the level named by --level, not to a level reached by win or a retry.
 /// --playthrough=FILE (milestone 5a Task 31, implies --play, unattended): the step file (Playthrough) drives Konoko
 /// through the level and on into the next one; the run prints the playthrough line and exits 0 (finished, no script
-/// error, only allow-listed stubs, 60+ FPS with a window) or 9.
+/// error, only allow-listed stubs, 60+ FPS with a window) or 9; with --screenshot a finished run saves the picture of
+/// where it stopped instead (a route cut short is a way to picture a moment of the level).
 /// Pure C# (no Godot types) so the tests can compile it.
 /// </summary>
 public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels, float[]? Camera = null, string? Screenshot = null,

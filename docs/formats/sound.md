@@ -164,10 +164,14 @@ Unknown names do nothing (no error) [L]. Commands seen in the scripts but **not 
 
 ## 4. Placed sound volumes (OBJC `SNDG`, `BINACJBOSound`) [O + D]
 
-Object list header as in `characters.md`; each record is 0x68 bytes after its size word: tag `SNDG`, id, flags,
-position, rotation, then the sound OSD: char[32] ambient name, a volume-type tag (`VLME` box or `SPHR` sphere), then
-24 bytes: box min xyz + max xyz (relative to the position) or sphere inner + outer radius (sound units) followed by
-16 zero bytes, then float volume, float pitch.
+Object list header as in `characters.md`; each record is 0x68 bytes after its size word (offsets below from the
+tag): tag `SNDG`, id, flags, position, rotation, then the sound OSD: char[32] ambient name (0x24), a volume-type tag
+(0x44: `VLME` box or `SPHR` sphere), then the shape, **immediately followed by volume and pitch**: a box is min xyz
+(0x48) and max xyz (0x54), relative to the position, then float volume (0x60) and float pitch (0x64); a sphere is the
+inner and outer radius (0x48, 0x4C; sound units), then float volume (0x50) and float pitch (0x54), then 16 zero bytes
+to the end. (Corrected in milestone 5a Task 32: the survey had the sphere's volume and pitch after the zero bytes, at
+the box's offsets; Task 7 measured them right after the radii, e.g. level 1's first sphere `TransBox` radii 10/25,
+volume 1, pitch 0.6.)
 
 Counts (AE = vanilla, identical records) [D]: level1 **117** (82 box, 35 sphere, 19 ambients), level2 **75** (23
 box, 52 sphere, 19 ambients), level3 144, level4 63, level6 109, level8 213, level9 76, level10 108, level11 129,

@@ -370,8 +370,10 @@ it after that many ticks without a corpse.
 `chr_death_fade_start` (7200) and `chr_death_fade_frames` (180) exist as variables but nothing reads them in the
 shipped engine. Bodies stay: corpses live in a per-level ring (CRSA in ONLV): level 1 has 20 slots, 1 pre-placed
 corpse (`generic_male_1` at (419, 51, −627)), so the 19 newest dead bodies remain; level 2: 20 slots, 2 pre-placed
-(`bd_4`, `bd_5`), 18 dynamic. A 20th death recycles the oldest dynamic slot. This contradicts `combat.md` R-Death
-("fades out after 7200 ticks over 180"); see amendments.
+(`bd_4`, `bd_5`), 18 dynamic. A 20th death recycles the oldest dynamic slot. `combat.md` R-Death said bodies fade
+out after 7200 ticks over 180; corrected there in milestone 5a. The pre-placed corpses are drawn: their CRSA poses
+decode (19 part matrices in level space per corpse, translations within a body length of the pelvis, rows scaled by
+the class's scale, 0.966 for level 1's `generic_male_1`; milestone 5a Task 4).
 
 `chr_death_lock c 1`: the character still dies (scripts, drops, death animation, removed from the living) but never
 becomes a corpse or is deleted; `chr_set_health c n` (n > 0) brings it back. Level 1's dummies use exactly this.

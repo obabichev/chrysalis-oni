@@ -156,7 +156,9 @@ Interpolated and follow cameras rebuild "up" without roll (from the view vector 
 animation's roll.
 
 **FOV:** not in the data. The game uses one fixed 45° field of view (`gs_fov_set` changes it; no level script
-calls it) [L].
+calls it) [L]. It is the **vertical** angle, with a fixed 4:3 aspect [L] (confirmed in milestone 5a Task 30): Play
+shows the director's shots with a 45° vertical field of view, so a wider window shows more at the sides and frames
+the same height (`KonokoCam01`, level 1's swing cutscene, frames Konoko on the beam from above as authored).
 
 ### 2.3 Name lookup
 
@@ -330,7 +332,9 @@ character animations — counts game ticks):
 4. `cutscene_sync` — wall-clock catch-up (§4.6).
 5. Music/ambient volume ramps (`sound_music_volume x v t`) are timed by the mixer in seconds; they do not gate
    scripts.
-6. `timer_start` (OutroLose's countdown), `gl_fog_start_changeto` — not checked (open questions).
+6. `timer_start` (OutroLose's countdown), `gl_fog_start_changeto` — both count game ticks (answered in milestone
+   5a: `timer_start s f` is round(s × 60) ticks, Task 26 [L]; `gl_fog_start_changeto v n` moves the fog start
+   linearly over n ticks, Task 11).
 
 **As built (milestone 5a Task 25).** `Cutscene.RequestSkip` (offered by R-SKIP-SCOPE after the span's first 30 ticks)
 marks the sound cues silent and drops the subtitle; `LevelWorld.RunSkip(budget)` then steps whole ticks while the
@@ -342,6 +346,14 @@ measured on a box world (both sets), level 2's `intro` skipped from 40 ticks in 
 tick 3,258 after 3,202 skipped ticks, each with the played state hash; about 7,000–8,000 ticks a second on this
 machine (M1 Max), so the level 2 intro skips in ≈ 0.6 s of 12 ms budgets. The fades to and from black are the host's
 (Task 30).
+
+**As built (milestone 5a Task 30, the feel).** Esc or Enter while a skip is offered: the cues go silent at once, the
+picture fades to black over 20 physics ticks (the world waits), then each physics tick runs up to 12 ms of whole
+ticks unseen, then the picture fades back in over 20 ticks while play goes on (a text page met by the skip shows
+under the fade-in). Outside a skippable span Esc opens the level list as before. In the real level the swing
+cutscene's 3,158 remaining ticks take 1.4 s from the key including the fade-out (about 2,900 ticks a second with the
+level's characters, particles and sounds, against 7,000–8,000 on a box world); the level 1 playthrough skips the
+swing, Chung, alarm and outro scenes (3,213, 514, 541 and 4,450 ticks), each ending where the played scene ends.
 
 ## 7. Rules for implementation
 
@@ -366,7 +378,8 @@ machine (M1 Max), so the level 2 intro skips in ≈ 0.6 s of 12 ms budgets. The 
   `cm_reset`: instant cut back to follow (a short optional blend may be added later as a modern option, but it must
   not change "busy" timing: busy is false immediately).
 - **[R-CAM-FOV]** Keep the gameplay FOV in cutscenes (the original had one fixed 45° FOV; our gameplay FOV setting
-  applies). Letterbox bars cover, they do not change the FOV.
+  applies). Letterbox bars cover, they do not change the FOV. **Superseded** (spec §7.20, the plan's ruling
+  "Camera"): outside follow mode the view uses the original's fixed 45°, vertical (§2.2).
 - **[R-CUTSCENE]** `begin_cutscene`/`end_cutscene`/`letterbox`/`input` as §4.1–4.3: flags parsed; the "AI passive"
   switch makes every brain idle (the stand-in sparring brain too); holster/unholster via the 4b inventory; HUD hidden
   while the letterbox is active; bars 75/480 of the screen height, 60 ticks in/out.
@@ -454,7 +467,7 @@ by width/1024 and height/768 (mirrored by a negative width); level 1 names 8 por
 ## 11. Open questions
 
 1. Did the shipped game (retail 2001 / AE) let players skip cutscenes? Our engine source has the machinery but no
-   key. Irrelevant for us (we add a skip) except as a reference for its feel.
+   key. Irrelevant for us (we add a skip) except as a reference for its feel. As built: Esc or Enter (§6, Task 30).
 2. `chr_envanim` + `chr_animate` alignment: how the TRAM's root motion combines with the envanim position (characters
    survey). `KONOKOlev1_Outro2 770` third argument (characters survey).
    As built (milestone 5a Task 19) [L]: the environment animation replaces the root motion: the body's base is the
@@ -463,8 +476,10 @@ by width/1024 and height/768 (mirrored by a negative width); level 1 names 8 por
    applied (the animation ends when it is reached). We keep only the yaw of the rotation (no tilt is drawn in 5a). A
    driven character neither moves by itself, falls nor collides. The third `chr_animate` argument is a lock in ticks.
 3. Dialogue line lengths in ticks (sound survey) decide every cutscene's real length; the "pause" dialogue name used
-   after each line must exist as a sound (or default to 120 ticks).
-4. `gl_fog_start_changeto 0.92 60` (level 2 outro): ticks or frames; `timer_start` seconds or ticks.
+   after each line must exist as a sound (or default to 120 ticks). Answered (milestone 5a Task 21): a line lasts its
+   sample's stored `Duration` (120 ticks when unknown); `sound_dialog_play_block pause` waits for the current line.
+4. `gl_fog_start_changeto 0.92 60` (level 2 outro): ticks or frames; `timer_start` seconds or ticks. Answered: ticks
+   for the fog change (Task 11), seconds × 60 ticks for the countdown (Task 26 [L]); §6 item 6.
 5. Hypo bit in level 2 films (43 records): which films and whether the character has hypos (then playback would use
    one).
 6. The patrol-script films `alarm1/2`, `pod2alarm1/2` are missing: are those scripts ever called by a patrol path

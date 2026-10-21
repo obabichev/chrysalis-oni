@@ -462,8 +462,9 @@ Tags the scripts name but the data lacks (no-ops): L1 `bug6`, `bug7`, `rat7`, `l
 - OBAN axis composition (localized "from Max" conversion × OBOA transform): **measured** (milestone 5a Tasks 2 and
   16, both sets): with each panel posed in its own OBOA transform, the panels of `wh_door2up`, `wh_door4`, `no_2`,
   `MP_sgl03` and `MP_sgl01` rise straight up and all others slide horizontally by the class's travel; a double
-  door's second panel transform already carries the 180° turn, so the panels part with no extra mirror rule. Still to
-  be checked by eye in Play once the panels are drawn.
+  door's second panel transform already carries the 180° turn, so the panels part with no extra mirror rule.
+  Checked by eye in Play (milestone 5a Task 27: level 1 door 1's two panels part halfway in its doorway; Task 32: the
+  training door 98 opens after `train_door` unlocks it).
 - The forcefield particles: whether `forcefield_e01` is visible before `do start` (created at start but possibly
   waiting for the event) — check with the particle runtime. **Answered** (milestone 5a Task 27, by eye in Play): the
   emitters are created at start but emit nothing until `do start` (the training's `train_movement_internal`, run when
@@ -482,7 +483,9 @@ Tags the scripts name but the data lacks (no-ops): L1 `bug6`, `bug7`, `rat7`, `l
   a closing door runs no proximity test, so an unlocked door finishes closing and then opens again for someone
   near. Bodies do not hold a door.
 - `trigvolume_count` and corpses: dead characters are excluded by the count; confirm the training script that waits on
-  `trigvolume_count (80) eq 1` behaves with our spawned characters.
+  `trigvolume_count (80) eq 1` behaves with our spawned characters. Answered as far as completion goes (milestone 5a
+  Task 31): the level 1 playthrough runs `train_fathealth` (`Bay2_Thug_1`'s die script) and `outro_start`'s counts of
+  volumes 70 and 76 with 0 script errors and reaches the outro.
 
 ## Spec amendments (proposed)
 

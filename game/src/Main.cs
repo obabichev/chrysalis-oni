@@ -369,7 +369,7 @@ public partial class Main : Node3D
             foreach (var issue in level.Issues.Concat(characters.Issues)) GD.PushWarning(issue.Message);
             _overlay.SetLevel(level, totalMs);
             if (_args.ExitAfterLoad) GetTree().Quit(issues == 0 ? 0 : 3);
-            else if (_args.ScriptedPlay) { }   // the screenshot or the walk check follows when the script ends
+            else if (_args.ScriptedPlay || _args.Playthrough is not null) { }   // the screenshot or the check follows when the run ends
             else if (_args.Screenshot is not null) _screenshotCountdown = _args.SettleFrames; // let rendering settle first
         }
         catch (Exception ex)
@@ -582,12 +582,20 @@ public partial class Main : Node3D
 
     /// <summary>
     /// The playthrough ended: its line is taken now (the FPS after --settle frames with a window); failures are a failed
-    /// step, script errors, stubs outside <see cref="ScriptCheck.AllowedStubs"/> and, with a window, FPS below 60.
+    /// step, script errors, stubs outside <see cref="ScriptCheck.AllowedStubs"/> and, with a window, FPS below 60. With
+    /// --screenshot a finished run saves the picture after --settle frames instead (exit 0).
     /// </summary>
     private void OnPlaythroughEnded()
     {
         var run = _playthrough!;
         _playthrough = null;
+        if (_args.Screenshot is not null && run.Finished)
+        {
+            // A screenshot of where the route ends (Task 32's pictures): the world stands still, the view settles.
+            GD.Print(run.Line);
+            _screenshotCountdown = _args.SettleFrames;
+            return;
+        }
         _playthroughLine = run.Line;
         var failures = new List<string>();
         if (!run.Finished) failures.Add(run.Status);

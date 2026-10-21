@@ -408,6 +408,15 @@ cutscene on tick 14; at point 1 no cutscene runs and `set_objective_1` prints on
 the restore). Continues live in the game's `user://checkpoints.json` (`JsonCheckpointStore`); a retry or restart
 builds a new world from the level data, so nothing of the old run survives (Review Focus 2's test).
 
+**As built in Play (milestone 5a Tasks 30–31).** An interactive run reads `checkpoints.json` once and writes it after
+every `save_game`; unattended runs (checks, screenshots) keep continues in memory and never touch the file, so
+`--from-save=K` in a check enters point K with no continue (the level's own `restore_game` then restores nothing and
+Konoko stays at her placement). The death screen's Retry enters the level's latest stored point, Restart point 0;
+`win` loads the next level of `LevelOrder` at point 0, nothing carried over (level 1's end gives level 2's Konoko her
+own `w1_tap` and one clip). A death caused between ticks (a console line) or after the fight (a die script, the
+countdown's function) runs its die script on the next tick. The level 1 playthrough reaches level 2 in 38,801 ticks
+on both sets, its save points 2–5 stored on the way.
+
 ## 9. Engine variables levels 1–2 touch [D, W]
 
 | Variable | Type | Level 1 | Level 2 | Meaning |
@@ -678,7 +687,9 @@ turrets.
 ## 15. Open questions
 
 1. Reproduce the §5.5 assignment leak? It only changes when level 1's firing-range "reload" prompt reappears
-   (`already_reloaded`); recommend no, confirm by playing the firing range.
+   (`already_reloaded`); recommend no, confirm by playing the firing range. Answered (milestone 5a): not reproduced
+   (the ruling "Original-engine bugs not copied"); the level 1 playthrough empties the pistol at the targets, picks up
+   the clip the script spawns, reloads and finishes the range with 0 script errors.
 2. AE runs on the Daodan DLL, which may patch BSL behaviour (it adds commands; none is used by levels 1–2); not
    checked.
 3. Exact trigger-volume filter and "inside" repeat semantics, console/door event-list layouts: owned by the TRGV,
