@@ -166,7 +166,8 @@ public static class LevelDataLoader
         return null;
     }
 
-    private static IEnumerable<Call> Calls(Stmt statement) => statement switch
+    /// <summary>Every call in a statement, nested calls included (the loader's and the sound closure's scan of the scripts).</summary>
+    internal static IEnumerable<Call> Calls(Stmt statement) => statement switch
     {
         BlockStmt b => b.Body.SelectMany(Calls),
         VarDecl { Init: { } init } => Calls(init),

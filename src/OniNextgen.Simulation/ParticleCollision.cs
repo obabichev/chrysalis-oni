@@ -136,12 +136,15 @@ public static class ParticleCollision
     /// <summary>
     /// ImpactEffect: the impact table's particles for (ImpactType, the hit material, ImpactModifier) (R-Impact per
     /// component), each at the hit point (Location 1: pushed Offset off the surface) and oriented by its Orientation.
-    /// Without a hit this tick (a Lifetime explosion) the material is Default and the point is the particle's.
+    /// Without a hit this tick (a Lifetime explosion) the material is Default and the point is the particle's. The
+    /// effect's sounds play at the point (<see cref="ImpactData.Sounds"/>).
     /// </summary>
     internal static void ImpactEffect(ParticleWorld w, Particle p, string impact, ImpactModifier modifier)
     {
         var (point, normal) = Where(p);
         string material = p.LastHit?.Material ?? ImpactData.DefaultMaterial;
+        if (w.Sounds is { } sink)
+            foreach (var sound in w.Library.Impacts.Sounds(impact, material, modifier)) sink.Cue(SoundCue.Impulse(sound, point));
         foreach (var e in w.Library.ImpactParticles(impact, material, modifier))
         {
             if (w.Library.Find(e.ClassName) is not { } cls) continue;

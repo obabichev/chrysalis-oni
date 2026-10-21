@@ -85,6 +85,13 @@ public sealed class CombatWorld
 
     /// <summary>The particles of this fight (shots, their effects, the weapons' slot particles).</summary>
     public ParticleWorld Particles { get; }
+
+    /// <summary>Where the fight's sounds go (the particles' sound actions and impact sounds); null: silent.</summary>
+    public ISoundSink? Sounds
+    {
+        get => Particles.Sounds;
+        set => Particles.Sounds = value;
+    }
     public CombatSettings Settings { get; }
     public IReadOnlyList<Fighter> Fighters => _fighters;
     public int Tick { get; private set; }

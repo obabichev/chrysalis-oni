@@ -27,11 +27,13 @@ public static class LevelWorlds
     /// A level's data; any BSL text that does not parse fails the test. <paramref name="shots"/> is the level's shot
     /// collision (its pieces' triangles in engine metres, as the loader builds them); <paramref name="particles"/> the
     /// level's particle library; <paramref name="collision"/> the level's character collision (its pieces' triangles in
-    /// engine metres: what the doors measure their doorways by); <paramref name="armory"/> the weapons scripts can make.
+    /// engine metres: what the doors measure their doorways by); <paramref name="armory"/> the weapons scripts can make;
+    /// <paramref name="sounds"/> and <paramref name="gameSounds"/> the level's sound records and game-sound sources.
     /// </summary>
     public static LevelData Data(string[]? scripts = null, IReadOnlyList<CharacterPlacement>? placements = null,
         LevelObjects? objects = null, LevelPieces? pieces = null, int number = 1, LevelCharacterData? characters = null,
-        ShotCollision? shots = null, ParticleLibrary? particles = null, LevelCollision? collision = null, Armory? armory = null)
+        ShotCollision? shots = null, ParticleLibrary? particles = null, LevelCollision? collision = null, Armory? armory = null,
+        SoundLibrary? sounds = null, GameSoundSources? gameSounds = null)
     {
         ScriptLoad? load = null;
         if (scripts is not null)
@@ -62,6 +64,8 @@ public static class LevelWorlds
             Scripts = load,
             Particles = particles,
             Armory = armory ?? Armory.Empty,
+            Sounds = sounds ?? SoundLibrary.Empty,
+            GameSounds = gameSounds ?? GameSoundSources.Empty,
         };
     }
 

@@ -135,6 +135,9 @@ public sealed class LevelWorld
         CommandStubs.Register(Commands);
         BasicCommands.Register(this);
         Add(Lifecycle = new CharacterLifecycle(this));
+        // The sound state clears the last tick's cues in the Timer phase, before any other system cues.
+        Add(Sound = new SoundState(this));
+        Combat.Sounds = Sound;
         Add(EnvironmentParticles = new EnvironmentParticles(this));
         Add(Scenery = new Scenery(this));
         Combat.Particles.Environment = Scenery;
@@ -146,6 +149,7 @@ public sealed class LevelWorld
         Add(Overrides = new CharacterOverrides(this));
         Add(new TriggerVolumes(this));
         Add(new LaserTriggers(this));
+        Add(GameSounds = new GameSounds(this));
     }
 
     public LevelData Data { get; }
@@ -186,6 +190,12 @@ public sealed class LevelWorld
 
     /// <summary>The corpse ring and the bodies' fate (R-Death); the first system of every level.</summary>
     public CharacterLifecycle Lifecycle { get; }
+
+    /// <summary>Dialogue, script ambients and music, and the tick's sound cues (R-Dialogue; the ruling "Audio split").</summary>
+    public SoundState Sound { get; }
+
+    /// <summary>The game's own sounds: animations, footsteps, pain, doors, laser triggers (sound.md §7).</summary>
+    public GameSounds GameSounds { get; }
 
     /// <summary>The environment particles by tag (R-Particles).</summary>
     public EnvironmentParticles EnvironmentParticles { get; }

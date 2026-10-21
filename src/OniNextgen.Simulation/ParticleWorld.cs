@@ -70,6 +70,9 @@ public sealed class ParticleWorld
     /// <summary>The level's breakable glass (R-Glass), null in a fight without a level world: nothing breaks.</summary>
     public IEnvironmentDamage? Environment { get; set; }
 
+    /// <summary>Where the sound actions and impact sounds go (the level's sound state); null: they are silent.</summary>
+    public ISoundSink? Sounds { get; set; }
+
     /// <summary>The combat world's fighters (the characters particles hit, R-PartCollide).</summary>
     internal IReadOnlyList<Fighter> Fighters { get; }
     internal CombatSettings Settings { get; }
@@ -166,9 +169,18 @@ public sealed class ParticleWorld
             particle.Dying = false;
             if (!particle.Alive) return;
         }
+        StopAmbient(particle);
         particle.Alive = false;
         _live--;
         if (!_stepping) _particles.Remove(particle);
+    }
+
+    /// <summary>The particle's ambient sound stops (EndAmbientSound, a new AmbientSound, its death).</summary>
+    internal void StopAmbient(Particle particle)
+    {
+        if (particle.Ambient is not { } ambient) return;
+        particle.Ambient = null;
+        Sounds?.Cue(SoundCue.AmbientStop(ambient, SoundCue.ParticleSlotBase + particle.Id));
     }
 
     /// <summary>What to draw for a particle (no random draws: random appearance values show their mean).</summary>

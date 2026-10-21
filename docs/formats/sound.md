@@ -427,8 +427,36 @@ Footsteps play only when the character is on the ground, at the foot (left/right
   `objective_prompt`, `objective_complete`, `autosave`, "", "".
 - Closure (scripts' sound names + placed volumes → groups → samples), both sets, level0 + level file: level 1
   133 names → 289 samples, level 2 83 names → 183 samples, **zero missing** [D].
+  As built (milestone 5a Task 21, `SoundState.ScriptSounds`: the starting commands only, `chr_talk`'s line included,
+  stops and volume changes left out): level 1 133 names (113 script ambients incl. `pause`, 1 impulse, 19 placed
+  ambients) → 289 samples; level 2 84 names → 184 samples (the extra one is `chr_talk`'s `c02_62_11sci`); `pause` is
+  the only name without a record; every reached sample exists, both sets.
 - Dialogue semantics (interpreter test, no data): `_block` A (100 ticks) then plain B at tick 10 → B dropped;
   `_block` C → starts at tick 100; `_block pause` at tick 50 during C → resumes at C's end; `_interrupt` D → C stops.
+
+### 10.1 As built (milestone 5a Task 21)
+
+- The world (`SoundState`, `GameSounds`) only cues: `SoundCue` (impulse, ambient start/stop/volume, dialogue
+  start/stop; tick, bus, slot, silent) and `SoundEvent`s; Godot realises them with its own random numbers
+  (`AmbientPlayback`, `PlacedVolumeMixer`, `VoicePool`, `SoundMath` are pure helpers for it). A cue lives for the
+  tick it was made on (cues of `main` until tick 0 is stepped). The state hash is unchanged by `Silent` (the skip)
+  and by the player's random numbers (tested on level 1, 600 ticks).
+- Dialogue: a line counts as playing for ticks [start, start + `Duration`); `_block` stalls and retries every tick;
+  `_interrupt` cuts at once; `pause` (no record) starts nothing; `sound_dialog_play_pause` is a registered no-op.
+  Unknown ambient and impulse names warn once in the sound library (`missing ambient sound X`), not in the script log.
+- Music and script ambients: slots 0–15 (first free); stop and volume act on the first slot with the name (case
+  ignored); a volume ramp of S seconds takes round(S × 60) ticks, linear, applied in the Presentation phase.
+- Character sounds: TRAM sound lists and footsteps travel with the animation (`MoveAnimation.Sounds/Footsteps`); the
+  variant chain search, the damage modifier (≥ 15 heavy, ≥ 10 medium, > 0 light) and the family tables of
+  `GameSounds.SoundType`/`ImpactKind` are ours, written from the rules above. Footsteps look up the floor texture under
+  the feet (a cast from 4 units above to 8 below) and play the impact table's sound per component (the exact
+  modifier's entry, else Any; `ImpactData.Sounds`); the footstep point is the character's feet (no foot bones).
+  Pain is simplified: a damaged living character's hurt sound plays 7 ticks after the first hit (later hits raise its
+  kind: knocked down → medium, blown up → heavy), then none for 30 ticks; death always plays the death sound.
+- Doors play their class sounds on Opening/Closing and the lock/unlock/fail/success event slots (unlock and success
+  are empty) at the door; laser triggers hum their active ambient while active (slot 1000 + index) and play the hit
+  impulse when tripped; particles' AmbientSound/EndAmbientSound/ImpulseSound actions and impact effects cue at the
+  particle (an ambient stays where it started; slot 2²⁰ + particle id; it stops with the particle).
 
 ## 11. What levels 1–2 need [D]
 

@@ -6,7 +6,8 @@ namespace OniNextgen.Simulation;
 
 /// <summary>
 /// The action interpreter (docs/formats/particles.md §3). Parameters arrive in engine units (ticks, radians, units per
-/// tick, R-Units); random parameters are drawn at each read (R-Draw). Sounds are kept as names and never played.
+/// tick, R-Units); random parameters are drawn at each read (R-Draw). The sound actions cue the world's
+/// <see cref="ParticleWorld.Sounds"/> at the particle (an ambient stays where it started; milestone 5a).
 /// DamageEnvironment, a DamageBlast with its DamageEnvironment input set, GlassCharge and StopIfBreakable go to the
 /// world's <see cref="ParticleWorld.Environment"/> (R-Glass); without one nothing breaks. An action the library marked
 /// <see cref="CompiledAction.Skip"/> (an environment-only class's unimplemented action) does nothing.
@@ -116,7 +117,18 @@ internal static class ParticleActions
                 if (ActionIndex(w, p, a) is { } kept) (p.Off[kept], p.DisableBelow[kept], p.EnableBelow[kept]) = (false, Read(w, p, a, 1), float.NaN);
                 break;
 
-            case A.AmbientSound or A.EndAmbientSound or A.ImpulseSound:
+            case A.AmbientSound:
+                // One ambient per particle: a new one replaces the old; it stops with EndAmbientSound or the particle [L].
+                w.StopAmbient(p);
+                if (w.Sounds is not { } sink || a.In(0).Name is not { Length: > 0 } ambient) break;
+                p.Ambient = ambient;
+                sink.Cue(SoundCue.AmbientStart(ambient, p.Position + p.Offset, SoundCue.ParticleSlotBase + p.Id));
+                break;
+            case A.EndAmbientSound:
+                w.StopAmbient(p);
+                break;
+            case A.ImpulseSound:
+                if (a.In(0).Name is { Length: > 0 } impulse) w.Sounds?.Cue(SoundCue.Impulse(impulse, p.Position + p.Offset));
                 break;
             case A.DamageEnvironment:
                 // R-Glass: any damage breaks the hit pane (the amount does not matter).

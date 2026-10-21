@@ -28,7 +28,7 @@ public class DoorTests
     /// Door <paramref name="id"/> (object 7000 + id) at (x, 0, 40) facing +Z, radius 30, its panel at (x, 15, 40); its
     /// quads are a 20 × 30 wall across the doorway in the plane z = 40.
     /// </summary>
-    private static LevelDoor Door(int id, DoorFlags flags = DoorFlags.InDoorFrame, float x = 0, bool animated = true)
+    internal static LevelDoor Door(int id, DoorFlags flags = DoorFlags.InDoorFrame, float x = 0, bool animated = true)
     {
         var obj = new DoorObject((uint)(7000 + id), new Vector3(x, 0, 40), Vector3.Zero, "test_door", id, 0, flags,
             new Vector3(x, 16.5f, 40), 900, "", "", Array.Empty<ObjectEvent>());

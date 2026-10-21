@@ -85,6 +85,12 @@ public sealed class MoveAnimation
     public BoneMask UsedBones { get; init; }
     public BoneMask ReplacedBones { get; init; }
 
+    /// <summary>The impulse sounds the TRAM plays at its frames (sound.md §7).</summary>
+    public IReadOnlyList<TramSound> Sounds { get; init; } = Array.Empty<TramSound>();
+
+    /// <summary>The TRAM's footstep frames (left, right or both feet; sound.md §7).</summary>
+    public IReadOnlyList<TramFootstep> Footsteps { get; init; } = Array.Empty<TramFootstep>();
+
     public string ShortName => Name.StartsWith("TRAM", StringComparison.Ordinal) ? Name[4..] : Name;
 
     public bool IsAtomicAt(int frame) => frame >= AtomicStart && frame <= AtomicEnd;
@@ -145,6 +151,8 @@ public sealed class MoveAnimation
             AimingType = h.AimingType,
             UsedBones = h.UsedBones,
             ReplacedBones = h.ReplacedBones,
+            Sounds = animation.Gameplay.Sounds,
+            Footsteps = animation.Gameplay.Footsteps,
         };
     }
 

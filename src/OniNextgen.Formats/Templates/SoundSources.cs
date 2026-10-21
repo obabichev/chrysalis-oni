@@ -166,11 +166,15 @@ public static class CharacterVariants
     }
 }
 
-/// <summary>The game events with a sound slot in ONGS (sound.md §7); the value is the slot.</summary>
+/// <summary>
+/// The game events with a sound slot in ONGS (sound.md §7); the value is the slot. Door success, door unlock, health
+/// full and the timer's tick and success have empty slots in both data sets.
+/// </summary>
 public enum GameSoundEvent
 {
-    DoorFail = 1, DoorLock = 2, UseHypo = 4, InventoryFail = 6, ReceiveAmmo = 7, ReceiveCell = 8, ReceiveHypo = 9,
-    ReceiveLsi = 10, Compass = 11, ObjectiveNew = 12, ObjectivePrompt = 13, ObjectiveComplete = 14, Autosave = 15,
+    DoorSuccess = 0, DoorFail = 1, DoorLock = 2, DoorUnlock = 3, UseHypo = 4, HealthFull = 5, InventoryFail = 6,
+    ReceiveAmmo = 7, ReceiveCell = 8, ReceiveHypo = 9, ReceiveLsi = 10, Compass = 11, ObjectiveNew = 12,
+    ObjectivePrompt = 13, ObjectiveComplete = 14, Autosave = 15, TimerTick = 16, TimerSuccess = 17,
 }
 
 /// <summary>The 18 event impulse names and 5 condition ambient names of the game settings, by slot ("" = none).</summary>
