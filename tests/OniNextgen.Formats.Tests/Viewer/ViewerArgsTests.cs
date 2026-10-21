@@ -159,6 +159,19 @@ public class ViewerArgsTests
     }
 
     [Fact]
+    public void Exec_lines_run_at_their_ticks_in_order()
+    {
+        var args = ViewerArgs.Parse(new[]
+        {
+            "--level=1", "--play", "--exec=60:trig_activate 3", "--exec=0:particle forcefield1 do start", "--exec=60:trig_activate 2",
+            "--exec=x:bad", "--exec=5", "--exec=-1:bad",
+        });
+        Assert.Equal(new[] { (60, "trig_activate 3"), (0, "particle forcefield1 do start"), (60, "trig_activate 2") }, args.Exec);
+        Assert.False(args.Batch);
+        Assert.Empty(ViewerArgs.Parse(new[] { "--level=1" }).Exec);
+    }
+
+    [Fact]
     public void Character_all_is_the_smoke_run()
     {
         Assert.True(ViewerArgs.Parse(new[] { "--character=all", "--exit-after-load" }).AllCharacters);

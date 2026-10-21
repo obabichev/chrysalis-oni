@@ -60,6 +60,12 @@ public sealed class LevelData : IDisposable
     public IReadOnlyDictionary<string, MoveAnimation> ScriptAnimations { get; init; } =
         new Dictionary<string, MoveAnimation>(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Textures the presentation finds by name (<see cref="Formats.Domain.NamedTextures"/>): the console screens
+    /// (<see cref="Consoles.ScreenNames"/>), keyed by full instance name, case ignored; names found nowhere are absent.
+    /// </summary>
+    public IReadOnlyDictionary<string, Texture> NamedTextures { get; init; } = new Dictionary<string, Texture>();
+
     public string GameDataFolder { get; init; } = "";
     public DataEdition Edition { get; init; }
 
@@ -93,6 +99,7 @@ public static class LevelDataLoader
         GameSoundSources gameSounds;
         var scripts = options.Scripts && ScriptFolder.Find(data.Folder, geometry.Name) is { } folder ? ScriptFolder.Load(folder) : null;
         Dictionary<string, MoveAnimation> scriptAnimations;
+        IReadOnlyDictionary<string, Texture> namedTextures;
         using (var files = data.OpenLevel(level))
         {
             objects = LevelObjectsLoader.Load(files, load);
@@ -109,6 +116,7 @@ public static class LevelDataLoader
             progress?.Invoke(0.9f);
             gameSounds = GameSoundSourcesLoader.Load(data, files, classes.Keys);
             scriptAnimations = LoadScriptAnimations(files, scripts, classes.Values);
+            namedTextures = Formats.Domain.NamedTextures.Load(files, Consoles.ScreenNames(objects));
         }
 
         var text = GameTextLoader.Load(data, level, options.TextEncoding, load);
@@ -127,6 +135,7 @@ public static class LevelDataLoader
                 ? new PlayerSetup { Placement = start, Class = playerClass, Weapons = weapons, PowerUps = powerUps }
                 : null,
             Text = text, Sounds = sounds, GameSounds = gameSounds, Scripts = scripts, ScriptAnimations = scriptAnimations,
+            NamedTextures = namedTextures,
             GameDataFolder = data.Folder,
             Edition = data.Edition,
         };

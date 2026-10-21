@@ -465,7 +465,14 @@ Tags the scripts name but the data lacks (no-ops): L1 `bug6`, `bug7`, `rat7`, `l
   door's second panel transform already carries the 180° turn, so the panels part with no extra mirror rule. Still to
   be checked by eye in Play once the panels are drawn.
 - The forcefield particles: whether `forcefield_e01` is visible before `do start` (created at start but possibly
-  waiting for the event) — check with the particle runtime.
+  waiting for the event) — check with the particle runtime. **Answered** (milestone 5a Task 27, by eye in Play): the
+  emitters are created at start but emit nothing until `do start` (the training's `train_movement_internal`, run when
+  Konoko enters `tv_train_movement`); after it the doorway shows the field's particles.
+- As drawn (milestone 5a Task 27): door panels (both panels of `wh_door1dbl` part as expected), console screens with the
+  state textures (`_con_WH1` inactive, `_con_INFO` active, `_con_USED` used; the data's names are found ignoring case,
+  e.g. `_con_WH7` is `TXMP_CON_WH7`), animated scenery, laser emitters and beams (level 1's slide-lesson lasers sweep
+  their red beams across the corridor) and the F9 trigger-volume boxes. Panels and scenery are unshaded without the
+  environment's baked light, so they look brighter than the walls around them.
 - Vanilla vs AE door-frame data (AKDA) does not change gameplay; confirm that nothing else reads it.
 - Moving door panels and characters: the original pauses a panel against a body and reverses; R-DoorClear is our
   approximation — check the feel in level 1's double doors. As built (milestone 5a Task 16): a closing door does not

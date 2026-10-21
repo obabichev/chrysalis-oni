@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 
 namespace OniNextgen.Game;
@@ -35,7 +36,9 @@ namespace OniNextgen.Game;
 /// nobody is spawned, triggers are inert, the sandbox of earlier milestones); --script-trace prints every task start and
 /// end and every command call with its arguments; --from-save=K starts at save point K (the engine variable save_point);
 /// --script-check=S plays the level for S seconds of game time and prints the script check's line (exit 0 passed, 8
-/// failed; with a window, after --settle frames, with the FPS).
+/// failed; with a window, after --settle frames, with the FPS). --exec=T:LINE (repeatable) runs one line of BSL as a
+/// console line before world tick T (0 = right after main), in the order given: a debug cheat for screenshots and checks
+/// (e.g. --exec=0:trig_activate 3).
 /// Pure C# (no Godot types) so the tests can compile it.
 /// </summary>
 public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels, float[]? Camera = null, string? Screenshot = null,
@@ -44,8 +47,11 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     bool FlipLift = false, string? Duel = null, float? Aggression = null, bool Passive = false, string? Range = null,
     string? Weapon = null, string? PartnerWeapon = null, int Partners = 1, float[]? FreezeOrbit = null,
     bool WeaponFade = false, bool LayOutWeapons = false, bool NoScripts = false, bool ScriptTrace = false, int? FromSave = null,
-    int? ScriptCheck = null)
+    int? ScriptCheck = null, IReadOnlyList<(int Tick, string Line)>? Exec = null)
 {
+    /// <summary>--exec: BSL lines and the world tick before which each runs (never null after <see cref="Parse"/>).</summary>
+    public IReadOnlyList<(int Tick, string Line)> Exec { get; init; } = Exec ?? Array.Empty<(int, string)>();
+
     /// <summary>Running unattended: never open dialogs, quit with an exit code instead.</summary>
     public bool Batch => ExitAfterLoad || PrintLevels || Screenshot is not null || ScriptedPlay || ScriptCheck is not null;
 
@@ -66,6 +72,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
         string? screenshot = null, character = null, animation = null, input = null, duel = null;
         string? range = null, weapon = null, partnerWeapon = null;
         float? aggression = null;
+        var exec = new List<(int Tick, string Line)>();
         foreach (var arg in args)
         {
             if (arg.StartsWith("--level=", StringComparison.Ordinal) && int.TryParse(arg["--level=".Length..], out int n))
@@ -130,10 +137,14 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
             else if (arg.StartsWith("--script-check=", StringComparison.Ordinal) && int.TryParse(arg["--script-check=".Length..], out int seconds)
                      && seconds > 0)
                 scriptCheck = seconds;
+            else if (arg.StartsWith("--exec=", StringComparison.Ordinal) && arg["--exec=".Length..].Split(':', 2) is [var tick, var line]
+                     && int.TryParse(tick, NumberStyles.None, CultureInfo.InvariantCulture, out int beforeTick) && line.Length > 0)
+                exec.Add((beforeTick, line));
         }
         return new ViewerArgs(level, exitAfterLoad, printLevels, camera, screenshot, character, animation, frame, orbit, settle,
             collision, play || range is not null || scriptCheck is not null, input, spawn, look, flipLift, duel, aggression, passive,
-            range, weapon, partnerWeapon, partners, freezeOrbit, weaponFade, layOutWeapons, noScripts, scriptTrace, fromSave, scriptCheck);
+            range, weapon, partnerWeapon, partners, freezeOrbit, weaponFade, layOutWeapons, noScripts, scriptTrace, fromSave, scriptCheck,
+            exec.Count == 0 ? null : exec);
     }
 
     private static float[]? ParseFloats(string text, int count)

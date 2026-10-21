@@ -162,6 +162,7 @@ public partial class Main : Node3D
                 break;
             case Key.F9 when _level is not null:
                 _level.SetCollisionVisible(!_level.CollisionVisible);
+                _play.SetVolumesVisible(_level.CollisionVisible);   // with the trigger-volume boxes in Play (R-TrigVol)
                 break;
             case Key.F12:
                 SaveScreenshot();
@@ -280,7 +281,9 @@ public partial class Main : Node3D
         try
         {
             var armory = _weapons?.Armory;
-            (Level, LevelData?, LevelCharacters, (Armory Armory, IReadOnlyDictionary<string, ParticleArt> Art)?) loadedAll = await Task.Run(() =>
+            var armoryArt = _weapons?.ParticleArt;
+            (Level, LevelData?, LevelCharacters, (Armory Armory, IReadOnlyDictionary<string, ParticleArt> Art)?,
+                IReadOnlyDictionary<string, ParticleArt>?) loadedAll = await Task.Run(() =>
             {
                 // Play loads the data set's armory once, then the level with everything its level world reads (objects,
                 // placements and their classes with animations, also the sparring partners', text, sounds and the
@@ -290,11 +293,17 @@ public partial class Main : Node3D
                 var forPlay = play
                     ? LevelDataLoader.Load(data, number, weapons?.Armory ?? armory!, new LevelDataOptions(Scripts: !_args.NoScripts, Load: progress))
                     : null;
-                return (forPlay?.Level ?? LevelLoader.Load(data, number, progress), forPlay, LoadLevelCharacters(data, number), weapons);
+                // The level's environment particle classes (forcefields, lock lights…) need their art too (milestone 5a).
+                var levelArt = forPlay?.Particles is { } library
+                    ? WeaponAssets.DecodeParticleArt(data, library, number, weapons?.Art ?? armoryArt)
+                    : null;
+                return (forPlay?.Level ?? LevelLoader.Load(data, number, progress), forPlay, LoadLevelCharacters(data, number), weapons,
+                    levelArt);
             });
-            var (level, loadedData, characters, loadedArmory) = loadedAll;
+            var (level, loadedData, characters, loadedArmory, loadedLevelArt) = loadedAll;
             levelData = loadedData;
             if (loadedArmory is { } fresh && ReferenceEquals(data, _data)) _weapons = new WeaponAssets(fresh.Armory, fresh.Art);
+            if (loadedLevelArt is not null) _weapons?.SetLevelParticleArt(loadedLevelArt);
             long decodeMs = clock.ElapsedMilliseconds;
             ShowLevel(level, characters);
             if (levelData is { Player: null }) throw new InvalidOperationException($"level {number} has no usable player start");
@@ -453,6 +462,7 @@ public partial class Main : Node3D
             _play.StartRange(range, weapon, _args.PartnerWeapon, _args.Partners);
         }
         _play.ScriptedLook = _args.Look is [var lookX, var lookY] ? new Vector2(lookX, lookY) : null;
+        _play.ExecLines = _args.Exec;
         _play.SetLit(_charactersLit);
         _levelCharacters?.SetPlayerHidden(true);
         if (_levelCharacters is not null) _overlay.SetCharacters(_levelCharacters.Summary);

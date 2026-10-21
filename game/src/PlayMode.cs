@@ -42,6 +42,7 @@ public partial class PlayMode : Node3D
     private IReadOnlyList<CharacterPlacement> _placements = Array.Empty<CharacterPlacement>();
     private WeaponAssets _weaponAssets = new(Armory.Empty);
     private ParticleView? _particles;
+    private LevelObjectsView? _objects;
     private PlayCamera _camera = null!;
     private PlayerSetup? _setup;
     private LevelWorld? _levelWorld;
@@ -138,6 +139,9 @@ public partial class PlayMode : Node3D
     /// <summary><c>--armory</c>: <see cref="LayOutWeapons"/> once Konoko stands on the floor.</summary>
     public void LayOutWeaponsWhenPlaced() => _pendingRack = true;
 
+    /// <summary><c>--exec</c>: BSL lines run as console lines before the world tick each names (after main).</summary>
+    public IReadOnlyList<(int Tick, string Line)> ExecLines { get; set; } = Array.Empty<(int, string)>();
+
     /// <summary>Scripted mouse look: this much mouse motion (pixels) every rendered frame (<c>--look</c>), or null.</summary>
     public Vector2? ScriptedLook { get; set; }
 
@@ -182,7 +186,13 @@ public partial class PlayMode : Node3D
         _world = _levelWorld.Combat;
         _rack = new WeaponRack();
         _particles = new ParticleView(_world.Particles, _weaponAssets, this);
-        _particles.Prewarm(Armory.Particles.Classes);   // every texture and mesh uploaded now, not on the first shot
+        // Every texture and mesh uploaded now, not on the first shot: the level's classes (the armory's and its
+        // environment particles').
+        _particles.Prewarm((data.Particles ?? Armory.Particles).Classes);
+        _objects = new LevelObjectsView { Name = "LevelObjects" };
+        AddChild(_objects);
+        _objects.Build(_levelWorld, textures);
+        _objects.SetVolumesVisible(level?.CollisionVisible == true);
         _script = script;
         _scriptTick = 0;
         Check = script is null ? null : new WalkCheck(expectJump: script.Text.Contains("jump", StringComparison.Ordinal));
@@ -305,6 +315,8 @@ public partial class PlayMode : Node3D
         _items.Clear();
         _particles?.Free();
         _particles = null;
+        _objects?.QueueFree();
+        _objects = null;
         _assets.Clear();
         _collision?.Free();
         _collision = null;
@@ -396,6 +408,9 @@ public partial class PlayMode : Node3D
         return true;
     }
 
+    /// <summary>F9: the trigger-volume boxes with the collision view (Play only).</summary>
+    public void SetVolumesVisible(bool visible) => _objects?.SetVolumesVisible(visible);
+
     /// <summary>The pieces whose state changed (scripts, doors, glass) are shown, hidden, made solid or passable in the built level.</summary>
     private void SyncPieces()
     {
@@ -483,7 +498,14 @@ public partial class PlayMode : Node3D
             brain.Input = MouseFree ? held.WithoutAttacks() : held;   // the F10 panel frees the mouse: a click there never attacks
         }
         _fireClicked = _altFireClicked = _punchClicked = _kickClicked = false;
+        foreach (var (tick, line) in ExecLines)
+            if (tick == _levelWorld.Tick)
+            {
+                var (ok, error) = _levelWorld.Scripts.Execute(line);
+                GD.Print($"exec tick {tick}: {line}{(ok ? "" : $": {error}")}");
+            }
         _levelWorld.Step();
+        _objects?.AfterTick();
         SyncPieces();
         SyncViews();
         foreach (var view in _views) view.AfterTick();
@@ -655,6 +677,7 @@ public partial class PlayMode : Node3D
             view.Render(alpha, delta, camera, view.Fighter != p || _camera.ArmLength >= HideWithin);
         RenderItems(alpha);
         if (camera is not null) _particles?.Render(alpha, camera);
+        _objects?.Sync(alpha);
         _camera.Aiming = p.Armed && p.Alive;   // R-ShoulderCam: over the shoulder while a weapon is drawn
         _camera.Follow(Target(p.Controller.InterpolatedPosition(alpha)), delta);
         RenderHud();

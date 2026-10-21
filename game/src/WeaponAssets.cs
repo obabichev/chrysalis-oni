@@ -23,6 +23,7 @@ public sealed class WeaponAssets
     private readonly Dictionary<WeaponClass, Mesh?> _meshes = new();
     private readonly Dictionary<OniTexture, ImageTexture> _textures = new();
     private readonly IReadOnlyDictionary<string, ParticleArt> _particleArt;
+    private IReadOnlyDictionary<string, ParticleArt> _levelArt = new Dictionary<string, ParticleArt>();
     private readonly Dictionary<string, (Texture2D?, Mesh?)> _particles = new(StringComparer.Ordinal);
 
     /// <param name="particleArt">The particles' decoded art by instance name (<see cref="DecodeParticleArt"/>).</param>
@@ -33,6 +34,19 @@ public sealed class WeaponAssets
     }
 
     public Armory Armory { get; }
+
+    /// <summary>The armory's particle art (level0), by instance name.</summary>
+    public IReadOnlyDictionary<string, ParticleArt> ParticleArt => _particleArt;
+
+    /// <summary>
+    /// The art of the current level's environment particle classes that the armory's art lacks (milestone 5a:
+    /// forcefields, lock lights, steam…); replaces the previous level's.
+    /// </summary>
+    public void SetLevelParticleArt(IReadOnlyDictionary<string, ParticleArt> art)
+    {
+        foreach (string key in _levelArt.Keys) _particles.Remove(key);
+        _levelArt = art;
+    }
 
     /// <summary>The weapon's M3GM in engine units with its texture (unshaded, as the characters), null when it has none.</summary>
     public Mesh? MeshOf(WeaponClass weaponClass)
@@ -64,7 +78,7 @@ public sealed class WeaponAssets
         string key = (geometry ? M3gm.Id : Txmp.Id) + texGeom;
         if (_particles.TryGetValue(key, out var cached)) return cached;
         (Texture2D?, Mesh?) result = (null, null);
-        if (_particleArt.TryGetValue(key, out var art))
+        if (_particleArt.TryGetValue(key, out var art) || _levelArt.TryGetValue(key, out art))
         {
             if (art.Mesh is { } part && CharacterBuilder.BuildMesh(part) is { } mesh && mesh.GetSurfaceCount() > 0)
             {
@@ -81,20 +95,27 @@ public sealed class WeaponAssets
     }
 
     /// <summary>
-    /// Decodes the TexGeom of every particle class in <paramref name="library"/> from level0, keyed by instance name
-    /// (<c>TXMP</c>/<c>M3GM</c> + TexGeom): run off the main thread with the armory. Names that exist nowhere
-    /// (<c>w4_psm_e02</c>'s "case") are left out; undecodable ones are null art.
+    /// Decodes the TexGeom of every particle class in <paramref name="library"/> from level <paramref name="level"/>'s
+    /// file, then level0 (0: level0 only), keyed by instance name (<c>TXMP</c>/<c>M3GM</c> + TexGeom), leaving out the
+    /// names <paramref name="known"/> already has: run off the main thread with the armory (level0) or the level (its
+    /// environment particle classes). Names that exist nowhere (<c>w4_psm_e02</c>'s "case") are left out; undecodable
+    /// ones are null art.
     /// </summary>
-    public static IReadOnlyDictionary<string, ParticleArt> DecodeParticleArt(GameData data, ParticleLibrary library)
+    public static IReadOnlyDictionary<string, ParticleArt> DecodeParticleArt(GameData data, ParticleLibrary library, int level = 0,
+        IReadOnlyDictionary<string, ParticleArt>? known = null)
     {
         var result = new Dictionary<string, ParticleArt>(StringComparer.Ordinal);
-        using var files = data.OpenFiles(0);
+        using var files = data.OpenFiles(level);
         foreach (var c in library.Classes)
         {
             bool geometry = c.Display == ParticleDisplayType.Geometry;
             string key = (geometry ? M3gm.Id : Txmp.Id) + c.Data.TexGeom;
-            if (c.Data.TexGeom.Length == 0 || result.ContainsKey(key) || !files.Level.TryFind(key, out int index)) continue;
-            var instance = new InstanceRef(files.Level, index);
+            if (c.Data.TexGeom.Length == 0 || result.ContainsKey(key) || known?.ContainsKey(key) == true) continue;
+            InstanceRef instance;
+            if (files.Level.TryFind(key, out int index) && files.ResolvePlaceholder(new InstanceRef(files.Level, index)) is { } local)
+                instance = local;
+            else if (files.Globals.TryFind(key, out int global)) instance = new InstanceRef(files.Globals, global);
+            else continue;
             try
             {
                 result[key] = geometry

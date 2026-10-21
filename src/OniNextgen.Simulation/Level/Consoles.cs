@@ -108,6 +108,19 @@ public sealed class Consoles : ILevelSystem
 
     public IReadOnlyList<ConsoleState> All => _all;
 
+    /// <summary>The texture an empty state names when the class has no default either: nothing is drawn.</summary>
+    public const string NoScreen = "NONE";
+
+    /// <summary>
+    /// The full TXMP names of every screen the level's consoles can show (objects' state names and class defaults,
+    /// without <see cref="NoScreen"/>): what <see cref="LevelData.NamedTextures"/> loads for the screens.
+    /// </summary>
+    public static IEnumerable<string> ScreenNames(LevelObjects objects) =>
+        objects.Consoles.SelectMany(c => new[] { c.Object.InactiveScreen, c.Object.ActiveScreen, c.Object.UsedScreen }
+                .Concat(c.Class?.DefaultScreens ?? Array.Empty<string>()))
+            .Where(n => n.Length > 0 && !n.Equals(NoScreen, StringComparison.OrdinalIgnoreCase))
+            .Select(n => "TXMP" + n).Distinct(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Raised when a console is activated by a character (whatever the outcome), before its events run.</summary>
     public event Action<ConsoleState, Fighter?>? Activated;
 

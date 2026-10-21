@@ -55,6 +55,29 @@ public class ConsoleRealDataTests(ITestOutputHelper output)
     }
 
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Every_console_screen_texture_is_found_by_name()
+    {
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var armory = Armory.Load(data);
+            foreach (int number in new[] { 1, 2 })
+            {
+                using var level = LevelDataLoader.Load(data, number, armory);
+                var names = Consoles.ScreenNames(level.Objects).ToList();
+                var missing = names.Where(n => !level.NamedTextures.ContainsKey(n)).ToList();
+                output.WriteLine($"{set} L{number}: {names.Count} screen textures ({string.Join(" ", names)}), missing {string.Join(" ", missing)}");
+                Assert.NotEmpty(names);
+                Assert.Empty(missing);
+                foreach (var console in level.Objects.Consoles) Assert.NotNull(console.Class?.Screen);
+            }
+            using var level1 = LevelDataLoader.Load(data, 1, armory);
+            var screen = level1.NamedTextures["TXMP_con_WH7"];   // console 9's inactive screen (TXMP_CON_WH7 in the file)
+            Assert.True(screen.Width > 0 && screen.Height > 0);
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
     public void Konoko_and_level_1s_neutral_have_console_animations()
     {
         foreach (var (set, folder) in RealData.DataSets())
