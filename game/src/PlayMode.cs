@@ -794,6 +794,8 @@ public partial class PlayMode : Node3D
     public override void _Process(double delta)
     {
         if (_player is null) return;
+        // The sound stands still with the world: Esc's picker or F8's free camera (Paused), or a scripts' modal screen.
+        _sound.Frozen = Paused || _modalShown;
         if (ScriptedLook is { } look && !Paused) _camera.Look(look);
         if (Range is { } check && _world is not null && !Paused && DisplayServer.GetName() != "headless")
             check.RecordFps(Engine.GetFramesPerSecond(), _world.Particles.Particles.Count);

@@ -66,9 +66,27 @@ public sealed partial class SoundPlayer : Node
     private bool _skipping;
     private Task? _preload;
     private int _impulses, _lines, _started;
+    private bool _frozen;
 
     /// <summary>The volumes of the settings file.</summary>
     public Settings Settings { get; set; } = new();
+
+    /// <summary>
+    /// The world stands still (Esc's level picker, F8's free camera, a modal screen the scripts opened): every voice,
+    /// music included, pauses where it is and no track is fed, so a dialogue line and its subtitle resume together.
+    /// A cutscene skip is not a freeze (it silences its own span, R-SKIP-SOUND).
+    /// </summary>
+    public bool Frozen
+    {
+        get => _frozen;
+        set
+        {
+            if (_frozen == value) return;
+            _frozen = value;
+            foreach (var sound in _oneShots) sound.Pause(value);
+            foreach (var ambient in _ambients) ambient.Pause(value);
+        }
+    }
 
     /// <summary>Voices playing now.</summary>
     public int Playing => _pool.Busy;
@@ -142,6 +160,7 @@ public sealed partial class SoundPlayer : Node
         _dialogue = null;
         _world = null;
         _mixer = null;
+        _frozen = false;
         _preload?.Wait();
         _preload = null;
         AudioCache.Clear();
@@ -205,6 +224,8 @@ public sealed partial class SoundPlayer : Node
     {
         _ear.GlobalTransform = new Transform3D(listenerBasis.Orthonormalized(), listener);
         _listener = new NVector3(listener.X, listener.Y, listener.Z) / OniSpace.Scale;
+        // Frozen: a paused player reports itself not playing, so nothing may be taken for finished; nothing is fed.
+        if (_frozen) return;
         foreach (var ambient in _ambients.ToList())
         {
             ambient.Feed();
@@ -380,6 +401,14 @@ public sealed partial class SoundPlayer : Node
             Apply(BaseVolume);
             if (_node is AudioStreamPlayer a) a.Play();
             else ((AudioStreamPlayer3D)_node).Play();
+            if (owner._frozen) Pause(true);
+        }
+
+        /// <summary>Pauses or resumes the voice where it is (<see cref="Frozen"/>).</summary>
+        public void Pause(bool paused)
+        {
+            if (_node is AudioStreamPlayer a) a.StreamPaused = paused;
+            else if (_node is AudioStreamPlayer3D b) b.StreamPaused = paused;
         }
 
         /// <summary>The generator playback of an ambient track (null under a driver that makes none).</summary>
@@ -473,6 +502,12 @@ public sealed partial class SoundPlayer : Node
                 if (owner._world?.Data.Sounds.Sample(name) is { } sample) return sample;
             }
             return null;
+        }
+
+        /// <summary>Pauses or resumes both tracks (<see cref="Frozen"/>).</summary>
+        public void Pause(bool paused)
+        {
+            foreach (var track in _tracks) track?.Voice.Pause(paused);
         }
 
         /// <summary>Queues audio on both tracks.</summary>
