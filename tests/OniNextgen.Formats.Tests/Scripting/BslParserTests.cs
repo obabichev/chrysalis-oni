@@ -188,4 +188,16 @@ public class BslParserTests
         Fails("func f\n{\n");
         Fails("x = 1;");
     }
+
+    [Fact]
+    public void Nesting_deeper_than_the_limit_is_a_parse_error_not_a_stack_overflow()
+    {
+        string Blocks(int n) => $"func f\n{{\n{string.Concat(Enumerable.Repeat("if (1) {\n", n))}a = 1\n{new string('}', n)}\n}}";
+        Assert.NotNull(BslParser.Parse(Blocks(50), "t.bsl").File);
+        Assert.Contains("nested too deeply", Fails(Blocks(20000)).Message);
+        string Parens(int n) => $"func f\n{{\na = {new string('(', n)}1{new string(')', n)}\n}}";
+        Assert.NotNull(BslParser.Parse(Parens(50), "t.bsl").File);
+        Assert.Contains("nested too deeply", Fails(Parens(20000)).Message);
+        Assert.Contains("nested too deeply", Fails($"func f\n{{\na = {new string('!', 20000)}1\n}}").Message);
+    }
 }

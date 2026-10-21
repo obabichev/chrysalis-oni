@@ -17,6 +17,13 @@ public static class BslParser
         ["+"] = 20, ["-"] = 20,
     };
 
+    /// <summary>
+    /// The deepest nesting of statements and expressions the parser accepts. The parser and the interpreter recurse on
+    /// it, so a crafted or corrupt file nested far deeper would overflow the stack and kill the process; real scripts
+    /// stay far below this.
+    /// </summary>
+    public const int MaxNesting = 256;
+
     public static ParseResult Parse(string text, string file) => Parse(BslLexer.Lex(text, file), file);
 
     public static ParseResult Parse(LexResult lexed, string file)
@@ -45,6 +52,15 @@ public static class BslParser
     {
         private int _p;
         private string? _function;
+        private int _depth;
+
+        /// <summary>Enters one nesting level (<see cref="MaxNesting"/>); pair with <see cref="Leave"/>.</summary>
+        private void Enter()
+        {
+            if (++_depth > MaxNesting) throw Error($"nested too deeply (over {MaxNesting} levels)");
+        }
+
+        private void Leave() => _depth--;
 
         private Token Peek(int ahead = 0) => tokens[Math.Min(_p + ahead, tokens.Count - 1)];
         private Token Previous => tokens[_p - 1];
@@ -165,6 +181,19 @@ public static class BslParser
         /// <summary>One statement; null for an empty one (a lone <c>;</c>).</summary>
         private Stmt? Statement()
         {
+            Enter();
+            try
+            {
+                return StatementBody();
+            }
+            finally
+            {
+                Leave();
+            }
+        }
+
+        private Stmt? StatementBody()
+        {
             var t = Peek();
             var pos = t.Pos;
             if (t.Is(TokenKind.Punct, "{")) return Block();
@@ -257,6 +286,19 @@ public static class BslParser
 
         private Expr Expression()
         {
+            Enter();
+            try
+            {
+                return ExpressionBody();
+            }
+            finally
+            {
+                Leave();
+            }
+        }
+
+        private Expr ExpressionBody()
+        {
             var left = Binary(0);
             if (!IsPunct("=")) return left;
             var pos = Next().Pos;
@@ -295,7 +337,15 @@ public static class BslParser
             if (t.Is(TokenKind.Punct, "!"))
             {
                 _p++;
-                return new Unary(t.Pos, "!", Operand());
+                Enter();
+                try
+                {
+                    return new Unary(t.Pos, "!", Operand());
+                }
+                finally
+                {
+                    Leave();
+                }
             }
             if (t.Kind == TokenKind.Name)
                 return IsCallAhead() ? CallExpression() : new NameRef(Next().Pos, t.Text);
