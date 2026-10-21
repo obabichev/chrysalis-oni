@@ -294,6 +294,18 @@ public sealed class CharacterController
         HoldType = loop;
     }
 
+    /// <summary>
+    /// <c>begin_cutscene</c> (R-CUTSCENE): on the floor, and unless a scripted animation holds her, she loses her momentum
+    /// and stands at once (from wherever she is when no transition leads to a stand).
+    /// </summary>
+    public void ForceStand()
+    {
+        if (!OnFloor || ScriptLocked) return;
+        Momentum = Vector2.Zero;
+        if (Animation.Type == T.Stand || TryStart(T.Stand, force: true) is not null) return;
+        if (Moves.ChooseIgnoringState(T.Stand, Varient, _random) is { } stand) Play(stand.Animation, MovementSet.DefaultBlend);
+    }
+
     /// <summary>R-HitStun: the current animation's atomic range stops holding at <paramref name="frame"/>.</summary>
     public void ReleaseAtomicAt(int frame) => _atomicRelease = frame;
 

@@ -1,0 +1,200 @@
+using System.Numerics;
+using OniNextgen.Formats.Templates;
+using OniNextgen.Formats.Tests.Support;
+using OniNextgen.Scripting;
+using OniNextgen.Simulation;
+
+namespace OniNextgen.Formats.Tests.Simulation;
+
+/// <summary>Cutscene state, the letterbox and the portrait inserts (R-CUTSCENE, R-INSERTS, R-SYNC; cutscenes.md §4.1–§4.4, §4.6, §8).</summary>
+public class CutsceneTests
+{
+    /// <summary>
+    /// The player (armed with a drawn pistol) and <c>thug</c> (Syndicate, spawned by <c>main</c> 20 units in front of her);
+    /// <c>main</c> runs <paramref name="main"/>; <c>dprint</c> lines with their tick. Started.
+    /// </summary>
+    internal static (LevelWorld World, List<string> Log) World(string main, string functions = "")
+    {
+        var thug = SpawnTests.Placement(2, "thug") with { Position = new Vector3(0, 0, 20) };
+        var world = LevelWorlds.World(LevelWorlds.Data(new[] { $"func void main(void)\n{{\nai2_spawn thug\n{main}\n}}\n{functions}" },
+            placements: new[] { LevelWorlds.Player(), thug }, sounds: DialogueTests.Library(), text: TextStateTests.Text()));
+        var log = new List<string>();
+        world.DebugPrinted += line => log.Add($"{line} {world.Tick}");
+        world.Start();
+        return (world, log);
+    }
+
+    private static void Run(LevelWorld world, int ticks)
+    {
+        for (int i = 0; i < ticks; i++) world.Step();
+    }
+
+    private static Fighter Arm(LevelWorld world)
+    {
+        var player = world.Player!;
+        player.Arm(new Weapon(WeaponClasses.Pistol(), 10));
+        return player;
+    }
+
+    private static ScriptedBrain Thug(LevelWorld world) => (ScriptedBrain)world.Characters.Find(BslValue.Of("thug"))!.Brain;
+
+    [Fact]
+    public void Begin_cutscene_takes_input_holsters_her_weapon_makes_ai_passive_and_starts_the_letterbox()
+    {
+        var (world, _) = World("sleep 5\nbegin_cutscene");
+        var player = Arm(world);
+        Run(world, 5);
+        Assert.True(player.Armed);
+        Run(world, 1);
+        var cutscene = world.Cutscene;
+        Assert.True(cutscene.InCutscene);
+        Assert.True(cutscene.LetterboxOn);
+        Assert.True(world.Letterbox);
+        Assert.True(cutscene.HudHidden);
+        Assert.False(world.InputLock.InputEnabled);
+        Assert.True(player.Holstered);
+        Assert.True(player.HolsterForced);
+        Assert.True(cutscene.AiPassive);
+        Assert.True(world.AiPassive);
+        Assert.False(world.AllPassive);   // the scripts' ai2_allpassive is a separate switch
+        Run(world, 1);
+        Assert.Equal("passive", Thug(world).Activity);
+    }
+
+    [Fact]
+    public void End_cutscene_gives_input_back_ends_passivity_clears_inserts_and_subtitles_and_draws_the_weapon()
+    {
+        var (world, _) = World("sleep 2\nbegin_cutscene\ncinematic_start(KONnametag, 180, 180, 19, 7, 20, false)\n" +
+                               "sound_dialog_play c00_01_10griffin\nsleep 10\nend_cutscene");
+        var player = Arm(world);
+        Run(world, 3);
+        Assert.Single(world.Cutscene.Inserts);
+        Run(world, 10);
+        var cutscene = world.Cutscene;
+        Assert.False(cutscene.InCutscene);
+        Assert.False(cutscene.LetterboxOn);
+        Assert.False(world.Letterbox);
+        Assert.False(cutscene.HudHidden);
+        Assert.True(cutscene.Letterbox > 0);   // the bars slide out
+        Assert.True(world.InputLock.InputEnabled);
+        Assert.False(world.AiPassive);
+        Assert.Empty(cutscene.Inserts);
+        Assert.Null(world.Text.Subtitle);
+        Assert.True(player.Armed);
+        Assert.False(player.HolsterForced);
+    }
+
+    [Fact]
+    public void The_scripts_allpassive_survives_a_cutscene()
+    {
+        var (world, _) = World("ai2_allpassive 1\nbegin_cutscene\nsleep 3\nend_cutscene");
+        Run(world, 5);
+        Assert.True(world.AllPassive);
+        Assert.True(world.AiPassive);
+        Assert.False(world.Cutscene.AiPassive);
+    }
+
+    [Fact]
+    public void Flags_keep_the_weapon_the_ai_and_the_animation_and_an_unknown_flag_warns()
+    {
+        var (world, _) = World("sleep 1\nbegin_cutscene weapon ai jello nosync bogus");
+        var player = Arm(world);
+        Run(world, 2);
+        Assert.Equal(CutsceneFlags.Weapon | CutsceneFlags.Ai | CutsceneFlags.Jello | CutsceneFlags.NoSync, world.Cutscene.Flags);
+        Assert.True(player.Armed);
+        Assert.False(world.AiPassive);
+        Assert.False(world.InputLock.InputEnabled);
+        Assert.Contains(world.Log.Diagnostics, d => d.Message.Contains("bogus"));
+        Assert.Equal(0, world.Log.Errors);
+    }
+
+    [Fact]
+    public void Begin_cutscene_ends_fight_mode_and_stands_her_still()
+    {
+        var (world, _) = World("sleep 20\nbegin_cutscene");
+        var player = world.Player!;
+        world.PlayerBrain.Input = new PlayerInput(1, 0, 0);
+        Run(world, 20);
+        Assert.True(player.Controller.Momentum.Length() > 0 || player.Controller.Velocity.Length() > 0);
+        Run(world, 1);
+        Assert.Equal(AnimationType.Stand, player.Controller.Animation.Type);
+        Assert.Equal(Vector2.Zero, player.Controller.Momentum);
+        Assert.False(player.InCombat);
+    }
+
+    [Fact]
+    public void The_letterbox_slides_in_over_60_ticks_to_75_of_480_and_the_hud_hides_from_its_first_tick()
+    {
+        var (world, _) = World("letterbox 1\nsleep 100\nletterbox 0");
+        var cutscene = world.Cutscene;
+        Assert.True(cutscene.HudHidden);
+        Assert.True(world.Letterbox);
+        Assert.False(cutscene.InCutscene);
+        Assert.True(world.InputLock.InputEnabled);   // the bars alone take nothing
+        Run(world, 30);
+        Assert.Equal(0.5f, cutscene.Letterbox, 4);
+        Run(world, 30);
+        Assert.Equal(1f, cutscene.Letterbox, 4);
+        Assert.Equal(75f / 480, Cutscene.LetterboxHeight, 6);
+        Run(world, 41);   // tick 100: letterbox 0
+        Assert.False(cutscene.HudHidden);
+        Assert.False(world.Letterbox);
+        Assert.True(cutscene.Letterbox < 1);
+        Run(world, 59);
+        Assert.Equal(0f, cutscene.Letterbox, 4);
+    }
+
+    [Fact]
+    public void A_portrait_flies_in_from_its_start_code_to_its_end_and_a_stop_flies_it_out_and_deletes_it()
+    {
+        var (world, _) = World("cinematic_start(KONnametag, 180, 180, 19, 7, 20, false)\nsleep 20\n" +
+                               "cinematic_stop(KONnametag, 19, 20)\ncinematic_start(GRIFnametag, 180, 180, 16, 3, 15, true)");
+        var cutscene = world.Cutscene;
+        var insert = Assert.Single(cutscene.Inserts);
+        // Code 19: right edge pushed off-screen (−20 − 180), bottom above the subtitles (728 − 65 − 180); code 7: bottom left.
+        Assert.Equal(new Vector2(-200, 483), insert.Position);
+        Assert.Equal(new Vector2(180, 180), insert.Size);
+        Assert.Equal((19, 7, 20f, false, false), (insert.From, insert.To, insert.Speed, insert.Mirror, insert.Leaving));
+        Run(world, 1);
+        Assert.Equal(new Vector2(-180, 483), cutscene.Inserts[0].Position);
+        Run(world, 10);   // 11 steps of 20 px
+        Assert.Equal(new Vector2(20, 483), cutscene.Inserts[0].Position);
+        Run(world, 1);
+        Assert.Equal(new Vector2(20, 483), cutscene.Inserts[0].Position);
+        Run(world, 9);   // tick 20: the stop and a second insert
+        Assert.Equal(2, cutscene.Inserts.Count);
+        var leaving = cutscene.Inserts[0];
+        Assert.True(leaving.Leaving);
+        Assert.Equal((7, 19), (leaving.From, leaving.To));
+        Assert.Equal(new Vector2(0, 483), leaving.Position);   // the first step out
+        var griffin = cutscene.Inserts[1];
+        Assert.True(griffin.Mirror);
+        // Code 16: top left pushed off the right edge (1024 + 20); code 3: top right (1024 − 20 − 180).
+        Assert.Equal(new Vector2(1024 + 20 - 15, 65), griffin.Position);
+        Run(world, 11);
+        Assert.Single(cutscene.Inserts);   // the leaving one arrived and is gone
+        Assert.Equal("GRIFnametag", cutscene.Inserts[0].Texture);
+    }
+
+    [Fact]
+    public void Bad_portrait_arguments_show_nothing()
+    {
+        var (world, _) = World("cinematic_start(KONnametag, 180, 180, 26, 7, 20, false)\n" +
+                               "cinematic_start(KONnametag, 180, 180, 19, 7, 0, false)\ncinematic_stop(nobody, 3, 20)");
+        Run(world, 1);
+        Assert.Empty(world.Cutscene.Inserts);
+        Assert.Equal(0, world.Log.Errors);
+    }
+
+    [Fact]
+    public void Cutscene_sync_is_accepted_with_any_argument_and_does_nothing()
+    {
+        var (world, log) = World("cutscene_sync mark\ncutscene_sync on\ncutscene_sync off\ncutscene_sync\ndprint(\"ok\")");
+        var before = world.StateHash();
+        Assert.Equal(new[] { "ok 0" }, log);
+        Assert.Equal(0, world.Log.Errors);
+        Assert.Empty(world.Log.StubsUsed);
+        var (other, _) = World("dprint(\"ok\")");
+        Assert.Equal(other.StateHash(), before);
+    }
+}

@@ -243,6 +243,9 @@ public sealed class CombatWorld
 
     internal void RecordShot(ShotEvent shot) => _shots.Add(shot);
 
+    /// <summary>The fighter does nothing in this tick's <see cref="Act"/> (what it thought is dropped): <c>begin_cutscene</c> stands the player still.</summary>
+    internal void CancelIntent(Fighter fighter) => _intents.Remove(fighter);
+
     internal void RecordEvent(CharacterEvent e) => _events.Add(e);
 
     /// <summary>A landed part: blocked (R-Block) or a hit with its damage, knockback and reaction (all apply, R-Trade).</summary>

@@ -139,7 +139,7 @@ public sealed class NeutralTalk : ILevelSystem
     private bool Eligible(ScriptCharacter c, Fighter player, bool automatic)
     {
         if (c.Fighter == player || !c.Fighter.Alive || BehaviorOf(c) is null) return false;
-        if (c.Brain is not ScriptedBrain { Passive: false } || _world.AllPassive || c.Fighter.Driver is not null) return false;
+        if (c.Brain is not ScriptedBrain { Passive: false } || _world.AiPassive || c.Fighter.Driver is not null) return false;
         if (Teams.Hostile(c.Fighter.Team, player.Team)) return false;
         if (_memory.TryGetValue(c, out var m) && (m.Done || automatic && _world.Tick < m.DisabledUntil)) return false;
         return true;

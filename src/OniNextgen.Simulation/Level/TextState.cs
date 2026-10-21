@@ -157,6 +157,9 @@ public sealed class TextState : ILevelSystem
         Remove(NewObjectiveMessage);
     }
 
+    /// <summary>The subtitle goes (the letterbox stopping, <c>end_cutscene</c>, the start of a skip).</summary>
+    public void ClearSubtitle() => Subtitle = null;
+
     /// <summary>Shows a SUBTmessages text by key (true), as <c>message</c> does; false when the table lacks it.</summary>
     public bool ShowMessage(string key, int ticks)
     {

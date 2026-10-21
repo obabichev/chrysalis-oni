@@ -859,6 +859,9 @@ public sealed class Fighter
     /// <summary>Takes or deals damage: combat mode for the class's fight-mode time.</summary>
     internal void EnterCombat() => _combatUntil = World.Tick + Stats.FightModeTicks;
 
+    /// <summary><c>begin_cutscene</c> (R-CUTSCENE): she leaves fight mode at once (a target still keeps an AI in it).</summary>
+    public void ExitCombat() => _combatUntil = 0;
+
     /// <summary>Starts a knockback of <paramref name="distance"/> units away from <paramref name="from"/> on the next 8 ticks.</summary>
     internal void Knock(Fighter from, float distance)
     {

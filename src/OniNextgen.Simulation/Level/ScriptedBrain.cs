@@ -157,7 +157,7 @@ public sealed class ScriptedBrain : IBrain
             StartJob();
         }
         if (ForcedTarget is { Alive: false }) ForcedTarget = null;
-        if (Passive || _world.AllPassive)
+        if (Passive || _world.AiPassive)
         {
             Activity = "passive";
             return CombatIntent.None;

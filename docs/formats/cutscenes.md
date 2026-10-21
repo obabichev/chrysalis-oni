@@ -250,6 +250,18 @@ pushed off-screen (fly-in starts). `cinematic_stop (TXMP, end, speed)` moves the
 Levels 1–2 use starts 15/16/19/20 (off-screen) → ends 1/3/7/9, speed 10–20, sizes 180×180. Inserts are not drawn
 while skipping and are all deleted by `end_cutscene`. Our HUD layer draws them; they are pure presentation.
 
+As built (milestone 5a Task 25) [L]: the size is taken as virtual pixels (the original scaled by 1024/640 and 768/480
+in integer arithmetic, i.e. by 1); a code's corner is x = ±20 (or 0) plus 1024 when the code adds the screen width,
+y = ±65 (or 0) plus 728 when it adds the height, then the insert's own width/height is subtracted for right/bottom
+codes and centre codes are centred. Codes 10–25 (all off-screen): 10 bottom-right at (−20, −65), 11 bottom-left at
+(20, −65), 12 bottom-centre at y −65, 13 bottom-right at (1004, −65), 14 bottom-left at (1044, −65), 15 top-right at
+(−20, 65), 16 top-left at (1044, 65), 17 centre-right at x −20, 18 centre-left at x 1044, 19 bottom-right at
+(−20, 663), 20 bottom-left at (1044, 663), 21 top-right at (−20, 793), 22 top-left at (20, 793), 23 top-centre at
+y 793, 24 top-right at (1004, 793), 25 top-left at (1044, 793). A move takes ⌊distance / speed⌋ whole steps, then
+snaps onto the end on the next tick (a stopped insert is deleted on that tick). Codes above 25, a moving insert
+with speed ≤ 0 or sizes below −1 show nothing; `cinematic_stop` acts on the first insert with that texture. The
+inserts are world state (hashed), so a skip leaves them where play would have.
+
 ### 4.5 Fades
 
 `fade_out [r g b] ticks`: colour components 0–1 (ints allowed, clamped), alpha 0 → 1 over `ticks` **game ticks**;
@@ -257,6 +269,9 @@ while skipping and are all deleted by `end_cutscene`. Our HUD layer draws them; 
 same colour. Blend weight `t^1.9` (`t` = elapsed/length) in both directions; when alpha reaches 0 the fade ends. The
 fade is drawn over the letterbox and HUD, under the portraits. Missing integer arguments default to 0 [L]: level 1's
 bare `fade_in` (alarm sequences) is an instant fade-in, `cm_interpolate KonCamFinish01` (no frames) a cut.
+As built (Task 25) [L]: the fade's elapsed time is game time after the tick that issued it, so `fade_out 0 0 0 30`
+in `main` is at 0.5^1.9 = 0.268 after 15 ticks; a fade-in that has come back to 0 ends the fade (a later `fade_in`
+does nothing); a fade-in issued before a fade-out has finished starts from full opacity.
 
 ### 4.6 `cutscene_sync on|off|mark`
 
@@ -316,6 +331,17 @@ character animations — counts game ticks):
 5. Music/ambient volume ramps (`sound_music_volume x v t`) are timed by the mixer in seconds; they do not gate
    scripts.
 6. `timer_start` (OutroLose's countdown), `gl_fog_start_changeto` — not checked (open questions).
+
+**As built (milestone 5a Task 25).** `Cutscene.RequestSkip` (offered by R-SKIP-SCOPE after the span's first 30 ticks)
+marks the sound cues silent and drops the subtitle; `LevelWorld.RunSkip(budget)` then steps whole ticks while the
+host's budget lasts, and the cutscene system stops the skip after the tick in which `end_cutscene` or `letterbox 0`
+ran, a modal screen opened, the level ended, the player died, or (outside a cutscene) input came back or the camera
+returned to follow mode. Nothing the world does reads the skip, so the state hash after a skip equals the played one:
+measured on a box world (both sets), level 2's `intro` skipped from 40 ticks in stops at its `end_cutscene` on tick
+4,667 (AE; 4,665 vanilla) after 4,612 skipped ticks, and level 1's `swing_cutscene` stops at its `letterbox 0` on
+tick 3,258 after 3,202 skipped ticks, each with the played state hash; about 7,000–8,000 ticks a second on this
+machine (M1 Max), so the level 2 intro skips in ≈ 0.6 s of 12 ms budgets. The fades to and from black are the host's
+(Task 30).
 
 ## 7. Rules for implementation
 

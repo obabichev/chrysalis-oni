@@ -160,6 +160,8 @@ public sealed class LevelWorld
         Add(GameSounds = new GameSounds(this));
         // After the game sounds: the Presentation phase reads the tick's dialogue cues for the subtitles.
         Add(Text = new TextState(this));
+        // Last: a skip that stops in a tick gives its sound back only after every other system has cued.
+        Add(Cutscene = new Cutscene(this));
     }
 
     public LevelData Data { get; }
@@ -185,7 +187,7 @@ public sealed class LevelWorld
     public LevelOutcome Outcome { get; set; }
     public ModalScreen? Modal { get; private set; }
 
-    /// <summary>Whether the cutscene bars are up (driven by the cutscene system).</summary>
+    /// <summary>Whether the cutscene bars are up (<see cref="Simulation.Cutscene.LetterboxOn"/>, set by the cutscene system).</summary>
     public bool Letterbox { get; set; }
 
     public FogState Fog { get; internal set; } = FogState.Default;
@@ -222,6 +224,9 @@ public sealed class LevelWorld
     /// <summary>Messages, subtitles, objectives, the compass target, the HUD switches and the modal text screens (R-Message, R-Objective).</summary>
     public TextState Text { get; }
 
+    /// <summary>The cutscene state, letterbox, fades, portrait inserts and the skip (R-CUTSCENE, R-FADE, R-INSERTS, R-SKIP-RUN).</summary>
+    public Cutscene Cutscene { get; }
+
     /// <summary>The environment particles by tag (R-Particles).</summary>
     public EnvironmentParticles EnvironmentParticles { get; }
 
@@ -240,8 +245,11 @@ public sealed class LevelWorld
     /// <summary>The scripted brains' commands and their unstick log (R-Path, R-StandIn).</summary>
     public ScriptedBrains Brains { get; }
 
-    /// <summary><c>ai2_allpassive</c>: no scripted brain thinks (cutscenes set it too).</summary>
+    /// <summary><c>ai2_allpassive</c>: no scripted brain thinks (the scripts' switch; a cutscene has its own, <see cref="AiPassive"/>).</summary>
     public bool AllPassive { get; set; }
+
+    /// <summary>No scripted brain thinks and no new neutral talk starts: <c>ai2_allpassive</c> or a cutscene's passivity.</summary>
+    public bool AiPassive => AllPassive || Cutscene.AiPassive;
 
     /// <summary>Scripted animations, waits, environment animations, the camera's star and the takeover (R-Animate, R-WaitAnim, R-Focus).</summary>
     public CharacterOverrides Overrides { get; }
@@ -332,6 +340,27 @@ public sealed class LevelWorld
         StepFog();
         Run(LevelPhase.Presentation);
         Tick++;
+    }
+
+    /// <summary>
+    /// R-SKIP-RUN: while a skip runs (<see cref="Simulation.Cutscene.RequestSkip"/>) and <paramref name="budgetLeft"/> says
+    /// so (asked before each tick; the host's ≈12 ms of wall time per frame), whole ticks are stepped as usual; the
+    /// cutscene system stops the skip after the tick that reaches its end. Returns the ticks run.
+    /// </summary>
+    public int RunSkip(Func<bool> budgetLeft)
+    {
+        int ticks = 0;
+        while (Cutscene.Skipping && budgetLeft())
+        {
+            if (Modal is not null)
+            {
+                Cutscene.StopSkipAtModal();
+                break;
+            }
+            Step();
+            ticks++;
+        }
+        return ticks;
     }
 
     /// <summary>Opens a modal screen (R-BslModal): the opening command stalls; the world stops stepping.</summary>
