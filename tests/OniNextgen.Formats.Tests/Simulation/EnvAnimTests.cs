@@ -14,7 +14,7 @@ public class EnvAnimTests
     /// 11 frames from (0, 20, 0) to (100, 20, 0), 10 units a frame. Its rotation (stored conjugated) turns the
     /// character's Max frame so that it faces +X.
     /// </summary>
-    private static readonly ObjectAnimation Box = new(new ObanRecord("box", ObanFlags.None, Matrix4x4.Identity, Matrix4x4.Identity, 1, 11, 0,
+    internal static readonly ObjectAnimation Box = new(new ObanRecord("box", ObanFlags.None, Matrix4x4.Identity, Matrix4x4.Identity, 1, 11, 0,
         new[]
         {
             new ObanKey(Quaternion.Conjugate(Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2)), new Vector3(0, 20, 0), 0),

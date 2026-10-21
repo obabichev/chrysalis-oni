@@ -93,6 +93,24 @@ public sealed class ScriptedBrain : IBrain
     /// <summary>R-Death's revive: the next think starts the job again (and forgets any fight).</summary>
     internal void Restart() => _restart = true;
 
+    /// <summary>
+    /// R-FILM-PLAY [L]: the path being walked ends as if finished (its film is missing or refused): an errand returns
+    /// to the job from its first point, the job leaves the character idle.
+    /// </summary>
+    public void EndPath()
+    {
+        if (Current is null) return;
+        if (!_currentIsJob && Job is not null) StartJob();
+        else Current = null;
+    }
+
+    /// <summary>R-FILM-PLAY [L]: knocked down during a path's film: back to the job from its first point (idle without one).</summary>
+    public void ReturnToJob()
+    {
+        _fighting = false;
+        StartJob();
+    }
+
     public CombatIntent Think(CombatWorld world, Fighter self)
     {
         if (_restart)
@@ -190,6 +208,12 @@ public sealed class ScriptedBrains : ILevelSystem
     {
         _world = world;
         world.Characters.Revived += c => (c.Brain as ScriptedBrain)?.Restart();
+        // Review Focus 4: a character that leaves the world is nobody's forced target any more.
+        world.Characters.Removed += gone =>
+        {
+            foreach (var c in world.Characters.All)
+                if (c.Brain is ScriptedBrain brain && brain.ForcedTarget == gone.Fighter) brain.ForcedTarget = null;
+        };
     }
 
     /// <summary>Every <c>unstick …</c> line so far.</summary>

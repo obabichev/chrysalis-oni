@@ -309,6 +309,16 @@ public sealed class CharacterController
         Momentum = Vector2.Zero;
     }
 
+    /// <summary>A film's <c>interp</c> glide: the feet move by <paramref name="delta"/>, ignoring collision (R-FILM-PLAY).</summary>
+    public void Shift(Vector3 delta) => Position += delta;
+
+    /// <summary>A film starts: no sprint, and no earlier tap counts toward one (R-FILM-PLAY) [L].</summary>
+    public void ClearSprint()
+    {
+        _sprintLatched = false;
+        _moveReleasedTick = int.MinValue / 2;
+    }
+
     /// <summary>
     /// Moves the feet sideways by <paramref name="delta"/> (world x, z) through the level, keeping her on the floor
     /// (knockback, characters pushing each other, a throw victim sliding into place). Off a ledge she falls. Where the

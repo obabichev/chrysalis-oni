@@ -63,6 +63,12 @@ public sealed class Fighter
     public IBrain Brain { get; set; }
 
     /// <summary>
+    /// A brain that thinks instead of <see cref="Brain"/> while set: a film's recorded input (R-FILM-INPUT). The
+    /// fighter's own brain is left as it is, suspended.
+    /// </summary>
+    public IBrain? Driver { get; set; }
+
+    /// <summary>
     /// Oni's team number (R-Teams, <see cref="Teams"/>): melee lands only on non-friends, brains fight hostiles. Scripts
     /// change it (<c>chr_changeteam</c>).
     /// </summary>

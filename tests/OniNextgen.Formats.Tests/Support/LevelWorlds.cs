@@ -67,12 +67,12 @@ public static class LevelWorlds
 
     /// <summary>
     /// Level objects with the given scenery objects (their OBANs also by name), PART objects, ENVP particles, OBANs,
-    /// trigger volumes, laser triggers and doors (their records too), and flags by id.
+    /// trigger volumes, laser triggers and doors (their records too), flags by id and films by name.
     /// </summary>
     public static LevelObjects Objects(IReadOnlyList<SceneryObject>? scenery = null, IReadOnlyList<ParticleObject>? particles = null,
         IReadOnlyList<EnvParticle>? envParticles = null, IReadOnlyList<ObjectAnimation>? animations = null,
         IReadOnlyList<TriggerVolumeObject>? volumes = null, IReadOnlyList<LevelLaserTrigger>? lasers = null,
-        IReadOnlyList<LevelDoor>? doors = null, IReadOnlyList<FlagObject>? flags = null) => new()
+        IReadOnlyList<LevelDoor>? doors = null, IReadOnlyList<FlagObject>? flags = null, IReadOnlyList<FilmRecord>? films = null) => new()
     {
         Records = LevelObjectRecords.Empty with
         {
@@ -88,7 +88,7 @@ public static class LevelWorlds
         Flags = (flags ?? Array.Empty<FlagObject>()).ToDictionary(f => f.FlagId),
         Animations = (animations ?? Array.Empty<ObjectAnimation>()).Concat((scenery ?? Array.Empty<SceneryObject>()).Select(o => o.Animation).OfType<ObjectAnimation>())
             .GroupBy(a => a.Name).ToDictionary(g => g.Key, g => g.First()),
-        Films = new Dictionary<string, FilmRecord>(), Issues = Array.Empty<LoadIssue>(),
+        Films = (films ?? Array.Empty<FilmRecord>()).ToDictionary(f => f.Name), Issues = Array.Empty<LoadIssue>(),
     };
 
     /// <summary>A level world on a flat floor at y 0 over <paramref name="data"/> (not started).</summary>

@@ -101,6 +101,21 @@ ticks (26–69).
 
 `playback_block` does the same and then **sleeps `FrameCount` ticks** (a fixed time, not "until the film ends").
 
+As built (milestone 5a Task 20): the film's input goes through a private player brain of the character
+(`Fighter.Driver`; the player's own brain and an AI's scripted brain are left suspended, so a film overrides
+`input 0`, `lock_keys` and `ai2_takecontrol`). Frames are given from the first think after `playback` (main's films
+from tick 0); the film ends after the Objects phase of its last frame, so its owner thinks again on tick start +
+`FrameCount` + 1 (a 26-tick set film started before tick 0 is over after 26 ticks). The input carries the film's
+desired facing (turned by the deltas) as the camera yaw with "face the camera" set, so Forward/Backward/steps are the
+character's own directions and she turns at the combat stance's 15°/tick; Block guards; Action is the use key.
+Facings snap even when an `interp` start is refused [L]; the glide moves (start − position)/N per tick from the first
+frame's tick on, ignoring collision. A refused or missing film makes a scripted AI's current path end as if
+finished [L]; a knock-down during a path's film stops it and sends the AI back to its job [L]; death stops any film.
+`chr_delete` stops it with the rest (Review Focus 4). Measured on a box floor (both sets): every film of levels 1–2
+plays to its end; the 25 films (10 + 15) that hold a movement key for 60 ticks or more move Konoko 21–464 units
+(`OutroKonokoWalk` 21.0, `IntroKonoko01` 149.9); the missing patrol films (L1 `alarm2`, `pod2alarm1/2`; L2 also
+`alarm1`) warn (`film <name>`) and return at once.
+
 `chr_envanim <character> <OBAN> [norotation]` drives a character's position (and with rotation, its whole base
 transform converted from the Max frame) from an object animation, starting at frame 2, one frame per tick; it ends by
 itself on the last frame; `chr_envanim_stop` and `playback` cancel it. Level 1 pairs it with `chr_animate` for
@@ -409,6 +424,7 @@ level 19 win splash.
    one).
 6. The patrol-script films `alarm1/2`, `pod2alarm1/2` are missing: are those scripts ever called by a patrol path
    (path survey)? If so, the original printed an error and the AI fell off its patrol.
+   As built (Task 20): a missing film is the allow-listed `film <name>` warning and ends the AI's current path [L].
 
 ## Spec amendments (proposed)
 

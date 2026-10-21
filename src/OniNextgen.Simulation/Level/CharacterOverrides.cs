@@ -6,7 +6,7 @@ using OniNextgen.Scripting;
 
 namespace OniNextgen.Simulation;
 
-/// <summary>What the scripts impose on one character: its <c>chr_animate</c> animation and its <c>chr_envanim</c>.</summary>
+/// <summary>What the scripts impose on one character: its <c>chr_animate</c> animation, its <c>chr_envanim</c> and its film.</summary>
 public sealed class CharacterOverride
 {
     internal CharacterOverride(ScriptCharacter character) => Character = character;
@@ -21,6 +21,12 @@ public sealed class CharacterOverride
 
     /// <summary><c>norotation</c>: the environment animation moves it but keeps its facing.</summary>
     public bool EnvAnimNoRotation { get; internal set; }
+
+    /// <summary>The film it plays (null: none; R-FILM-PLAY).</summary>
+    public FilmPlayer? Film { get; internal set; }
+
+    /// <summary>The private player brain the film's input goes through (R-FILM-INPUT).</summary>
+    internal PlayerBrain FilmBrain { get; } = new();
 }
 
 /// <summary>
@@ -39,6 +45,12 @@ public sealed class CharacterOverride
 /// (its Max frame turned to Oni's); it ends on the last frame (which is not applied) or with <c>chr_envanim_stop</c>.
 /// <c>chr_envanim_block</c> first waits for a running one to reach its last frame. A driven character neither moves by
 /// itself nor collides.</item>
+/// <item><c>playback c film [fromhere | interp [N]]</c> (also <c>chr_playback</c>) plays a film on the character
+/// (<see cref="FilmPlayer"/>): from the next tick it thinks through a private <see cref="PlayerBrain"/> fed by the film
+/// (<see cref="Fighter.Driver"/>: the player's own input and an AI's brain are suspended) until the film's last frame;
+/// a running environment animation stops. <c>playback_block</c> then sleeps the film's length. A missing film is a
+/// missing object; it, or a refused <c>interp</c>, ends the path a scripted AI is walking [L]. A knock-down stops the
+/// film of an AI on a path and sends it back to its job [L]; death stops any film.</item>
 /// <item><c>chr_focus n</c> makes the camera follow the character of creation index n (<see cref="LevelWorld.CameraStar"/>;
 /// 0 = the player); <c>ai2_takecontrol 1</c> ignores the player's input until <c>ai2_takecontrol 0</c>.</item>
 /// </list>
@@ -116,10 +128,39 @@ public sealed class CharacterOverrides : ILevelSystem
         return false;
     }
 
-    /// <summary>The character left the world: its environment animation stops and its record goes.</summary>
+    /// <summary>
+    /// R-FILM-PLAY: <paramref name="film"/> replaces the character's running film (and stops its environment
+    /// animation); its input drives the character from the next tick. False (no film) when an <c>interp</c> start is too far.
+    /// </summary>
+    public bool Play(ScriptCharacter c, FilmRecord film, FilmMode mode, int interp)
+    {
+        StopEnvAnim(c);
+        StopFilm(c.Fighter);
+        var player = new FilmPlayer(film, mode, interp);
+        if (!player.Start(c.Fighter)) return false;
+        var o = For(c.Fighter);
+        o.Film = player;
+        o.FilmBrain.Reset();
+        c.Fighter.Driver = new DelegateBrain((world, self) => ThinkFilm(o, world, self));
+        return true;
+    }
+
+    /// <summary>Whether a film still has frames to give the fighter.</summary>
+    public bool FilmPlaying(Fighter fighter) => _all.TryGetValue(fighter, out var o) && o.Film is { Finished: false };
+
+    /// <summary>The fighter's film stops where it is; its own brain (or the player's input) thinks again.</summary>
+    public void StopFilm(Fighter fighter)
+    {
+        if (!_all.TryGetValue(fighter, out var o) || o.Film is null) return;
+        o.Film = null;
+        fighter.Driver = null;
+    }
+
+    /// <summary>The character left the world: its environment animation and film stop and its record goes.</summary>
     public void Clear(Fighter fighter)
     {
         StopEnvAnim(fighter);
+        StopFilm(fighter);
         _all.Remove(fighter);
     }
 
@@ -163,6 +204,9 @@ public sealed class CharacterOverrides : ILevelSystem
             else c.Missing("character", c.Str(0));
             return CommandResult.Done();
         });
+        const string Playback = $"{Who} film_name:string [mode:string | ] [interp_frames:int | ]";
+        commands.Register("chr_playback", Playback, c => PlaybackCommand(c, block: false));
+        commands.Register("chr_playback_block", Playback, c => PlaybackCommand(c, block: true));
         commands.Register("chr_focus", "chr_index:int", c =>
         {
             int index = c.Int(0);
@@ -182,6 +226,12 @@ public sealed class CharacterOverrides : ILevelSystem
         if (phase != LevelPhase.Objects) return;
         foreach (var o in _all.Values.ToList())
         {
+            if (o.Film is { } film)
+            {
+                // R-FILM-PLAY: the glide moves after the film's first frame; a film ends after its last frame or with a death.
+                film.Glide(o.Character.Fighter);
+                if (film.Finished || !o.Character.Fighter.Alive) StopFilm(o.Character.Fighter);
+            }
             if (o.EnvAnim is not { } player) continue;
             var fighter = o.Character.Fighter;
             if (player.Frame >= player.Animation.FrameCount - 1 || !player.Playing)
@@ -210,6 +260,9 @@ public sealed class CharacterOverrides : ILevelSystem
             if (!_all.TryGetValue(c.Fighter, out var o)) continue;
             hasher.Add(o.EnvAnim?.Animation.Name);
             hasher.Add(o.EnvAnim?.Frame ?? -1);
+            hasher.Add(o.Film?.Film.Name);
+            hasher.Add(o.Film?.Frame ?? -1);
+            hasher.Add(o.Film?.Yaw ?? 0);
         }
     }
 
@@ -237,6 +290,54 @@ public sealed class CharacterOverrides : ILevelSystem
         if (_world.Data.Objects.Animations.TryGetValue(call.Str(1), out var animation)) EnvAnimate(ch, animation, call.Has(2));
         else call.Missing("object animation", call.Str(1));
         return CommandResult.Done();
+    }
+
+    /// <summary>
+    /// R-FILM-PLAY: <c>playback c film [fromhere | interp [N]]</c>; the block form then sleeps the film's length (not
+    /// when nothing plays). Any third word but <c>fromhere</c> and <c>interp</c> teleports [L].
+    /// </summary>
+    private CommandResult PlaybackCommand(CommandContext call, bool block)
+    {
+        if (_world.Characters.Find(call.Arg(0)) is not { } ch)
+        {
+            call.Missing("character", call.Str(0));
+            return CommandResult.Done();
+        }
+        StopEnvAnim(ch);
+        var mode = !call.Has(2) ? FilmMode.Snap : call.Str(2) switch
+        {
+            "fromhere" => FilmMode.FromHere,
+            "interp" => FilmMode.Interp,
+            _ => FilmMode.Snap,
+        };
+        int interp = mode == FilmMode.Interp && call.Has(3) ? call.Int(3) : FilmPlayer.DefaultInterpTicks;
+        bool played = false;
+        if (!_world.Data.Objects.Films.TryGetValue(call.Str(1), out var film)) call.Missing("film", call.Str(1));
+        else played = Play(ch, film, mode, interp);
+        if (!played)
+        {
+            // [L] a scripted AI on a path that cannot play its film falls off the path.
+            if (ch.Brain is ScriptedBrain { Current: not null } brain) brain.EndPath();
+            return CommandResult.Done();
+        }
+        return block ? CommandResult.Delay(film!.FrameCount) : CommandResult.Done();
+    }
+
+    /// <summary>
+    /// R-FILM-INPUT: the film's next frame through the character's private player brain. A knocked-down AI on a path
+    /// stops its film and goes back to its job [L].
+    /// </summary>
+    private CombatIntent ThinkFilm(CharacterOverride o, CombatWorld world, Fighter self)
+    {
+        if (o.Film is not { Finished: false } film) return self.Brain.Think(world, self);
+        if (self.Brain is ScriptedBrain { Current: not null } brain && Reactions.StanceOf(self.Controller) == Stance.Fallen)
+        {
+            StopFilm(self);
+            brain.ReturnToJob();
+            return brain.Think(world, self);
+        }
+        o.FilmBrain.Input = film.Next(self);
+        return o.FilmBrain.Think(world, self);
     }
 
     /// <summary>

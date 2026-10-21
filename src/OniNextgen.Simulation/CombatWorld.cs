@@ -195,14 +195,14 @@ public sealed class CombatWorld
 
     /// <summary>
     /// The first half of a tick: the tick count advances, the last tick's character events are cleared and every living
-    /// fighter's brain decides on the world as the last tick left it.
+    /// fighter's brain (its <see cref="Fighter.Driver"/> while it has one) decides on the world as the last tick left it.
     /// </summary>
     public void Think()
     {
         Tick++;
         _events.Clear();
         _intents.Clear();
-        foreach (var f in _fighters) _intents[f] = f.Alive ? f.Brain.Think(this, f) : CombatIntent.None;
+        foreach (var f in _fighters) _intents[f] = f.Alive ? (f.Driver ?? f.Brain).Think(this, f) : CombatIntent.None;
     }
 
     /// <summary>
