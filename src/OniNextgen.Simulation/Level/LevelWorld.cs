@@ -116,6 +116,7 @@ public sealed class LevelWorld
     private readonly List<ILevelSystem> _systems = new();
     private readonly Dictionary<ObjectEventType, List<Action<ObjectEvent, Fighter?>>> _eventHandlers = new();
     private readonly Dictionary<Fighter, (string Name, CharacterScripts Scripts)> _characters = new();
+    private Fighter? _star;
     private float _fogTarget, _fogDelta;
     private int _fogTicks;
     private bool _started;
@@ -142,6 +143,7 @@ public sealed class LevelWorld
         // R-StandIn: every created AI gets the scripted brain (also those created inside Start, before main runs).
         Add(Brains = new ScriptedBrains(this));
         Characters.BrainFactory = c => new ScriptedBrain(this, c, new SparringSettings { Seed = c.Index });
+        Add(Overrides = new CharacterOverrides(this));
         Add(new TriggerVolumes(this));
         Add(new LaserTriggers(this));
     }
@@ -206,6 +208,22 @@ public sealed class LevelWorld
     /// <summary><c>ai2_allpassive</c>: no scripted brain thinks (cutscenes set it too).</summary>
     public bool AllPassive { get; set; }
 
+    /// <summary>Scripted animations, waits, environment animations, the camera's star and the takeover (R-Animate, R-WaitAnim, R-Focus).</summary>
+    public CharacterOverrides Overrides { get; }
+
+    /// <summary>
+    /// R-Focus: the character the camera follows (<c>chr_focus</c>); the player (null before <see cref="Start"/>) unless
+    /// a script chose another that is still in the world.
+    /// </summary>
+    public Fighter? CameraStar
+    {
+        get => _star is { } star && Combat.Fighters.Contains(star) ? star : Player;
+        set => _star = value == Player ? null : value;
+    }
+
+    /// <summary><c>ai2_takecontrol</c>: the player's input is ignored (the AI movement system would drive her).</summary>
+    public bool TakeControl { get; set; }
+
     /// <summary>The system of type <typeparamref name="T"/>.</summary>
     /// <exception cref="InvalidOperationException">No such system was added.</exception>
     public T System<T>() where T : ILevelSystem =>
@@ -261,6 +279,7 @@ public sealed class LevelWorld
         }
         Run(LevelPhase.Timer);
         PlayerBrain.Input = InputLock.Filter(PlayerBrain.Input);
+        if (TakeControl) PlayerBrain.Input = new PlayerInput(0, 0, PlayerBrain.Input.CameraYaw);
         Combat.Think();
         if (Options.Scripts)
         {

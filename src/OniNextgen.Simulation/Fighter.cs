@@ -210,7 +210,7 @@ public sealed class Fighter
     /// Character collision (vertical cylinders): living fighters collide; the dead do not (R-Death), nor does a thrown
     /// victim until its animation ends (spec §3.1), nor one a script made non-colliding (<see cref="NoCollision"/>).
     /// </summary>
-    public bool Collides => Alive && !NoCollision && !Controller.Animation.Has(AnimationFlags.ThrowTarget);
+    public bool Collides => Alive && !NoCollision && !Controller.Driven && !Controller.Animation.Has(AnimationFlags.ThrowTarget);
 
     /// <summary>Who threw this fighter, while its thrown animation plays.</summary>
     public Fighter? ThrownBy => Controller.Animation.Has(AnimationFlags.ThrowTarget) ? _thrownBy : null;
@@ -269,7 +269,7 @@ public sealed class Fighter
     /// <summary>First phase of a tick: take the intent (facing the target when it has one) and serve attack input.</summary>
     internal void Prepare(CombatIntent intent)
     {
-        if (!Alive) intent = CombatIntent.None;
+        if (!Alive || Controller.ScriptLocked) intent = CombatIntent.None;   // R-Animate: a locked scripted animation overrides the brain
         KnockdownSum *= World.Settings.KnockdownSumDecay;
         // R-Stagger: when the stagger (or stun) time is up she returns to standing, cutting a longer animation; a
         // MajorStun's stagger goes on into its stun (particles.md §6.2).

@@ -52,6 +52,14 @@ public sealed class LevelData : IDisposable
     /// <summary>The level's script folder, parsed (R-BslFolder); null with scripts off or when the level has no folder.</summary>
     public ScriptLoad? Scripts { get; init; }
 
+    /// <summary>
+    /// The TRAMs the scripts' <c>chr_animate</c> calls name, from any loaded class or stored alone in the level or level0
+    /// (cutscene animations such as <c>KONOKOcycle_ride</c>), by name without the TRAM tag, case ignored (R-Animate: the
+    /// engine finds any loaded TRAM by name, whatever the character's class).
+    /// </summary>
+    public IReadOnlyDictionary<string, MoveAnimation> ScriptAnimations { get; init; } =
+        new Dictionary<string, MoveAnimation>(StringComparer.OrdinalIgnoreCase);
+
     public string GameDataFolder { get; init; } = "";
     public DataEdition Edition { get; init; }
 
@@ -83,6 +91,8 @@ public static class LevelDataLoader
         IReadOnlyList<PowerUpPlacement> powerUps;
         var classes = new Dictionary<string, CombatClass>(StringComparer.Ordinal);
         GameSoundSources gameSounds;
+        var scripts = options.Scripts && ScriptFolder.Find(data.Folder, geometry.Name) is { } folder ? ScriptFolder.Load(folder) : null;
+        Dictionary<string, MoveAnimation> scriptAnimations;
         using (var files = data.OpenLevel(level))
         {
             objects = LevelObjectsLoader.Load(files, load);
@@ -98,10 +108,10 @@ public static class LevelDataLoader
                     classes[name] = CombatClassLoader.Load(files, oncc, load, animations, bodies);
             progress?.Invoke(0.9f);
             gameSounds = GameSoundSourcesLoader.Load(data, files, classes.Keys);
+            scriptAnimations = LoadScriptAnimations(files, scripts, classes.Values);
         }
 
         var text = GameTextLoader.Load(data, level, options.TextEncoding, load);
-        var scripts = options.Scripts && ScriptFolder.Find(data.Folder, geometry.Name) is { } folder ? ScriptFolder.Load(folder) : null;
         var sounds = SoundLibraryLoader.Load(data, level, load);
         progress?.Invoke(1f);
         var start = placements.FirstOrDefault(p => p.IsPlayer);
@@ -116,8 +126,66 @@ public static class LevelDataLoader
             Player = start is not null && classes.TryGetValue(start.ClassName, out var playerClass)
                 ? new PlayerSetup { Placement = start, Class = playerClass, Weapons = weapons, PowerUps = powerUps }
                 : null,
-            Text = text, Sounds = sounds, GameSounds = gameSounds, Scripts = scripts, GameDataFolder = data.Folder,
+            Text = text, Sounds = sounds, GameSounds = gameSounds, Scripts = scripts, ScriptAnimations = scriptAnimations,
+            GameDataFolder = data.Folder,
             Edition = data.Edition,
         };
     }
+    /// <summary>
+    /// The TRAMs the scripts' <c>chr_animate</c>/<c>chr_animate_block</c> calls name (a literal second argument): a
+    /// loaded class's, else found by name in the level file, then level0 (exact name first, then ignoring case); names
+    /// found nowhere are left out (the command reports them).
+    /// </summary>
+    private static Dictionary<string, MoveAnimation> LoadScriptAnimations(LevelFiles files, ScriptLoad? scripts,
+        IEnumerable<CombatClass> classes)
+    {
+        var found = new Dictionary<string, MoveAnimation>(StringComparer.OrdinalIgnoreCase);
+        if (scripts is null) return found;
+        var loaded = new Dictionary<string, MoveAnimation>(StringComparer.OrdinalIgnoreCase);
+        foreach (var a in classes.SelectMany(c => c.Moves.Animations)) loaded.TryAdd(a.Name, a);
+        var names = scripts.Files.SelectMany(f => f.Functions).SelectMany(f => Calls(f.Body))
+            .Where(c => c.Name is "chr_animate" or "chr_animate_block" && c.Args.Count >= 2)
+            .Select(c => c.Args[1] switch { Literal l => l.Value.Text, NameRef n => n.Name, _ => "" })
+            .Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase);
+        foreach (string name in names)
+        {
+            if (loaded.TryGetValue("TRAM" + name, out var known)) found[name] = known;
+            else if (FindTram(files, "TRAM" + name) is { } tram) found[name] = MoveAnimation.FromAnimation(AnimationLoader.Load(tram), 100);
+        }
+        return found;
+    }
+
+    private static InstanceRef? FindTram(LevelFiles files, string fullName)
+    {
+        foreach (var file in new[] { files.Level, files.Globals })
+        {
+            if (file.TryFind(fullName, out int i)) return new InstanceRef(file, i);
+            if (file.Instances.FirstOrDefault(d => !d.IsPlaceholder && string.Equals(d.Name, fullName, StringComparison.OrdinalIgnoreCase)) is { } d)
+                return new InstanceRef(file, d.Index);
+        }
+        return null;
+    }
+
+    private static IEnumerable<Call> Calls(Stmt statement) => statement switch
+    {
+        BlockStmt b => b.Body.SelectMany(Calls),
+        VarDecl { Init: { } init } => Calls(init),
+        ExprStmt e => Calls(e.Expr),
+        SleepStmt s => Calls(s.Ticks),
+        ForkStmt f => Calls(f.Call),
+        ReturnStmt { Value: { } value } => Calls(value),
+        IfStmt i => Calls(i.Condition).Concat(Calls(i.Then)).Concat(i.Else is { } e ? Calls(e) : Array.Empty<Call>()),
+        ScheduleStmt s => Calls(s.Call),
+        IterateStmt i => Calls(i.Body),
+        _ => Array.Empty<Call>(),
+    };
+
+    private static IEnumerable<Call> Calls(Expr expression) => expression switch
+    {
+        Call c => new[] { c }.Concat(c.Args.SelectMany(Calls)),
+        Unary u => Calls(u.Operand),
+        Binary b => Calls(b.Left).Concat(Calls(b.Right)),
+        Assign a => Calls(a.Value),
+        _ => Array.Empty<Call>(),
+    };
 }

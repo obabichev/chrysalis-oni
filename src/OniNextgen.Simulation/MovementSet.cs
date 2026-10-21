@@ -45,6 +45,16 @@ public sealed class MovementSet
     public IReadOnlyList<MoveAnimation> Overlays { get; }
 
     /// <summary>
+    /// A base animation by its TRAM name, with or without the <c>TRAM</c> prefix, ignoring case (<c>chr_animate</c>,
+    /// R-Animate); null when the class has none.
+    /// </summary>
+    public MoveAnimation? Find(string name)
+    {
+        string full = name.StartsWith("TRAM", StringComparison.OrdinalIgnoreCase) ? name : "TRAM" + name;
+        return Animations.FirstOrDefault(a => string.Equals(a.Name, full, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
     /// The candidates for (state, type) under the active varient, already narrowed by R-Varient: a candidate's varient must
     /// be a subset of active ∪ Combat; the most bits shared with active win, then the fewest bits outside active.
     /// </summary>

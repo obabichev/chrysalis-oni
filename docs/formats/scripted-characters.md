@@ -571,6 +571,18 @@ Blocked segments that matter for finishing level 1 or starting level 2:
   (`chr_set_health`/`chr_full_health` on a dead one) starts its job again. Measured on flat floors (both sets):
   level 1's 23 `ai2_dopath` pairs and 40 job paths, level 2's 5 and 31 all run with no unstick; level 1's `WH_Thug_A`
   guard point at flag 19 is skipped as a missing object.
+- As built (milestone 5a Task 19): `chr_animate` finds the TRAM among the character's class animations (with or
+  without the `TRAM` tag, case ignored), else, as the engine finds any loaded TRAM, among the other classes' or the
+  lone TRAMs of the level and level0 that the scripts name (loaded with the level: levels 3, 8 and 13 play 5, 11 and
+  13 such calls, e.g. `KONOKOcycle_ride` in level0); every name levels 1–2 use exists on its character's class. The
+  lock is frames + 1 ticks (the command's own tick counts), so `chr_animate 0 X 60` shows X for 60 ticks, repeating
+  it, then Stand; −1 locks one play; no frames: no lock. A forced animation (hit reaction, throw) ends the lock; while
+  it runs the brain's and the player's input are ignored. The waits see the main animation and both overlay tracks; the name
+  table matches our enum names ignoring case and underscores plus `Reload_Rifle`/`Reload_Stream` (a dozen other engine
+  names are spelled differently in our enums; none occurs in levels 1–2, whose 28 type names and `run_slide` all
+  resolve). Level 1's `chr_wait_animation 0 …` also names `KONOKOcrouch_fw`, which the player's class lacks (that name
+  never matches; another name of the call does). `chr_focus` moves only the camera (`LevelWorld.CameraStar`, back to
+  the player when the star leaves the world); `ai2_takecontrol 1` zeroes the player's input.
 
 ## Spec amendments (proposed)
 

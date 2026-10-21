@@ -397,6 +397,11 @@ level 19 win splash.
    key. Irrelevant for us (we add a skip) except as a reference for its feel.
 2. `chr_envanim` + `chr_animate` alignment: how the TRAM's root motion combines with the envanim position (characters
    survey). `KONOKOlev1_Outro2 770` third argument (characters survey).
+   As built (milestone 5a Task 19) [L]: the environment animation replaces the root motion: the body's base is the
+   OBAN matrix (after a +90° turn about X from the Max frame unless `norotation`), the feet are its point less the
+   pelvis height; frame 2 is applied in the first tick's Objects phase, one frame a tick, and the last frame is never
+   applied (the animation ends when it is reached). We keep only the yaw of the rotation (no tilt is drawn in 5a). A
+   driven character neither moves by itself, falls nor collides. The third `chr_animate` argument is a lock in ticks.
 3. Dialogue line lengths in ticks (sound survey) decide every cutscene's real length; the "pause" dialogue name used
    after each line must exist as a sound (or default to 120 ticks).
 4. `gl_fog_start_changeto 0.92 60` (level 2 outro): ticks or frames; `timer_start` seconds or ticks.

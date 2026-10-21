@@ -115,6 +115,24 @@ public sealed class CharacterController
     /// <summary>The facing change (radians) applied by the last transition: the ended animation's final rotation, else 0.</summary>
     public float TransitionTurn { get; private set; }
 
+    /// <summary>
+    /// R-Animate: ticks left of a <c>chr_animate</c> lock (0: none). While it lasts the scripted animation repeats, input
+    /// cannot replace it, she neither turns nor steers; when it runs out she goes to Stand. A forced animation (a hit
+    /// reaction, a throw) ends it.
+    /// </summary>
+    public int ScriptLockLeft { get; private set; }
+
+    public bool ScriptLocked => ScriptLockLeft > 0;
+
+    /// <summary>
+    /// <c>chr_envanim</c> drives her (<see cref="Place"/>): <see cref="Step"/> still plays animations but neither moves
+    /// nor turns her, and she does not fall.
+    /// </summary>
+    public bool Driven { get; set; }
+
+    /// <summary>The pelvis height of the shown frame, in units (where the feet are below an environment animation's point).</summary>
+    public float PelvisHeight => Animation.Heights[PoseFrame] * Settings.BodyScale;
+
     /// <summary>The current frame is invulnerable (flag or frame range, combat.md §3).</summary>
     public bool Invulnerable => Animation.IsInvulnerableAt(PoseFrame);
 
@@ -171,12 +189,17 @@ public sealed class CharacterController
         Tick++;
         PreviousPosition = Position;
         PreviousFacing = Facing;
+        if (ScriptLockLeft > 0 && --ScriptLockLeft == 0) EndScriptLock();
+        if (ScriptLocked) intent = MovementIntent.None;
         ReadInput(intent);
-        TakeOffIfReady();
+        if (!Driven) TakeOffIfReady();
         ChooseAnimation(WantedType(intent));
-        Turn(intent);
-        if (OnFloor) MoveOnGround(world);
-        else MoveInAir(world, intent);
+        if (!Driven)
+        {
+            Turn(intent);
+            if (OnFloor) MoveOnGround(world);
+            else MoveInAir(world, intent);
+        }
         UpdateShape(world);
         Velocity = new Vector2(Position.X - PreviousPosition.X, Position.Z - PreviousPosition.Z);
         Frame++;
@@ -220,9 +243,10 @@ public sealed class CharacterController
     /// </summary>
     public MoveChoice? TryStart(AnimationType type, AnimationState? from = null, bool force = false, int? blend = null)
     {
-        if (!force && _forced is not null) return null;
+        if (!force && (_forced is not null || ScriptLocked)) return null;
         var choice = Moves.Choose(from ?? State, type, Varient, _random);
         if (choice is null || (!force && !CanInterrupt && !choice.ReplaceAtomic)) return null;
+        ScriptLockLeft = 0;
         _forced = null;
         _forcedFrom = null;
         Start(choice, blend);
@@ -234,7 +258,33 @@ public sealed class CharacterController
     {
         _forced = null;
         _forcedFrom = null;
+        ScriptLockLeft = 0;
         Start(new MoveChoice(animation, blend, true), blend);
+    }
+
+    /// <summary>
+    /// R-Animate (<c>chr_animate</c>): plays <paramref name="animation"/> at once, blending over <paramref name="interp"/>
+    /// ticks (negative: the usual blend). <paramref name="frames"/> &gt; 0 locks it for that many ticks, repeating it,
+    /// then she goes to Stand; −1 locks it for one play; 0 plays it once and the normal transitions follow.
+    /// </summary>
+    public void PlayScripted(MoveAnimation animation, int frames, int interp)
+    {
+        Play(animation, interp >= 0 ? interp : MovementSet.BlendLength(new MoveChoice(animation, null, true), Animation));
+        // The engine counts one tick more than asked (the tick of the command itself) [L].
+        ScriptLockLeft = frames > 0 ? frames + 1 : frames < 0 ? animation.FrameCount + 1 : 0;
+    }
+
+    /// <summary>
+    /// <c>chr_envanim</c>: the feet go to <paramref name="position"/> (and the facing to <paramref name="facing"/>) for
+    /// this tick, keeping the render interpolation from the last one; she counts as on the floor and has no momentum.
+    /// </summary>
+    public void Place(Vector3 position, float? facing)
+    {
+        Position = position;
+        if (facing is { } f) Facing = Wrap(f);
+        OnFloor = true;
+        VerticalVelocity = 0;
+        Momentum = Vector2.Zero;
     }
 
     /// <summary>R-Hold: for <paramref name="ticks"/> ticks only <paramref name="loop"/> plays, passively; 0 releases.</summary>
@@ -532,6 +582,12 @@ public sealed class CharacterController
     /// <summary>R-Interrupt (movement.md §3.2).</summary>
     private void ChooseAnimation(Request wanted)
     {
+        if (ScriptLocked)
+        {
+            // R-Animate: a locked scripted animation starts again when it ends.
+            if (Frame >= Animation.FrameCount) Start(new MoveChoice(Animation, 0, false), 0);
+            return;
+        }
         if (_forced is { } forced)
         {
             var from = _forcedFrom ?? State;
@@ -604,6 +660,12 @@ public sealed class CharacterController
         Animation = choice.Animation;
         Frame = 0;
         Transitions++;
+    }
+
+    /// <summary>The <c>chr_animate</c> lock ran out: Stand from her state, else from standing, at once [L].</summary>
+    private void EndScriptLock()
+    {
+        if (TryStart(T.Stand, force: true) is null) TryStart(T.Stand, S.Standing, force: true);
     }
 
     /// <summary>R-Takeoff: when a jump start ends on the ground, she leaves it with the jump velocity.</summary>
