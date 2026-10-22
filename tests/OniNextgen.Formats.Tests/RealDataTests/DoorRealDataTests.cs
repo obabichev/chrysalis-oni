@@ -78,7 +78,10 @@ public class DoorRealDataTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>R-DoorBlock on the real classes: every animated door with quads blocks at frame 0 and lets through at its open frame.</summary>
+    /// <summary>
+    /// R-DoorBlock on the real classes: every animated door with quads blocks at frame 0 and lets through at its open
+    /// frame.
+    /// </summary>
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
     public void Level_1_and_2_doors_block_until_their_panels_are_half_way_open()
     {
@@ -92,6 +95,11 @@ public class DoorRealDataTests(ITestOutputHelper output)
                     Assert.False(d.BlocksAt(animation.HalfStopFrame), $"door {d.Id} blocks when open");
                     int first = Enumerable.Range(0, animation.HalfStopFrame + 1).First(f => !d.BlocksAt(f));
                     passable[first] = passable.GetValueOrDefault(first) + 1;
+                    Assert.InRange(first, 25, 26);   // about half of the 50 opening frames
+                    // Closing mirrors it: solid again from about the mirrored frame (75/76 of 100).
+                    int shut = Enumerable.Range(animation.HalfStopFrame, animation.FrameCount - animation.HalfStopFrame)
+                        .First(d.BlocksAt);
+                    Assert.InRange(shut, 74, 77);
                 }
                 Assert.NotEmpty(passable);
                 output.WriteLine($"{set} level {number}: first passable frame -> doors: {string.Join(", ", passable.Select(p => $"{p.Key}: {p.Value}"))}");

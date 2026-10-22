@@ -11,8 +11,8 @@ namespace OniNextgen.Game;
 /// (barrel along its facing, weapon +Z up) at its position, which hovers at HoveringHeight, with the Glow texture
 /// (GlowAmmo while loaded) on the floor under its bounding box once it has landed, a square as long as the weapon
 /// scaled by GlowTextureScale; a power-up is its game-settings model standing on its position with its glow under it
-/// (weapons.md §5.1), or a placeholder box coloured by kind when the data has no model. A fading dropped weapon turns transparent
-/// with its <see cref="WorldItem.Opacity"/> (R-Drop: over its last <see cref="Pickups.FadeTicks"/> ticks).
+/// (weapons.md §5.1), or a placeholder box coloured by kind when the data has no model. A fading dropped weapon turns
+/// transparent with its <see cref="WorldItem.Opacity"/> (R-Drop: over its last <see cref="Pickups.FadeTicks"/> ticks).
 /// </summary>
 public sealed class ItemView
 {

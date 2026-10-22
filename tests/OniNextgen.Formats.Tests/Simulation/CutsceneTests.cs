@@ -176,7 +176,9 @@ public class CutsceneTests
         Assert.Equal("GRIFnametag", cutscene.Inserts[0].Texture);
     }
 
-    /// <summary>R-INSERTS-FIT: every resting on-screen code keeps a 180 × 180 insert square and wholly inside the window.</summary>
+    /// <summary>
+    /// R-INSERTS-FIT: every resting on-screen code keeps a 180 × 180 insert square and wholly inside the window.
+    /// </summary>
     [Theory]
     [InlineData(1280, 720)]
     [InlineData(1920, 1080)]
@@ -201,17 +203,24 @@ public class CutsceneTests
     }
 
     [Fact]
-    public void A_texture_sized_portrait_at_rest_is_pushed_back_inside_and_one_flying_in_is_not()
+    public void A_texture_sized_portrait_lands_where_its_real_size_puts_it_without_a_pop()
     {
-        // −1: the codes place it as if it had no size, so at the bottom-right code its 256-pixel texture would hang out.
-        var (world, _) = World("cinematic_start(KONnametag, -1, -1, 9, 9, 20, false)\ncinematic_start(GRIFnametag, 180, 180, 19, 9, 20, false)");
-        Run(world, 1);
+        // −1: the codes place it as if it had no size; its 256-pixel texture is shifted along the whole path to where
+        // the bottom-right code puts a 256-pixel insert (1004 − 256, 663 − 256), so the fly-in's last steps meet it.
+        var (world, _) = World("cinematic_start(KONnametag, -1, -1, 19, 9, 20, false)");
         var window = new Vector2(1024, 768);
-        var (at, size) = InsertLayout.Place(world.Cutscene.Inserts[0], new Vector2(256, 256), window);
-        Assert.Equal(new Vector2(1024 - 256, 768 - 256), at);   // clamped into the bottom-right corner
-        Assert.True(at.X + size.X <= 1024 && at.Y + size.Y <= 768);
-        var (flying, _) = InsertLayout.Place(world.Cutscene.Inserts[1], new Vector2(180, 180), window);
-        Assert.True(flying.X < 0);   // still coming in from the left edge
+        var tex = new Vector2(256, 256);
+        var path = new List<Vector2>();
+        for (int i = 0; i < 80 && !(world.Cutscene.Inserts[0].Arrived); i++)
+        {
+            Run(world, 1);
+            path.Add(InsertLayout.Place(world.Cutscene.Inserts[0], tex, window).Position);
+        }
+        Assert.True(world.Cutscene.Inserts[0].Arrived);
+        Assert.Equal(new Vector2(1004 - 256, 663 - 256), path[^1]);
+        for (int i = 1; i < path.Count; i++)
+            Assert.True(Vector2.Distance(path[i - 1], path[i]) <= 20.01f, $"pop at step {i}");
+        Assert.True(path[0].X < 0);   // it came in from the left edge
     }
 
     [Fact]

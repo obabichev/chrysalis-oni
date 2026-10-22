@@ -24,7 +24,9 @@ public sealed class Armory
     /// <summary>The particle classes the weapons reach, with the impact tables.</summary>
     public ParticleLibrary Particles { get; }
 
-    /// <summary>How each power-up kind looks lying in a level (game settings, weapons.md §5.1); empty when unread.</summary>
+    /// <summary>
+    /// How each power-up kind looks lying in a level (game settings, weapons.md §5.1); empty when unread.
+    /// </summary>
     public IReadOnlyList<PowerUpLook> PowerUps { get; init; } = Array.Empty<PowerUpLook>();
 
     public ImpactData Impacts => Particles.Impacts;

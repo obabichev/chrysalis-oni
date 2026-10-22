@@ -113,7 +113,8 @@ public sealed class WeaponAssets
     /// <summary>
     /// The art of the power-ups lying in levels (weapons.md §5.1): each kind's model (<c>M3GM</c>) and glow
     /// (<c>TXMP</c>) of level <paramref name="level"/>'s file, then level0 (the LSI's model is in level 1's file only),
-    /// keyed like the particles' art so <see cref="Particle"/> serves them; names <paramref name="known"/> has are left out.
+    /// keyed like the particles' art so <see cref="Particle"/> serves them; names <paramref name="known"/> has are left
+    /// out.
     /// </summary>
     public static IReadOnlyDictionary<string, ParticleArt> DecodePowerUpArt(GameData data, IReadOnlyList<PowerUpLook> looks, int level = 0,
         IReadOnlyDictionary<string, ParticleArt>? known = null) =>

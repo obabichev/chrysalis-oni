@@ -26,7 +26,10 @@ public sealed class DoorState
         _blockingFrames = BlockingFrames();
     }
 
-    /// <summary>R-DoorBlock: the share of the panels' full travel (frame 0 → open frame) below which they still fill the doorway.</summary>
+    /// <summary>
+    /// R-DoorBlock: the share of the panels' full travel (frame 0 → open frame) below which they still fill the
+    /// doorway.
+    /// </summary>
     public const float PassableTravel = 0.5f;
 
     private readonly bool[] _blockingFrames;
@@ -59,7 +62,7 @@ public sealed class DoorState
     /// R-DoorBlock: an opening or closing door whose panels have travelled less than <see cref="PassableTravel"/> of
     /// their way to the open frame still blocks the doorway (its hidden quads stay solid).
     /// </summary>
-    public bool Blocking => Phase is DoorPhase.Opening or DoorPhase.Closing && BlocksAt(Frame);
+    public bool Blocking => (Phase is DoorPhase.Opening or DoorPhase.Closing) && BlocksAt(Frame);
 
     /// <summary>Whether the panels at a frame of the class animation still fill the doorway (R-DoorBlock).</summary>
     public bool BlocksAt(int frame) => frame >= 0 && frame < _blockingFrames.Length && _blockingFrames[frame];
@@ -152,9 +155,9 @@ public sealed class DoorState
 
 /// <summary>
 /// The level's doors (R-DoorTiming, R-DoorPanels, R-DoorQuads, R-DoorClear, R-DoorBlock; level-objects.md §2.6) [L],
-/// stepped in the Doors phase. Taking over the door pieces, the system clears their DoorPassable reason: a closed door's
-/// quads are drawn and stop characters and shots; an opening, open or closing door's are hidden (DoorOpen) and its
-/// panels move, but a moving door's quads stay solid (DoorBlocking) while its panels are less than half way open.
+/// stepped in the Doors phase. Taking over the door pieces, the system clears their DoorPassable reason: a closed
+/// door's quads are drawn and stop characters and shots; an opening, open or closing door's are hidden (DoorOpen) and
+/// its panels move, but a moving door's quads stay solid (DoorBlocking) while its panels are less than half way open.
 /// Each tick a moving door advances one frame: an opening one reaches the class's open frame (50) and is then held
 /// open for at least <see cref="HoldTicks"/>; a closing one reaches the last frame (100) and shuts. A door that is not
 /// busy runs the proximity test unless it is jammed, or closed and Manual, or locked (and neither OneWay nor keyed):

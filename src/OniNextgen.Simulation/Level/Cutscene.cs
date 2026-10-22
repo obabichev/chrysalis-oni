@@ -13,8 +13,8 @@ public readonly record struct FadeState(Vector3 Color, float Alpha);
 /// <summary>
 /// A portrait insert (R-INSERTS) after the last tick: its TXMP name, its size and top-left position on the 1024×728
 /// virtual area, the position codes it moves from and to at <see cref="Speed"/> virtual pixels a tick, mirrored or
-/// not; <see cref="Leaving"/> once <c>cinematic_stop</c> sends it away (it is deleted on arrival); <see cref="Arrived"/>
-/// once it rests on its end code.
+/// not; <see cref="Leaving"/> once <c>cinematic_stop</c> sends it away (it is deleted on arrival); <see
+/// cref="Arrived"/> once it rests on its end code.
 /// </summary>
 public sealed record PortraitInsert(string Texture, Vector2 Size, int From, int To, float Speed, bool Mirror, Vector2 Position, bool Leaving,
     bool Arrived = false);
@@ -23,9 +23,10 @@ public sealed record PortraitInsert(string Texture, Vector2 Size, int From, int 
 /// Where a portrait insert goes on the window (R-INSERTS-FIT, playtest 1). The original scales the 1024×768 virtual
 /// screen by width/1024 and height/768 separately, stretching the portraits on wide windows; ours keeps the picture's
 /// aspect with the smaller of the two scales and maps the insert's centre the original's way, so an insert inside the
-/// virtual screen stays inside the window at any size. An insert resting on an on-screen code (1–9) is also kept
-/// wholly inside the window (an insert sized by its texture, −1, is placed by the codes as if it had no size).
-/// Fly-ins and fly-outs still travel from and to off-screen codes.
+/// virtual screen stays inside the window at any size. A texture-sized (−1) insert, which the world places by the
+/// codes as if it had no size, is shifted along its whole path to where its real size puts it, and an insert resting
+/// on an on-screen code (1–9) is also kept wholly inside the window. Fly-ins and fly-outs still travel from and to
+/// off-screen codes.
 /// </summary>
 public static class InsertLayout
 {
@@ -33,14 +34,22 @@ public static class InsertLayout
     public const int LastOnScreenCode = 9;
 
     /// <summary>
-    /// The insert's top-left corner and size in window pixels; <paramref name="drawSize"/> is its size in virtual pixels
-    /// (the texture's where the script gave −1), <paramref name="window"/> the window's size.
+    /// The insert's top-left corner and size in window pixels; <paramref name="drawSize"/> is its size in virtual
+    /// pixels (the texture's where the script gave −1), <paramref name="window"/> the window's size.
     /// </summary>
     public static (Vector2 Position, Vector2 Size) Place(PortraitInsert insert, Vector2 drawSize, Vector2 window)
     {
         float sx = window.X / Cutscene.ScreenWidth, sy = window.Y / Cutscene.ScreenHeight, s = MathF.Min(sx, sy);
         var placed = new Vector2(insert.Size.X < 0 ? 0 : drawSize.X, insert.Size.Y < 0 ? 0 : drawSize.Y);
-        var centre = insert.Position + placed / 2;
+        var position = insert.Position;
+        if (placed != drawSize)
+        {
+            // A texture-sized (−1) insert: the world placed it by the codes as if it had no size; shift its whole path
+            // by what its real size changes at its on-screen end, as the original (which knows the texture) places it.
+            int code = insert.Leaving ? insert.From : insert.To;
+            position += Cutscene.Corner(code, drawSize) - Cutscene.Corner(code, placed);
+        }
+        var centre = position + drawSize / 2;
         var size = drawSize * s;
         var at = new Vector2(centre.X * sx, centre.Y * sy) - size / 2;
         if (insert.Arrived && !insert.Leaving && insert.To is >= 1 and <= LastOnScreenCode)
@@ -382,7 +391,7 @@ public sealed class Cutscene : ILevelSystem
     }
 
     /// <summary>A position code's top-left corner for an insert of <paramref name="size"/> [L].</summary>
-    private static Vector2 Corner(int code, Vector2 size)
+    internal static Vector2 Corner(int code, Vector2 size)
     {
         var c = Codes[code];
         float x = c.X * InsertMarginX + (c.Width ? InsertAreaWidth : 0);

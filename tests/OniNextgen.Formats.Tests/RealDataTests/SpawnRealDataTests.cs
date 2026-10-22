@@ -77,7 +77,10 @@ public class SpawnRealDataTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>Playtest 1 ("pickups have no model"): the game settings name each power-up's model and glow, and level0 has them.</summary>
+    /// <summary>
+    /// Playtest 1 ("pickups have no model"): the game settings name each power-up's model and glow, and level0 has
+    /// them.
+    /// </summary>
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
     public void Every_power_up_has_a_model_and_a_glow_in_level0()
     {

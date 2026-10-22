@@ -20,8 +20,8 @@ public sealed class CharacterOverride
     public ObjectAnimationPlayer? EnvAnim { get; internal set; }
 
     /// <summary>
-    /// <c>norotation</c>: the environment animation moves it without turning it: the body keeps the identity orientation
-    /// (facing 0), not the character's own facing [L].
+    /// <c>norotation</c>: the environment animation moves it without turning it: the body keeps the identity
+    /// orientation (facing 0), not the character's own facing [L].
     /// </summary>
     public bool EnvAnimNoRotation { get; internal set; }
 
@@ -51,8 +51,8 @@ public sealed class CharacterOverride
 /// the wait at once. Types are matched against the main animation and every running overlay.</item>
 /// <item><c>chr_envanim c OBAN [norotation]</c> drives the body from frame 2, one frame per tick, in the Objects phase:
 /// the feet go to the frame's point less the pelvis height and the body turns to the animation's forward (its Max frame
-/// turned to Oni's), or with <c>norotation</c> to facing 0 (the identity: the matrix's translation alone) [L]; it ends on
-/// the last frame (which is not applied) or with <c>chr_envanim_stop</c>, and the character's own facing from before
+/// turned to Oni's), or with <c>norotation</c> to facing 0 (the identity: the matrix's translation alone) [L]; it ends
+/// on the last frame (which is not applied) or with <c>chr_envanim_stop</c>, and the character's own facing from before
 /// the animation comes back.
 /// <c>chr_envanim_block</c> first waits for a running one to reach its last frame. A driven character neither moves by
 /// itself nor collides.</item>

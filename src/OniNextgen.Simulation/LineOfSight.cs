@@ -11,7 +11,9 @@ namespace OniNextgen.Simulation;
 /// </summary>
 public static class LineOfSight
 {
-    /// <summary>The character's pelvis height point: its feet raised by its shape's top over the height-per-pelvis ratio.</summary>
+    /// <summary>
+    /// The character's pelvis height point: its feet raised by its shape's top over the height-per-pelvis ratio.
+    /// </summary>
     public static Vector3 Pelvis(Fighter f) =>
         f.Position + new Vector3(0, f.Controller.Shape.Top / f.Controller.Settings.HeightPerPelvis, 0);
 

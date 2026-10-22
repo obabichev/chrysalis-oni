@@ -21,9 +21,10 @@ public enum PieceHide
 
 /// <summary>
 /// The visible/solid state of every switchable piece, from its hide reasons. A piece is visible unless Group, Broken or
-/// DoorOpen is set, and solid when not DoorPassable and either visible or hidden only by DoorOpen with DoorBlocking. Changes go to the target at once and are collected for
-/// <see cref="DrainChanged"/> (the view updates its meshes from them). Door pieces start DoorPassable, so a level with
-/// no door system plays as before: doors drawn closed and open to walk and shoot through.
+/// DoorOpen is set, and solid when not DoorPassable and either visible or hidden only by DoorOpen with DoorBlocking.
+/// Changes go to the target at once and are collected for <see cref="DrainChanged"/> (the view updates its meshes from
+/// them). Door pieces start DoorPassable, so a level with no door system plays as before: doors drawn closed and open
+/// to walk and shoot through.
 /// </summary>
 public sealed class PieceSwitch
 {

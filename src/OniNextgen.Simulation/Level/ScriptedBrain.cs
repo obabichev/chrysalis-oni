@@ -11,12 +11,12 @@ namespace OniNextgen.Simulation;
 /// path that is not the job returns to the job; a finished job leaves the character idle where it stands. Unless it is
 /// locked into its path (IgnorePlayer points) or passive, it fights the nearest hostile character within range and in
 /// sight (R-ClearLine: no wall or shut door between them) with the sparring brain (the player only while it does not
-/// ignore her; <c>ai2_attack</c> forces a target until it dies), suspending the path; once no hostile has been in range for <see cref="ResumeTicks"/> ticks the path goes on
-/// (ReturnToNearest: from the nearest movement point). Knocked down, it gets up the sparring brain's way. A revived
-/// character starts its job again. R-Alarm (5a stand-in): <c>ai2_doalarm</c> sends it running straight to a console's
-/// marker (an errand like <c>ai2_dopath</c>); on arrival it uses the console (<see cref="Consoles.Use"/>) and goes back
-/// to its job; after <see cref="AlarmGiveUpTicks"/> ticks it gives up. Real perception and path finding are
-/// milestone 5b.
+/// ignore her; <c>ai2_attack</c> forces a target until it dies), suspending the path; once no hostile has been in range
+/// for <see cref="ResumeTicks"/> ticks the path goes on (ReturnToNearest: from the nearest movement point). Knocked
+/// down, it gets up the sparring brain's way. A revived character starts its job again. R-Alarm (5a stand-in):
+/// <c>ai2_doalarm</c> sends it running straight to a console's marker (an errand like <c>ai2_dopath</c>); on arrival it
+/// uses the console (<see cref="Consoles.Use"/>) and goes back to its job; after <see cref="AlarmGiveUpTicks"/> ticks
+/// it gives up. Real perception and path finding are milestone 5b.
 /// </summary>
 public sealed class ScriptedBrain : IBrain
 {

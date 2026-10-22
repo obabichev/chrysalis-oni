@@ -9,13 +9,17 @@ namespace OniNextgen.Formats.Templates;
 /// </summary>
 public sealed record PowerUpLook(string Model, string Glow, Vector2 GlowSize);
 
-/// <summary>The power-up models, glow textures and glow sizes of the game settings (<c>ONGSgame_settings</c>, level0).</summary>
+/// <summary>
+/// The power-up models, glow textures and glow sizes of the game settings (<c>ONGSgame_settings</c>, level0).
+/// </summary>
 public static class GameSettingsPowerUps
 {
     /// <summary>Slots per array: the six <see cref="PowerUpKind"/>s in order, then one unused.</summary>
     public const int Slots = 7;
 
-    /// <summary>The model names (char[128] each), the glow names (char[128] each), the glow sizes (2 floats each).</summary>
+    /// <summary>
+    /// The model names (char[128] each), the glow names (char[128] each), the glow sizes (2 floats each).
+    /// </summary>
     public const int ModelsAt = 0xA0, GlowsAt = 0x420, SizesAt = 0x7A0, NameLength = 128;
 
     /// <summary>The look of each <see cref="PowerUpKind"/>, in kind order.</summary>
