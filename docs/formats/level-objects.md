@@ -407,6 +407,14 @@ Tags the scripts name but the data lacks (no-ops): L1 `bug6`, `bug7`, `rat7`, `l
   waits with its quads hidden until the doorway is clear — R-DoorClear: before restoring the quads, if a character's
   capsule overlaps them, keep the door at frame 50 and re-run proximity; this replaces the original's blocked-panel
   physics).
+- **R-DoorBlock** (playtest 1, after "Konoko runs through a door that is still visibly shut"): the original hides the
+  quads the moment a door starts opening, but its panels collide [L], so nobody passes before the panels have moved
+  out of the way. Our panels do not collide, so a moving door keeps its (hidden) quads solid for characters and shots
+  while its panels have travelled less than half of their way to the open frame: travel = the largest displacement of
+  a corner of the door's quad box under the first panel's motion from frame 0, compared with that at the open frame
+  (a slide moves all corners alike, a swing its free edge most). Every L1/L2 door becomes passable at frame 25 or 26
+  of 50 (0.42 s) while opening, and solid again from the mirrored frame (75/76) while closing; R-DoorClear still holds
+  a closing door before that point while someone stands in the doorway.
 - **R-DoorTiming:** per tick: proximity as §2.6 (3-D distance from the character's floor point to the door position,
   radius √r²; first qualifying living character), open frames 0→50, hold ≥ 180 ticks, close 50→100, one frame per
   tick, reversal from the mirrored frame. Keys: treat KeyId as "no key" (locked stays locked).

@@ -49,6 +49,26 @@ public class DoorRealDataTests(ITestOutputHelper output)
             }
     }
 
+    /// <summary>R-DoorBlock on the real classes: every animated door with quads blocks at frame 0 and lets through at its open frame.</summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Level_1_and_2_doors_block_until_their_panels_are_half_way_open()
+    {
+        foreach (int number in new[] { 1, 2 })
+            foreach (var (set, world) in Worlds(number, scripts: false))
+            {
+                var passable = new SortedDictionary<int, int>();
+                foreach (var d in world.Doors.All)
+                {
+                    if (d.Door.Class?.Animation is not { } animation || !d.BlocksAt(0)) continue;
+                    Assert.False(d.BlocksAt(animation.HalfStopFrame), $"door {d.Id} blocks when open");
+                    int first = Enumerable.Range(0, animation.HalfStopFrame + 1).First(f => !d.BlocksAt(f));
+                    passable[first] = passable.GetValueOrDefault(first) + 1;
+                }
+                Assert.NotEmpty(passable);
+                output.WriteLine($"{set} level {number}: first passable frame -> doors: {string.Join(", ", passable.Select(p => $"{p.Key}: {p.Value}"))}");
+            }
+    }
+
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
     public void Level_1_starts_with_its_locked_doors_shut_and_solid_and_without_scripts_all_unlocked()
     {
