@@ -19,6 +19,7 @@ public static class Par3Writer
         U16(d, 0x0A, (ushort)version);
         U32(d, 0x0C, (uint)r.Flags1);
         U32(d, 0x10, (uint)r.Flags2);
+        U32(d, 0x14, r.ActionMask);
         U16(d, 0x18, (ushort)r.Variables.Count);
         U16(d, 0x1A, (ushort)r.Actions.Count);
         U16(d, 0x1C, (ushort)r.Emitters.Count);

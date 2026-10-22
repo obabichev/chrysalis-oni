@@ -26,6 +26,8 @@ public sealed class Particle
         Colors = new uint[variables];
         int actions = particleClass.Actions.Length;
         Off = new bool[actions];
+        uint mask = particleClass.Data.ActionMask;   // the class's initially switched-off Update actions [L]
+        for (int i = 0; i < Math.Min(actions, 32); i++) Off[i] = (mask >> i & 1) != 0;
         EnableBelow = new float[actions];
         DisableBelow = new float[actions];
         Array.Fill(EnableBelow, float.NaN);

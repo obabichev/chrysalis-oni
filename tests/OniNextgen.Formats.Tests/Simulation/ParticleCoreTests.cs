@@ -129,6 +129,40 @@ public class ParticleCoreTests
         Assert.Equal(5f, p.Float("late"));
     }
 
+    /// <summary>
+    /// The lock light (level0 <c>locklight</c>): Update interpolates red → green by <c>blend</c>, then sets blend 0
+    /// (action 1) and blend 1 (action 2); the class's action mask 0x6 starts both setters off, Start switches on the
+    /// green setter, Stop the red one. A locked door's light is red until its script starts it.
+    /// </summary>
+    [Fact]
+    public void The_class_action_mask_starts_update_actions_off_so_a_lock_light_starts_red()
+    {
+        const uint Red = 0xFFFF0000, Green = 0xFF00FF00;
+        ParticleClassBuilder Light(uint mask) => New("locklight").ActionMask(mask)
+            .Var("color", ParticleValue.Color(0xFF000000), ParticleVariableType.Color).Var("blend", F(0))
+            .On(E.Update, A.ColorInterpolate, new[] { "color" }, ParticleValue.Color(Red), ParticleValue.Color(Green), V("blend"))
+            .On(E.Update, A.SetVariable, new[] { "blend" }, F(0))
+            .On(E.Update, A.SetVariable, new[] { "blend" }, F(1))
+            .On(E.Start, A.DisableNow, I(1)).On(E.Start, A.EnableNow, I(2))
+            .On(E.Stop, A.DisableNow, I(2)).On(E.Stop, A.EnableNow, I(1));
+        var world = World(Light(0x6).Build());
+        var p = world.Spawn("locklight");
+
+        world.Run(5);
+        Assert.Equal(Red, p.Color("color"));
+        world.Particles.Send(p, E.Start);
+        world.Run(2);
+        Assert.Equal(Green, p.Color("color"));
+        world.Particles.Send(p, E.Stop);
+        world.Run(2);
+        Assert.Equal(Red, p.Color("color"));
+
+        var unmasked = World(Light(0).Build());   // without the mask both setters run: green from the second tick
+        var q = unmasked.Spawn("locklight");
+        unmasked.Run(5);
+        Assert.Equal(Green, q.Color("color"));
+    }
+
     [Fact]
     public void Hidden_particles_keep_running()
     {

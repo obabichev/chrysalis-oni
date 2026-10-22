@@ -44,7 +44,7 @@ PAR3; likewise `EINO` = ONIE, `DBMT` = TMBD), then int32 size − 8. The class n
 | 0x0A | uint16 | version, **18** everywhere |
 | 0x0C | uint32 | flags1 (below) |
 | 0x10 | uint32 | flags2 (below) |
-| 0x14 | uint32 | action disable mask [W]; non-zero junk in 102 classes; OniSplit drops it. Ignore |
+| 0x14 | uint32 | initial action mask [W, L]: bit *i* set = Update action *i* starts off in every new particle (EnableNow/DisableNow switch it later). Non-zero in 102 classes; OniSplit drops it. The lock lights (`locklight`, mask 0x6) start red through it |
 | 0x18 / 0x1A / 0x1C | uint16 ×3 | variable count, **action** count, **emitter** count |
 | 0x1E | uint16 | 256 (max particles, unused) |
 | 0x20 | 16 × (uint16 first, uint16 end) | action range per event type (§2.3 index), half-open into the action array; first = end ⇒ no event |

@@ -167,6 +167,13 @@ public sealed record ParticleClassRecord(string Name, ParticleFlags1 Flags1, Par
         : (Flags2 & ParticleFlags2.Decal) != 0 ? ParticleDisplayType.Decal
         : (ParticleDisplayType)(((uint)Flags1 >> 5) & 7);
 
+    /// <summary>
+    /// The action mask at 0x14: bit <i>i</i> set = Update action <i>i</i> starts switched off in every new particle of
+    /// the class [L] (EnableNow/DisableNow and the *AtTime actions then switch it). The lock lights' red/green rides on
+    /// it (particles.md §1.2).
+    /// </summary>
+    public uint ActionMask { get; init; }
+
     /// <summary>The actions an event runs, in order; empty when the class does not handle the event.</summary>
     public IEnumerable<ParticleAction> ActionsOf(ParticleEvent e)
     {
@@ -235,7 +242,7 @@ public static class Par3
             Attractor: new ParticleAttractor((AttractorTarget)I32(d, 0x228), (AttractorSelector)I32(d, 0x22C),
                 Text(d, 0x234, 64), V(0x274), V(0x274 + ValueSize), V(0x274 + 2 * ValueSize), V(0x274 + 3 * ValueSize),
                 V(0x274 + 4 * ValueSize)),
-            Variables: variableList, Actions: actionList, Events: events, Emitters: emitterList);
+            Variables: variableList, Actions: actionList, Events: events, Emitters: emitterList) { ActionMask = U32(d, 0x14) };
     }
 
     // int32 type, 4 runtime bytes, 8 reference slots (char[16] + 8 runtime) at +0x08, 8 values at +0xC8.
