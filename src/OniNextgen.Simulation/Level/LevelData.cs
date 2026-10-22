@@ -68,6 +68,9 @@ public sealed class LevelData : IDisposable
     /// </summary>
     public IReadOnlyDictionary<string, Texture> NamedTextures { get; init; } = new Dictionary<string, Texture>();
 
+    /// <summary>The HUD art, UI font, dialog layouts, help labels, UI skin and health ramp of level0 (docs/formats/hud.md).</summary>
+    public InterfaceData Interface { get; init; } = InterfaceData.Empty;
+
     public string GameDataFolder { get; init; } = "";
     public DataEdition Edition { get; init; }
 
@@ -103,6 +106,7 @@ public static class LevelDataLoader
         var scripts = options.Scripts && ScriptFolder.Find(data.Folder, geometry.Name) is { } folder ? ScriptFolder.Load(folder) : null;
         Dictionary<string, MoveAnimation> scriptAnimations;
         IReadOnlyDictionary<string, Texture> namedTextures;
+        InterfaceData ui;
         using (var files = data.OpenLevel(level))
         {
             objects = LevelObjectsLoader.Load(files, load);
@@ -121,6 +125,7 @@ public static class LevelDataLoader
             scriptAnimations = LoadScriptAnimations(files, scripts, classes.Values);
             namedTextures = Formats.Domain.NamedTextures.Load(files,
                 Consoles.ScreenNames(objects).Concat(PresentationTextures(scripts, text)));
+            ui = InterfaceLoader.Load(files, load);
         }
 
         var sounds = SoundLibraryLoader.Load(data, level, load);
@@ -139,6 +144,7 @@ public static class LevelDataLoader
                 : null,
             Text = text, Sounds = sounds, GameSounds = gameSounds, Scripts = scripts, ScriptAnimations = scriptAnimations,
             NamedTextures = namedTextures,
+            Interface = ui,
             GameDataFolder = data.Folder,
             Edition = data.Edition,
         };

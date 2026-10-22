@@ -14,10 +14,21 @@ public sealed record SubtitleEntry(string Key, byte[] Text);
 /// One IGSt paragraph: <see cref="Colour"/> is ARGB (0 = the default), <see cref="Size"/>, <see cref="Style"/> and
 /// <see cref="Flags"/> as stored (headings: size 7, style 1, flags 14).
 /// </summary>
-public sealed record TextParagraph(string Text, uint Colour, int Size, int Style, int Flags);
+public sealed record TextParagraph(string Text, uint Colour, int Size, int Style, int Flags)
+{
+    /// <summary>The font family instance name (0x08 link; null = none).</summary>
+    public string? Family { get; init; }
+
+    /// <summary>The paragraph's font fields, applied over the page's by <see cref="Flags"/> (hud.md §3.2).</summary>
+    public FontInfo Font => new(Family, Style, Colour, Size, (FontInfoFields)Flags);
+}
 
 /// <summary>One page: its picture (instance name without the tag prefix; null = none), text and hint paragraphs.</summary>
-public sealed record TextPage(string? Picture, IReadOnlyList<TextParagraph> Text, IReadOnlyList<TextParagraph> Hint);
+public sealed record TextPage(string? Picture, IReadOnlyList<TextParagraph> Text, IReadOnlyList<TextParagraph> Hint)
+{
+    /// <summary>The page's font fields (IGPG 0x08 family, 0x0C style, 0x10 shade, 0x14 size, 0x16 flags); null = inherit all.</summary>
+    public FontInfo? Font { get; init; }
+}
 
 /// <summary>A text console (TxtC), named without the TxtC prefix.</summary>
 public sealed record TextConsole(string Name, IReadOnlyList<TextPage> Pages);
@@ -110,8 +121,10 @@ public static class TextRecords
             var r = new InstanceReader(igpg, IGPG);
             var pictureName = files.LinkedDescriptor(igpg, r.ReadInt32(0x18))?.Name;
             if (pictureName is { Length: > 4 }) picture = pictureName[4..];
+            var font = new FontInfo(files.LinkedDescriptor(igpg, r.ReadInt32(0x08))?.Name, (int)r.ReadUInt32(0x0C), r.ReadUInt32(0x10),
+                (short)r.ReadUInt16(0x14), (FontInfoFields)r.ReadUInt16(0x16));
             pages.Add(new TextPage(picture, Paragraphs(igpg, files, r.ReadInt32(0x1C), encoding),
-                Paragraphs(igpg, files, r.ReadInt32(0x20), encoding)));
+                Paragraphs(igpg, files, r.ReadInt32(0x20), encoding)) { Font = font });
         }
         return pages;
     }
@@ -125,7 +138,10 @@ public static class TextRecords
             var bytes = igst.Data.Slice(0x18, Math.Min(ParagraphLength, igst.Data.Length - 0x18));
             int end = bytes.IndexOf((byte)0);
             return new TextParagraph(encoding.GetString(end < 0 ? bytes : bytes[..end]), r.ReadUInt32(0x10),
-                (short)r.ReadUInt16(0x14), (int)r.ReadUInt32(0x0C), r.ReadUInt16(0x16));
+                (short)r.ReadUInt16(0x14), (int)r.ReadUInt32(0x0C), r.ReadUInt16(0x16))
+            {
+                Family = files.LinkedDescriptor(igst, r.ReadInt32(0x08))?.Name,
+            };
         }).ToList();
     }
 
