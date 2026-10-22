@@ -176,6 +176,44 @@ public class CutsceneTests
         Assert.Equal("GRIFnametag", cutscene.Inserts[0].Texture);
     }
 
+    /// <summary>R-INSERTS-FIT: every resting on-screen code keeps a 180 × 180 insert square and wholly inside the window.</summary>
+    [Theory]
+    [InlineData(1280, 720)]
+    [InlineData(1920, 1080)]
+    [InlineData(1024, 768)]
+    [InlineData(800, 1000)]   // a tall window: the width scale is the smaller
+    [InlineData(2560, 1080)]  // ultrawide
+    public void A_resting_portrait_keeps_its_aspect_and_stays_inside_the_window(int width, int height)
+    {
+        var window = new Vector2(width, height);
+        for (int code = 1; code <= InsertLayout.LastOnScreenCode; code++)
+        {
+            var (world, _) = World($"cinematic_start(KONnametag, 180, 180, {code}, {code}, 20, false)");
+            Run(world, 1);
+            var insert = Assert.Single(world.Cutscene.Inserts);
+            Assert.True(insert.Arrived);
+            var (at, size) = InsertLayout.Place(insert, new Vector2(180, 180), window);
+            Assert.Equal(size.X, size.Y, 3);
+            Assert.Equal(180 * MathF.Min(width / 1024f, height / 768f), size.X, 3);
+            Assert.True(at.X >= 0 && at.Y >= 0 && at.X + size.X <= width + 1e-3f && at.Y + size.Y <= height + 1e-3f,
+                $"code {code} at {at} size {size} in {window}");
+        }
+    }
+
+    [Fact]
+    public void A_texture_sized_portrait_at_rest_is_pushed_back_inside_and_one_flying_in_is_not()
+    {
+        // −1: the codes place it as if it had no size, so at the bottom-right code its 256-pixel texture would hang out.
+        var (world, _) = World("cinematic_start(KONnametag, -1, -1, 9, 9, 20, false)\ncinematic_start(GRIFnametag, 180, 180, 19, 9, 20, false)");
+        Run(world, 1);
+        var window = new Vector2(1024, 768);
+        var (at, size) = InsertLayout.Place(world.Cutscene.Inserts[0], new Vector2(256, 256), window);
+        Assert.Equal(new Vector2(1024 - 256, 768 - 256), at);   // clamped into the bottom-right corner
+        Assert.True(at.X + size.X <= 1024 && at.Y + size.Y <= 768);
+        var (flying, _) = InsertLayout.Place(world.Cutscene.Inserts[1], new Vector2(180, 180), window);
+        Assert.True(flying.X < 0);   // still coming in from the left edge
+    }
+
     [Fact]
     public void Bad_portrait_arguments_show_nothing()
     {

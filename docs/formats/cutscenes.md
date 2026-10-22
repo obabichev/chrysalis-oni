@@ -384,6 +384,14 @@ swing, Chung, alarm and outro scenes (3,213, 514, 541 and 4,450 ticks), each end
   switch makes every brain idle (the stand-in sparring brain too); holster/unholster via the 4b inventory; HUD hidden
   while the letterbox is active; bars 75/480 of the screen height, 60 ticks in/out.
 - **[R-INSERTS]** Portrait inserts as §4.4 on the HUD layer, virtual 1024×728 area scaled to the window.
+- **[R-INSERTS-FIT]** (playtest 1, "portraits sometimes partly off-screen"). Root cause: a mirrored insert was drawn
+  with a negative rectangle width, which Godot draws flipped but one width further right, so every mirrored portrait
+  resting at the top-right code 3 (`SHINnametagM`, `KERRnametagM`, `GRIFnametagM`, … in level 1) hung half out of the
+  window; it is now drawn in a horizontally flipped frame. Also (modern choice): the original scales the virtual
+  screen by width/1024 and height/768 separately [L], stretching portraits on wide windows; we keep their aspect with
+  the smaller scale and place their centre the original way, so an insert inside the virtual screen stays inside the
+  window at any size (checked at 1280×720, 1920×1080, 1024×768). An insert resting on codes 1–9 is clamped into the
+  window, which covers −1 (texture-sized) inserts the codes place as if sizeless. Fly-ins and fly-outs are unchanged.
 - **[R-FADE]** Fades as §4.5 in game ticks with the `t^1.9` weight; a missing int argument is 0.
 - **[R-SYNC]** `cutscene_sync` (any argument) and the `nosync` flag are accepted and do nothing: our loop runs every
   tick of game time; if a frame takes too long the loop catches up as it already does.
