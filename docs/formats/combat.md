@@ -290,6 +290,9 @@ Running the rules against the data made these choices necessary; they are our ru
 - **R-HitTest (made concrete).** The geometry is the animation frame shown after the tick, without the transition
   blend; one sphere per bone, the victim's arms included. Measured: Konoko's jab reaches a striker in his plain idle up
   to 15 units (frame 8), her forward kick up to 20.
+- **R-ClearLine (playtest 1).** In a level, a melee touch (and a throw's victim choice) counts only when the segment
+  between the attacker's and the victim's pelvis (feet + shape top / 1.85) meets no solid level surface; shut doors
+  are solid (R-DoorBlock), open ones are not. Without it bone spheres reached through thin walls and closed doors.
 - **R-Team.** Attacks hit only fighters of other teams; a thrown body (§8) hits anyone but the thrower, who is invulnerable.
 - **Order of a tick.** Brains think on the previous tick's world; every fighter's new animation starts before any
   controller moves; characters are pushed apart; then hits land, all of them (R-Trade), a second hit on the same tick

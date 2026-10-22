@@ -1,4 +1,5 @@
 using System.Numerics;
+using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
 using OniNextgen.Formats.Tests.Support;
 using OniNextgen.Scripting;
@@ -129,6 +130,24 @@ public class ScriptedBrainTests
         RunUntil(world, () => !brain.Fighting);
         Assert.Equal(seen + ScriptedBrain.ResumeTicks, world.Tick);
         RunUntil(world, () => brain.OnJob);   // the errand ran to its end, back to the job
+    }
+
+    [Fact]
+    public void It_does_not_notice_a_hostile_behind_a_shut_door_until_the_door_opens()
+    {
+        // R-ClearLine: the same walker and Konoko, a shut door (a solid piece) across the 50 units between them.
+        var door = new PieceKey(PieceKind.Door, 7001);
+        var collision = BoxCollisionWorld.Flat().AddPiece(door, new Box(new Vector3(-100, 0, 24), new Vector3(100, 60, 26)));
+        var (world, _, brain) = Patroller(CharacterTeam.Syndicate, collision);
+        world.Scripts.Execute("chr_invincible 0 1");
+        Run(world, 30);
+        Assert.False(brain.Fighting);
+        Assert.Equal("path job #0", brain.Activity);
+
+        collision.SetPiece(door, false, false);   // the door opens
+        world.Step();
+        Assert.True(brain.Fighting);
+        Assert.Equal("fight konoko", brain.Activity);
     }
 
     [Fact]

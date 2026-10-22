@@ -13,7 +13,8 @@ public sealed record HitEvent(int Tick, Fighter Attacker, Fighter Victim, MoveAn
 /// R-HitTest (combat.md §3): during an attack part's active frames, the spheres of the bones in its mask touching any
 /// bone sphere of another living, vulnerable fighter is a hit. One hit per target per animation, except that parts whose
 /// frame ranges overlap may each hit once. Normal attacks hit only non-friends (R-Teams); a thrown body hits anyone
-/// (§8).
+/// (§8). With a level, a touch counts only when the line between the two pelvises is clear (R-ClearLine): no hits
+/// through walls or shut doors.
 /// </summary>
 public sealed class HitTest
 {
@@ -22,7 +23,8 @@ public sealed class HitTest
     private readonly Sphere[] _victim = new Sphere[Bones.Count];
 
     /// <summary>The hits of this tick, in fighter order (attacker, then victim, then part).</summary>
-    public List<(Fighter Attacker, Fighter Victim, MoveAnimation Attack, TramAttack Part, int Frame)> Find(IReadOnlyList<Fighter> fighters)
+    public List<(Fighter Attacker, Fighter Victim, MoveAnimation Attack, TramAttack Part, int Frame)> Find(IReadOnlyList<Fighter> fighters,
+        ICollisionWorld? level = null)
     {
         var hits = new List<(Fighter, Fighter, MoveAnimation, TramAttack, int)>();
         foreach (var attacker in fighters)
@@ -52,6 +54,7 @@ public sealed class HitTest
                     }
                     victim.Shape.Spheres(victim.Controller, _victim);
                     if (!Touches(part.Bones)) continue;
+                    if (level is not null && !LineOfSight.Clear(level, attacker, victim)) continue;   // R-ClearLine
                     record.Done.Add((victim.Id, key));
                     hits.Add((attacker, victim, animation, part, frame));
                 }

@@ -236,7 +236,7 @@ public sealed class CombatWorld
         _shots.Clear();
         Particles.Step();
         _hits.Clear();
-        foreach (var (attacker, victim, attack, part, frame) in _hitTest.Find(_fighters)) Apply(attacker, victim, attack, part, frame);
+        foreach (var (attacker, victim, attack, part, frame) in _hitTest.Find(_fighters, Level)) Apply(attacker, victim, attack, part, frame);
         foreach (var f in _fighters)
         {
             if (f.ThrownBy is not { } thrower || f.ApplySelfDamage() is not (> 0 and var damage)) continue;

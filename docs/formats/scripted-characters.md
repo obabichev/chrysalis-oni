@@ -497,7 +497,9 @@ Blocked segments that matter for finishing level 1 or starting level 2:
   (not the body) ±angle/2 slowly; no perception (5b).
 - **R-StandIn:** an AI with no lock-in path point active, not passive, not ignoring the player (or the target is not
   the player), uses the sparring brain against the nearest **hostile** (§11) living character within the
-  brain's range — the player or another AI (level 1's demo fight, level 2's cops). While it fights, its path is
+  brain's range and in sight (R-ClearLine, combat.md: the pelvis-to-pelvis segment meets no solid surface, so not
+  through a wall or a shut door; the 5a stand-in for 5b's perception) — the player or another AI (level 1's demo
+  fight, level 2's cops). While it fights, its path is
   suspended; when no hostile is in range for 180 ticks it resumes the path (ReturnToNearest: nearest movement
   point). `ai2_attack c t` forces t as its target until t dies. `ai2_makeignoreplayer c 1` removes the player from
   its candidates.

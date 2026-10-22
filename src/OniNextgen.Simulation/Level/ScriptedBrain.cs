@@ -9,9 +9,9 @@ namespace OniNextgen.Simulation;
 /// The brain of a script-created AI in 5a (scripted-characters.md §6.1; R-Path, R-StandIn; spec §7.3, §7.15): a job
 /// (its CHAR patrol path, or idle) and a current state (the job, or a path an <c>ai2_dopath</c> started). A finished
 /// path that is not the job returns to the job; a finished job leaves the character idle where it stands. Unless it is
-/// locked into its path (IgnorePlayer points) or passive, it fights the nearest hostile character within range with the
-/// sparring brain (the player only while it does not ignore her; <c>ai2_attack</c> forces a target until it dies),
-/// suspending the path; once no hostile has been in range for <see cref="ResumeTicks"/> ticks the path goes on
+/// locked into its path (IgnorePlayer points) or passive, it fights the nearest hostile character within range and in
+/// sight (R-ClearLine: no wall or shut door between them) with the sparring brain (the player only while it does not
+/// ignore her; <c>ai2_attack</c> forces a target until it dies), suspending the path; once no hostile has been in range for <see cref="ResumeTicks"/> ticks the path goes on
 /// (ReturnToNearest: from the nearest movement point). Knocked down, it gets up the sparring brain's way. A revived
 /// character starts its job again. R-Alarm (5a stand-in): <c>ai2_doalarm</c> sends it running straight to a console's
 /// marker (an errand like <c>ai2_dopath</c>); on arrival it uses the console (<see cref="Consoles.Use"/>) and goes back
@@ -31,12 +31,17 @@ public sealed class ScriptedBrain : IBrain
     private bool _currentIsJob, _fighting, _restart;
     private int _lastHostile, _alarmUntil;
     private PathMovementMode _mode;
+    private Fighter? _self;
 
     public ScriptedBrain(LevelWorld world, ScriptCharacter character, SparringSettings fight)
     {
         _world = world;
         Character = character;
-        _fight = new SparringBrain(fight) { Candidate = f => !(IgnorePlayer && f == world.Player) };
+        // R-ClearLine (5a stand-in for 5b's perception): it notices only characters it can see.
+        _fight = new SparringBrain(fight)
+        {
+            Candidate = f => !(IgnorePlayer && f == world.Player) && (_self is null || LineOfSight.Clear(world.Combat.Level, _self, f)),
+        };
         if (character.Placement is { Job: CharacterJob.Patrol } placement)
         {
             if (world.Data.Characters.PathsById.TryGetValue(placement.PatrolId, out var path)) Job = path;
@@ -163,6 +168,7 @@ public sealed class ScriptedBrain : IBrain
             return CombatIntent.None;
         }
         _fight.Forced = ForcedTarget;
+        _self = self;
         Current?.RunInstant(_world, self);
         bool lockedIn = Current?.LockedIn == true && ForcedTarget is null;
         if (lockedIn) _fighting = false;
