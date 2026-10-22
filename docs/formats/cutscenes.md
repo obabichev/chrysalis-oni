@@ -118,7 +118,12 @@ plays to its end; the 25 films (10 + 15) that hold a movement key for 60 ticks o
 
 `chr_envanim <character> <OBAN> [norotation]` drives a character's position (and with rotation, its whole base
 transform converted from the Max frame) from an object animation, starting at frame 2, one frame per tick; it ends by
-itself on the last frame; `chr_envanim_stop` and `playback` cancel it. Level 1 pairs it with `chr_animate` for
+itself on the last frame; `chr_envanim_stop` and `playback` cancel it. With `norotation` the base is the matrix's
+translation alone, so the body faces the identity direction (facing 0), **not** the character's own facing; the
+animation never changes the character's facing, which is back when it ends [L]. (Playtest 1: we kept her facing, so
+Konoko entered level 1's crane booth (`OutroKonokoBox01 norotation`) turned 158° the wrong way, swung in the swing
+cutscene (`KonBipedBox02`) backwards (−177°), and level 2's receptionist (`IntroSecBox01`) sat backwards in her chair
+(246°); all three now match the authored scene.) Level 1 pairs it with `chr_animate` for
 Konoko's swing (`KonBipedBox02` + `KONOKOlev1_intro`) and the outro (`OutroKonokoBox01/02`); level 2 holds the
 receptionist on her chair with `IntroSecBox01` (re-issued 9–11 times).
 
@@ -479,8 +484,8 @@ by width/1024 and height/768 (mirrored by a negative width); level 1 names 8 por
 2. `chr_envanim` + `chr_animate` alignment: how the TRAM's root motion combines with the envanim position (characters
    survey). `KONOKOlev1_Outro2 770` third argument (characters survey).
    As built (milestone 5a Task 19) [L]: the environment animation replaces the root motion: the body's base is the
-   OBAN matrix (after a +90° turn about X from the Max frame unless `norotation`), the feet are its point less the
-   pelvis height; frame 2 is applied in the first tick's Objects phase, one frame a tick, and the last frame is never
+   OBAN matrix (after a +90° turn about X from the Max frame; with `norotation` its translation alone, i.e. facing 0,
+   playtest 1), the feet are its point less the pelvis height; the character's own facing returns when it ends; frame 2 is applied in the first tick's Objects phase, one frame a tick, and the last frame is never
    applied (the animation ends when it is reached). We keep only the yaw of the rotation (no tilt is drawn in 5a). A
    driven character neither moves by itself, falls nor collides. The third `chr_animate` argument is a lock in ticks.
 3. Dialogue line lengths in ticks (sound survey) decide every cutscene's real length; the "pause" dialogue name used
