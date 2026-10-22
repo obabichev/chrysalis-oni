@@ -10,14 +10,17 @@ namespace OniNextgen.Game;
 /// A weapon or power-up lying in the level (milestone 4b spec §3.4, weapons.md §2.2): a weapon is its mesh lying level
 /// (barrel along its facing, weapon +Z up) at its position, which hovers at HoveringHeight, with the Glow texture
 /// (GlowAmmo while loaded) on the floor under its bounding box once it has landed, a square as long as the weapon
-/// scaled by GlowTextureScale; a power-up is a
-/// placeholder box coloured by kind (the PWRU object names no geometry). A fading dropped weapon turns transparent
+/// scaled by GlowTextureScale; a power-up is its game-settings model standing on its position with its glow under it
+/// (weapons.md §5.1), or a placeholder box coloured by kind when the data has no model. A fading dropped weapon turns transparent
 /// with its <see cref="WorldItem.Opacity"/> (R-Drop: over its last <see cref="Pickups.FadeTicks"/> ticks).
 /// </summary>
 public sealed class ItemView
 {
     /// <summary>The glow lies this far above the floor (units), against z-fighting.</summary>
     public const float GlowLift = 0.05f;
+
+    /// <summary>A power-up's glow is drawn at a third of full alpha [L].</summary>
+    public const float PowerUpGlowAlpha = 1f / 3;
 
     /// <summary>The placeholder power-up box's size in units (x, y, z) and how far its base floats above the placement.</summary>
     public static readonly System.Numerics.Vector3 PowerUpSize = new(2.4f, 1.6f, 1.6f);
@@ -67,6 +70,38 @@ public sealed class ItemView
                 };
             }
         }
+        else if (assets.PowerUp(item.PowerUp!.Value) is { Model: { } model } look)
+        {
+            // The original [L]: the model turned by the item's facing, its lowest point at the item's position, the glow
+            // lying flat 0.1 units above that at a third of full alpha (weapons.md §5.1). No spin, no bob.
+            float bottom = model.GetAabb().Position.Y;
+            _body = new MeshInstance3D
+            {
+                Name = $"{item.PowerUp}", Mesh = model, Position = new Vector3(0, -bottom, 0),
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            };
+            if (look.Glow is { } glow)
+            {
+                var glowSize = look.GlowSize * OniSpace.Scale;
+                _glowMaterial = new StandardMaterial3D
+                {
+                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                    Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                    BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                    CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+                    AlbedoTexture = glow,
+                    AlbedoColor = new Color(1, 1, 1, PowerUpGlowAlpha),
+                };
+                _glow = new MeshInstance3D
+                {
+                    Name = "Glow",
+                    Mesh = new PlaneMesh { Size = new Vector2(glowSize.X, glowSize.Y) },
+                    MaterialOverride = _glowMaterial,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                    Position = new Vector3(0, 0.1f * OniSpace.Scale, 0),
+                };
+            }
+        }
         else
         {
             var size = PowerUpSize * OniSpace.Scale;
@@ -111,8 +146,13 @@ public sealed class ItemView
         float fade = item.Opacity;
         _body.Transparency = 1 - fade;
         if (_glow is null) return;
+        if (item.Weapon is null)
+        {
+            _glowMaterial!.AlbedoColor = new Color(1, 1, 1, PowerUpGlowAlpha * fade);
+            return;
+        }
         _glow.Visible = item.Landed;
-        _glowMaterial!.AlbedoTexture = item.Weapon!.Magazine > 0 ? _glowLoaded : _glowEmpty ?? _glowLoaded;
+        _glowMaterial!.AlbedoTexture = item.Weapon.Magazine > 0 ? _glowLoaded : _glowEmpty ?? _glowLoaded;
         _glowMaterial.AlbedoColor = new Color(1, 1, 1, fade);
     }
 

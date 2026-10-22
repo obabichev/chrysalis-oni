@@ -8,6 +8,7 @@ using Godot;
 using OniNextgen.Formats;
 using OniNextgen.Formats.Container;
 using OniNextgen.Formats.Domain;
+using OniNextgen.Formats.Templates;
 using OniNextgen.Simulation;
 using OniTexture = OniNextgen.Formats.Domain.Texture;
 
@@ -336,9 +337,15 @@ public partial class Main : Node3D
                     ? LevelDataLoader.Load(data, number, weapons?.Armory ?? armory!, new LevelDataOptions(Scripts: !_args.NoScripts, TextEncoding: _settings.TextEncoding, Load: progress))
                     : null;
                 // The level's environment particle classes (forcefields, lock lights…) need their art too (milestone 5a).
-                var levelArt = forPlay?.Particles is { } library
-                    ? WeaponAssets.DecodeParticleArt(data, library, number, weapons?.Art ?? armoryArt)
-                    : null;
+                var known = weapons?.Art ?? armoryArt;
+                Dictionary<string, ParticleArt>? levelArt = null;
+                if (forPlay?.Particles is { } library)
+                {
+                    levelArt = new Dictionary<string, ParticleArt>(WeaponAssets.DecodeParticleArt(data, library, number, known), StringComparer.Ordinal);
+                    // Power-up models the level file holds (level 1's LSI).
+                    var looks = (weapons?.Armory ?? armory)?.PowerUps ?? Array.Empty<PowerUpLook>();
+                    foreach (var (key, value) in WeaponAssets.DecodePowerUpArt(data, looks, number, known)) levelArt.TryAdd(key, value);
+                }
                 return (forPlay?.Level ?? LevelLoader.Load(data, number, progress), forPlay, LoadLevelCharacters(data, number), weapons,
                     levelArt);
             });
@@ -395,9 +402,10 @@ public partial class Main : Node3D
     {
         var clock = Stopwatch.StartNew();
         var armory = Armory.Load(data);
-        var art = WeaponAssets.DecodeParticleArt(data, armory.Particles);
+        var art = new Dictionary<string, ParticleArt>(WeaponAssets.DecodeParticleArt(data, armory.Particles), StringComparer.Ordinal);
+        foreach (var (key, value) in WeaponAssets.DecodePowerUpArt(data, armory.PowerUps)) art.TryAdd(key, value);
         GD.Print($"armory: {armory.Weapons.Count} weapons, {armory.Particles.Classes.Count} particle classes, " +
-                 $"{art.Count} particle textures and geometries in {clock.ElapsedMilliseconds} ms");
+                 $"{art.Count} particle and power-up textures and geometries in {clock.ElapsedMilliseconds} ms");
         // Expected (R-MissingClass): four classes the weapons name exist in neither data set; printed, not pushed.
         foreach (var warning in armory.Particles.Warnings) GD.Print($"armory: {warning}");
         return (armory, art);
