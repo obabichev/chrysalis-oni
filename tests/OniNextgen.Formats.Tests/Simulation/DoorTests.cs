@@ -85,9 +85,10 @@ public class DoorTests
         world.Step();   // tick 1: she is within 30 units
         Assert.Equal((DoorPhase.Opening, 0), (state.Phase, state.Frame));
         Assert.False(world.Pieces.Visible(state.Piece));
-        Assert.False(world.Pieces.Solid(state.Piece));
+        Assert.True(world.Pieces.Solid(state.Piece));   // R-DoorBlock: the panel still fills the doorway
         Steps(world, 25);
         Assert.Equal(25, state.Frame);
+        Assert.False(world.Pieces.Solid(state.Piece));
         Assert.Equal(15f, state.PanelPose.Translation.X, 3);   // R-DoorPanels: halfway out
         Assert.Null(state.SecondPanelPose);
         Steps(world, 25);
@@ -98,14 +99,46 @@ public class DoorTests
         Assert.Equal((DoorPhase.Open, 179), (state.Phase, state.HeldTicks));
         world.Step();
         Assert.Equal((DoorPhase.Closing, 50), (state.Phase, state.Frame));
+        Assert.False(world.Pieces.Solid(state.Piece));
         Steps(world, 49);
         Assert.Equal((DoorPhase.Closing, 99), (state.Phase, state.Frame));
-        Assert.False(world.Pieces.Solid(state.Piece));
+        Assert.False(world.Pieces.Visible(state.Piece));
+        Assert.True(world.Pieces.Solid(state.Piece));
         world.Step();
         Assert.Equal((DoorPhase.Closed, 0), (state.Phase, state.Frame));
         Assert.True(world.Pieces.Visible(state.Piece));
         Assert.True(world.Pieces.Solid(state.Piece));
         Assert.Equal(new[] { (1, DoorPhase.Opening), (51, DoorPhase.Open), (231, DoorPhase.Closing), (281, DoorPhase.Closed) }, phases);
+    }
+
+    [Fact]
+    public void A_moving_door_blocks_until_its_panel_has_slid_half_way()
+    {
+        var world = World(null, Door(1));
+        var state = world.Doors.All.Single();
+        // The panel slides 30 units over frames 0..50 and back over 50..100: half its travel is frame 25 (and 75).
+        Assert.Equal(Enumerable.Range(0, 101).Where(f => f < 25 || f > 75), Enumerable.Range(0, 101).Where(state.BlocksAt));
+
+        var konoko = world.Player!;
+        MoveTo(world, konoko, new Vector3(0, 0, 20));
+        world.Step();
+        Assert.Equal(DoorPhase.Opening, state.Phase);
+        konoko.Controller.Push(new Vector2(0, 30), world.Combat.Level);   // straight into the doorway
+        Assert.True(konoko.Position.Z < 40, $"walked through a shut panel to z = {konoko.Position.Z}");
+        Steps(world, 24);
+        Assert.Equal((24, true), (state.Frame, world.Pieces.Solid(state.Piece)));
+        world.Step();
+        Assert.Equal((25, false), (state.Frame, world.Pieces.Solid(state.Piece)));
+        konoko.Controller.Push(new Vector2(0, 30), world.Combat.Level);
+        Assert.True(konoko.Position.Z > 40);
+
+        world.Scripts.Execute("door_close 1");   // reversal from the mirrored frame 75: passable, then blocking
+        Assert.Equal((DoorPhase.Closing, 75, false), (state.Phase, state.Frame, world.Pieces.Solid(state.Piece)));
+        MoveTo(world, konoko, new Vector3(0, 0, 80));
+        world.Step();
+        Assert.Equal((76, true), (state.Frame, world.Pieces.Solid(state.Piece)));
+        world.Scripts.Execute("door_open 1");
+        Assert.Equal((DoorPhase.Opening, 24, true), (state.Phase, state.Frame, world.Pieces.Solid(state.Piece)));
     }
 
     [Fact]
@@ -324,6 +357,8 @@ public class DoorTests
         var hit = world.Combat.Level.Cast(new Vector3(0, 10, 0), new Vector3(0, 10, 80));
         Assert.Equal(state.Piece, hit?.Piece);
         world.Scripts.Execute("door_open 1");
+        Assert.NotNull(world.Combat.Level.Cast(new Vector3(0, 10, 0), new Vector3(0, 10, 80)));   // R-DoorBlock
+        Steps(world, 25);
         Assert.Null(world.Combat.Level.Cast(new Vector3(0, 10, 0), new Vector3(0, 10, 80)));
     }
 

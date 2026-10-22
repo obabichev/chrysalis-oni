@@ -77,6 +77,32 @@ public class SpawnRealDataTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>
+    /// Playtest 1 ("pickups have no model"): the game settings name each power-up's model and glow, and level0 has
+    /// them.
+    /// </summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Every_power_up_has_a_model_and_a_glow_in_level0()
+    {
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var looks = GameSettingsPowerUps.Read(data.Globals);
+            Assert.Equal(new[] { "powerup_ammo", "powerup_cell", "powerup_hypo", "powerup_shield", "powerup_invis", "powerup_lsi" },
+                looks.Select(l => l.Model));
+            Assert.Equal(new[] { "glowtex_ammo", "glowtex_cell", "glowtex_hypo", "glowtex_shield", "glowtex_invis", "glowtex_lsi" },
+                looks.Select(l => l.Glow));
+            Assert.Equal(new[] { 5f, 5, 5, 5, 5, 6 }, looks.Select(l => l.GlowSize.X));
+            Assert.All(looks, l => Assert.Equal(l.GlowSize.X, l.GlowSize.Y));
+            Assert.All(looks.SkipLast(1), l => Assert.True(data.Globals.TryFind("M3GM" + l.Model, out _), l.Model));
+            Assert.False(data.Globals.TryFind("M3GMpowerup_lsi", out _));   // the LSI's model is in level 1's file
+            using (var one = data.OpenLevel(1)) Assert.True(one.Level.TryFind("M3GMpowerup_lsi", out _));
+            Assert.All(looks, l => Assert.True(data.Globals.TryFind("TXMP" + l.Glow, out _), l.Glow));
+            Assert.Equal(looks, Armory.Load(data).PowerUps);
+            output.WriteLine($"{set}: {string.Join(", ", looks.Select(l => l.Model))}");
+        }
+    }
+
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
     public void Hypo_numbers_are_the_datas()
     {

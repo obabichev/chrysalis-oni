@@ -60,6 +60,24 @@ public class PieceSwitchTests
     }
 
     [Fact]
+    public void Door_blocking_keeps_a_hidden_door_solid_but_not_a_group_hidden_one()
+    {
+        var pieces = new PieceSwitch(LevelPiecesTests.Build(), new Recorder());
+        pieces.Set(Door, PieceHide.DoorPassable, false);
+        pieces.Set(Door, PieceHide.DoorOpen, true);
+        pieces.Set(Door, PieceHide.DoorBlocking, true);
+        Assert.Equal((false, true), (pieces.Visible(Door), pieces.Solid(Door)));
+        pieces.Set(Door, PieceHide.Group, true);
+        Assert.False(pieces.Solid(Door));
+        pieces.Set(Door, PieceHide.Group, false);
+        pieces.Set(Door, PieceHide.DoorPassable, true);
+        Assert.False(pieces.Solid(Door));
+        pieces.Set(Door, PieceHide.DoorPassable, false);
+        pieces.Set(Door, PieceHide.DoorBlocking, false);
+        Assert.False(pieces.Solid(Door));
+    }
+
+    [Fact]
     public void The_start_script_hides_only_groups_that_draw_nothing()
     {
         var pieces = new PieceSwitch(LevelPiecesTests.Build(), new Recorder());

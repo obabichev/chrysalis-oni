@@ -86,8 +86,9 @@ public sealed class SparringBrain : IBrain
     /// </summary>
     public Fighter? Opponent(CombatWorld world, Fighter self) =>
         Forced is { Alive: true } forced && forced != self ? forced : world.Fighters
-            .Where(f => f != self && f.Alive && Teams.Hostile(self.Team, f.Team) && Candidate?.Invoke(f) != false
-                        && Vector2.Distance(self.Ground, f.Ground) <= Settings.SightRange)
+            .Where(f => f != self && f.Alive && Teams.Hostile(self.Team, f.Team)
+                        && Vector2.Distance(self.Ground, f.Ground) <= Settings.SightRange
+                        && Candidate?.Invoke(f) != false)   // last: the scripted brain's candidate test casts a ray
             .OrderBy(f => Vector2.Distance(self.Ground, f.Ground)).ThenBy(f => f.Id).FirstOrDefault();
 
     public CombatIntent Think(CombatWorld world, Fighter self)

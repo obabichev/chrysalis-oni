@@ -1,6 +1,7 @@
 using OniNextgen.Formats;
 using OniNextgen.Formats.Container;
 using OniNextgen.Formats.Domain;
+using OniNextgen.Formats.Templates;
 
 namespace OniNextgen.Simulation;
 
@@ -23,6 +24,11 @@ public sealed class Armory
     /// <summary>The particle classes the weapons reach, with the impact tables.</summary>
     public ParticleLibrary Particles { get; }
 
+    /// <summary>
+    /// How each power-up kind looks lying in a level (game settings, weapons.md §5.1); empty when unread.
+    /// </summary>
+    public IReadOnlyList<PowerUpLook> PowerUps { get; init; } = Array.Empty<PowerUpLook>();
+
     public ImpactData Impacts => Particles.Impacts;
 
     /// <summary>
@@ -34,7 +40,16 @@ public sealed class Armory
         var weapons = WeaponCatalog.Load(data, options);
         var roots = weapons.Values.SelectMany(w => w.Data.Slots).Select(s => s.ClassName).Distinct(StringComparer.Ordinal).ToList();
         var particles = ParticleLibrary.Load(ParticleCatalog.Load(data.Globals), roots, ImpactDataLoader.Load(data.Globals));
-        return new Armory(weapons, particles);
+        IReadOnlyList<PowerUpLook> looks;
+        try
+        {
+            looks = GameSettingsPowerUps.Read(data.Globals);
+        }
+        catch (OniFormatException)
+        {
+            looks = Array.Empty<PowerUpLook>();   // the items then show their placeholder boxes
+        }
+        return new Armory(weapons, particles) { PowerUps = looks };
     }
 
     public WeaponClass? Find(string name) => Weapons.GetValueOrDefault(name);

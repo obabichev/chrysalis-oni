@@ -90,6 +90,7 @@ public sealed class ParticleClassBuilder
     private ParticleFlags1 _flags1;
     private ParticleFlags2 _flags2;
     private ParticleValue _lifetime = ParticleValue.Float(0), _radius = ParticleValue.Float(0);
+    private uint _mask;
     private readonly List<ParticleVariable> _variables = new();
     private readonly List<(ParticleEvent Event, ParticleAction Action)> _actions = new();
     private readonly List<ParticleEmitter> _emitters = new();
@@ -105,6 +106,7 @@ public sealed class ParticleClassBuilder
     public ParticleClassBuilder Flags(ParticleFlags1 flags) { _flags1 |= flags; return this; }
     public ParticleClassBuilder Flags2(ParticleFlags2 flags) { _flags2 |= flags; return this; }
     public ParticleClassBuilder Attractor(ParticleAttractor attractor) { _attractor = attractor; return this; }
+    public ParticleClassBuilder ActionMask(uint mask) { _mask = mask; return this; }
 
     public ParticleClassBuilder Var(string name, ParticleValue initial, ParticleVariableType type = ParticleVariableType.Float)
     {
@@ -136,6 +138,6 @@ public sealed class ParticleClassBuilder
         return new ParticleClassRecord(_name, _flags1, _flags2, _lifetime, _radius, 0, 0, "",
             ParticleValue.Float(1), ParticleValue.Float(1), none, ParticleValue.Float(1), "tex", none, ParticleValue.Float(1),
             ParticleValue.Color(0xFFFFFFFF), none, none, none, none, 0, 0, 0, 0, none, _attractor,
-            _variables, ordered.Select(a => a.Action).ToList(), events, _emitters);
+            _variables, ordered.Select(a => a.Action).ToList(), events, _emitters) { ActionMask = _mask };
     }
 }

@@ -34,30 +34,44 @@ public class EnvAnimTests
     [Fact]
     public void Chr_envanim_drives_the_character_from_frame_2_one_frame_a_tick_and_ends_before_the_last()
     {
-        var (world, _) = World("chr_envanim 0 box");
+        var (world, _) = World("");
         var konoko = world.Player!;
+        konoko.Controller.SetFacing(1);
+        world.Scripts.Execute("chr_envanim 0 box");
         Assert.True(konoko.Controller.Driven);
         Assert.False(konoko.Collides);
         var xs = new List<float>();
         for (int i = 0; i < 12; i++)
         {
             world.Step();
-            if (konoko.Controller.Driven) xs.Add(konoko.Position.X);
+            if (!konoko.Controller.Driven) continue;
+            xs.Add(konoko.Position.X);
+            Assert.Equal(MathF.PI / 2, konoko.Facing, 3);   // the body turns with the animation
         }
         Assert.Equal(new float[] { 20, 30, 40, 50, 60, 70, 80, 90 }, xs.Select(x => MathF.Round(x, 3)));
         Assert.False(konoko.Controller.Driven);   // frame 10, the last, is not applied
-        Assert.Equal(MathF.PI / 2, konoko.Facing, 3);
+        Assert.Equal(1, konoko.Facing, 3);        // [L] her own facing comes back
         Assert.Equal(90, konoko.Position.X, 3);
     }
 
     [Fact]
-    public void The_feet_are_the_frames_point_less_the_pelvis_height_and_norotation_keeps_the_facing()
+    public void The_feet_are_the_frames_point_less_the_pelvis_height_and_norotation_faces_the_identity()
     {
-        var (world, _) = World("chr_envanim 0 box norotation");
+        // Playtest 1 (Konoko faced the wrong way in level 1's crane booth, OutroKonokoBox01 norotation): with norotation
+        // the body's base is the matrix's translation alone [L], so she faces 0 whatever her own facing (157.6° after
+        // her walk there), and gets her own facing back afterwards; a chained animation keeps the first one's.
+        var (world, _) = World("");
         var konoko = world.Player!;
+        konoko.Controller.SetFacing(2.75f);
+        world.Scripts.Execute("chr_envanim 0 box norotation");
         world.Step();
         Assert.Equal(20 - konoko.Controller.PelvisHeight, konoko.Position.Y, 3);
         Assert.Equal(0, konoko.Facing, 4);
+        world.Scripts.Execute("chr_envanim 0 box");
+        world.Step();
+        Assert.Equal(MathF.PI / 2, konoko.Facing, 3);
+        world.Scripts.Execute("chr_envanim_stop 0");
+        Assert.Equal(2.75f, konoko.Facing, 4);
     }
 
     [Fact]

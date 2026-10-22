@@ -46,6 +46,22 @@ public class HitTests
     }
 
     [Fact]
+    public void A_shut_door_between_them_stops_the_hit_and_an_open_one_does_not()
+    {
+        var door = new PieceKey(PieceKind.Door, 7001);
+        foreach (bool shut in new[] { true, false })
+        {
+            var level = BoxCollisionWorld.Flat().AddPiece(door, new Box(new Vector3(-20, 0, 5.75f), new Vector3(20, 40, 6.25f)));
+            level.SetPiece(door, true, shut);
+            var (d, a, b) = CombatDriver.Duel(12, level);
+            Assert.Equal(!shut, LineOfSight.Clear(level, a, b));
+            d.Press(a, punch: true);
+            Assert.Equal(shut ? 0 : 1, Collect(d, 40).Count);   // R-ClearLine
+            Assert.Equal(shut ? 200 : 196, b.Health);
+        }
+    }
+
+    [Fact]
     public void Two_parts_hit_twice_only_when_their_frames_overlap()
     {
         var twin = CombatAnimations.Anim("twin", T.Special1, S.Standing, S.Standing, 30, reach: 13,

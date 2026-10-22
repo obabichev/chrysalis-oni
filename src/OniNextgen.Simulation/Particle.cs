@@ -26,6 +26,11 @@ public sealed class Particle
         Colors = new uint[variables];
         int actions = particleClass.Actions.Length;
         Off = new bool[actions];
+        // The class's initially switched-off Update actions [L]: the original's mask is one 32-bit word, so actions
+        // past 31 always start on; Off is consulted only for the Update list, so bits on other events' actions are
+        // inert.
+        uint mask = particleClass.Data.ActionMask;
+        for (int i = 0; i < Math.Min(actions, 32); i++) Off[i] = (mask >> i & 1) != 0;
         EnableBelow = new float[actions];
         DisableBelow = new float[actions];
         Array.Fill(EnableBelow, float.NaN);

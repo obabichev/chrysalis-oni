@@ -5,7 +5,8 @@ namespace OniNextgen.Simulation;
 /// <summary>
 /// Why a piece is hidden or passable (ruling "Switchable pieces"): Group (<c>env_show g 0</c>, R-EnvShow), Broken (a
 /// glass pane, R-Glass), DoorOpen (an open or moving door's quads, R-DoorQuads) hide it; DoorPassable keeps it drawn
-/// but lets everything through (doors before the door system takes them over).
+/// but lets everything through (doors before the door system takes them over); DoorBlocking keeps a door piece that
+/// DoorOpen hides solid (a moving door whose panels still fill the doorway, R-DoorBlock).
 /// </summary>
 [Flags]
 public enum PieceHide
@@ -15,13 +16,15 @@ public enum PieceHide
     Broken = 2,
     DoorOpen = 4,
     DoorPassable = 8,
+    DoorBlocking = 16,
 }
 
 /// <summary>
 /// The visible/solid state of every switchable piece, from its hide reasons. A piece is visible unless Group, Broken or
-/// DoorOpen is set, and solid when visible and not DoorPassable. Changes go to the target at once and are collected for
-/// <see cref="DrainChanged"/> (the view updates its meshes from them). Door pieces start DoorPassable, so a level with
-/// no door system plays as before: doors drawn closed and open to walk and shoot through.
+/// DoorOpen is set, and solid when not DoorPassable and either visible or hidden only by DoorOpen with DoorBlocking.
+/// Changes go to the target at once and are collected for <see cref="DrainChanged"/> (the view updates its meshes from
+/// them). Door pieces start DoorPassable, so a level with no door system plays as before: doors drawn closed and open
+/// to walk and shoot through.
 /// </summary>
 public sealed class PieceSwitch
 {
@@ -86,5 +89,7 @@ public sealed class PieceSwitch
     }
 
     private static bool Visible(PieceHide reasons) => (reasons & Hiding) == 0;
-    private static bool Solid(PieceHide reasons) => Visible(reasons) && (reasons & PieceHide.DoorPassable) == 0;
+    private static bool Solid(PieceHide reasons) =>
+        (reasons & PieceHide.DoorPassable) == 0
+        && (Visible(reasons) || (reasons & (PieceHide.Group | PieceHide.Broken)) == 0 && (reasons & PieceHide.DoorBlocking) != 0);
 }

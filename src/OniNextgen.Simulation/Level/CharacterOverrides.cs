@@ -19,8 +19,17 @@ public sealed class CharacterOverride
     /// <summary>The environment animation driving its body (null: none).</summary>
     public ObjectAnimationPlayer? EnvAnim { get; internal set; }
 
-    /// <summary><c>norotation</c>: the environment animation moves it but keeps its facing.</summary>
+    /// <summary>
+    /// <c>norotation</c>: the environment animation moves it without turning it: the body keeps the identity
+    /// orientation (facing 0), not the character's own facing [L].
+    /// </summary>
     public bool EnvAnimNoRotation { get; internal set; }
+
+    /// <summary>
+    /// The character's own facing when its environment animation began: the animation only turns the body, so the
+    /// facing comes back when it ends or is stopped [L].
+    /// </summary>
+    public float EnvAnimFacing { get; internal set; }
 
     /// <summary>The film it plays (null: none; R-FILM-PLAY).</summary>
     public FilmPlayer? Film { get; internal set; }
@@ -41,8 +50,10 @@ public sealed class CharacterOverride
 /// level checks re-made every tick (they stall); they also find the dead; a missing character, or no valid name, ends
 /// the wait at once. Types are matched against the main animation and every running overlay.</item>
 /// <item><c>chr_envanim c OBAN [norotation]</c> drives the body from frame 2, one frame per tick, in the Objects phase:
-/// the feet go to the frame's point less the pelvis height and, with rotation, the facing to the animation's forward
-/// (its Max frame turned to Oni's); it ends on the last frame (which is not applied) or with <c>chr_envanim_stop</c>.
+/// the feet go to the frame's point less the pelvis height and the body turns to the animation's forward (its Max frame
+/// turned to Oni's), or with <c>norotation</c> to facing 0 (the identity: the matrix's translation alone) [L]; it ends
+/// on the last frame (which is not applied) or with <c>chr_envanim_stop</c>, and the character's own facing from before
+/// the animation comes back.
 /// <c>chr_envanim_block</c> first waits for a running one to reach its last frame. A driven character neither moves by
 /// itself nor collides.</item>
 /// <item><c>playback c film [fromhere | interp [N]]</c> (also <c>chr_playback</c>) plays a film on the character
@@ -110,6 +121,7 @@ public sealed class CharacterOverrides : ILevelSystem
         var player = new ObjectAnimationPlayer(animation);
         player.Start(EnvAnimFirstFrame);
         var o = For(c.Fighter);
+        if (o.EnvAnim is null) o.EnvAnimFacing = c.Fighter.Facing;   // a chained one keeps the facing before the first
         o.EnvAnim = player;
         o.EnvAnimNoRotation = noRotation;
         c.Fighter.Controller.Driven = true;
@@ -245,8 +257,11 @@ public sealed class CharacterOverrides : ILevelSystem
             }
             var m = FromMax * player.Animation.Pose(player.Frame);
             var forward = Vector3.TransformNormal(Vector3.UnitZ, m);
-            float? facing = o.EnvAnimNoRotation || forward.X * forward.X + forward.Z * forward.Z < 1e-6f
-                ? null
+            // [L] The body's base is the OBAN matrix: with rotation turned from the Max frame (we keep its yaw), with
+            // norotation its translation alone, so the body faces the identity direction (facing 0) whatever the
+            // character's own facing; that facing is restored when the animation ends (StopEnvAnim).
+            float? facing = o.EnvAnimNoRotation ? 0
+                : forward.X * forward.X + forward.Z * forward.Z < 1e-6f ? null
                 : MathF.Atan2(forward.X, forward.Z);
             fighter.Controller.Place(m.Translation - new Vector3(0, fighter.Controller.PelvisHeight, 0), facing);
             fighter.Moved();
@@ -265,6 +280,7 @@ public sealed class CharacterOverrides : ILevelSystem
             if (!_all.TryGetValue(c.Fighter, out var o)) continue;
             hasher.Add(o.EnvAnim?.Animation.Name);
             hasher.Add(o.EnvAnim?.Frame ?? -1);
+            hasher.Add(o.EnvAnim is null ? 0 : o.EnvAnimFacing);
             hasher.Add(o.Film?.Film.Name);
             hasher.Add(o.Film?.Frame ?? -1);
             hasher.Add(o.Film?.Yaw ?? 0);
@@ -392,5 +408,6 @@ public sealed class CharacterOverrides : ILevelSystem
         if (!_all.TryGetValue(fighter, out var o) || o.EnvAnim is null) return;
         o.EnvAnim = null;
         fighter.Controller.Driven = false;
+        fighter.Controller.SetFacing(o.EnvAnimFacing);
     }
 }

@@ -51,6 +51,7 @@ public static class Throws
             if (best is { } b && distance >= b.Distance) continue;
             if (thrower.BearingTo(victim) * 180f / MathF.PI > ConeDegrees) continue;
             if (MathF.Abs(victim.Position.Y - thrower.Position.Y) > MaxFloorDifference) continue;
+            if (!LineOfSight.Clear(world.Level, thrower, victim)) continue;   // R-ClearLine: not through a wall or a shut door
             bool front = victim.BearingTo(thrower) * 180f / MathF.PI <= FrontDegrees;
             (MoveChoice Throw, MoveChoice Target, Vector3 Spot, int Weapon)? pick = null;
             foreach (var choice in c.Moves.Candidates(c.State, Kind(running, front, kick), c.Varient))

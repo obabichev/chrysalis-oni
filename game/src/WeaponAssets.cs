@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using OniNextgen.Formats;
 using OniNextgen.Formats.Container;
@@ -104,13 +105,39 @@ public sealed class WeaponAssets
     public static IReadOnlyDictionary<string, ParticleArt> DecodeParticleArt(GameData data, ParticleLibrary library, int level = 0,
         IReadOnlyDictionary<string, ParticleArt>? known = null)
     {
+        var wanted = library.Classes.Where(c => c.Data.TexGeom.Length > 0)
+            .Select(c => (c.Data.TexGeom, c.Display == ParticleDisplayType.Geometry));
+        return DecodeArt(data, wanted, level, known);
+    }
+
+    /// <summary>
+    /// The art of the power-ups lying in levels (weapons.md §5.1): each kind's model (<c>M3GM</c>) and glow
+    /// (<c>TXMP</c>) of level <paramref name="level"/>'s file, then level0 (the LSI's model is in level 1's file only),
+    /// keyed like the particles' art so <see cref="Particle"/> serves them; names <paramref name="known"/> has are left
+    /// out.
+    /// </summary>
+    public static IReadOnlyDictionary<string, ParticleArt> DecodePowerUpArt(GameData data, IReadOnlyList<PowerUpLook> looks, int level = 0,
+        IReadOnlyDictionary<string, ParticleArt>? known = null) =>
+        DecodeArt(data, looks.SelectMany(l => new[] { (l.Model, true), (l.Glow, false) }).Where(n => n.Item1.Length > 0), level, known);
+
+    /// <summary>A power-up kind's model and glow (with its size in units); nulls when the data has none.</summary>
+    public (Mesh? Model, Texture2D? Glow, System.Numerics.Vector2 GlowSize) PowerUp(PowerUpKind kind)
+    {
+        if ((int)kind >= Armory.PowerUps.Count) return (null, null, default);
+        var look = Armory.PowerUps[(int)kind];
+        return (look.Model.Length > 0 ? Particle(look.Model, true).Mesh : null,
+            look.Glow.Length > 0 ? Particle(look.Glow, false).Texture : null, look.GlowSize);
+    }
+
+    private static Dictionary<string, ParticleArt> DecodeArt(GameData data, IEnumerable<(string Name, bool Geometry)> wanted, int level = 0,
+        IReadOnlyDictionary<string, ParticleArt>? known = null)
+    {
         var result = new Dictionary<string, ParticleArt>(StringComparer.Ordinal);
         using var files = data.OpenFiles(level);
-        foreach (var c in library.Classes)
+        foreach (var (name, geometry) in wanted)
         {
-            bool geometry = c.Display == ParticleDisplayType.Geometry;
-            string key = (geometry ? M3gm.Id : Txmp.Id) + c.Data.TexGeom;
-            if (c.Data.TexGeom.Length == 0 || result.ContainsKey(key) || known?.ContainsKey(key) == true) continue;
+            string key = (geometry ? M3gm.Id : Txmp.Id) + name;
+            if (result.ContainsKey(key) || known?.ContainsKey(key) == true) continue;
             InstanceRef instance;
             if (files.Level.TryFind(key, out int index) && files.ResolvePlaceholder(new InstanceRef(files.Level, index)) is { } local)
                 instance = local;

@@ -302,6 +302,13 @@ disarm a ninja: R-DisarmHand.
 - **PWRU** (40 bytes): header + 0x24 four ASCII bytes in reading order (unlike the reversed object tags):
   `AMMB` ballistic clip (OniSplit `Ammo`, red), `AMME` energy cell (`EnergyCell`, green), `HYPO`, `SHLD` force shield,
   `INVI` phase cloak, `ALSI` LSI [W].
+- **Power-up look** (playtest 1) [D, L]: the PWRU names no geometry; the game settings `ONGSgame_settings` (level0)
+  hold, per kind in the order above plus one unused slot, the model (0xA0, 7 × char[128]: `powerup_ammo`, `_cell`,
+  `_hypo`, `_shield`, `_invis`, `_lsi`; level0 has all but `M3GMpowerup_lsi`, which is in level 1's file; the original looks the names up among all loaded instances), a glow texture (0x420, 7 × char[128]:
+  `glowtex_ammo` …) and the glow size (0x7A0, 7 × 2 floats: 5 × 5 units, the LSI 6 × 6). The original draws the model
+  at the item's position turned by its Y rotation, lifted so the model's lowest point is at the placement (position
+  − bounding-box min Y), with the glow lying flat 0.1 units above that bottom at a third of full alpha (no Z write).
+  **No spin and no bob**: the item stands still.
 - **CHAR** (`characters.md`): 0x088 weapon name (`""`/`none` = unarmed), 0x1D8 five use/drop uint16 pairs (ballistic
   clips, cells, hypos, shields, cloak), 0x1F4 ammo percentage ("fullness of current ammo clip" [W]), flags
   InfiniteAmmo 0x80, NoAutoDrop 0x1000 (keeps used shield, cloak and LSI on death), HasLSI 0x200; out-of-ammo script

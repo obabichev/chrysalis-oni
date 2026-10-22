@@ -49,6 +49,63 @@ public class DoorRealDataTests(ITestOutputHelper output)
             }
     }
 
+    /// <summary>
+    /// Playtest 1 ("a locked door shows green"): the lock lights start red through their class's action mask and turn
+    /// green only when a script starts them (L1's unlock functions do so right after <c>door_unlock</c>).
+    /// </summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Level_1_lock_lights_start_red_and_turn_green_when_the_script_starts_them()
+    {
+        const uint Red = 0xFFFF0000, Green = 0xFF00FF00;
+        foreach (var (set, world) in Worlds(1, scripts: false))
+        {
+            world.Start();
+            for (int i = 0; i < 3; i++) world.Step();
+            var lights = world.EnvironmentParticles.All.Where(p => p.ClassName.StartsWith("locklight")).ToList();
+            Assert.Equal(41, lights.Count);
+            Assert.All(lights, p => Assert.Equal(Red, p.Live!.Color("color") | 0xFF000000));
+            Assert.Equal(4, world.EnvironmentParticles.Send("lock1_locklight01", "do", "start"));   // doors 15 and 16, both sides
+            world.Step();
+            world.Step();   // the interpolation runs before the setter: the new colour shows on the second tick
+            var lock1 = lights.Where(p => p.Tag == "lock1_locklight01").ToList();
+            Assert.All(lock1, p => Assert.Equal(Green, p.Live!.Color("color") | 0xFF000000));
+            Assert.All(lights.Except(lock1), p => Assert.Equal(Red, p.Live!.Color("color") | 0xFF000000));
+            world.EnvironmentParticles.Send("lock1_locklight01", "do", "stop");
+            world.Step();
+            world.Step();
+            Assert.All(lock1, p => Assert.Equal(Red, p.Live!.Color("color") | 0xFF000000));
+            output.WriteLine($"{set}: {lights.Count} lock lights red at the start");
+        }
+    }
+
+    /// <summary>
+    /// R-DoorBlock on the real classes: every animated door with quads blocks at frame 0 and lets through at its open
+    /// frame.
+    /// </summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Level_1_and_2_doors_block_until_their_panels_are_half_way_open()
+    {
+        foreach (int number in new[] { 1, 2 })
+            foreach (var (set, world) in Worlds(number, scripts: false))
+            {
+                var passable = new SortedDictionary<int, int>();
+                foreach (var d in world.Doors.All)
+                {
+                    if (d.Door.Class?.Animation is not { } animation || !d.BlocksAt(0)) continue;
+                    Assert.False(d.BlocksAt(animation.HalfStopFrame), $"door {d.Id} blocks when open");
+                    int first = Enumerable.Range(0, animation.HalfStopFrame + 1).First(f => !d.BlocksAt(f));
+                    passable[first] = passable.GetValueOrDefault(first) + 1;
+                    Assert.InRange(first, 25, 26);   // about half of the 50 opening frames
+                    // Closing mirrors it: solid again from about the mirrored frame (75/76 of 100).
+                    int shut = Enumerable.Range(animation.HalfStopFrame, animation.FrameCount - animation.HalfStopFrame)
+                        .First(d.BlocksAt);
+                    Assert.InRange(shut, 74, 77);
+                }
+                Assert.NotEmpty(passable);
+                output.WriteLine($"{set} level {number}: first passable frame -> doors: {string.Join(", ", passable.Select(p => $"{p.Key}: {p.Value}"))}");
+            }
+    }
+
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
     public void Level_1_starts_with_its_locked_doors_shut_and_solid_and_without_scripts_all_unlocked()
     {

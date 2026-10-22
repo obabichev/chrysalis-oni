@@ -23,7 +23,16 @@ public sealed class DoorState
         BoundsMax = boundsMax;
         var turn = LevelObjects.Transform(Vector3.Zero, door.Object.Rotation);
         Normal = Vector3.TransformNormal(Vector3.UnitZ, turn);
+        _blockingFrames = BlockingFrames();
     }
+
+    /// <summary>
+    /// R-DoorBlock: the share of the panels' full travel (frame 0 → open frame) below which they still fill the
+    /// doorway.
+    /// </summary>
+    public const float PassableTravel = 0.5f;
+
+    private readonly bool[] _blockingFrames;
 
     public LevelDoor Door { get; }
     public int Id => Door.Object.DoorId;
@@ -43,8 +52,20 @@ public sealed class DoorState
     /// <summary>A Manual door opens only through the use key while it is shut.</summary>
     public bool Manual => (Door.Object.Flags & DoorFlags.Manual) != 0;
 
-    /// <summary>The door's environment quads: drawn and solid while closed, hidden while open or moving.</summary>
+    /// <summary>
+    /// The door's environment quads: drawn and solid while closed, hidden while open or moving, and still solid while
+    /// moving and <see cref="Blocking"/>.
+    /// </summary>
     public PieceKey Piece { get; }
+
+    /// <summary>
+    /// R-DoorBlock: an opening or closing door whose panels have travelled less than <see cref="PassableTravel"/> of
+    /// their way to the open frame still blocks the doorway (its hidden quads stay solid).
+    /// </summary>
+    public bool Blocking => (Phase is DoorPhase.Opening or DoorPhase.Closing) && BlocksAt(Frame);
+
+    /// <summary>Whether the panels at a frame of the class animation still fill the doorway (R-DoorBlock).</summary>
+    public bool BlocksAt(int frame) => frame >= 0 && frame < _blockingFrames.Length && _blockingFrames[frame];
 
     /// <summary>The first panel's matrix at the current frame (posed in its own OBOA transform, ruling "Door panels").</summary>
     public Matrix4x4 PanelPose => Pose(Door.Panel);
@@ -101,12 +122,42 @@ public sealed class DoorState
         if (panel is null) return Matrix4x4.Identity;
         return Door.Class?.Animation is { } animation ? animation.PoseIn(panel.Transform, Frame) : panel.Transform;
     }
+
+    /// <summary>
+    /// R-DoorBlock, per frame of the class animation: the panels' travel is how far the corners of the door's quad box
+    /// have moved from the closed pose (the first panel's motion, frame 0 → frame, applied to the box: a slide moves
+    /// every corner alike, a swing moves the free edge most); a frame blocks while that travel is below
+    /// <see cref="PassableTravel"/> of the travel at the open frame. A door without quads or animation never blocks.
+    /// </summary>
+    private bool[] BlockingFrames()
+    {
+        if (Door.Class?.Animation is not { } animation || BoundsMin is not { } min || BoundsMax is not { } max)
+            return Array.Empty<bool>();
+        var at = Door.Panel?.Transform ?? Matrix4x4.Identity;
+        if (!Matrix4x4.Invert(animation.PoseIn(at, 0), out var closed)) return Array.Empty<bool>();
+        var corners = new Vector3[8];
+        for (int i = 0; i < 8; i++)
+            corners[i] = new Vector3((i & 1) == 0 ? min.X : max.X, (i & 2) == 0 ? min.Y : max.Y, (i & 4) == 0 ? min.Z : max.Z);
+        float Travel(int frame)
+        {
+            var move = closed * animation.PoseIn(at, frame);
+            float most = 0;
+            foreach (var c in corners) most = MathF.Max(most, Vector3.Distance(Vector3.Transform(c, move), c));
+            return most;
+        }
+        float passable = PassableTravel * Travel(animation.HalfStopFrame);
+        var frames = new bool[animation.FrameCount];
+        if (passable <= 1e-3f) return frames;
+        for (int f = 0; f < frames.Length; f++) frames[f] = Travel(f) < passable;
+        return frames;
+    }
 }
 
 /// <summary>
-/// The level's doors (R-DoorTiming, R-DoorPanels, R-DoorQuads, R-DoorClear; level-objects.md §2.6) [L], stepped in the
-/// Doors phase. Taking over the door pieces, the system clears their DoorPassable reason: a closed door's quads are
-/// drawn and stop characters and shots; an opening, open or closing door's are hidden (DoorOpen) and its panels move.
+/// The level's doors (R-DoorTiming, R-DoorPanels, R-DoorQuads, R-DoorClear, R-DoorBlock; level-objects.md §2.6) [L],
+/// stepped in the Doors phase. Taking over the door pieces, the system clears their DoorPassable reason: a closed
+/// door's quads are drawn and stop characters and shots; an opening, open or closing door's are hidden (DoorOpen) and
+/// its panels move, but a moving door's quads stay solid (DoorBlocking) while its panels are less than half way open.
 /// Each tick a moving door advances one frame: an opening one reaches the class's open frame (50) and is then held
 /// open for at least <see cref="HoldTicks"/>; a closing one reaches the last frame (100) and shuts. A door that is not
 /// busy runs the proximity test unless it is jammed, or closed and Manual, or locked (and neither OneWay nor keyed):
@@ -254,6 +305,7 @@ public sealed class Doors : ILevelSystem
         d.HeldTicks = 0;
         _world.Pieces.Set(d.Piece, PieceHide.DoorOpen, true);
         SetPhase(d, d.Frame >= animation.HalfStopFrame ? DoorPhase.Open : DoorPhase.Opening);
+        SyncBlocking(d);
         _world.RunEvents(d.Door.Object.Events, who, $"door {d.Id}");
     }
 
@@ -263,7 +315,11 @@ public sealed class Doors : ILevelSystem
         if (d.Phase is DoorPhase.Closed or DoorPhase.Closing || d.Door.Class?.Animation is not { } animation) return;
         if (d.Phase == DoorPhase.Opening) d.Frame = LastFrame(animation) - d.Frame;
         SetPhase(d, DoorPhase.Closing);
+        SyncBlocking(d);
     }
+
+    /// <summary>R-DoorBlock: a moving door's hidden quads stay solid while its panels still fill the doorway.</summary>
+    private void SyncBlocking(DoorState d) => _world.Pieces.Set(d.Piece, PieceHide.DoorBlocking, d.Blocking);
 
     private static int LastFrame(ObjectAnimation animation) => animation.FrameCount - 1;
 
@@ -274,10 +330,15 @@ public sealed class Doors : ILevelSystem
         switch (d.Phase)
         {
             case DoorPhase.Opening:
-                if (++d.Frame < animation.HalfStopFrame) return;
+                if (++d.Frame < animation.HalfStopFrame)
+                {
+                    SyncBlocking(d);
+                    return;
+                }
                 d.Frame = animation.HalfStopFrame;
                 d.HeldTicks = 0;
                 SetPhase(d, DoorPhase.Open);
+                SyncBlocking(d);
                 return;
             case DoorPhase.Open:
                 if (d.HeldTicks < HoldTicks) d.HeldTicks++;
@@ -285,11 +346,16 @@ public sealed class Doors : ILevelSystem
                 break;
             case DoorPhase.Closing:
                 if (_world.Combat.Fighters.Any(f => f.Alive && d.InDoorway(f))) return;   // R-DoorClear: wait
-                if (++d.Frame < LastFrame(animation)) return;
+                if (++d.Frame < LastFrame(animation))
+                {
+                    SyncBlocking(d);
+                    return;
+                }
                 d.Frame = 0;
                 d.HeldTicks = 0;
                 _world.Pieces.Set(d.Piece, PieceHide.DoorOpen, false);
                 SetPhase(d, DoorPhase.Closed);
+                SyncBlocking(d);
                 break;
         }
         if (d.Jammed || d.Phase == DoorPhase.Closed && d.Manual || d.Locked && !MayOpenLocked(d)) Proximity(d, null);

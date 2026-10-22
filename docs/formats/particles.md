@@ -44,7 +44,7 @@ PAR3; likewise `EINO` = ONIE, `DBMT` = TMBD), then int32 size − 8. The class n
 | 0x0A | uint16 | version, **18** everywhere |
 | 0x0C | uint32 | flags1 (below) |
 | 0x10 | uint32 | flags2 (below) |
-| 0x14 | uint32 | action disable mask [W]; non-zero junk in 102 classes; OniSplit drops it. Ignore |
+| 0x14 | uint32 | initial action mask [W, L]: bit *i* set = Update action *i* starts off in every new particle (EnableNow/DisableNow switch it later). Non-zero in 102 classes; OniSplit drops it. The lock lights (`locklight`, mask 0x6) start red through it. Sweep (both sets, level0 + level files): 102 masked classes, mostly editor junk (0xCDCDCDCD …); the original copies the word unchanged and consults it only for Update actions, so only 25 classes have a bit on an Update action, and in 22 of them the class switches that action back on (EnableNow/…AtTime: lock lights, emergency lights, `w4_psm_p01`, `w8_mbo_e03`, …); `env_scan_p04` (action 4), `testcontrail` (0, 6) and `testcontrail_flat` (0) stay off for good, as in the original |
 | 0x18 / 0x1A / 0x1C | uint16 ×3 | variable count, **action** count, **emitter** count |
 | 0x1E | uint16 | 256 (max particles, unused) |
 | 0x20 | 16 × (uint16 first, uint16 end) | action range per event type (§2.3 index), half-open into the action array; first = end ⇒ no event |

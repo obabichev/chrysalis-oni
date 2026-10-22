@@ -118,7 +118,12 @@ plays to its end; the 25 films (10 + 15) that hold a movement key for 60 ticks o
 
 `chr_envanim <character> <OBAN> [norotation]` drives a character's position (and with rotation, its whole base
 transform converted from the Max frame) from an object animation, starting at frame 2, one frame per tick; it ends by
-itself on the last frame; `chr_envanim_stop` and `playback` cancel it. Level 1 pairs it with `chr_animate` for
+itself on the last frame; `chr_envanim_stop` and `playback` cancel it. With `norotation` the base is the matrix's
+translation alone, so the body faces the identity direction (facing 0), **not** the character's own facing; the
+animation never changes the character's facing, which is back when it ends [L]. (Playtest 1: we kept her facing, so
+Konoko entered level 1's crane booth (`OutroKonokoBox01 norotation`) turned 158° the wrong way, swung in the swing
+cutscene (`KonBipedBox02`) backwards (−177°), and level 2's receptionist (`IntroSecBox01`) sat backwards in her chair
+(246°); all three now match the authored scene.) Level 1 pairs it with `chr_animate` for
 Konoko's swing (`KonBipedBox02` + `KONOKOlev1_intro`) and the outro (`OutroKonokoBox01/02`); level 2 holds the
 receptionist on her chair with `IntroSecBox01` (re-issued 9–11 times).
 
@@ -384,6 +389,14 @@ swing, Chung, alarm and outro scenes (3,213, 514, 541 and 4,450 ticks), each end
   switch makes every brain idle (the stand-in sparring brain too); holster/unholster via the 4b inventory; HUD hidden
   while the letterbox is active; bars 75/480 of the screen height, 60 ticks in/out.
 - **[R-INSERTS]** Portrait inserts as §4.4 on the HUD layer, virtual 1024×728 area scaled to the window.
+- **[R-INSERTS-FIT]** (playtest 1, "portraits sometimes partly off-screen"). Root cause: a mirrored insert was drawn
+  with a negative rectangle width, which Godot draws flipped but one width further right, so every mirrored portrait
+  resting at the top-right code 3 (`SHINnametagM`, `KERRnametagM`, `GRIFnametagM`, … in level 1) hung half out of the
+  window; it is now drawn in a horizontally flipped frame. Also (modern choice): the original scales the virtual
+  screen by width/1024 and height/768 separately [L], stretching portraits on wide windows; we keep their aspect with
+  the smaller scale and place their centre the original way, so an insert inside the virtual screen stays inside the
+  window at any size (checked at 1280×720, 1920×1080, 1024×768). An insert resting on codes 1–9 is clamped into the
+  window, which covers −1 (texture-sized) inserts the codes place as if sizeless. Fly-ins and fly-outs are unchanged.
 - **[R-FADE]** Fades as §4.5 in game ticks with the `t^1.9` weight; a missing int argument is 0.
 - **[R-SYNC]** `cutscene_sync` (any argument) and the `nosync` flag are accepted and do nothing: our loop runs every
   tick of game time; if a frame takes too long the loop catches up as it already does.
@@ -471,8 +484,8 @@ by width/1024 and height/768 (mirrored by a negative width); level 1 names 8 por
 2. `chr_envanim` + `chr_animate` alignment: how the TRAM's root motion combines with the envanim position (characters
    survey). `KONOKOlev1_Outro2 770` third argument (characters survey).
    As built (milestone 5a Task 19) [L]: the environment animation replaces the root motion: the body's base is the
-   OBAN matrix (after a +90° turn about X from the Max frame unless `norotation`), the feet are its point less the
-   pelvis height; frame 2 is applied in the first tick's Objects phase, one frame a tick, and the last frame is never
+   OBAN matrix (after a +90° turn about X from the Max frame; with `norotation` its translation alone, i.e. facing 0,
+   playtest 1), the feet are its point less the pelvis height; the character's own facing returns when it ends; frame 2 is applied in the first tick's Objects phase, one frame a tick, and the last frame is never
    applied (the animation ends when it is reached). We keep only the yaw of the rotation (no tilt is drawn in 5a). A
    driven character neither moves by itself, falls nor collides. The third `chr_animate` argument is a lock in ticks.
 3. Dialogue line lengths in ticks (sound survey) decide every cutscene's real length; the "pause" dialogue name used
