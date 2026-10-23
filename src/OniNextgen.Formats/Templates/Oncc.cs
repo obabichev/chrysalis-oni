@@ -54,6 +54,61 @@ public sealed record OnccArmed(bool LeftHanded, IReadOnlyList<float> DamageFacto
 public sealed record OnccSounds(string HurtLight, string HurtMedium, string HurtHeavy, string Death, float MinHurtVolume,
     IReadOnlyList<string> AnimationImpacts, string ImpactModifier = "", string Variant = "");
 
+/// <summary>The ONCC AI flags (0x128; OniSplit's names, bit values measured against its XML of every class).</summary>
+[Flags]
+public enum OnccAiFlags : uint
+{
+    None = 0,
+    NoStartleAnim = 0x1, EnableMeleeFireDodge = 0x2, ShootDodge = 0x4, RunAwayDodge = 0x8, NotUsed = 0x10,
+}
+
+/// <summary>
+/// The ONCC vision cone (0x3FC–0x417; ai.md §1.2, R-Vision): full central and peripheral distances in units, and five
+/// stored cosines: the vertical limit, the central range (full central distance within it) and maximum (0 beyond), the
+/// peripheral range and maximum.
+/// </summary>
+public sealed record OnccVision(float CentralDistance, float PeripheralDistance, float VerticalRange, float CentralRange,
+    float CentralMax, float PeripheralRange, float PeripheralMax);
+
+/// <summary>The ten class vocalisations, in stored order (OniSplit calls <see cref="Cower"/> "Cover").</summary>
+public enum AiVocalisation
+{
+    Taunt, Alert, Startle, CheckBody, Pursue, Cower, SuperPunch, SuperKick, Super3, Super4,
+}
+
+/// <summary>
+/// The class's vocalisations (0x2B0 ten chance bytes in percent, 0x2BC ten char[32] ambient sound names; sound.md §7),
+/// in <see cref="AiVocalisation"/> order; "" = no line.
+/// </summary>
+public sealed record OnccVocalisations(IReadOnlyList<int> Chances, IReadOnlyList<string> Lines)
+{
+    public static readonly OnccVocalisations None = new(new int[Oncc.VocalisationCount],
+        Enumerable.Repeat("", Oncc.VocalisationCount).ToArray());
+
+    public string Line(AiVocalisation v) => Lines[(int)v];
+    public int Chance(AiVocalisation v) => Chances[(int)v];
+}
+
+/// <summary>
+/// The ONCC AI block beyond aim prediction and weapon skills (docs/formats/characters.md "AI block", ai.md §1.2): flags,
+/// rotation speed, dodge timing, the combat delays and chances, the class's default CMBT and MELE ids, the
+/// vocalisations, the vision cone, the contact memory timers (OniSplit's HostileThreat Definite/Strong/Weak timers), the
+/// alert decay timers (its FriendlyThreat timers: the names are misleading) and the hearing acuity (EarshotRadius).
+/// Timers in ticks.
+/// </summary>
+public sealed record OnccAi(OnccAiFlags Flags, float RotationSpeed, int DodgeReactFrames, float DodgeTimeScale,
+    float DodgeWeightScale, int DeadMakeSureDelay, int InvestigateBodyDelay, int LostContactDelay, int DeadTauntChance,
+    int GoForGunChance, int RunPickupChance, int DefaultCombatId, int DefaultMeleeId, OnccVocalisations Vocalisations,
+    OnccVision Vision, int ContactDefiniteTicks, int ContactStrongTicks, int ContactWeakTicks, int AlertHighTicks,
+    int AlertMediumTicks, int AlertLowTicks, float EarshotRadius)
+{
+    /// <summary>striker_easy_1's values (shared by every class of levels 1–4 but the noted cones) without vocalisations.</summary>
+    public static readonly OnccAi Default = new(OnccAiFlags.EnableMeleeFireDodge | OnccAiFlags.RunAwayDodge, 1, 20, 1,
+        0.85f, 90, 240, 180, 40, 30, 40, 0, 2, OnccVocalisations.None,
+        new OnccVision(475, 150, 0.766044438f, 0.819152057f, 0.57357645f, 0.1736482f, -0.42261824f),
+        180, 900, 3600, 3600, 18000, 36000, 1);
+}
+
 public static class Oncc
 {
     public static readonly Tag Id = Tag.Parse("ONCC");
@@ -119,6 +174,29 @@ public static class Oncc
         return new OnccSounds(r.ReadFixedString(0x098, 32), r.ReadFixedString(0x0B8, 32), r.ReadFixedString(0x0D8, 32),
             r.ReadFixedString(0x0F8, 32), r.ReadSingle(0x094), impacts, r.ReadFixedString(0x444, 16),
             variant is { Length: > 4 } ? variant[4..] : "");
+    }
+
+    /// <summary>Vocalisations per class: 10 chance bytes at 0x2B0 (2 bytes padding) and 10 names of 32 bytes at 0x2BC.</summary>
+    public const int VocalisationCount = 10, VocalisationNameLength = 32;
+
+    public static OnccAi ReadAi(InstanceRef instance)
+    {
+        var r = new InstanceReader(instance, Id);
+        if (r.Size < MinSize) throw r.Error(0, $"instance is {r.Size} bytes, expected at least 0x{MinSize:X}");
+        var chances = new int[VocalisationCount];
+        var lines = new string[VocalisationCount];
+        for (int i = 0; i < VocalisationCount; i++)
+        {
+            chances[i] = r.ReadByte(0x2B0 + i);
+            lines[i] = r.ReadFixedString(0x2BC + i * VocalisationNameLength, VocalisationNameLength);
+        }
+        var vision = new OnccVision(r.ReadSingle(0x3FC), r.ReadSingle(0x400), r.ReadSingle(0x404), r.ReadSingle(0x408),
+            r.ReadSingle(0x40C), r.ReadSingle(0x410), r.ReadSingle(0x414));
+        return new OnccAi((OnccAiFlags)r.ReadUInt32(0x128), r.ReadSingle(0x12C), r.ReadInt32(0x134), r.ReadSingle(0x138),
+            r.ReadSingle(0x13C), r.ReadInt32(0x294), r.ReadInt32(0x298), r.ReadInt32(0x29C), r.ReadInt32(0x2A0),
+            r.ReadInt32(0x2A4), r.ReadInt32(0x2A8), (short)r.ReadUInt16(0x2AC), (short)r.ReadUInt16(0x2AE),
+            new OnccVocalisations(chances, lines), vision, r.ReadInt32(0x418), r.ReadInt32(0x41C), r.ReadInt32(0x420),
+            r.ReadInt32(0x424), r.ReadInt32(0x428), r.ReadInt32(0x42C), r.ReadSingle(0x430));
     }
 
     public static OnccCombat ReadCombat(InstanceRef instance)

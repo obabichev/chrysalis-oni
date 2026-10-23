@@ -76,11 +76,21 @@ public sealed class ImpactData
     /// gives the sound of its entry with exactly <paramref name="modifier"/>, else of its Any entry (none when that
     /// entry has no sound). Components come in enum order.
     /// </summary>
-    public IReadOnlyList<string> Sounds(string impact, string material, ImpactModifier modifier)
+    public IReadOnlyList<string> Sounds(string impact, string material, ImpactModifier modifier) =>
+        SoundEntries(impact, material, modifier).Select(e => e.Sound).OfType<string>().Where(s => s.Length > 0).ToList();
+
+    /// <summary>
+    /// The AI noises an impact makes (ai.md §2.2: footsteps, landings, melee hits, projectile impacts): the entries
+    /// <see cref="Sounds"/> picks, those whose sound record the AI can hear, in component order.
+    /// </summary>
+    public IReadOnlyList<AiSoundSpec> AiSounds(string impact, string material, ImpactModifier modifier) =>
+        SoundEntries(impact, material, modifier).Select(e => e.AiSound).OfType<AiSoundSpec>().ToList();
+
+    /// <summary>Per component, the entry of the first (impact, material) pair: exactly <paramref name="modifier"/>, else Any.</summary>
+    private IEnumerable<ImpactEffect> SoundEntries(string impact, string material, ImpactModifier modifier)
     {
         var impacts = Chain(impact, ImpactParents);
         var materials = Chain(material, MaterialParents);
-        var result = new List<string>();
         foreach (var component in Enum.GetValues<ImpactComponent>())
         {
             ImpactEffect? exact = null, any = null;
@@ -98,9 +108,8 @@ public sealed class ImpactData
                 }
                 if (exact is not null || any is not null) break;
             }
-            if ((exact ?? any)?.Sound is { Length: > 0 } sound) result.Add(sound);
+            if ((exact ?? any) is { } entry) yield return entry;
         }
-        return result;
     }
 
     private static List<string> Chain(string start, IReadOnlyDictionary<string, string?> parents)

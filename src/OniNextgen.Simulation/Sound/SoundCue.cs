@@ -5,8 +5,11 @@ namespace OniNextgen.Simulation;
 /// <summary>The mixer bus a sound plays on (spec §3.5; the volumes in the settings file).</summary>
 public enum SoundBus { Effects, Dialogue, Music }
 
-/// <summary>What a <see cref="SoundCue"/> asks the sound player to do.</summary>
-public enum SoundCueKind { Impulse, AmbientStart, AmbientStop, AmbientVolume, DialogueStart, DialogueStop }
+/// <summary>
+/// What a <see cref="SoundCue"/> asks the sound player to do. <see cref="Callout"/>: an AI's vocalisation line (R-Callouts),
+/// on the dialogue bus in a voice of its own per speaker (<see cref="SoundCue.Slot"/>: the speaker's fighter id).
+/// </summary>
+public enum SoundCueKind { Impulse, AmbientStart, AmbientStop, AmbientVolume, DialogueStart, DialogueStop, Callout }
 
 /// <summary>
 /// One sound request of a tick (the ruling "Audio split", R-SndRng, R-SndTicks): the world only says what starts,

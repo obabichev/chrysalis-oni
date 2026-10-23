@@ -555,3 +555,54 @@ user review. Pictures are kept outside the repo (scratchpad `hud/shots/`). Rules
 - The original's compass and hit quadrants read her facing; ours read the camera heading (the player steers by it).
 - Shields and cloaks have no runtime amounts in the simulation yet: their arcs stay empty.
 - The LSI is shown as the text "LSI" at the health dial's centre (its icon is missing in both sets).
+
+# Viewer checklist: milestone 5b-1 (perception, awareness and stealth)
+
+Judgments made by Claude from windowed `--screenshot` runs and the checks, pending user review. Screenshots stay
+outside the repository. Rules: docs/formats/ai.md §2–§4 (as built: §2.4).
+
+## Moments
+- Awareness marks (Task 12, level 1 with `--ai-debug`): a "?" fades in over a guard that glances at Konoko's sprint,
+  then cross-fades to "!" when it fights; none over friends, the dead or during cutscenes; none with
+  `awareness_indicator` off.
+- AI debug overlay (F11, `--ai-debug`): each AI's central (green) and peripheral (blue) cones at its eye, the noise
+  rings of the last second coloured by type, and under the feet `alert · state · top contact strength · clock`; the L
+  labels gain the same `ai:` line.
+- The ai-check's scenarios (`scripts/ai-check.sh`, ai.md §2.4) pass in both sets, headless and windowed.
+- Frame rate after `--settle=300` with scripts and AI running (AE, M1 Max, 120 Hz display): see "Findings".
+
+## Pending the user (needs a person at the keyboard)
+- The feel test of level 1 (spec §1 Done-when 5): sneak up behind the warehouse guards walking, then sprint; fight
+  next to a closed door with someone behind it, then fire a shot there; let a guard investigate and give up; use the
+  bay 4 alarm console; watch the "?"/"!" marks and listen to the callouts. Then level 2's opening rooms.
+- Decide whether the marks are too subtle or too loud (`[hud] awareness_indicator`; size and fade are Task 12's).
+
+What you see → where to look:
+
+| Seen in play | Owning task · file · test |
+|---|---|
+| Noticed through a wall or a closed door by fists, footsteps or a taunt | Task 8 · `Ai/AiHearing.cs` (R-HearingInterim; walls do not block until 5b-2) · `AiHearingTests`, ai-check stage "door" |
+| Seen through a wall or a closed door | Task 4/6 · `Domain/LevelCollision.cs` (sight set), `Ai/AiVision.cs` · `SightCastTests`, `AiVisionTests` |
+| Not noticed when sprinting right behind a guard | Task 5/9 · `Sound/GameSounds.cs` (footstep AI noise), `Ai/AiBrain.cs` · `AiScenarioTests`, ai-check stage "sprint" |
+| Noticed when walking behind a guard | Task 8/9 · `Ai/AiHearing.cs` (6-in-240), ruling "Unimportant noises" · `AiHearingTests`, ai-check stage "sneak" |
+| An investigation that walks into a wall forever, or never ends | Task 9 · `Ai/AiBrain.cs`, `Level/ScriptedBrain.cs` (unstick, 600-tick look, decay) · `AiBrainTests`, ai-check stage "the investigation ends" |
+| A mark over a friend, a corpse, or during a cutscene | Task 12 · `Presentation/AwarenessMarks.cs`, `game/src/HudMarks.cs` · `AwarenessMarksTests` |
+| A callout over a script's dialogue line, or a missing subtitle | Task 10 · `Sound/SoundState.cs` (`Callout`), `Level/TextState.cs` · `AiCalloutTests`, `DialogueTests` |
+| A guard startles twice, or turns into a fight without a startle | Task 10 · `Ai/AiBrain.cs` (R-Startle) · `AiStartleTests` |
+| An alarm that alerts nobody, or the wrong guards | Task 11 · `Ai/AiSystem.cs` (`TripAlarm`) · `AlarmTests`, `AiRealDataTests` |
+| A retry that plays differently from the first try | Task 14 · `LevelWorld.StateHash` · `CheckpointTests.Retry_while_ais_pursue_equals_a_fresh_load_at_that_save_point` |
+| FPS < 60 | Task 14 · perception cost · `AiRealDataTests.Perception_of_level_2_costs_under_1_ms_per_tick_on_a_box_world` |
+
+## Findings
+- Frame rate, windowed `--play --from-save=K --script-check=10 --settle=300` (scripts and AI running): level 1 (save
+  point 5, the warehouse with four enemies) 119/120, level 2 120/118, level 3 119/120, level 4 120/120 FPS (AE/vanilla);
+  the ai-check windowed 117–120 FPS. The Perception phase of level 2's 38 AIs takes a median 0.2 ms per tick.
+- The ai-check needs level 1's bay 4 alarm to go through the level's own `alarm_trig` cutscene: its strikers ignore
+  the player until the cutscene ends (the level's script), so the console's alarm contact on her changes nothing for
+  them; level 2's group-1 ambusher likewise ignores the alarm while locked into its ambush path (original).
+- Windowed checks (2026-10-24): walk 30 `ok` at 118–121 FPS, duel 12 at 117–120, playthrough 119 (AE) / 115
+  (vanilla), script-check level 1 at 120. The range check's ends were 115–120 FPS, but every run's lowest reading
+  while 200+ particles lived was 12–25 FPS and one run (AE level 9 w4_psm) stayed under 60 for 120 frames and failed,
+  while eight to eleven foreign headless Godot processes of another project each used a full core; re-run, it passed,
+  and the pre-5b-1 commit shows the same 12–19 FPS minima under the same load (not a 5b-1 regression). Re-run the range
+  check on an idle machine.

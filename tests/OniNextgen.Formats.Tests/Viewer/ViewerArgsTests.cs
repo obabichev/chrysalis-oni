@@ -204,6 +204,15 @@ public class ViewerArgsTests
     }
 
     [Fact]
+    public void Ai_debug_flag_parses()
+    {
+        // Milestone 5b-1: --ai-debug starts Play with the AI debug overlay shown (F11 toggles it); not a batch flag.
+        var args = ViewerArgs.Parse(new[] { "--level=1", "--play", "--ai-debug" });
+        Assert.Equal((true, false), (args.AiDebug, args.Batch));
+        Assert.False(ViewerArgs.Parse(new[] { "--level=1", "--play" }).AiDebug);
+    }
+
+    [Fact]
     public void A_playthrough_plays_unattended()
     {
         var args = ViewerArgs.Parse(new[] { "--level=1", "--playthrough=scripts/playthroughs/level1.txt" });

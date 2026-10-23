@@ -10,7 +10,7 @@ namespace OniNextgen.Formats.Tests.Simulation;
 public class LevelWorldTests
 {
     private static readonly string[] Phases =
-        { "Timer", "Scripts", "Doors", "Volumes", "CharacterEvents", "Objects", "Camera", "Presentation" };
+        { "Timer", "Perception", "Scripts", "Doors", "Volumes", "CharacterEvents", "Objects", "Camera", "Presentation" };
 
     /// <summary>A fighter that punches on the given combat ticks and otherwise stands.</summary>
     private static IBrain Puncher(params int[] ticks) =>
@@ -31,13 +31,33 @@ public class LevelWorldTests
 
         world.Step();
         world.Step();
-        var expected = new List<string> { "note main", "Timer", "think" };
-        expected.AddRange(Phases.Skip(1));
-        expected.AddRange(new[] { "Timer", "think", "note woke" });
-        expected.AddRange(Phases.Skip(1));
+        var expected = new List<string> { "note main", "Timer", "Perception", "think" };
+        expected.AddRange(Phases.Skip(2));
+        expected.AddRange(new[] { "Timer", "Perception", "think", "note woke" });
+        expected.AddRange(Phases.Skip(2));
         // Two fighters think each tick (the player and the logger); only the logger writes.
         Assert.Equal(expected, log);
         Assert.Equal(2, world.Tick);
+    }
+
+    [Fact]
+    public void Perception_runs_after_input_and_before_the_brains_think()
+    {
+        var log = new List<string>();
+        var world = LevelWorlds.Box();
+        world.Add(new RecordingSystem(log));
+        world.Add(new PerceptionProbe(world, log));
+        world.Start();
+        world.Combat.Spawn(CombatDriver.Konoko, new Vector3(100, 0, 0), 0,
+            new DelegateBrain((_, _) => { log.Add("think"); return CombatIntent.None; }));
+        // ai2_takecontrol, the last input filter, has dropped her input when the AIs perceive; a noise made between
+        // ticks is handed over to them first.
+        world.TakeControl = true;
+        world.PlayerBrain.Input = new PlayerInput(1, 0, 0.5f);
+        world.Noise.Noise(new AiNoise(AiSoundType.Gunshot, Vector3.Zero, 300, null, null, 0, AiNoiseSource.Script));
+        world.Step();
+        Assert.Equal(new[] { "Timer", "Perception", "input 0 heard 1", "think" }, log.Take(4));
+        Assert.Equal(Phases.Skip(2), log.Skip(4));
     }
 
     [Fact]
@@ -92,7 +112,7 @@ public class LevelWorldTests
             steps++;
         }
         Assert.Equal(8, steps);   // the jab lands on its 8th frame (HitTests)
-        var expected = Phases.Take(4).Concat(new[] { "note hurt", "note dummy", "note died", "note dummy" }).Concat(Phases.Skip(4));
+        var expected = Phases.Take(5).Concat(new[] { "note hurt", "note dummy", "note died", "note dummy" }).Concat(Phases.Skip(5));
         Assert.Equal(expected, log);
         Assert.Equal(new[] { CharacterEventKind.Hurt, CharacterEventKind.Died }, world.Combat.CharacterEvents.Select(e => e.Kind));
         Assert.All(world.Combat.CharacterEvents, e => Assert.Same(victim, e.Fighter));
@@ -210,7 +230,7 @@ public class LevelWorldTests
         Assert.Equal(new[] { "note a", "note b" }, log);
         world.Step();
         world.Step();   // main ran at game time 0: its sleep 1 ends in tick 1
-        Assert.Equal(new[] { "note a", "note b" }.Concat(Phases).Concat(new[] { "Timer", "note c" }).Concat(Phases.Skip(1)), log);
+        Assert.Equal(new[] { "note a", "note b" }.Concat(Phases).Concat(new[] { "Timer", "Perception", "note c" }).Concat(Phases.Skip(2)), log);
         Assert.Equal(2, world.Tick);
     }
 
@@ -319,6 +339,19 @@ public class LevelWorldTests
         Assert.Same(system, world.System<RecordingSystem>());
         Assert.Contains(system, world.Systems);
         Assert.Throws<InvalidOperationException>(() => world.System<OtherSystem>());
+    }
+
+    /// <summary>Logs the player's input and the noises handed over, in the Perception phase.</summary>
+    private sealed class PerceptionProbe(LevelWorld world, List<string> log) : ILevelSystem
+    {
+        public void Register(CommandRegistry commands) { }
+
+        public void Step(LevelPhase phase)
+        {
+            if (phase == LevelPhase.Perception) log.Add($"input {world.PlayerBrain.Input.Forward} heard {world.Noise.Heard.Count}");
+        }
+
+        public void Hash(StateHasher hasher) { }
     }
 
     private sealed class OtherSystem : ILevelSystem

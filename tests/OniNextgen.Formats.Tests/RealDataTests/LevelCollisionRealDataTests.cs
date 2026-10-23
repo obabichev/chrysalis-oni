@@ -1,6 +1,7 @@
 using System.Numerics;
 using OniNextgen.Formats.Container;
 using OniNextgen.Formats.Domain;
+using OniNextgen.Formats.Templates;
 using OniNextgen.Formats.Tests.Support;
 using Xunit.Abstractions;
 
@@ -151,5 +152,77 @@ public class LevelCollisionRealDataTests(ITestOutputHelper output)
             if (best is null || gap < best) best = gap;
         }
         return best;
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Sight_collision_builds_for_every_level()
+    {
+        var counts = new List<(int Level, int Static, int Pieces)>();
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            foreach (int n in data.LevelNumbers)
+            {
+                var level = LevelLoader.Load(data, n);
+                var sight = level.SightCollision;
+                int pieces = sight.Pieces.Values.Sum(p => p.TriangleCount);
+                output.WriteLine($"{set} level {n}: {sight.TriangleCount} sight triangles + {pieces} in {sight.Pieces.Count} pieces " +
+                                 $"(shots {level.ShotCollision.TriangleCount} + {level.ShotCollision.Pieces.Values.Sum(p => p.TriangleCount)})");
+                Assert.True(sight.TriangleCount > 0);
+                // Every door piece blocks sight as it stops shots; no glass pane does.
+                Assert.Equal(level.ShotCollision.Pieces.Keys.Where(k => k.Kind == PieceKind.Door),
+                    sight.Pieces.Keys.Where(k => k.Kind == PieceKind.Door));
+                Assert.DoesNotContain(sight.Pieces.Keys, k => k.Kind == PieceKind.Glass);
+                // No quad of the data carries bit 0x20 (the camera's runtime see-through mark [L]).
+                using var files = data.OpenLevel(n);
+                Assert.DoesNotContain(LevelLoader.ReadEnvironment(files).Data.Quads, q => ((uint)q.Flags & 0x20) != 0);
+                counts.Add((n, sight.TriangleCount, pieces));
+            }
+        }
+        // AE = vanilla. Levels 1 and 2 (measured): the static sight set has the shot set's triangles (50,893 / 34,581)
+        // minus the shot-stopping transparent quads, plus the drawn NoCollision quads (black fills, cables) shots pass.
+        Assert.Equal(28, counts.Count);
+        Assert.Equal(counts.Take(14), counts.Skip(14));
+        Assert.Equal((1, 51_150, 3_320), counts[0]);
+        Assert.Equal((2, 34_865, 660), counts[1]);
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Level_1_glass_is_not_in_the_sight_set()
+    {
+        foreach (var (_, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var level = LevelLoader.Load(data, 1);
+            Assert.Equal(18, level.Pieces.Glass.Count);   // GLASS_TARGET_BREAK panes
+            Assert.All(level.Pieces.Glass, g =>
+            {
+                Assert.True(level.ShotCollision.Pieces.ContainsKey(g));
+                Assert.False(level.SightCollision.Pieces.ContainsKey(g));
+            });
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Level_1_force_fields_are_not_in_the_sight_set()
+    {
+        foreach (var (_, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            using var files = data.OpenLevel(1);
+            var quads = LevelLoader.ReadEnvironment(files).Data.Quads;
+            // forcefield1 / forcefield2 (collision.md §4.1): invisible barriers, without bit 0x20.
+            Assert.Equal(GunkFlags.Invisible | GunkFlags.Vertical | GunkFlags.ProjectionBit0 | GunkFlags.ProjectionBit1, quads[3511].Flags);
+            Assert.Equal(GunkFlags.Invisible | GunkFlags.Vertical | GunkFlags.ProjectionBit0, quads[241].Flags);
+
+            var level = LevelLoader.Load(data, 1);
+            foreach (int group in new[] { 2011, 2012 })
+            {
+                var key = new PieceKey(PieceKind.Group, group);
+                Assert.True(level.Collision.Pieces.ContainsKey(key));         // they stop her
+                Assert.False(level.ShotCollision.Pieces.ContainsKey(key));    // not shots
+                Assert.False(level.SightCollision.Pieces.ContainsKey(key));   // nor AI sight [L]
+            }
+        }
     }
 }

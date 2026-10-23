@@ -6,7 +6,7 @@ using OniNextgen.Scripting;
 namespace OniNextgen.Simulation;
 
 /// <summary>The parts of a level tick in which level systems step (R-LevelOrder).</summary>
-public enum LevelPhase { Timer, Scripts, Doors, Volumes, CharacterEvents, Objects, Camera, Presentation }
+public enum LevelPhase { Timer, Perception, Scripts, Doors, Volumes, CharacterEvents, Objects, Camera, Presentation }
 
 /// <summary>
 /// A game system of a level (scenery, doors, trigger volumes, characters, sound state, text, camera, cutscene, level
@@ -115,7 +115,8 @@ public sealed record LevelWorldOptions
 /// A level in play (milestone 5a spec §3, R-LevelOrder): the <see cref="CombatWorld"/>, the script engine with its
 /// command registry and engine variables, the switchable pieces, and the level systems, stepped in one deterministic
 /// 60 Hz tick: nothing while a modal screen is open → Timer → input (the host sets <see cref="PlayerBrain"/>'s input
-/// before the step) → the brains think → the script scheduler at game time <see cref="Tick"/>, then the Scripts phase
+/// before the step) → Perception (the AIs perceive the world as the last tick left it; ruling "Perception phase") → the
+/// brains think → the script scheduler at game time <see cref="Tick"/>, then the Scripts phase
 /// → Doors → Volumes → the fighters act (move, shoot, particles, hits, items) → the tick's character events run their
 /// hurt, die and defeated scripts, then the CharacterEvents phase → Objects → Camera → Presentation → the tick count
 /// advances. <c>main</c> runs in <see cref="Start"/>, before tick 0, at game time 0.
@@ -154,10 +155,14 @@ public sealed class LevelWorld
         Add(Scenery = new Scenery(this));
         Combat.Particles.Environment = Scenery;
         Add(Doors = new Doors(this, unlockAll: !options.Scripts || data.Scripts is null));
+        // R-Hearing: before the AI systems, so the Perception phase hands them this tick's noises first.
+        Add(Noise = new AiNoiseChannel(this));
         Add(Characters = new ScriptCharacters(this));
-        // R-StandIn: every created AI gets the scripted brain (also those created inside Start, before main runs).
+        // Every created AI gets the scripted brain (also those created inside Start, before main runs).
         Add(Brains = new ScriptedBrains(this));
         Characters.BrainFactory = c => new ScriptedBrain(this, c, new SparringSettings { Seed = c.Index });
+        // Ruling "Perception phase": after the noise channel, so the AIs hear the noises it has just handed over.
+        Add(Ai = new AiSystem(this));
         Add(Overrides = new CharacterOverrides(this));
         Add(new TriggerVolumes(this));
         Add(new LaserTriggers(this));
@@ -249,14 +254,20 @@ public sealed class LevelWorld
     /// <summary>The doors (R-DoorTiming; ruling "--no-scripts": without scripts every door starts unlocked).</summary>
     public Doors Doors { get; }
 
+    /// <summary>The AI noises (R-Hearing): made during a tick, heard in the next tick's Perception phase.</summary>
+    public AiNoiseChannel Noise { get; }
+
     /// <summary>The characters the scripts know, their commands and the item and input commands (R-Spawn, R-Name, R-Keys).</summary>
     public ScriptCharacters Characters { get; }
 
     /// <summary>What <c>lock_keys</c> and <c>input</c> let through of the player's controls; applied before the brains think.</summary>
     public InputLock InputLock { get; } = new();
 
-    /// <summary>The scripted brains' commands and their unstick log (R-Path, R-StandIn).</summary>
+    /// <summary>The scripted brains' commands and their unstick log (R-Path, R-Alarm).</summary>
     public ScriptedBrains Brains { get; }
+
+    /// <summary>The AIs' perception: hits, noises and looks become knowledge in the Perception phase (R-Vision, R-Hearing).</summary>
+    public AiSystem Ai { get; }
 
     /// <summary><c>ai2_allpassive</c>: no scripted brain thinks (the scripts' switch; a cutscene has its own, <see cref="AiPassive"/>).</summary>
     public bool AllPassive { get; set; }
@@ -338,6 +349,7 @@ public sealed class LevelWorld
         // R-LessonControls: while a script waits for one of her moves she faces the camera heading, as Oni's mouse made her.
         if (Overrides.PlayerLesson) PlayerBrain.Input = PlayerBrain.Input with { FaceCamera = true };
         if (TakeControl) PlayerBrain.Input = new PlayerInput(0, 0, PlayerBrain.Input.CameraYaw);
+        Run(LevelPhase.Perception);
         Combat.Think();
         if (Options.Scripts)
         {

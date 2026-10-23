@@ -4,14 +4,15 @@ namespace OniNextgen.Simulation;
 
 /// <summary>
 /// The debug label above a character (spec §3.3 Debug; the ruling "Labels"): its script name and team (and
-/// <c>dead</c>), what drives it now, and every script task stalled on it. Reading a label changes nothing in the world.
+/// <c>dead</c>), what drives it now, a scripted AI's alert, state and top contact (5b-1), and every script task stalled
+/// on it. Reading a label changes nothing in the world.
 /// </summary>
 public static class CharacterLabel
 {
     /// <summary>
-    /// Three kinds of line: <c>name · Team[ · dead]</c>; the activity (<see cref="Activity"/>); one
-    /// <c>waits: function (command name)</c> per stalled task whose command's first argument names the character (by
-    /// name or script id, R-Name), the function being the task's innermost.
+    /// Four kinds of line: <c>name · Team[ · dead]</c>; the activity (<see cref="Activity"/>); for a living scripted AI
+    /// <c>ai: </c><see cref="Ai"/>; one <c>waits: function (command name)</c> per stalled task whose command's first
+    /// argument names the character (by name or script id, R-Name), the function being the task's innermost.
     /// </summary>
     public static string Text(LevelWorld world, Fighter fighter)
     {
@@ -21,12 +22,20 @@ public static class CharacterLabel
             Activity(world, fighter),
         };
         if (world.Characters.Of(fighter) is { } character)
+        {
+            if (fighter.Alive && character.Brain is ScriptedBrain brain) lines.Add($"ai: {Ai(brain.Ai)}");
             foreach (var task in world.Scripts.Tasks)
                 if (task.State == ScriptTaskState.Stalled && task.StalledOn is { } on && on.Split(' ', 2) is [_, var who]
                     && world.Characters.Find(BslValue.Of(who), includeDead: true) == character)
                     lines.Add($"waits: {task.CallStack[^1]} ({on})");
+        }
         return string.Join('\n', lines);
     }
+
+    /// <summary>An AI's alert, state and top contact's strength: <c>high · pursuit · strong</c> (<c>-</c>: no contact).</summary>
+    public static string Ai(AiBrain ai) =>
+        $"{AiSystem.AlertNames[(int)ai.Alert.Level]} · {ai.State.ToString().ToLowerInvariant()} · " +
+        (ai.Knowledge.Top?.Strength.ToString().ToLowerInvariant() ?? "-");
 
     /// <summary>
     /// <c>dead</c>; <c>film NAME F/N</c> while a film drives it; <c>envanim NAME F/N</c>; <c>anim NAME</c> while a scripted

@@ -153,4 +153,30 @@ public class CombatDataTests
         Assert.Equal(50, player.Placement.AdditionalHealth);                    // PlacementPayloads writes 50 at 0x1C8
         Assert.Equal(50, player.Health);
     }
+
+    [Fact]
+    public void Class_ai_block_reaches_the_fighter_setup()
+    {
+        var ai = OnccAi.Default with
+        {
+            Flags = OnccAiFlags.NoStartleAnim,
+            Vision = OnccAi.Default.Vision with { CentralDistance = 250 },
+            ContactDefiniteTicks = 120,
+            EarshotRadius = 1.5f,
+        };
+        using var dir = new TempDir();
+        SyntheticCharacters.Write(dir.Path, guardAi: ai, level1Extras: (b, raw) => PlacementPayloads.AddCharacters(b, raw,
+            new CharSpec(1, "guard", "char_1", new Vector3(5, 0, 5), 0),
+            new CharSpec(2, "konoko_generic", "char_0", new Vector3(10, 2, -3), 90, CharacterFlags.IsPlayer)));
+        using var data = GameData.Open(dir.Path);
+
+        var classes = CombatClassLoader.LoadPlaced(data, 1);
+        var setup = FighterSetup.From(classes[0]);
+
+        Assert.Equal((OnccAiFlags.NoStartleAnim, 250f, 120, 1.5f),
+            (setup.Ai.Flags, setup.Ai.Vision.CentralDistance, setup.Ai.ContactDefiniteTicks, setup.Ai.EarshotRadius));
+        Assert.Same(classes[0].Ai, setup.Ai);
+        Assert.Equal(0f, classes[1].Ai.Vision.CentralDistance);                  // konoko_generic has a zeroed block
+        Assert.Same(OnccAi.Default, new FighterSetup { Name = "x", Moves = classes[0].Moves, Shape = setup.Shape }.Ai);
+    }
 }

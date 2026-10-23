@@ -33,8 +33,9 @@ and every pathfinding grid of levels 1–4.
 How a placement gets its profiles [L]: the CHAR's combat id and melee id are looked up by id among the level0
 profiles. **Id 0 is a real profile**, not "default": CMBT 0 is `Stand_and_Fire`, MELE 0 `Security_Guard`. Melee
 id −1 = no melee profile (the AI cannot block or fight hand to hand with techniques). A missing combat id falls
-back to built-in defaults (short 40, medium 200, hold-and-fire everywhere, melee only if punched, no gun → melee,
-pursuit 200). The ONCC's own default ids are only what the editor fills into a new placement, plus: when the
+back to built-in defaults (short 40, medium 200, hold-and-fire everywhere, melee at short range, no gun → melee,
+pursuit 200, panic hurt 1200 / gunfire 900 / melee 600 / sight 600, alarm 300 / 80 / 0 / 30 / 360) [L; corrected in
+5b-1: the melee switch is "at short range", not "if punched"]. The ONCC's own default ids are only what the editor fills into a new placement, plus: when the
 placement's melee id equals its class's default and the class is swapped (RandomCostume / UpgradeDifficulty), the
 new class's default melee profile is used.
 
@@ -66,9 +67,9 @@ vision distances and memory/alert timers except where noted, and hearing acuity 
 
 | Field (OniSplit name) | Value | Meaning [L] |
 |---|---|---|
-| CentralDistance | 475 (TCTF_lite_1, generic_male_2: 250) | full sight range straight ahead |
+| CentralDistance | 475 (TCTF_lite_1 and every `generic_male_*` / `generic_female_*` civilian: 250) | full sight range straight ahead |
 | PeripheralDistance | 150 | full peripheral range |
-| VerticalRange (cos) | 0.766 → ±40° | beyond 20 units, a target more than 40° above/below the view axis is unseen |
+| VerticalRange (cos) | 0.766 (cos 40°) | beyond 20 units, a target whose elevation over the view axis has a sine above it is unseen: the stored cosine is compared with a sine [L], so the limit is ±50° (measured in 5b-1) |
 | CentralRange / CentralMax (cos) | 35° / 55° (TCTF, civ: 55° / 75°) | central range is full within 35° of the view axis and shrinks to 0 at 55° (linear in the cosine) |
 | PeripheralRange / PeripheralMax (cos) | 80° / 115° | peripheral range is full within 80° and shrinks to 0 at 115° (it reaches **behind the shoulder**) |
 | HostileThreatDefinite/Strong/WeakTimer | 180 / 900 / 3600 | a contact decays definite → strong → weak → forgotten after these ticks without refresh |
@@ -93,17 +94,29 @@ the looker's eye; the target counts as seen if a ray from the eye reaches its **
 - Who is seen: every character that is not ignored. The player is always considered (unless `ai2_makeignoreplayer`
   / the global ignore flag); other characters only if hostility is possible either way. A cloaked character is
   unseen once it has been invisible for 90 ticks.
-- Cone test (new contact): beyond the 40° vertical limit → unseen. Otherwise with angle θ from the view axis:
+- Cone test (new contact): farther than the central distance, or (beyond 20 units) more than 50° above or below the
+  view axis's horizontal plane → unseen (the original compares the sine of the elevation with the stored cos 40°, so
+  the effective limit is 50°; measured in 5b-1). Otherwise with angle θ from the view axis:
   θ ≤ 35°: centrally seen out to 475; 35–55°: central distance shrinks to 0 (linearly in cos θ), peripheral 150 still applies;
   55–80°: peripheral only, out to 150; 80–115°: peripheral distance shrinks to 0 (linearly in cos θ); > 115°: unseen. Central
   → **definite** contact ("sight"); peripheral → **weak** contact ("glimpse").
 - Already-definite target: kept as definite anywhere within 115° and 475 units, so once spotted you stay spotted
   in the side view until you break line of sight.
 - Line of sight ignores glass and other transparent quads, invisible quads and broken glass: **AIs see through
-  glass** (and, because the test excludes characters, through other characters). Force fields (jello quads) block
-  AI sight. Shooting LOS is a separate test that treats breakable glass as shoot-through.
+  glass** (and, because the test excludes characters, through other characters). Level 1's force fields are
+  invisible quads, so AIs see through them too (measured in 5b-1, collision.md §4.3; the "jello" bit 0x20 is the
+  camera's runtime see-through mark, on no quad of the data). Shooting LOS is a separate test that treats breakable
+  glass as shoot-through.
 - Not modelled by the original: lighting/darkness, the player's crouch or stance (crouching only lowers the target
   points), movement speed for sight, distance-based detection meters. Stealth in Oni is cone geometry + hearing.
+
+As built (5b-1, `AiVision`): the eye and the target points are estimated from the controller's capsule instead of
+posed bones (no posing in perception): the eye is 2 units under the capsule top (striker_easy_1 standing idle: capsule
+top 20.66, eye 18.66, its head bone 17.74, both sets), the target points are the feet + 2, the pelvis (capsule top /
+1.85) and the eye height, so crouching lowers all three. Each point is classified by the cone and the best one with a
+clear sight ray counts (the original classifies one point at the target's height and then tries pelvis, head and feet
+for the ray). The view axis is the aim direction (yaw and pitch from the weapon hand) while a drawn weapon aims, else
+the facing. Looks are staggered by index × 13 over the period (59, or 4 / 15 / 15) [L].
 
 ### 2.2 Hearing [L, D]
 
@@ -118,7 +131,7 @@ is lengthened by its muffling: every door class of levels 1–4 lets **only gunf
 | Source | Type | Radius [D] |
 |---|---|---|
 | Footsteps (impact effects, by floor material Default / Carpet / Loose ground) | walk: unimportant 25/20/20; shuffle 20/15/15; run: unimportant 80/40/60; **sprint: interesting** 100/50/70 | |
-| Crouch-walk and slide animations (half-way through each) | unimportant | 60 |
+| Crouch moves (the crouch-forward/back/left/right animations: rolls and Konoko's run slide) and slides (half-way through each; not the crouch walk) | unimportant | 60 |
 | Taunt animation | interesting | 150 |
 | Landing from a fall (Fall impact) | interesting | 150 |
 | Melee hit on a character (Melee impact) | melee | 150 (× 1, 1.5, 2 for light/medium/heavy hits) |
@@ -126,7 +139,7 @@ is lengthened by its muffling: every door class of levels 1–4 lets **only gunf
 | Gunfire (ONWC AI sound radius, primary) | gunshot | w1, w2, w3, w5, w7 300; w4, w6 150; w8 60; w9 200; w10 800; w11, w12 400 (w11 secondary 800) |
 | Bullet / energy / grenade impacts | danger | 60 / 80 / 150; w3 impacts gunfire 150 |
 | Hit by a gun | gunshot "shout" from the victim | 120 (warns its friends) |
-| Doors | none (only door class `sbdoor04swing` is interesting 100) | |
+| Doors (when one starts opening and when it starts closing) | none (only door class `sbdoor04swing` is interesting 100) | |
 | Script `ai2_debug_makesound` | any | given |
 
 Unimportant sounds are mostly ignored, but **6 within 240 ticks** from the same character become one interesting
@@ -134,6 +147,26 @@ sound (both numbers are BSL variables). So walking near an enemy is safe, runnin
 sprinting or fighting nearby draws an investigation, gunfire draws the room. **Our R-SoundEvents records the audio
 radius of played sounds; the AI must instead use this separate AI-noise channel** (most footstep AI entries have no
 audio at all, and audible sounds like doors make no AI noise).
+
+As built (5b-1): `AiNoiseChannel` (`LevelWorld.Noise`) collects the noises of a tick in the order they are made and
+hands them to perception in the next tick's Perception phase (after input, before the brains think). Footsteps and
+landings come from the footstep path's impact-effect AI entries (`ImpactData.AiSounds`), particle impacts from their
+impact entry (cause: the damage owner), doors from the class's AI sound; gunfire (the firing mode's radius, from head
+height), throws, the half-way noises, melee hits and blocks (150 × 1 / 1.5 / 2 by the part's damage: < 10, ≥ 10,
+≥ 15) and the shout of an AI hurt by gunfire (not the player, not a passive AI) are made in the CharacterEvents phase.
+
+Hearing as built (5b-1, `AiHearing`, interim until 5b-2's path distance): a noise reaches an AI when the straight
+distance from the noise to its feet, times the distance factor (1 / (1 − muffle), 2 for every door class of levels 1–4)
+of every closed door (shut, or moving while it still blocks) that the segment from the noise to the AI's eye crosses,
+is at most radius × acuity; a crossed closed door that does not let the type through stops it; walls do not block. As
+in the original [L], a heard noise posts up to two contacts: on the cause at the cause's place (definite for a melee or
+gunshot noise within 40 units of the eye, else strong; anonymous at the noise without a cause) and a strong one on the
+second character (the victim of a hit, a throw or a shot, the shouting victim) at its place; never on the hearer
+itself or on a dead character. The 6-in-240 promotion counts, per hearer and cause, a run of unimportant noises each
+within 240 ticks of the previous; the sixth is interesting (the original counts the gaps, one noise later, and any
+other contact on the cause restarts the run [L]). As in the original [L] (the user's choice: original
+behaviour), every heard unimportant noise about a hostile is a strong contact: at lull alert it changes nothing, at
+low alert or above it draws a 30-tick glance (the brain, §2.3).
 
 ### 2.3 Knowledge and awareness [L]
 
@@ -158,9 +191,44 @@ What an idle/patrolling AI does with a new contact about a **hostile** character
 3. At lull it does not investigate. A definite sight goes straight to **combat**.
 4. Otherwise it enters **pursuit**: if alert ≥ medium and the contact is within the CMBT pursuit distance by path,
    it goes to the contact's last known position at once; else it first **glances** towards it (30 ticks for an
-   unimportant sound, 60 interesting, 90 danger, 120 melee/gunshot, 180 glimpse, 300 alarm, 600 hit) without new
-   sight checks until the head has turned, and then goes there only if alert ≥ the CHAR's investigate level
+   unimportant sound, 60 interesting, 90 danger, 120 melee/gunshot, 180 glimpse, 300 alarm, 600 hit; below medium
+   alert a "lazy" glance, meant to make no new sight checks until the head has turned, though its code still looked on
+   the usual schedule meanwhile [L]), and then goes there only if alert ≥ the CHAR's investigate level
    (Medium for almost everyone), else **forgets and returns to its job**.
+
+As built (5b-1, `AiKnowledge`, `AiAlert`): contacts decay on the AI's clock and are checked every tick (the original
+checks every 60 ticks of game time, so its decays land up to 59 ticks later [L]); there is one anonymous contact for
+sounds without a cause, as in the original [L]; forgotten and dead contacts stay in the list. The alert decays only on
+ticks the AI spends on its job (idle or patrolling, not locked in a path), as the original's decay runs only in those
+states [L]; a raise to the same level restarts it; combat becomes high when the fight ends; `ai2_setalert` may set any
+level, even below the CHAR minimum [L] (the decay then stays where it is).
+
+As built (5b-1, `AiBrain`, `AiSystem`): the Perception phase runs each living, non-passive AI in creation order: its
+clock and decays, the previous tick's hits and shots that hurt it (not by a friend), the previous tick's noises it
+hears (about characters hostile either way, the player unless ignored; noises without a cause only when danger, melee
+or gunshot; a run of six unimportant ones from one cause each within 240 ticks becomes interesting), and its look on
+the schedule of §2.1 (every 5 ticks in combat). Only knowledge about its most important contact moves the state
+machine. Glances and looks turn the body (no separate head, §9). The pursuit's checks use straight-line distances:
+before the glance and after it from where the AI stands to the contact, after the look-around and for new knowledge
+during a glance or pursuit from where it left its job (5b-2: path distances). New knowledge while glancing or pursuing
+follows the original [L]: the AI looks at its most important contact; if that is still the one it pursues, or a
+different hostile that now becomes its target, it goes to the contact's last known position at once, also in the
+middle of its first glance, provided its alert is at least its investigate level and it stands within the pursuit
+distance of where it left its job (a pursuit distance of 0: always). So a guard on its job that glances at a shot from
+beyond the pursuit distance goes there on the next shot, while a guard that has already followed the trail beyond the
+pursuit distance from its job stays where it is. One deviation, our fix of an obvious flaw: the original ran this on
+any new knowledge, so a sound from a minor contact sent the AI again after its target; here only knowledge about the
+most important contact counts. The lazy glance does not look until the body has turned to the glance direction
+(measured when the glance starts): that is the original's stated intent, while its code still looked on the usual
+schedule [L]; fixed. Wait, Move and Hunt stand still. A dead contact is walked to and
+looked at for InvestigateBodyDelay, then the AI returns to its job (the original went back to the body again and again
+[L]: fixed). Characters without a CHAR placement get the original's defaults [L]: alert lull / lull / low / medium,
+pursuit Move / Forget / Hunt / Look, ReturnToJob, the built-in combat profile. Non-combatants neither fight nor pursue
+(their panic: §3). Measured on box worlds with level 1's real classes (both sets): Konoko walking up to 30 units
+behind a guard is never heard (the walk's 25); walking to 20 units behind it, a lull guard hears 4 footsteps and does
+nothing, a low guard glances at the first and fights 18 ticks later; sprinting up behind a low guard draws a glance
+(sprint footsteps: interesting, 100) and combat 9 ticks later; a shot investigated 150 units away is reached after 207
+ticks and forgotten 4,500 ticks later (strong 900 + weak 3,600; the decay pauses on the way).
 
 A friendly or neutral contact only draws a lazy glance. Non-hostile characters become hostile if they hurt the AI
 by more than half its health, or hurt it while no threat is near (hostility wears off after 900 ticks), or if the
@@ -180,6 +248,36 @@ gunfire, the 120-unit "I'm shot" shout, which names the shooter), alarms (§4.4)
 rule. An AI that hears a combat sound about a character it cannot see gets a strong contact at that character's
 position, so a fight draws everyone within earshot.
 
+### 2.4 As built: the whole of 5b-1 [L, D]
+
+- **Order.** `LevelPhase.Perception` runs after the input filters (`InputLock`, `ai2_takecontrol`) and before the
+  brains think: the noise channel hands over the noises made since the previous Perception phase, then `AiSystem` runs
+  each AI as §2.3 says. A noise, hit or shot of tick T is perceived on tick T+1.
+- **Sight.** Sight rays use their own triangle set (`ICollisionWorld.CastSight`, Godot physics layer 8): every quad but
+  Ghost, StairsUp, StairsDown, Transparent and Invisible ones (collision.md), so glass, broken glass and level 1's
+  invisible force-field barriers never block sight, closed door pieces do, characters never do. The eye is the feet +
+  the capsule's top − 2 (striker_easy_1 idle: 18.66; its head bone 17.74); the target points are the feet + 2, the
+  pelvis and the top − 2, so crouching lowers them. The view axis is the aim while aiming, else the facing.
+- **Hearing** (5b-1 only): straight distance to the feet, closed doors on the segment to the eye per their class
+  (§2.2); 5b-2 swaps in path distance.
+- **Glances and looks turn the body** (no head aim, §9); `ai2_lookatchar` too.
+- **Passivity freezes** (`ai2_passive`, `ai2_allpassive`, a cutscene's AI passivity): no perception, the AI's clock and
+  every timer counting on it stop, it stands; on release it goes on where it was.
+- **Callouts:** §9 and sound.md §10.4.
+- **Determinism.** Each AI's random numbers come from its own seeded generator (level number and placement id); every
+  timer counts ticks of the AI's clock; `LevelWorld.StateHash()` covers the AI state. Measured (both sets): levels 1
+  (save point 5) and 2 with scripts and every placement spawned, 3,000 ticks twice: equal hashes every tick; a retry
+  while AIs fight, pursue and glance equals a fresh load at that save point for 600 ticks, every AI back at its
+  placement's alert on its job knowing nothing.
+- **Cost.** Level 2's 38 AIs on a flat box world around a running, shooting Konoko: the Perception phase takes a
+  median 0.2 ms per tick (worst about 1.4 ms) on an M1 Max; levels 1–4 in Play stay at the display's 120 FPS.
+- **The ai-check** (`scripts/ai-check.sh`, both sets): in level 1, walking up to 32 units behind a standing guard is
+  never noticed; sprinting up behind one draws a glance and a fight; fists 128 units away behind locked door 16 are not
+  heard (with the door open the guard comes at the first punch), a pistol shot there is, the guard pursues, cannot
+  pass the door and is back on its job about 4,700 ticks later; console 6 runs the level's alarm cutscene. In level 2,
+  fists behind closed door 2 are not heard and a shot is; group 1's ambusher ignores the alarm while locked into its
+  path; the level's own `backup_2` alerts `backup_thug_2`.
+
 ## 3. Jobs and states [L]
 
 States: idle, guard (unimplemented in the shipped engine), patrol, team battle (unimplemented), combat, pursuit,
@@ -188,9 +286,15 @@ Casual states (idle, patrol, neutral) use the knowledge rules of §2.3; combat, 
 own. When combat/pursuit/alarm/panic end the AI **returns to its job** (path resumes, ReturnToNearest as in 5a) and
 its alert starts decaying from where it is.
 
-- **Panic** (non-combatants, CMBT panic timers 600/900/600/1200 ticks for hurt/gunfire/melee/sight; 600 each for
+- **Panic** (non-combatants, CMBT panic timers 1200/900/600/600 ticks for hurt/gunfire/melee/sight; 600 each for
   the Non-Combatant profile): the panic stance (kneel and cower, whimper lines every 1500–2000 ticks), turns away
   from the enemy, no blocking; ends after the timer and returns to the job. There is **no surrender** in Oni.
+  As built (5b-1, `AiBrain`): a non-combatant does not raise its alert; a hurt, or a melee or gunshot noise or a central
+  sight of a hostile within its NEUT enemy range (100 without one), starts or extends the panic by the profile's timer
+  for that cause plus up to half of it again [L]; it ends 180 ticks after its cause is forgotten or leaves the world [L].
+  The body turns away from the cause with the panic varient (its panic idles: civilians, thugs and Konoko have them,
+  strikers do not, and then it crouches); the cower line comes 45 ticks in, then every 1500–2000 [L]. Kneeling within
+  20 units of the cause and the faster scream when hurt are not modelled.
 - **Neutral** (NEUT talk): 5a's R-Neutral; an enemy within the enemy range aborts it.
 - **Alarm** (§4.4).
 - Passive AIs (`ai2_passive`, `ai2_allpassive`) neither see nor hear nor block.
@@ -200,19 +304,38 @@ its alert starts decaying from where it is.
 | Command | L1 | L2 | L3 | L4 | Original behaviour [L] | Ours today |
 |---|---|---|---|---|---|---|
 | `ai2_spawn`, `ai2_dopath`, `ai2_setjobstate`, `ai2_passive`, `ai2_allpassive`, `ai2_setmovementmode`, `ai2_makeignoreplayer`, `ai2_takecontrol` | ✓ | ✓ | ✓ | ✓ | `scripted-characters.md` | done (5a) |
-| `ai2_attack c t` | 4 | 4 | 8 | 1 | definite "forced target" contact on t: no startle, combat at once, t preferred over everyone | stand-in (sparring brain forced target) |
+| `ai2_attack c t` | 4 | 4 | 8 | 1 | definite "forced target" contact on t: no startle, combat at once, t preferred over everyone | done (5b-1: `AiBrain.Force`) |
 | `ai2_doalarm c [id]` | 6 | 2 | 1 | 0 | alarm state (§4.4) | stand-in (run straight, use console) |
-| `ai2_tripalarm group [c]` | 0 | 3 (2 valid) | 0 | 0 | every AI in that alarm group gets an alarm contact on c (default the player) | **stub** |
-| `ai2_setalert c level` | 0 | 0 | 3 | 0 | set alert (`high` in L3) | **stub** |
+| `ai2_tripalarm group [c]` | 0 | 3 (2 valid) | 0 | 0 | every AI in that alarm group gets an alarm contact on c (default the player) | done (5b-1: `AiSystem.TripAlarm`) |
+| `ai2_setalert c level` | 0 | 0 | 3 | 0 | set alert (`high` in L3) | done (5b-1) |
 | `ai2_movetoflag c flag [setfacing]` | 0 | 0 | 2 | 1 | path to the flag (used on the player under `ai2_takecontrol`) | **stub** |
-| `ai2_lookatchar c t` | 0 | 0 | 1 | 0 | turn head/aim to t | **stub** |
-| BSL variable `ai2_ignore_player` / `ai2_boss_battle` | — | — | — | — | global ignore; bosses prefer bosses | flags kept, unread |
+| `ai2_lookatchar c t` | 0 | 0 | 1 | 0 | turn head/aim to t | done (5b-1: the body turns while on its job) |
+| BSL variable `ai2_ignore_player` / `ai2_boss_battle` | — | — | — | — | global ignore; bosses prefer bosses | ignore read each perception (5b-1); boss flag kept, unread |
 
 Level 2's `ai2_tripalarm 1 0` and `2 0` trip alarm groups 1 and 2 (placements with masks 2 and 4); its
 `ai2_tripalarm konoko 1` is not executed (argument mismatch, `bsl.md`). Level 1's console 6 has the event
 ActivateAlarm 4, which alerts its two placements with mask 16 [D]. Stubs elsewhere in levels 1–4: none of the AI
 event scripts; `ai2_forget`, `ai2_makeaware`, `ai2_kill`, `ai2_makeblind/deaf`, `ai2_followme`, `ai2_idle`,
 `ai2_lookatme`, `ai2_neutralbehavior` are used only in later levels.
+
+As built (5b-1, `AiBrain`, `AiSystem`) from [L]: `ai2_attack` posts a definite contact of the forced priority and fights
+at once whatever the state, IgnorePlayer lock-in or team, without a startle; the target is perceived whatever its
+team (and even while the AI ignores the player); a second order demotes the first target to an ordinary contact; when
+the target dies, leaves or is forgotten its contact becomes ordinary and the AI goes on by its knowledge (another
+contact, else the body, then its job). A non-combatant only takes note (the original's non-combatant ignores it).
+Two choices of ours: the forced target is pursued whatever the pursuit distance (the script's order stands), and in
+combat a lost forced target is pursued rather than swapped for another definite contact. `ai2_setalert` sets the
+level up or down by name (`lull`, `low`, `medium`, `high`, `combat`; unknown: an error), without a contact and so
+without a startle. `ai2_lookatchar c t` needs both characters (dump_docs; the player only under `ai2_takecontrol`,
+which 5b-1 leaves alone): the body turns to t while it stands on its job; leaving the job or a new path ends it.
+`ai2_tripalarm group [c]`: the cause is the named AI, else the player (also for `0`); level 2's `ai2_tripalarm
+konoko 1` is an argument mismatch error, as in the original. A console's ActivateAlarm N trips group N with the
+console's user as the cause; when the user is an AI (an alarm run), the original named the AI itself, whom its friends
+ignore, so its alarm alerted nobody [L]: ours names the AI's most important living hostile contact, else the player.
+Tripped alarms skip frozen AIs (passive, all passive, a cutscene's passivity) and AIs that do not perceive the cause;
+the alarm script runs once per life, queued for the Scripts phase. `ai2_ignore_player` hides the player from every
+AI's sight and hearing; hits still count. Measured (both sets): level 1's console 6 alerts `Alarm_Bay4_Striker_1/2`
+(mask 16) to high; level 2's `ai2_tripalarm 1` and `2` alert `hall_striker_2` (mask 2) and `backup_thug_2` (mask 4).
 
 ## 4. Combat [L]
 
@@ -236,6 +359,18 @@ melee; pursuit 200), **6 Pursuit** (charge, charge, hold, charge, charge; pursui
 at short range**; pursuit 1000), **5 Civilian** (stare; no gun → retreat), **3** (stare everywhere), **4 Assault**,
 **9 Barabbas**. All have alarm settings search 300 (1000 for 2), ignore-enemy 80, damage threshold 30, fight timer
 360.
+
+**CMBT layout (measured 5b-1).** `BINACJBOCombat` in level0 is an OBJC list of 19 CMBT objects (version 39; AE =
+vanilla). From each object's type tag: 0x24 char[64] name, 0x64 uint16 id, 0x66 uint16 flags (0 everywhere),
+0x68 uint32[5] behaviours for the bands long, medium, short, medium retreat, long retreat (range ids 1–5 [L]; OniSplit
+uses the same order), 0x7C float medium range, 0x80 uint32 melee switch (0 never, 1 if punched, 2 if an attack
+opportunity, 3 short range, 4 medium range, 5 always), 0x84 uint32 no-gun behaviour (0 melee, 1 retreat, 2 run for an
+alarm), 0x88 float short range, 0x8C float pursuit distance, 0x90 uint32[4] **panic timers stored melee, gunfire, sight,
+hurt** [L] (OniSplit labels the slots Hurt, GunFire, Melee, Sight; its labels are wrong, so its "600/900/600/1200"
+for CMBT 0 is melee 600, gunfire 900, sight 600, hurt 1200), 0xA0 float alarm search distance, 0xA4 float ignore-enemy
+distance, 0xA8 float attack-enemy distance, 0xAC uint32 damage threshold, 0xB0 uint32 fight timer; 0xB4 bytes in all.
+Behaviour values: 0 None, 1 Stare, 2 HoldAndFire, 3 FiringCharge, 4 Melee, 5–7 Barabbas shoot/advance/melee, 8–10 super
+ninja fireball/advance/melee, 11 RunForAlarm (unused by the data), 12 mutant Muro melee, 13 Muro thunderbolt.
 
 Melee switch ("melee when"): never / if punched (hit in melee by the target in the last 240 ticks) / if an attack
 opportunity / at short range / at medium range / always. Without a usable gun (none, or out of ammo and no
@@ -314,6 +449,10 @@ towards the cause) and runs its alarm script.
 | UpgradeDifficulty placements | — | — | class swapped to its variant's harder upgrade (e.g. easy → medium striker); 6 / 5 / 6 / 6 placements in L1–4 |
 
 Nothing else (vision, hearing, timers, token count) depends on difficulty.
+
+**ONGS layout (measured 5b-1).** In `ONGSgame_settings` (0xF60 bytes, AE = vanilla) the six factors are float[3]
+columns (easy, normal, hard) from 0xAB8: notice 0xAB8, block 0xAC4, dodge 0xAD0, weapon inaccuracy 0xADC (OniSplit
+"WeaponAccuracyFactors"), enemy health 0xAE8, player health 0xAF4. Play keeps the Normal column (`LevelData.Difficulty`).
 
 ## 5. Navigation [L, D]
 
@@ -403,23 +542,31 @@ graph measures sound paths (§2.2) and pursuit distances.
 **What 5a lacks.** Straight lines with wall sliding and a 120-tick unstick skip (37% of level 1's and 52% of
 level 2's path legs cross geometry, `scripted-characters.md` §14); no rooms, no grid, no doors in routing, no
 character avoidance, no path distance for hearing or pursuit limits. The playthrough's unstick set (level 1
-`Alarm_Bay4_Striker_1/2`; level 2 `partner_cop_1/2`) is the first test set.
+`Alarm_Bay4_Striker_1/2`; level 2 `partner_cop_1/2`) is the first test set; the ai-check adds level 1
+`Bay1_Thug_1 pursuit #1` (a pursuit stopped by a locked door) and level 2 `hall_striker_2 hall_ambush_1 #1`.
 
-## 6. What our code has today (5a, `src/OniNextgen.Simulation`)
+## 6. What our code has today (5b-1, `src/OniNextgen.Simulation`)
 
-- `Level/ScriptedBrain.cs`: job + current path, passive, ignore-player, forced target, alarm run; while not locked
-  in it fights the nearest hostile within **300 units through walls** via `SparringBrain` and resumes its path after
-  180 ticks without one. No perception, alert, startle, pursuit, panic, knowledge, profiles, alarm groups.
+- `Ai/`: the AI-noise channel and its emitters (`AiNoise.cs`), vision (`AiVision.cs`), knowledge and alert
+  (`AiKnowledge.cs`, `AiAlert.cs`), hearing (`AiHearing.cs`), the per-character profile (`AiProfile.cs`: class AI block,
+  CMBT profile, CHAR alert, pursuit, lost behaviour, alarm groups, flags, seed), the state machine (`AiBrain.cs`: job,
+  glance, pursuit, combat, alarm) and the Perception phase (`AiSystem.cs`).
+- `Level/ScriptedBrain.cs`: the body: job + current path, passive, ignore-player, forced target (`ai2_attack`: the AI's),
+  alarm run (5a stand-in); it carries out its `AiBrain`'s decisions (pursuit errands, turns, the sparring brain against
+  the AI's one target). The 5a nearest-hostile trigger (300 units, R-ClearLine) is gone.
 - `SparringBrain.cs`: melee picks single moves/combos of its class by reach, blocks by an aggression setting;
   armed: R-AIWeapon (prediction, skill error, bursts, reload, pickup when standing next to a gun). No MELE/CMBT
   data, no tokens, no difficulty factors.
 - `Level/PathFollower.cs`: PATR semantics, straight movement, unstick.
-- `Sound/SoundState.cs`: records audio-radius `SoundEvent`s for "5b hearing" — the wrong source (§2.2).
-- Read but unused: CHAR alert/alarm/pursuit/profile fields (`CharObject`), ONCC AI block partly (targeting and
-  weapon skills only). Not read: CMBT, MELE, AKVA grids/AKAA, impact-effect AI sound fields, door AI sound fields,
-  ONWC AI sound radius, ONGS difficulty factors other than health.
+- `Sound/SoundState.cs`: `Callout` cues for the AIs' lines (§9); the audio-radius `SoundEvent`s are not what AIs hear
+  (they use `AiNoiseChannel`, §2.2).
+- `Presentation/AwarenessMarks.cs` and the game's `HudMarks`/`AiDebugOverlay`: the "?"/"!" marks over enemies (setting
+  `awareness_indicator`) and the F11 / `--ai-debug` overlay (cones, noise rings, alert · state · contact · clock).
+- `Level/Playthrough.cs`: the steps `wait aware` and `hold` of the ai-check (§2.4).
+- Not read: MELE, AKVA grids/AKAA. Read but unused: the CMBT range bands and behaviours, the ONGS difficulty
+  factors (5b-3, 5b-4).
 - Registered `ai2_*`: spawn, dopath, setjobstate, setmovementmode, makeignoreplayer, passive/allpassive, doalarm,
-  attack, takecontrol, active/inactive. Stubs: tripalarm, setalert, movetoflag, lookatchar and the rest.
+  attack, takecontrol, active/inactive, tripalarm, setalert, lookatchar (5b-1). Stubs: movetoflag and the rest.
 
 ## 7. Rules for implementation (proposed)
 
@@ -430,7 +577,7 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   checked on the staggered cycle (59 ticks; 4 / 15 / 15 when startled / pursuing / glancing). Deterministic (no
   randomness in vision).
 - **R-Hearing:** an AI-noise channel separate from audio: footsteps from the impact-effect AI entries by floor
-  material at each footstep marker; crouch/slide 60 and taunt 150 at mid-animation; melee hit 150 × weight; throw
+  material at each footstep marker; crouch move/slide 60 and taunt 150 at mid-animation; melee hit 150 × weight; throw
   150; weapon fire by ONWC AI radius; projectile impacts by their impact entry; the 120 gun-hit shout. Heard if in
   radius × acuity and (clear line or a room-graph path ≤ radius; closed doors pass gunfire only, ×2 length).
   6 unimportant noises in 240 ticks → interesting.
@@ -459,7 +606,7 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
 ## 8. Test oracles [D]
 
 - CMBT: 19 profiles (ids 0–16, 207, 208); CMBT 0 `Stand_and_Fire`: HoldAndFire ×5, medium 120, short 40, melee
-  IfPunched, no gun Melee, pursuit 200, panic 600/900/600/1200, alarm 300/80/0/30/360. CMBT 14 `Alarm Guard`:
+  IfPunched, no gun Melee, pursuit 200, panic hurt/gunfire/melee/sight 1200/900/600/600, alarm 300/80/0/30/360. CMBT 14 `Alarm Guard`:
   FiringCharge, HoldAndFire, Melee, HoldAndFire, FiringCharge, pursuit 1000.
 - MELE: 45 profiles; MELE 39 `THUG_Wh` (class thug_wh_1): notice 100, dodge 10 + 25, block 25 / 10, dazed 60–100,
   10 attacks, 1 evade, 5 maneuvers; MELE 2 `STRIKER_Easy`: 80, 30 + 30, 50 / 10, 14 / 5 / 4; MELE 9 `NINJA_Easy`
@@ -488,6 +635,20 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
 - The exact local steering and the grid-to-path smoothing (only the cost model and two-level structure are pinned).
 - How the original turns the head vs the body for glances and scans (the turn rates are class rotation speed ×
   internal aiming speeds; pursuit uses half speed).
-- Vocalisation timing details and the class sound-probability fields (all 100 for the strikers' main lines).
+- Vocalisation timing details and the class sound-probability fields (all 100 for the strikers' main lines). As built
+  (5b-1, `AiBrain`, `AiCallouts`, `SoundState.Callout`) from [L]: each line rolls its chance on the AI's own random
+  numbers; the first rise of the alert in a life says the startle line at once when the AI startles or goes to combat,
+  else the alert line 60–89 ticks later unless a rise to combat comes first; the pursue line 120 ticks into the Look,
+  Wait, Move and Hunt modes of a pursuit (not while going or glancing), then every 720–899; the check-body line half
+  way through looking at a body; the cower line 45 ticks into a panic, then every 1500–1999. A callout is a positional
+  cue on the dialogue bus in its own voice per speaker; it is skipped while a script's dialogue line plays and never
+  takes the dialogue slot; its subtitle shows (outside cutscenes, unless a dialogue subtitle shows) for the line's
+  length + 60 ticks. Taunt and the super lines belong to 5b-3/5b-4. Startle as built: a rise to high or combat startles
+  (animation by the contact's bearing: within ±45° forward, then left, back, right) unless the class never startles or
+  lacks the animation, the contact is a forced target, the character was seen for certain before, the AI was first
+  alerted more than 60 ticks earlier, or it startled less than 180 ticks ago (the original could startle again mid
+  startle: fixed); the animation plays out before the body does anything else; for 180 ticks after a startle, unless
+  fighting, the AI looks every 4 ticks. Measured (both sets, striker_easy_1): a shot behind a low guard plays
+  its back startle for 42 ticks before it moves; every class of levels 1–2 has the four startle animations.
 - Inactive AIs: the original runs off-screen casual AIs on a cheap movement stub; 5a simulates everyone fully
   (R-Active). Keeping full simulation is simpler and deterministic.

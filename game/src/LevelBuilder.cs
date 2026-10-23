@@ -12,7 +12,7 @@ public sealed record MaterialSlot(StandardMaterial3D Material, Texture2D Texture
 
 /// <summary>
 /// A built level. Its switchable pieces (doors, script groups, glass panes) are separate meshes and separate collision
-/// shapes on the character and shot bodies; <see cref="SetPiece"/> shows, hides, enables and disables them, and
+/// shapes on the character, shot and sight bodies; <see cref="SetPiece"/> shows, hides, enables and disables them, and
 /// <see cref="Pieces"/> drives it as the level starts (doors drawn and passable, the start script's invisible blockers off).
 /// </summary>
 public sealed class BuiltLevel : ILevelPieces
@@ -29,14 +29,21 @@ public sealed class BuiltLevel : ILevelPieces
     public required StaticBody3D ShotCollision { get; init; }
     public required ShotCollision ShotSource { get; init; }
 
+    /// <summary>The static body AI sight collides with (<see cref="LevelBuilder.SightLayer"/>, R-SightGeometry).</summary>
+    public required StaticBody3D SightCollision { get; init; }
+    public required SightCollision SightSource { get; init; }
+
     /// <summary>Each drawn piece's mesh (pieces whose quads are all undrawn have none).</summary>
     public required IReadOnlyDictionary<PieceKey, MeshInstance3D> PieceMeshes { get; init; }
 
-    /// <summary>Each piece's shape on the character body and on the shot body (either may be missing).</summary>
-    public required IReadOnlyDictionary<PieceKey, (CollisionShape3D? Character, CollisionShape3D? Shot)> PieceShapes { get; init; }
+    /// <summary>Each piece's shape on the character, shot and sight bodies (any may be missing).</summary>
+    public required IReadOnlyDictionary<PieceKey, (CollisionShape3D? Character, CollisionShape3D? Shot, CollisionShape3D? Sight)> PieceShapes { get; init; }
 
     /// <summary>The shot body's shapes: the static one (no piece) and each piece's, with their triangles' textures.</summary>
     public required IReadOnlyDictionary<CollisionShape3D, (PieceKey? Piece, string?[] Textures)> ShotShapes { get; init; }
+
+    /// <summary>The sight body's piece shapes (its static shape names no piece).</summary>
+    public required IReadOnlyDictionary<CollisionShape3D, PieceKey> SightShapes { get; init; }
 
     /// <summary>The pieces' state for the free viewer and Play without a level world (doors passable, start groups applied).</summary>
     public PieceSwitch Pieces { get; private set; } = null!;
@@ -67,6 +74,7 @@ public sealed class BuiltLevel : ILevelPieces
         if (!PieceShapes.TryGetValue(key, out var shapes)) return;
         if (shapes.Character is { } character) character.Disabled = !solid;
         if (shapes.Shot is { } shot) shot.Disabled = !solid;
+        if (shapes.Sight is { } sight) sight.Disabled = !solid;
     }
 
     public bool CollisionVisible => _collisionView?.Visible == true;
@@ -141,7 +149,10 @@ public static class LevelBuilder
         var shotShapes = new Dictionary<CollisionShape3D, (PieceKey? Piece, string?[] Textures)>();
         if (shots.GetNodeOrNull<CollisionShape3D>("Triangles") is { } shotTriangles)
             shotShapes[shotTriangles] = (null, level.ShotCollision.FaceTextures);
-        var pieceShapes = new Dictionary<PieceKey, (CollisionShape3D? Character, CollisionShape3D? Shot)>();
+        var sight = TriangleBody("SightCollision", SightLayer, level.SightCollision.Faces);
+        root.AddChild(sight);
+        var sightShapes = new Dictionary<CollisionShape3D, PieceKey>();
+        var pieceShapes = new Dictionary<PieceKey, (CollisionShape3D? Character, CollisionShape3D? Shot, CollisionShape3D? Sight)>();
         foreach (var piece in level.Pieces.All)
         {
             var character = level.Collision.Pieces.TryGetValue(piece.Key, out var c) ? AddShape(collision, $"Piece {piece.Key}", c.Faces) : null;
@@ -151,14 +162,17 @@ public static class LevelBuilder
                 shot = added;
                 shotShapes[added] = (piece.Key, sp.Textures);
             }
-            if (character is not null || shot is not null) pieceShapes[piece.Key] = (character, shot);
+            var seen = level.SightCollision.Pieces.TryGetValue(piece.Key, out var sg) ? AddShape(sight, $"Piece {piece.Key}", sg.Faces) : null;
+            if (seen is not null) sightShapes[seen] = piece.Key;
+            if (character is not null || shot is not null || seen is not null) pieceShapes[piece.Key] = (character, shot, seen);
         }
 
         var built = new BuiltLevel
         {
             Root = root, Bounds = bounds ?? new Aabb(), Slots = slots, Collision = collision, CollisionSource = level.Collision,
-            ShotCollision = shots, ShotSource = level.ShotCollision, PieceMeshes = pieceMeshes, PieceShapes = pieceShapes,
-            ShotShapes = shotShapes, NavigationSource = level.Navigation,
+            ShotCollision = shots, ShotSource = level.ShotCollision, SightCollision = sight, SightSource = level.SightCollision,
+            PieceMeshes = pieceMeshes, PieceShapes = pieceShapes, ShotShapes = shotShapes, SightShapes = sightShapes,
+            NavigationSource = level.Navigation,
         };
         built.StartPieces(level.Pieces, level.StartScript.HiddenGroups);
         return built;
@@ -203,6 +217,12 @@ public static class LevelBuilder
     /// never blocks characters or the camera.
     /// </summary>
     public const uint ShotLayer = 4;
+
+    /// <summary>
+    /// Physics layer of the sight geometry (R-SightGeometry): only <see cref="GodotCollisionWorld.CastSight"/> queries it,
+    /// so it never blocks characters, shots or the camera.
+    /// </summary>
+    public const uint SightLayer = 8;
 
     /// <summary>
     /// One static body with one concave shape of all colliding triangles. Back faces collide: blocker boxes are two-sided

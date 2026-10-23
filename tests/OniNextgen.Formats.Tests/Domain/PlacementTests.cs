@@ -115,6 +115,54 @@ public class PlacementTests
         Assert.Equal((-1, -1, -1, false), (p.CombatId, p.MeleeId, p.NeutralId, p.HasLsi));
     }
 
+    [Fact]
+    public void Placement_carries_alert_pursuit_alarm_groups_and_lost_contact()
+    {
+        var spec = Guard with
+        {
+            Flags = CharacterFlags.NonCombatant | CharacterFlags.Omniscient,
+            Alert = new[] { CharacterAlert.Lull, CharacterAlert.Low, CharacterAlert.Medium, CharacterAlert.High },
+            AlarmGroups = 0x6002,
+            Pursuit = new[] { CharacterPursuit.Hunt, CharacterPursuit.Look, CharacterPursuit.GoTo, CharacterPursuit.Glance },
+            LostContact = CharacterLostBehavior.FindAlarm,
+        };
+
+        var p = CharacterPlacement.From(CharObjects.Read(
+            Objc.Parse(PlacementPayloads.ObjectList(PlacementPayloads.CharObject(spec)), "t").Objects[0], "t"));
+
+        Assert.Equal(spec.Alert, p.Alert);
+        Assert.Equal((CharacterAlert.Lull, CharacterAlert.Low, CharacterAlert.Medium, CharacterAlert.High),
+            (p.InitialAlert, p.MinimumAlert, p.JobStartAlert, p.InvestigateAlert));
+        Assert.Equal(0x6002u, p.AlarmGroups);
+        Assert.Equal(spec.Pursuit, p.Pursuit);
+        Assert.Equal(CharacterLostBehavior.FindAlarm, p.LostContact);
+        Assert.Equal((true, true), (p.NonCombatant, p.Omniscient));
+    }
+
+    [Fact]
+    public void Placement_defaults_are_the_original_defaults()
+    {
+        var p = new CharacterPlacement(1, "c", "n", "", Vector3.Zero, 0, CharacterFlags.None, CharacterTeam.Syndicate);
+
+        Assert.Equal(new[] { CharacterAlert.Low, CharacterAlert.Low, CharacterAlert.Low, CharacterAlert.Medium }, p.Alert);
+        Assert.Equal(new[] { CharacterPursuit.Look, CharacterPursuit.Forget, CharacterPursuit.Look, CharacterPursuit.Look }, p.Pursuit);
+        Assert.Equal((0u, CharacterLostBehavior.ReturnToJob), (p.AlarmGroups, p.LostContact));
+        Assert.Equal((false, false), (p.NonCombatant, p.Omniscient));
+    }
+
+    [Fact]
+    public void Alarm_group_bit_is_one_shifted_by_the_group()
+    {
+        var p = new CharacterPlacement(1, "c", "n", "", Vector3.Zero, 0, CharacterFlags.None, CharacterTeam.Syndicate)
+        {
+            AlarmGroups = 16 | 0x8000_0000,
+        };
+
+        Assert.True(p.InAlarmGroup(4));
+        Assert.True(p.InAlarmGroup(31));
+        Assert.Equal(new[] { 4, 31 }, Enumerable.Range(-2, 40).Where(p.InAlarmGroup));
+    }
+
     /// <summary>
     /// A level file with an ONLV linking an AISA (two setups) and a CRSA (3 slots, 1 pre-placed), a PATR list (two paths
     /// sharing a patrol id, one unreadable) and a NEUT list.

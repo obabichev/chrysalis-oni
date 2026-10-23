@@ -15,8 +15,8 @@ namespace OniNextgen.Game;
 /// The level's 2-D presentation over the 3-D view (milestone 5a spec §7.19, §7.28, §7.31; sound.md §5; cutscenes.md
 /// §4; docs/formats/hud.md), drawn from the world after every rendered frame, bottom to top:
 /// <list type="bullet">
-/// <item>the enemy health bars and the objective marker (<see cref="HudMarks"/>; hidden in cutscenes and modal screens,
-/// switchable);</item>
+/// <item>the enemy health bars, the enemies' awareness marks and the objective marker (<see cref="HudMarks"/>; hidden in
+/// cutscenes and modal screens, switchable);</item>
 /// <item>the original's two dials with the ammo number, the countdown and the H help (<see cref="HudDials"/>; hidden
 /// while <see cref="Cutscene.HudHidden"/>), the use prompt (<see cref="UseAction.Prompt"/>'s message), the objective page
 /// for <see cref="ObjectiveSeconds"/> after the O key in the pause screen's layout (R-ObjectiveLayout: its main area and
@@ -63,7 +63,7 @@ public sealed partial class HudLayer : CanvasLayer
     private ulong _pulseFromMs;
     private int _objectiveChangedAt = -1;
 
-    /// <summary>Subtitles, the target marker, the enemy bars and the dials' size and sides.</summary>
+    /// <summary>Subtitles, the target marker, the enemy bars, the awareness marks and the dials' size and sides.</summary>
     public Settings Settings { get; set; } = new();
 
     /// <summary>The weapons' HUD art (icons, Empty and Fill), uploaded once per data set.</summary>
@@ -125,6 +125,7 @@ public sealed partial class HudLayer : CanvasLayer
             TrackTarget(world!);
             _dialView.Update(f);
             if (Simulation.Presentation.HudVisibility.TrackEngagement(world!.Cutscene)) _markView.Update(world);
+            _markView.UpdateAwareness(world);
         }
         foreach (var pass in _passes) pass.QueueRedraw();
     }
@@ -164,6 +165,7 @@ public sealed partial class HudLayer : CanvasLayer
     private void DrawMarks(CanvasItem c, HudFrame f)
     {
         if (Settings.EnemyBars) _markView.DrawBars(c, f);
+        if (Settings.AwarenessIndicator) _markView.DrawAwareness(c, f);
         if (Settings.TargetMarker)
             _markView.DrawMarker(c, f, (Time.GetTicksMsec() - _pulseFromMs) / 1000.0, _dialView.TopY);
     }

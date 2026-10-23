@@ -30,13 +30,14 @@ public static class LevelWorlds
     /// engine metres: what the doors measure their doorways by); <paramref name="armory"/> the weapons scripts can make;
     /// <paramref name="sounds"/> and <paramref name="gameSounds"/> the level's sound records and game-sound sources;
     /// <paramref name="text"/> its messages, subtitles, text consoles and objectives; <paramref name="setups"/> replaces the
-    /// fighter setups by class (default: <see cref="CombatDriver.Konoko"/> as <see cref="PlayerClass"/>).
+    /// fighter setups by class (default: <see cref="CombatDriver.Konoko"/> as <see cref="PlayerClass"/>);
+    /// <paramref name="combatProfiles"/> the CMBT profiles by id (default none).
     /// </summary>
     public static LevelData Data(string[]? scripts = null, IReadOnlyList<CharacterPlacement>? placements = null,
         LevelObjects? objects = null, LevelPieces? pieces = null, int number = 1, LevelCharacterData? characters = null,
         ShotCollision? shots = null, ParticleLibrary? particles = null, LevelCollision? collision = null, Armory? armory = null,
         SoundLibrary? sounds = null, GameSoundSources? gameSounds = null, GameText? text = null,
-        IReadOnlyDictionary<string, FighterSetup>? setups = null)
+        IReadOnlyDictionary<string, FighterSetup>? setups = null, IReadOnlyDictionary<int, CombatProfile>? combatProfiles = null)
     {
         ScriptLoad? load = null;
         if (scripts is not null)
@@ -70,6 +71,7 @@ public static class LevelWorlds
             Sounds = sounds ?? SoundLibrary.Empty,
             GameSounds = gameSounds ?? GameSoundSources.Empty,
             Text = text ?? GameText.Empty,
+            CombatProfiles = combatProfiles ?? new Dictionary<int, CombatProfile>(),
         };
     }
 

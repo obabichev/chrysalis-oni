@@ -247,7 +247,8 @@ public class MovementSetTests
 
         var set = MovementSet.Load(AnimationSetLoader.Load(files, new InstanceRef(file, trac)));
 
-        Assert.Equal(new[] { "run", "idle", "punch", "pistol_idle", "sprint" }, set.Animations.Select(a => a.ShortName));   // no overlay or panic
+        // No overlay; the panic idle since 5b-1 (R-Panic).
+        Assert.Equal(new[] { "run", "idle", "punch", "panic_idle", "pistol_idle", "sprint" }, set.Animations.Select(a => a.ShortName));
         Assert.Equal(new[] { "recoil", "reload" }, set.Overlays.Select(a => a.ShortName));
         var loadedReload = set.Overlays[1];
         Assert.Equal((50, BoneMask.Chest, BoneMask.Head | BoneMask.RightArm), (loadedReload.ActionFrame, loadedReload.UsedBones, loadedReload.ReplacedBones));

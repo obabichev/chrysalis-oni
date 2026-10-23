@@ -25,30 +25,30 @@ public class DoorTests
         }));
 
     /// <summary>
-    /// Door <paramref name="id"/> (object 7000 + id) at (x, 0, 40) facing +Z, radius 30, its panel at (x, 15, 40); its
-    /// quads are a 20 × 30 wall across the doorway in the plane z = 40.
+    /// Door <paramref name="id"/> (object 7000 + id) at (x, 0, z) facing +Z, radius 30, its panel at (x, 15, z); its
+    /// quads are a 20 × 30 wall across the doorway in the plane z (default 40).
     /// </summary>
-    internal static LevelDoor Door(int id, DoorFlags flags = DoorFlags.InDoorFrame, float x = 0, bool animated = true)
+    internal static LevelDoor Door(int id, DoorFlags flags = DoorFlags.InDoorFrame, float x = 0, bool animated = true, float z = 40)
     {
-        var obj = new DoorObject((uint)(7000 + id), new Vector3(x, 0, 40), Vector3.Zero, "test_door", id, 0, flags,
-            new Vector3(x, 16.5f, 40), 900, "", "", Array.Empty<ObjectEvent>());
+        var obj = new DoorObject((uint)(7000 + id), new Vector3(x, 0, z), Vector3.Zero, "test_door", id, 0, flags,
+            new Vector3(x, 16.5f, z), 900, "", "", Array.Empty<ObjectEvent>());
         var panel = new SceneryObject(id, $"object_door_{id}", SceneryFlags.InUse, 0, id, 0, 65535,
-            Matrix4x4.CreateTranslation(x, 15, 40), Array.Empty<SceneryMesh>(), null, Array.Empty<EnvParticle>());
+            Matrix4x4.CreateTranslation(x, 15, z), Array.Empty<SceneryMesh>(), null, Array.Empty<EnvParticle>());
         return new LevelDoor(obj, new DoorClass("test_door", animated ? Slide : null, "door2_shrt", "door2_shrt", 0.5f), panel, null);
     }
 
     private static PieceKey Key(LevelDoor door) => new(PieceKind.Door, (int)door.Object.ObjectId);
 
     /// <summary>A level with the doors (their pieces as boxes and as collision triangles), started; scripts optional.</summary>
-    private static LevelWorld World(LevelWorldOptions? options = null, params LevelDoor[] doors)
+    internal static LevelWorld World(LevelWorldOptions? options = null, params LevelDoor[] doors)
     {
         var box = BoxCollisionWorld.Flat();
         var faces = new Dictionary<PieceKey, PieceFaces>();
         foreach (var d in doors)
         {
-            float x = d.Object.Position.X;
-            box.AddPiece(Key(d), new Box(new Vector3(x - 10, 0, 39.5f), new Vector3(x + 10, 30, 40.5f)));
-            var corners = new[] { new Vector3(x - 10, 0, 40), new Vector3(x + 10, 0, 40), new Vector3(x + 10, 30, 40), new Vector3(x - 10, 30, 40) };
+            float x = d.Object.Position.X, z = d.Object.Position.Z;
+            box.AddPiece(Key(d), new Box(new Vector3(x - 10, 0, z - 0.5f), new Vector3(x + 10, 30, z + 0.5f)));
+            var corners = new[] { new Vector3(x - 10, 0, z), new Vector3(x + 10, 0, z), new Vector3(x + 10, 30, z), new Vector3(x - 10, 30, z) };
             faces[Key(d)] = new PieceFaces(new[] { corners[0], corners[1], corners[2], corners[0], corners[2], corners[3] }
                 .Select(c => c * OniSpace.Scale).ToArray(), new string?[2]);
         }
@@ -370,5 +370,49 @@ public class DoorTests
         Assert.Equal(a.StateHash(), b.StateHash());
         b.Scripts.Execute("door_lock 1");
         Assert.NotEqual(a.StateHash(), b.StateHash());
+    }
+
+    [Fact]
+    public void Closed_means_shut_or_blocking()
+    {
+        // R-HearingInterim: a door counts as closed for noises while shut, or opening or closing while its panels still
+        // fill the doorway (R-DoorBlock: frames below 25 and above 75 of the test slide).
+        var world = World(null, Door(1));
+        var state = world.Doors.All.Single();
+        Assert.True(state.Closed);
+        world.Scripts.Execute("door_open 1");
+        Assert.Equal((DoorPhase.Opening, 0, true), (state.Phase, state.Frame, state.Closed));
+        Steps(world, 24);
+        Assert.Equal((24, true), (state.Frame, state.Closed));
+        world.Step();
+        Assert.Equal((25, false), (state.Frame, state.Closed));
+        Steps(world, 25);
+        Assert.Equal((DoorPhase.Open, false), (state.Phase, state.Closed));
+        world.Scripts.Execute("door_close 1");
+        Assert.Equal((DoorPhase.Closing, 50, false), (state.Phase, state.Frame, state.Closed));
+        Steps(world, 26);
+        Assert.Equal((76, true), (state.Frame, state.Closed));
+        for (int i = 0; i < 30 && state.Phase != DoorPhase.Closed; i++)
+        {
+            world.Step();
+            Assert.True(state.Closed);
+        }
+        Assert.Equal((DoorPhase.Closed, true), (state.Phase, state.Closed));
+    }
+
+    [Fact]
+    public void Crosses_tests_the_inflated_bounds()
+    {
+        // The door's quads span x −10..10, y 0..30 in the plane z = 40; Crosses inflates that box by 1 unit.
+        var state = World(null, Door(1)).Doors.All.Single();
+        Assert.True(state.Crosses(new Vector3(0, 10, 0), new Vector3(0, 10, 80)));
+        Assert.True(state.Crosses(new Vector3(0, 10, 80), new Vector3(0, 10, 0)));
+        Assert.True(state.Crosses(new Vector3(10.5f, 30.5f, 0), new Vector3(10.5f, 30.5f, 80)));
+        Assert.False(state.Crosses(new Vector3(11.5f, 10, 0), new Vector3(11.5f, 10, 80)));
+        Assert.False(state.Crosses(new Vector3(0, 31.5f, 0), new Vector3(0, 31.5f, 80)));
+        Assert.False(state.Crosses(new Vector3(0, 10, 0), new Vector3(0, 10, 38.5f)));
+        Assert.True(state.Crosses(new Vector3(0, 10, 0), new Vector3(0, 10, 39.5f)));
+        Assert.True(state.Crosses(new Vector3(-30, 10, 0), new Vector3(30, 10, 80)));   // diagonally through the middle
+        Assert.False(state.Crosses(new Vector3(-30, 10, 0), new Vector3(-30, 10, 80)));  // beside the door: walls do not count
     }
 }

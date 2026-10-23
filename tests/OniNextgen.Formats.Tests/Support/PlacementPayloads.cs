@@ -6,10 +6,15 @@ using OniNextgen.Formats.Templates;
 
 namespace OniNextgen.Formats.Tests.Support;
 
-/// <summary>One synthetic CHAR object.</summary>
+/// <summary>
+/// One synthetic CHAR object. Without <see cref="Alert"/>, <see cref="AlarmGroups"/>, <see cref="Pursuit"/> and
+/// <see cref="LostContact"/> the AI fields get recognisable values (alert Lull/Low/Lull/Lull, groups 0x5, pursuit
+/// Look/None/None/None, KeepLooking).
+/// </summary>
 public sealed record CharSpec(uint Id, string ClassName, string Name, Vector3 Position, float FacingDegrees,
     CharacterFlags Flags = CharacterFlags.None, CharacterTeam Team = CharacterTeam.Syndicate, string Weapon = "w1_tap",
-    ushort SpareClips = 3, ushort SpareCells = 0, uint AmmoPercentage = 100);
+    ushort SpareClips = 3, ushort SpareCells = 0, uint AmmoPercentage = 100, CharacterAlert[]? Alert = null,
+    uint? AlarmGroups = null, CharacterPursuit[]? Pursuit = null, CharacterLostBehavior? LostContact = null);
 
 public static class PlacementPayloads
 {
@@ -38,10 +43,12 @@ public static class PlacementPayloads
         BinaryPrimitives.WriteUInt16LittleEndian(s[0x1DC..], c.SpareCells);    // energy cell use
         BinaryPrimitives.WriteUInt32LittleEndian(s[0x1F0..], (uint)c.Team);
         BinaryPrimitives.WriteUInt32LittleEndian(s[0x1F4..], c.AmmoPercentage);
-        BinaryPrimitives.WriteInt32LittleEndian(s[0x1FC..], (int)CharacterAlert.Low);
-        BinaryPrimitives.WriteUInt32LittleEndian(s[0x208..], 0x5);
-        BinaryPrimitives.WriteInt32LittleEndian(s[0x20C..], (int)CharacterPursuit.Look);
-        BinaryPrimitives.WriteInt32LittleEndian(s[0x21C..], (int)CharacterLostBehavior.KeepLooking);
+        var alert = c.Alert ?? new[] { CharacterAlert.Lull, CharacterAlert.Low, CharacterAlert.Lull, CharacterAlert.Lull };
+        for (int i = 0; i < 4; i++) BinaryPrimitives.WriteInt32LittleEndian(s[(0x1F8 + 4 * i)..], (int)alert[i]);
+        BinaryPrimitives.WriteUInt32LittleEndian(s[0x208..], c.AlarmGroups ?? 0x5);
+        var pursuit = c.Pursuit ?? new[] { CharacterPursuit.Look, CharacterPursuit.None, CharacterPursuit.None, CharacterPursuit.None };
+        for (int i = 0; i < 4; i++) BinaryPrimitives.WriteInt32LittleEndian(s[(0x20C + 4 * i)..], (int)pursuit[i]);
+        BinaryPrimitives.WriteInt32LittleEndian(s[0x21C..], (int)(c.LostContact ?? CharacterLostBehavior.KeepLooking));
         return d;
     }
 
