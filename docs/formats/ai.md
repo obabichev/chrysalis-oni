@@ -66,7 +66,7 @@ vision distances and memory/alert timers except where noted, and hearing acuity 
 
 | Field (OniSplit name) | Value | Meaning [L] |
 |---|---|---|
-| CentralDistance | 475 (TCTF_lite_1, generic_male_2: 250) | full sight range straight ahead |
+| CentralDistance | 475 (TCTF_lite_1 and every `generic_male_*` / `generic_female_*` civilian: 250) | full sight range straight ahead |
 | PeripheralDistance | 150 | full peripheral range |
 | VerticalRange (cos) | 0.766 → ±40° | beyond 20 units, a target more than 40° above/below the view axis is unseen |
 | CentralRange / CentralMax (cos) | 35° / 55° (TCTF, civ: 55° / 75°) | central range is full within 35° of the view axis and shrinks to 0 at 55° (linear in the cosine) |

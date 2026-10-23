@@ -22,13 +22,16 @@ public sealed record FighterSetup
     /// <summary>The aiming screens that bend the pose toward the aim (weapons.md §3.2).</summary>
     public AimingScreens Screens { get; init; } = AimingScreens.None;
 
+    /// <summary>The class's AI block (ai.md §1.2): what its AI sees, hears and remembers.</summary>
+    public OnccAi Ai { get; init; } = OnccAi.Default;
+
     /// <summary>The bone spheres the hit test uses (R-HitTest).</summary>
     public required IHitShape Shape { get; init; }
 
     public static FighterSetup From(CombatClass c) => new()
     {
         Name = c.Name, Moves = c.Moves, Stats = c.Stats, Settings = c.Settings, Shooter = c.Shooter, Screens = c.Screens,
-        Shape = new PosedHitShape(c.Character.Body, c.Character.BodyScale),
+        Ai = c.Ai, Shape = new PosedHitShape(c.Character.Body, c.Character.BodyScale),
     };
 }
 

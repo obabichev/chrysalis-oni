@@ -176,6 +176,55 @@ public class OniSplitCharacterTests
         Assert.Equal(124 + 566, compared);
     }
 
+    /// <summary>
+    /// The AI block of every class (AE level0, vanilla level files) against OniSplit's ONCC XML (AIConstants without the
+    /// dazed frames, aim prediction and weapon skills, which the tests above cover): flags, rotation speed, dodge timing,
+    /// combat delays and chances, default CMBT and MELE ids, the vocalisations, the vision cone, the six timers and the
+    /// hearing acuity.
+    /// </summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar, RealData.ReferenceVar)]
+    public void Ai_block_matches_OniSplit_xml()
+    {
+        var failures = new List<string>();
+        int compared = 0;
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            foreach (int n in set == "ae" ? new[] { 0 } : data.LevelNumbers.ToArray())
+            {
+                using var files = data.OpenFiles(n);
+                string xml = Path.Combine(RealData.Reference!, set, $"level{n}_Final", n == 0 ? "xml" : "xml-chars");
+                foreach (var d in files.Level.Instances.Where(d => d.Tag == Oncc.Id && !d.IsPlaceholder))
+                {
+                    var ai = Oncc.ReadAi(new InstanceRef(files.Level, d.Index));
+                    var a = OniSplitXml.Root(OniSplitXml.FileFor(xml, d.Name!)).Element("AIConstants")!;
+                    string F(float v) => OniSplitXml.Text(v);
+                    var v = ai.Vision;
+                    var ours = string.Join(" | ", string.Join(" ", OniSplitXml.Names(ai.Flags).Split(' ', StringSplitOptions.RemoveEmptyEntries)),
+                        $"{F(ai.RotationSpeed)} {I(ai.DodgeReactFrames)} {F(ai.DodgeTimeScale)} {F(ai.DodgeWeightScale)}",
+                        $"{I(ai.DeadMakeSureDelay)} {I(ai.InvestigateBodyDelay)} {I(ai.LostContactDelay)} {I(ai.DeadTauntChance)} {I(ai.GoForGunChance)} {I(ai.RunPickupChance)} {I(ai.DefaultCombatId)} {I(ai.DefaultMeleeId)}",
+                        string.Join(" ", ai.Vocalisations.Chances.Select(I)), string.Join(" ", ai.Vocalisations.Lines.Select(l => $"[{l}]")),
+                        $"{F(v.CentralDistance)} {F(v.PeripheralDistance)} {F(v.VerticalRange)} {F(v.CentralRange)} {F(v.CentralMax)} {F(v.PeripheralRange)} {F(v.PeripheralMax)}",
+                        $"{I(ai.ContactDefiniteTicks)} {I(ai.ContactStrongTicks)} {I(ai.ContactWeakTicks)} {I(ai.AlertHighTicks)} {I(ai.AlertMediumTicks)} {I(ai.AlertLowTicks)} {F(ai.EarshotRadius)}");
+                    string X(string name) => a.Element(name)!.Value.Trim();
+                    var sounds = a.Element("SoundConstants")!.Elements().Select(e => e.Value.Trim()).ToList();
+                    var theirs = string.Join(" | ", X("Flags"),
+                        $"{X("RotationSpeed")} {X("DodgeReactFrames")} {X("DodgeTimeScale")} {X("DodgeWeightScale")}",
+                        string.Join(" ", new[] { "DeadMakeSureDelay", "InvestigateBodyDelay", "LostContactDelay", "DeadTauntChance",
+                            "GoForGunChance", "RunPickupChance", "CombatId", "MeleeId" }.Select(X)),
+                        string.Join(" ", sounds.Take(10)), string.Join(" ", sounds.Skip(10).Select(l => $"[{l}]")),
+                        string.Join(" ", a.Element("VisionConstants")!.Elements().Select(e => e.Value.Trim())),
+                        string.Join(" ", new[] { "HostileThreatDefiniteTimer", "HostileThreatStrongTimer", "HostileThreatWeakTimer",
+                            "FriendlyThreatDefiniteTimer", "FriendlyThreatStrongTimer", "FriendlyThreatWeakTimer", "EarshotRadius" }.Select(X)));
+                    if (Numbers(ours) != Numbers(theirs)) failures.Add($"{set} {files.Level.FileName} {d.Name}:\n  ours     {ours}\n  OniSplit {theirs}");
+                    compared++;
+                }
+            }
+        }
+        Assert.True(failures.Count == 0, $"{failures.Count} failures:\n{string.Join("\n", failures.Take(10))}");
+        Assert.Equal(124 + 566, compared);
+    }
+
     /// <summary>Tokens that parse as numbers become float32 round-trip text (OniSplit prints more digits).</summary>
     private static string Numbers(string text) => string.Join(" ", text.Split(' ').Select(t =>
         float.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out float f) ? OniSplitXml.Text(f) : t));

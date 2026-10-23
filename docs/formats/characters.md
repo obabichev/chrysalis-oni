@@ -38,12 +38,20 @@ the rest as raw bytes.
 ### Fields
 | Offset | Type | Meaning | |
 |---|---|---|---|
-| 0x128 | uint32 | AI flags (NoStartleAnim, EnableMeleeFireDodge, ShootDodge, …) | raw |
-| 0x12C | float | AI rotation speed | raw |
+| 0x128 | uint32 | AI flags: 0x1 NoStartleAnim, 0x2 EnableMeleeFireDodge, 0x4 ShootDodge, 0x8 RunAwayDodge, 0x10 NotUsed (OniSplit's names; AE level0: 0xA ×51, 0x0 ×15, 0x2 ×15, 0x16 ×14, 0x17 ×10, 0x1B ×9, 0x1A ×6, 0x7, 0x10, 0xB, 0x6 ×1) | **5b** |
+| 0x12C | float | AI rotation speed | **5b** |
 | 0x130 / 0x132 | uint16 ×2 | dazed min / max frames (AI wait before getting up) | M4 |
-| 0x134 / 0x138 / 0x13C | int32, float ×2 | dodge react frames, dodge time scale, dodge weight scale | raw |
+| 0x134 / 0x138 / 0x13C | int32, float ×2 | dodge react frames, dodge time scale, dodge weight scale | **5b** |
 | 0x140 | float ×3, int32 ×4 | AI targeting (OniSplit `AITargeting`): StartleMissAngle 0x140, StartleMissDistance 0x144, PredictAmount 0x148, PredictPositionDelayFrames 0x14C (0 in every class), PredictDelayFrames 0x150, PredictVelocityFrames 0x154, PredictTrendFrames 0x158 (Konoko 0.5, 25, 1, 0, 5, 15, 60) | **4b** |
 | 0x15C | 13 × 24 B | `AIWeaponSkill` blocks indexed by an ONWC firing mode's SkillIndex (0 unused, 1 = w1 … 12 = w12): float RecoilCompensation, BestAimingAngle, ShotGroupError, ShotGroupDecay, ShootingInaccuracyMultiplier, uint16 MinShotDelay, MaxShotDelay | **4b** |
+| 0x294 | int32 ×6 | DeadMakeSureDelay, InvestigateBodyDelay, LostContactDelay (ticks), DeadTauntChance, GoForGunChance, RunPickupChance (percent); striker_easy_1 90, 240, 180, 40, 30, 40 | **5b** |
+| 0x2AC / 0x2AE | int16 ×2 | the class's default CMBT and MELE ids (what the editor fills into a new placement; ai.md §1) | **5b** |
+| 0x2B0 | uint8 ×10, 2 B pad | vocalisation chances in percent: Taunt, Alert, Startle, CheckBody, Pursue, Cower (OniSplit "Cover"), SuperPunch, SuperKick, Super3, Super4 | **5b** |
+| 0x2BC | char[32] ×10 | vocalisation ambient sound names in the same order ("" = none; sound.md §7) | **5b** |
+| 0x3FC | float ×7 | vision: CentralDistance, PeripheralDistance, then the cosines VerticalRange, CentralRange, CentralMax, PeripheralRange, PeripheralMax (ai.md §1.2) | **5b** |
+| 0x418 | int32 ×3 | contact memory: definite → strong → weak → forgotten after 180 / 900 / 3600 ticks (OniSplit HostileThreat…Timer) | **5b** |
+| 0x424 | int32 ×3 | alert decay: high → medium → low → lull after 3600 / 18000 / 36000 ticks (OniSplit FriendlyThreat…Timer, misleadingly named) | **5b** |
+| 0x430 | float | hearing acuity (OniSplit EarshotRadius): multiplies every AI noise's radius; 1 in every class | **5b** |
 | 0x434 | link | ONCV variant (always set; vanilla: placeholder → level0) | raw |
 | 0x438 | link | ONCP particles (unnamed, local) | raw |
 | 0x43C | link | ONIA impacts (unnamed; null in 36 AE / 211 vanilla classes) | raw |
@@ -68,6 +76,11 @@ the rest as raw bytes.
 | 0xC95 | uint8 | has Daodan powers | raw |
 | 0xC96 | uint8 | has supershield | raw |
 | 0xC97 | uint8 | can't-touch-this (knockdown resistance) | raw |
+
+The AI block (0x128–0x433) was verified field by field against OniSplit's `AIConstants` of all 124 AE and 566
+vanilla classes (2026-10-23, `OniSplitCharacterTests.Ai_block_matches_OniSplit_xml`). Levels 1–4 place 51 classes;
+all share the vision distances, cones and timers of striker_easy_1 except TCTF_lite_1 and the 11 civilians
+(`generic_male_*`, `generic_female_*`), which see 250 units centrally with a 55°/75° central cone (AE = vanilla).
 
 Body size factors (AE): 109 classes 0.95–1.05, 12 exactly 1 (Konoko outfits, Griffin, Muro, Shinatama), and three
 outliers that must be honoured to look right: `mutantmuro` 1.75/1.74, `SH_dream_lab` 7.0, `striker_dream_lab` 0.5.

@@ -12,11 +12,12 @@ namespace OniNextgen.Formats.Tests.Support;
 ///   and ONCCsniper (TRAC placeholder TRACTanker_animations, which exists nowhere), plus a minimal ONLV/AKEV level.
 /// With <paramref name="level1CopyOfKonoko"/> level1 also holds a distinguishable ONCCkonoko_generic (TRBSguard_body, scale 2).
 /// <paramref name="level1Extras"/> may add instances to level1 (e.g. placements) before it is written.
+/// <paramref name="guardAi"/> writes an ONCC AI block into ONCCguard (characters.md "AI block").
 /// </summary>
 public static class SyntheticCharacters
 {
     public static void Write(string folder, uint headFormat = 1, Action<DatFileBuilder, RawBlob>? level1Extras = null,
-        bool level1CopyOfKonoko = false)
+        bool level1CopyOfKonoko = false, OnccAi? guardAi = null)
     {
         var raw0 = new RawBlob();
         var g = new DatFileBuilder();
@@ -40,7 +41,8 @@ public static class SyntheticCharacters
         int trma1 = AddTextures(l, "TRMAguard", guardSkin, guardSkin);
         int coreHere = l.AddPlaceholder("TRAC", "TRACkonoko_core");
         int tanker = l.AddPlaceholder("TRAC", "TRACTanker_animations");
-        AddClass(l, "ONCCguard", body1, trma1, coreHere, 1.7f, 1.8f);
+        var guard = ClassPayload(body1, trma1, coreHere, 1.7f, 1.8f);
+        l.Add("ONCC", "ONCCguard", guardAi is null ? guard : AiPayloads.OnccAi(guardAi, guard));
         AddClass(l, "ONCCsniper", body1, trma1, tanker, 1, 1);
         // A second copy of konoko_generic in a level file: its own body (guard's) and body size 1.9..2.1 (scale 2).
         if (level1CopyOfKonoko) AddClass(l, "ONCCkonoko_generic", body1, trma1, coreHere, 1.9f, 2.1f);
