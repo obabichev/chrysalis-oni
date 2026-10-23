@@ -74,6 +74,7 @@ public partial class PlayMode : Node3D
     private readonly HashSet<string> _swallowed = new();
     private ScriptConsole _console = null!;
     private CharacterLabels _labels = null!;
+    private AiDebugOverlay _aiDebug = null!;
     private ColorRect _skipFade = null!;
     private SkipPhase _skip;
     private int _skipFrames, _skipTicks;
@@ -214,6 +215,7 @@ public partial class PlayMode : Node3D
             Color = new Color(0, 0, 0, 0), AnchorRight = 1, AnchorBottom = 1, MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false,
         });
         AddChild(_labels = new CharacterLabels { Name = "Labels", Visible = false });
+        AddChild(_aiDebug = new AiDebugOverlay { Name = "AiDebug", Visible = false });
     }
 
     /// <summary>L: the character labels (<see cref="CharacterLabel"/>) are shown.</summary>
@@ -221,6 +223,13 @@ public partial class PlayMode : Node3D
     {
         get => _labels.Visible;
         set => _labels.Visible = value;
+    }
+
+    /// <summary>F11, <c>--ai-debug</c>: the AI debug overlay (vision cones, noise rings, AI lines; <see cref="AiDebugOverlay"/>) is shown.</summary>
+    public bool AiDebugVisible
+    {
+        get => _aiDebug.Visible;
+        set => _aiDebug.Visible = value;
     }
 
     /// <summary>Raised after a tick in which <c>save_game</c> stored a continue (<see cref="LevelFlow.Continue"/>; Main writes the file).</summary>
@@ -437,6 +446,7 @@ public partial class PlayMode : Node3D
         _skipFade.Visible = false;
         _lastContinue = null;
         _labels.Sync(null, 1);
+        _aiDebug.Sync(null, 1);
         _hudLayer.Sync(null, 1);
         foreach (var view in _views) view.Free();
         _views.Clear();
@@ -1041,6 +1051,7 @@ public partial class PlayMode : Node3D
         RenderHud();
         _hudLayer.Sync(_camera.Current ? world : null, alpha);
         _labels.Sync(_camera.Current ? world : null, alpha);
+        _aiDebug.Sync(world, alpha);
         RenderSkipFade(world);
     }
 

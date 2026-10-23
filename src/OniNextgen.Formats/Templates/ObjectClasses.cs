@@ -4,8 +4,30 @@ using OniNextgen.Formats.Domain;
 
 namespace OniNextgen.Formats.Templates;
 
-/// <summary>A DOOR class (level0, docs/formats/level-objects.md §2.2): the panels' OBAN and the impulse sounds.</summary>
-public sealed record DoorClass(string Name, ObjectAnimation? Animation, string OpenSound, string CloseSound, float SoundMuffle);
+/// <summary>
+/// A DOOR class (level0, docs/formats/level-objects.md §2.2): the panels' OBAN, the impulse sounds and the AI-noise
+/// fields: the noise the door makes when it opens (<see cref="AiSoundType"/> null: none), which noises pass it while it
+/// is not open, and how much it muffles them (<see cref="AiSoundAttenuation"/>, the muffle fraction 0–1).
+/// </summary>
+public sealed record DoorClass(string Name, ObjectAnimation? Animation, string OpenSound, string CloseSound,
+    float AiSoundAttenuation, AiSoundType? AiSoundType = null, float AiSoundRadius = 0, DoorSoundAllow AiSoundAllow = DoorSoundAllow.Gunfire)
+{
+    /// <summary>Whether a noise of type <paramref name="type"/> passes the door while it is not open [L].</summary>
+    public bool Passes(AiSoundType type) => AiSoundAllow switch
+    {
+        DoorSoundAllow.All => true,
+        DoorSoundAllow.Shouting => type is Templates.AiSoundType.Danger or Templates.AiSoundType.Melee or Templates.AiSoundType.Gunshot,
+        DoorSoundAllow.Gunfire => type == Templates.AiSoundType.Gunshot,
+        _ => false,
+    };
+
+    /// <summary>
+    /// What a passing noise's distance is multiplied by beyond the closed door [L]: 1 / (1 − muffle), so 0.5 doubles it;
+    /// 1 with no muffle; null when the muffle (above 0.99) stops every noise.
+    /// </summary>
+    public float? AiSoundDistanceFactor => AiSoundAttenuation > 0.99f ? null
+        : AiSoundAttenuation > 0 ? 1 / (1 - AiSoundAttenuation) : 1;
+}
 
 /// <summary>
 /// A CONS class (level-objects.md §3.3): the action position and vector in console space, the alarm prompt flag, the
@@ -35,16 +57,22 @@ public static class ObjectClasses
     {
         if (Find(files, DoorTag, name) is not { } instance) return null;
         int animation;
-        float muffle;
+        float muffle, aiRadius;
+        uint allow, aiType;
         string open, close;
         {
             var r = new InstanceReader(instance, DoorTag);
             animation = r.ReadInt32(0x10);
             muffle = r.ReadSingle(0x14);
+            allow = r.ReadUInt32(0x18);
+            aiType = r.ReadUInt32(0x1C);
+            aiRadius = r.ReadSingle(0x20);
             open = r.ReadFixedString(0x24, 32);
             close = r.ReadFixedString(0x44, 32);
         }
-        return new DoorClass(name, Animation(files, instance, animation), open, close, muffle);
+        // AI sound type 0xFFFFFFFF: the door makes no AI noise.
+        return new DoorClass(name, Animation(files, instance, animation), open, close, muffle,
+            aiType == uint.MaxValue ? null : (AiSoundType)aiType, aiRadius, (DoorSoundAllow)allow);
     }
 
     /// <summary>The CONS class <c>CONS&lt;name&gt;</c>; null when it does not exist.</summary>

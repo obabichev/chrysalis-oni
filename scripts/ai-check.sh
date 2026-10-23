@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# AI check (milestone 5b-1 spec §4, Task 13). In each data set, Play runs the stealth, hearing, pursuit and alarm
+# scenarios of levels 1 and 2 (scripts/ai-scenarios/levelN.txt: our own step files in the playthrough language, naming
+# only the levels' identifiers; console lines set each scenario up, `wait aware` and `hold` check what the AIs perceive)
+# with the levels' scripts and every AI running. Level 1 starts at save point 4 (past the training, nobody spawned
+# yet), level 2 at its start. One line per level and set: "ai level N SET: stages S/S finished at tick T errors=E
+# stubs=… missing=…" (with a window also "fps=N"), then every path point a scripted character skipped as stuck,
+# de-duplicated ("[SET]   unstick <character> <path> #<point>"). Pass: exit 0 (every stage of every run done, no script
+# error, only allow-listed stubs, 60+ FPS with a window) and no exception or ERROR line. AI_HEADLESS=1 runs headless;
+# otherwise windowed, both at a fixed 60 ticks per frame. A run that Godot aborts (exit 134) after printing its line is
+# retried once (as playthrough-check.sh does). Works with macOS's bash 3.2.
+set -euo pipefail
+GODOT="${GODOT:-$(command -v godot-mono || echo /Applications/Godot_mono.app/Contents/MacOS/Godot)}"
+: "${ONI_DATA_AE:?set ONI_DATA_AE}"
+: "${ONI_DATA_VANILLA:?set ONI_DATA_VANILLA}"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+status=0
+display=()
+[ "${AI_HEADLESS:-0}" = "1" ] && display=(--headless)
+
+# attempt FOLDER LEVEL SAVE: one Godot run; sets out, code and line (the run's line, if any).
+attempt() {
+  code=0
+  out="$(ONI_DATA="$1" "$GODOT" ${display[@]+"${display[@]}"} --fixed-fps 60 --path "$root/game" -- --level="$2" \
+    --from-save="$3" --playthrough="$root/scripts/ai-scenarios/level$2.txt" --settle=300 2>&1)" || code=$?
+  line="$(echo "$out" | grep -E '^playthrough level ' | tail -1 || true)"
+}
+
+for level in 1 2; do
+  save=0
+  [ "$level" = "1" ] && save=4
+  for set in AE VANILLA; do
+    var="ONI_DATA_$set"
+    folder="${!var}"
+    note=""
+    attempt "$folder" "$level" "$save"
+    if [ "$code" -eq 134 ] && [ -n "$line" ]; then
+      echo "[$set] Godot aborted (exit 134) after the ai line, retrying once"
+      note=" (after a retry)"
+      attempt "$folder" "$level" "$save"
+    fi
+    # The runner's line, in the check's words: "ai level N SET: stages S/S finished at tick T errors=…".
+    shown="$(echo "$line" | sed -E 's/^playthrough level/ai level/; s/ level [0-9]+ opening reached at tick / finished at tick /')"
+    errors="$(echo "$out" | grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)|Exception|^playthrough check failed' | head -5 || true)"
+    if [ "$code" -eq 0 ] && [ -n "$line" ] && [ -z "$errors" ]; then
+      echo "[$set] $shown$note"
+      echo "$out" | grep -E '^unstick ' | sort -u | sed "s/^/[$set]   /" || true
+    else
+      echo "[$set] ai level $level FAILED (exit $code)$note $shown"
+      [ -n "$errors" ] && echo "$errors"
+      [ -z "$line" ] && echo "$out" | tail -20
+      status=1
+    fi
+  done
+done
+exit $status

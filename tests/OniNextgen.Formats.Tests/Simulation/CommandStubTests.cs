@@ -21,8 +21,9 @@ public class CommandStubTests
         Assert.All(names, n => Assert.True(world.Commands.Contains(n), n));
         Assert.Equal(new[]
             {
-                "ai2_allpassive", "ai2_attack", "ai2_doalarm", "ai2_dopath", "ai2_makeignoreplayer", "ai2_passive",
-                "ai2_setjobstate", "ai2_setmovementmode", "ai2_spawn", "ai2_takecontrol", "begin_cutscene",
+                "ai2_allpassive", "ai2_attack", "ai2_doalarm", "ai2_dopath", "ai2_lookatchar", "ai2_makeignoreplayer",
+                "ai2_passive", "ai2_setalert", "ai2_setjobstate", "ai2_setmovementmode", "ai2_spawn", "ai2_takecontrol",
+                "ai2_tripalarm", "begin_cutscene",
                 "chr_animate", "chr_animate_block", "chr_changeteam", "chr_create", "chr_death_lock", "chr_delete",
                 "chr_envanim", "chr_envanim_block", "chr_envanim_stop", "chr_focus", "chr_forceholster",
                 "chr_full_health", "chr_giveweapon", "chr_has_empty_weapon", "chr_has_lsi", "chr_inv_reset",
@@ -64,14 +65,36 @@ public class CommandStubTests
     {
         var world = LevelWorlds.Box(
             "var int n = 5;\nvar bool lsi = 1;\n" +
-            "func void main(void) { n = trigvolume_count(36); lsi = chr_has_lsi(0); ai2_tripalarm konoko 1\nai2_tripalarm(1);\n}");
+            "func void main(void) { n = trigvolume_count(36); lsi = chr_has_lsi(0); ai2_forget konoko 1\nai2_forget(1);\n}");
         world.Start();
         Assert.True(world.Scripts.TryGetGlobal("n", out var n));
         Assert.True(world.Scripts.TryGetGlobal("lsi", out var lsi));
         Assert.Equal((0, 0), (n.Int, lsi.Int));
         Assert.Equal(0, world.Log.Errors);
-        Assert.Equal(2, world.Log.StubsUsed["ai2_tripalarm"]);
-        Assert.Single(world.Log.Diagnostics, d => d.Message.Contains("'ai2_tripalarm'"));
+        Assert.Equal(2, world.Log.StubsUsed["ai2_forget"]);
+        Assert.Single(world.Log.Diagnostics, d => d.Message.Contains("'ai2_forget'"));
+    }
+
+    [Fact]
+    public void Ai2_tripalarm_setalert_lookatchar_are_no_longer_stubs()
+    {
+        // Task 11 registers them with the data's signatures (dump_docs [L]); level 2's `ai2_tripalarm konoko 1` is then
+        // an argument mismatch, as in the original (bsl.md).
+        var world = LevelWorlds.Box("func void main(void) { ai2_tripalarm 1\nai2_setalert 0 high\nai2_lookatchar 0 0\n}");
+        world.Start();
+        Assert.Equal((0, 0), (world.Log.Errors, world.Log.StubsUsed.Count));
+        foreach (var (name, signature) in new[]
+                 {
+                     ("ai2_tripalarm", "alarm_id:int [ai_name:string | script_id:int | ]"),
+                     ("ai2_setalert", "[ai_name:string | script_id:int] alert:string"),
+                     ("ai2_lookatchar", "[ai_name:string | script_id:int] [ai_name:string | script_id:int]"),
+                 })
+        {
+            var command = world.Commands.Find(name)!;
+            Assert.Equal((CommandKind.Implemented, signature), (command.Kind, command.Signature.ToString()));
+        }
+        world.Scripts.Execute("ai2_tripalarm konoko 1");
+        Assert.Equal(1, world.Log.Errors);
     }
 
     [Fact]

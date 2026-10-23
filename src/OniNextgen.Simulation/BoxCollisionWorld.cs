@@ -3,13 +3,17 @@ using OniNextgen.Formats.Domain;
 
 namespace OniNextgen.Simulation;
 
-/// <summary>An axis-aligned box of level geometry; its top is a floor. <see cref="Texture"/> is what <see cref="BoxCollisionWorld.Cast"/> reports.</summary>
-public readonly record struct Box(Vector3 Min, Vector3 Max, string? Texture = null);
+/// <summary>
+/// An axis-aligned box of level geometry; its top is a floor. <see cref="Texture"/> is what <see cref="BoxCollisionWorld.Cast"/>
+/// reports. A <see cref="SeeThrough"/> box (glass) stops characters and shots but not AI sight.
+/// </summary>
+public readonly record struct Box(Vector3 Min, Vector3 Max, string? Texture = null, bool SeeThrough = false);
 
 /// <summary>
 /// A collision world made of axis-aligned boxes, for unit tests (spec §3.1 "a fake implementation backs the unit tests").
 /// The character is approximated by the box around its capsule; moves are swept one axis at a time (x, z, then y), which
-/// slides along walls. Every box top is a walkable floor, and every box stops shots (<see cref="Cast"/>). Boxes added
+/// slides along walls. Every box top is a walkable floor, every box stops shots (<see cref="Cast"/>) and every box but
+/// the see-through ones stops AI sight (<see cref="CastSight"/>). Boxes added
 /// with <see cref="AddPiece"/> belong to a switchable piece: they collide only while the piece is solid, and a cast
 /// that hits one reports the piece.
 /// </summary>
@@ -24,9 +28,9 @@ public sealed class BoxCollisionWorld : ICollisionWorld, ILevelPieces
 
     public List<Box> Boxes { get; } = new();
 
-    public BoxCollisionWorld Add(Vector3 min, Vector3 max, string? texture = null)
+    public BoxCollisionWorld Add(Vector3 min, Vector3 max, string? texture = null, bool seeThrough = false)
     {
-        Boxes.Add(new Box(min, max, texture));
+        Boxes.Add(new Box(min, max, texture, seeThrough));
         return this;
     }
 
@@ -99,13 +103,19 @@ public sealed class BoxCollisionWorld : ICollisionWorld, ILevelPieces
     /// The nearest box the segment enters (slab test, no tunnelling at any length). A segment starting inside a box hits
     /// it at fraction 0 with the normal facing back along the segment.
     /// </summary>
-    public SurfaceHit? Cast(Vector3 from, Vector3 to)
+    public SurfaceHit? Cast(Vector3 from, Vector3 to) => Cast(from, to, sight: false);
+
+    /// <summary>As <see cref="Cast"/>, passing see-through boxes.</summary>
+    public SurfaceHit? CastSight(Vector3 from, Vector3 to) => Cast(from, to, sight: true);
+
+    private SurfaceHit? Cast(Vector3 from, Vector3 to, bool sight)
     {
         var d = to - from;
         if (d.LengthSquared() < 1e-12f) return null;
         SurfaceHit? best = null;
         foreach (var (b, piece) in Active())
         {
+            if (sight && b.SeeThrough) continue;
             float near = float.NegativeInfinity, far = float.PositiveInfinity;
             int nearAxis = -1;
             bool miss = false;

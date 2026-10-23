@@ -7,7 +7,8 @@ A non-commercial, cross-platform engine remaster for Bungie's *Oni* (2001), buil
 - `src/OniNextgen.Formats`: reads Oni's `.dat`/`.raw` files: levels, collision, textures, characters, animations (no Godot dependency)
 - `src/OniNextgen.Simulation`: movement and combat rules: the animation lookup, the 60 Hz character controller, the
   combat world (attacks, combos, hits, blocks, throws, reactions, health), weapons and the data-driven particle engine
-  (shots, impacts, explosions, homing), items, the player and sparring brains (no Godot dependency)
+  (shots, impacts, explosions, homing), items, the player and sparring brains, the level world that runs the scripts,
+  and the enemy AI's perception (vision, the AI-noise channel, knowledge, alert, investigation, alarms; no Godot dependency)
 - `src/OniNextgen.Tools`: `onitool`, a CLI for inspecting game data
 - `tests/OniNextgen.Formats.Tests`: unit tests (formats, movement, combat, weapons, particles), plus real-data tests that run when the env vars below are set
 - `game/`: the Godot 4 (.NET) project: level viewer, character viewer and Play
@@ -74,14 +75,19 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
     original's colour ramp, over-health, the hypo and damage shadows, hypos carried, the side a hit came from, the
     countdown). An objective marker floats over the target with its distance in metres (at the screen edge with an
     arrow when the target is off screen; it fades out close to it). Enemies you fight, or that hurt you, show a health
-    bar for 4 s after the last exchange. Text consoles and the objective use the original's frames and Tahoma font.
+    bar for 4 s after the last exchange. A small "?" over an enemy means it is suspicious (it heard or glimpsed
+    something and looks or goes to check), a "!" that it is alerted (it fights or panics); nothing while it is unaware
+    (never over friends, the dead or during cutscenes; the setting `awareness_indicator` turns it off). Text consoles
+    and the objective use the original's frames and Tahoma font.
   - Esc or Enter during a cutscene (or a scripted camera shot with her input off): skip it. The screen fades to black,
     the rest of the scene runs unseen (about a second for a long one), and play resumes where it would have; a text
     page or the level's end met on the way stops the skip there. Outside a cutscene Esc opens the level list.
   - Backquote (`` ` ``): the script console: type one line of the level's script language (BSL) and Enter runs it
     (e.g. `chr_set_health 0 200`, `give_powerup hypo 2`, `win`); ok or the error shows above the line; Up and Down
     recall earlier lines; backquote or Esc close it. L: labels over every character (name, team, what it is doing:
-    its path point, fight, film or animation, and the script waiting on it).
+    its path point, fight, film or animation, and the script waiting on it; for an AI also `ai: alert · state · top
+    contact`). F11: the AI debug overlay (each AI's vision cones, central green and peripheral blue; the rings of the
+    noises AIs could hear in the last second, coloured by type; under each AI its alert, state, top contact and clock).
   - Space: jump (tap for a short jump, hold for higher; no steering in the air).
   - F8: free camera and back (Konoko waits). F9: collision view (green edges of the collision triangles) with the
     trigger-volume boxes.
@@ -139,7 +145,8 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
     `effects`, `dialogue`, `music`, each 0–2), `[text]` `subtitles` (true/false) and `text_encoding` (empty = detect;
     e.g. `windows-1252` for an English data set that is detected wrongly) and `classic_bitmap_font` (true: the data's
     own bitmap Tahoma even where the system has Tahoma; without Tahoma, as on Linux, it is used anyway), and `[hud]`
-    `target_marker` (true/false), `enemy_bars` (true/false), `scale` (the dials' size, 0.3–1.5, default 0.6) and
+    `target_marker` (true/false), `enemy_bars` (true/false), `awareness_indicator` (true/false, default true), `scale`
+    (the dials' size, 0.3–1.5, default 0.6) and
     `mirror` (true: health on the left, the weapon on the right), and `[play]` `auto_reload` (true: as in Oni, a click
     on an empty magazine reloads when she carries a spare; default false: only R reloads).
 - **Characters**: pick a class and an animation (type in the filter box). Space play/pause, Left/Right step a frame,
@@ -171,7 +178,8 @@ every door is unlocked: the sandbox of earlier milestones; the walk, duel and ra
 `--script-trace` prints every script task's start and end and every command with its arguments, `--from-save=K` starts
 at save point K (level 1: 1 skips the training), `--exec=T:LINE` (repeatable) runs one console line before world tick T
 (e.g. `"--exec=60:win"`), `--script-check=S` plays S seconds of game time and prints the script-check line (exit 0 or
-8), `--labels` starts with the character labels on, `--playthrough=FILE` plays the level with a step file (below;
+8), `--labels` starts with the character labels on, `--ai-debug` with the AI debug overlay (F11) on,
+`--playthrough=FILE` plays the level with a step file (below;
 exit 0 or 9; with `--screenshot` a finished route saves the picture of where it stopped, so a route cut short
 pictures a moment deep in the level, and still exits 9 after script errors or stubs outside the allow-list). Sound and text: `--mute` (the sound player runs, silently),
 `--no-intro` (no intro video), `--keep-modals` (an unattended run shows the scripts' text pages and splash screens
@@ -222,6 +230,14 @@ Caveats:
   cheats, cutscenes skipped), follows the level's win into level 2 and runs its opening for 600 ticks; it fails on a
   stage that does not complete, any script error, a stub outside the allow-list and, windowed, under 60 FPS.
   `PLAYTHROUGH_HEADLESS=1` runs headless (about 70 s per set); windowed takes about 4½ min per set.
+- `scripts/ai-check.sh`: in levels 1 (from save point 4) and 2 of both data sets, our own scenario files
+  (`scripts/ai-scenarios/level1.txt`, `level2.txt`, identifiers only, in the playthrough's step language plus
+  `wait aware CHARACTER KEYWORD` and `hold CHARACTER KEYWORD for TICKS`) check what the enemies perceive with the levels'
+  scripts running: walking up behind a guard goes unnoticed, sprinting draws a glance and a fight, fighting behind a
+  closed door is not heard but a shot is (the guard investigates, then gives up), console 6's alarm in level 1 and the
+  alarm groups of level 2. One line per level and set (4: `ai level N SET: stages S/S finished at tick T …`); it fails on
+  a stage that does not complete, any script error, a stub outside the allow-list and, windowed, under 60 FPS.
+  `AI_HEADLESS=1` runs headless (about 35 s); windowed takes about 2 min per run.
 
 ## onitool commands
 `dotnet run --project src/OniNextgen.Tools -- [--data <folder>] <command> [args]`

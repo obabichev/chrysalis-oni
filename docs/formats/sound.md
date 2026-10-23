@@ -513,6 +513,17 @@ Footsteps play only when the character is on the ground, at the foot (left/right
   drawn as its whole texture; headings in their stored colour, larger and bold), e.g. `level_1a`'s orange heading,
   three paragraphs and the picture `level_1_part` (`TXMPh_01`, 128 × 32).
 
+### 10.4 As built (milestone 5b-1, callouts)
+
+- An AI's vocalisation line (ONCC 0x2B0, chances 0x2BC; ai.md §9) is a `SoundCueKind.Callout` cue from
+  `SoundState.Callout(line, at, speaker)`: positional at the speaker, on the dialogue bus, in one voice per speaker in
+  the Godot player. It never takes the dialogue slot: a callout due while a script's `sound_dialog_play` line plays is
+  skipped, and a script line is never dropped or delayed by a callout.
+- Its subtitle is shown like a dialogue line's (for the line's length + 60 ticks) when no dialogue subtitle shows and
+  no cutscene runs.
+- Level 1's 18 classes name 29 distinct lines, all in its sound library (both sets). Lines said in 5b-1: startle,
+  alert, pursue, check body, cower.
+
 ## 11. What levels 1–2 need [D]
 
 - **Level 1** (`EnvWarehouse`): dialogue 44 plain / 50 blocking / 4 interrupt distinct lines (115 blocking calls

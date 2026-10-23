@@ -145,6 +145,10 @@ public static class ParticleCollision
         string material = p.LastHit?.Material ?? ImpactData.DefaultMaterial;
         if (w.Sounds is { } sink)
             foreach (var sound in w.Library.Impacts.Sounds(impact, material, modifier)) sink.Cue(SoundCue.Impulse(sound, point));
+        // R-Hearing [L]: the entry's AI noise at the impact, the particle's damage owner as its cause.
+        if (w.Noise is { } ears)
+            foreach (var noise in w.Library.Impacts.AiSounds(impact, material, modifier))
+                ears.Noise(new AiNoise(noise.Type, point, noise.Radius, p.Owner, null, 0, AiNoiseSource.Impact));
         foreach (var e in w.Library.ImpactParticles(impact, material, modifier))
         {
             if (w.Library.Find(e.ClassName) is not { } cls) continue;

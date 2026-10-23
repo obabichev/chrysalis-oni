@@ -37,9 +37,14 @@ public enum ImpactModifier { Any, Heavy, Medium, Light }
 /// </summary>
 public sealed record ImpactEffectParticle(string ClassName, int Orientation, int Location, float Offset, bool Decal1, bool Decal2);
 
-/// <summary>An effect of the table: indices into <see cref="ImpactEffectTable.Impacts"/> and <see cref="ImpactEffectTable.Materials"/>; Sound null when there is none.</summary>
+/// <summary>
+/// An effect of the table: indices into <see cref="ImpactEffectTable.Impacts"/> and <see cref="ImpactEffectTable.Materials"/>;
+/// Sound null when the entry has no sound record ("" when its record names no sound); <see cref="AiSound"/> the
+/// record's AI noise when its AI-can-hear flag is set (an entry may make an AI noise and no audible sound: most
+/// footsteps).
+/// </summary>
 public sealed record ImpactEffect(int Impact, int Material, ImpactComponent Component, ImpactModifier Modifier,
-    string? Sound, IReadOnlyList<ImpactEffectParticle> Particles);
+    string? Sound, IReadOnlyList<ImpactEffectParticle> Particles, AiSoundSpec? AiSound = null);
 
 public sealed record ImpactEffectTable(IReadOnlyList<string> Impacts, IReadOnlyList<string> Materials,
     IReadOnlyList<ImpactEffect> Effects);
@@ -52,6 +57,9 @@ public static class Onie
 
     private const int HeaderSize = 0x24, NameSize = 132, LookupSize = 8, ParticleSize = 84, SoundSize = 48,
         EffectSize = 20, NodeSize = 8;
+
+    /// <summary>The sound-record flag that makes the entry an AI noise.</summary>
+    public const ushort AiCanHear = 0x1;
 
     /// <summary>
     /// Header: tag, size, version, then counts of impacts, materials, particles, sounds, effects and material nodes;
@@ -86,8 +94,17 @@ public static class Onie
                 location == 1 ? BinaryPrimitives.ReadSingleLittleEndian(d[(at + 0x4C)..]) : 0,
                 location == 4 && d[at + 0x4C] != 0, location == 4 && d[at + 0x4D] != 0);
         }
+        // A sound record: char[32] name, 8 bytes of run-time data, uint16 flags (0x1 AI can hear), uint16 AI sound type,
+        // float AI sound radius.
         var soundNames = new string[sounds];
-        for (int i = 0; i < sounds; i++, at += SoundSize) soundNames[i] = Text(d, at, 32);
+        var aiSounds = new AiSoundSpec?[sounds];
+        for (int i = 0; i < sounds; i++, at += SoundSize)
+        {
+            soundNames[i] = Text(d, at, 32);
+            if ((BinaryPrimitives.ReadUInt16LittleEndian(d[(at + 0x28)..]) & AiCanHear) != 0)
+                aiSounds[i] = new AiSoundSpec((AiSoundType)BinaryPrimitives.ReadUInt16LittleEndian(d[(at + 0x2A)..]),
+                    BinaryPrimitives.ReadSingleLittleEndian(d[(at + 0x2C)..]));
+        }
         var effectList = new ImpactEffect[effects];
         for (int i = 0; i < effects; i++, at += EffectSize)
         {
@@ -102,7 +119,8 @@ public static class Onie
             effectList[i] = new ImpactEffect(impact, material,
                 (ImpactComponent)BinaryPrimitives.ReadInt16LittleEndian(d[(at + 4)..]),
                 (ImpactModifier)BinaryPrimitives.ReadInt16LittleEndian(d[(at + 6)..]),
-                sound < 0 ? null : soundNames[sound], count == 0 ? Array.Empty<ImpactEffectParticle>() : particleList[first..(first + count)]);
+                sound < 0 ? null : soundNames[sound], count == 0 ? Array.Empty<ImpactEffectParticle>() : particleList[first..(first + count)],
+                sound < 0 ? null : aiSounds[sound]);
         }
         return new ImpactEffectTable(impactNames, materialNames, effectList);
     }

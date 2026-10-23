@@ -42,7 +42,8 @@ namespace OniNextgen.Game;
 /// Presentation (milestone 5a): --no-intro skips the intro video (batch runs never play it); --keep-modals keeps a
 /// batch run from dismissing the scripts' modal screens (text consoles, splash screens), e.g. to screenshot them;
 /// --keep-modals=consoles keeps only the text consoles (the splash screens before them close at once).
-/// Play tools (milestone 5a): --labels starts with the character labels shown (L toggles them). HUD screenshots:
+/// Play tools (milestone 5a): --labels starts with the character labels shown (L toggles them); --ai-debug (milestone
+/// 5b-1) starts with the AI debug overlay shown (F11 toggles it: vision cones, noise rings, AI lines). HUD screenshots:
 /// --no-overlay hides the debug overlay, --hud-help starts with the original HUD help shown (H toggles it),
 /// --classic-font and --hud-mirror switch the ClassicBitmapFont and HudMirror settings on for the run (not saved). A level's end (win)
 /// loads the next level at save point 0; --input, --exec, --spawn, --duel, --range, --from-save and --script-check
@@ -61,7 +62,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     bool WeaponFade = false, bool LayOutWeapons = false, bool NoScripts = false, bool ScriptTrace = false, int? FromSave = null,
     int? ScriptCheck = null, IReadOnlyList<(int Tick, string Line)>? Exec = null, bool Mute = false,
     bool NoIntro = false, bool KeepModals = false, bool Labels = false, string? Playthrough = null, bool NoOverlay = false,
-    bool HudHelp = false, bool KeepConsolesOnly = false, bool ClassicFont = false, bool HudMirror = false)
+    bool HudHelp = false, bool KeepConsolesOnly = false, bool ClassicFont = false, bool HudMirror = false, bool AiDebug = false)
 {
     /// <summary>--exec: BSL lines and the world tick before which each runs (never null after <see cref="Parse"/>).</summary>
     public IReadOnlyList<(int Tick, string Line)> Exec { get; init; } = Exec ?? Array.Empty<(int, string)>();
@@ -82,7 +83,8 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
         int settle = 30, partners = 1;
         bool exitAfterLoad = false, printLevels = false, collision = false, play = false, flipLift = false, passive = false;
         bool weaponFade = false, layOutWeapons = false, noScripts = false, scriptTrace = false, mute = false;
-        bool noIntro = false, keepModals = false, labels = false, noOverlay = false, hudHelp = false, consolesOnly = false, classicFont = false, hudMirror = false;
+        bool noIntro = false, keepModals = false, labels = false, noOverlay = false, hudHelp = false, consolesOnly = false, classicFont = false, hudMirror = false,
+            aiDebug = false;
         int? fromSave = null, scriptCheck = null;
         float[]? camera = null, orbit = null, spawn = null, look = null, freezeOrbit = null;
         string? screenshot = null, character = null, animation = null, input = null, duel = null;
@@ -158,6 +160,8 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 keepModals = consolesOnly = true;
             else if (arg == "--labels")
                 labels = true;
+            else if (arg == "--ai-debug")
+                aiDebug = true;
             else if (arg == "--no-overlay")
                 noOverlay = true;
             else if (arg == "--hud-help")
@@ -181,7 +185,8 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
             collision, play || range is not null || scriptCheck is not null || playthrough is not null, input, spawn, look, flipLift,
             duel, aggression, passive,
             range, weapon, partnerWeapon, partners, freezeOrbit, weaponFade, layOutWeapons, noScripts, scriptTrace, fromSave, scriptCheck,
-            exec.Count == 0 ? null : exec, mute, noIntro, keepModals, labels, playthrough, noOverlay, hudHelp, consolesOnly, classicFont, hudMirror);
+            exec.Count == 0 ? null : exec, mute, noIntro, keepModals, labels, playthrough, noOverlay, hudHelp, consolesOnly, classicFont, hudMirror,
+            aiDebug);
     }
 
     private static float[]? ParseFloats(string text, int count)

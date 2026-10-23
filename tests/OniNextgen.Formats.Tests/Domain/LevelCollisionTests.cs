@@ -145,4 +145,74 @@ public class LevelCollisionTests
         Assert.Equal(6, LevelCollisionBuilder.Build(env).QuadCount);
         Assert.Empty(LevelCollisionBuilder.Build(env).Pieces);
     }
+
+    [Theory]
+    [InlineData(GunkFlags.None, true)]
+    [InlineData(GunkFlags.NoCharacterCollision, true)]                       // stair treads, console detail
+    [InlineData(GunkFlags.NoCollision, true)]                                // drawn pass-through quads: black fills, cables
+    [InlineData(GunkFlags.Impassable | GunkFlags.Furniture, true)]
+    [InlineData(GunkFlags.TwoSided, true)]
+    [InlineData(GunkFlags.Transparent | GunkFlags.TwoSided, false)]          // glass, chain-link
+    [InlineData(GunkFlags.Transparent, false)]
+    [InlineData(GunkFlags.Invisible, false)]                                 // blocker boxes, force fields
+    [InlineData(GunkFlags.Ghost, false)]                                     // undrawn portal panels
+    [InlineData(GunkFlags.StairsUp, false)]
+    [InlineData(GunkFlags.StairsDown, false)]
+    [InlineData(GunkFlags.DoorFrame | GunkFlags.Ghost, false)]
+    public void Sight_set_drops_transparent_quads_and_keeps_walls(GunkFlags flags, bool blocks)
+    {
+        Assert.Equal(0x208Eu, (uint)LevelCollisionBuilder.NoSightCollision);
+        Assert.Equal(blocks, LevelCollisionBuilder.BlocksSight(flags));
+        var sight = LevelCollisionBuilder.BuildSight(new EnvironmentData(Points, Uvs, new[] { Quad(flags) }, new ushort[1]));
+        Assert.Equal(blocks ? 2 : 0, sight.TriangleCount);
+        Assert.Equal(blocks ? 6 : 0, sight.Faces.Length);
+        Assert.Equal(0, SightCollision.Empty.TriangleCount);
+    }
+
+    [Fact]
+    public void Force_fields_and_other_invisible_quads_never_block_sight()
+    {
+        // The original's sight test skips invisible, transparent and broken-glass quads only [L]. Level 1's force
+        // fields (quads 3511 and 241) are invisible barriers; bit 0x20 is the camera's runtime see-through mark, set on
+        // no quad of the data, so it is neither named nor special here.
+        Assert.False(Enum.IsDefined(typeof(GunkFlags), 0x20u));
+        Assert.True(LevelCollisionBuilder.BlocksSight((GunkFlags)0x20));
+        var forceField = GunkFlags.Invisible | GunkFlags.Vertical | GunkFlags.ProjectionBit0;
+        Assert.False(LevelCollisionBuilder.BlocksSight(forceField));
+
+        var env = new EnvironmentData(Points, Uvs, new[] { Quad(GunkFlags.None), Quad(forceField) }, new ushort[2]);
+        var pieces = new LevelPieces(new[] { new LevelPiece(new PieceKey(PieceKind.Group, 2011), new[] { 1 }, 2011, false) });
+        var sight = LevelCollisionBuilder.BuildSight(env, pieces);
+        Assert.Equal(2, sight.TriangleCount);
+        Assert.Empty(sight.Pieces);
+    }
+
+    [Fact]
+    public void Door_pieces_block_sight_and_glass_pieces_never_do()
+    {
+        var env = LevelPiecesTests.Env();
+        var sight = LevelCollisionBuilder.BuildSight(env, LevelPiecesTests.Build());
+        var door = new PieceKey(PieceKind.Door, 7233);
+
+        // Static: the wall (quad 0); the unbreakable glass 6 and the door-frame marker 7 are see-through.
+        Assert.Equal(2, sight.TriangleCount);
+        // Both door quads block although they carry NoCollision; the group's wall blocks, its invisible blocker
+        // (group 2010) and every glass pane do not.
+        Assert.Equal(new[] { door, new PieceKey(PieceKind.Group, 101) }, sight.Pieces.Keys);
+        Assert.Equal(4, sight.Pieces[door].TriangleCount);
+        Assert.Equal(2, sight.Pieces[new PieceKey(PieceKind.Group, 101)].TriangleCount);
+        Assert.All(sight.Pieces.Values, p => Assert.All(p.Textures, Assert.Null));
+
+        // A breakable pane stays out even without the Transparent flag (R-Glass decides by its material).
+        var quads = env.Quads.ToArray();
+        quads[5] = LevelPiecesTests.Quad();
+        var opaque = env with { Quads = quads };
+        var pieces = LevelPiecesBuilder.Build(opaque, LevelPiecesTests.Groups, LevelPiecesTests.TextureNames, LevelPiecesTests.Impacts);
+        Assert.Equal(new PieceKey(PieceKind.Glass, 5), pieces.Of(5));
+        Assert.Equal(2, LevelCollisionBuilder.BuildSight(opaque, pieces).TriangleCount);
+        Assert.False(LevelCollisionBuilder.BuildSight(opaque, pieces).Pieces.ContainsKey(new PieceKey(PieceKind.Glass, 5)));
+
+        // Without pieces the door quads block like walls (they are not transparent), so do the group's wall and quad 0.
+        Assert.Equal(2 + 4 + 2, LevelCollisionBuilder.BuildSight(env).TriangleCount);
+    }
 }

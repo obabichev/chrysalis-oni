@@ -1,0 +1,70 @@
+# Level 1 (EnvWarehouse) AI scenarios for scripts/ai-check.sh (milestone 5b-1, Task 13), run from save point 4 (past the
+# training; nobody is spawned yet). Our own step file in the playthrough language (OniNextgen.Simulation.Playthrough): it
+# names only the level's identifiers (characters, flags, doors, consoles, functions) and points in Oni units. Console
+# lines set each scenario up: a guard is spawned at its placement (or moved to a flag) and kept standing on its job
+# with the movement mode "stop" (it still perceives, turns and pursues: its errands run); Konoko is invincible.
+
+stage sneak: walking up behind a standing guard
+console chr_invincible 0 1
+console ai2_spawn WH_Thug_A
+console ai2_setmovementmode WH_Thug_A stop
+goto point 48 0 146 180                  # 80 units behind it (it faces -Z), facing its back
+wait ticks 30
+hold WH_Thug_A unaware for 600           # a walk is an unimportant noise of radius 25: never heard from 30 units
+input walk+forward:180t                  # about 48 units: she stops about 32 units behind it
+wait ticks 420
+console chr_delete WH_Thug_A
+
+stage sprint: sprinting up behind a guard
+console ai2_spawn Final_Thug_3
+console ai2_setmovementmode Final_Thug_3 stop
+goto point -59 0 -54 0                   # 120 units behind it (it faces +Z)
+wait ticks 30
+input sprint+forward:70t                 # sprint footsteps are interesting noises (radius 100): it glances, sees her
+wait aware Final_Thug_3 suspicious within 120
+wait aware Final_Thug_3 alerted within 300
+console chr_delete Final_Thug_3
+
+stage door: fighting behind a closed door
+console door_lock 16
+# the guard: west of door 16, facing it
+console ai2_spawn Bay1_Thug_1
+console chr_teleport Bay1_Thug_1 46
+console ai2_setmovementmode Bay1_Thug_1 stop
+# the dummy: east of the door, passive and invincible
+console ai2_spawn Bay2_Thug_1
+console chr_teleport Bay2_Thug_1 47
+console ai2_setmovementmode Bay2_Thug_1 stop
+console ai2_passive Bay2_Thug_1 1
+console chr_invincible Bay2_Thug_1 1
+goto character Bay2_Thug_1               # the hits are 128 units from the guard, the line crosses door 16
+wait ticks 30
+hold Bay1_Thug_1 unaware for 600         # melee noises (radius 150) do not pass a closed door
+input forward:20t,punch:3t,wait:30t,punch:3t,wait:30t,kick:3t,wait:60t,punch:3t,wait:30t,kick:3t,wait:60t
+wait ticks 400
+
+stage gunshot behind the door
+# gunfire (radius 300) passes the door at double length: heard from 150
+console chr_giveweapon 0 w1_tap
+input wait:30t,fire:3t,wait:10t
+wait aware Bay1_Thug_1 pursuit within 300
+
+stage the investigation ends
+wait aware Bay1_Thug_1 job within 6000   # it cannot reach her through the locked door; the contact is forgotten
+console chr_delete Bay1_Thug_1
+console chr_delete Bay2_Thug_1
+
+stage alarm console
+# Console 6's events are the level's alarm_trig and ActivateAlarm 4. The level's script spawns the two group-4 strikers
+# ignoring the player, runs the alarm cutscene and at its end orders Alarm_Bay4_Striker_2 to attack her; the alarm
+# contact itself is pinned by AiRealDataTests (scripts off). Alarm_Bay4_Striker_1 is at high from its placement.
+console ai2_spawn Bay4_Comguy_1
+console console_activate 6
+wait active 6 within 5
+input swap:3t,wait:60t                   # holster the pistol
+goto console 6
+wait ticks 30                            # she lands from the marker's height
+use
+wait function alarm_trig within 300
+wait aware Alarm_Bay4_Striker_2 combat within 3000
+wait aware Alarm_Bay4_Striker_1 high within 600

@@ -1,3 +1,4 @@
+using OniNextgen.Formats;
 using OniNextgen.Formats.Container;
 using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
@@ -80,6 +81,25 @@ public sealed class LevelData : IDisposable
     public string GameDataFolder { get; init; } = "";
     public DataEdition Edition { get; init; }
 
+    /// <summary>The CMBT combat profiles of level0 by id (ai.md §1); empty without data.</summary>
+    public IReadOnlyDictionary<int, CombatProfile> CombatProfiles { get; init; } = new Dictionary<int, CombatProfile>();
+
+    /// <summary>The difficulty factors in force: the ONGS Normal column (all 1) until a menu exists (R-Difficulty).</summary>
+    public DifficultyFactors Difficulty { get; init; } = DifficultyFactors.Normal;
+
+    private readonly HashSet<int> _unknownCombatIds = new();
+
+    /// <summary>
+    /// The profile a CHAR combat id names (R-Profiles): −1 and ids that name no profile get
+    /// <see cref="Formats.Templates.CombatProfile.BuiltIn"/>, an unknown id with one warning per id.
+    /// </summary>
+    public CombatProfile CombatProfile(int id, Action<string>? warn = null)
+    {
+        if (CombatProfiles.TryGetValue(id, out var profile)) return profile;
+        if (id != -1 && _unknownCombatIds.Add(id)) warn?.Invoke($"combat profile {id} does not exist; using the built-in settings");
+        return Formats.Templates.CombatProfile.BuiltIn;
+    }
+
     public void Dispose() => Sounds.Dispose();
 }
 
@@ -114,6 +134,8 @@ public static class LevelDataLoader
         Dictionary<string, MoveAnimation> scriptAnimations;
         IReadOnlyDictionary<string, Texture> namedTextures;
         InterfaceData ui;
+        IReadOnlyDictionary<int, CombatProfile> combatProfiles;
+        DifficultyFactors difficulty;
         using (var files = data.OpenLevel(level))
         {
             objects = LevelObjectsLoader.Load(files, load);
@@ -140,6 +162,7 @@ public static class LevelDataLoader
             namedTextures = Formats.Domain.NamedTextures.Load(files,
                 Consoles.ScreenNames(objects).Concat(PresentationTextures(scripts, text)));
             ui = InterfaceLoader.Load(files, load);
+            (combatProfiles, difficulty) = LoadAiSettings(files.Globals, load);
         }
 
         var sounds = SoundLibraryLoader.Load(data, level, load);
@@ -161,7 +184,38 @@ public static class LevelDataLoader
             Interface = ui,
             GameDataFolder = data.Folder,
             Edition = data.Edition,
+            CombatProfiles = combatProfiles,
+            Difficulty = difficulty,
         };
+    }
+
+    /// <summary>
+    /// The CMBT profiles and the Normal difficulty factors of level0. Lenient unless strict: a list or settings block
+    /// that fails to decode leaves no profiles (every id then gets the built-in settings) or the Normal factors of 1.
+    /// </summary>
+    private static (IReadOnlyDictionary<int, CombatProfile>, DifficultyFactors) LoadAiSettings(InstanceFile level0, LoadOptions load)
+    {
+        IReadOnlyDictionary<int, CombatProfile> profiles;
+        try
+        {
+            profiles = Formats.Templates.CombatProfiles.Read(level0);
+        }
+        catch (OniFormatException) when (!load.Strict)
+        {
+            profiles = new Dictionary<int, CombatProfile>();
+        }
+        var difficulty = DifficultyFactors.Normal;
+        if (level0.TryFind(GameSettingsSounds.InstanceName, out _))
+        {
+            try
+            {
+                difficulty = DifficultySettings.Read(level0)[Formats.Templates.Difficulty.Normal];
+            }
+            catch (OniFormatException) when (!load.Strict)
+            {
+            }
+        }
+        return (profiles, difficulty);
     }
     /// <summary>
     /// The TRAMs the scripts' <c>chr_animate</c>/<c>chr_animate_block</c> calls name (a literal second argument): a

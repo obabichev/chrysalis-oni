@@ -37,6 +37,21 @@ public sealed record ShotCollision(Vector3[] Faces, string?[] FaceTextures)
     public int TriangleCount => Faces.Length / 3;
 }
 
+/// <summary>
+/// The level triangles AI sight stops at (R-SightGeometry), in engine space like <see cref="LevelCollision"/>, three
+/// corners per triangle: every drawn, non-transparent quad, so AIs see through glass and invisible barriers but not
+/// through walls or closed doors. No texture names (a sight hit needs none).
+/// </summary>
+public sealed record SightCollision(Vector3[] Faces)
+{
+    public static readonly SightCollision Empty = new(Array.Empty<Vector3>());
+
+    /// <summary>The sight triangles of each switchable piece (left out of <see cref="Faces"/>): every door quad, no glass pane, script groups by the usual mask.</summary>
+    public IReadOnlyDictionary<PieceKey, PieceFaces> Pieces { get; init; } = new Dictionary<PieceKey, PieceFaces>();
+
+    public int TriangleCount => Faces.Length / 3;
+}
+
 /// <summary>One piece's collision triangles (engine space, three corners each) and each triangle's texture name.</summary>
 public sealed record PieceFaces(Vector3[] Faces, string?[] Textures)
 {
@@ -88,6 +103,45 @@ public static class LevelCollisionBuilder
             Target(main, byPiece, piece).Add(env, quad, texture);
         }
         return new ShotCollision(main.Faces.ToArray(), main.Textures.ToArray()) { Pieces = Finish(byPiece) };
+    }
+
+    /// <summary>
+    /// R-SightGeometry: AI sight passes quads with one of these flags: see-through (Transparent: glass, chain-link,
+    /// the transparent stair panels), not drawn (Invisible: character blockers, ramps, level 1's force fields) and the
+    /// portal panels (Ghost, StairsUp/Down), which are not in the original's octree. The original's sight ray skips
+    /// invisible, transparent and broken-glass quads only [L], so drawn NoCollision quads (black fills, cables) stop
+    /// sight although shots pass them.
+    /// </summary>
+    public const GunkFlags NoSightCollision = GunkFlags.Ghost | GunkFlags.StairsUp | GunkFlags.StairsDown
+        | GunkFlags.Transparent | GunkFlags.Invisible;
+
+    public static bool BlocksSight(GunkFlags flags) => (flags & NoSightCollision) == 0;
+
+    /// <summary>
+    /// The sight geometry: the quads that block sight, triangulated like <see cref="Build"/>. Quads with out-of-range
+    /// point indices are left out.
+    /// </summary>
+    /// <param name="pieces">When given, the quads of each piece go to <see cref="SightCollision.Pieces"/>: a door's quads
+    /// always block (a closed door hides what is behind it; the piece switch opens it), a breakable glass pane never
+    /// does (broken or not, R-Glass), other pieces' quads by <see cref="BlocksSight"/>.</param>
+    public static SightCollision BuildSight(EnvironmentData env, LevelPieces? pieces = null)
+    {
+        var main = new FaceList();
+        var byPiece = new Dictionary<PieceKey, FaceList>();
+        for (int index = 0; index < env.Quads.Length; index++)
+        {
+            var quad = env.Quads[index];
+            var piece = pieces?.Of(index);
+            bool blocks = piece?.Kind switch
+            {
+                PieceKind.Door => true,
+                PieceKind.Glass => false,
+                _ => BlocksSight(quad.Flags),
+            };
+            if (!blocks || !Valid(env, quad)) continue;
+            Target(main, byPiece, piece).Add(env, quad, null);
+        }
+        return new SightCollision(main.Faces.ToArray()) { Pieces = Finish(byPiece) };
     }
 
     /// <summary>The texture name as the texture → material table lists it: without the TXMP prefix.</summary>

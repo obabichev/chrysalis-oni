@@ -147,7 +147,7 @@ public class LevelObjectsRealDataTests
                     var key = a.Data.Keys.Single(k => k.Frame == 50).Translation;
                     Assert.Equal(distance, axis == 0 ? key.X : key.Y, 3);
                     string sound = door.Object.ClassName == "no_2" ? "door3_shrt" : "door2_shrt";   // no_2: level-objects.md §2.2 said door2
-                    Assert.Equal((sound, sound, 0.5f), (door.Class.OpenSound, door.Class.CloseSound, door.Class.SoundMuffle));
+                    Assert.Equal((sound, sound, 0.5f), (door.Class.OpenSound, door.Class.CloseSound, door.Class.AiSoundAttenuation));
                 }
         foreach (var (_, objects) in Load(1))
         {

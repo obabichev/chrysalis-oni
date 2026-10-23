@@ -1,0 +1,55 @@
+# Level 2 (manplant) AI scenarios for scripts/ai-check.sh (milestone 5b-1, Task 13), run from the level's start. Our own
+# step file in the playthrough language (OniNextgen.Simulation.Playthrough): it names only the level's identifiers
+# (characters, flags, doors) and uses console lines as setup, as level1.txt does.
+
+stage opening
+skip within 900
+wait input within 1200
+console chr_invincible 0 1
+# the intro's three ambush strikers would fight her: gone; the partner cops would join her fights (and their gunfire
+# passes doors): they stand by
+console chr_delete ambush_striker_1
+console chr_delete ambush_striker_2
+console chr_delete ambush_striker_3
+console ai2_passive partner_cop_1 1
+console ai2_passive partner_cop_2 1
+
+stage door: fighting behind a closed door in the opening rooms
+console door_lock 2
+# the guard: east of door 2, its back to the door
+console ai2_spawn nookleft_thug_1
+console ai2_setmovementmode nookleft_thug_1 stop
+# the dummy: west of the door at flag 22, passive and invincible
+console ai2_spawn tech_thug_1
+console chr_teleport tech_thug_1 22
+console ai2_setmovementmode tech_thug_1 stop
+console ai2_passive tech_thug_1 1
+console chr_invincible tech_thug_1 1
+# the hits are about 103 units from the guard, the line crosses door 2
+goto character tech_thug_1
+wait ticks 30
+hold nookleft_thug_1 unaware for 600
+input forward:5t,punch:3t,wait:30t,punch:3t,wait:30t,kick:3t,wait:60t,punch:3t,wait:30t,kick:3t,wait:60t
+wait ticks 400
+
+stage gunshot behind the door
+# she draws her pistol (holstered at the start); gunfire passes the door at double length
+console chr_forceholster 0 0 1
+input wait:60t,fire:3t,wait:10t
+wait aware nookleft_thug_1 pursuit within 300
+console chr_delete nookleft_thug_1
+console chr_delete tech_thug_1
+
+stage alarm groups 1 and 2
+# Group 1 (alarm mask 2) is hall_striker_2 alone. Spawned, it waits on its ambush path in an IgnorePlayer lock-in: the
+# alarm's contact on her changes nothing, as in the original (the level itself never reaches it: its only trip of group
+# 1 is the script error `ai2_tripalarm konoko 1`).
+console ai2_spawn hall_striker_2
+wait ticks 10
+hold hall_striker_2 unaware for 300
+console ai2_tripalarm 1
+wait ticks 300
+# Group 2 (mask 4) through the level's own backup_2: it spawns backup_thug_2 and trips group 2; she is the cause.
+console backup_2 konoko
+wait aware backup_thug_2 high within 120
+wait aware backup_thug_2 pursuit within 300

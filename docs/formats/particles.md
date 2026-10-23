@@ -144,8 +144,10 @@ Probability /65535 and the LinkTo mapping [O, D].
   84, sounds 288, effects 361, material nodes 223, same in both sets), then tables: impact names (132 B: char[128]
   without `Impt`), material names (132 B), impact lookup (8 B: int16 impact, int16 node count, int32 first node),
   particles (84 B: char[64] class, 4 runtime, int32 Orientation @0x44, int32 Location @0x48, 8 B data: Location 1
-  float Offset, Location 4 two bool bytes Decal1/Decal2), sounds (48 B: char[32], 8 runtime, int16 AICanHear,
-  int16 AISoundType, float radius), effects (20 B: int16 impact, int16 material, int16 Component, int16 Modifier,
+  float Offset, Location 4 two bool bytes Decal1/Decal2), sounds (48 B: char[32], 8 runtime, uint16 flags @0x28 (bit
+  0x1 AI can hear), uint16 AI sound type @0x2A (0 unimportant, 1 interesting, 2 danger, 3 melee, 4 gunshot), float AI
+  sound radius @0x2C; decoded in 5b-1 as `ImpactEffect.AiSound`: 23 entries are AI noises, none of them audible —
+  their records name no sound — in both sets [D]), effects (20 B: int16 impact, int16 material, int16 Component, int16 Modifier,
   int16 particle count, 2 pad, int32 sound index (−1 none), int32 first particle), material nodes (8 B: int16
   material, int16 effect count, int32 first effect).
 - **`DBMT`** (TMBD) raw: tag, size, int32 1, int32 count (1637), entries of char[32] material + char[32] texture.

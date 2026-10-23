@@ -58,4 +58,11 @@ public interface ICollisionWorld
     /// Characters are never hit (their bone spheres are tested separately).
     /// </summary>
     SurfaceHit? Cast(Vector3 from, Vector3 to);
+
+    /// <summary>
+    /// The first hit of the segment against the sight geometry (R-SightGeometry: what AI sight stops at; glass and
+    /// invisible barriers let it pass, walls and closed doors do not), null when it hits nothing. Characters are never
+    /// hit. Worlds without a separate sight set fall back to <see cref="Cast"/>.
+    /// </summary>
+    SurfaceHit? CastSight(Vector3 from, Vector3 to) => Cast(from, to);
 }

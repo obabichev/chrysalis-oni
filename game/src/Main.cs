@@ -203,6 +203,9 @@ public partial class Main : Node3D
                 _level.SetCollisionVisible(!_level.CollisionVisible);
                 _play.SetVolumesVisible(_level.CollisionVisible);   // with the trigger-volume boxes in Play (R-TrigVol)
                 break;
+            case Key.F11 when _play.Active && !_picker.Visible:
+                _play.AiDebugVisible = !_play.AiDebugVisible;   // the AI debug overlay (milestone 5b-1)
+                break;
             case Key.F12:
                 SaveScreenshot();
                 break;
@@ -553,6 +556,7 @@ public partial class Main : Node3D
         _play.ExecLines = fromArgs ? _args.Exec : Array.Empty<(int, string)>();
         _play.KeepConsolesOnly = _args.KeepConsolesOnly;
         if (fromArgs && _args.Labels) _play.LabelsVisible = true;
+        if (fromArgs && _args.AiDebug) _play.AiDebugVisible = true;
         GD.Print($"play: level {data.Number} at save point {savePoint}" +
                  (Checkpoints.Latest(data.Number) is { } latest ? $" (latest stored: {latest})" : ""));
         _play.SetLit(_charactersLit);

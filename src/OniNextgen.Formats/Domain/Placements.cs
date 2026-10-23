@@ -54,6 +54,44 @@ public sealed record CharacterPlacement(uint Id, string ClassName, string Name, 
     public int MeleeId { get; init; } = -1;
     public int NeutralId { get; init; } = -1;
 
+    /// <summary>
+    /// The four alert levels (CHAR 0x1F8; ai.md §1.1): initial, minimum, job start, investigate. The default is the
+    /// original's for a placement-less character: Low, Low, Low, Medium.
+    /// </summary>
+    public IReadOnlyList<CharacterAlert> Alert { get; init; } = DefaultAlert;
+
+    public CharacterAlert InitialAlert => Alert[0];
+    public CharacterAlert MinimumAlert => Alert[1];
+    public CharacterAlert JobStartAlert => Alert[2];
+    public CharacterAlert InvestigateAlert => Alert[3];
+
+    /// <summary>The alarm groups the character answers (CHAR 0x208): bit <c>1 &lt;&lt; group</c> per group 0–31.</summary>
+    public uint AlarmGroups { get; init; }
+
+    /// <summary>
+    /// The pursuit modes (CHAR 0x20C) for a strong unseen, weak unseen, strong seen and weak seen contact. Default Look,
+    /// Forget, Look, Look.
+    /// </summary>
+    public IReadOnlyList<CharacterPursuit> Pursuit { get; init; } = DefaultPursuit;
+
+    /// <summary>What the AI does when its contact is forgotten (CHAR 0x21C).</summary>
+    public CharacterLostBehavior LostContact { get; init; }
+
+    /// <summary>Never fights; panics instead (CHAR flag 0x8, R-Panic).</summary>
+    public bool NonCombatant => (Flags & CharacterFlags.NonCombatant) != 0;
+
+    /// <summary>Its contacts never decay (CHAR flag 0x100).</summary>
+    public bool Omniscient => (Flags & CharacterFlags.Omniscient) != 0;
+
+    /// <summary>Whether the character answers alarm group <paramref name="group"/> (0–31; others never).</summary>
+    public bool InAlarmGroup(int group) => group is >= 0 and < 32 && (AlarmGroups & (1u << group)) != 0;
+
+    public static readonly IReadOnlyList<CharacterAlert> DefaultAlert =
+        new[] { CharacterAlert.Low, CharacterAlert.Low, CharacterAlert.Low, CharacterAlert.Medium };
+
+    public static readonly IReadOnlyList<CharacterPursuit> DefaultPursuit =
+        new[] { CharacterPursuit.Look, CharacterPursuit.Forget, CharacterPursuit.Look, CharacterPursuit.Look };
+
     /// <summary>The character carries the LSI (CHAR flag 0x200).</summary>
     public bool HasLsi => (Flags & CharacterFlags.HasLSI) != 0;
 
@@ -85,7 +123,8 @@ public sealed record CharacterPlacement(uint Id, string ClassName, string Name, 
             SpareCells = c.Inventory[2], SpareHypos = c.Inventory[4], Shield = c.Inventory[6], Cloak = c.Inventory[8],
             Drops = new CharacterDrops(c.Inventory[1], c.Inventory[3], c.Inventory[5], c.Inventory[7], c.Inventory[9]),
             Scripts = CharacterScripts.From(c.Scripts), Job = c.Job, PatrolId = c.PatrolPath, CombatId = c.CombatId,
-            MeleeId = c.MeleeId, NeutralId = c.NeutralId,
+            MeleeId = c.MeleeId, NeutralId = c.NeutralId, Alert = c.Alert, AlarmGroups = c.AlarmGroups,
+            Pursuit = c.Pursuit, LostContact = c.LostContact,
         };
 }
 

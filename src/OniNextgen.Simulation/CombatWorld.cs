@@ -96,6 +96,13 @@ public sealed class CombatWorld
         get => Particles.Sounds;
         set => Particles.Sounds = value;
     }
+
+    /// <summary>Where the fight's AI noises go (the particles' impact AI sounds; R-Hearing); null: the AIs hear nothing of it.</summary>
+    public IAiNoiseSink? Noise
+    {
+        get => Particles.Noise;
+        set => Particles.Noise = value;
+    }
     public CombatSettings Settings { get; }
     public IReadOnlyList<Fighter> Fighters => _fighters;
     public int Tick { get; private set; }

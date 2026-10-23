@@ -55,6 +55,7 @@ public sealed partial class SoundPlayer : Node
     private readonly List<Ambient> _ambients = new();
     private readonly Dictionary<int, (string Name, Ambient? Ambient)> _scriptSlots = new();
     private readonly Dictionary<int, Ambient> _slots = new();
+    private readonly Dictionary<int, Ambient> _callouts = new();
     private readonly Dictionary<string, Ambient> _placed = new(StringComparer.OrdinalIgnoreCase);
     private LevelWorld? _world;
     private GroupPicker _picker = null!;
@@ -160,6 +161,7 @@ public sealed partial class SoundPlayer : Node
         _ambients.Clear();
         _scriptSlots.Clear();
         _slots.Clear();
+        _callouts.Clear();
         _placed.Clear();
         _dialogue = null;
         _world = null;
@@ -184,6 +186,8 @@ public sealed partial class SoundPlayer : Node
             _dialogue?.Stop(hard: true);
             _dialogue = null;
             foreach (var sound in _oneShots.ToList()) sound.Stop();
+            foreach (var callout in _callouts.Values) callout.Stop(hard: true);
+            _callouts.Clear();
         }
         _skipping = skipping;
         foreach (var cue in world.Sound.Cues)
@@ -202,6 +206,15 @@ public sealed partial class SoundPlayer : Node
                 case SoundCueKind.DialogueStop:
                     _dialogue?.Stop(hard: true);
                     _dialogue = null;
+                    break;
+                case SoundCueKind.Callout:
+                    // R-Callouts: an AI's line in its own voice per speaker, beside the dialogue line (never replacing it).
+                    if (_callouts.Remove(cue.Slot, out var said)) said.Stop(hard: true);
+                    if (StartAmbient(cue.Name, cue.Position, SoundBus.Dialogue, SoundPriority.High, cue.Volume) is { } callout)
+                    {
+                        _callouts[cue.Slot] = callout;
+                        _lines++;
+                    }
                     break;
                 case SoundCueKind.AmbientStart when cue.Slot >= SoundCue.ScriptSlots:
                     if (_slots.Remove(cue.Slot, out var replaced)) replaced.Stop(hard: false);

@@ -236,9 +236,9 @@ levels 1–2: `ai2_followme`, `ai2_movetoflag`, `chr_givepowerup`, `chr_wait_hea
 | `ai2_passive c 0/1` | 8 | 0 | passive: the AI stops thinking and halts; 0 resumes its state. Scripts still animate, teleport and play films on it | yes |
 | `ai2_allpassive 0/1` | 0 | 7/7 | all AIs passive | yes |
 | `ai2_setmovementmode c mode` | 6 | 0 | §4 movement modes; on the player only after `ai2_takecontrol 1` | yes |
-| `ai2_attack c target` | 3 | 4/4 | make c aware of target as an enemy and attack it (skips the startle) | stand-in |
+| `ai2_attack c target` | 3 | 4/4 | make c aware of target as an enemy and attack it (skips the startle) | yes (5b-1, ai.md §3.1) |
 | `ai2_doalarm c [console]` | 6 | 2/2 | run to the given alarm console (0: nearest) and use it | stand-in (R-Alarm) |
-| `ai2_tripalarm group [c]` | 0 | 3/3 | trip an alarm group, caused by c (default the player) | 5b (no-op) |
+| `ai2_tripalarm group [c]` | 0 | 3/3 | trip an alarm group, caused by c (default the player) | yes (5b-1, ai.md §3.1) |
 | `ai2_takecontrol 0/1` | 0 | 0/2 | the AI movement system drives the player; player input is ignored meanwhile | yes |
 | `chr_focus n` | 0 | 0/2 | AE only. Debug command in the original: control and camera switch to character index n (creation order, player = 0) | yes (camera) |
 | `lock_keys [group]`, `input 0/1` | 14 / 21 | 0 / 20 | §9 | yes |
@@ -499,17 +499,17 @@ Blocked segments that matter for finishing level 1 or starting level 2:
   engine's default arrival tolerance is not in the data.
 - **R-Guard (5a):** a guard point turns the character to the flag's facing and, for its frames, sweeps the head
   (not the body) ±angle/2 slowly; no perception (5b).
-- **R-StandIn:** an AI with no lock-in path point active, not passive, not ignoring the player (or the target is not
-  the player), uses the sparring brain against the nearest **hostile** (§11) living character within the
-  brain's range and in sight (R-ClearLine, combat.md: the pelvis-to-pelvis segment meets no solid surface, so not
-  through a wall or a shut door; the 5a stand-in for 5b's perception) — the player or another AI (level 1's demo
-  fight, level 2's cops). While it fights, its path is
-  suspended; when no hostile is in range for 180 ticks it resumes the path (ReturnToNearest: nearest movement
-  point). `ai2_attack c t` forces t as its target until t dies. `ai2_makeignoreplayer c 1` removes the player from
-  its candidates.
+- **R-StandIn (5a; superseded in 5b-1 by perception, ai.md §2–§3, `AiBrain`):** an AI with no lock-in path point
+  active, not passive, not ignoring the player (or the target is not the player), used the sparring brain against the
+  nearest **hostile** (§11) living character within the brain's range and in sight (R-ClearLine) and resumed its path
+  180 ticks after losing it. Since 5b-1 an AI fights only after a definite contact (a central sight, a melee or
+  gunshot noise within 40 units) or being hit, against the one target its `AiBrain` names; a pursuit or a fight
+  suspends the path, which resumes from the nearest movement point (ReturnToNearest) when the AI is back on its job.
+  `ai2_attack c t` gives c a forced definite contact on t (ai.md §3.1): it fights t at once until t dies or leaves.
+  `ai2_makeignoreplayer c 1` hides the player from its perception.
 - **R-Alarm (5a stand-in):** `ai2_doalarm c id` makes c run (straight, R-Move) to console `id`'s position and use
   it (its console script runs as if pressed) on arrival; id 0 or missing: the nearest alarm console. Gives up
-  after 1,200 ticks. `ai2_tripalarm` is a no-op with a warning (5b).
+  after 1,200 ticks. `ai2_tripalarm` and a console's ActivateAlarm event alert the group (5b-1, ai.md §3.1).
   As built (Task 23): the run is a path `alarm <id>` (run mode, then the marker within 4 units); on arrival (or when
   the unstick rule skips the point) the character uses the console like the player (slide onto the marker, the
   Console animation, activation at its action frame) and returns to its job. A given id must name a ready (active,
@@ -634,6 +634,10 @@ Blocked segments that matter for finishing level 1 or starting level 2:
   #1`, `#2` and `partner_cop_2 partner_2 #2`, which the current 3-minute check no longer reaches (its AIs now fight
   and die first). A death caused between ticks or after the fight (a console line, a die script, the countdown's
   function) runs its die script on the next tick (Task 30; it was lost before).
+- As built (milestone 5b-1): the playthrough is unchanged by perception (both sets reach level 2's opening at tick
+  38,801 with the same skips and unsticks, no cheat). The ai-check (ai.md §2.4) uses the same step language with
+  `wait aware CHARACTER KEYWORD` and `hold CHARACTER KEYWORD for TICKS`; it keeps guards standing on their job with
+  `ai2_setmovementmode c stop` (perception, turns and pursuit errands still run; `ai2_idle` is a stub).
 
 ## Spec amendments (proposed)
 

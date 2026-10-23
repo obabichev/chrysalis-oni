@@ -109,6 +109,67 @@ public class CheckpointTests
         Assert.Equal(2, world.Variables["save_point"].Int);
     }
 
+    /// <summary>
+    /// A level with Konoko and four Syndicate guards 50 units ahead, their backs to her (x −60, −20, 20, 60, facing +Z; the
+    /// last in alarm group 1), whose
+    /// main saves point 1 at tick 30 (from point 0) or restores it, then, 5 ticks on, orders the second guard to attack
+    /// her, trips group 1 and makes an interesting noise at her.
+    /// </summary>
+    private static LevelData AiRetryLevel()
+    {
+        var guards = new[] { -60f, -20f, 20f, 60f }.Select((x, i) =>
+            SpawnTests.Placement((uint)(2 + i), $"guard{i}", x: x) with
+            {
+                FacingDegrees = 0, Scripts = CharacterScripts.None, AlarmGroups = i == 3 ? 2u : 0u,
+            }).ToList();
+        string spawns = string.Concat(guards.Select(g => $"ai2_spawn {g.Name}\n"));
+        string bsl = "func void main(void)\n{\n" + spawns +
+                     "if (save_point eq 1)\n{\nrestore_game\n}\nif (save_point eq 0)\n{\nsleep 30\nsave_game 1 autosave\n}\n" +
+                     "sleep 5\nai2_attack guard1 0\nai2_tripalarm 1\nai2_debug_makesound interesting 300\n}";
+        return LevelWorlds.Data(new[] { bsl }, placements: new[] { LevelWorlds.Player() }.Concat(guards).ToList(),
+            armory: Pistols, sounds: Sounds(), gameSounds: GameSounds(), text: Text());
+    }
+
+    [Fact]
+    public void Retry_while_ais_pursue_equals_a_fresh_load_at_that_save_point()
+    {
+        // Review Focus 4: the level saves, then its AIs fight, pursue and glance; a retry from that save point and a fresh
+        // load from a copy of the store start every AI at its placement's alert on its job knowing nothing, and stay
+        // hash-equal tick for tick.
+        var store = new JsonCheckpointStore();
+        var first = LevelWorlds.World(AiRetryLevel(), new LevelWorldOptions { Checkpoints = store });
+        first.Start();
+        first.Scripts.Execute("chr_invincible 0 1");
+        for (int i = 0; i < 40; i++) first.Step();   // tick 40: two glance at the noise, one fights, one pursues the alarm
+        var states = first.Ai.Ais.Select(a => a.Brain.State).ToList();
+        Assert.Equal(new[] { AiState.Glance, AiState.Combat, AiState.Glance, AiState.Pursuit }, states);
+        Assert.All(first.Ai.Ais, a => Assert.NotNull(a.Brain.Ai.Knowledge.Top));
+
+        Assert.Equal(1, store.Latest(1));
+        var retry = LevelWorlds.World(AiRetryLevel(), new LevelWorldOptions { SavePoint = 1, Checkpoints = store });
+        var fresh = LevelWorlds.World(AiRetryLevel(), new LevelWorldOptions { SavePoint = 1, Checkpoints = JsonCheckpointStore.Parse(store.ToJson()) });
+        retry.Start();
+        fresh.Start();
+        retry.Step();
+        fresh.Step();
+        Assert.Equal(4, retry.Ai.Ais.Count());
+        Assert.All(retry.Ai.Ais, a =>
+        {
+            Assert.Equal((AiState.Job, a.Character.Placement!.InitialAlert, 0), (a.Brain.State, a.Brain.Ai.Alert.Level, a.Brain.Ai.Knowledge.Contacts.Count));
+            Assert.Null(a.Brain.ForcedTarget);
+        });
+        Assert.Equal(fresh.StateHash(), retry.StateHash());
+        for (int i = 0; i < 600; i++)
+        {
+            first.Step();   // the old world goes on beside the retry: nothing of it reaches the new one
+            retry.Step();
+            fresh.Step();
+            Assert.Equal(fresh.StateHash(), retry.StateHash());
+        }
+        Assert.Contains(AiState.Combat, retry.Ai.Ais.Select(a => a.Brain.State));   // the retry's main alerted them again
+        Assert.Equal(0, retry.Log.Errors);
+    }
+
     [Fact]
     public void Health_is_scaled_when_the_maximum_differs()
     {

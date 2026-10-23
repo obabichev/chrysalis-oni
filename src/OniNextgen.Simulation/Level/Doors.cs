@@ -64,6 +64,46 @@ public sealed class DoorState
     /// </summary>
     public bool Blocking => (Phase is DoorPhase.Opening or DoorPhase.Closing) && BlocksAt(Frame);
 
+    /// <summary>
+    /// R-HearingInterim: the door is shut, or opening or closing while its panels still fill the doorway
+    /// (<see cref="Blocking"/>); a noise crossing it passes only by the class's AI sound rules.
+    /// </summary>
+    public bool Closed => Phase == DoorPhase.Closed || Blocking;
+
+    /// <summary>
+    /// R-HearingInterim: whether the segment from <paramref name="from"/> to <paramref name="to"/> passes through the box
+    /// of the door's quads inflated by <see cref="CrossMargin"/> on every side (false for a door without quads).
+    /// </summary>
+    public bool Crosses(Vector3 from, Vector3 to)
+    {
+        if (BoundsMin is not { } min || BoundsMax is not { } max) return false;
+        min -= new Vector3(CrossMargin);
+        max += new Vector3(CrossMargin);
+        var d = to - from;
+        float near = 0, far = 1;
+        for (int axis = 0; axis < 3; axis++)
+        {
+            float o = axis switch { 0 => from.X, 1 => from.Y, _ => from.Z };
+            float v = axis switch { 0 => d.X, 1 => d.Y, _ => d.Z };
+            float lo = axis switch { 0 => min.X, 1 => min.Y, _ => min.Z };
+            float hi = axis switch { 0 => max.X, 1 => max.Y, _ => max.Z };
+            if (MathF.Abs(v) < 1e-12f)
+            {
+                if (o < lo || o > hi) return false;
+                continue;
+            }
+            float t1 = (lo - o) / v, t2 = (hi - o) / v;
+            if (t1 > t2) (t1, t2) = (t2, t1);
+            near = MathF.Max(near, t1);
+            far = MathF.Min(far, t2);
+            if (near > far) return false;
+        }
+        return true;
+    }
+
+    /// <summary>How far <see cref="Crosses"/> inflates the box of the door's quads (Oni units).</summary>
+    public const float CrossMargin = 1;
+
     /// <summary>Whether the panels at a frame of the class animation still fill the doorway (R-DoorBlock).</summary>
     public bool BlocksAt(int frame) => frame >= 0 && frame < _blockingFrames.Length && _blockingFrames[frame];
 

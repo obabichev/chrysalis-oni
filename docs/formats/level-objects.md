@@ -78,10 +78,13 @@ L2 `MP_sgl03` 23, `MP_sgl02` 2, `MP_sgl01` 2.
 |---|---|---|
 | 0x08 | link[2] | OFGA geometry (panel 1, panel 2; the second is always empty: double doors reuse panel 1 rotated) |
 | 0x10 | link | OBAN open/close animation |
-| 0x14 | float | Sound muffle fraction (0.5) |
-| 0x18 | uint32 | Sound allow (2 = gunfire) |
-| 0x1C | uint32 | AI sound type (−1 = none for all door classes) |
+| 0x14 | float | AI sound muffle fraction (OniSplit `AISoundAttenuation`; 0.5 everywhere): a noise that passes the door while it is not open has its path length × 1 / (1 − muffle), so 0.5 doubles it; above 0.99 nothing passes [L] |
+| 0x18 | uint32 | AI sounds allowed through while not open: 0 all, 1 "shouting" (danger, melee, gunshot), 2 gunshot only, 3 none [L] (2 in every class) |
+| 0x1C | uint32 | AI sound type the door makes when it opens (0xFFFFFFFF = none; only `sbdoor04swing`: 1 interesting) |
 | 0x20 | float | AI sound radius (100) |
+
+Measured in 5b-1 (`AiNoiseRealDataTests`, both sets): levels 1–4 use 21 door classes, all gunshot-only at muffle 0.5;
+of every DOOR class in level0 and the level files only `sbdoor04swing` makes an AI noise (interesting, 100).
 | 0x24 / 0x44 | char[32] ×2 | Open / close impulse sound (`door2_shrt` for all L1/L2 classes; `door3_shrt` for some others) |
 
 ### 2.3 OBAN object animation [O, D; layout verified on `OBANsmall_anim`, `OBANmed_anim`]

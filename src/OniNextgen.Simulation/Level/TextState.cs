@@ -31,7 +31,10 @@ public sealed record ShownText(string Key, string Text, IReadOnlyList<TextSpan> 
 /// <see cref="DebugMessageTicks"/> ticks (and is the debug line).</item>
 /// <item>A dialogue line (a <see cref="SoundCueKind.DialogueStart"/> cue, not silent) shows its subtitle (sound.md §5.1)
 /// until the line's end + <see cref="SubtitleStayTicks"/>, in the console area while the letterbox is up, else in the
-/// subtitle area. A new line replaces the shown subtitle. Subtitles are presentation only (not in the state hash).</item>
+/// subtitle area. A new line replaces the shown subtitle. An AI's callout (a <see cref="SoundCueKind.Callout"/> cue,
+/// R-Callouts) shows its subtitle the same way in the subtitle area, for its line's length +
+/// <see cref="SubtitleStayTicks"/>, only outside cutscenes and when no dialogue subtitle shows (a newer callout replaces
+/// an older one). Subtitles are presentation only (not in the state hash).</item>
 /// <item><c>text_console name</c> and <c>splash_screen texture</c> open a modal screen and stall; the world stands
 /// still until the host dismisses it, then the command returns and the task goes on in the same tick. A missing
 /// console is a missing object and opens nothing.</item>
@@ -79,6 +82,7 @@ public sealed class TextState : ILevelSystem
     private readonly Dictionary<string, bool> _shown = new(StringComparer.Ordinal);
     private readonly Dictionary<string, bool> _flashing = new(StringComparer.Ordinal);
     private ScriptTask? _modalTask;
+    private bool _calloutShown;
     private int _objective;
     private bool _promptPending, _promptImmediate;
     private int _lastPrompt;
@@ -259,10 +263,20 @@ public sealed class TextState : ILevelSystem
         if (phase != LevelPhase.Presentation) return;
         foreach (var cue in _world.Sound.Cues)
         {
-            if (cue.Kind != SoundCueKind.DialogueStart || cue.Tick != _world.Tick || cue.Silent) continue;
+            if (cue.Kind is not (SoundCueKind.DialogueStart or SoundCueKind.Callout) || cue.Tick != _world.Tick || cue.Silent) continue;
             if (Text.Subtitle(cue.Name) is not { } text) continue;
+            if (cue.Kind == SoundCueKind.Callout)
+            {
+                // R-Callouts: shown only outside cutscenes and when no dialogue subtitle shows.
+                if (_world.Cutscene.InCutscene || _world.Letterbox || Subtitle is not null && !_calloutShown) continue;
+                Subtitle = Shown(Text.SubtitleKey(cue.Name) ?? cue.Name, text,
+                    _world.Tick + _world.Data.Sounds.DialogueTicks(cue.Name) + SubtitleStayTicks, TextArea.Subtitle);
+                _calloutShown = true;
+                continue;
+            }
             int end = _world.Sound.DialogueEndsAt + SubtitleStayTicks;
             Subtitle = Shown(Text.SubtitleKey(cue.Name) ?? cue.Name, text, end, _world.Letterbox ? TextArea.Console : TextArea.Subtitle);
+            _calloutShown = false;
         }
         Prompt();
         int now = _world.Tick + 1;   // what is left on screen after this tick
