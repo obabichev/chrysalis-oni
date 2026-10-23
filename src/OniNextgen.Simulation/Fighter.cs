@@ -170,6 +170,13 @@ public sealed class Fighter
     public bool CanPullTrigger => TriggerConnected(CanUseWeapon())
         && Weapon!.Phase is not (WeaponPhase.ReloadPause or WeaponPhase.Reloading or WeaponPhase.AfterReload);
 
+    /// <summary>
+    /// R-ManualReload: what an empty magazine does when she pulls the trigger. Every fighter starts with
+    /// <see cref="Simulation.ReloadRule.Ai"/>; the level's player gets <see cref="Simulation.ReloadRule.Manual"/>, or
+    /// <see cref="Simulation.ReloadRule.Original"/> with the AutoReload setting (<see cref="LevelWorldOptions.AutoReload"/>).
+    /// </summary>
+    public ReloadRule ReloadRule { get; set; } = ReloadRule.Ai;
+
     /// <summary>What her weapon did on the last tick (shots, a dry pull).</summary>
     public WeaponTick LastFire { get; private set; }
 
@@ -267,7 +274,7 @@ public sealed class Fighter
     private int _handBone;
     private AnimationVarient _weaponVarient;
     private MoveAnimation? _reloadOverlay;
-    private bool _reloadStarted, _reloadHeld, _pickUpHeld, _holsterHeld, _dropHeld, _hypoHeld;
+    private bool _reloadStarted, _reloadHeld, _pickUpHeld, _holsterHeld, _dropHeld, _hypoHeld, _heldEmpty;
     private int _hypoTimer;
     private WorldItem? _pickup;
     private MoveAnimation? _pickupAnimation, _holsterAnimation;
@@ -385,8 +392,8 @@ public sealed class Fighter
     /// The world's shooting phase (R-WorldOrder), after everyone moved: a DropWeapon animation started since the last
     /// check or death drops the weapon (R-Drop), the action frames are served (pickups, holster and draw, disarms), then
     /// the aim toward the intent's point, the weapon's tick at the grip (the triggers count only while it is drawn and
-    /// she is on her feet), a recoil overlay per shot, an empty pull or a trigger held on an empty magazine reloading when
-    /// she has a spare (R-Reload), and the reload's overlay: started when the pause before it is over, the magazine full
+    /// she is on her feet), a recoil overlay per shot, an empty pull or a trigger held on an empty magazine reloading or
+    /// clicking as her <see cref="ReloadRule"/> says (R-ManualReload), and the reload's overlay: started when the pause before it is over, the magazine full
     /// at its action frame (one spare spent); a jump before that cancels it (R-ReloadCancel).
     /// </summary>
     internal void Shoot()
@@ -412,9 +419,7 @@ public sealed class Fighter
             Controller.StartOverlay(weapon.Class.Data.RecoilAnimation, OverlaySlot.Weapon);   // R-Recoil: restarts each shot
             EnterCombat();
         }
-        // R-Reload's auto-reload: a dry pull, or the trigger still held when the magazine is empty (the last shot of a
-        // held burst), starts a reload when she has a spare.
-        if (able && (LastFire.Dry || Intent.Fire && weapon.Empty)) TryReload();
+        if (able) OnEmptyMagazine(weapon);
         if (!weapon.ReloadPauseOver) return;
         var track = Controller.Overlay(OverlaySlot.Weapon);
         if (!_reloadStarted)
@@ -425,6 +430,21 @@ public sealed class Fighter
         }
         else if (track.ActionNow && track.Animation == _reloadOverlay) CompleteReload(weapon);
         else if (track.Animation != _reloadOverlay) InterruptReload();   // the overlay was replaced or cut
+    }
+
+    /// <summary>
+    /// R-ManualReload: a dry pull (a press on an empty magazine) or the trigger held into an empty one starts a reload
+    /// or clicks (the weapon's empty sound) as <see cref="ReloadRule"/> says.
+    /// </summary>
+    private void OnEmptyMagazine(Weapon weapon)
+    {
+        bool held = Intent.Fire && weapon.Empty && !LastFire.Dry;
+        bool ranDry = held && !_heldEmpty;
+        _heldEmpty = held;
+        if (Reloads.Starts(ReloadRule, LastFire.Dry, held)) TryReload();
+        bool spare = weapon.CanReload(Inventory.Spares(weapon.Class.UsesCells)) || Reloading;
+        if (Reloads.Clicks(ReloadRule, LastFire.Dry, ranDry, spare) && weapon.Class.Data.EmptyWeaponSound is { Length: > 0 } click)
+            World.Sounds?.Cue(SoundCue.Impulse(click, Grip().Translation));
     }
 
     /// <summary>Begins a reload when the weapon is drawn, not full, she has a spare of its kind and stands (R-Reload).</summary>

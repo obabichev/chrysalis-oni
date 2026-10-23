@@ -420,7 +420,8 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
   the controller's input buffer (`ControllerSettings.InputBufferTicks`, 8 ticks, counted while it is blocked): a press
   5 ticks before the trigger connects again fires on that tick, one 20 ticks before is dropped. A press emitted on a
   tick whose own world step then closes the gate (a hit landing that tick) is still lost. Holding the trigger through
-  the last round does not auto-reload a semi-automatic weapon; a press on the empty magazine does (dry pull). Only the
+  the last round does not auto-reload a semi-automatic weapon; a press on the empty magazine does (dry pull) only
+  with the AutoReload setting (R-ManualReload: by default only R reloads the player's weapon). Only the
   player's brain applies it (`PlayerBrain`, classes in `SemiAutomatic.Classes`: `w1_tap`); AI holders and every other
   weapon (w2 automatic pistol included) keep the data's behaviour.
 - **R-FireGate [R].** She fires and starts a reload only when alive and able to act: not thrown or lying down, not
@@ -436,7 +437,7 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
   UsedAmmo); InfiniteAmmo never decrements. **R-PlacedAmmo:** a placed or spawned weapon starts full; a dropped
   weapon keeps its count.
 - **R-Reload.** Requires a spare of the weapon's kind (clip or cell; BarabbasWeapon: never). On R (or fire with an
-  empty magazine and a spare: auto-reload): wait PauseBeforeReload, play the reload overlay; at its **action frame**
+  empty magazine and a spare: auto-reload, for AIs and with the AutoReload setting, R-ManualReload): wait PauseBeforeReload, play the reload overlay; at its **action frame**
   consume one spare and set the magazine to MaxShots (the rest is wasted); firing is allowed again
   PauseAfterReload ticks after the action frame. Measured: action + pause-after lands 5–9 ticks after the overlay's
   end for every Konoko reload (pistol 50 + 25 vs 70, rifle 75 + 30 vs 100, screamer 85 + 30 vs 110), so it reads as
@@ -591,10 +592,34 @@ are the choices running them made necessary, tagged **[R]** like the others. The
   17.5 apart, w1 on her left, each full, with two spare clips or cells (by `UsesCells`) 6 units beyond it; everything
   starts 8 units above her feet and falls to the floor below it, and never fades. B again first takes away what is left
   of the previous row (`WeaponRack`).
-- **Auto-reload (R-Reload, made concrete).** In the shooting phase a dry pull (a press on an empty magazine) **or the
-  trigger held while the magazine is empty** starts a reload when she has a spare, under the same conditions as R
-  (drawn, on the floor, not holstering, picking up, thrown or lying). Without it a held burst ended at `0/10 +1 clips`
-  until the trigger was pressed again.
+- **Auto-reload (R-Reload, made concrete; milestone 4b, superseded for the player by R-ManualReload).** In the
+  shooting phase a dry pull (a press on an empty magazine) **or the trigger held while the magazine is empty** starts a
+  reload when she has a spare, under the same conditions as R (drawn, on the floor, not holstering, picking up, thrown
+  or lying). Without it a held burst ended at `0/10 +1 clips` until the trigger was pressed again — which, as the
+  playtest-2 survey below found, is what the original did for the player. AI holders keep this rule (`ReloadRule.Ai`).
+- **What the original did with an empty magazine [L] (playtest 2 survey).** The shot that spends the last round does
+  nothing special. On the next trigger tick that finds the magazine empty the trigger is released and:
+  - **AI characters** (not playing a film) always try to reload, held trigger or not; with no spare left the empty
+    sound plays and the AI's "ran out of ammo" script flag is raised.
+  - **The player**, on a **new press** (a single trigger pull), tries to reload: with a spare the reload starts (no
+    click); without one the weapon clicks. With the trigger **held** (an automatic weapon's autofire or a held
+    single-shot weapon) it never reloads ("you can't reload by holding the trigger down"); it only clicks — for
+    automatic weapons the click is re-armed by the primary shot's chamber time, so it repeats at the fire rate.
+  - R reloads at any time the magazine is not full, a spare is carried and she is not in an attack or hit reaction,
+    a reload, or a shot's chamber time (the rest of the magazine is wasted, R-Reload).
+  - The click is ONWC `EmptyWeaponSound`: `weapon_empty` on `w1_tap` and `w2_sap` only (both sets); every other weapon
+    is silent when empty.
+  So **the original auto-reloaded the player only on a fresh trigger press on an empty magazine**, never at the moment
+  the magazine ran dry and never on a held trigger; AIs reloaded whenever they tried to fire empty.
+- **R-ManualReload [R] (remaster, playtest 2).** Original: a press on an empty magazine reloads when a spare is
+  carried (above). Remaster: **the player reloads with R only**, so a spare clip is never spent behind her back; a
+  press on the empty magazine, or the held trigger reaching it, clicks (`EmptyWeaponSound`, once per press and once
+  when a held trigger runs dry; silent for weapons without one). The setting `AutoReload` (`settings.cfg` `[play]`
+  `auto_reload`, default false) restores the original for the player (`ReloadRule.Original`: a press reloads, else
+  clicks; holding only clicks once). AI holders keep `ReloadRule.Ai` (press or held trigger reloads, no click). The
+  HUD's ammo number pulses red with an "R" after the spares while the magazine is empty and a spare could reload it
+  (R-AmmoNumber). Code: `ReloadRule`/`Reloads` (src/OniNextgen.Simulation/ReloadRule.cs), `Fighter.ReloadRule` (set
+  for the level's player by `LevelWorldOptions.AutoReload`). Cost if wrong: one setting flip.
 - **R-WeaponVarient.** In R-Varient's preference a shared weapon bit counts twice: RightPistol | Combat takes
   `KONPISidle1` over `KONCOMidle1`, and Combat animations play only where no armed one exists. Aiming screens use the
   same preference.
