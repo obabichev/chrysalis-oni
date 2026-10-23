@@ -6,42 +6,44 @@ using OniNextgen.Scripting;
 namespace OniNextgen.Simulation;
 
 /// <summary>
-/// The brain of a script-created AI in 5a (scripted-characters.md §6.1; R-Path, R-StandIn; spec §7.3, §7.15): a job
-/// (its CHAR patrol path, or idle) and a current state (the job, or a path an <c>ai2_dopath</c> started). A finished
-/// path that is not the job returns to the job; a finished job leaves the character idle where it stands. Unless it is
-/// locked into its path (IgnorePlayer points) or passive, it fights the nearest hostile character within range and in
-/// sight (R-ClearLine: no wall or shut door between them) with the sparring brain (the player only while it does not
-/// ignore her; <c>ai2_attack</c> forces a target until it dies), suspending the path; once no hostile has been in range
-/// for <see cref="ResumeTicks"/> ticks the path goes on (ReturnToNearest: from the nearest movement point). Knocked
-/// down, it gets up the sparring brain's way. A revived character starts its job again. R-Alarm (5a stand-in):
-/// <c>ai2_doalarm</c> sends it running straight to a console's marker (an errand like <c>ai2_dopath</c>); on arrival it
-/// uses the console (<see cref="Consoles.Use"/>) and goes back to its job; after <see cref="AlarmGiveUpTicks"/> ticks
-/// it gives up. Real perception and path finding are milestone 5b.
+/// The body of a script-created AI (scripted-characters.md §6.1; R-Path; spec §7.3, §7.15; 5b-1 ruling "Where the AI
+/// state lives"): a job (its CHAR patrol path, or idle) and a current state (the job, or a path an <c>ai2_dopath</c>
+/// started), driven by its <see cref="AiBrain"/> (<see cref="Ai"/>). A finished path that is not the job returns to the
+/// job; a finished job leaves the character idle where it stands. Each tick it asks the AI for its decision and carries
+/// it out: on the job it walks its path (ReturnToNearest: from the nearest movement point when it comes back); a
+/// pursuit's <see cref="AiDecision.MoveTo"/> is an errand (path <c>pursuit</c>, run or walk, arriving within
+/// <see cref="AiBrain.ArriveDistance"/>; skipped points are logged as unsticks), a <see cref="AiDecision.Face"/> turns
+/// the body, combat drives the unchanged sparring brain against the AI's one target (it never picks one itself; the
+/// 5a nearest-hostile trigger is gone). <c>ai2_attack</c> forces a target until it dies, whatever the AI thinks (5a;
+/// Task 11 makes it a contact). Knocked down, it gets up the sparring brain's way. A revived character starts its job
+/// again. R-Alarm (5a stand-in): <c>ai2_doalarm</c>, or the AI's FindAlarm, sends it running straight to a console's
+/// marker (an errand like <c>ai2_dopath</c>); on arrival it uses the console (<see cref="Consoles.Use"/>) and goes back
+/// to its job; after <see cref="AlarmGiveUpTicks"/> ticks it gives up. Path finding is milestone 5b-2.
 /// </summary>
 public sealed class ScriptedBrain : IBrain
 {
-    /// <summary>R-StandIn: ticks without a hostile in range before the path resumes.</summary>
-    public const int ResumeTicks = 180;
-
     /// <summary>R-Alarm: an alarm run that has not reached its console after this many ticks is given up.</summary>
     public const int AlarmGiveUpTicks = 1200;
 
+    /// <summary>The name of a pursuit's errand path (the unstick log names it).</summary>
+    public const string PursuitPath = "pursuit";
+
     private readonly LevelWorld _world;
     private readonly SparringBrain _fight;
-    private bool _currentIsJob, _fighting, _restart;
-    private int _lastHostile, _alarmUntil;
+    private bool _currentIsJob, _restart, _arrived;
+    private int _alarmUntil;
     private PathMovementMode _mode;
-    private Fighter? _self;
+    private PathFollower? _errand;
+    private Vector3? _errandTo;
+    private AiState _last;
 
     public ScriptedBrain(LevelWorld world, ScriptCharacter character, SparringSettings fight)
     {
         _world = world;
         Character = character;
-        // R-ClearLine (5a stand-in for 5b's perception): it notices only characters it can see.
-        _fight = new SparringBrain(fight)
-        {
-            Candidate = f => !(IgnorePlayer && f == world.Player) && (_self is null || LineOfSight.Clear(world.Combat.Level, _self, f)),
-        };
+        // Ruling "Combat body": the sparring brain fights only the target the AI names.
+        _fight = new SparringBrain(fight) { Candidate = _ => false };
+        Ai = new AiBrain(AiProfile.For(character, world)) { StartAlarm = StartAlarm };
         if (character.Placement is { Job: CharacterJob.Patrol } placement)
         {
             if (world.Data.Characters.PathsById.TryGetValue(placement.PatrolId, out var path)) Job = path;
@@ -51,6 +53,15 @@ public sealed class ScriptedBrain : IBrain
     }
 
     public ScriptCharacter Character { get; }
+
+    /// <summary>The AI: knowledge, alert and state machine (5b-1).</summary>
+    public AiBrain Ai { get; }
+
+    /// <summary>What the AI is doing.</summary>
+    public AiState State => Ai.State;
+
+    /// <summary>What the awareness indicator shows for it.</summary>
+    public AiAwareness Awareness => Ai.Awareness;
 
     /// <summary>The job's path (null: the job is idle).</summary>
     public PatrolPath? Job { get; private set; }
@@ -70,8 +81,8 @@ public sealed class ScriptedBrain : IBrain
     /// <summary><c>ai2_attack</c>: the character it fights until that one dies, whatever its team, distance or lock-in.</summary>
     public Fighter? ForcedTarget { get; set; }
 
-    /// <summary>Whether it is fighting (or waiting for its opponent to come back) instead of following its path.</summary>
-    public bool Fighting => _fighting;
+    /// <summary>Whether it fights (the AI is in combat, or a script forced a target).</summary>
+    public bool Fighting => ForcedTarget is { Alive: true } || Ai.State == AiState.Combat;
 
     /// <summary>How it moves on its paths (path type 7, <c>ai2_setmovementmode</c>; a new path starts with it).</summary>
     public PathMovementMode Mode
@@ -87,7 +98,10 @@ public sealed class ScriptedBrain : IBrain
     /// <summary>The console of the alarm run in progress (<c>ai2_doalarm</c>), or null.</summary>
     public ConsoleState? Alarm { get; private set; }
 
-    /// <summary>For the labels: <c>path patrol_56 #3</c>, <c>fight konoko</c>, <c>passive</c>, <c>idle</c>.</summary>
+    /// <summary>The errand of a pursuit in progress (path <see cref="PursuitPath"/>), or null.</summary>
+    public PathFollower? Errand => _errand;
+
+    /// <summary>For the labels: <c>path patrol_56 #3</c>, <c>glance 42</c>, <c>pursuit GoTo</c>, <c>look around 312</c>, <c>fight konoko</c>, <c>passive</c>, <c>idle</c>.</summary>
     public string Activity { get; private set; } = "idle";
 
     /// <summary>R-Path: <c>ai2_dopath</c> replaces the current state with <paramref name="path"/> from its first point (not the job).</summary>
@@ -112,6 +126,7 @@ public sealed class ScriptedBrain : IBrain
         Follow(path);
         _currentIsJob = false;
         Alarm = console;
+        Ai.AlarmRunning = true;
         _alarmUntil = _world.Tick + AlarmGiveUpTicks;
     }
 
@@ -123,7 +138,7 @@ public sealed class ScriptedBrain : IBrain
         _currentIsJob = true;
     }
 
-    /// <summary>R-Death's revive: the next think starts the job again (and forgets any fight).</summary>
+    /// <summary>R-Death's revive: the next think starts the job again (the AI system resets the AI).</summary>
     internal void Restart() => _restart = true;
 
     /// <summary>
@@ -132,7 +147,7 @@ public sealed class ScriptedBrain : IBrain
     /// </summary>
     public void EndPath()
     {
-        Alarm = null;
+        EndAlarm();
         if (Current is null) return;
         if (!_currentIsJob && Job is not null) StartJob();
         else Current = null;
@@ -141,8 +156,7 @@ public sealed class ScriptedBrain : IBrain
     /// <summary>R-FILM-PLAY [L]: knocked down during a path's film: back to the job from its first point (idle without one).</summary>
     public void ReturnToJob()
     {
-        _fighting = false;
-        Alarm = null;
+        EndAlarm();
         StartJob();
     }
 
@@ -151,14 +165,14 @@ public sealed class ScriptedBrain : IBrain
         if (_restart)
         {
             _restart = false;
-            _fighting = false;
             ForcedTarget = null;
-            Alarm = null;
+            EndAlarm();
+            DropErrand();
             StartJob();
         }
         if (Alarm is not null && _world.Tick >= _alarmUntil)
         {
-            Alarm = null;   // R-Alarm: too long, back to the job
+            EndAlarm();   // R-Alarm: too long, back to the job
             StartJob();
         }
         if (ForcedTarget is { Alive: false }) ForcedTarget = null;
@@ -167,34 +181,44 @@ public sealed class ScriptedBrain : IBrain
             Activity = "passive";
             return CombatIntent.None;
         }
-        _fight.Forced = ForcedTarget;
-        _self = self;
         Current?.RunInstant(_world, self);
         bool lockedIn = Current?.LockedIn == true && ForcedTarget is null;
-        if (lockedIn) _fighting = false;
-        var opponent = lockedIn ? null : _fight.Opponent(world, self);
+        var decision = Ai.Think(self, lockedIn, _arrived);
+        _arrived = false;
+        if (decision.State == AiState.Job && _last != AiState.Job) Current?.Resume(self.Ground);   // back from a pursuit or fight
+        _last = decision.State;
+        if (decision.MoveTo is null) DropErrand();
+
+        var target = ForcedTarget ?? decision.Fight;
         bool fallen = Reactions.StanceOf(self.Controller) == Stance.Fallen;
-        if (opponent is not null)
+        if (target is not null || fallen)
         {
-            _fighting = true;
-            _lastHostile = world.Tick;
-        }
-        if (fallen || _fighting && opponent is not null)
-        {
+            _fight.Forced = target;
             var intent = _fight.Think(world, self);
-            Activity = opponent is null ? _fight.Activity : $"fight {_world.NameOf(opponent)}";
+            Activity = target is null ? _fight.Activity : $"fight {_world.NameOf(target)}";
             return intent;
         }
-        if (_fighting)
+        if (decision.MoveTo is { } to)
         {
-            if (world.Tick - _lastHostile < ResumeTicks)
-            {
-                Activity = "fight (no opponent)";
-                return CombatIntent.None;
-            }
-            _fighting = false;
-            Current?.Resume(self.Ground);
+            Activity = decision.Activity;
+            return new CombatIntent(GoTo(self, to, decision.Run));
         }
+        if (decision.Face is { } face)
+        {
+            Activity = decision.Activity;
+            return new CombatIntent(new MovementIntent(Vector2.Zero, Face: face));
+        }
+        if (decision.State is not (AiState.Job or AiState.Alarm))
+        {
+            Activity = decision.Activity;   // a pursuit mode that stands still
+            return CombatIntent.None;
+        }
+        return Follow(self);
+    }
+
+    /// <summary>The job or the alarm run: one tick of <see cref="Current"/>.</summary>
+    private CombatIntent Follow(Fighter self)
+    {
         if (Current is null)
         {
             Activity = "idle";
@@ -204,7 +228,7 @@ public sealed class ScriptedBrain : IBrain
         if (Current.Finished && Alarm is { } alarm)
         {
             // R-Alarm: arrived (or the point was skipped as stuck): use the console, then the job.
-            Alarm = null;
+            EndAlarm();
             StartJob();
             _world.Consoles.Use(self, alarm);
             Activity = $"alarm {alarm.Id}";
@@ -224,6 +248,51 @@ public sealed class ScriptedBrain : IBrain
         return new CombatIntent(move);
     }
 
+    /// <summary>A pursuit's errand to <paramref name="to"/> (a new one when the point moves); its end is the AI's arrival.</summary>
+    private MovementIntent GoTo(Fighter self, Vector3 to, bool run)
+    {
+        if (_errand is null || _errandTo != to)
+        {
+            var path = new PatrolPath(0, PursuitPath, -1, false, new[]
+            {
+                new PathPoint(PathPointType.MovementMode, Value: (int)(run ? PathMovementMode.Run : PathMovementMode.Walk)),
+                new PathPoint(PathPointType.MoveThroughPoint, Distance: AiBrain.ArriveDistance, Point: to),
+            });
+            _errand = new PathFollower(path, _world.Data.Objects.Flags);
+            _errand.Unstuck += (p, index) => _world.Brains.ReportUnstuck(Character, p, index);
+            _errandTo = to;
+        }
+        var move = _errand.Step(_world, self);
+        if (_errand.Finished)
+        {
+            _arrived = true;
+            DropErrand();
+        }
+        return move;
+    }
+
+    private void DropErrand()
+    {
+        _errand = null;
+        _errandTo = null;
+    }
+
+    /// <summary>FindAlarm: a run to the nearest ready alarm console, as <c>ai2_doalarm</c> without one (false: none).</summary>
+    private bool StartAlarm()
+    {
+        var at = Character.Fighter.Position;
+        if (_world.Consoles.All.Where(k => k.IsAlarm && k.Ready).MinBy(k => Vector3.DistanceSquared(k.Console.Marker, at)) is not { } console)
+            return false;
+        DoAlarm(console);
+        return true;
+    }
+
+    private void EndAlarm()
+    {
+        Alarm = null;
+        Ai.AlarmRunning = false;
+    }
+
     private void StartJob()
     {
         Current = null;
@@ -239,7 +308,7 @@ public sealed class ScriptedBrain : IBrain
 }
 
 /// <summary>
-/// The scripted brains' commands and bookkeeping (R-Path, R-StandIn, R-Alarm): <c>ai2_dopath</c>, <c>ai2_doalarm</c>,
+/// The scripted brains' commands and bookkeeping (R-Path, R-Alarm): <c>ai2_dopath</c>, <c>ai2_doalarm</c>,
 /// <c>ai2_setjobstate</c>, <c>ai2_setmovementmode</c>, <c>ai2_makeignoreplayer</c>, <c>ai2_passive</c> (and its names
 /// <c>chr_neutral</c>, <c>chr_freeze</c>), <c>ai2_allpassive</c> and <c>ai2_attack</c>. Commands on a character without
 /// a scripted brain (the player) do nothing, as most <c>ai2_*</c> commands ignore her [L]. A revived character's brain
@@ -341,6 +410,7 @@ public sealed class ScriptedBrains : ILevelSystem
                        | (brain.OnJob ? 1 << 11 : 0));
             hasher.Add(brain.ForcedTarget?.Id ?? -1);
             hasher.Add(brain.Alarm?.Id ?? -1);
+            hasher.Add(brain.Errand?.Index ?? -1);
         }
     }
 

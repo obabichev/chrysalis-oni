@@ -9,10 +9,12 @@ using P = OniNextgen.Formats.Templates.PathPointType;
 
 namespace OniNextgen.Formats.Tests.Simulation;
 
-/// <summary>R-Path's states, R-StandIn, the path commands (scripted-characters.md §6.1, §16; spec §7.3, §7.15).</summary>
+/// <summary>R-Path's states, the body of the AI (perception decides whom it fights), the path commands (scripted-characters.md §6.1, §16; spec §7.3, §7.15).</summary>
 public class ScriptedBrainTests
 {
-    private static readonly FlagObject[] Flags = { Flag(1, 0, 50, facing: 90), Flag(2, 0, 120), Flag(3, 0, 2000) };
+    /// <summary>Flags 4 and 5 are 100 units behind and in front of a walker standing on flag 1 (which faces +X).</summary>
+    private static readonly FlagObject[] Flags =
+        { Flag(1, 0, 50, facing: 90), Flag(2, 0, 120), Flag(3, 0, 2000), Flag(4, -100, 50), Flag(5, 100, 50) };
 
     /// <summary>The job: guard flag 1 (where the walker stands) for ever.</summary>
     private static readonly PatrolPath Job = Path("job", 5, new PathPoint(P.Guard, Flag: 1, Frames: 0));
@@ -114,39 +116,41 @@ public class ScriptedBrainTests
     }
 
     [Fact]
-    public void It_fights_the_nearest_hostile_with_the_path_suspended_and_resumes_180_ticks_after_losing_it()
+    public void It_does_not_fight_a_hostile_it_has_not_perceived()
     {
-        // A Syndicate walker on an errand, 50 units from Konoko: it fights her; she leaves; 180 ticks later the errand goes on.
-        var (world, walker, brain) = Patroller(CharacterTeam.Syndicate);
+        // A Syndicate guard facing +X; Konoko stands still 100 units behind it: unseen, unheard. In front of it she is seen.
+        var (world, _, brain) = Patroller(CharacterTeam.Syndicate);
         world.Scripts.Execute("chr_invincible 0 1");
-        world.Scripts.Execute("ai2_dopath walker errand");
-        world.Step();
-        int seen = world.Tick;   // the brains' tick of that step
-        Assert.True(brain.Fighting);
-        Assert.Equal("fight konoko", brain.Activity);
-        Assert.Equal(1, brain.Current!.Index);   // its instant mode point ran, the move waits
+        world.Scripts.Execute("chr_teleport 0 4");
+        Run(world, 600);
+        Assert.False(brain.Fighting);
+        Assert.Equal(AiState.Job, brain.State);
+        Assert.Equal(AiAwareness.Unaware, brain.Awareness);
+        Assert.Null(brain.Ai.Knowledge.Top);
+        Assert.Equal("path job #0", brain.Activity);
 
-        world.Scripts.Execute("chr_teleport 0 3");   // 2000 units away: out of range
-        RunUntil(world, () => !brain.Fighting);
-        Assert.Equal(seen + ScriptedBrain.ResumeTicks, world.Tick);
-        RunUntil(world, () => brain.OnJob);   // the errand ran to its end, back to the job
+        world.Scripts.Execute("chr_teleport 0 5");
+        RunUntil(world, () => brain.Fighting, AiVision.LookPeriod + 2);
+        Assert.Equal("fight konoko", brain.Activity);
+        Assert.Equal(AiAwareness.Alerted, brain.Awareness);
+        Assert.Equal(ContactKind.Sight, brain.Ai.Knowledge.Top!.Kind);
     }
 
     [Fact]
-    public void It_does_not_notice_a_hostile_behind_a_shut_door_until_the_door_opens()
+    public void It_does_not_see_a_hostile_behind_a_shut_door_until_the_door_opens()
     {
-        // R-ClearLine: the same walker and Konoko, a shut door (a solid piece) across the 50 units between them.
+        // The same guard and Konoko 100 units in front of it, a shut door (a solid piece) across the line between them.
         var door = new PieceKey(PieceKind.Door, 7001);
-        var collision = BoxCollisionWorld.Flat().AddPiece(door, new Box(new Vector3(-100, 0, 24), new Vector3(100, 60, 26)));
+        var collision = BoxCollisionWorld.Flat().AddPiece(door, new Box(new Vector3(60, 0, -100), new Vector3(62, 60, 200)));
         var (world, _, brain) = Patroller(CharacterTeam.Syndicate, collision);
         world.Scripts.Execute("chr_invincible 0 1");
-        Run(world, 30);
+        world.Scripts.Execute("chr_teleport 0 5");
+        Run(world, 300);
         Assert.False(brain.Fighting);
         Assert.Equal("path job #0", brain.Activity);
 
         collision.SetPiece(door, false, false);   // the door opens
-        world.Step();
-        Assert.True(brain.Fighting);
+        RunUntil(world, () => brain.Fighting, AiVision.LookPeriod + 2);
         Assert.Equal("fight konoko", brain.Activity);
     }
 
@@ -193,21 +197,25 @@ public class ScriptedBrainTests
     }
 
     [Fact]
-    public void Two_ais_of_hostile_teams_fight_each_other_by_themselves()
+    public void Two_ais_of_hostile_teams_fight_once_they_see_each_other()
     {
-        // TCTF against Syndicate, far from Konoko (the training's demo fight).
+        // TCTF against Syndicate far from Konoko, both facing +X: the cop sees the thug 40 units ahead and attacks; the
+        // thug, its back to the cop, fights back once hit (the training's demo fight).
         var cop = SpawnTests.Placement(2, "cop", x: 1000, team: CharacterTeam.TCTF);
         var thug = SpawnTests.Placement(3, "thug", x: 1040, team: CharacterTeam.Syndicate);
         var world = LevelWorlds.World(LevelWorlds.Data(new[] { "func void main(void)\n{\nai2_spawn cop\nai2_spawn thug\n}" },
             placements: new[] { LevelWorlds.Player(), cop, thug }));
         world.Start();
-        world.Step();
         var copBrain = (ScriptedBrain)world.Characters.Find(BslValue.Of("cop"))!.Brain;
         var thugBrain = (ScriptedBrain)world.Characters.Find(BslValue.Of("thug"))!.Brain;
-        Assert.Equal(("fight thug", "fight cop"), (copBrain.Activity, thugBrain.Activity));
-        int health = world.Characters.Find(BslValue.Of("thug"))!.Fighter.Health + world.Characters.Find(BslValue.Of("cop"))!.Fighter.Health;
+        RunUntil(world, () => copBrain.Fighting, AiVision.LookPeriod + 2);
+        Assert.Equal("fight thug", copBrain.Activity);
+        Assert.False(thugBrain.Fighting);
+        RunUntil(world, () => thugBrain.Fighting, 600);
+        Assert.True(thugBrain.Ai.Knowledge.Find(world.Characters.Find(BslValue.Of("cop"))!.Fighter)!.HurtUs);
+        int health = world.Characters.All.Where(c => c.Index > 0).Sum(c => c.Fighter.Health);
         Run(world, 900);
-        Assert.True(world.Characters.All.Where(c => c.Index > 0).Sum(c => c.Fighter.Health) < health);   // blows landed
+        Assert.True(world.Characters.All.Where(c => c.Index > 0).Sum(c => c.Fighter.Health) < health);   // more blows landed
     }
 
     [Fact]

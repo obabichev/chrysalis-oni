@@ -158,9 +158,11 @@ public sealed class LevelWorld
         // R-Hearing: before the AI systems, so the Perception phase hands them this tick's noises first.
         Add(Noise = new AiNoiseChannel(this));
         Add(Characters = new ScriptCharacters(this));
-        // R-StandIn: every created AI gets the scripted brain (also those created inside Start, before main runs).
+        // Every created AI gets the scripted brain (also those created inside Start, before main runs).
         Add(Brains = new ScriptedBrains(this));
         Characters.BrainFactory = c => new ScriptedBrain(this, c, new SparringSettings { Seed = c.Index });
+        // Ruling "Perception phase": after the noise channel, so the AIs hear the noises it has just handed over.
+        Add(Ai = new AiSystem(this));
         Add(Overrides = new CharacterOverrides(this));
         Add(new TriggerVolumes(this));
         Add(new LaserTriggers(this));
@@ -261,8 +263,11 @@ public sealed class LevelWorld
     /// <summary>What <c>lock_keys</c> and <c>input</c> let through of the player's controls; applied before the brains think.</summary>
     public InputLock InputLock { get; } = new();
 
-    /// <summary>The scripted brains' commands and their unstick log (R-Path, R-StandIn).</summary>
+    /// <summary>The scripted brains' commands and their unstick log (R-Path, R-Alarm).</summary>
     public ScriptedBrains Brains { get; }
+
+    /// <summary>The AIs' perception: hits, noises and looks become knowledge in the Perception phase (R-Vision, R-Hearing).</summary>
+    public AiSystem Ai { get; }
 
     /// <summary><c>ai2_allpassive</c>: no scripted brain thinks (the scripts' switch; a cutscene has its own, <see cref="AiPassive"/>).</summary>
     public bool AllPassive { get; set; }

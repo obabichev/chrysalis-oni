@@ -164,9 +164,9 @@ gunshot noise within 40 units of the eye, else strong; anonymous at the noise wi
 second character (the victim of a hit, a throw or a shot, the shouting victim) at its place; never on the hearer
 itself or on a dead character. The 6-in-240 promotion counts, per hearer and cause, a run of unimportant noises each
 within 240 ticks of the previous; the sixth is interesting (the original counts the gaps, one noise later, and any
-other contact on the cause restarts the run [L]). Note [L]: the original posts an unimportant noise as a strong
-contact too, so a hostile's footstep heard at low alert draws a 30-tick glance; whether 5b-1 keeps that is decided
-with the brain (Task 9).
+other contact on the cause restarts the run [L]). As in the original [L] (the user's choice: original
+behaviour), every heard unimportant noise about a hostile is a strong contact: at lull alert it changes nothing, at
+low alert or above it draws a 30-tick glance (the brain, §2.3).
 
 ### 2.3 Knowledge and awareness [L]
 
@@ -201,6 +201,23 @@ sounds without a cause, as in the original [L]; forgotten and dead contacts stay
 ticks the AI spends on its job (idle or patrolling, not locked in a path), as the original's decay runs only in those
 states [L]; a raise to the same level restarts it; combat becomes high when the fight ends; `ai2_setalert` may set any
 level, even below the CHAR minimum [L] (the decay then stays where it is).
+
+As built (5b-1, `AiBrain`, `AiSystem`): the Perception phase runs each living, non-passive AI in creation order: its
+clock and decays, the previous tick's hits and shots that hurt it (not by a friend), the previous tick's noises it
+hears (about characters hostile either way, the player unless ignored; noises without a cause only when danger, melee
+or gunshot; a run of six unimportant ones from one cause each within 240 ticks becomes interesting), and its look on
+the schedule of §2.1 (every 5 ticks in combat). Only knowledge about its most important contact moves the state
+machine. Glances and looks turn the body (no separate head, §9). The pursuit's checks use straight-line distances:
+before the glance and after it from where the AI stands to the contact, after the look-around and for a new target
+from where it left its job (5b-2: path distances). Wait, Move and Hunt stand still. A dead contact is walked to and
+looked at for InvestigateBodyDelay, then the AI returns to its job (the original went back to the body again and again
+[L]: fixed). Characters without a CHAR placement get the original's defaults [L]: alert lull / lull / low / medium,
+pursuit Move / Forget / Hunt / Look, ReturnToJob, the built-in combat profile. Non-combatants neither fight nor pursue
+(their panic: §3). Measured on box worlds with level 1's real classes (both sets): Konoko walking up to 30 units
+behind a guard is never heard (the walk's 25); walking to 20 units behind it, a lull guard hears 4 footsteps and does
+nothing, a low guard glances at the first and fights 18 ticks later; sprinting up behind a low guard draws a glance
+(sprint footsteps: interesting, 100) and combat 9 ticks later; a shot investigated 150 units away is reached after 207
+ticks and forgotten 4,500 ticks later (strong 900 + weak 3,600; the decay pauses on the way).
 
 A friendly or neutral contact only draws a lazy glance. Non-hostile characters become hostile if they hurt the AI
 by more than half its health, or hurt it while no threat is near (hostility wears off after 900 ticks), or if the
@@ -401,19 +418,22 @@ level 2's path legs cross geometry, `scripted-characters.md` §14); no rooms, no
 character avoidance, no path distance for hearing or pursuit limits. The playthrough's unstick set (level 1
 `Alarm_Bay4_Striker_1/2`; level 2 `partner_cop_1/2`) is the first test set.
 
-## 6. What our code has today (5a, `src/OniNextgen.Simulation`)
+## 6. What our code has today (5b-1, `src/OniNextgen.Simulation`)
 
-- `Level/ScriptedBrain.cs`: job + current path, passive, ignore-player, forced target, alarm run; while not locked
-  in it fights the nearest hostile within **300 units through walls** via `SparringBrain` and resumes its path after
-  180 ticks without one. No perception, alert, startle, pursuit, panic, knowledge, profiles, alarm groups.
+- `Ai/`: the AI-noise channel and its emitters (`AiNoise.cs`), vision (`AiVision.cs`), knowledge and alert
+  (`AiKnowledge.cs`, `AiAlert.cs`), hearing (`AiHearing.cs`), the per-character profile (`AiProfile.cs`: class AI block,
+  CMBT profile, CHAR alert, pursuit, lost behaviour, alarm groups, flags, seed), the state machine (`AiBrain.cs`: job,
+  glance, pursuit, combat, alarm) and the Perception phase (`AiSystem.cs`).
+- `Level/ScriptedBrain.cs`: the body: job + current path, passive, ignore-player, forced target (`ai2_attack`, 5a),
+  alarm run (5a stand-in); it carries out its `AiBrain`'s decisions (pursuit errands, turns, the sparring brain against
+  the AI's one target). The 5a nearest-hostile trigger (300 units, R-ClearLine) is gone.
 - `SparringBrain.cs`: melee picks single moves/combos of its class by reach, blocks by an aggression setting;
   armed: R-AIWeapon (prediction, skill error, bursts, reload, pickup when standing next to a gun). No MELE/CMBT
   data, no tokens, no difficulty factors.
 - `Level/PathFollower.cs`: PATR semantics, straight movement, unstick.
 - `Sound/SoundState.cs`: records audio-radius `SoundEvent`s for "5b hearing" — the wrong source (§2.2).
-- Read but unused: CHAR alert/alarm/pursuit/profile fields (`CharObject`), ONCC AI block partly (targeting and
-  weapon skills only). Not read: CMBT, MELE, AKVA grids/AKAA, impact-effect AI sound fields, door AI sound fields,
-  ONWC AI sound radius, ONGS difficulty factors other than health.
+- Not read: MELE, AKVA grids/AKAA. Read but unused: the CMBT range bands and behaviours, the ONGS difficulty
+  factors (5b-3, 5b-4).
 - Registered `ai2_*`: spawn, dopath, setjobstate, setmovementmode, makeignoreplayer, passive/allpassive, doalarm,
   attack, takecontrol, active/inactive. Stubs: tripalarm, setalert, movetoflag, lookatchar and the rest.
 

@@ -499,14 +499,14 @@ Blocked segments that matter for finishing level 1 or starting level 2:
   engine's default arrival tolerance is not in the data.
 - **R-Guard (5a):** a guard point turns the character to the flag's facing and, for its frames, sweeps the head
   (not the body) ±angle/2 slowly; no perception (5b).
-- **R-StandIn:** an AI with no lock-in path point active, not passive, not ignoring the player (or the target is not
-  the player), uses the sparring brain against the nearest **hostile** (§11) living character within the
-  brain's range and in sight (R-ClearLine, combat.md: the pelvis-to-pelvis segment meets no solid surface, so not
-  through a wall or a shut door; the 5a stand-in for 5b's perception) — the player or another AI (level 1's demo
-  fight, level 2's cops). While it fights, its path is
-  suspended; when no hostile is in range for 180 ticks it resumes the path (ReturnToNearest: nearest movement
-  point). `ai2_attack c t` forces t as its target until t dies. `ai2_makeignoreplayer c 1` removes the player from
-  its candidates.
+- **R-StandIn (5a; superseded in 5b-1 by perception, ai.md §2–§3, `AiBrain`):** an AI with no lock-in path point
+  active, not passive, not ignoring the player (or the target is not the player), used the sparring brain against the
+  nearest **hostile** (§11) living character within the brain's range and in sight (R-ClearLine) and resumed its path
+  180 ticks after losing it. Since 5b-1 an AI fights only after a definite contact (a central sight, a melee or
+  gunshot noise within 40 units) or being hit, against the one target its `AiBrain` names; a pursuit or a fight
+  suspends the path, which resumes from the nearest movement point (ReturnToNearest) when the AI is back on its job.
+  `ai2_attack c t` still forces t as its target until t dies (Task 11 makes it a forced contact).
+  `ai2_makeignoreplayer c 1` hides the player from its perception.
 - **R-Alarm (5a stand-in):** `ai2_doalarm c id` makes c run (straight, R-Move) to console `id`'s position and use
   it (its console script runs as if pressed) on arrival; id 0 or missing: the nearest alarm console. Gives up
   after 1,200 ticks. `ai2_tripalarm` is a no-op with a warning (5b).
