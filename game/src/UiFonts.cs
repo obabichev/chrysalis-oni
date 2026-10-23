@@ -37,6 +37,8 @@ public static class UiFonts
     private static OniFontFamily? _family;
     private static Encoding? _encoding;
     private static readonly Dictionary<(int Size, OniFontStyle Style, int Factor), FontFile> Bitmaps = new();
+    private static readonly Dictionary<(int Size, bool Bold, float Scale), UiFont> Chosen = new();
+    private static bool? _usesBitmap;
 
     /// <summary>The UI font (system families).</summary>
     public static Font Default => _default ??= Make(400);
@@ -45,13 +47,24 @@ public static class UiFonts
     public static Font Bold => _bold ??= Make(700);
 
     /// <summary>The <c>classic_bitmap_font</c> setting: always the decoded bitmap font (when the data has one).</summary>
-    public static bool Classic { get; set; }
+    public static bool Classic
+    {
+        get => _classic;
+        set
+        {
+            _classic = value;
+            _usesBitmap = null;
+            Chosen.Clear();
+        }
+    }
+
+    private static bool _classic;
 
     /// <summary>Tahoma is installed (macOS, Windows).</summary>
-    public static bool SystemTahoma => _systemTahoma ??= OS.GetSystemFontPath("Tahoma").Length > 0;
+    public static bool SystemTahoma => _systemTahoma ??= FontChoice.IsTahoma(OS.GetSystemFontPath("Tahoma"));
 
     /// <summary>The bitmap font is drawn: chosen, or no system Tahoma; and the data had one.</summary>
-    public static bool UsesBitmap => (Classic || !SystemTahoma) && _family is { Fonts.Count: > 0 };
+    public static bool UsesBitmap => _usesBitmap ??= FontChoice.UsesBitmap(Classic, SystemTahoma, _family?.Fonts.Count ?? 0);
 
     /// <summary>What the UI shows as its font, for the log.</summary>
     public static string Describe() => UsesBitmap ? $"bitmap {_family!.Name} from the data" : SystemTahoma ? "system Tahoma" : "system fallback families";
@@ -62,12 +75,22 @@ public static class UiFonts
         if (ReferenceEquals(family, _family) && Equals(encoding, _encoding)) return;
         _family = family;
         _encoding = encoding;
+        _usesBitmap = null;
+        Chosen.Clear();
         foreach (var font in Bitmaps.Values) font.Dispose();
         Bitmaps.Clear();
     }
 
     /// <summary>The font for original point size <paramref name="size"/> at <paramref name="scale"/> screen pixels per original pixel.</summary>
     public static UiFont At(int size, bool bold, float scale)
+    {
+        // Cached per size, weight and scale: the HUD asks for the same few every frame.
+        if (Chosen.TryGetValue((size, bold, scale), out var chosen)) return chosen;
+        if (Chosen.Count > 256) Chosen.Clear();
+        return Chosen[(size, bold, scale)] = Choose(size, bold, scale);
+    }
+
+    private static UiFont Choose(int size, bool bold, float scale)
     {
         if (UsesBitmap && _family!.Nearest(size, bold ? OniFontStyle.Bold : OniFontStyle.Plain) is { } font)
         {
@@ -141,10 +164,12 @@ public static class UiFonts
             }
         file.SetTextureImage(0, cache, 0, Image.CreateFromData(atlasWidth, atlasHeight, false, Image.Format.La8, pixels));
         var encoding = _encoding ?? Encoding.Latin1;
+        var mapped = new HashSet<int>();
         foreach (var (g, gx, gy) in places)
         {
             string text = g.Code < 256 ? encoding.GetString(new[] { (byte)g.Code }) : ((char)g.Code).ToString();
-            if (text.Length != 1) continue;
+            // An undefined byte decodes to '?' or U+FFFD: never let it overwrite the real glyph of that character.
+            if (text.Length != 1 || text[0] == '\uFFFD' || text[0] == '?' && g.Code != '?' || !mapped.Add(text[0])) continue;
             int index = text[0];
             file.SetGlyphAdvance(0, px, index, new Vector2(g.Advance * factor, 0));
             file.SetGlyphOffset(0, cache, index, new Vector2(-g.OriginX * factor, -g.OriginY * factor));

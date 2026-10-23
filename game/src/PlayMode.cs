@@ -51,6 +51,7 @@ public partial class PlayMode : Node3D
     private WeaponRack _rack = new();
     private bool _pendingRack;
     private readonly List<FighterView> _views = new();
+    private readonly Dictionary<Fighter, FighterView> _viewOf = new();   // the HUD's head lookup, every frame
     private readonly Dictionary<Character, CharacterAssets> _assets = new();
     private readonly Dictionary<string, CombatClass> _classes = new(StringComparer.Ordinal);
     private readonly Dictionary<WorldItem, ItemView> _items = new();
@@ -437,6 +438,7 @@ public partial class PlayMode : Node3D
         _hudLayer.Sync(null, 1);
         foreach (var view in _views) view.Free();
         _views.Clear();
+        _viewOf.Clear();
         foreach (var item in _items.Values) item.Free();
         _items.Clear();
         _particles?.Free();
@@ -507,6 +509,7 @@ public partial class PlayMode : Node3D
         if (view is null) return;
         view.Free();
         _views.Remove(view);
+        _viewOf.Remove(fighter);
     }
 
     /// <summary>
@@ -565,6 +568,7 @@ public partial class PlayMode : Node3D
         {
             view.Free();
             _views.Remove(view);
+            _viewOf.Remove(view.Fighter);
         }
         foreach (var fighter in fighters)
             if (_views.All(v => v.Fighter != fighter) && _levelWorld!.Data.Classes.TryGetValue(fighter.Name, out var combatClass))
@@ -578,7 +582,9 @@ public partial class PlayMode : Node3D
             _assets[character] = assets = CharacterBuilder.Prepare(character, _textures);
             assets.SetLit(_lit);
         }
-        _views.Add(new FighterView(fighter, assets, _weaponAssets, this));
+        var made = new FighterView(fighter, assets, _weaponAssets, this);
+        _views.Add(made);
+        _viewOf[fighter] = made;
     }
 
     public override void _PhysicsProcess(double delta)
@@ -1072,8 +1078,7 @@ public partial class PlayMode : Node3D
     /// <summary>The head of a fighter's view in engine space (its head part; above the pelvis for a short body), null without a view.</summary>
     private Vector3? HeadOf(Fighter fighter)
     {
-        var view = _views.FirstOrDefault(v => v.Fighter == fighter);
-        if (view is null || !view.Built.Root.Visible) return null;
+        if (!_viewOf.TryGetValue(fighter, out var view) || !view.Built.Root.Visible) return null;
         var parts = view.Built.Parts;
         return parts.Length > HeadPart ? parts[HeadPart].GlobalPosition : view.Built.PelvisPosition + new Vector3(0, 0.7f, 0);
     }

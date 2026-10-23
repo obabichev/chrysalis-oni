@@ -127,11 +127,8 @@ public static class HudDial
     public static string Timer(int ticksLeft)
     {
         ticksLeft = Math.Max(0, ticksLeft);
-        if (ticksLeft < 600)
-        {
-            int tenths = (ticksLeft + 5) / 6;
-            return $"0:{tenths / 10:00}.{tenths % 10}";
-        }
+        int tenths = (ticksLeft + 5) / 6;
+        if (tenths < 100) return $"0:{tenths / 10:00}.{tenths % 10}";
         int seconds = (ticksLeft + 59) / 60;
         return $"{seconds / 60}:{seconds % 60:00}";
     }

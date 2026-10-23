@@ -67,7 +67,8 @@ public static class OniTextLayout
         foreach (var line in lines)
         {
             float top = origin.Y + line.Y;
-            if (top + line.Height <= clipTop || top >= clipBottom) continue;
+            // Only whole lines: a line cut by the area's bottom would run into the button below it.
+            if (top < clipTop - 0.5f || top + line.Height > clipBottom + 0.5f) continue;
             foreach (var (text, font, colour, x) in line.Runs)
             {
                 var at = new Vector2(origin.X + x, top + line.Ascent);

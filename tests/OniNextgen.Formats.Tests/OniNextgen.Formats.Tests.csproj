@@ -17,6 +17,7 @@
     <Compile Include="..\..\game\src\ViewerArgs.cs" Link="Viewer\ViewerArgs.cs" />
     <Compile Include="..\..\game\src\Playback.cs" Link="Viewer\Playback.cs" />
     <Compile Include="..\..\game\src\IntroConversion.cs" Link="Viewer\IntroConversion.cs" />
+    <Compile Include="..\..\game\src\FontChoice.cs" Link="Viewer\FontChoice.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\OniNextgen.Formats\OniNextgen.Formats.csproj" />

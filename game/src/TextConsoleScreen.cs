@@ -172,7 +172,10 @@ public sealed partial class TextConsoleScreen : Control
             var (k, _) = Fit;
             var page = _console.Pages[_page];
             var area = TextArea;
-            if (page.Picture is { } name)
+            // A page without a picture keeps the nearest earlier page's (sound.md §5.5; the reader already carries it over).
+            string? name = null;
+            for (int p = _page; p >= 0 && name is null; p--) name = _console.Pages[p].Picture;
+            if (name is not null)
             {
                 _picture = Hud.Named("TXMP" + name);
                 _pictureStretched = _picture is null;

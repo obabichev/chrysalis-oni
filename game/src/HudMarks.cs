@@ -23,6 +23,7 @@ public sealed class HudMarks
     public const float BarWidth = 0.09f, BarHeight = 0.008f, BarAbove = 0.25f;
 
     private readonly EngagementTracker<Fighter> _engagement = new();
+    private readonly Vector2[] _diamond = new Vector2[4], _inner = new Vector2[4], _arrow = new Vector2[3], _arrowEdge = new Vector2[4];
 
     /// <summary>The head position of a fighter's view (engine space), null without a view.</summary>
     public Func<Fighter, Vector3?> HeadOf { get; set; } = _ => null;
@@ -109,10 +110,14 @@ public sealed class HudMarks
 
         // The icon: a diamond with a dot, outlined.
         float r = 20 * scale;
-        var diamond = new[] { at + new Vector2(0, -r), at + new Vector2(r * 0.8f, 0), at + new Vector2(0, r), at + new Vector2(-r * 0.8f, 0) };
+        var diamond = _diamond;
+        diamond[0] = at + new Vector2(0, -r);
+        diamond[1] = at + new Vector2(r * 0.8f, 0);
+        diamond[2] = at + new Vector2(0, r);
+        diamond[3] = at + new Vector2(-r * 0.8f, 0);
         c.DrawColoredPolygon(diamond, MarkerEdge with { A = MarkerEdge.A * alpha });
-        var inner = diamond.Select(p => at + (p - at) * 0.72f).ToArray();
-        c.DrawColoredPolygon(inner, MarkerColour with { A = alpha });
+        for (int i = 0; i < 4; i++) _inner[i] = at + (diamond[i] - at) * 0.72f;
+        c.DrawColoredPolygon(_inner, MarkerColour with { A = alpha });
         c.DrawCircle(at, 3.2f * scale, MarkerEdge with { A = MarkerEdge.A * alpha });
 
         if (!place.OnScreen)
@@ -121,9 +126,15 @@ public sealed class HudMarks
             var d = Vector2.FromAngle(place.ArrowAngle);
             var side = new Vector2(-d.Y, d.X);
             var tip = at + d * (r + 14 * s);
-            var arrow = new[] { tip, tip - d * 11 * s + side * 8 * s, tip - d * 11 * s - side * 8 * s };
+            var arrow = _arrow;
+            arrow[0] = tip;
+            arrow[1] = tip - d * 11 * s + side * 8 * s;
+            arrow[2] = tip - d * 11 * s - side * 8 * s;
             c.DrawColoredPolygon(arrow, MarkerColour with { A = alpha });
-            c.DrawPolyline(new[] { arrow[0], arrow[1], arrow[2], arrow[0] }, MarkerEdge with { A = MarkerEdge.A * alpha }, 1.5f * s, true);
+            _arrowEdge[0] = _arrowEdge[3] = arrow[0];
+            _arrowEdge[1] = arrow[1];
+            _arrowEdge[2] = arrow[2];
+            c.DrawPolyline(_arrowEdge, MarkerEdge with { A = MarkerEdge.A * alpha }, 1.5f * s, true);
         }
 
         // The distance below the icon.

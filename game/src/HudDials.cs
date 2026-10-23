@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using OniNextgen.Formats.Domain;
+using OniNextgen.Formats.Templates;
 using OniNextgen.Simulation;
 using OniNextgen.Simulation.Presentation;
 using OniTexture = OniNextgen.Formats.Domain.Texture;
@@ -18,8 +20,8 @@ namespace OniNextgen.Game;
 /// (R-AmmoNumber). The health dial (bottom-right) shows health counter-clockwise from 9 o'clock in the game settings'
 /// colour ramp (pulsing below 30 %), over-health from 12 o'clock, the hypo fore-shadow and the damage after-shadow, up to
 /// six hypos, the hit quadrants (the attacker's side, ahead at the top), the LSI and the countdown. Elements flash with
-/// <c>ui_flash_element</c>; <c>ui_show_element left/right</c> hides the weapon/health dial. F1 (with the controls help)
-/// shows the original help pictures and labels. Shields and cloaks have no runtime amount in the simulation yet, so their
+/// <c>ui_flash_element</c>; <c>ui_show_element left/right</c> hides the weapon/health dial. H shows the original help
+/// pictures and labels. Shields and cloaks have no runtime amount in the simulation yet, so their
 /// arcs stay empty. Bearings (compass, hits) are relative to the camera's heading, which is what the player steers by.
 /// </summary>
 public sealed class HudDials
@@ -38,13 +40,13 @@ public sealed class HudDials
 
     private readonly HealthMeter _health = new();
     private readonly int[] _hitAt = { int.MinValue, int.MinValue, int.MinValue, int.MinValue };
-    private HitEvent? _seenHit;
-    private ShotEvent? _seenShot;
+    /// <summary>The hit and shot events already lit (reference identity), pruned when large.</summary>
+    private readonly HashSet<object> _seen = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The reference-to-screen scale of this frame.</summary>
     public float Scale { get; private set; } = 1;
 
-    /// <summary>Show the original help pictures and labels (F1).</summary>
+    /// <summary>Show the original help pictures and labels (H).</summary>
     public bool HelpShown { get; set; }
 
     /// <summary>The weapon dial's centre and the health dial's centre this frame (screen pixels).</summary>
@@ -58,8 +60,7 @@ public sealed class HudDials
     {
         _health.Update(int.MinValue, 1, 1, 0);
         Array.Fill(_hitAt, int.MinValue);
-        _seenHit = null;
-        _seenShot = null;
+        _seen.Clear();
     }
 
     /// <summary>Takes the world's state for this frame: the meter's shadows, new hits on her, the layout.</summary>
@@ -73,16 +74,19 @@ public sealed class HudDials
         (WeaponCentre, HealthCentre) = f.Settings.HudMirror ? (right, left) : (left, right);
         if (f.Player is not { } player) return;
         _health.Update(f.World.Tick, player.Health, player.MaxHealth, player.PendingHypo, f.Ui.Health.BoostedHealth);
-        if (player.LastHit is { } hit && !ReferenceEquals(hit, _seenHit))
-        {
-            _seenHit = hit;
-            if (hit.Victim == player && hit.Attacker != player) Light(f, hit.Attacker.Position, hit.Tick);
-        }
-        if (player.LastShot is { } shot && !ReferenceEquals(shot, _seenShot))
-        {
-            _seenShot = shot;
-            if (shot.Victim == player && shot.Owner is { } owner && owner != player) Light(f, owner.Position, shot.Tick);
-        }
+        // Her own records and every attacker's: a record is overwritten by the next exchange of either participant, so
+        // a blow on her in the same tick as one of hers on someone else is still in the attacker's record.
+        if (_seen.Count > 512) _seen.Clear();
+        Consider(f, player, player.LastHit, player.LastShot);
+        var fighters = f.World.Combat.Fighters;
+        for (int i = 0; i < fighters.Count; i++)
+            if (fighters[i] != player) Consider(f, player, fighters[i].LastHit, fighters[i].LastShot);
+    }
+
+    private void Consider(HudFrame f, Fighter player, HitEvent? hit, ShotEvent? shot)
+    {
+        if (hit is not null && hit.Victim == player && hit.Attacker != player && _seen.Add(hit)) Light(f, hit.Attacker.Position, hit.Tick);
+        if (shot is { Owner: { } owner } && shot.Victim == player && owner != player && _seen.Add(shot)) Light(f, owner.Position, shot.Tick);
     }
 
     private void Light(HudFrame f, System.Numerics.Vector3 attacker, int tick)
@@ -125,8 +129,9 @@ public sealed class HudDials
         }
         c.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
         if (!HelpShown) return;
-        foreach (bool weaponSide in new[] { true, false })
+        for (int side = 0; side < 2; side++)
         {
+            bool weaponSide = side == 0;
             string? name = weaponSide ? f.Ui.Help.LeftPicture : f.Ui.Help.RightPicture;
             if (name is null || f.UploadArt(name) is not { } picture) continue;
             var (origin, mirrored) = HelpOrigin(f, weaponSide);
@@ -202,21 +207,22 @@ public sealed class HudDials
         float s = Scale;
         var big = UiFonts.At(27, true, s);
         var small = UiFonts.At(11, true, s);
+        var spareFont = UiFonts.At(13, true, s);
         float alpha = (player.Holstered ? 0.55f : 1) * Flash(f, "ammo");
         float edge = right ? WeaponCentre.X - (HudDial.Size / 2 + 6) * s : WeaponCentre.X + (HudDial.Size / 2 + 6) * s;
         float baseline = WeaponCentre.Y + 6 * s;
         var colour = weapon.Magazine == 0 && !weapon.InfiniteAmmo ? new Color(1f, 0.25f, 0.15f, alpha) : new Color(1, 1, 1, alpha);
         var shadow = new Color(0, 0, 0, 0.7f * alpha);
         bool infinite = InfiniteMagazine(weapon) || weapon.InfiniteAmmo;
-        string magazine = $"/{weapon.Class.Data.MaxShots}";
-        float numberWidth = infinite ? big.Size * 1.1f : big.Width(weapon.Magazine.ToString());
+        string magazine = Cached(ref _maxText, (int)weapon.Class.Data.MaxShots, "/");
+        string number = Cached(ref _roundsText, weapon.Magazine, "");
+        float numberWidth = infinite ? big.Size * 1.1f : big.Width(number);
         float slashWidth = infinite ? 0 : small.Width(magazine);
         float total = numberWidth + 3 * s + slashWidth;
         float x = right ? edge - total : edge;
         if (infinite) DrawInfinity(c, new Vector2(x + numberWidth / 2, baseline - big.Ascent * 0.4f), numberWidth * 0.45f, colour, s);
         else
         {
-            string number = weapon.Magazine.ToString();
             c.DrawString(big.Font, new Vector2(x, baseline) + new Vector2(1.5f, 1.5f) * s / 1.35f, number, HorizontalAlignment.Left, -1, big.Size, shadow);
             c.DrawString(big.Font, new Vector2(x, baseline), number, HorizontalAlignment.Left, -1, big.Size, colour);
             c.DrawString(small.Font, new Vector2(x + numberWidth + 3 * s, baseline), magazine, HorizontalAlignment.Left, -1, small.Size,
@@ -225,25 +231,37 @@ public sealed class HudDials
         // Spares below: the clips' or cells' count in their colour, or a spinner while reloading.
         bool cells = weapon.Class.UsesCells;
         int spares = player.Inventory.Spares(cells);
-        float line = baseline + small.Height + 2 * s;
-        var spareColour = (cells ? Cells : Ammo).Lightened(0.25f) with { A = alpha };
+        float line = baseline + spareFont.Height + 2 * s;
+        // Light, saturated and shadowed so the count reads on any background (the user found the old meter hard to read).
+        var spareColour = (cells ? Cells : Ammo).Lightened(0.45f) with { A = alpha };
         if (player.Reloading)
         {
-            var at = new Vector2(right ? edge - 8 * s : x + 8 * s, line - small.Ascent * 0.35f);
+            var at = new Vector2(right ? edge - 8 * s : x + 8 * s, line - spareFont.Ascent * 0.35f);
             float start = (float)(Time.GetTicksMsec() % 1000 / 1000.0 * Mathf.Tau);
             c.DrawArc(at, 6 * s, start, start + Mathf.Pi * 1.4f, 24, spareColour, 2.2f * s, true);
             return;
         }
-        string label = $"+{spares}";
-        float labelX = right ? edge - small.Width(label) - 12 * s : x + 12 * s;
-        var mark = new Vector2(right ? edge - 5 * s : x + 5 * s, line - small.Ascent * 0.35f);
-        c.DrawRect(new Rect2(mark - new Vector2(3, 4) * s, new Vector2(6, 8) * s), spareColour);
-        c.DrawString(small.Font, new Vector2(labelX, line), label, HorizontalAlignment.Left, -1, small.Size, spareColour);
+        string label = Cached(ref _sparesText, spares, "+");
+        float labelX = right ? edge - spareFont.Width(label) - 14 * s : x + 14 * s;
+        var mark = new Vector2(right ? edge - 6 * s : x + 6 * s, line - spareFont.Ascent * 0.38f);
+        c.DrawRect(new Rect2(mark - new Vector2(4, 5.5f) * s, new Vector2(8, 11) * s), shadow);
+        c.DrawRect(new Rect2(mark - new Vector2(3, 4.5f) * s, new Vector2(6, 9) * s), spareColour);
+        c.DrawString(spareFont.Font, new Vector2(labelX, line) + Vector2.One * s, label, HorizontalAlignment.Left, -1, spareFont.Size, shadow);
+        c.DrawString(spareFont.Font, new Vector2(labelX, line), label, HorizontalAlignment.Left, -1, spareFont.Size, spareColour);
+    }
+
+    private (int Value, string Text) _roundsText = (int.MinValue, ""), _maxText = (int.MinValue, ""), _sparesText = (int.MinValue, "");
+
+    /// <summary>A number's text, rebuilt only when it changes (no string per frame).</summary>
+    private static string Cached(ref (int Value, string Text) cache, int value, string prefix)
+    {
+        if (cache.Value != value) cache = (value, prefix + value);
+        return cache.Text;
     }
 
     private static void DrawInfinity(CanvasItem c, Vector2 centre, float radius, Color colour, float s)
     {
-        var points = new Vector2[49];
+        var points = InfinityPoints;
         for (int i = 0; i < points.Length; i++)
         {
             float t = i / 48f * Mathf.Tau;
@@ -252,6 +270,8 @@ public sealed class HudDials
         }
         c.DrawPolyline(points, colour, 3.2f * s, true);
     }
+
+    private static readonly Vector2[] InfinityPoints = new Vector2[49];
 
     private static bool InfiniteMagazine(Weapon weapon) => weapon.Class.Data.MaxShots >= InfiniteShots;
 
@@ -360,6 +380,18 @@ public sealed class HudDials
         return (new Vector2(centre.X - half - ox * Scale, topLeft.Y + oy * Scale), true);
     }
 
+    private (HudHelp? Help, System.Text.Encoding? Encoding, string[] Texts) _helpTexts = (null, null, Array.Empty<string>());
+
+    /// <summary>The help labels decoded once per help layout and code page.</summary>
+    private string[] HelpTexts(HudFrame f)
+    {
+        var help = f.Ui.Help;
+        var encoding = f.World.Data.Text.Encoding;
+        if (!ReferenceEquals(_helpTexts.Help, help) || !Equals(_helpTexts.Encoding, encoding))
+            _helpTexts = (help, encoding, help.Labels.Select(l => l.TextOf(encoding)).ToArray());
+        return _helpTexts.Texts;
+    }
+
     private void DrawHelpLabels(CanvasItem c, HudFrame f)
     {
         var help = f.Ui.Help;
@@ -369,7 +401,7 @@ public sealed class HudDials
         {
             bool weaponSide = i < help.LeftCount;
             var label = help.Labels[i];
-            string text = label.TextOf(f.World.Data.Text.Encoding);
+            string text = HelpTexts(f)[i];
             var (origin, mirrored) = HelpOrigin(f, weaponSide);
             float lx = mirrored ? HudDial.Size - label.X : label.X;
             bool alignLeft = weaponSide != mirrored;
@@ -409,9 +441,7 @@ public sealed class HudDials
     {
         int segments = Math.Max(2, (int)MathF.Ceiling(MathF.Abs(arc.Sweep) / 3));
         int n = segments + 1;
-        var points = new Vector2[2 * n];
-        var colours = new Color[2 * n];
-        var uvs = new Vector2[2 * n];
+        var (points, colours, uvs, indices) = SectorBuffers(segments);
         float size = texture is null ? HudDial.Size : texture.GetWidth();
         for (int i = 0; i < n; i++)
         {
@@ -423,6 +453,18 @@ public sealed class HudDials
             uvs[2 * i + 1] = new Vector2(0.5f, 0.5f) + d * inner / HudDial.Size * (HudDial.Size / size);
             colours[2 * i] = colours[2 * i + 1] = colour;
         }
+        RenderingServer.CanvasItemAddTriangleArray(c.GetCanvasItem(), indices, points, colours, uvs, null, null,
+            texture?.GetRid() ?? default);
+    }
+
+    private static readonly Dictionary<int, (Vector2[] Points, Color[] Colours, Vector2[] Uvs, int[] Indices)> Sectors = new();
+    private static readonly Dictionary<int, Vector2[]> Outlines = new();
+
+    /// <summary>The vertex buffers of a sector of <paramref name="segments"/> segments, reused frame to frame (the indices never change).</summary>
+    private static (Vector2[] Points, Color[] Colours, Vector2[] Uvs, int[] Indices) SectorBuffers(int segments)
+    {
+        if (Sectors.TryGetValue(segments, out var buffers)) return buffers;
+        int n = segments + 1;
         var indices = new int[segments * 6];
         for (int i = 0; i < segments; i++)
         {
@@ -434,14 +476,13 @@ public sealed class HudDials
             indices[6 * i + 4] = o + 3;
             indices[6 * i + 5] = o + 2;
         }
-        RenderingServer.CanvasItemAddTriangleArray(c.GetCanvasItem(), indices, points, colours, uvs, null, null,
-            texture?.GetRid() ?? default);
+        return Sectors[segments] = (new Vector2[2 * n], new Color[2 * n], new Vector2[2 * n], indices);
     }
 
     private static void OutlineSector(CanvasItem c, float inner, float outer, ArcSpan arc)
     {
         int segments = Math.Max(2, (int)MathF.Ceiling(MathF.Abs(arc.Sweep) / 4));
-        var points = new Vector2[2 * (segments + 1) + 1];
+        if (!Outlines.TryGetValue(segments, out var points)) Outlines[segments] = points = new Vector2[2 * (segments + 1) + 1];
         for (int i = 0; i <= segments; i++)
         {
             float t = Mathf.DegToRad(arc.Start + arc.Sweep * i / segments);

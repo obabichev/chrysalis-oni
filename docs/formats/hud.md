@@ -111,7 +111,7 @@ hides a whole dial. Arcs are triangle strips between two radii, textured from th
 | Invisibility | 51–63 | −2° → −89° (upper-right) | remaining / 1800 ticks |
 | Hit quadrants | 30–37 | −45…45, 45…135, 135…225, 225…315 | the quadrant of an incoming hit (relative to her facing) set to alpha 255, fading 3 per tick (85 ticks) |
 | LSI icon | 54 px at centre | — | while she carries the LSI; alpha 1/3 while a timer runs |
-| Timer | text at centre | — | white bold size-7: `m:ss`, `m:ss.t` under 10 s; blinks every 15 ticks under 20 s, 8 under 10 s, 4 under 5 s; `0:00.0` blinking on failure |
+| Timer | text at centre | — | white bold size-7: `m:ss`, `m:ss.t` under 10 s (we show `0:10` until the tenths read below 10.0); blinks every 15 ticks under 20 s, 8 under 10 s, 4 under 5 s; `0:00.0` blinking on failure |
 
 Flashing (`ui_flash_element`, and the compass while a new objective is unread): alpha = 255·e^(−0.03·(t mod 60))
 (a 1-s sawtooth). `ui_fill_element` draws an element full (training).
@@ -220,7 +220,8 @@ and row 52, stretched [D: read inclusively, column 89 adds stray decoration texe
 - **R-Compass.** As §2.1 on the weapon dial, kept alongside the marker (R-Marker); the bearing is relative to the
   camera's heading (what the player steers by; the original used her facing, which the camera follows). d₀ is her
   distance when the target changed, recorded by the presentation.
-- **R-OniFont [R].** UI text uses Tahoma: the system font where installed (macOS, Windows), at the original point
+- **R-OniFont [R].** UI text uses Tahoma: the system font where installed (macOS, Windows; the lookup's file must be a
+  Tahoma file, since fontconfig answers with a substitute on Linux), at the original point
   sizes × 96/72 × a scale (dialogs: the virtual canvas scale; HUD text: 0.75 × H/480); otherwise, or with
   `[text] classic_bitmap_font`, the user's TSFT bitmaps built at run time into Godot bitmap fonts (the nearest size,
   each glyph enlarged by an integer factor into the atlas so it draws 1:1 and sharp). Both fall back to the
@@ -236,18 +237,22 @@ and row 52, stretched [D: read inclusively, column 89 adds stray decoration texe
 - **R-Messages.** Messages: the original rectangle (between the dials, bottom-anchored, at most 10 lines, Tahoma 12
   at 0.75 × H/480, centred, colour spans per R-TextMarkup). Subtitles stay **bottom-centre (modern, the user's
   choice)**, stacked above the messages when both show.
-- **R-Marker [R, modern].** While a compass target is set, the HUD is shown and no modal screen is open: an icon over
+- **R-Marker [R, modern].** While a compass target is set, no cutscene runs (letterboxed or not), and no skip or modal
+  screen is on: an icon over
   the target (flag position + 10 units) and its distance in metres (units / 10, rounded; "12 m"). On screen (inside
   the inset ellipse): at the projected point. Otherwise or behind the camera: clamped to an inset ellipse (margins
   8 % W, 10 % H) along the screen direction to the target (behind: direction mirrored), kept above the dials, with an
   arrow pointing outward. Alpha 1 beyond 2·D, fading linearly to 0 at D, where D = the `target_set` distance
-  (default 30 units). A new target or objective pulses the icon (scale 1→1.3→1 over 0.5 s, ×3). `[hud]
+  (default 30 units). A projection that is not finite (a target in the camera plane) counts as straight behind.
+  A new target or objective pulses the icon (scale 1→1.3→1 over 0.5 s, ×3). `[hud]
   target_marker` switches it.
-- **R-EnemyBar [R, modern].** A bar over a character F (not the player) that is hostile to her
-  (`Teams.Hostile(F.Team, player.Team)`) or hurt her appears when F is *engaged*: she hurt F (`LastHit.Attacker` /
-  `LastShot.Owner` = player, victim F) or F hurt her. It stays while the last engagement is at most **240 ticks (4 s)**
-  old, then fades over 30 ticks; after F dies it stays 30 ticks (the shadow drains) and fades over 30. Never over the
-  player, never while the HUD is hidden (cutscene letterbox, skip) or a modal screen is open; hidden when the head is
+- **R-EnemyBar [R, modern].** **Enemies only**: a bar over a character F that is hostile to her
+  (`Teams.Hostile(F.Team, player.Team)`; never the player, never a friend or neutral, even one whose stray shot hurt
+  her) appears when F is *engaged*: she hurt F (`LastHit.Attacker` / `LastShot.Owner` = player, victim F) or F hurt
+  her (read from her records and from F's own, so a second exchange in the same tick does not hide it). It stays while
+  the last engagement is at most **240 ticks (4 s)** old, then fades over 30 ticks; after F dies it stays 30 ticks
+  (the shadow drains) and fades over 30. Never over the player, never during a cutscene (`begin_cutscene` …
+  `end_cutscene`, letterboxed or not; what happens in one engages nobody), a skip or a modal screen; hidden when the head is
   behind the camera, off screen or occluded (a physics ray from the camera). Position: the head part + 0.25 m, fixed
   screen size (0.09·H wide, 0.008·H high), fill = health/max in the §1.1 ramp, a white after-shadow draining max/180
   per tick, over-health beyond 1 as a second thin line. `[hud] enemy_bars` switches them. Engagement tracking lives in
@@ -283,8 +288,8 @@ and row 52, stretched [D: read inclusively, column 89 adds stray decoration texe
   d = d₀/2 is π/2·(1 − 1/4) = 67.5°, at d > d₀ 20°, at d < D 180°; flash alpha at t mod 60 = 30 → 255·e^−0.9 ≈ 104;
   hit fade 255 → 0 in 85 ticks.
 - Marker: target 120 units away → "12 m"; alpha 1 at 60+, 0.5 at 45, 0 at ≤ 30 (D = 30).
-- Enemy bar: hit at tick t → visible t…t+240, alpha 0.5 at t+255, 0 at t+270; never for the player or a friend that
-  never hurt her.
+- Enemy bar: hit at tick t → visible t…t+240, alpha 0.5 at t+255, 0 at t+270; never for the player, a friend or a
+  neutral (also after friendly fire); never engaged or shown inside a cutscene without a letterbox.
 
 ## 7. Implemented
 

@@ -13,7 +13,7 @@ public readonly record struct EnemyBarState(float Health, float Shadow, float Al
 /// <summary>
 /// R-EnemyBar [R, modern]: which characters show a health bar, tracked by the presentation (no simulation state). A
 /// character is engaged when the player hurt it (a hit or shot of hers on it) or it hurt her; only enemies (hostile to
-/// her) and characters that hurt her count, never the player herself. The bar stays while the last engagement is at most
+/// her) count — never the player herself, never a friend or neutral, even one whose stray shot hurt her. The bar stays while the last engagement is at most
 /// <see cref="StayTicks"/> old, then fades over <see cref="FadeTicks"/>; after a death it stays <see cref="DeathHoldTicks"/>
 /// (the shadow drains) and fades over <see cref="FadeTicks"/>. The white after-shadow drains by maximum / 180 per tick.
 /// </summary>
@@ -48,19 +48,27 @@ public sealed class EngagementTracker<TKey> where TKey : notnull
         entry.LastTick = tick;
         entry.Health = health;
 
+        // Enemies only (the brief): a friend or neutral never gets a bar, not even after friendly fire.
         int? engaged = null;
-        if (sample.HurtPlayerAt is { } hurt) engaged = hurt;
+        if (sample.Hostile && sample.HurtPlayerAt is { } hurt) engaged = hurt;
         if (sample.Hostile && sample.HurtByPlayerAt is { } hit) engaged = Math.Max(engaged ?? int.MinValue, hit);
         if (engaged is { } at && at > entry.EngagedAt && at <= tick) entry.EngagedAt = at;
         if (!sample.Alive) entry.DiedAt ??= tick;
         else entry.DiedAt = null;
     }
 
-    /// <summary>Forgets characters no longer in the world.</summary>
-    public void Retain(IEnumerable<TKey> present)
+    private readonly HashSet<TKey> _keep = new();
+    private readonly List<TKey> _gone = new();
+
+    /// <summary>Forgets characters no longer in the world (no allocation once warmed up).</summary>
+    public void Retain(IReadOnlyList<TKey> present)
     {
-        var keep = new HashSet<TKey>(present);
-        foreach (var key in _entries.Keys.Where(k => !keep.Contains(k)).ToList()) _entries.Remove(key);
+        _keep.Clear();
+        for (int i = 0; i < present.Count; i++) _keep.Add(present[i]);
+        _gone.Clear();
+        foreach (var key in _entries.Keys)
+            if (!_keep.Contains(key)) _gone.Add(key);
+        foreach (var key in _gone) _entries.Remove(key);
     }
 
     public void Clear() => _entries.Clear();
@@ -86,9 +94,13 @@ public static class Engagement
         int? hurtByPlayer = Latest(
             fighter.LastHit is { } h && h.Attacker == player && h.Victim == fighter ? h.Tick : null,
             fighter.LastShot is { } s && s.Owner == player && s.Victim == fighter ? s.Tick : null);
-        int? hurtPlayer = Latest(
+        // Both participants keep the last event: her record may already be overwritten by another exchange in the same
+        // tick, the attacker's own record still holds the blow it dealt her.
+        int? hurtPlayer = Latest(Latest(
             player.LastHit is { } ph && ph.Attacker == fighter && ph.Victim == player ? ph.Tick : null,
-            player.LastShot is { } ps && ps.Owner == fighter && ps.Victim == player ? ps.Tick : null);
+            player.LastShot is { } ps && ps.Owner == fighter && ps.Victim == player ? ps.Tick : null), Latest(
+            fighter.LastHit is { } fh && fh.Attacker == fighter && fh.Victim == player ? fh.Tick : null,
+            fighter.LastShot is { } fs && fs.Owner == fighter && fs.Victim == player ? fs.Tick : null));
         return new EngagementSample(false, fighter.Alive, Teams.Hostile(fighter.Team, player.Team), fighter.Health, fighter.MaxHealth,
             hurtByPlayer, hurtPlayer);
     }

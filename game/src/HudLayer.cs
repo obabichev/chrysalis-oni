@@ -17,7 +17,7 @@ namespace OniNextgen.Game;
 /// <list type="bullet">
 /// <item>the enemy health bars and the objective marker (<see cref="HudMarks"/>; hidden in cutscenes and modal screens,
 /// switchable);</item>
-/// <item>the original's two dials with the ammo number, the countdown and the F1 help (<see cref="HudDials"/>; hidden
+/// <item>the original's two dials with the ammo number, the countdown and the H help (<see cref="HudDials"/>; hidden
 /// while <see cref="Cutscene.HudHidden"/>), the use prompt (<see cref="UseAction.Prompt"/>'s message), the objective page
 /// for <see cref="ObjectiveSeconds"/> after the O key in the pause screen's layout (R-ObjectiveLayout: its main area and
 /// hint area in the skin's frames) and a reminder while a new objective waits to be read;</item>
@@ -53,6 +53,7 @@ public sealed partial class HudLayer : CanvasLayer
 
     private readonly Dictionary<OniTexture, ImageTexture> _uploads = new();
     private readonly Pass _marks = new(), _dials = new(), _dialArt = new(), _canvas = new();
+    private Pass[] _passes = Array.Empty<Pass>();
     private readonly HudDials _dialView = new();
     private readonly HudMarks _markView = new();
     private LevelWorld? _world;
@@ -75,7 +76,7 @@ public sealed partial class HudLayer : CanvasLayer
         set => _markView.HeadOf = value;
     }
 
-    /// <summary>Show the original HUD help (with the F1 controls help).</summary>
+    /// <summary>Show the original HUD help (H).</summary>
     public bool HelpShown
     {
         get => _dialView.HelpShown;
@@ -96,7 +97,8 @@ public sealed partial class HudLayer : CanvasLayer
         _dials.Paint = c => { if (_frame is { } f && DialsShown(f)) _dialView.Draw(c, f); };
         _dialArt.Paint = c => { if (_frame is { } f && DialsShown(f)) _dialView.DrawAdditive(c, f); };
         _canvas.Paint = DrawCanvas;
-        foreach (var pass in new[] { _marks, _dials, _dialArt, _canvas })
+        _passes = new[] { _marks, _dials, _dialArt, _canvas };
+        foreach (var pass in _passes)
         {
             pass.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
             pass.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -122,9 +124,9 @@ public sealed partial class HudLayer : CanvasLayer
         {
             TrackTarget(world!);
             _dialView.Update(f);
-            _markView.Update(world!);
+            if (Simulation.Presentation.HudVisibility.TrackEngagement(world!.Cutscene)) _markView.Update(world);
         }
-        foreach (var pass in new[] { _marks, _dials, _dialArt, _canvas }) pass.QueueRedraw();
+        foreach (var pass in _passes) pass.QueueRedraw();
     }
 
     private HudFrame Frame(LevelWorld world) => new()
@@ -153,9 +155,11 @@ public sealed partial class HudLayer : CanvasLayer
         }
     }
 
-    private static bool DialsShown(HudFrame f) => !f.World.Cutscene.HudHidden && !f.World.Cutscene.Skipping && f.Camera is not null;
+    private static bool DialsShown(HudFrame f) => Simulation.Presentation.HudVisibility.Dials(f.World.Cutscene) && f.Camera is not null;
 
-    private bool MarksShown(HudFrame f) => DialsShown(f) && f.World.Modal is null;
+    /// <summary>The marker and the bars: never in a cutscene (letterboxed or not), a skip or a modal screen.</summary>
+    private static bool MarksShown(HudFrame f) =>
+        Simulation.Presentation.HudVisibility.Marks(f.World.Cutscene, f.World.Modal is not null) && f.Camera is not null;
 
     private void DrawMarks(CanvasItem c, HudFrame f)
     {
@@ -199,9 +203,13 @@ public sealed partial class HudLayer : CanvasLayer
     /// from <paramref name="top"/> down (or, with <paramref name="upward"/>, ending at it); returns the height used.
     /// </summary>
     public static float DrawSpans(CanvasItem item, IReadOnlyList<TextSpan> spans, float centreX, float top, float width, UiFont font,
+        float alpha, bool upward = false) =>
+        DrawLines(item, OniTextLayout.Wrap(spans, width, font, Colors.White), centreX, top, font, alpha, upward);
+
+    /// <summary>Draws already wrapped lines as <see cref="DrawSpans"/> does; returns the height used.</summary>
+    public static float DrawLines(CanvasItem item, List<List<(string Text, Color Colour, float X)>> lines, float centreX, float top, UiFont font,
         float alpha, bool upward = false)
     {
-        var lines = OniTextLayout.Wrap(spans, width, font, Colors.White);
         float lineHeight = font.Height * 1.05f;
         float y = upward ? top - lines.Count * lineHeight : top;
         float outline = Mathf.Max(1, font.Size / 16f);
@@ -220,9 +228,6 @@ public sealed partial class HudLayer : CanvasLayer
         return lines.Count * lineHeight;
     }
 
-    /// <summary>The height <see cref="DrawSpans"/> would use.</summary>
-    public static float SpansHeight(IReadOnlyList<TextSpan> spans, float width, UiFont font) =>
-        OniTextLayout.Wrap(spans, width, font, Colors.White).Count * font.Height * 1.05f;
 
     // ---- the canvas: prompt, objective, messages, letterbox, subtitles, fade, inserts ----
 
@@ -310,7 +315,23 @@ public sealed partial class HudLayer : CanvasLayer
     {
         float dial = size.Y / 480 * Settings.HudScale;
         float side = (Simulation.Presentation.HudDial.Margin * 2 + Simulation.Presentation.HudDial.Size) * dial;
+        // A very narrow window: keep at least half its width for the text (it may overlap the dials).
+        side = Math.Min(side, size.X / 4);
         return (side, size.X - side, size.Y - 2 * size.Y / 480);
+    }
+
+    private readonly List<(List<List<(string Text, Color Colour, float X)>> Lines, float Alpha, float Height)> _shownMessages = new();
+    private readonly Dictionary<ShownText, (float Width, int Size, List<List<(string Text, Color Colour, float X)>> Lines)> _wrapped =
+        new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>A message's lines, wrapped once per message, width and font size (not every frame).</summary>
+    private List<List<(string Text, Color Colour, float X)>> Wrapped(ShownText message, float width, UiFont font)
+    {
+        if (_wrapped.TryGetValue(message, out var cached) && cached.Width == width && cached.Size == font.Size) return cached.Lines;
+        if (_wrapped.Count > 64) _wrapped.Clear();
+        var lines = OniTextLayout.Wrap(message.Spans, width, font, Colors.White);
+        _wrapped[message] = (width, font.Size, lines);
+        return lines;
     }
 
     /// <summary>Draws the messages bottom-up in their area; returns the top of what was drawn (the area's bottom when nothing).</summary>
@@ -318,23 +339,26 @@ public sealed partial class HudLayer : CanvasLayer
     {
         var (left, right, bottom) = MessageArea(size);
         float width = right - left;
-        var shown = new List<(ShownText Message, float Alpha, float Height)>();
+        var shown = _shownMessages;
+        shown.Clear();
+        float lineHeight = font.Height * 1.05f;
         foreach (var message in world.Text.Messages)
         {
             float alpha = world.Text.Alpha(message, tick);
             if (alpha <= 0 || hidden || message.Area != TextArea.Message) continue;
-            shown.Add((message, alpha, SpansHeight(message.Spans, width, font)));
+            var lines = Wrapped(message, width, font);
+            shown.Add((lines, alpha, lines.Count * lineHeight));
         }
         // At most the area's lines: the newest kept.
-        float lineHeight = font.Height * 1.05f, limit = MessageLines * lineHeight, total = 0;
+        float limit = MessageLines * lineHeight, total = 0;
         int first = shown.Count;
         while (first > 0 && total + shown[first - 1].Height <= limit + 0.5f) total += shown[--first].Height;
         float y = bottom - total;
         float top = bottom;
         for (int i = first; i < shown.Count; i++)
         {
-            var (message, alpha, height) = shown[i];
-            DrawSpans(c, message.Spans, (left + right) / 2, y, width, font, alpha);
+            var (lines, alpha, height) = shown[i];
+            DrawLines(c, lines, (left + right) / 2, y, font, alpha);
             top = Math.Min(top, y);
             y += height;
         }
@@ -349,8 +373,9 @@ public sealed partial class HudLayer : CanvasLayer
     {
         if (!Settings.Subtitles) return;
         float bottom = Math.Min(size.Y * 0.78f, messagesTop - font.Height * 2.6f);
-        foreach (var message in world.Text.Messages.Where(m => m.Area != TextArea.Message))
+        foreach (var message in world.Text.Messages)
         {
+            if (message.Area == TextArea.Message) continue;
             float a = world.Text.Alpha(message, tick);
             if (a > 0) bottom -= DrawSpans(c, message.Spans, size.X / 2, bottom, size.X * 0.7f, font, a, upward: true);
         }

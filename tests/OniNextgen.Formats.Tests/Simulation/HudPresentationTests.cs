@@ -147,7 +147,7 @@ public class HudPresentationTests
     }
 
     [Fact]
-    public void No_bar_for_the_player_or_a_friend_that_never_hurt_her()
+    public void No_bar_for_the_player_or_any_friend_or_neutral()
     {
         var tracker = new EngagementTracker<string>();
         tracker.Observe(10, "konoko", new EngagementSample(true, true, false, 50, 100, 5, 5));
@@ -157,7 +157,9 @@ public class HudPresentationTests
         Assert.Null(tracker.Bar("konoko", 10));
         Assert.Null(tracker.Bar("friend", 10));
         Assert.Null(tracker.Bar("calm enemy", 10));
-        Assert.NotNull(tracker.Bar("turncoat", 10));
+        Assert.Null(tracker.Bar("turncoat", 10));   // a friend's stray shot that hurt her: still no bar
+        tracker.Observe(10, "enemy", new EngagementSample(false, true, true, 50, 100, null, 8));
+        Assert.NotNull(tracker.Bar("enemy", 10));   // an enemy that hurt her
     }
 
     [Fact]

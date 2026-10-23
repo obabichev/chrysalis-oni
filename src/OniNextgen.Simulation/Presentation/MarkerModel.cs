@@ -42,6 +42,8 @@ public static class MarkerModel
     {
         var centre = screen / 2;
         float a = screen.X / 2 - InsetX * screen.X, b = screen.Y / 2 - InsetY * screen.Y;
+        // A target near the camera plane projects to infinity or NaN: treat it as straight behind (the ellipse's bottom).
+        if (!float.IsFinite(projected.X) || !float.IsFinite(projected.Y)) (projected, behind) = (centre, true);
         var offset = projected - centre;
         if (behind) offset = -offset;
         float ellipse = offset.LengthSquared() < 1e-6f ? 0 : MathF.Sqrt(offset.X * offset.X / (a * a) + offset.Y * offset.Y / (b * b));
@@ -63,7 +65,14 @@ public static class MarkerModel
     }
 
     /// <summary>The distance label: units / 10, rounded ("12 m").</summary>
-    public static string Metres(float distance) => $"{(int)MathF.Round(distance / UnitsPerMetre, MidpointRounding.AwayFromZero)} m";
+    public static string Metres(float distance)
+    {
+        int metres = (int)MathF.Round(distance / UnitsPerMetre, MidpointRounding.AwayFromZero);
+        if (metres >= 0 && metres < MetreTexts.Length) return MetreTexts[metres] ??= $"{metres} m";   // no string per frame
+        return $"{metres} m";
+    }
+
+    private static readonly string?[] MetreTexts = new string?[1000];
 
     /// <summary>The icon's scale <paramref name="seconds"/> after the target changed.</summary>
     public static float PulseAt(float seconds)
