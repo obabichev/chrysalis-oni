@@ -1,7 +1,7 @@
 # Milestone 6: Menus, saves and settings — Design
 
 - **Date:** 2026-10-23
-- **Status:** Draft, waiting for the user's review
+- **Status:** Approved 2026-10-23
 - **Project:** oni-nextgen (working name)
 - **Builds on:** milestones [5a](2026-10-20-milestone5a-scripting-design.md) (save points, checkpoints, level flow,
   modal screens) and the HUD work merged after it (`docs/formats/hud.md`: original-style dials, fonts, consoles).
