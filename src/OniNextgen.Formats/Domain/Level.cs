@@ -28,10 +28,13 @@ public sealed class Level
     /// <summary>What shots collide with, with a texture name per triangle (milestone 4b); empty unless the loader built it.</summary>
     public ShotCollision ShotCollision { get; init; } = ShotCollision.Empty;
 
+    /// <summary>What AI sight is stopped by (milestone 5b-1, R-SightGeometry); empty unless the loader built it.</summary>
+    public SightCollision SightCollision { get; init; } = SightCollision.Empty;
+
     /// <summary>The env_show state the level starts with (<see cref="LevelStartScript"/>); None when no main script was found.</summary>
     public LevelStartScript StartScript { get; init; } = LevelStartScript.None;
 
-    /// <summary>The switchable pieces (doors, script groups, breakable glass) whose quads the geometry and both collision meshes keep apart.</summary>
+    /// <summary>The switchable pieces (doors, script groups, breakable glass) whose quads the geometry and collision meshes keep apart.</summary>
     public LevelPieces Pieces { get; init; } = LevelPieces.Empty;
 
     public Texture? TextureFor(int index) => (uint)index < (uint)Textures.Count ? Textures[index] : null;

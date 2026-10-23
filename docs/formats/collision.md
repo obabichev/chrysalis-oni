@@ -19,7 +19,7 @@ Counts: AE level 1 (32,089 quads) and the sum over all 14 levels (450,921 quads)
 | 0x4 | StairsUp | 41 | 356 | Portal panel at the top/bottom of a staircase. Not in the octree → never collides. |
 | 0x8 | StairsDown | 41 | 356 | As StairsUp. |
 | 0x10 | Stairs | 448 | 7,427 | Marks stair geometry: the walkable **ramp** and usually also the visible treads. Not a collision switch by itself. |
-| 0x20 | (Jelloed) | 0 | 0 | Runtime only (wiki). |
+| 0x20 | (Jelloed) | 0 | 0 | Runtime only: the camera marks the quads between it and the player see-through [L]. No quad of either data set carries it (measured 5b-1); it is not a force-field flag. |
 | 0x40 | Triangle | 6,779 | 123,886 | Geometry only. |
 | 0x80 | Transparent | 410 | 7,072 | Rendering only. |
 | 0x100 | (DrawFlash) | 0 | 0 | Unused. |
@@ -222,6 +222,25 @@ table (`BINA DBMT`, case-sensitive, particles.md §1.6). Measured (AE = vanilla)
 to 16 distinct materials; the rest are Default. In Godot the mesh is a second two-sided concave body on its own physics
 layer (`LevelBuilder.ShotLayer`), queried only by `GodotCollisionWorld.Cast`; the ray's `face_index` is the triangle
 index (Godot 4.7's default physics reports it).
+
+### 4.3 Sight geometry (milestone 5b-1, R-SightGeometry)
+
+AI sight uses a third mesh. The original's sight ray skips invisible, transparent and broken-glass quads [L] and, like
+every octree ray, never meets the portal panels (§3); so the sight set is every quad except `Ghost`, `StairsUp`,
+`StairsDown`, `Transparent` and `Invisible` (mask 0x208E, `LevelCollisionBuilder.NoSightCollision`). Unlike shots,
+drawn `NoCollision` quads (the `BLACKNESS` fills and the cables) stop sight. Pieces: a door's quads always block (the
+piece switch opens it), a breakable glass pane never does (all of them are `Transparent` anyway), script groups by the
+mask; hidden pieces stop nothing, as for shots. No triangle keeps a texture name.
+
+**Force fields.** Level 1's forcefield1/forcefield2 barriers, quads 3511 (`Invisible | Vertical | ProjectionBit0 |
+ProjectionBit1`) and 241 (`Invisible | Vertical | ProjectionBit0`), are invisible: they stop Konoko (§4.1) but neither
+shots nor AI sight, in the original as here. Bit 0x20 (§1) is not a force-field flag and no quad has it.
+
+**Measured** (AE = vanilla, `LevelCollisionRealDataTests`): level 1 has 51,150 static sight triangles and 3,320 in 113
+pieces (shots: 50,893 + 3,356), level 2 34,865 + 660 in 29 pieces (shots: 34,581 + 744); every level's door pieces are
+in the sight set and none of its glass panes (level 1's 18 `GLASS_TARGET_BREAK` panes). In Godot the mesh is a third
+two-sided concave body on its own physics layer (`LevelBuilder.SightLayer` = 8), queried only by
+`GodotCollisionWorld.CastSight`; its piece shapes switch with the character and shot shapes.
 
 ## 5. Character physics constants (ONCC)
 

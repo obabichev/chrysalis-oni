@@ -101,8 +101,10 @@ the looker's eye; the target counts as seen if a ray from the eye reaches its **
 - Already-definite target: kept as definite anywhere within 115° and 475 units, so once spotted you stay spotted
   in the side view until you break line of sight.
 - Line of sight ignores glass and other transparent quads, invisible quads and broken glass: **AIs see through
-  glass** (and, because the test excludes characters, through other characters). Force fields (jello quads) block
-  AI sight. Shooting LOS is a separate test that treats breakable glass as shoot-through.
+  glass** (and, because the test excludes characters, through other characters). Level 1's force fields are
+  invisible quads, so AIs see through them too (measured in 5b-1, collision.md §4.3; the "jello" bit 0x20 is the
+  camera's runtime see-through mark, on no quad of the data). Shooting LOS is a separate test that treats breakable
+  glass as shoot-through.
 - Not modelled by the original: lighting/darkness, the player's crouch or stance (crouching only lowers the target
   points), movement speed for sight, distance-based detection meters. Stealth in Oni is cone geometry + hearing.
 

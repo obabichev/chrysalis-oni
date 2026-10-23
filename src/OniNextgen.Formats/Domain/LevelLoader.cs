@@ -78,6 +78,7 @@ public static class LevelLoader
         var hidden = env.QuadGroups.Where(kv => startScript.HiddenGroups.Contains(kv.Value)).Select(kv => kv.Key).ToHashSet();
         var collision = LevelCollisionBuilder.Build(env.Data, hidden, pieces);
         var shots = LevelCollisionBuilder.BuildShots(env.Data, names, pieces);
+        var sight = LevelCollisionBuilder.BuildSight(env.Data, pieces);
         options.Progress?.Invoke(1f);
 
         return new Level
@@ -91,6 +92,7 @@ public static class LevelLoader
             UnresolvedPlaceholders = unresolved.Distinct().ToList(),
             Collision = collision,
             ShotCollision = shots,
+            SightCollision = sight,
             StartScript = startScript,
             Pieces = pieces,
         };
