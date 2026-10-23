@@ -79,6 +79,15 @@ public static class LevelLoader
         var collision = LevelCollisionBuilder.Build(env.Data, hidden, pieces);
         var shots = LevelCollisionBuilder.BuildShots(env.Data, names, pieces);
         var sight = LevelCollisionBuilder.BuildSight(env.Data, pieces);
+        var navigation = LevelNavigation.Empty;
+        try
+        {
+            navigation = NavigationLoader.Read(files, env, unresolved);
+        }
+        catch (OniFormatException ex) when (!options.Strict)
+        {
+            issues.Add(new LoadIssue(ex.Message));
+        }
         options.Progress?.Invoke(1f);
 
         return new Level
@@ -95,6 +104,7 @@ public static class LevelLoader
             SightCollision = sight,
             StartScript = startScript,
             Pieces = pieces,
+            Navigation = navigation,
         };
     }
 

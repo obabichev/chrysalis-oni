@@ -199,6 +199,9 @@ public partial class Main : Node3D
                 _levelCharacters.SetLit(_charactersLit);
                 _play.SetLit(_charactersLit);
                 break;
+            case Key.F9 when key.ShiftPressed && _level is not null:
+                _level.SetNavigationVisible(!_level.NavigationVisible);
+                break;
             case Key.F9 when _level is not null:
                 _level.SetCollisionVisible(!_level.CollisionVisible);
                 _play.SetVolumesVisible(_level.CollisionVisible);   // with the trigger-volume boxes in Play (R-TrigVol)
@@ -481,6 +484,7 @@ public partial class Main : Node3D
         _camera.Frame(_level.Bounds);
         if (_args.Camera is [var x, var y, var z, var yaw, var pitch]) _camera.SetPose(new Vector3(x, y, z), yaw, pitch);
         if (_args.ShowCollision) _level.SetCollisionVisible(true);
+        if (_args.ShowNavGrid) _level.SetNavigationVisible(true);
     }
 
     /// <summary>

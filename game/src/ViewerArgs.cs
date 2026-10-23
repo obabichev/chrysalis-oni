@@ -19,7 +19,8 @@ namespace OniNextgen.Game;
 /// relative to Konoko's facing (yaw 0 = behind her); --spawn=x,y,z,facing starts her elsewhere (Oni units, degrees),
 /// e.g. at the foot of a staircase; --look=dx,dy turns the play camera every rendered frame by that much mouse motion
 /// (pixels, through the same path as the mouse; for checking the camera against walls while it turns).
-/// --collision shows the level's collision triangles (F9). --flip-lift gives Konoko's jump flip extra lift (R-FlipPhysics
+/// --collision shows the level's collision triangles (F9). --nav-grid shows the pathfinding grids and room connections
+/// (Shift+F9; milestone 5b, docs/formats/ai.md §5). --flip-lift gives Konoko's jump flip extra lift (R-FlipPhysics
 /// option, off by default).
 /// Duels (milestone 4): --duel=CLASS with --play spawns a sparring partner of that placed class in front of Konoko at
 /// the start; with --input the run reports a duel check (like the walk check) instead; --aggression=0..1 sets the
@@ -62,7 +63,8 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     bool WeaponFade = false, bool LayOutWeapons = false, bool NoScripts = false, bool ScriptTrace = false, int? FromSave = null,
     int? ScriptCheck = null, IReadOnlyList<(int Tick, string Line)>? Exec = null, bool Mute = false,
     bool NoIntro = false, bool KeepModals = false, bool Labels = false, string? Playthrough = null, bool NoOverlay = false,
-    bool HudHelp = false, bool KeepConsolesOnly = false, bool ClassicFont = false, bool HudMirror = false, bool AiDebug = false)
+    bool HudHelp = false, bool KeepConsolesOnly = false, bool ClassicFont = false, bool HudMirror = false, bool AiDebug = false,
+    bool ShowNavGrid = false)
 {
     /// <summary>--exec: BSL lines and the world tick before which each runs (never null after <see cref="Parse"/>).</summary>
     public IReadOnlyList<(int Tick, string Line)> Exec { get; init; } = Exec ?? Array.Empty<(int, string)>();
@@ -81,7 +83,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     {
         int? level = null, frame = null;
         int settle = 30, partners = 1;
-        bool exitAfterLoad = false, printLevels = false, collision = false, play = false, flipLift = false, passive = false;
+        bool exitAfterLoad = false, printLevels = false, collision = false, navGrid = false, play = false, flipLift = false, passive = false;
         bool weaponFade = false, layOutWeapons = false, noScripts = false, scriptTrace = false, mute = false;
         bool noIntro = false, keepModals = false, labels = false, noOverlay = false, hudHelp = false, consolesOnly = false, classicFont = false, hudMirror = false,
             aiDebug = false;
@@ -115,6 +117,8 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 settle = s;
             else if (arg == "--collision")
                 collision = true;
+            else if (arg == "--nav-grid")
+                navGrid = true;
             else if (arg == "--play")
                 play = true;
             else if (arg == "--flip-lift")
@@ -186,7 +190,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
             duel, aggression, passive,
             range, weapon, partnerWeapon, partners, freezeOrbit, weaponFade, layOutWeapons, noScripts, scriptTrace, fromSave, scriptCheck,
             exec.Count == 0 ? null : exec, mute, noIntro, keepModals, labels, playthrough, noOverlay, hudHelp, consolesOnly, classicFont, hudMirror,
-            aiDebug);
+            aiDebug, navGrid);
     }
 
     private static float[]? ParseFloats(string text, int count)

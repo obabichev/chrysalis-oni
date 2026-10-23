@@ -249,6 +249,7 @@ Vanilla feet positions equal AE's in every level.
 | Stairs (32° ramp) | `Moving · KONOKOrun_lt 4/19 · feet −521 3.5 −538` | yes: running up, feet on the second tread (within one riser of the ramp) | ae1-stairs.png |
 | Camera against a wall | `Moving · KONOKOrun_lt · 0.0 m/s · feet −1126 −340.0 −57 · arm 0.1/3.5 m` | yes: no wall interior; Konoko is hidden (arm < 0.6 m), the view looks over her into the hall | ae1-wall.png |
 | Collision view (F9) | — | yes: green edges on walls, floor and the console box; the hall ahead open | ae1-collision.png |
+| Nav grid view (Shift+F9, `--nav-grid`) | — | yes (5b groundwork): red impassable bands hug crate bases and walls, doorways open (cyan door-frame line), stair bands on the stair plane, a line across the start hall marked impassable with no visible wall | l1-wide.png, l1-start.png, l1-stairs-a.png, l2-lobby.png, l3-spot.png, l4-spot.png |
 
 FPS in Play (overlay after 300 frames): AE level 8 120 (1,029 draw calls, 260k primitives), vanilla level 18 120,
 AE level 1 sprinting 120 (`KONSPRrun_rt`, ae1-sprint-fps.png); windowed walk checks 119–120 (30 lines, exit 0). 120 is the

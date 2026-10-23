@@ -59,6 +59,8 @@ public class ViewerArgsTests
     {
         Assert.True(ViewerArgs.Parse(new[] { "--level=1", "--collision" }).ShowCollision);
         Assert.False(ViewerArgs.Parse(new[] { "--level=1" }).ShowCollision);
+        Assert.True(ViewerArgs.Parse(new[] { "--level=1", "--nav-grid" }).ShowNavGrid);
+        Assert.False(ViewerArgs.Parse(new[] { "--level=1", "--collision" }).ShowNavGrid);
     }
 
     [Fact]

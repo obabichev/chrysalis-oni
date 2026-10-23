@@ -48,7 +48,11 @@ public sealed class BuiltLevel : ILevelPieces
     /// <summary>The pieces' state for the free viewer and Play without a level world (doors passable, start groups applied).</summary>
     public PieceSwitch Pieces { get; private set; } = null!;
 
+    /// <summary>The rooms, grids and connections the Shift+F9 view draws (ai.md §5).</summary>
+    public LevelNavigation NavigationSource { get; init; } = LevelNavigation.Empty;
+
     private MeshInstance3D? _collisionView;
+    private Node3D? _navigationView;
 
     internal void StartPieces(LevelPieces pieces, IReadOnlySet<int> hiddenGroups)
     {
@@ -84,6 +88,19 @@ public sealed class BuiltLevel : ILevelPieces
             Root.AddChild(_collisionView);
         }
         if (_collisionView is not null) _collisionView.Visible = visible;
+    }
+
+    public bool NavigationVisible => _navigationView?.Visible == true;
+
+    /// <summary>The Shift+F9 view: the pathfinding grids and room connections (<see cref="NavGridView"/>), built on first use.</summary>
+    public void SetNavigationVisible(bool visible)
+    {
+        if (visible && _navigationView is null)
+        {
+            _navigationView = NavGridView.Build(NavigationSource);
+            Root.AddChild(_navigationView);
+        }
+        if (_navigationView is not null) _navigationView.Visible = visible;
     }
 }
 
@@ -155,6 +172,7 @@ public static class LevelBuilder
             Root = root, Bounds = bounds ?? new Aabb(), Slots = slots, Collision = collision, CollisionSource = level.Collision,
             ShotCollision = shots, ShotSource = level.ShotCollision, SightCollision = sight, SightSource = level.SightCollision,
             PieceMeshes = pieceMeshes, PieceShapes = pieceShapes, ShotShapes = shotShapes, SightShapes = sightShapes,
+            NavigationSource = level.Navigation,
         };
         built.StartPieces(level.Pieces, level.StartScript.HiddenGroups);
         return built;

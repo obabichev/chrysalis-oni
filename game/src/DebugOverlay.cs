@@ -13,7 +13,7 @@ public partial class DebugOverlay : MarginContainer
 
     private const string HelpText =
         "Esc levels · F1 help · F2 wireframe · F3 material mode · F12 screenshot · 1-4 bookmark · Shift+1-4 save bookmark\n" +
-        "F4 characters on/off · F5 labels (free view) · F6 start only · F7 character lighting · F9 collision\n" +
+        "F4 characters on/off · F5 labels (free view) · F6 start only · F7 character lighting · F9 collision · Shift+F9 nav grid\n" +
         "Play: WASD move (camera-relative; with a target in front: toward/around/away from it) · F punch · right click kick\n" +
         "left click fire (punch when unarmed) · middle click fire2 · R reload · Q pick up, else holster/draw · E drop\n" +
         "B lay out every weapon (full, two spares each) in front of her; again replaces the row\n" +

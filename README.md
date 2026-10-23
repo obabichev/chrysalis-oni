@@ -53,7 +53,9 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
 - **Levels**: *Open level* (or Enter, double-click) flies through a level (WASD, Q/E, right mouse to look). Placed
   characters stand at their spots in their idle pose; characters that are not present at level start are dimmed. F4
   characters on/off, F5 class labels, F6 only the characters present at start, F7 character lighting, F9 the collision
-  triangles (green edges; invisible blockers show up).
+  triangles (green edges; invisible blockers show up), Shift+F9 the AI pathfinding grids (cells coloured by type:
+  green clear, yellow near wall, orange borders/semi-passable, red impassable, blue stair outlets, purple danger = no
+  floor) and the room connections (white ghost, cyan door frame, blue stairs; a post at each midpoint).
 - **Play** (button): control Konoko from the level's player start, with the
   camera behind her. The level's own scripts run (milestone 5a): characters spawn and walk their paths, doors,
   consoles, trigger volumes and cutscenes work, dialogue, music and sounds play with subtitles, and the level's end
@@ -155,7 +157,7 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
 
 Scripted runs (arguments after `--`): `--level=N`, `--exit-after-load`, `--print-levels`, `--camera=x,y,z,yaw,pitch`,
 `--screenshot=PATH` (needs a window), `--settle=N` (frames before the screenshot; use about 300 for a steady FPS
-reading, since the first frames include shader compilation), `--collision`, `--character=CLASS` (or `all` with
+reading, since the first frames include shader compilation), `--collision`, `--nav-grid` (Shift+F9's view), `--character=CLASS` (or `all` with
 `--exit-after-load`), `--anim=NAME`, `--frame=N`, `--orbit=yaw,pitch,distance`. Play: `--play` (with `--level=N`),
 `--input=SCRIPT` (for example `wait:1s,forward:3s,forward+jump:20t,wait:2s`; actions `wait forward back left right walk
 sprint jump crouch punch kick use hypo skip objective`, joined with `+` (`use` is Ctrl, `hypo` Tab, `skip` asks for a cutscene

@@ -103,14 +103,14 @@ slope in the data is ≤ 60° or a wall. Konoko's jump (§5) is ~10–18 units, 
 |---|---|---|---|---|
 | 0x0C | PLEA | 16: float a, b, c, d (`ax+by+cz+d=0`) | 10,811 | Shared planes. |
 | 0x1C | AGQC | 28, below | 32,089 (= quads) | Per-quad collision plane + bounding box. |
-| 0x28 | AKVA | 116 | 240 | BNVs (navigation volumes) for AI pathfinding; flags 0x1 sloped floor/stairs, 0x2 spiral, 0x4 room. |
+| 0x28 | AKVA | 116 | 240 | BNVs (navigation volumes) for AI pathfinding; flags 0x1 sloped floor/stairs, 0x2 spiral, 0x4 room, 0x8 no AI, 0x10 gridless. Layout and grids: `ai.md` §5. |
 | 0x2C | AKBA | 28: plane, first/last adjacency | 1,440 | BNV sides (planes) and their portal adjacencies. |
 | 0x30 | IDXA | 4: int32 quad index | 987 | Quad group list: quads that belong to a script group. |
 | 0x34 | IDXA | 4: int32 group id | 987 | Quad group ids, parallel to 0x30: the id `env_show`/`env_anim` take. |
 | 0x38 | AKBP | 12: plane, back, front | 1,440 (uint16 at 0x1E) | BSP nodes: point-in-BNV test. |
 | 0x3C | ABNA | 16: quad, plane, front, back | 465 | BSP over the transparent quads (all 465 are Transparent): draw-order sorting. |
 | 0x40 | AKOT | links (below) | — | Octree for ray and collision queries. |
-| 0x44 | AKAA | 12: BNV, quad, … | 528 | Ghost-quad → BNV adjacency (pathfinding). |
+| 0x44 | AKAA | 12: BNV, quad, flags | 528 | Ghost-quad → BNV adjacency (pathfinding; `ai.md` §5). |
 | 0x48 | AKDA | 52 | vanilla 101, AE 0 | Door frames. Empty in AE level 1. |
 
 ### Quad script groups (AKEV 0x30 / 0x34)
