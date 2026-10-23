@@ -1,0 +1,294 @@
+# HUD, fonts and text screens (dials, TSFF/TSFT, WMDD, IGHH, PSpc)
+
+The original's two round HUD dials, its bitmap font, the text console / objective / help layouts, and the modern
+additions on top of them (a large ammo number, a Genshin-style objective marker, enemy health bars). Text pages
+(TxtC, OPge, IGPA/IGPG/IGSA/IGSt) are decoded as in `sound.md` §5.5 (`TextRecords.cs`); weapon HUD links are in
+`weapons.md` §1 (0x054–0x05C).
+
+Evidence tags: **[W]** oni2.net wiki (OBD:TSFT, OBD:IGHH), **[D]** measured on the data with a C# probe over
+`OniNextgen.Formats` (both sets, level0 + every level; textures rendered to PNG and inspected), **[L]** behaviour read
+from the original engine, described in our own words, **[R-…]** a rule we define. Screen angles below are in the
+original's convention: 0° = right, **90° = down** (screen y grows down), so increasing angles run **clockwise** on
+screen. Pixel sizes are on the original's 640 × 480 reference unless stated.
+
+**Both data sets are the Russian localisation [D].** HUD labels, dialog titles, console text are Windows-1251
+Cyrillic in vanilla *and* AE (e.g. IGHH label 0 = «БАЛЛИСТИЧЕСКИЙ БОЕПРИПАС», English "BALLISTIC AMMO" [W]).
+HUD textures, fonts and layouts are identical between the sets; AE adds a few UI pages.
+
+The **weapon dial is bottom-left** and the **health dial is bottom-right** in the original [L, D: the weapon icon,
+ammo and compass are drawn around the left centre, health/hypos/shield around the right centre; the help labels
+confirm it]. We keep the original sides (R-HudSides); the `[hud] mirror` setting swaps them.
+
+## 1. Where the HUD art lives (all in `level0_Final`) [D]
+
+| Instance | Size | Format / flags | What it is |
+|---|---|---|---|
+| `TXMPleft` | 128×128 | BGR555, additive (0x1400) | Weapon dial background: blue (#8070D0) outlines of the ammo/cell slots, compass ring, in-gun ring, the small circle at 3 o'clock for the up/down arrow |
+| `TXMPright` | 128×128 | BGR555, additive | Health dial background: blue outlines, dark red health track |
+| `TXMPleftRing` | 128×128 | BGRA4444, mipmaps | Fill art sampled by the weapon-dial arcs: red ammo marks (r 54–61, upper-left), green cell marks (r 53–61, lower-left), yellow compass ring (r 46–51, full circle) |
+| `TXMPrightRing` | 128×128 | BGRA4444, mipmaps | Fill art of the health-dial arcs: white segmented health ring (r 40–48, widened to 40–54 in the super-health quadrant), magenta shield (r 52–61, lower-right), cyan invisibility (upper-right), orange hypo marks (lower-left), orange-yellow hit quadrants (r 30–36) |
+| `TXMPupdn_arrow` | 32×32 | BGRA4444 | Yellow up arrow (flipped vertically for "down") |
+| `TXMPleft_help`, `TXMPright_help` | 128×128 | BGRA4444, additive | Help overlays with leader lines (`ui_show_help`) |
+| `IGHHhud_help_info` | 960 B | — | Help label layout (§1.2) |
+| `TXMPlsi_icon` | **missing in both sets** | — | The engine then uses `TXMPnotfoundtex` (64×64) [L, D] |
+| ONWC `AmmoIcon/Empty/Fill` | 64×64 / 128×128 / 128×128 | icon BGRA4444, empty BGR555 additive (psm: BGRA4444), fill BGRA4444 | Per weapon (table below) |
+| `TXMPhypo` | 128×64 | BGRA4444 | Hypo item picture (pause-screen Items page, not the dial) |
+| `KeyIkeyicons` | 10 links | — | `TXMPPunch, Kick, Forward, Backward, Left, Right, Crouch, Jump, Hold, Plus`, each 32×32 (diary move pages) |
+| `PSUIpsui_oniUI` | 192 B | — | UI skin: part specs (nine-slices) of `TXMPnavi`, `TXMPbuttons`, `TXMPg206_controls_128x64` (§3.3); vanilla's has filler slots (`0xDEADDEAD`) |
+
+Weapon HUD textures [D] (`MaxShots` = magazine):
+
+| Weapon | MaxShots | Cells | Icon | Empty / Fill |
+|---|---|---|---|---|
+| w1_tap | 10 | no | tap_icon | tap_empty / tap_fill |
+| w2_sap | 30 | no | sap_icon | sap_* |
+| w3_phr | 10 | yes | pulse_icon | phr_* |
+| w4_psm | 300 | yes | stream_icon | psm_* |
+| w5_sbg | 4 | no | superball_icon | sbg_* |
+| w6_vdg | 5 | yes | vdg_icon | vdg_* |
+| w7_scc | 5 | no | scram_icon | scc_* |
+| w8_mbo | 2 | no | merc_icon | mbo_* |
+| w9_scr | 6 | yes | scream_icon | scr_* |
+| w10_sni, w12_ba2 | 9999 | yes | merc_icon / barab_icon | none |
+| w11_ba1 | 20 | yes | barab_icon | none |
+
+The fill textures carry the per-round marks themselves (e.g. `tap_fill` at r 31–42: ten orange-to-red blocks with
+gaps); the arc only reveals a fraction of them.
+
+**Decoding:** `InterfaceLoader` (`Domain/InterfaceData.cs`) loads the HUD set by **exact** name. Pitfall:
+`TXMPleft`/`TXMPLeft` and `TXMPright`/`TXMPRight` (key icons) differ only in case — any export to a case-insensitive
+file system (macOS) overwrites one with the other, and `NamedTextures` (which matches ignoring case and takes the
+first) must not be used for these four. `InstanceFile.TryFind` is case-sensitive, which is correct here.
+
+### 1.1 Health colour ramp (`ONGSgame_settings`) [D, L]
+
+0x08 boosted_health 2.0, 0x0C hypo_amount 0.25, 0x10 hypo_boost 1.0, 0x14/0x18 overhypo damage 1.5/2.3,
+0x1C point count (4), 0x20 float[16] values, 0x60 uint32[16] ARGB colours:
+**0.00 → #FF0000, 0.66 → #FFFF00, 0.98 → #13A12B, 1.00 → #00FF00** (identical in both sets; the stored fractions are
+the floats nearest below 0.66 and 0.98). The colour is linear between the bracketing points of health / max (clamped
+at the ends) [L]. The same ramp tints hit particles [L]. Reader: `Templates/GameSettingsHealth.cs`.
+
+### 1.2 Help labels (`IGHH`) [W, D]
+
+0x24 left texture link, 0x28 right, 0x2C/0x30 int16 x,y offsets (left 55,0; right −43,0 in this data, −42 in the
+English data [W]), 0x34 left count 6, 0x38 right count 7, 0x3C total 13, 0x40 items of 68 B (char[64] text, int16 x,
+y). Left labels (weapon dial): ballistic ammo (77,8), compass (85,26), rounds in gun (88,44), target height (91,64),
+current weapon (87,92), energy cell (77,120). Right labels (health dial): invisibility (25,8), overpower (19,26),
+damage indicator (17,44), item (15,64), hypo (17,85), health (23,103), shield (31,120). Left labels are left-aligned
+at x, right labels right-aligned at x, vertically centred on y, green with a 1-px grey drop shadow, plain size-7 font
+[L]. **Every label is wrapped in a 0x81 byte** (start and end) in both sets [D]: a formatting code of the original's
+text drawing, dropped when decoding (`HudHelpLabel.TextOf`). Reader: `Templates/Ighh.cs`.
+
+## 2. How the original dials behave [L unless tagged]
+
+Placement: each dial is its 128×128 background at **fixed pixel size** (no resolution scaling), 10 px from the side
+edge, flush with the bottom: left centre (10+64, H−64), right centre (W−10−64, H−64). `ui_show_element left/right`
+hides a whole dial. Arcs are triangle strips between two radii, textured from the ring texture with
+`uv = 0.5 + 0.5·(cos θ, sin θ)·r/64` (one texel per pixel), so the dial texture "shows through" where an arc is drawn.
+
+### 2.1 Weapon dial (bottom-left)
+
+| Element | Radii | Angles | Rule |
+|---|---|---|---|
+| Ballistic clips | 51.5–64 | 180° → 270° (left → top), 6 segments | one mark per spare clip, at most **6** (`min(6, clips)`) |
+| Energy cells | 51.5–64 | 180° → 90° (left → bottom), 6 segments | one mark per spare cell, at most 6 |
+| In-gun rounds | 30–44 | 15° → 345°, 24 segments | weapon's Empty texture drawn as a full 128 sprite under; the arc from 15° to 15° + 330°·(rounds/MaxShots), textured with the weapon's Fill texture: fills **clockwise from just below 3 o'clock**, the gap at 3 o'clock holds the up/down arrow. No Empty texture → nothing (w10–w12). With no weapon in hand the last holstered one is shown |
+| Weapon icon | 54 px square | centre | the drawn weapon's 64×64 icon scaled to 54 px; nothing when holstered/unarmed |
+| Compass | 46–50, yellow | arc centred on the target bearing | bearing = facing − atan2(dx, dz); "ahead" is the top. Half-width 20° far away, growing as π/2·(1 − d²/d₀²) as she nears (d₀ = distance when `target_set` ran), full circle within the `target_set` distance (data: 30 units in 136 of 175 calls, 15 in 13, 60 in 1, 0 = off) |
+| Up/down arrow | 12 px at centre + (36.5, 0) | — | target more than 10 units above (up) / below (down, flipped) |
+
+### 2.2 Health dial (bottom-right)
+
+| Element | Radii | Angles | Rule |
+|---|---|---|---|
+| Health | 40–50 | 180° → −90° (left, down, right, top: **counter-clockwise**, 270°) | fraction = health/max ≤ 1; tinted by §1.1 ramp |
+| Over-health | 40–55 | −90° → −170° (top → left) | (min(health/max, 2) − 1) of the arc |
+| Hypo fore-shadow | same arcs | from health to health + pending hypo | alpha 80/255 while a hypo is still healing |
+| Damage after-shadow | same arcs | from health to the shadow value | alpha 127/255, the shadow drains by max/180 per tick (a full bar in 3 s); colour follows the shadow value |
+| Low-health pulse | — | — | below 30 % health the main arc dims rhythmically: period 40–140 ticks, pulse 40–75 ticks, depth 0.5–0.3, all lerped by (health/max)/0.3 |
+| Hypos | 51–63 | six 11° segments 92°–179° (lower-left) | one per hypo carried, at most **6** |
+| Shield | 51–63 | 2° → 89° (lower-right) | shield/100, after-shadow like health |
+| Invisibility | 51–63 | −2° → −89° (upper-right) | remaining / 1800 ticks |
+| Hit quadrants | 30–37 | −45…45, 45…135, 135…225, 225…315 | the quadrant of an incoming hit (relative to her facing) set to alpha 255, fading 3 per tick (85 ticks) |
+| LSI icon | 54 px at centre | — | while she carries the LSI; alpha 1/3 while a timer runs |
+| Timer | text at centre | — | white bold size-7: `m:ss`, `m:ss.t` under 10 s; blinks every 15 ticks under 20 s, 8 under 10 s, 4 under 5 s; `0:00.0` blinking on failure |
+
+Flashing (`ui_flash_element`, and the compass while a new objective is unread): alpha = 255·e^(−0.03·(t mod 60))
+(a 1-s sawtooth). `ui_fill_element` draws an element full (training).
+
+Message area [L]: centred text between the dials (x from 148 to W−148), bottom at H−2, 10 lines, Tahoma size 12;
+in-game subtitles share the rectangle, left-aligned, size 7.
+
+## 3. Fonts and text layouts
+
+### 3.1 Font family (`TSFFTahoma` → 15 `TSFT` → `TSGA`) [W, D]
+
+`TSFF` 0x18 link to `TSFLRoman` (line-breaking rules), 0x1C count 15, 0x20 TSFT links (unnamed instances).
+`TSFT`: 0x0E uint16 size, 0x10 uint32 style (0 plain, 1 bold, 2 italic), 0x14 int16 ascent, 0x16 descent, 0x18
+leading height, 0x1A leading width, 0x1C 256 TSGA links (only page 0 used), 0x41C uint32 longs count, 0x420 pixel
+bytes. `TSGA`: 256 glyphs × 20 B from 0x08 (indexed by code): uint16 code, uint16 advance ("kerning"), int16 width,
+height, origin x, origin y, uint32 offset in uint32 units into the pixel bytes. Pixels: width × height bytes,
+row-major, **inverted** (0x00 = ink, 0xFF = clear) [W, L, D].
+
+| Size | Ascent / descent / leading | Glyphs (bold, plain, italic) | Line height |
+|---|---|---|---|
+| 7 | 9 / 2 / 2 | 224, 224, 192 | 13 |
+| 9 | 12 / 3 / 2 | 224, 224, 192 | 17 |
+| 10 | 13 / 3 / 2 | 224, 224, 192 | 18 |
+| 12 | 16 / 4 / 3 | 224, 224, 192 | 23 |
+| 14 | 19 / 4 / 3 | **96 (ASCII only)**, 224, 192 | 26 |
+
+224 = codes 0x20–0xFF in **Windows-1251** (full Cyrillic, rendered and checked); italics stop at 0xF8 (no
+ш–я). "Size 7" is the default UI font [L]. The font is a hinted bitmap Tahoma. Tahoma itself ships with Windows and
+macOS (`/System/Library/Fonts/Supplemental/Tahoma.ttf`, `Tahoma Bold.ttf`); it does not ship with Linux.
+Reader: `Templates/Tsft.cs` → `Domain/OniFont.cs` (glyph coverage already inverted to alpha).
+
+### 3.2 Dialogs (`WMDD`) [D, L]
+
+`WMDD`: 0x08 char[256] title, 0x108 uint16 id, 0x10C flags, 0x110 style, 0x114 int16 x, y, w, h, 0x11C uint32 item
+count, items of 0x124 B from 0x120: char[256] title, 0x100 uint16 window type (3 box, 4 button, 20 text), 0x102 id,
+0x104 flags, 0x108 style, 0x10C int16 x, y, w, h, 0x114 font info (family link, uint32 style, uint32 ARGB shade,
+2 pad, 0x122 uint16 size). 16 dialogs in AE, 14 in vanilla. Reader: `Templates/Wmdd.cs`.
+
+**Text console `WMDDdialog_text_console`** (id 71): 460×410, centred on 640×480. Items: text area id 110 at (20, 30)
+420×315, Tahoma **7 bold #FF7F00**; Next id 102 and Close id 2 both at (310, 355) 130×40, Tahoma 10 bold orange —
+only one is visible (Close on the last page); outline box (0, 0) 460×410. The button titles are the data's own
+(«Вперед», «Закрыть»).
+
+**Pause screen `WMDDpause_screen`** (id 70, 640×480; objective, items, weapons, diary, help): tab buttons at x 25,
+y 15/75/135/195/255, 130×40; Close (505, 15); main text area id 110 (175, 30) 310×260 with outline (165, 10) 330×300;
+hint area id 111 (175, 335) 310×60 with outline (165, 315) 330×100; Previous/Next (165/365, 420) and (165/365, 315)
+for help; all Tahoma bold orange, buttons size 10, text size 7.
+
+Page painting [L]: the area's font (item font) is the base; a page's IGPG font info, then each IGSt's, override
+only the fields its flags name (1 family, 2 style, 4 shade, 8 size). Main area: a TXMP picture is centred at the top
+at its own size (a PSpc picture is stretched over the area's width as a top-row nine-slice), 10 px gap, then the
+paragraphs left-aligned top-down, word-wrapped, each advancing by its own height. The hint area holds the hint
+paragraphs. A text console page without a picture keeps the previous page's. IGPG: 0x08 family link, 0x0C style,
+0x10 shade, 0x14 int16 size, 0x16 uint16 flags (then 0x18 picture, 0x1C text, 0x20 hint); IGSt the same fields at the
+same offsets (`TextPage.Font`, `TextParagraph.Font`).
+
+Font infos in the data (all levels, AE) [D]: 1,117 IGSt inherit everything (flags 0); headings are flags 14 (style
++ shade + size) **size 7 bold** in orange #FF7F00, blue #74D0FF, green #00FF00, grey #BFBFBF, red, yellow (a few
+size 10); IGPG pages set size 7 bold in a page colour, the weapon pages size 10/12 bold orange. **Headings are not
+bigger than body text** — only coloured. (Our earlier console read "size ≥ 7" as a heading and drew it at 30 px.)
+
+### 3.3 UI skin (`PSUIpsui_oniUI`, `PSpc`) [D]
+
+PSUI = links to part specs (vanilla's has filler slots that are no link). PSpc = 9 top-left and 9 bottom-right int16
+points ([column][row]) at 0x08/0x2C, texture link 0x50. `ps_oniUI_background` and `ps_oniUI_outline` use `TXMPnavi`
+(the blue chamfered frame), `ps_oniUI_button_off/on` use `TXMPbuttons` (blue tab, 127×31 per state). The cells'
+bottom-right corners are **exclusive**: the outline's cells are (1,1)–(46,52) | (46,52)–(46,52) | (47,53)–(89,93),
+so the borders are 45 / 51 / 42 / 40 texels (left, top, right, bottom) and the centre is the single texel column 46
+and row 52, stretched [D: read inclusively, column 89 adds stray decoration texels outside the frame]. Reader:
+`Templates/Pspc.cs` (`PartSpec.Slice()`).
+
+## 4. Our implementation
+
+| Concern | Where | What |
+|---|---|---|
+| Formats | `Templates/Tsft.cs`, `Wmdd.cs`, `Ighh.cs`, `Pspc.cs`, `GameSettingsHealth.cs`; `Domain/OniFont.cs`, `InterfaceData.cs` | Decoders above; `LevelData.Interface` carries the level0 set (HUD art by exact name, font family, the two dialogs, help, skin parts, health ramp) |
+| Presentation models (no Godot) | `src/OniNextgen.Simulation/Presentation/` | `HudDial` (arc spans, compass, flashes, hit quadrants, low-health pulse, timer), `HealthMeter` (shadows), `MarkerModel` (R-Marker), `EngagementTracker` (R-EnemyBar) |
+| Dials + ammo number | `game/src/HudDials.cs` | Vector redraw (R-HudScale), weapon Empty/Fill as UV-mapped sectors on an additive pass, help pictures and labels (H) |
+| Marker, enemy bars | `game/src/HudMarks.cs` | R-Marker, R-EnemyBar (occlusion by a physics ray from the camera) |
+| Layer | `game/src/HudLayer.cs` | Passes: marks, dials, additive art, then prompt / objective / messages / letterbox / subtitles / fade / inserts |
+| Fonts | `game/src/UiFonts.cs` | R-OniFont |
+| Text screens | `game/src/OniTextLayout.cs`, `TextConsoleScreen.cs` | R-TextConsoleLayout, R-ObjectiveLayout |
+| Crosshair, laser | `game/src/WeaponHud.cs` | Unchanged; the old ammo meter is gone |
+
+## 5. Rules
+
+- **R-HudSides.** Weapon dial bottom-left, health dial bottom-right (original). `[hud] mirror` swaps them (the help
+  pictures and labels are mirrored with them). `ui_show_element left` hides the weapon dial, `right` the health dial.
+- **R-HudScale [R].** Dials are drawn as vector geometry (annular sectors) at `s = H/480 × HudScale` (`[hud] scale`,
+  default 0.6, 0.3–1.5: 128 px dial → 173 px at 1080p, 230 px at 1440p); margins 10·s. Background lines, ring art and
+  colours follow §1/§2 (sampled colours: outlines #8070D0, ammo #F00000, cells #50E000, compass #F0F000, hypos
+  #F05020, shield #F080F0, invisibility #00B0E0, hits #F0A000, health × ramp), over a faint dark backing disc for
+  contrast (modern). Per-weapon Empty/Fill art is drawn as a textured sector (linear filter, the original's uv mapping,
+  additive) because its marks are weapon-specific; the icon too.
+- **R-AmmoNumber [R, modern].** Beside the weapon dial (towards the screen centre), the magazine count in a large
+  bold numeral (Tahoma at ≈ 0.28·dial height) with "/MaxShots" small after it and the spare clips or cells below
+  ("+n" with a mark in the clip/cell colour); red when empty, a spinner replaces the spares while reloading, dimmed
+  while holstered. Hidden with no weapon carried and while the help labels show. Infinite magazines (9999, or the
+  CHAR's InfiniteAmmo) show a drawn ∞.
+- **R-HealthDial.** As §2.2 including fore/after-shadow, the ramp, the low-health pulse, 6 hypo marks (a 7th hypo
+  carried shows as "+1" text), hit quadrants from the attacker's position (`LastHit.Attacker`/`LastShot.Owner`).
+  Deviations: the quadrant is the attacker's side **relative to the camera heading with ahead at the top** (the
+  original reads the blow's direction against her facing); the LSI shows as the text "LSI" (its icon is missing and
+  the original's not-found texture is a placeholder); **shield and invisibility arcs stay empty** — the simulation
+  counts shields and cloaks but has no runtime amounts yet.
+- **R-Compass.** As §2.1 on the weapon dial, kept alongside the marker (R-Marker); the bearing is relative to the
+  camera's heading (what the player steers by; the original used her facing, which the camera follows). d₀ is her
+  distance when the target changed, recorded by the presentation.
+- **R-OniFont [R].** UI text uses Tahoma: the system font where installed (macOS, Windows), at the original point
+  sizes × 96/72 × a scale (dialogs: the virtual canvas scale; HUD text: 0.75 × H/480); otherwise, or with
+  `[text] classic_bitmap_font`, the user's TSFT bitmaps built at run time into Godot bitmap fonts (the nearest size,
+  each glyph enlarged by an integer factor into the atlas so it draws 1:1 and sharp). Both fall back to the
+  Cyrillic-capable system families and Godot's default font for missing characters (the bold 14 has no Cyrillic, the
+  italics no ш–я). Nothing Bungie-derived is stored in the repo.
+- **R-TextConsoleLayout.** The text console is the 460×410 dialog on a 640×480 virtual canvas scaled uniformly by
+  min(W/640, H/480) and centred, dark backdrop, `ps_oniUI_outline` nine-slice frame, text at (20, 30) 420×315,
+  Tahoma 7 bold #FF7F00 base with IGPG/IGSt overrides by flags (§3.2), picture centred at the top + 10 px, one
+  button Next/Close at (310, 355) 130×40 with `ps_oniUI_button_*` (on while hovered) and the dialog's own title.
+  A page longer than the area scrolls (wheel, Up/Down; the original clipped). A small page count (modern).
+- **R-ObjectiveLayout.** The O key shows the objective page for 6 s in the pause screen's main area and its hint in
+  the hint area, each in the outline frame, on the same virtual canvas (no tabs: modern).
+- **R-Messages.** Messages: the original rectangle (between the dials, bottom-anchored, at most 10 lines, Tahoma 12
+  at 0.75 × H/480, centred, colour spans per R-TextMarkup). Subtitles stay **bottom-centre (modern, the user's
+  choice)**, stacked above the messages when both show.
+- **R-Marker [R, modern].** While a compass target is set, the HUD is shown and no modal screen is open: an icon over
+  the target (flag position + 10 units) and its distance in metres (units / 10, rounded; "12 m"). On screen (inside
+  the inset ellipse): at the projected point. Otherwise or behind the camera: clamped to an inset ellipse (margins
+  8 % W, 10 % H) along the screen direction to the target (behind: direction mirrored), kept above the dials, with an
+  arrow pointing outward. Alpha 1 beyond 2·D, fading linearly to 0 at D, where D = the `target_set` distance
+  (default 30 units). A new target or objective pulses the icon (scale 1→1.3→1 over 0.5 s, ×3). `[hud]
+  target_marker` switches it.
+- **R-EnemyBar [R, modern].** A bar over a character F (not the player) that is hostile to her
+  (`Teams.Hostile(F.Team, player.Team)`) or hurt her appears when F is *engaged*: she hurt F (`LastHit.Attacker` /
+  `LastShot.Owner` = player, victim F) or F hurt her. It stays while the last engagement is at most **240 ticks (4 s)**
+  old, then fades over 30 ticks; after F dies it stays 30 ticks (the shadow drains) and fades over 30. Never over the
+  player, never while the HUD is hidden (cutscene letterbox, skip) or a modal screen is open; hidden when the head is
+  behind the camera, off screen or occluded (a physics ray from the camera). Position: the head part + 0.25 m, fixed
+  screen size (0.09·H wide, 0.008·H high), fill = health/max in the §1.1 ramp, a white after-shadow draining max/180
+  per tick, over-health beyond 1 as a second thin line. `[hud] enemy_bars` switches them. Engagement tracking lives in
+  the presentation (no simulation state).
+
+## 6. Test oracles (exact data values)
+
+- Textures [D, both sets]: `TXMPleft`/`TXMPright` 128×128 BGR555 flags 0x1400; `TXMPleftRing`/`TXMPrightRing`
+  128×128 BGRA4444 flags 0x1001; `TXMPupdn_arrow` 32×32 BGRA4444; `TXMPleft_help`/`right_help` 128×128 0x1401;
+  `TXMPlsi_icon` absent; `TXMPnotfoundtex` 64×64; `TXMPkeys` present only in AE (64×64). Pixel probes on
+  `TXMPleftRing`: at r = 48 every angle opaque yellow; at r = 57, θ = −130° red, θ = 140° green, θ = 0° clear.
+  `TXMPrightRing`: r = 44 opaque at every whole degree except 178°…191° (−182°…−169°), the gap between the
+  health start (180°) and the over-health end (−170°).
+- ONWC HUD links: w1_tap → `TXMPtap_icon` 64×64, `TXMPtap_empty` 128×128 BGR555, `TXMPtap_fill` 128×128 BGRA4444;
+  w4_psm empty is BGRA4444; w10_sni/w11_ba1/w12_ba2 have no empty/fill.
+- ONGS: 4 ramp points (0, 0.66, 0.98, 1.0) → 0xFFFF0000, 0xFFFFFF00, 0xFF13A12B, 0xFF00FF00; boosted 2.0. Ramp at
+  0.33 = #FF7F00 (±1), at 0.5 ≈ #FFC100.
+- Fonts: `TSFFTahoma` → `TSFLRoman`, 15 fonts; size 7 bold: ascent 9, descent 2, leading 2/2, 4,514 longs, 224
+  glyphs 0x20–0xFF, 'A' advance 8 width 8 height 11 origin (0, 9), ' ' advance 3; size 14 bold: 96 glyphs
+  0x20–0x7F, 'M' advance 17 width 17 height 23; size 12 plain 'A' advance 10; size 7 italic 192 glyphs ending 0xF8.
+  Glyph pixel 0xFF = transparent.
+- WMDD: `dialog_text_console` 460×410, 4 items as §3.2 (text id 110, rect (20,30,420,315), Tahoma, style 1,
+  shade 0xFFFF7F00, size 7); `pause_screen` 14 items, main_area (175,30,310,260), sub_area (175,335,310,60).
+  `dialog_mainmenu` 6 items vanilla, 7 AE. Item stride 0x124.
+- IGHH: left `TXMPleft_help`, right `TXMPright_help`, offsets (55,0)/(−43,0), 6 + 7 = 13 items, item 0 at (77,8),
+  item 12 at (31,120), 960 bytes; label text wrapped in 0x81.
+- PSpc: `ps_oniUI_outline` on `TXMPnavi`, nine-slice (1, 1, 88 × 92; borders 45, 51, 42, 40);
+  `ps_oniUI_button_on` (1, 33, 126 × 30; 54, 16, 71, 13).
+- Text data: level 1 has 13 TxtC; `level_1a` page 1 picture `level_1_part`, first paragraph flags 14 size 7 style 1
+  colour 0xFFFF7F00, the next flags 0. AE: 1,117 IGSt with flags 0.
+- Dial geometry (unit tests on pure functions): in-gun arc end angle for 7/10 rounds = 15° + 231° = 246°; health
+  arc end for 60/100 = 180° − 162° = 18°; super arc for 150/100 = −90° − 40° = −130°; compass half-width at
+  d = d₀/2 is π/2·(1 − 1/4) = 67.5°, at d > d₀ 20°, at d < D 180°; flash alpha at t mod 60 = 30 → 255·e^−0.9 ≈ 104;
+  hit fade 255 → 0 in 85 ticks.
+- Marker: target 120 units away → "12 m"; alpha 1 at 60+, 0.5 at 45, 0 at ≤ 30 (D = 30).
+- Enemy bar: hit at tick t → visible t…t+240, alpha 0.5 at t+255, 0 at t+270; never for the player or a friend that
+  never hurt her.
+
+## 7. Implemented
+
+All of the above is implemented and tested (`InterfaceRealDataTests`, `InterfaceRecordTests`,
+`HudPresentationTests`). Not done: the pause screen's other tabs (items, weapons, diary, help pages such as
+`HPgehelp_pg_01`), `ui_fill_element`, shield/invisibility amounts (simulation), and the original's own subtitle
+placement inside the message rectangle (subtitles stay bottom-centre by the user's choice).
