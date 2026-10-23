@@ -182,6 +182,13 @@ What an idle/patrolling AI does with a new contact about a **hostile** character
    sight checks until the head has turned, and then goes there only if alert ≥ the CHAR's investigate level
    (Medium for almost everyone), else **forgets and returns to its job**.
 
+As built (5b-1, `AiKnowledge`, `AiAlert`): contacts decay on the AI's clock and are checked every tick (the original
+checks every 60 ticks of game time, so its decays land up to 59 ticks later [L]); there is one anonymous contact for
+sounds without a cause, as in the original [L]; forgotten and dead contacts stay in the list. The alert decays only on
+ticks the AI spends on its job (idle or patrolling, not locked in a path), as the original's decay runs only in those
+states [L]; a raise to the same level restarts it; combat becomes high when the fight ends; `ai2_setalert` may set any
+level, even below the CHAR minimum [L] (the decay then stays where it is).
+
 A friendly or neutral contact only draws a lazy glance. Non-hostile characters become hostile if they hurt the AI
 by more than half its health, or hurt it while no threat is near (hostility wears off after 900 ticks), or if the
 AI sees them attack a friend who considers it hostile.
