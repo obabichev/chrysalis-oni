@@ -323,6 +323,66 @@ X × Z cells of 4 units, a grid origin offset (−2, −2 cells) on the BNV's bo
 path cost: clear 1, near wall 2, border 1–4 (2.5, 3, 5, 10), semi-passable 3.5, stairs 20, danger 400, impassable
 1000. Ghost quads (AKAA) connect BNVs; doors sit on connections.
 
+**Layouts [D, L; decoder `Formats/Templates/Akva.cs`, `Formats/Domain/LevelNavigation.cs`].** AKVA node (offsets in
+the 0x74-byte element): 0x00 BSP root (AKBP), 0x04 own index, 0x08/0x0C first/end side (AKBA, end exclusive),
+0x10/0x14 child/next BNV (−1 in level 1; a few in levels 2–4), 0x18 runtime (−1), 0x1C/0x20 grid X/Z cells,
+0x24 grid offset in the level `.raw`, 0x28 compressed size (0 = no grid), 0x2C cell size (4.0), 0x30/0x3C box
+min/max, 0x48/0x4A int16 grid origin offset X/Z (−2/−2 everywhere), 0x4C parent (= own index), 0x50–0x58 debug
+fields (0), 0x5C flags, 0x60 stair plane (a, b, c, d; zero unless stairs), 0x70 stair height. Flags: 0x1 stairs
+(straight stair or ramp), 0x2 spiral stairs, 0x4 room (a node of the path graph; every BNV of levels 1–4), 0x8 no
+AI, 0x10 simple pathfinding (no grid; level 4's one 0x14 BNV). Grid size = floor(box extent / 4) + 1 + 2 × 2 on X
+and on Z (every grid of levels 1–4). Cell types in the data's numbering: 0 clear, 1 near wall, 2 border1,
+3 border2, 4 semi-passable, 5 border3, 6 border4, 7 stairs, 8 danger, 9 impassable (costs in that order 1, 2,
+2.5, 3, 3.5, 5, 10, 20, 400, 1000); cell (x, z) is byte z × X + x after expansion; a run byte's length byte allows
+runs up to 255. AKBA side (28 bytes): PLEA plane (bit 31 = reversed), first/end adjacency (AKAA, end exclusive),
+four more ints (zero in AE; vanilla fills them, not needed). AKAA (12 bytes): the BNV on the other side, the ghost
+quad, flags (0 everywhere). Every AKAA entry belongs to exactly one side; the room graph is: room → its sides →
+their adjacencies → (other room, quad).
+
+**How the grids were made [L].** A grid starts as danger (no floor), floor quads of the volume (normal y ≥ 0.5,
+within the box's height) are drawn clear, AI-danger / AI-impassable quads over them, then every colliding wall
+quad whose base is less than 20 units above the volume's floor is drawn along its base edge as an impassable line
+with semi-passable anti-aliasing (curbs under 4 units are skipped), stair outlets (StairsUp/Down quads) as stairs,
+and finally clear cells next to danger become border 4 → 1 (four rings) and clear cells next to semi-passable
+become near wall. A stair volume is not rasterised: it gets one clear band between its two outlets, stretched
+about four cells past each, the rest danger with border rings. Corners are rounded to the nearest cell centre.
+
+**Measured [D] (levels 1–4, AE = vanilla).** Connections by quad: L1 528 = 106 plain ghost, 258 door frame (Ghost
++ DoorFrame), 164 stair outlet; L2 138 = 28 / 74 / 36; L3 691 = 358 / 204 / 129; L4 440 = 340 / 44 / 56. They come
+in pairs (A → B and B → A through the same quad) except one in level 3. Door-frame connections are door*ways*: L1
+has 129 door-frame quads but 97 DOOR objects; 87 doors sit within 20 units of a door-frame connection (the other 10
+are on no connection at all: dummy doors on walls); 87 of the 129 frames have a door (L2 25/27 doors, L3 53/56, L4
+14/14). Stair rooms: L1 41 (40.6% of their cells clear), L2 9 (5.1%; 6 of the 9 have no clear cell at all: a
+narrow band is all border cells), L3 32 (39.5%; 14 without a clear cell), L4 14 (19.2%); their grids hold no wall cells; every clear stair
+cell lies over a walkable triangle (L4 92.4%) and under the stair plane within the room's height.
+
+### Alignment [D] (`onitool nav-align <level> [--scan]`)
+
+Probes per cell of every non-stair room, against our own collision data: a wall box (the cell's 4 × 4 footprint,
+4–20 units above the room floor) against the colliding non-walkable triangles, and a vertical floor probe at the
+cell centre against walkable triangles. Scanning offsets of −4…4 units on X and Z, **the best offset is the same on
+every level: cell (x, z) is centred on origin + (x, z) × 4**, origin = box min − 8 (i.e. the origin is the centre of
+cell 0, matching the generator's rounding). The original's runtime world↔grid conversion puts cell centres half a
+cell further along +X/+Z [L], which scores clearly worse (table: ours / the runtime's):
+
+| | impassable cells blocked | impassable with a wall within one cell | clear cells free and on floor | danger cells without floor | near-wall cells blocked |
+|---|---|---|---|---|---|
+| L1 | 84.1% / 65.5% (of 45,013) | 93.1% | 100% / 100% (228,810) | 97.5% / 89.0% (21,513) | 0.0% / 0.7% |
+| L2 | 85.9% / 69.7% (15,240) | 96.8% | 100% / 99.9% (48,544) | 86.9% / 86.8% (6,287) | 0.0% / 0.8% |
+| L3 | 92.1% / 69.2% (48,612) | 95.8% | 100% / 99.9% (336,398) | 91.3% / 90.7% (27,466) | 0.0% / 0.6% |
+| L4 | 96.2% / 64.9% (24,390) | 99.1% | 100% / 99.5% (381,014) | 97.1% / 95.4% (12,187) | 0.1% / 0.6% |
+
+Clear cells are never in a wall and always over a floor at either offset (the wall lines are drawn with a ring of
+semi-passable and near-wall cells), so the offset shows in the impassable and danger columns. The 1–7% of impassable
+cells with no wall within a cell (L1 3,099, L2 492, L3 2,034, L4 219) are mostly designer no-go marks: quads with the
+AI-impassable flag 0x10000000 (L1 1,396 such quads, L2 773, L3 637, L4 763; AI-danger 0x20000 only 5 in L4) cover
+97.6% / 80.7% / 40.6% / 57.1% of them; the rest are sloped quads and walls outside the probe's height band. Level 1's
+start hall shows such a line across its floor in the view (no visible wall there). **Rule (R-NavGrid):** use
+`NavGrid.CellCentre`/`TryCellAt` (nearest centre); grids are static, so 5b-2 must overlay doors and script-group
+state (hidden/shown quads) dynamically. Stair rooms map by their stair plane (height = −(a x + c z + d) / b);
+their band starts and ends at the outlets, which the neighbouring rooms mark as stairs cells (2,299 cells in level 1).
+Screenshots: viewer `--nav-grid` / Shift+F9 (README).
+
 | | BNVs | flags (room 0x4 / +sloped 0x1) | grids decoded | cells | largest grid | AKAA | clear / impassable / danger % |
 |---|---|---|---|---|---|---|---|
 | L1 | 240 | 199 / 41 | 240 (all exact) | 385,714 | 16,940 | 528 | 60.9 / 11.7 / 6.2 |
@@ -417,6 +477,8 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   w11_ba1 400 / 800; every door class of levels 1–4 lets gunfire only, attenuation 0.5.
 - AKVA: BNV counts 240 / 70 / 286 / 167 (L1–4, both sets); every grid decodes to exactly X × Z cells; totals
   385,714 / 97,792 / 529,808 / 481,231; level 4 BNV with flags 0x14 has no grid; every grid's tile size is 4.
+  Connections (AKAA) 528 / 138 / 691 / 440, all from ghost or stair quads, paired except one in level 3; level 1
+  BNV 0: 59 × 61 cells, box min (−502, 0, −675), grid origin (−510, −683) (`NavigationRealDataTests`).
 - ONGS difficulty factors as §4.5.
 - CHAR (levels 1–4, both sets): counts and distributions of §1.1; level 1 console 6 events = Script `alarm_trig` +
   ActivateAlarm 4, two level 1 placements with alarm mask 16.
