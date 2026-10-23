@@ -34,5 +34,8 @@ public sealed class Level
     /// <summary>The switchable pieces (doors, script groups, breakable glass) whose quads the geometry and both collision meshes keep apart.</summary>
     public LevelPieces Pieces { get; init; } = LevelPieces.Empty;
 
+    /// <summary>The BNV rooms, their pathfinding grids and ghost-quad connections (docs/formats/ai.md §5).</summary>
+    public LevelNavigation Navigation { get; init; } = LevelNavigation.Empty;
+
     public Texture? TextureFor(int index) => (uint)index < (uint)Textures.Count ? Textures[index] : null;
 }

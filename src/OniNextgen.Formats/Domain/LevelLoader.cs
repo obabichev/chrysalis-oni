@@ -78,6 +78,15 @@ public static class LevelLoader
         var hidden = env.QuadGroups.Where(kv => startScript.HiddenGroups.Contains(kv.Value)).Select(kv => kv.Key).ToHashSet();
         var collision = LevelCollisionBuilder.Build(env.Data, hidden, pieces);
         var shots = LevelCollisionBuilder.BuildShots(env.Data, names, pieces);
+        var navigation = LevelNavigation.Empty;
+        try
+        {
+            navigation = NavigationLoader.Read(files, env, unresolved);
+        }
+        catch (OniFormatException ex) when (!options.Strict)
+        {
+            issues.Add(new LoadIssue(ex.Message));
+        }
         options.Progress?.Invoke(1f);
 
         return new Level
@@ -93,6 +102,7 @@ public static class LevelLoader
             ShotCollision = shots,
             StartScript = startScript,
             Pieces = pieces,
+            Navigation = navigation,
         };
     }
 

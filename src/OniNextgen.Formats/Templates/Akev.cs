@@ -6,10 +6,13 @@ namespace OniNextgen.Formats.Templates;
 /// <summary>
 /// Level environment. Link fields hold raw links (resolve via LevelFiles). Only what rendering and collision need.
 /// QuadGroupList and QuadGroupIds are two parallel IDXA: quad indices and the script group id (env_show) of each.
+/// Bnvs (AKVA), BnvSides (AKBA) and Adjacencies (AKAA) are the navigation volumes, their sides and the ghost-quad
+/// connections between them (docs/formats/ai.md §5).
 /// </summary>
 public sealed record AkevRecord(
     int Points, int Planes, int TexCoords, int Quads, int QuadTextures, int Textures,
-    Vector3 BoundsMin, Vector3 BoundsMax, int QuadGroupList = 0, int QuadGroupIds = 0);
+    Vector3 BoundsMin, Vector3 BoundsMax, int QuadGroupList = 0, int QuadGroupIds = 0,
+    int Bnvs = 0, int BnvSides = 0, int Adjacencies = 0);
 
 public static class Akev
 {
@@ -28,6 +31,9 @@ public static class Akev
             BoundsMin: r.ReadVector3(0x4C),
             BoundsMax: r.ReadVector3(0x58),
             QuadGroupList: r.ReadInt32(0x30),
-            QuadGroupIds: r.ReadInt32(0x34));
+            QuadGroupIds: r.ReadInt32(0x34),
+            Bnvs: r.ReadInt32(0x28),
+            BnvSides: r.ReadInt32(0x2C),
+            Adjacencies: r.ReadInt32(0x44));
     }
 }
