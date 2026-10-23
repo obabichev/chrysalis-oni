@@ -19,7 +19,8 @@ public readonly record struct EnemyBarState(float Health, float Shadow, float Al
 /// </summary>
 public sealed class EngagementTracker<TKey> where TKey : notnull
 {
-    public const int StayTicks = 180, FadeTicks = 30, DeathHoldTicks = 30, DrainTicks = 180;
+    /// <summary>R-EnemyBar: 4 calm seconds, then half a second of fading; after a death half a second, then the fade.</summary>
+    public const int StayTicks = 240, FadeTicks = 30, DeathHoldTicks = 30, DrainTicks = 180;
 
     private sealed class Entry
     {

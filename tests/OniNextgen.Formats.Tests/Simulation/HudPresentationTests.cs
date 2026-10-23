@@ -141,9 +141,9 @@ public class HudPresentationTests
         for (int tick = 0; tick <= 100; tick++)
             tracker.Observe(tick, "enemy", new EngagementSample(false, true, true, 80, 100, tick >= 100 ? 100 : null, null));
         Assert.Equal(1, tracker.Bar("enemy", 100)!.Value.Alpha);
-        Assert.Equal(1, tracker.Bar("enemy", 280)!.Value.Alpha);
-        Assert.Equal(0.5f, tracker.Bar("enemy", 295)!.Value.Alpha, 3);
-        Assert.Null(tracker.Bar("enemy", 310));
+        Assert.Equal(1, tracker.Bar("enemy", 340)!.Value.Alpha);
+        Assert.Equal(0.5f, tracker.Bar("enemy", 355)!.Value.Alpha, 3);
+        Assert.Null(tracker.Bar("enemy", 370));
     }
 
     [Fact]

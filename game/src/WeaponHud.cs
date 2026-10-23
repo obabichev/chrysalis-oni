@@ -12,10 +12,9 @@ namespace OniNextgen.Game;
 /// (where the shots go, R-AimPoint), its Locked texture while the aim ray is on a character, scaled with the aim
 /// distance for ScaleCrosshair weapons; the laser sight of HasLaserSight weapons (w1, w3) from the drawn gun's laser
 /// origin toward the aim point (along the barrel when the point is more than <see cref="Weapon.MaxAimTurn"/> off it) to
-/// the first hit, at most LaserMaxLength; and the ammo meter in the bottom-right corner (the weapon's icon in the
-/// middle, its Empty texture covered clockwise by its Fill texture as far as the magazine is full, additive like
-/// Oni's HUD; the rounds and the spares as text). The crosshair and the laser show while a weapon is drawn, the meter
-/// while she carries one. The nodes are children of the parent and freed with it.
+/// the first hit, at most LaserMaxLength. The crosshair and the laser show while a weapon is drawn; the magazine, the
+/// spares and the ammo number are on the weapon dial (<see cref="HudDials"/>). The nodes are children of the parent
+/// and freed with it.
 /// </summary>
 public sealed class WeaponHud
 {
@@ -25,31 +24,11 @@ public sealed class WeaponHud
     /// <summary>ScaleCrosshair: the size is × (<see cref="CrosshairDistance"/> / distance)^<see cref="CrosshairPower"/>, clamped.</summary>
     public const float CrosshairDistance = 100, CrosshairPower = 0.3f, CrosshairMinScale = 0.5f, CrosshairMaxScale = 1.5f;
 
-    /// <summary>The meter's size in pixels and its margin from the screen corner.</summary>
-    public const float MeterSize = 96, MeterMargin = 24;
-
     private readonly CanvasLayer _layer = new() { Name = "WeaponHud" };
     private readonly TextureRect _crosshair = new()
     {
         ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale,
         MouseFilter = Control.MouseFilterEnum.Ignore,
-    };
-    private readonly TextureProgressBar _meter = new()
-    {
-        FillMode = (int)TextureProgressBar.FillModeEnum.Clockwise, NinePatchStretch = true,
-        MouseFilter = Control.MouseFilterEnum.Ignore, MinValue = 0, Step = 0,
-    };
-    private readonly TextureRect _icon = new()
-    {
-        ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-        MouseFilter = Control.MouseFilterEnum.Ignore,
-    };
-    /// <summary>The rounds line's width in pixels: right-aligned above the meter, so "holstered" or "reloading" stays on screen.</summary>
-    public const float RoundsWidth = 320;
-
-    private readonly Label _rounds = new()
-    {
-        MouseFilter = Control.MouseFilterEnum.Ignore, HorizontalAlignment = HorizontalAlignment.Right,
     };
     private readonly MeshInstance3D _laser = new()
     {
@@ -65,14 +44,8 @@ public sealed class WeaponHud
 
     public WeaponHud(Node parent)
     {
-        // Oni's HUD textures are drawn additively (black is clear).
-        var additive = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add };
-        _meter.Material = _icon.Material = additive;
         parent.AddChild(_layer);
         _layer.AddChild(_crosshair);
-        _layer.AddChild(_meter);
-        _layer.AddChild(_icon);
-        _layer.AddChild(_rounds);
         _laser.MaterialOverride = _laserMaterial;
         parent.AddChild(_laser);
         Hide();
@@ -116,27 +89,6 @@ public sealed class WeaponHud
             _crosshair.Modulate = Argb(crosshair.Color);
         }
 
-        // Ammo meter: Empty under, Fill over, filled clockwise by the magazine.
-        var empty = assets.TextureOf(weapon.Class.AmmoEmpty);
-        var fill = assets.TextureOf(weapon.Class.AmmoFill);
-        _meter.Visible = empty is not null || fill is not null;
-        var corner = size - new Vector2(MeterMargin + MeterSize, MeterMargin + MeterSize);
-        _meter.TextureUnder = empty;
-        _meter.TextureProgress = fill;
-        _meter.Size = new Vector2(MeterSize, MeterSize);
-        _meter.Position = corner;
-        _meter.MaxValue = Math.Max((int)data.MaxShots, 1);
-        _meter.Value = weapon.Magazine;
-        _icon.Texture = assets.TextureOf(weapon.Class.AmmoIcon);
-        _icon.Visible = _icon.Texture is not null;
-        _icon.Size = new Vector2(MeterSize, MeterSize) / 2;
-        _icon.Position = corner + new Vector2(MeterSize / 4, MeterSize / 4);
-        _rounds.Visible = true;
-        _rounds.Text = $"{weapon.Magazine}/{data.MaxShots}  +{player.Inventory.Spares(weapon.Class.UsesCells)}" +
-                       (player.Holstered ? "  holstered" : player.Reloading ? "  reloading" : "");
-        _rounds.Size = new Vector2(RoundsWidth, 24);
-        _rounds.Position = corner + new Vector2(MeterSize - RoundsWidth, -28);
-
         // Laser: from the drawn gun's laser origin toward the aim point (the barrel within MaxAimTurn), to the first hit.
         LaserEnd = null;
         _laser.Visible = false;
@@ -168,7 +120,7 @@ public sealed class WeaponHud
 
     public void Hide()
     {
-        _crosshair.Visible = _meter.Visible = _icon.Visible = _rounds.Visible = _laser.Visible = false;
+        _crosshair.Visible = _laser.Visible = false;
         LaserEnd = null;
     }
 

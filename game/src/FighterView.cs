@@ -6,14 +6,11 @@ namespace OniNextgen.Game;
 
 /// <summary>
 /// What a fighter looks like in Play (milestone 4 spec §3.2): its character, posed between the last two ticks (bent
-/// toward its aim by its class's aiming screens, milestone 4b); its drawn weapon in the hand; a health bar above its
-/// head; a short flash when it is hit or shot (red), blocks (blue) or takes throw damage (white).
+/// toward its aim by its class's aiming screens, milestone 4b); its drawn weapon in the hand; a short flash when it is
+/// hit or shot (red), blocks (blue) or takes throw damage (white). Health bars are the HUD's (R-EnemyBar, enemies only).
 /// </summary>
 public sealed class FighterView
 {
-    /// <summary>The health bar's width and height (metres) and how far above the feet it floats, times the body size.</summary>
-    public const float BarWidth = 0.8f, BarHeight = 0.07f, BarAbove = 2.05f;
-
     /// <summary>How long a hit flash lasts (seconds).</summary>
     public const double FlashSeconds = 0.15;
 
@@ -21,9 +18,6 @@ public sealed class FighterView
     private static readonly StandardMaterial3D BlockFlash = Flash(new Color(0.3f, 0.5f, 1, 0.5f));
     private static readonly StandardMaterial3D ThrowFlash = Flash(new Color(1, 1, 1, 0.45f));
 
-    private readonly Node3D _bar = new() { Name = "HealthBar" };
-    private readonly MeshInstance3D _fill;
-    private readonly StandardMaterial3D _fillMaterial;
     private HitEvent? _seen;
     private ShotEvent? _seenShot;
     private double _flash;
@@ -36,11 +30,6 @@ public sealed class FighterView
         Poser = new CharacterPoser(fighter.Controller, fighter.Setup.Screens);
         parent.AddChild(Built.Root);
         Weapon = new WeaponView(fighter, weapons, Built);
-        _bar.AddChild(Quad(BarWidth + 0.04f, BarHeight + 0.04f, Bar(new Color(0, 0, 0, 1), 0), "Back"));
-        _fillMaterial = Bar(Colors.Green, 1);
-        _fill = Quad(BarWidth, BarHeight, _fillMaterial, "Fill");
-        _bar.AddChild(_fill);
-        parent.AddChild(_bar);
     }
 
     public Fighter Fighter { get; }
@@ -80,41 +69,9 @@ public sealed class FighterView
         Weapon.Render();
         if (_flash > 0 && (_flash -= delta) <= 0)
             foreach (var mesh in Built.Instances) mesh.MaterialOverlay = null;
-
-        float fraction = Fighter.MaxHealth > 0 ? Mathf.Clamp(Fighter.Health / (float)Fighter.MaxHealth, 0, 1) : 0;
-        _bar.Visible = visible && Fighter.Alive && camera is not null;
-        if (camera is null) return;
-        // The bar faces the camera: its quads lie in the camera's plane, the fill shrinks toward the left end.
-        _bar.GlobalTransform = new Transform3D(camera.GlobalBasis,
-            Built.Root.Position + new Vector3(0, BarAbove * Fighter.Controller.Settings.BodyScale, 0));
-        _fill.Scale = new Vector3(Mathf.Max(fraction, 0.001f), 1, 1);
-        _fill.Position = new Vector3(-(1 - fraction) * BarWidth / 2, 0, 0.001f);
-        _fillMaterial.AlbedoColor = new Color(1 - fraction, 0.2f + 0.6f * fraction, 0.15f);
     }
 
-    public void Free()
-    {
-        Built.Root.QueueFree();
-        _bar.QueueFree();
-    }
-
-    private static MeshInstance3D Quad(float width, float height, Material material, string name) => new()
-    {
-        Name = name,
-        Mesh = new QuadMesh { Size = new Vector2(width, height) },
-        MaterialOverride = material,
-        CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-    };
-
-    private static StandardMaterial3D Bar(Color color, int priority) => new()
-    {
-        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-        AlbedoColor = color,
-        Transparency = BaseMaterial3D.TransparencyEnum.Alpha,   // so the render priority puts the fill over the back
-        NoDepthTest = true,
-        CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-        RenderPriority = priority,
-    };
+    public void Free() => Built.Root.QueueFree();
 
     private static StandardMaterial3D Flash(Color color) => new()
     {

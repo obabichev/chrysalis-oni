@@ -55,7 +55,7 @@ public class PlaythroughTests
     [InlineData("# a comment\n\nwait objective", "playthrough line 3: wait objective needs a value")]
     [InlineData("wait ticks x", "playthrough line 1: bad number 'x'")]
     [InlineData("wait modal soon", "playthrough line 1: unexpected 'soon' (only 'within TICKS' may follow)")]
-    [InlineData("input fly:1s", "playthrough line 1: unknown action 'fly' in step 'fly:1s' (known: wait, forward, back, left, right, walk, sprint, jump, crouch, punch, kick, fire, fire2, reload, swap, drop, use, hypo, skip)")]
+    [InlineData("input fly:1s", "playthrough line 1: unknown action 'fly' in step 'fly:1s' (known: wait, forward, back, left, right, walk, sprint, jump, crouch, punch, kick, fire, fire2, reload, swap, drop, use, hypo, skip, objective)")]
     [InlineData("goto flag x", "playthrough line 1: unknown step 'goto flag x'")]
     [InlineData("stage", "playthrough line 1: a stage needs a name")]
     public void Parse_errors_name_the_line(string text, string message)

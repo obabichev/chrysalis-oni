@@ -75,7 +75,7 @@ public class InputScriptTests
     }
 
     [Theory]
-    [InlineData("fly:1s", "unknown action 'fly' in step 'fly:1s' (known: wait, forward, back, left, right, walk, sprint, jump, crouch, punch, kick, fire, fire2, reload, swap, drop, use, hypo, skip)")]
+    [InlineData("fly:1s", "unknown action 'fly' in step 'fly:1s' (known: wait, forward, back, left, right, walk, sprint, jump, crouch, punch, kick, fire, fire2, reload, swap, drop, use, hypo, skip, objective)")]
     [InlineData("forward:3", "duration '3' in step 'forward:3' needs a unit: s, ms or t")]
     [InlineData("forward:xs", "bad duration 'xs' in step 'forward:xs'")]
     [InlineData("forward:1ms", "duration '1ms' in step 'forward:1ms' is shorter than one tick")]
