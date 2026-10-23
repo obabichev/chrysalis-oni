@@ -669,7 +669,10 @@ are the choices running them made necessary, tagged **[R]** like the others. The
   weapon. Why: with partners firing from their first tick the disabling weapons kept her from the fire–reload cycle (a
   w8_mbo knockdown before her first shot, three w4_psm streams stunning her, reaction hits cancelling reloads, R-ReloadCancel),
   and her own w5_sbg ball exploding at a partner 40 units away blew her up (fragments' blast radius 40, not
-  self-immune) so she dropped the gun. Those are correct rules, so the check orders the script instead. The windowed frame-rate gate is sustained, not instantaneous: Godot's frame
+  self-immune) so she dropped the gun. Those are correct rules, so the check orders the script instead. Since
+  R-ManualReload (playtest 2) the scripted pulls after her magazine runs dry are dry pulls: the explicit `reload:1t` at
+  the start is her only reload, so w1_tap and w2_sap count 1 reload instead of 2 and w2_sap 30 shots instead of 45;
+  the pass rule (at least one reload) never relied on the automatic one. The windowed frame-rate gate is sustained, not instantaneous: Godot's frame
   rate is a one-second average, so a single stall reads low for dozens of frames. A run fails when the reading stays
   below 60 for `RangeCheck.SustainedFrames` = 120 consecutive frames while 200+ particles live (the lowest reading is
   still reported), or when the average over the `--settle` frames at the end is below 60.
