@@ -140,8 +140,8 @@ public class InterfaceRealDataTests
             Assert.Equal("TXMPnavi", outline.Texture);
             Assert.Equal(new PartCell(1, 1, 46, 52), outline.Cell(0, 0));
             Assert.Equal(new PartCell(47, 53, 89, 93), outline.Cell(2, 2));
-            Assert.Equal(new NineSlice(1, 1, 89, 93, 45, 51, 43, 41), outline.Slice());
-            Assert.Equal(new NineSlice(1, 33, 127, 31, 54, 16, 72, 14), ui.Part(Pspc.ButtonOn)!.Slice());
+            Assert.Equal(new NineSlice(1, 1, 88, 92, 45, 51, 42, 40), outline.Slice());
+            Assert.Equal(new NineSlice(1, 33, 126, 30, 54, 16, 71, 13), ui.Part(Pspc.ButtonOn)!.Slice());
             Assert.Equal("TXMPbuttons", ui.Part(Pspc.ButtonOff)!.Texture);
 
             var health = ui.Health;

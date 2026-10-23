@@ -2,7 +2,7 @@ using OniNextgen.Formats.Container;
 
 namespace OniNextgen.Formats.Templates;
 
-/// <summary>One cell of a part specification: its top-left and bottom-right texel, inclusive.</summary>
+/// <summary>One cell of a part specification: its top-left texel and its bottom-right corner (exclusive).</summary>
 public readonly record struct PartCell(int Left, int Top, int Right, int Bottom);
 
 /// <summary>
@@ -20,17 +20,17 @@ public sealed record PartSpec(string Name, string? Texture, IReadOnlyList<PartCe
     public PartCell Cell(int column, int row) => Cells[column * 3 + row];
 
     /// <summary>
-    /// The nine-slice of a full part (all nine cells set): from the top-left cell's corner to the bottom-right cell's,
-    /// the borders up to the centre cell; the centre cell's first column and row stretch (its last column and row
-    /// belong to the borders, as the data repeats them in the neighbouring cells). Null for a single-cell part.
+    /// The nine-slice of a full part (all nine cells set), reading each cell's bottom-right as exclusive: the borders are
+    /// the top-left and bottom-right cells' sizes, and the centre is the one texel column and row between them (the
+    /// data's centre cell is that single texel, e.g. (46, 52) in <c>ps_oniUI_outline</c>), stretched. Null for a part
+    /// with a single cell.
     /// </summary>
     public NineSlice? Slice()
     {
         PartCell topLeft = Cell(0, 0), centre = Cell(1, 1), bottomRight = Cell(2, 2);
         if (topLeft == default || centre == default || bottomRight == default) return null;
-        int width = bottomRight.Right - topLeft.Left + 1, height = bottomRight.Bottom - topLeft.Top + 1;
-        return new NineSlice(topLeft.Left, topLeft.Top, width, height, centre.Left - topLeft.Left, centre.Top - topLeft.Top,
-            bottomRight.Right - centre.Right, bottomRight.Bottom - centre.Bottom);
+        return new NineSlice(topLeft.Left, topLeft.Top, bottomRight.Right - topLeft.Left, bottomRight.Bottom - topLeft.Top,
+            topLeft.Right - topLeft.Left, topLeft.Bottom - topLeft.Top, bottomRight.Right - bottomRight.Left, bottomRight.Bottom - bottomRight.Top);
     }
 }
 
