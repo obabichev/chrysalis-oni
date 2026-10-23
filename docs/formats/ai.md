@@ -248,6 +248,12 @@ its alert starts decaying from where it is.
 - **Panic** (non-combatants, CMBT panic timers 1200/900/600/600 ticks for hurt/gunfire/melee/sight; 600 each for
   the Non-Combatant profile): the panic stance (kneel and cower, whimper lines every 1500–2000 ticks), turns away
   from the enemy, no blocking; ends after the timer and returns to the job. There is **no surrender** in Oni.
+  As built (5b-1, `AiBrain`): a non-combatant does not raise its alert; a hurt, or a melee or gunshot noise or a central
+  sight of a hostile within its NEUT enemy range (100 without one), starts or extends the panic by the profile's timer
+  for that cause plus up to half of it again [L]; it ends 180 ticks after its cause is forgotten or leaves the world [L].
+  The body turns away from the cause with the panic varient (its panic idles: civilians, thugs and Konoko have them,
+  strikers do not, and then it crouches); the cower line comes 45 ticks in, then every 1500–2000 [L]. Kneeling within
+  20 units of the cause and the faster scream when hurt are not modelled.
 - **Neutral** (NEUT talk): 5a's R-Neutral; an enemy within the enemy range aborts it.
 - **Alarm** (§4.4).
 - Passive AIs (`ai2_passive`, `ai2_allpassive`) neither see nor hear nor block.
@@ -502,6 +508,20 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
 - The exact local steering and the grid-to-path smoothing (only the cost model and two-level structure are pinned).
 - How the original turns the head vs the body for glances and scans (the turn rates are class rotation speed ×
   internal aiming speeds; pursuit uses half speed).
-- Vocalisation timing details and the class sound-probability fields (all 100 for the strikers' main lines).
+- Vocalisation timing details and the class sound-probability fields (all 100 for the strikers' main lines). As built
+  (5b-1, `AiBrain`, `AiCallouts`, `SoundState.Callout`) from [L]: each line rolls its chance on the AI's own random
+  numbers; the first rise of the alert in a life says the startle line at once when the AI startles or goes to combat,
+  else the alert line 60–89 ticks later unless a rise to combat comes first; the pursue line 120 ticks into the Look,
+  Wait, Move and Hunt modes of a pursuit (not while going or glancing), then every 720–899; the check-body line half
+  way through looking at a body; the cower line 45 ticks into a panic, then every 1500–1999. A callout is a positional
+  cue on the dialogue bus in its own voice per speaker; it is skipped while a script's dialogue line plays and never
+  takes the dialogue slot; its subtitle shows (outside cutscenes, unless a dialogue subtitle shows) for the line's
+  length + 60 ticks. Taunt and the super lines belong to 5b-3/5b-4. Startle as built: a rise to high or combat startles
+  (animation by the contact's bearing: within ±45° forward, then left, back, right) unless the class never startles or
+  lacks the animation, the contact is a forced target, the character was seen for certain before, the AI was first
+  alerted more than 60 ticks earlier, or it startled less than 180 ticks ago (the original could startle again mid
+  startle: fixed); the animation plays out before the body does anything else; for 180 ticks after a startle, unless
+  fighting, the AI looks every 4 ticks. Measured (both sets, striker_easy_1): a shot behind a low guard plays
+  its back startle for 42 ticks before it moves; every class of levels 1–2 has the four startle animations.
 - Inactive AIs: the original runs off-screen casual AIs on a cheap movement stub; 5a simulates everyone fully
   (R-Active). Keeping full simulation is simpler and deterministic.

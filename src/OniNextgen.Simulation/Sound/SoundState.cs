@@ -26,6 +26,7 @@ public sealed record ScriptAmbient(int Slot, string Name, SoundBus Bus, float Vo
 /// linearly over the given seconds in ticks; a stop does not fade.</item>
 /// <item><c>sound_impulse_play</c>, <see cref="Impulse"/> and <see cref="Event"/> (the game-settings event sounds) cue
 /// one-shots; every positioned start is also a <see cref="SoundEvent"/> for 5b's hearing.</item>
+/// <item>The AIs' callouts (<see cref="Callout"/>, R-Callouts) are cues only: no state, never in the dialogue slot.</item>
 /// </list>
 /// Unknown ambient and impulse names do nothing but warn once in the sound library (R-SndMissing). Every timer counts
 /// world ticks; <see cref="Silent"/> (the skip) keeps them running and only marks the cues silent. Cues and events
@@ -128,6 +129,19 @@ public sealed class SoundState : ILevelSystem, ISoundSink
     {
         if (DialoguePlaying) return false;
         return StartLine(line, at);
+    }
+
+    /// <summary>
+    /// R-Callouts (D11): an AI's vocalisation <paramref name="line"/> at <paramref name="at"/>, said by
+    /// <paramref name="speaker"/> (a <see cref="SoundCueKind.Callout"/> cue). It never occupies the dialogue slot, so a
+    /// script's line is never dropped or delayed by it; while a dialogue line plays it is skipped (false), as is a line
+    /// the sound library lacks. Its subtitle shows through the text state.
+    /// </summary>
+    public bool Callout(string line, Vector3 at, Fighter speaker)
+    {
+        if (DialoguePlaying || Library.Ambient(line) is null) return false;
+        Cue(new SoundCue(SoundCueKind.Callout, line, at, 1, 0, SoundBus.Dialogue, speaker.Id, 0, false));
+        return true;
     }
 
     public void Register(CommandRegistry commands)

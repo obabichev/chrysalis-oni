@@ -91,6 +91,13 @@ public sealed class CharacterController
     /// and OR-ed into <see cref="Varient"/> on every tick: armed idles replace plain ones at once (R-VarientSwitch).
     /// </summary>
     public AnimationVarient WeaponVarient { get; set; }
+
+    /// <summary>
+    /// R-Panic: the character panics (a non-combatant AI): <see cref="AnimationVarient.Panic"/> is OR-ed into
+    /// <see cref="Varient"/> on every tick like <see cref="WeaponVarient"/>, so its panic idles and moves are chosen.
+    /// </summary>
+    public bool PanicVarient { get; set; }
+
     public CharacterShape Shape { get; private set; }
 
     /// <summary>The last tick's horizontal move (world x, z per tick).</summary>
@@ -401,7 +408,8 @@ public sealed class CharacterController
         _wasMoving = moving;
         _previousVarient = Varient;
         Varient = ((intent.Sprint || _sprintLatched) && moving && !intent.Walk ? AnimationVarient.Sprint : AnimationVarient.None)
-                  | (InCombat ? AnimationVarient.Combat : AnimationVarient.None) | WeaponVarient;
+                  | (InCombat ? AnimationVarient.Combat : AnimationVarient.None) | WeaponVarient
+                  | (PanicVarient ? AnimationVarient.Panic : AnimationVarient.None);
     }
 
     /// <summary>

@@ -69,4 +69,46 @@ public class AiRealDataTests(ITestOutputHelper output)
             }
         }
     }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Striker_startle_animations_exist_for_every_direction()
+    {
+        // R-Startle: the four startle types from standing, for the level 1 guards; and (R-Panic) the panic idles a
+        // non-combatant plays, now that the panic varient is loaded (the civilians, thugs and Konoko have them; the
+        // strikers have none).
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            using var level = LevelDataLoader.Load(data, 1, Armory.Load(data), new LevelDataOptions(Scripts: false));
+            foreach (string name in new[] { "striker_easy_1", "thug_wh_1" })
+            {
+                var moves = level.Setups[name].Moves;
+                foreach (var type in new[] { AnimationType.StartleFw, AnimationType.StartleLt, AnimationType.StartleBk, AnimationType.StartleRt })
+                    Assert.NotEmpty(moves.Candidates(AnimationState.Standing, type, AnimationVarient.None));
+            }
+            foreach (string name in new[] { "generic_male_2", "thug_wh_1", "konoko_generic" })
+            {
+                var idles = level.Setups[name].Moves.Candidates(AnimationState.Standing, AnimationType.Stand, AnimationVarient.Panic);
+                Assert.NotEmpty(idles);
+                Assert.All(idles, c => Assert.True((c.Animation.Varient & AnimationVarient.Panic) != 0, $"{set} {name} {c.Animation.Name}"));
+            }
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Level_1_callout_lines_resolve_in_the_sound_library()
+    {
+        // R-Callouts: every vocalisation line of every class level 1 loads is a dialogue-capable ambient of its library.
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            using var level = LevelDataLoader.Load(data, 1, Armory.Load(data), new LevelDataOptions(Scripts: false));
+            var lines = level.Setups.Values.SelectMany(s => Enum.GetValues<AiVocalisation>().Select(v => s.Ai.Vocalisations.Line(v)))
+                .Where(l => l.Length > 0).Distinct(StringComparer.Ordinal).ToList();
+            output.WriteLine($"{set}: {level.Setups.Count} classes, {lines.Count} distinct lines");
+            Assert.Equal(18, level.Setups.Count);
+            Assert.InRange(lines.Count, 10, 60);
+            Assert.All(lines, l => Assert.NotNull(level.Sounds.Ambient(l)));
+        }
+    }
 }

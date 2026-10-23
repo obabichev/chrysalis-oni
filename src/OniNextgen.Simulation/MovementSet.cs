@@ -88,13 +88,16 @@ public sealed class MovementSet
     public static int BlendLength(MoveChoice choice, MoveAnimation? outgoing) =>
         choice.ShortcutLength ?? (outgoing is { EndInterpolation: > 0 } o ? o.EndInterpolation : DefaultBlend);
 
-    /// <summary>Varient bits an animation may carry to be loaded: Sprint, Combat and the four weapon bits (not Panic or Shoulder).</summary>
-    public const AnimationVarient Loaded = AnimationVarient.Sprint | AnimationVarient.Combat | WeaponVarients.Mask;
+    /// <summary>
+    /// Varient bits an animation may carry to be loaded: Sprint, Combat, the four weapon bits and (since 5b-1, R-Panic) Panic;
+    /// not Shoulder.
+    /// </summary>
+    public const AnimationVarient Loaded = AnimationVarient.Sprint | AnimationVarient.Combat | WeaponVarients.Mask | AnimationVarient.Panic;
 
     /// <summary>
     /// The class's animations from its merged collection (decodes each TRAM, so the collection's files must still be
     /// open): every type, movement, combat and armed alike, overlays included (they go to <see cref="Overlays"/>).
-    /// Varients with bits outside <see cref="Loaded"/> (panic, shoulder) are left out. <paramref name="cache"/> shares
+    /// Varients with bits outside <see cref="Loaded"/> (shoulder) are left out. <paramref name="cache"/> shares
     /// decoded animations between the classes of one load.
     /// </summary>
     public static MovementSet Load(AnimationSet set, IDictionary<InstanceRef, Animation>? cache = null)

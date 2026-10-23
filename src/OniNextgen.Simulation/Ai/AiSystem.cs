@@ -14,7 +14,9 @@ namespace OniNextgen.Simulation;
 /// (<see cref="UnimportantCounter"/>, the BSL variables <c>ai2_stopignoring_count</c> and <c>ai2_stopignoring_time</c>
 /// [L]); and, when its look schedule says so (<see cref="AiBrain.WantsLook"/>), a look at every such character
 /// (<see cref="AiVision.Look"/>; a contact already definite stays seen in the wider cone). A character that leaves the
-/// world is forgotten by every AI; a revived one starts afresh.
+/// world is forgotten by every AI; a revived one starts afresh. The CHAR event scripts the AIs make due (the combat
+/// script when one first fights in a life) are queued and run in the Scripts phase, after the scheduler, in order
+/// (<see cref="LevelWorld.RunEvent"/>; ai.md §1.1).
 /// </summary>
 public sealed class AiSystem : ILevelSystem
 {
@@ -22,6 +24,7 @@ public sealed class AiSystem : ILevelSystem
     public const string StopIgnoringCount = "ai2_stopignoring_count", StopIgnoringTime = "ai2_stopignoring_time";
 
     private readonly LevelWorld _world;
+    private readonly List<(ScriptCharacter Character, string Function, string Origin)> _scripts = new();
 
     public AiSystem(LevelWorld world)
     {
@@ -43,8 +46,20 @@ public sealed class AiSystem : ILevelSystem
     {
     }
 
+    /// <summary>Queues a character's event script (<paramref name="function"/>; empty: none) for the next Scripts phase.</summary>
+    public void QueueScript(ScriptCharacter c, string function, string origin)
+    {
+        if (function.Length > 0) _scripts.Add((c, function, origin));
+    }
+
     public void Step(LevelPhase phase)
     {
+        if (phase == LevelPhase.Scripts)
+        {
+            foreach (var (c, function, origin) in _scripts.ToList()) _world.RunEvent(function, c.Fighter, origin);
+            _scripts.Clear();
+            return;
+        }
         if (phase != LevelPhase.Perception || _world.AiPassive) return;
         int count = _world.Variables[StopIgnoringCount].Int, ticks = _world.Variables[StopIgnoringTime].Int;
         foreach (var (character, brain) in Ais.ToList())
@@ -59,11 +74,22 @@ public sealed class AiSystem : ILevelSystem
                 if (shot.Victim == self && shot.Damage > 0 && shot.Owner is { } owner && Hurts(self, owner)) ai.Hurt(owner, melee: false);
             Hear(brain, self, count, ticks);
             if (ai.WantsLook(character.Index)) Look(brain, self);
+            if (ai.CombatScriptDue)
+            {
+                ai.CombatScriptDue = false;
+                QueueScript(character, _world.ScriptsOf(self).Combat, "combat");
+            }
         }
     }
 
     public void Hash(StateHasher hasher)
     {
+        hasher.Add(_scripts.Count);
+        foreach (var (c, function, _) in _scripts)
+        {
+            hasher.Add(c.Index);
+            hasher.Add(function);
+        }
         foreach (var (character, brain) in Ais)
         {
             hasher.Add(character.Index);

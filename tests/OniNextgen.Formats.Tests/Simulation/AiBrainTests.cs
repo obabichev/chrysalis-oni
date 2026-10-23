@@ -16,13 +16,13 @@ namespace OniNextgen.Formats.Tests.Simulation;
 /// </summary>
 public class AiBrainTests
 {
-    private static AiProfile Profile(CharacterAlert alert = CharacterAlert.Low, CharacterAlert investigate = CharacterAlert.Medium,
+    internal static AiProfile Profile(CharacterAlert alert = CharacterAlert.Low, CharacterAlert investigate = CharacterAlert.Medium,
         IReadOnlyList<CharacterPursuit>? pursuit = null, CharacterLostBehavior lost = CharacterLostBehavior.ReturnToJob,
-        float pursuitDistance = 200, bool nonCombatant = false) =>
-        new(OnccAi.Default, CombatProfile.BuiltIn with { PursuitDistance = pursuitDistance }, alert, alert, CharacterAlert.Low,
+        float pursuitDistance = 200, bool nonCombatant = false, OnccAi? ai = null) =>
+        new(ai ?? OnccAi.Default, CombatProfile.BuiltIn with { PursuitDistance = pursuitDistance }, alert, alert, CharacterAlert.Low,
             investigate, pursuit ?? CharacterPlacement.DefaultPursuit, lost, 0, nonCombatant, false, 7);
 
-    private static (AiBrain Brain, Fighter Guard, Fighter Konoko, CombatDriver D) Setup(AiProfile? profile = null)
+    internal static (AiBrain Brain, Fighter Guard, Fighter Konoko, CombatDriver D) Setup(AiProfile? profile = null)
     {
         var d = new CombatDriver();
         var guard = d.Add(Vector3.Zero, 0, team: Teams.Syndicate);
@@ -30,12 +30,12 @@ public class AiBrainTests
         return (new AiBrain(profile ?? Profile()), guard, konoko, d);
     }
 
-    private static HeardNoise Heard(AiSoundType type, Fighter cause, ContactStrength strength = ContactStrength.Strong) =>
+    internal static HeardNoise Heard(AiSoundType type, Fighter cause, ContactStrength strength = ContactStrength.Strong) =>
         new(new AiNoise(type, cause.Position, 300, cause, null, 0, AiNoiseSource.Script), AiHearing.KindOf(type), strength,
             cause.Position, cause);
 
     /// <summary><paramref name="ticks"/> Perception phases, each followed by the brain's think; the last decision.</summary>
-    private static AiDecision Run(AiBrain brain, Fighter self, int ticks, bool lockedIn = false)
+    internal static AiDecision Run(AiBrain brain, Fighter self, int ticks, bool lockedIn = false)
     {
         var decision = default(AiDecision);
         for (int i = 0; i < ticks; i++)
@@ -46,7 +46,7 @@ public class AiBrainTests
         return decision;
     }
 
-    private static AiDecision Arrive(AiBrain brain, Fighter self)
+    internal static AiDecision Arrive(AiBrain brain, Fighter self)
     {
         brain.Tick();
         return brain.Think(self, false, arrived: true);
@@ -436,6 +436,35 @@ public class AiBrainTests
         Assert.Equal(AiAwareness.Alerted, brain.Awareness);
         Run(brain, guard, 180);
         Assert.Equal((AiState.Pursuit, AiAwareness.Suspicious), (brain.State, brain.Awareness));
+    }
+
+    [Fact]
+    public void The_combat_script_runs_once_when_it_first_enters_combat()
+    {
+        // ai.md §1.1: the CHAR combat script, with the AI's name, in the Scripts phase of the tick it first fights; not
+        // when it fights again in the same life.
+        var guard = SpawnTests.Placement(2, "guard") with { FacingDegrees = 180, Scripts = CharacterScripts.None with { Combat = "fight_on" } };
+        var world = LevelWorlds.World(LevelWorlds.Data(new[]
+        {
+            "func void main(void)\n{\nai2_spawn guard\nchr_invincible 0 1\n}\nfunc void fight_on(string ai_name)\n{\ndprint(ai_name)\n}",
+        }, placements: new[] { LevelWorlds.Player(), guard }));
+        var log = new List<string>();
+        world.DebugPrinted += line => log.Add($"{line} {world.Tick}");
+        world.Start();
+        var brain = (ScriptedBrain)world.Characters.Find(BslValue.Of("guard"))!.Brain;
+        int fought = -1;
+        for (int i = 0; i < 120 && fought < 0; i++)
+        {
+            world.Step();
+            if (brain.Fighting) fought = world.Tick - 1;
+        }
+        Assert.Equal(new[] { $"guard {fought}" }, log);
+        // It forgets her (as when a contact leaves the world) and goes back to its job; it sees her again and fights again.
+        brain.Ai.Forget(world.Player!);
+        Assert.Equal(AiState.Job, brain.State);
+        for (int i = 0; i < 120 && !brain.Fighting; i++) world.Step();
+        Assert.True(brain.Fighting);
+        Assert.Single(log);
     }
 
     [Fact]

@@ -150,7 +150,9 @@ public class AiScenarioTests(ITestOutputHelper output)
             world.PlayerBrain.Input = AiWorlds.Move(Vector2.Zero);
             world.Scripts.Execute("ai2_debug_makesound gunshot 300");
             world.Step();
-            Assert.Equal((AiState.Pursuit, CharacterAlert.High, "pursuit GoTo"), (guard.State, guard.Ai.Alert.Level, guard.Activity));
+            // Startled (Task 10): the animation plays before it runs to the door.
+            Assert.Equal((AiState.Pursuit, CharacterPursuit.GoTo, CharacterAlert.High, "startle"),
+                (guard.State, guard.Ai.Mode, guard.Ai.Alert.Level, guard.Activity));
             Assert.Equal(ContactKind.GunshotSound, guard.Ai.Knowledge.Top!.Kind);
         }
     }
@@ -230,6 +232,41 @@ public class AiScenarioTests(ITestOutputHelper output)
             }
             Assert.Equal(runs[0], runs[1]);
             output.WriteLine($"{set}: {runs[0].Count} hashes equal, last {runs[0][^1]:x16}");
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void The_startle_animation_plays_out_before_the_fight()
+    {
+        // R-Startle: a shot behind a low guard startles it (STARTLE back, high alert); Konoko then stands in front of it.
+        // The animation plays out ("startle"), then the guard fights her, without a second startle.
+        foreach (var (set, classes) in Sets())
+        {
+            var world = AiWorlds.World(classes, AiWorlds.Room(), new[] { AiWorlds.Guard(2, "guard", Striker, new Vector3(0, 0, 100), 0) });
+            world.Scripts.Execute("chr_invincible 0 1");
+            var guard = AiWorlds.Brain(world, "guard");
+            var body = guard.Character.Fighter;
+            world.Scripts.Execute("ai2_debug_makesound gunshot 300");
+            world.Step();
+            world.Step();
+            Assert.Equal((AnimationType.StartleBk, "startle", CharacterAlert.High), (body.Controller.Animation.Type, guard.Activity, guard.Ai.Alert.Level));
+            world.Player!.Controller.Teleport(new Vector3(0, 0, 150));
+            int startles = 1, startleTicks = 1, fought = -1;
+            var last = body.Controller.Animation;
+            for (int i = 0; i < 300 && fought < 0; i++)
+            {
+                world.Step();
+                var a = body.Controller.Animation;
+                if (a != last && a.Type is AnimationType.StartleFw or AnimationType.StartleLt or AnimationType.StartleBk or AnimationType.StartleRt)
+                    startles++;
+                last = a;
+                if (guard.Activity == "startle") startleTicks++;
+                else if (guard.Activity.StartsWith("fight", StringComparison.Ordinal)) fought = world.Tick;
+            }
+            output.WriteLine($"{set}: startle for {startleTicks} ticks ({last.Name}), then '{guard.Activity}' from tick {fought}");
+            Assert.Equal(1, startles);
+            Assert.True(fought > 0 && startleTicks > 10);
+            Assert.Equal(AiState.Combat, guard.State);
         }
     }
 }

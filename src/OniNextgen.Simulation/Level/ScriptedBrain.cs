@@ -12,13 +12,16 @@ namespace OniNextgen.Simulation;
 /// job; a finished job leaves the character idle where it stands. Each tick it asks the AI for its decision and carries
 /// it out: on the job it walks its path (ReturnToNearest: from the nearest movement point when it comes back); a
 /// pursuit's <see cref="AiDecision.MoveTo"/> is an errand (path <c>pursuit</c>, run or walk, arriving within
-/// <see cref="AiBrain.ArriveDistance"/>; skipped points are logged as unsticks), a <see cref="AiDecision.Face"/> turns
-/// the body, combat drives the unchanged sparring brain against the AI's one target (it never picks one itself; the
-/// 5a nearest-hostile trigger is gone). <c>ai2_attack</c> forces a target until it dies, whatever the AI thinks (5a;
-/// Task 11 makes it a contact). Knocked down, it gets up the sparring brain's way. A revived character starts its job
-/// again. R-Alarm (5a stand-in): <c>ai2_doalarm</c>, or the AI's FindAlarm, sends it running straight to a console's
-/// marker (an errand like <c>ai2_dopath</c>); on arrival it uses the console (<see cref="Consoles.Use"/>) and goes back
-/// to its job; after <see cref="AlarmGiveUpTicks"/> ticks it gives up. Path finding is milestone 5b-2.
+/// <see cref="AiBrain.ArriveDistance"/>; skipped points are logged as unsticks), a <see cref="AiDecision.Face"/> turns the
+/// body, combat drives the unchanged sparring brain against the AI's one target (it never picks one itself; the 5a
+/// nearest-hostile trigger is gone). A <see cref="AiDecision.Play"/> (a startle) is started and played out before
+/// anything else; while the AI panics the body has the panic varient (crouching instead when its class has no panic
+/// animations) and turns away; the AI's callouts are said through <see cref="SoundState.Callout"/>. <c>ai2_attack</c>
+/// forces a target until it dies, whatever the AI thinks (5a; Task 11 makes it a contact). Knocked down, it gets up the
+/// sparring brain's way. A revived character starts its job again. R-Alarm (5a stand-in): <c>ai2_doalarm</c>, or the
+/// AI's FindAlarm, sends it running straight to a console's marker (an errand like <c>ai2_dopath</c>); on arrival it
+/// uses the console (<see cref="Consoles.Use"/>) and goes back to its job; after <see cref="AlarmGiveUpTicks"/> ticks
+/// it gives up. Path finding is milestone 5b-2.
 /// </summary>
 public sealed class ScriptedBrain : IBrain
 {
@@ -30,6 +33,7 @@ public sealed class ScriptedBrain : IBrain
 
     private readonly LevelWorld _world;
     private readonly SparringBrain _fight;
+    private readonly bool _panicAnimations;
     private bool _currentIsJob, _restart, _arrived;
     private int _alarmUntil;
     private PathMovementMode _mode;
@@ -43,7 +47,13 @@ public sealed class ScriptedBrain : IBrain
         Character = character;
         // Ruling "Combat body": the sparring brain fights only the target the AI names.
         _fight = new SparringBrain(fight) { Candidate = _ => false };
-        Ai = new AiBrain(AiProfile.For(character, world)) { StartAlarm = StartAlarm };
+        Ai = new AiBrain(AiProfile.For(character, world))
+        {
+            Body = character.Fighter, StartAlarm = StartAlarm, Speak = Say, CanPlay = CanPlay,
+        };
+        var moves = character.Fighter.Moves;
+        _panicAnimations = moves.Candidates(AnimationState.Standing, AnimationType.Stand, AnimationVarient.Panic)
+            .Any(c => (c.Animation.Varient & AnimationVarient.Panic) != 0);
         if (character.Placement is { Job: CharacterJob.Patrol } placement)
         {
             if (world.Data.Characters.PathsById.TryGetValue(placement.PatrolId, out var path)) Job = path;
@@ -185,6 +195,13 @@ public sealed class ScriptedBrain : IBrain
         bool lockedIn = Current?.LockedIn == true && ForcedTarget is null;
         var decision = Ai.Think(self, lockedIn, _arrived);
         _arrived = false;
+        self.Controller.PanicVarient = decision.State == AiState.Panic && _panicAnimations;
+        if (decision.Play is { } play) self.Controller.TryStart(play);
+        if (IsStartle(self.Controller.Animation.Type))
+        {
+            Activity = "startle";   // R-Startle [L]: the animation plays out before anything else
+            return CombatIntent.None;
+        }
         if (decision.State == AiState.Job && _last != AiState.Job) Current?.Resume(self.Ground);   // back from a pursuit or fight
         _last = decision.State;
         if (decision.MoveTo is null) DropErrand();
@@ -203,10 +220,12 @@ public sealed class ScriptedBrain : IBrain
             Activity = decision.Activity;
             return new CombatIntent(GoTo(self, to, decision.Run));
         }
-        if (decision.Face is { } face)
+        if (decision.Face is not null || decision.State == AiState.Panic)
         {
+            // R-Panic: a class without panic animations crouches where it stands.
             Activity = decision.Activity;
-            return new CombatIntent(new MovementIntent(Vector2.Zero, Face: face));
+            bool crouch = decision.State == AiState.Panic && !_panicAnimations;
+            return new CombatIntent(new MovementIntent(Vector2.Zero, Crouch: crouch, Face: decision.Face));
         }
         if (decision.State is not (AiState.Job or AiState.Alarm))
         {
@@ -269,6 +288,19 @@ public sealed class ScriptedBrain : IBrain
             DropErrand();
         }
         return move;
+    }
+
+    private static bool IsStartle(AnimationType type) =>
+        type is AnimationType.StartleFw or AnimationType.StartleLt or AnimationType.StartleBk or AnimationType.StartleRt;
+
+    /// <summary>R-Callouts: the AI's line at its feet.</summary>
+    private void Say(string line) => _world.Sound.Callout(line, Character.Fighter.Position, Character.Fighter);
+
+    /// <summary>R-Startle [L]: the class has an animation of <paramref name="type"/> from where it stands.</summary>
+    private bool CanPlay(AnimationType type)
+    {
+        var c = Character.Fighter.Controller;
+        return Character.Fighter.Moves.Candidates(c.State, type, c.Varient).Count > 0;
     }
 
     private void DropErrand()

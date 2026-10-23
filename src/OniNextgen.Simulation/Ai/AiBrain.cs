@@ -40,8 +40,22 @@ public readonly record struct AiDecision(AiState State, Vector3? MoveTo, bool Ru
 /// [L]. In combat the target's last known position follows the target; when its contact is no longer definite the AI
 /// switches to another definite contact or pursues the target from where it actually is (D9), and its alert drops to
 /// high; a target that dies gives way to another strong contact, else the AI walks to the body, looks for the class's
-/// InvestigateBodyDelay and returns to its job (the original kept walking back to the body [L]: fixed). Non-combatants
-/// never fight or pursue (Task 10 adds their panic).</para>
+/// InvestigateBodyDelay and returns to its job (the original kept walking back to the body [L]: fixed).</para>
+/// <para>R-Startle (Task 10): a rise of the alert to high or combat startles the AI (<see cref="AiDecision.Play"/>: the
+/// startle animation by the contact's bearing, <see cref="StartleFor"/>) unless its class never startles or lacks that
+/// animation, the contact is a forced target, it had already seen that character for certain, it was first alerted
+/// more than <see cref="StartleWindowTicks"/> earlier, or it startled less than <see cref="StartledTicks"/> ago (the
+/// original could startle again mid-startle: fixed) [L]; for <see cref="StartledTicks"/> after a startle, unless it
+/// fights, it looks every 4 ticks. Its first rise of the alert says the startle line at once if it startled or went to
+/// combat, else the alert line 60–90 ticks later unless a rise to combat comes first; once per life [L]. In the Look,
+/// Wait, Move and Hunt pursuit modes it says the pursue line 120 ticks into the pursuit, then every 720–900 [L]; half
+/// way through looking at a body, the check-body line [L]. R-Panic: a non-combatant does not raise its alert, fight or
+/// pursue; a hurt, a gunshot or melee noise or a central sight of a hostile within its neutral enemy range (100 without
+/// a NEUT) makes it panic for the combat profile's timer of that cause plus up to half of it again [L], cowering away
+/// from the cause (Cower line 45 ticks in, then every 1500–2000 [L]); it stops 180 ticks after its cause is forgotten
+/// or gone [L] and returns to its job when the time is up. The CHAR combat script is due when it first fights in a life
+/// (<see cref="CombatScriptDue"/>). Lines are picked with its own random numbers (<see cref="AiCallouts"/>) and said
+/// through <see cref="Speak"/>.</para>
 /// </summary>
 public sealed class AiBrain
 {
@@ -54,12 +68,24 @@ public sealed class AiBrain
     /// <summary>A glance's body has turned once its facing is this close to the glance direction (radians).</summary>
     public const float TurnedTolerance = 0.1f;
 
+    /// <summary>R-Startle: no startle when first alerted longer ago; how long a startle makes it look every 4 ticks [L].</summary>
+    public const int StartleWindowTicks = 60, StartledTicks = 180;
+
+    /// <summary>R-Callouts [L]: the alert line's delay, the pursue line's first and following delays, the cower line's.</summary>
+    public const int AlertLineMin = 60, AlertLineMax = 90, PursueLineFirst = 120, PursueLineMin = 720, PursueLineMax = 900,
+        CowerLineFirst = 45, CowerLineMin = 1500, CowerLineMax = 2000;
+
+    /// <summary>R-Panic [L]: how long a panic goes on once its cause is forgotten or gone.</summary>
+    public const int PanicStopTicks = 180;
+
     private enum Check { Initial, PostGlance, PostArrival, ChangeTarget }
 
     private readonly AiTimers _timers;
-    private bool _pursueDanger, _certain, _body, _lookAround, _turned = true;
-    private int _scanUntil;
-    private float _scanBase, _scanOffset;
+    private bool _pursueDanger, _certain, _body, _lookAround, _turned = true, _saidAlert, _fought, _checkedBody;
+    private int _scanUntil, _alertLineAt = -1, _startledAt = -1, _pursueSay, _cowerSay;
+    private float _scanBase, _scanOffset, _facing;
+    private AnimationType? _play;
+    private ContactStrength _known;
     private Vector3 _position;
     private Vector3? _jobLocation;
 
@@ -70,6 +96,7 @@ public sealed class AiBrain
         Knowledge = new AiKnowledge(_timers, profile.Omniscient);
         Alert = new AiAlert(profile.InitialAlert, profile.MinimumAlert, _timers);
         Random = new Random(profile.Seed);
+        Callouts = new AiCallouts(profile.Class.Vocalisations);
     }
 
     public AiProfile Profile { get; }
@@ -110,6 +137,27 @@ public sealed class AiBrain
     /// <summary>The lost behaviour FindAlarm: the body starts a run to the nearest ready alarm console (false: none).</summary>
     public Func<bool>? StartAlarm { get; set; }
 
+    /// <summary>Its class's vocalisations (R-Callouts).</summary>
+    public AiCallouts Callouts { get; }
+
+    /// <summary>Says a picked line (the body: <see cref="SoundState.Callout"/>); null: silent.</summary>
+    public Action<string>? Speak { get; set; }
+
+    /// <summary>The character it thinks for (its position and facing for the rules); null: those of its last <see cref="Think"/>.</summary>
+    public Fighter? Body { get; set; }
+
+    /// <summary>Whether the body can play an animation of that type now (null: yes); a startle it cannot play does not happen [L].</summary>
+    public Func<AnimationType, bool>? CanPlay { get; set; }
+
+    /// <summary>R-Startle: it startled less than <see cref="StartledTicks"/> ago and does not fight: it looks every 4 ticks.</summary>
+    public bool Startled => _startledAt >= 0 && Clock - _startledAt < StartledTicks && State != AiState.Combat;
+
+    /// <summary>R-Panic: the clock at which its panic ends.</summary>
+    public int PanicUntil { get; private set; }
+
+    /// <summary>It has just fought for the first time in this life: the CHAR combat script is due (the AI system runs it, then clears this).</summary>
+    public bool CombatScriptDue { get; set; }
+
     public AiAwareness Awareness => State switch
     {
         AiState.Job => AiAwareness.Unaware,
@@ -119,6 +167,20 @@ public sealed class AiBrain
 
     /// <summary>The label text of the last decision.</summary>
     public string Activity { get; private set; } = "";
+
+    /// <summary>
+    /// R-Startle [L]: the startle animation for a contact at <paramref name="bearingRadians"/> from the facing (positive:
+    /// towards the left): within ±45° forward, 45–135° left, beyond 135° back, −135 to −45° right.
+    /// </summary>
+    public static AnimationType StartleFor(float bearingRadians)
+    {
+        float a = Wrap(bearingRadians + MathF.PI / 4);
+        if (a < 0) a += 2 * MathF.PI;
+        return a < MathF.PI / 2 ? AnimationType.StartleFw
+            : a < MathF.PI ? AnimationType.StartleLt
+            : a < 1.5f * MathF.PI ? AnimationType.StartleBk
+            : AnimationType.StartleRt;
+    }
 
     /// <summary>How long a first glance at a contact of <paramref name="kind"/> lasts [L] (a forced target gets none).</summary>
     public static int GlanceTicks(ContactKind kind) => kind switch
@@ -147,12 +209,15 @@ public sealed class AiBrain
             focus.LastKnown = target.Position;   // [L]: in combat it knows where the target is until it loses contact
         if (focus is not null && focus == Focus && focus.Strength < before) Degraded(focus);
         if (Delay > 0 && State is AiState.Glance or AiState.Pursuit && --Delay == 0) NextMode();
+        Lines();
+        if (State == AiState.Panic && Clock > PanicUntil) ReturnToJob();
     }
 
     /// <summary>A look found <paramref name="target"/> (5b-1 perceives only characters hostile either way).</summary>
     public void See(Fighter target, Sighting sighting, bool hostile)
     {
         if (!hostile || sighting == Sighting.None) return;
+        Before(target);
         var c = sighting == Sighting.Sight
             ? Knowledge.Post(ContactKind.Sight, ContactStrength.Definite, target.Position, target, ContactPriority.Hostile, Clock)
             : Knowledge.Post(ContactKind.Glimpse, ContactStrength.Weak, target.Position, target, ContactPriority.Hostile, Clock);
@@ -163,11 +228,16 @@ public sealed class AiBrain
     public void Hear(HeardNoise heard, bool hostile)
     {
         if (!hostile) return;
+        Before(heard.About);
         Notify(Knowledge.Post(heard.Kind, heard.Strength, heard.Where, heard.About, ContactPriority.Hostile, Clock));
     }
 
     /// <summary>It was hurt by <paramref name="attacker"/>: a definite (melee) or strong (gun) threat [L].</summary>
-    public void Hurt(Fighter attacker, bool melee) => Notify(Knowledge.Hurt(attacker, melee, Clock));
+    public void Hurt(Fighter attacker, bool melee)
+    {
+        Before(attacker);
+        Notify(Knowledge.Hurt(attacker, melee, Clock));
+    }
 
     /// <summary>
     /// Whether it looks this Perception phase: not while a lazy glance turns its body (until turned or the delay runs
@@ -182,6 +252,7 @@ public sealed class AiBrain
             else VisionDelay--;
             return VisionDelay == 0;
         }
+        if (Startled) return AiVision.LooksThisTick(Clock, index, AiVision.StartledPeriod);
         int period = State switch
         {
             AiState.Combat => CombatCheckPeriod,
@@ -199,10 +270,11 @@ public sealed class AiBrain
     public AiDecision Think(Fighter self, bool lockedIn, bool arrived)
     {
         _position = self.Position;
+        _facing = self.Facing;
         LockedIn = lockedIn;
         if (AlarmRunning && State is AiState.Job or AiState.Glance or AiState.Pursuit)
         {
-            if (State == AiState.Job) _jobLocation = _position;
+            if (State == AiState.Job) _jobLocation = Here;
             State = AiState.Alarm;
             Mode = CharacterPursuit.None;
             Delay = VisionDelay = 0;
@@ -215,8 +287,14 @@ public sealed class AiBrain
             AiState.Job => new AiDecision(AiState.Job, null, false, null, null, null, ""),
             AiState.Alarm => new AiDecision(AiState.Alarm, null, false, null, null, null, ""),
             AiState.Combat => new AiDecision(AiState.Combat, null, false, null, CombatTarget, null, "fight"),
+            AiState.Panic => Cower(),
             _ => Pursue(),
         };
+        if (_play is { } play)
+        {
+            decision = decision with { Play = play };
+            _play = null;
+        }
         _turned = decision.Face is not { } face || MathF.Abs(Wrap(MathF.Atan2(face.X, face.Y) - self.Facing)) < TurnedTolerance;
         Activity = decision.Activity;
         return decision;
@@ -231,6 +309,12 @@ public sealed class AiBrain
         bool focused = Focus?.Character == character || CombatTarget == character;
         Knowledge.Remove(character);
         if (!focused) return;
+        if (State == AiState.Panic)
+        {
+            Focus = null;
+            PanicUntil = Math.Min(PanicUntil, Clock + PanicStopTicks);   // [L]: its cause is gone
+            return;
+        }
         if (State == AiState.Combat) Alert.LeaveCombat(Clock);
         Focus = null;
         CombatTarget = null;
@@ -250,6 +334,10 @@ public sealed class AiBrain
         if (State != AiState.Alarm) ReturnToJob();
     }
 
+    private Vector3 Here => Body?.Position ?? _position;
+
+    private float Facing => Body?.Facing ?? _facing;
+
     /// <summary>A revived character: fresh knowledge, its initial alert, its job.</summary>
     public void Reset()
     {
@@ -257,6 +345,9 @@ public sealed class AiBrain
         Alert = new AiAlert(Profile.InitialAlert, Profile.MinimumAlert, _timers);
         Unimportant = new UnimportantCounter();
         LockedIn = AlarmRunning = false;
+        _saidAlert = _fought = CombatScriptDue = false;
+        _alertLineAt = _startledAt = -1;
+        _play = null;
         ReturnToJob();
     }
 
@@ -273,6 +364,13 @@ public sealed class AiBrain
         hasher.Add(_scanBase);
         hasher.Add(_scanOffset);
         hasher.Add(_jobLocation ?? new Vector3(float.NaN));
+        hasher.Add((_saidAlert ? 1 : 0) | (_fought ? 2 : 0) | (_checkedBody ? 4 : 0) | (CombatScriptDue ? 8 : 0));
+        hasher.Add(_alertLineAt);
+        hasher.Add(_startledAt);
+        hasher.Add(_pursueSay);
+        hasher.Add(_cowerSay);
+        hasher.Add(PanicUntil);
+        hasher.Add((int?)_play ?? -1);
         Knowledge.Hash(hasher);
         Alert.Hash(hasher);
         Unimportant.Hash(hasher);
@@ -281,6 +379,11 @@ public sealed class AiBrain
     /// <summary>R-Knowledge: new knowledge in each state.</summary>
     private void Notify(AiContact contact)
     {
+        if (Profile.NonCombatant)
+        {
+            NotifyNonCombatant(contact);
+            return;
+        }
         switch (State)
         {
             case AiState.Job:
@@ -308,14 +411,26 @@ public sealed class AiBrain
         var to = AiAlert.For(contact.Kind);
         if (to >= Alert.Level)
         {
-            Alert.Raise(to, Clock);
-            if (to == CharacterAlert.Combat && contact.Character is { Alive: true } && !Profile.NonCombatant)
+            bool rose = Alert.Raise(to, Clock);
+            bool startled = rose && Alert.Level >= CharacterAlert.High && Startle(contact);
+            if (rose && !_saidAlert)
+            {
+                // R-Callouts [L]: the startle line at once when startled or fully alerted, else the alert line soon.
+                if (startled || Alert.Level == CharacterAlert.Combat)
+                {
+                    Say(AiVocalisation.Startle);
+                    _saidAlert = true;
+                    _alertLineAt = -1;
+                }
+                else if (_alertLineAt < 0) _alertLineAt = Clock + Random.Next(AlertLineMin, AlertLineMax);
+            }
+            if (to == CharacterAlert.Combat && contact.Character is { Alive: true })
             {
                 EnterCombat(contact);
                 return;
             }
         }
-        if (Alert.Level == CharacterAlert.Lull || Profile.NonCombatant) return;
+        if (Alert.Level == CharacterAlert.Lull) return;
         if (State == AiState.Job) EnterPursuit(contact);
     }
 
@@ -341,7 +456,12 @@ public sealed class AiBrain
     private void EnterCombat(AiContact contact)
     {
         if (Profile.NonCombatant) return;
-        if (State == AiState.Job) _jobLocation = _position;
+        if (State == AiState.Job) _jobLocation = Here;
+        if (!_fought)
+        {
+            _fought = true;
+            CombatScriptDue = true;   // the CHAR combat script, once per life
+        }
         State = AiState.Combat;
         Focus = contact;
         CombatTarget = contact.Character;
@@ -353,12 +473,13 @@ public sealed class AiBrain
     /// <summary>The start of a pursuit [L]: at once to a danger within reach, else a glance first.</summary>
     private void EnterPursuit(AiContact contact)
     {
-        if (State == AiState.Job) _jobLocation = _position;
+        if (State == AiState.Job) _jobLocation = Here;
         Focus = contact;
         CombatTarget = null;
         _body = _lookAround = false;
         _certain = contact.Highest >= ContactStrength.Definite;
         _pursueDanger = Alert.Level >= CharacterAlert.Medium;
+        _pursueSay = PursueLineFirst;
         Delay = 0;
         if (_pursueDanger && DesirePursuit(Check.Initial))
         {
@@ -386,7 +507,7 @@ public sealed class AiBrain
                 return;
             case CharacterPursuit.Look or CharacterPursuit.Glance:
                 if (State != AiState.Glance) State = AiState.Pursuit;
-                _scanBase = Focus is { } f ? MathF.Atan2(f.LastKnown.X - _position.X, f.LastKnown.Z - _position.Z) : 0;
+                _scanBase = Focus is { } f ? MathF.Atan2(f.LastKnown.X - Here.X, f.LastKnown.Z - Here.Z) : 0;
                 _scanOffset = 0;
                 _scanUntil = State == AiState.Glance ? int.MaxValue : Clock;   // a first glance looks straight at it
                 return;
@@ -422,6 +543,7 @@ public sealed class AiBrain
     {
         Mode = CharacterPursuit.Look;
         _lookAround = true;
+        _checkedBody = false;
         Delay = _body ? Math.Max(1, Profile.Class.InvestigateBodyDelay) : LookAroundTicks;
         BeginMode();
     }
@@ -429,7 +551,11 @@ public sealed class AiBrain
     /// <summary>The focus contact weakened [L].</summary>
     private void Degraded(AiContact contact)
     {
-        if (State == AiState.Combat)
+        if (State == AiState.Panic)
+        {
+            if (contact.Strength <= ContactStrength.Forgotten) PanicUntil = Math.Min(PanicUntil, Clock + PanicStopTicks);
+        }
+        else if (State == AiState.Combat)
         {
             if (contact.Strength == ContactStrength.Dead) TargetDied();
             else if (contact.Strength < ContactStrength.Definite) LostContact();
@@ -531,8 +657,8 @@ public sealed class AiBrain
         if (limit <= 0) return true;   // pursuit distance 0: always
         // 5b-1: straight-line distances (5b-2: path distances). After arriving, or for a new target, measured from where
         // it left its job; before, from where it stands to the contact.
-        if (check is Check.PostArrival or Check.ChangeTarget) return _jobLocation is not { } job || Vector3.Distance(_position, job) < limit;
-        return Focus is { } f && Vector3.Distance(_position, f.LastKnown) < limit;
+        if (check is Check.PostArrival or Check.ChangeTarget) return _jobLocation is not { } job || Vector3.Distance(Here, job) < limit;
+        return Focus is { } f && Vector3.Distance(Here, f.LastKnown) < limit;
     }
 
     /// <summary>The lost behaviour [L]: an alarm run if it was certain of the enemy and finds a console, else the job.</summary>
@@ -558,6 +684,96 @@ public sealed class AiBrain
         Delay = VisionDelay = 0;
         _body = _lookAround = false;
         _jobLocation = null;
+    }
+
+    /// <summary>Remembers the highest strength known of <paramref name="character"/> before a post (a startle needs a first sighting).</summary>
+    private void Before(Fighter? character) => _known = Knowledge.Find(character)?.Highest ?? ContactStrength.Forgotten;
+
+    /// <summary>R-Startle [L]: the animation to play, if this rise startles it.</summary>
+    private bool Startle(AiContact contact)
+    {
+        if ((Profile.Class.Flags & OnccAiFlags.NoStartleAnim) != 0 || contact.Priority == ContactPriority.Forced) return false;
+        if (contact.Highest <= _known && contact.Highest >= ContactStrength.Definite) return false;   // seen before
+        if (Alert.FirstAlertedAt >= 0 && Clock > Alert.FirstAlertedAt + StartleWindowTicks) return false;
+        if (_startledAt >= 0 && Clock - _startledAt < StartledTicks) return false;
+        var type = StartleFor(MathF.Atan2(contact.LastKnown.X - Here.X, contact.LastKnown.Z - Here.Z) - Facing);
+        if (CanPlay is { } can && !can(type)) return false;
+        _play = type;
+        _startledAt = Clock;
+        return true;
+    }
+
+    /// <summary>R-Panic [L]: a non-combatant's new knowledge.</summary>
+    private void NotifyNonCombatant(AiContact contact)
+    {
+        if (contact.Strength <= ContactStrength.Forgotten || contact.Character is null) return;
+        int ticks = contact.Kind switch
+        {
+            ContactKind.MeleeSound => Profile.Combat.Panic.Melee,
+            ContactKind.GunshotSound => Profile.Combat.Panic.GunFire,
+            ContactKind.Sight => Profile.Combat.Panic.Sight,
+            ContactKind.HitMelee or ContactKind.HitGun => Profile.Combat.Panic.Hurt,
+            _ => -1,
+        };
+        if (ticks < 0) return;
+        bool hurt = contact.Kind is ContactKind.HitMelee or ContactKind.HitGun;
+        if (!hurt && Vector3.Distance(Here, contact.LastKnown) > Profile.EnemyRange) return;   // too far to worry
+        if (State != AiState.Panic)
+        {
+            if (State == AiState.Job) _jobLocation = Here;
+            State = AiState.Panic;
+            Mode = CharacterPursuit.None;
+            Delay = VisionDelay = 0;
+            _cowerSay = CowerLineFirst;
+            Focus = null;
+        }
+        PanicUntil = Math.Max(PanicUntil, Clock + Random.Next(ticks, ticks + ticks / 2 + 1));
+        if (Focus is null || contact.Strength > Focus.Strength) Focus = contact;   // the most disturbing cause
+    }
+
+    /// <summary>The timed lines [L]: the alert line, the pursue line, the check-body line, the cower line.</summary>
+    private void Lines()
+    {
+        if (_alertLineAt >= 0 && Clock >= _alertLineAt)
+        {
+            _alertLineAt = -1;
+            _saidAlert = true;
+            Say(AiVocalisation.Alert);
+        }
+        if (State == AiState.Pursuit && !_body && Mode is CharacterPursuit.Look or CharacterPursuit.Wait or CharacterPursuit.Move
+                or CharacterPursuit.Hunt && _pursueSay > 0 && --_pursueSay == 0)
+        {
+            Say(AiVocalisation.Pursue);
+            _pursueSay = Random.Next(PursueLineMin, PursueLineMax);
+        }
+        if (State == AiState.Pursuit && _body && _lookAround && !_checkedBody && Delay < Profile.Class.InvestigateBodyDelay / 2)
+        {
+            _checkedBody = true;
+            Say(AiVocalisation.CheckBody);
+        }
+        if (State == AiState.Panic && _cowerSay > 0 && --_cowerSay == 0)
+        {
+            Say(AiVocalisation.Cower);
+            _cowerSay = Random.Next(CowerLineMin, CowerLineMax);
+        }
+    }
+
+    /// <summary>A line with its chance, on its own random numbers; said through <see cref="Speak"/>.</summary>
+    private void Say(AiVocalisation v)
+    {
+        if (Callouts.Pick(v, Random) is { } line) Speak?.Invoke(line);
+    }
+
+    /// <summary>The decision while panicking: face away from its cause (stand where it is).</summary>
+    private AiDecision Cower()
+    {
+        Vector2? away = null;
+        if (Focus is { } cause)
+        {
+            var d = new Vector2(Here.X - cause.LastKnown.X, Here.Z - cause.LastKnown.Z);
+            if (d.LengthSquared() > 1e-6f) away = Vector2.Normalize(d);
+        }
+        return new AiDecision(AiState.Panic, null, false, away, null, null, $"panic {Math.Max(0, PanicUntil - Clock)}");
     }
 
     /// <summary>The decision while glancing or pursuing.</summary>

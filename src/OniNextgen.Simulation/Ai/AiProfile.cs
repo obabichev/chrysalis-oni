@@ -21,13 +21,20 @@ public sealed record AiProfile(OnccAi Class, CombatProfile Combat, CharacterAler
     public static readonly IReadOnlyList<CharacterPursuit> DefaultPursuit =
         new[] { CharacterPursuit.Move, CharacterPursuit.Forget, CharacterPursuit.Hunt, CharacterPursuit.Look };
 
+    /// <summary>R-Panic: the neutral enemy range of a character without a NEUT behaviour [L].</summary>
+    public const float DefaultEnemyRange = 100;
+
+    /// <summary>R-Panic: how near a hostile must be to frighten a non-combatant: its NEUT's enemy range, else <see cref="DefaultEnemyRange"/> [L].</summary>
+    public float EnemyRange { get; init; } = DefaultEnemyRange;
+
     /// <summary>
     /// The profile of <paramref name="character"/>: its class's AI block (<see cref="FighterSetup.Ai"/>) and, from its
     /// CHAR placement, the combat profile (an unknown id warns once and uses <see cref="CombatProfile.BuiltIn"/>), alert,
     /// pursuit, lost behaviour, alarm groups and flags. Characters without a placement (<c>chr_create</c>'s AISA
     /// setups) get the original's defaults [L]: <see cref="DefaultAlert"/>, <see cref="DefaultPursuit"/>, ReturnToJob,
-    /// no alarm groups and the built-in combat profile (AISA setups name none). The seed is
-    /// <c>level × 1 000 003 + id</c>: the placement id, else the script id, else the creation index.
+    /// no alarm groups and the built-in combat profile (AISA setups name none). The enemy range is the placement's NEUT
+    /// behaviour's, else <see cref="DefaultEnemyRange"/>. The seed is <c>level × 1 000 003 + id</c>: the placement id,
+    /// else the script id, else the creation index.
     /// </summary>
     public static AiProfile For(ScriptCharacter character, LevelWorld world)
     {
@@ -39,9 +46,10 @@ public sealed record AiProfile(OnccAi Class, CombatProfile Combat, CharacterAler
                 DefaultPursuit, CharacterLostBehavior.ReturnToJob, 0, false, false, seed);
         var combat = world.Data.CombatProfile(placement.CombatId,
             m => world.Log.Report(new BslDiagnostic(BslSeverity.Warning, new SourcePos(character.Name, 0), m)));
+        float range = world.Data.Characters.Neutrals.TryGetValue(placement.NeutralId, out var neutral) ? neutral.EnemyRange : DefaultEnemyRange;
         return new AiProfile(ai, combat, placement.InitialAlert, placement.MinimumAlert, placement.JobStartAlert,
             placement.InvestigateAlert, placement.Pursuit, placement.LostContact, placement.AlarmGroups, placement.NonCombatant,
-            placement.Omniscient, seed);
+            placement.Omniscient, seed) { EnemyRange = range };
     }
 
     /// <summary>The pursuit mode for a contact of <paramref name="strength"/>; <paramref name="seen"/>: the AI is at least medium alert [L].</summary>
