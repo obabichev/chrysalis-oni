@@ -10,9 +10,10 @@ public readonly record struct WeaponInput(bool Fire, bool AltFire = false);
 
 /// <summary>
 /// What a weapon did in one tick: shots (Pulses of a shot slot; a DrainAmmo weapon's shot ticks), ammo spent, whether
-/// firing started or stopped (Start/Stop sent), and a dry pull (a trigger pressed without the ammo for a shot).
+/// firing started or stopped (Start/Stop sent), a dry pull (a trigger pressed without the ammo for a shot) and the
+/// firing mode that shot (0 primary, 1 secondary; −1 when nothing was shot).
 /// </summary>
-public readonly record struct WeaponTick(int Shots, int AmmoUsed, bool StartedFiring, bool StoppedFiring, bool Dry);
+public readonly record struct WeaponTick(int Shots, int AmmoUsed, bool StartedFiring, bool StoppedFiring, bool Dry, int Mode = -1);
 
 /// <summary>
 /// Where a weapon is in its cycle: ready, warming up (DelayBeforeFiring), firing (trigger held, release delay, active
@@ -189,7 +190,7 @@ public sealed class Weapon
             Send(E.DelayStop, -1);
         }
 
-        int shots = 0, used = 0;
+        int shots = 0, used = 0, shotMode = -1;
         bool started = false, stopped = false, dry = false;
         switch (Phase)
         {
@@ -247,6 +248,7 @@ public sealed class Weapon
                 {
                     used = Shoot(_mode);
                     shots = 1;
+                    shotMode = _mode;
                 }
                 _firingTicks++;
                 if (!active || !HasAmmo(_mode))
@@ -258,7 +260,7 @@ public sealed class Weapon
             if (_mode >= 0) _pullTicks++;
         }
         else if (Phase == WeaponPhase.Cooldown && _cooldown == 0) Phase = WeaponPhase.Ready;
-        return new WeaponTick(shots, used, started, stopped, dry);
+        return new WeaponTick(shots, used, started, stopped, dry, shotMode);
     }
 
     /// <summary>Whether a reload may begin with <paramref name="spares"/> clips or cells: not a BarabbasWeapon, not full, not already reloading.</summary>

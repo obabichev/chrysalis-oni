@@ -73,6 +73,9 @@ public sealed class ParticleWorld
     /// <summary>Where the sound actions and impact sounds go (the level's sound state); null: they are silent.</summary>
     public ISoundSink? Sounds { get; set; }
 
+    /// <summary>Where the impact effects' AI noises go (the level's AI-noise channel, R-Hearing); null: none are made.</summary>
+    public IAiNoiseSink? Noise { get; set; }
+
     /// <summary>The combat world's fighters (the characters particles hit, R-PartCollide).</summary>
     internal IReadOnlyList<Fighter> Fighters { get; }
     internal CombatSettings Settings { get; }

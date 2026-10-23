@@ -121,7 +121,7 @@ is lengthened by its muffling: every door class of levels 1–4 lets **only gunf
 | Source | Type | Radius [D] |
 |---|---|---|
 | Footsteps (impact effects, by floor material Default / Carpet / Loose ground) | walk: unimportant 25/20/20; shuffle 20/15/15; run: unimportant 80/40/60; **sprint: interesting** 100/50/70 | |
-| Crouch-walk and slide animations (half-way through each) | unimportant | 60 |
+| Crouch moves (the crouch-forward/back/left/right animations: rolls and Konoko's run slide) and slides (half-way through each; not the crouch walk) | unimportant | 60 |
 | Taunt animation | interesting | 150 |
 | Landing from a fall (Fall impact) | interesting | 150 |
 | Melee hit on a character (Melee impact) | melee | 150 (× 1, 1.5, 2 for light/medium/heavy hits) |
@@ -129,7 +129,7 @@ is lengthened by its muffling: every door class of levels 1–4 lets **only gunf
 | Gunfire (ONWC AI sound radius, primary) | gunshot | w1, w2, w3, w5, w7 300; w4, w6 150; w8 60; w9 200; w10 800; w11, w12 400 (w11 secondary 800) |
 | Bullet / energy / grenade impacts | danger | 60 / 80 / 150; w3 impacts gunfire 150 |
 | Hit by a gun | gunshot "shout" from the victim | 120 (warns its friends) |
-| Doors | none (only door class `sbdoor04swing` is interesting 100) | |
+| Doors (when one starts opening and when it starts closing) | none (only door class `sbdoor04swing` is interesting 100) | |
 | Script `ai2_debug_makesound` | any | given |
 
 Unimportant sounds are mostly ignored, but **6 within 240 ticks** from the same character become one interesting
@@ -137,6 +137,13 @@ sound (both numbers are BSL variables). So walking near an enemy is safe, runnin
 sprinting or fighting nearby draws an investigation, gunfire draws the room. **Our R-SoundEvents records the audio
 radius of played sounds; the AI must instead use this separate AI-noise channel** (most footstep AI entries have no
 audio at all, and audible sounds like doors make no AI noise).
+
+As built (5b-1): `AiNoiseChannel` (`LevelWorld.Noise`) collects the noises of a tick in the order they are made and
+hands them to perception in the next tick's Perception phase (after input, before the brains think). Footsteps and
+landings come from the footstep path's impact-effect AI entries (`ImpactData.AiSounds`), particle impacts from their
+impact entry (cause: the damage owner), doors from the class's AI sound; gunfire (the firing mode's radius, from head
+height), throws, the half-way noises, melee hits and blocks (150 × 1 / 1.5 / 2 by the part's damage: < 10, ≥ 10,
+≥ 15) and the shout of an AI hurt by gunfire (not the player, not a passive AI) are made in the CharacterEvents phase.
 
 ### 2.3 Knowledge and awareness [L]
 
@@ -389,7 +396,7 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   checked on the staggered cycle (59 ticks; 4 / 15 / 15 when startled / pursuing / glancing). Deterministic (no
   randomness in vision).
 - **R-Hearing:** an AI-noise channel separate from audio: footsteps from the impact-effect AI entries by floor
-  material at each footstep marker; crouch/slide 60 and taunt 150 at mid-animation; melee hit 150 × weight; throw
+  material at each footstep marker; crouch move/slide 60 and taunt 150 at mid-animation; melee hit 150 × weight; throw
   150; weapon fire by ONWC AI radius; projectile impacts by their impact entry; the 120 gun-hit shout. Heard if in
   radius × acuity and (clear line or a room-graph path ≤ radius; closed doors pass gunfire only, ×2 length).
   6 unimportant noises in 240 ticks → interesting.

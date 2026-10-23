@@ -19,7 +19,8 @@ namespace OniNextgen.Simulation;
 /// <item>Footsteps [L]: a TRAM footstep frame of a character on the floor plays the class's animation impact for the
 /// animation's family (<see cref="ImpactKind"/>; a sprint run uses the sprint impact) on the floor's material (the
 /// texture under the feet) with the class's impact modifier, through the impact table (<see cref="ImpactData.Sounds"/>),
-/// at the character's feet.</item>
+/// at the character's feet; its AI noises (<see cref="ImpactData.AiSounds"/>, R-Hearing) go to the level's
+/// <see cref="AiNoiseChannel"/> with the character as cause (landings, the land animations' impacts, as such).</item>
 /// <item>Pain [L, simplified]: damage to a living character queues its hurt sound for 7 ticks (light; medium while
 /// knocked down; heavy while blown up; a second hit while queued raises the kind); after one plays, no other for
 /// <see cref="PainGapTicks"/> ticks (ours: the class's pain timers are not read). Death plays the death sound at once
@@ -268,8 +269,12 @@ public sealed class GameSounds : ILevelSystem
         var impacts = (_world.Data.Particles ?? _world.Data.Armory.Particles).Impacts;
         string? texture = _world.Combat.Level.Cast(f.Position + new Vector3(0, 4, 0), f.Position - new Vector3(0, 8, 0))?.Texture;
         var modifier = Enum.TryParse<ImpactModifier>(sounds.ImpactModifier, true, out var m) ? m : ImpactModifier.Any;
-        foreach (var sound in impacts.Sounds(sounds.AnimationImpacts[kind], impacts.MaterialOf(texture), modifier))
+        string impact = sounds.AnimationImpacts[kind], material = impacts.MaterialOf(texture);
+        foreach (var sound in impacts.Sounds(impact, material, modifier))
             Sound.Impulse(sound, f.Position);
+        var source = kind is 4 or 5 or 6 ? AiNoiseSource.Landing : AiNoiseSource.Footstep;
+        foreach (var noise in impacts.AiSounds(impact, material, modifier))
+            _world.Noise.Noise(new AiNoise(noise.Type, f.Position, noise.Radius, f, null, 0, source));
     }
 
     private void Hurt(Fighter victim, int damage)

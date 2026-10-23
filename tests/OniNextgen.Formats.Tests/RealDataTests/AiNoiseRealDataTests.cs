@@ -1,7 +1,9 @@
+using System.Numerics;
 using OniNextgen.Formats.Container;
 using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
 using OniNextgen.Formats.Tests.Support;
+using OniNextgen.Simulation;
 
 namespace OniNextgen.Formats.Tests.RealDataTests;
 
@@ -160,5 +162,59 @@ public class AiNoiseRealDataTests
             Assert.True(classes >= 48, $"{classes} door classes");
             Assert.Equal(new[] { "sbdoor04swing Interesting 100" }, noisy);
         }
+    }
+
+    /// <summary>
+    /// Konoko runs (KONOKOrun_lt's footsteps) on the level 1 floor texture under her start (TR_FLR_03, material Hard):
+    /// her class's run impact on it, through the real table's material chain, is an unimportant 80 (ai.md §2.2), heard as hers.
+    /// </summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Konoko_running_on_level_1_floor_makes_80()
+    {
+        foreach (var (set, data, impacts) in Sets())
+        {
+            using var level = LevelDataLoader.Load(data, 1, Armory.Load(data), new LevelDataOptions(Scripts: false));
+            var start = level.Placements.Single(p => p.IsPlayer);
+            string texture = FloorTexture(level.Level.ShotCollision, OniSpace.ToEngine(start.Position))!;
+            Assert.Equal(("TR_FLR_03", "Hard"), (texture, impacts.MaterialOf(texture)));   // Hard → Solid → Default
+            var floor = new BoxCollisionWorld().Add(new Vector3(-500, -10, -500), new Vector3(500, 0, 500), texture);
+            var world = new LevelWorld(level, floor, floor, new LevelWorldOptions { Scripts = false, PlayerStart = (Vector3.Zero, 0) });
+            world.Start();
+            var konoko = world.Player!;
+            var run = konoko.Moves.Find("KONOKOrun_lt")!;
+            Assert.NotEmpty(run.Footsteps);
+            konoko.Controller.PlayScripted(run, run.FrameCount, 0);
+            var heard = new List<AiNoise>();
+            for (int i = 0; i < run.FrameCount + 2; i++)
+            {
+                world.Step();
+                heard.AddRange(world.Noise.Heard);
+            }
+            Assert.Equal(run.Footsteps.Count, heard.Count);
+            Assert.All(heard, n =>
+            {
+                Assert.Equal((AiSoundType.Unimportant, 80f, AiNoiseSource.Footstep), (n.Type, n.Radius, n.Source));
+                Assert.Same(konoko, n.Cause);
+            });
+        }
+    }
+
+    /// <summary>The texture of the highest shot triangle under <paramref name="feet"/> (engine metres), searching from 0.5 m above.</summary>
+    private static string? FloorTexture(ShotCollision shots, Vector3 feet)
+    {
+        (float Y, string? Texture)? best = null;
+        for (int i = 0; i < shots.Faces.Length; i += 3)
+        {
+            var (a, b, c) = (shots.Faces[i], shots.Faces[i + 1], shots.Faces[i + 2]);
+            float d = (b.Z - c.Z) * (a.X - c.X) + (c.X - b.X) * (a.Z - c.Z);
+            if (MathF.Abs(d) < 1e-9f) continue;
+            float u = ((b.Z - c.Z) * (feet.X - c.X) + (c.X - b.X) * (feet.Z - c.Z)) / d;
+            float v = ((c.Z - a.Z) * (feet.X - c.X) + (a.X - c.X) * (feet.Z - c.Z)) / d;
+            if (u < 0 || v < 0 || u + v > 1) continue;
+            float y = u * a.Y + v * b.Y + (1 - u - v) * c.Y;
+            if (y > feet.Y + 0.5f || best is { } top && top.Y >= y) continue;
+            best = (y, shots.FaceTextures[i / 3]);
+        }
+        return best?.Texture;
     }
 }
