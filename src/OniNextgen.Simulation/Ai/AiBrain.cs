@@ -33,9 +33,9 @@ public readonly record struct AiDecision(AiState State, Vector3? MoveTo, bool Ru
 /// profile's pursuit distance, else a <see cref="AiState.Glance"/> towards it for <see cref="GlanceTicks"/> (a lazy one
 /// below medium alert: it does not look again until its body has turned or the glance is over), after which it goes
 /// there if its alert is at least the CHAR's investigate level and the contact within the pursuit distance, else it
-/// forgets. New knowledge about the focus while glancing or pursuing does not restart a pursuit during the timed
-/// glance; otherwise it goes there again if it would pursue from where it stands; a new, more important contact is
-/// measured from where it left its job. Reaching the contact (within <see cref="ArriveDistance"/>) starts a <see cref="LookAroundTicks"/> look-around;
+/// forgets. New knowledge about the focus while glancing or pursuing, or a new, more important contact, sends it there
+/// at once (also mid-glance) if its alert is high enough and it is within the pursuit distance of where it left its
+/// job [L]; knowledge about a lesser contact changes nothing (our fix). Reaching the contact (within <see cref="ArriveDistance"/>) starts a <see cref="LookAroundTicks"/> look-around;
 /// then, if it would still pursue (alert and distance from where it left its job), the CHAR's pursuit mode for the
 /// contact's strength and alert takes over; a forgotten contact runs the lost behaviour (return to the job, keep
 /// looking, or run for an alarm if it was ever certain of the enemy). A contact's decay pauses while the AI goes to it
@@ -517,11 +517,10 @@ public sealed class AiBrain
         if (best != Focus)
         {
             if (best is not { Priority: >= ContactPriority.Hostile, Strength: > ContactStrength.Forgotten }) return;
-            Focus = best;   // a new, more important threat: measured from where it left its job
-            if (!DesirePursuit(Check.ChangeTarget)) return;
+            Focus = best;   // a new, more important threat
         }
-        // The same focus: no restart during a timed glance; otherwise measured from where it stands.
-        else if (State == AiState.Glance || !DesirePursuit(Check.Initial)) return;
+        // [L]: new or more important, it goes there at once (also mid-glance) if it is within the pursuit distance of its job.
+        if (!DesirePursuit(Check.ChangeTarget)) return;
         _body = _lookAround = false;
         Delay = 0;
         Mode = CharacterPursuit.GoTo;
@@ -733,8 +732,8 @@ public sealed class AiBrain
         if (Alert.Level < Profile.InvestigateAlert) return false;
         float limit = Profile.Combat.PursuitDistance;
         if (limit <= 0) return true;   // pursuit distance 0: always
-        // 5b-1: straight-line distances (5b-2: path distances). After arriving, or for a new target, measured from where
-        // it left its job; before, from where it stands to the contact.
+        // 5b-1: straight-line distances (5b-2: path distances). After arriving, or for new knowledge while glancing or
+        // pursuing, measured from where it left its job [L]; before, from where it stands to the contact.
         if (check is Check.PostArrival or Check.ChangeTarget) return _jobLocation is not { } job || Vector3.Distance(Here, job) < limit;
         return Focus is { } f && Vector3.Distance(Here, f.LastKnown) < limit;
     }

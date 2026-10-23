@@ -151,21 +151,54 @@ public class AiBrainTests
     }
 
     [Fact]
-    public void Two_gunshots_beyond_the_pursuit_distance_glance_and_return_to_the_job()
+    public void A_second_gunshot_from_the_target_sends_a_glancing_guard_there_at_once()
     {
-        // Only the top contact counts, and new knowledge about the same focus does not restart a pursuit during a
-        // timed glance: the second shot does not send it beyond the pursuit distance (ai.md §2.3).
+        // [L]: new knowledge about the pursued contact goes there at once, mid-glance too, when the alert is high enough
+        // and the AI is within the pursuit distance of its job (here: on it), however far the contact is.
         var (brain, guard, konoko, _) = Setup();
         konoko.Controller.Teleport(new Vector3(0, 0, -250));
         brain.Hear(Heard(AiSoundType.Gunshot, konoko), true);
         Assert.Equal((AiState.Glance, 120), (brain.State, brain.Delay));
         Run(brain, guard, 30);
         brain.Hear(Heard(AiSoundType.Gunshot, konoko), true);
+        Assert.Equal((AiState.Pursuit, CharacterPursuit.GoTo), (brain.State, brain.Mode));
+        var d = brain.Think(guard, false, false);
+        Assert.Equal((konoko.Position, "pursuit GoTo"), (d.MoveTo!.Value, d.Activity));
+    }
+
+    [Fact]
+    public void New_knowledge_beyond_the_pursuit_distance_from_the_job_does_not_move_it()
+    {
+        // [L]: the leash is the AI's distance from its job, not from where it stands. Pursuing a shot 190 units away it
+        // has gone 250 from its job; a shot 150 units further on (400 from the job) leaves it looking around there.
+        var (brain, guard, konoko, _) = Setup();
+        konoko.Controller.Teleport(new Vector3(0, 0, -190));
+        brain.Hear(Heard(AiSoundType.Gunshot, konoko), true);
+        Assert.Equal((AiState.Pursuit, CharacterPursuit.GoTo), (brain.State, brain.Mode));
+        guard.Controller.Teleport(new Vector3(0, 0, -250));
+        Arrive(brain, guard);
+        Assert.Equal((AiState.Pursuit, CharacterPursuit.Look), (brain.State, brain.Mode));
+        konoko.Controller.Teleport(new Vector3(0, 0, -400));
+        brain.Hear(Heard(AiSoundType.Gunshot, konoko), true);
+        Assert.Equal((AiState.Pursuit, CharacterPursuit.Look), (brain.State, brain.Mode));
+        Assert.Equal("look around 599", Run(brain, guard, 1).Activity);   // the look-around goes on
+    }
+
+    [Fact]
+    public void Knowledge_about_a_weaker_contact_does_not_restart_the_pursuit()
+    {
+        // Our fix of an obvious flaw: the original restarted the pursuit of its top contact on any new knowledge, also
+        // about another character [L]. Here a guard glancing at Konoko's shot 250 away hears a weak noise of a second
+        // enemy: its glance goes on.
+        var (brain, guard, konoko, d) = Setup();
+        var other = d.Add(new Vector3(50, 0, 0), 0, team: Teams.Konoko);
+        konoko.Controller.Teleport(new Vector3(0, 0, -250));
+        brain.Hear(Heard(AiSoundType.Gunshot, konoko), true);
+        Run(brain, guard, 30);
+        brain.Hear(Heard(AiSoundType.Gunshot, other, ContactStrength.Weak), true);
+        Assert.Same(konoko, brain.Knowledge.Top!.Character);
         Assert.Equal((AiState.Glance, CharacterPursuit.Glance, 90), (brain.State, brain.Mode, brain.Delay));
-        Run(brain, guard, 89);
-        Assert.Equal(AiState.Glance, brain.State);
-        Run(brain, guard, 1);
-        Assert.Equal((AiState.Job, CharacterAlert.High), (brain.State, brain.Alert.Level));
+        Assert.Same(konoko, brain.Focus!.Character);
     }
 
     [Fact]

@@ -191,8 +191,9 @@ What an idle/patrolling AI does with a new contact about a **hostile** character
 3. At lull it does not investigate. A definite sight goes straight to **combat**.
 4. Otherwise it enters **pursuit**: if alert ≥ medium and the contact is within the CMBT pursuit distance by path,
    it goes to the contact's last known position at once; else it first **glances** towards it (30 ticks for an
-   unimportant sound, 60 interesting, 90 danger, 120 melee/gunshot, 180 glimpse, 300 alarm, 600 hit) without new
-   sight checks until the head has turned, and then goes there only if alert ≥ the CHAR's investigate level
+   unimportant sound, 60 interesting, 90 danger, 120 melee/gunshot, 180 glimpse, 300 alarm, 600 hit; below medium
+   alert a "lazy" glance, meant to make no new sight checks until the head has turned, though its code still looked on
+   the usual schedule meanwhile [L]), and then goes there only if alert ≥ the CHAR's investigate level
    (Medium for almost everyone), else **forgets and returns to its job**.
 
 As built (5b-1, `AiKnowledge`, `AiAlert`): contacts decay on the AI's clock and are checked every tick (the original
@@ -208,12 +209,18 @@ hears (about characters hostile either way, the player unless ignored; noises wi
 or gunshot; a run of six unimportant ones from one cause each within 240 ticks becomes interesting), and its look on
 the schedule of §2.1 (every 5 ticks in combat). Only knowledge about its most important contact moves the state
 machine. Glances and looks turn the body (no separate head, §9). The pursuit's checks use straight-line distances:
-before the glance and after it from where the AI stands to the contact, after the look-around and for a new target
-from where it left its job (5b-2: path distances). New knowledge about the contact it already pursues does not restart
-the pursuit during the first glance (its timer runs out and the after-glance check decides), and otherwise sends it
-there again only if the contact is within the pursuit distance from where it stands: our choice, as the original's
-rule for that case was not available to check [L]; so repeated shots from beyond the pursuit distance draw one glance
-and a return to the job. A lazy glance's turn is measured against the glance direction when it starts. Wait, Move and Hunt stand still. A dead contact is walked to and
+before the glance and after it from where the AI stands to the contact, after the look-around and for new knowledge
+during a glance or pursuit from where it left its job (5b-2: path distances). New knowledge while glancing or pursuing
+follows the original [L]: the AI looks at its most important contact; if that is still the one it pursues, or a
+different hostile that now becomes its target, it goes to the contact's last known position at once, also in the
+middle of its first glance, provided its alert is at least its investigate level and it stands within the pursuit
+distance of where it left its job (a pursuit distance of 0: always). So a guard on its job that glances at a shot from
+beyond the pursuit distance goes there on the next shot, while a guard that has already followed the trail beyond the
+pursuit distance from its job stays where it is. One deviation, our fix of an obvious flaw: the original ran this on
+any new knowledge, so a sound from a minor contact sent the AI again after its target; here only knowledge about the
+most important contact counts. The lazy glance does not look until the body has turned to the glance direction
+(measured when the glance starts): that is the original's stated intent, while its code still looked on the usual
+schedule [L]; fixed. Wait, Move and Hunt stand still. A dead contact is walked to and
 looked at for InvestigateBodyDelay, then the AI returns to its job (the original went back to the body again and again
 [L]: fixed). Characters without a CHAR placement get the original's defaults [L]: alert lull / lull / low / medium,
 pursuit Move / Forget / Hunt / Look, ReturnToJob, the built-in combat profile. Non-combatants neither fight nor pursue

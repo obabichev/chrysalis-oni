@@ -125,10 +125,14 @@ public sealed class AiSystem : ILevelSystem
             if (!self.Alive || brain.Passive) continue;
             var ai = brain.Ai;
             ai.Tick();
+            // An attacker deleted since (a hurt or die script's chr_delete) has left the world: no contact on it.
+            var fighters = _world.Combat.Fighters;
             foreach (var hit in _world.Combat.Hits)
-                if (hit.Victim == self && hit.Damage > 0 && Hurts(self, hit.Attacker)) ai.Hurt(hit.Attacker, melee: true);
+                if (hit.Victim == self && hit.Damage > 0 && Hurts(self, hit.Attacker) && fighters.Contains(hit.Attacker))
+                    ai.Hurt(hit.Attacker, melee: true);
             foreach (var shot in _world.Combat.Shots)
-                if (shot.Victim == self && shot.Damage > 0 && shot.Owner is { } owner && Hurts(self, owner)) ai.Hurt(owner, melee: false);
+                if (shot.Victim == self && shot.Damage > 0 && shot.Owner is { } owner && Hurts(self, owner) && fighters.Contains(owner))
+                    ai.Hurt(owner, melee: false);
             Hear(brain, self, count, ticks);
             if (ai.WantsLook(character.Index)) Look(brain, self);
             if (ai.CombatScriptDue)

@@ -231,4 +231,28 @@ public class AiCommandTests
             Assert.Equal(0, world.Log.Errors);
         }
     }
+
+    [Fact]
+    public void A_hit_by_an_attacker_deleted_before_perception_posts_no_contact()
+    {
+        // A hit is perceived in the next tick's Perception phase; an attacker that left the world in between (a hurt
+        // script's chr_delete, here a console line) is not posted: nobody would forget it any more.
+        var ally = SpawnTests.Placement(3, "ally", x: -12, team: CharacterTeam.Konoko) with { Scripts = CharacterScripts.None };
+        var (world, guard) = Level(ally);
+        world.Scripts.Execute("ai2_passive ally 1");
+        world.Scripts.Execute("ai2_makeignoreplayer guard 1");   // it does not see her
+        var attacker = world.Characters.Find(BslValue.Of("ally"))!.Fighter;
+        world.Scripts.Execute("chr_animate ally KONCOMcomb_p_p_k");
+        int ticks = 0;
+        while (!world.Combat.Hits.Any(h => h.Attacker == attacker && h.Victim == guard.Character.Fighter && h.Damage > 0))
+        {
+            Assert.True(++ticks < 60, "no hit");
+            world.Step();
+        }
+        world.Scripts.Execute("chr_delete ally");
+        Step(world, 1);
+        Assert.Null(guard.Ai.Knowledge.Find(attacker));
+        Assert.NotEqual(AiState.Combat, guard.State);
+        Assert.Equal(0, world.Log.Errors);
+    }
 }
