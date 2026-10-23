@@ -4,7 +4,7 @@ using OniNextgen.Formats.Templates;
 
 namespace OniNextgen.Formats.Tests.Support;
 
-/// <summary>Synthetic AI data: the ONCC AI block (characters.md, "AI block").</summary>
+/// <summary>Synthetic AI data: the ONCC AI block (characters.md, "AI block"), CMBT profiles and the ONGS difficulty factors (ai.md).</summary>
 public static class AiPayloads
 {
     /// <summary>
@@ -55,5 +55,51 @@ public static class AiPayloads
         I32(0x42C, ai.AlertLowTicks);
         F32(0x430, ai.EarshotRadius);
         return d;
+    }
+
+    /// <summary>A CMBT object (0xB4 bytes from its type tag) at the measured offsets; panic stored melee, gunfire, sight, hurt.</summary>
+    public static byte[] CombatObject(CombatProfile p, uint objectId = 0)
+    {
+        var d = new byte[CombatProfiles.Size];
+        void U32(int at, uint v) => BinaryPrimitives.WriteUInt32LittleEndian(d.AsSpan(at), v);
+        void F32(int at, float v) => BinaryPrimitives.WriteSingleLittleEndian(d.AsSpan(at), v);
+        U32(0x00, CombatProfiles.Id.Value);
+        U32(0x04, objectId);
+        Encoding.Latin1.GetBytes(p.Name).CopyTo(d, 0x24);
+        BinaryPrimitives.WriteUInt16LittleEndian(d.AsSpan(0x64), (ushort)p.Id);
+        for (int i = 0; i < 5; i++) U32(0x68 + 4 * i, (uint)p.Behaviors[i]);
+        F32(0x7C, p.MediumRange);
+        U32(0x80, (uint)p.MeleeOverride);
+        U32(0x84, (uint)p.NoGun);
+        F32(0x88, p.ShortRange);
+        F32(0x8C, p.PursuitDistance);
+        U32(0x90, (uint)p.Panic.Melee);
+        U32(0x94, (uint)p.Panic.GunFire);
+        U32(0x98, (uint)p.Panic.Sight);
+        U32(0x9C, (uint)p.Panic.Hurt);
+        F32(0xA0, p.Alarm.SearchDistance);
+        F32(0xA4, p.Alarm.EnemyIgnoreDistance);
+        F32(0xA8, p.Alarm.EnemyAttackDistance);
+        U32(0xAC, (uint)p.Alarm.DamageThreshold);
+        U32(0xB0, (uint)p.Alarm.FightTimer);
+        return d;
+    }
+
+    /// <summary>Adds <c>BINACJBOCombat</c> holding the given profiles (data in <paramref name="raw"/>).</summary>
+    public static int AddCombatBina(DatFileBuilder b, RawBlob raw, params CombatProfile[] profiles) =>
+        PlacementPayloads.AddObjects(b, raw, CombatProfiles.BinaryName,
+            profiles.Select((p, i) => CombatObject(p, (uint)(100 + i))).ToArray());
+
+    /// <summary>An <c>ONGSgame_settings</c> payload (0xF60 bytes) holding only the difficulty factors.</summary>
+    public static byte[] GameSettings(DifficultyFactors easy, DifficultyFactors normal, DifficultyFactors hard)
+    {
+        var w = new PayloadWriter().At(DifficultySettings.FactorsOffset);
+        foreach (var column in new Func<DifficultyFactors, float>[]
+                 {
+                     f => f.MeleeNotice, f => f.BlockChance, f => f.DodgeChance, f => f.WeaponInaccuracy, f => f.EnemyHealth,
+                     f => f.PlayerHealth,
+                 })
+            w.Single(column(easy)).Single(column(normal)).Single(column(hard));
+        return w.At(0xF60).ToArray();
     }
 }

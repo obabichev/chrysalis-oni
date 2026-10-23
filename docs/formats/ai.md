@@ -33,8 +33,9 @@ and every pathfinding grid of levels 1–4.
 How a placement gets its profiles [L]: the CHAR's combat id and melee id are looked up by id among the level0
 profiles. **Id 0 is a real profile**, not "default": CMBT 0 is `Stand_and_Fire`, MELE 0 `Security_Guard`. Melee
 id −1 = no melee profile (the AI cannot block or fight hand to hand with techniques). A missing combat id falls
-back to built-in defaults (short 40, medium 200, hold-and-fire everywhere, melee only if punched, no gun → melee,
-pursuit 200). The ONCC's own default ids are only what the editor fills into a new placement, plus: when the
+back to built-in defaults (short 40, medium 200, hold-and-fire everywhere, melee at short range, no gun → melee,
+pursuit 200, panic hurt 1200 / gunfire 900 / melee 600 / sight 600, alarm 300 / 80 / 0 / 30 / 360) [L; corrected in
+5b-1: the melee switch is "at short range", not "if punched"]. The ONCC's own default ids are only what the editor fills into a new placement, plus: when the
 placement's melee id equals its class's default and the class is swapped (RandomCostume / UpgradeDifficulty), the
 new class's default melee profile is used.
 
@@ -188,7 +189,7 @@ Casual states (idle, patrol, neutral) use the knowledge rules of §2.3; combat, 
 own. When combat/pursuit/alarm/panic end the AI **returns to its job** (path resumes, ReturnToNearest as in 5a) and
 its alert starts decaying from where it is.
 
-- **Panic** (non-combatants, CMBT panic timers 600/900/600/1200 ticks for hurt/gunfire/melee/sight; 600 each for
+- **Panic** (non-combatants, CMBT panic timers 1200/900/600/600 ticks for hurt/gunfire/melee/sight; 600 each for
   the Non-Combatant profile): the panic stance (kneel and cower, whimper lines every 1500–2000 ticks), turns away
   from the enemy, no blocking; ends after the timer and returns to the job. There is **no surrender** in Oni.
 - **Neutral** (NEUT talk): 5a's R-Neutral; an enemy within the enemy range aborts it.
@@ -236,6 +237,18 @@ melee; pursuit 200), **6 Pursuit** (charge, charge, hold, charge, charge; pursui
 at short range**; pursuit 1000), **5 Civilian** (stare; no gun → retreat), **3** (stare everywhere), **4 Assault**,
 **9 Barabbas**. All have alarm settings search 300 (1000 for 2), ignore-enemy 80, damage threshold 30, fight timer
 360.
+
+**CMBT layout (measured 5b-1).** `BINACJBOCombat` in level0 is an OBJC list of 19 CMBT objects (version 39; AE =
+vanilla). From each object's type tag: 0x24 char[64] name, 0x64 uint16 id, 0x66 uint16 flags (0 everywhere),
+0x68 uint32[5] behaviours for the bands long, medium, short, medium retreat, long retreat (range ids 1–5 [L]; OniSplit
+uses the same order), 0x7C float medium range, 0x80 uint32 melee switch (0 never, 1 if punched, 2 if an attack
+opportunity, 3 short range, 4 medium range, 5 always), 0x84 uint32 no-gun behaviour (0 melee, 1 retreat, 2 run for an
+alarm), 0x88 float short range, 0x8C float pursuit distance, 0x90 uint32[4] **panic timers stored melee, gunfire, sight,
+hurt** [L] (OniSplit labels the slots Hurt, GunFire, Melee, Sight; its labels are wrong, so its "600/900/600/1200"
+for CMBT 0 is melee 600, gunfire 900, sight 600, hurt 1200), 0xA0 float alarm search distance, 0xA4 float ignore-enemy
+distance, 0xA8 float attack-enemy distance, 0xAC uint32 damage threshold, 0xB0 uint32 fight timer; 0xB4 bytes in all.
+Behaviour values: 0 None, 1 Stare, 2 HoldAndFire, 3 FiringCharge, 4 Melee, 5–7 Barabbas shoot/advance/melee, 8–10 super
+ninja fireball/advance/melee, 11 RunForAlarm (unused by the data), 12 mutant Muro melee, 13 Muro thunderbolt.
 
 Melee switch ("melee when"): never / if punched (hit in melee by the target in the last 240 ticks) / if an attack
 opportunity / at short range / at medium range / always. Without a usable gun (none, or out of ammo and no
@@ -314,6 +327,10 @@ towards the cause) and runs its alarm script.
 | UpgradeDifficulty placements | — | — | class swapped to its variant's harder upgrade (e.g. easy → medium striker); 6 / 5 / 6 / 6 placements in L1–4 |
 
 Nothing else (vision, hearing, timers, token count) depends on difficulty.
+
+**ONGS layout (measured 5b-1).** In `ONGSgame_settings` (0xF60 bytes, AE = vanilla) the six factors are float[3]
+columns (easy, normal, hard) from 0xAB8: notice 0xAB8, block 0xAC4, dodge 0xAD0, weapon inaccuracy 0xADC (OniSplit
+"WeaponAccuracyFactors"), enemy health 0xAE8, player health 0xAF4. Play keeps the Normal column (`LevelData.Difficulty`).
 
 ## 5. Navigation [L, D]
 
@@ -399,7 +416,7 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
 ## 8. Test oracles [D]
 
 - CMBT: 19 profiles (ids 0–16, 207, 208); CMBT 0 `Stand_and_Fire`: HoldAndFire ×5, medium 120, short 40, melee
-  IfPunched, no gun Melee, pursuit 200, panic 600/900/600/1200, alarm 300/80/0/30/360. CMBT 14 `Alarm Guard`:
+  IfPunched, no gun Melee, pursuit 200, panic hurt/gunfire/melee/sight 1200/900/600/600, alarm 300/80/0/30/360. CMBT 14 `Alarm Guard`:
   FiringCharge, HoldAndFire, Melee, HoldAndFire, FiringCharge, pursuit 1000.
 - MELE: 45 profiles; MELE 39 `THUG_Wh` (class thug_wh_1): notice 100, dodge 10 + 25, block 25 / 10, dazed 60–100,
   10 attacks, 1 evade, 5 maneuvers; MELE 2 `STRIKER_Easy`: 80, 30 + 30, 50 / 10, 14 / 5 / 4; MELE 9 `NINJA_Easy`

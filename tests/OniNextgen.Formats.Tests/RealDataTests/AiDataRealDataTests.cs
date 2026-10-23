@@ -1,11 +1,17 @@
+using System.Globalization;
+using System.Xml.Linq;
 using OniNextgen.Formats.Container;
 using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
 using OniNextgen.Formats.Tests.Support;
+using OniNextgen.Simulation;
 
 namespace OniNextgen.Formats.Tests.RealDataTests;
 
-/// <summary>The class and placement AI data of levels 1–4 against the survey (ai.md §1.1, §1.2, §8), both data sets.</summary>
+/// <summary>
+/// The class and placement AI data of levels 1–4, the combat profiles and the difficulty factors against the survey
+/// (ai.md §1.1, §1.2, §4.5, §8), both data sets.
+/// </summary>
 public class AiDataRealDataTests
 {
     private static OnccAi ClassAi(GameData data, int level, string name)
@@ -141,6 +147,169 @@ public class AiDataRealDataTests
             Assert.Equal(new[] { 2u, 4u, 8192u, 16384u }, levels[2].Where(p => p.AlarmGroups != 0).Select(p => p.AlarmGroups).Order());
             Assert.Equal(2, levels[1].Count(p => p.InAlarmGroup(4)));
             Assert.DoesNotContain(levels[3].Concat(levels[4]), p => p.AlarmGroups != 0);
+        }
+    }
+
+    private static IReadOnlyDictionary<int, CombatProfile> Profiles(GameData data) => CombatProfiles.Read(data.Globals);
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Cmbt_has_19_profiles_with_ids_0_to_16_207_208()
+    {
+        foreach (var (_, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+
+            Assert.Equal(Enumerable.Range(0, 17).Concat(new[] { 207, 208 }), Profiles(data).Keys.Order());
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Cmbt_0_Stand_and_Fire()
+    {
+        foreach (var (_, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var p = Profiles(data)[0];
+
+            Assert.Equal("Stand_and_Fire", p.Name);
+            Assert.All(p.Behaviors, b => Assert.Equal(CombatBehavior.HoldAndFire, b));
+            Assert.Equal((120f, 40f, 200f), (p.MediumRange, p.ShortRange, p.PursuitDistance));
+            Assert.Equal((MeleeOverride.IfPunched, NoGunBehavior.Melee), (p.MeleeOverride, p.NoGun));
+            Assert.Equal(new CombatPanic(Hurt: 1200, GunFire: 900, Melee: 600, Sight: 600), p.Panic);
+            Assert.Equal(new CombatAlarm(300, 80, 0, 30, 360), p.Alarm);
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Cmbt_14_Alarm_Guard()
+    {
+        foreach (var (_, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var p = Profiles(data)[14];
+
+            Assert.Equal("Alarm Guard", p.Name);
+            Assert.Equal(new[] { CombatBehavior.FiringCharge, CombatBehavior.HoldAndFire, CombatBehavior.Melee,
+                CombatBehavior.HoldAndFire, CombatBehavior.FiringCharge }, p.Behaviors);
+            Assert.Equal(CombatBehavior.Melee, p.Behavior(CombatRange.ShortRange));
+            Assert.Equal(1000f, p.PursuitDistance);
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Cmbt_6_Pursuit_has_pursuit_distance_0()
+    {
+        foreach (var (_, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var p = Profiles(data)[6];
+
+            Assert.Equal(("Pursuit", 0f), (p.Name, p.PursuitDistance));
+            Assert.Equal(CombatBehavior.HoldAndFire, p.Behavior(CombatRange.ShortRange));
+            Assert.Equal(CombatBehavior.FiringCharge, p.Behavior(CombatRange.LongRange));
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Cmbt_2_searches_1000_and_pursues_400()
+    {
+        foreach (var (_, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var p = Profiles(data)[2];
+
+            Assert.Equal(("Shoot_and_Fight", 1000f, 400f), (p.Name, p.Alarm.SearchDistance, p.PursuitDistance));
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Cmbt_15_Non_Combatant_panics_600_four_times()
+    {
+        foreach (var (_, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var p = Profiles(data)[15];
+
+            Assert.Equal("Non-Combatant", p.Name);
+            Assert.Equal(new CombatPanic(600, 600, 600, 600), p.Panic);
+            Assert.All(p.Behaviors, b => Assert.Equal(CombatBehavior.None, b));
+        }
+    }
+
+    /// <summary>
+    /// Every profile against OniSplit's BINACJBOCombat.xml (AE level0; vanilla level0 is byte-identical [D]). OniSplit
+    /// labels the four panic slots Hurt, GunFire, Melee, Sight; they are stored melee, gunfire, sight, hurt [L], so its
+    /// "Hurt" is our Melee, its "Melee" our Sight and its "Sight" our Hurt.
+    /// </summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar, RealData.ReferenceVar)]
+    public void Profiles_match_OniSplit_xml()
+    {
+        foreach (var (_, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var ours = Profiles(data);
+            var xml = XDocument.Load(Path.Combine(RealData.Reference!, "ae", "level0_Final", "xml", "BINACJBOCombat.xml"))
+                .Descendants("CMBT").Select(c => c.Element("OSD")!).ToList();
+
+            Assert.Equal(19, xml.Count);
+            foreach (var x in xml)
+            {
+                string V(string path) => path.Split('/').Aggregate(x, (e, name) => e.Element(name)!).Value.Trim();
+                float F(string path) => float.Parse(V(path), CultureInfo.InvariantCulture);
+                int I(string path) => int.Parse(V(path), CultureInfo.InvariantCulture);
+                var p = ours[I("CombatId")];
+                Assert.Equal(V("Name"), p.Name);
+                Assert.Equal(x.Element("Behaviors")!.Elements().Select(e => e.Value.Trim()), p.Behaviors.Select(b => b.ToString()));
+                Assert.Equal(new[] { "LongRange", "MediumRange", "ShortRange", "MediumRetreat", "LongRetreat" },
+                    x.Element("Behaviors")!.Elements().Select(e => e.Name.LocalName));
+                Assert.Equal((F("Combat/MediumRange"), V("Combat/MeleeOverride"), V("Combat/NoGunBehavior"), F("Combat/ShortRange"),
+                    F("Combat/PursuitDistance")), (p.MediumRange, p.MeleeOverride.ToString(), p.NoGun.ToString(), p.ShortRange, p.PursuitDistance));
+                Assert.Equal(new CombatPanic(Hurt: I("Panic/Sight"), GunFire: I("Panic/GunFire"), Melee: I("Panic/Hurt"), Sight: I("Panic/Melee")), p.Panic);
+                Assert.Equal(new CombatAlarm(F("Alarm/SearchDistance"), F("Alarm/EnemyIgnoreDistance"), F("Alarm/EnemyAttackDistance"),
+                    I("Alarm/DamageThreshold"), I("Alarm/FightTimer")), p.Alarm);
+            }
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Difficulty_factors()
+    {
+        foreach (var (_, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var f = DifficultySettings.Read(data.Globals);
+
+            Assert.Equal(new DifficultyFactors(0.7f, 0.6f, 0.8f, 1.2f, 1, 1.3f), f[Difficulty.Easy]);
+            Assert.Equal(DifficultyFactors.Normal, f[Difficulty.Normal]);
+            Assert.Equal(new DifficultyFactors(1.4f, 1.3f, 1.5f, 0.6f, 1.25f, 1), f[Difficulty.Hard]);
+        }
+    }
+
+    /// <summary>Every CHAR combat id of levels 1–4 names a profile or is −1 (ai.md §1.1); the loader keeps them and Normal.</summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Every_level_1_to_4_combat_id_resolves()
+    {
+        foreach (var (_, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var profiles = Profiles(data);
+            var ids = new SortedSet<int>();
+            foreach (int n in new[] { 1, 2, 3, 4 })
+            {
+                using var file = InstanceFile.Open(data.FilePath(n));
+                ids.UnionWith(PlacementLoader.Read(file).Where(p => !p.IsPlayer).Select(p => p.CombatId));
+            }
+
+            Assert.Equal(new[] { -1, 0, 2, 3, 4, 5, 6, 9, 14 }, ids);
+            Assert.All(ids.Where(id => id != -1), id => Assert.True(profiles.ContainsKey(id), $"CMBT {id}"));
+
+            using var level = LevelDataLoader.Load(data, 2, Armory.Load(data), new LevelDataOptions(Scripts: false));
+            var warnings = new List<string>();
+            Assert.Equal(19, level.CombatProfiles.Count);
+            Assert.Equal(DifficultyFactors.Normal, level.Difficulty);
+            Assert.All(level.Placements, p => level.CombatProfile(p.CombatId, warnings.Add));
+            Assert.Empty(warnings);
+            Assert.Same(CombatProfile.BuiltIn, level.CombatProfile(-1));
         }
     }
 }
