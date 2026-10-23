@@ -7,8 +7,9 @@ namespace OniNextgen.Game;
 /// volumes (0–2, multiplied into every voice's volume before R-SndVolume's conversion: master × the sound's bus);
 /// subtitles and the objective target marker (on by default, R-SubtitlesOn); a text encoding overriding R-TextEncoding
 /// (e.g. <c>windows-1252</c>; empty = detect); the HUD (docs/formats/hud.md): the dials' size (R-HudScale, 0.3–1.5 ×
-/// the height / 480), the dials' sides swapped (R-HudSides), the enemy health bars (R-EnemyBar) and the classic bitmap
-/// font (R-OniFont); play: the original's automatic reload on a press on an empty magazine (R-ManualReload).
+/// the height / 480), the dials' sides swapped (R-HudSides), the enemy health bars (R-EnemyBar), the enemies' awareness
+/// marks (5b-1) and the classic bitmap font (R-OniFont); play: the original's automatic reload on a press on an empty
+/// magazine (R-ManualReload).
 /// </summary>
 public sealed class Settings
 {
@@ -30,6 +31,9 @@ public sealed class Settings
 
     /// <summary>R-EnemyBar: health bars over engaged enemies.</summary>
     public bool EnemyBars { get; set; } = true;
+
+    /// <summary>The awareness indicator (5b-1, the user's decision): "?" over a suspicious enemy, "!" over an alerted one.</summary>
+    public bool AwarenessIndicator { get; set; } = true;
 
     /// <summary>R-OniFont: the decoded bitmap Tahoma even where the system has Tahoma.</summary>
     public bool ClassicBitmapFont { get; set; }
@@ -77,6 +81,7 @@ public sealed class Settings
             settings.HudScale = Mathf.Clamp((float)config.GetValue("hud", "scale", DefaultHudScale).AsDouble(), MinHudScale, MaxHudScale);
             settings.HudMirror = config.GetValue("hud", "mirror", false).AsBool();
             settings.EnemyBars = config.GetValue("hud", "enemy_bars", true).AsBool();
+            settings.AwarenessIndicator = config.GetValue("hud", "awareness_indicator", true).AsBool();
             settings.ClassicBitmapFont = config.GetValue("text", "classic_bitmap_font", false).AsBool();
             settings.AutoReload = config.GetValue("play", "auto_reload", false).AsBool();
             var encoding = config.GetValue("text", "text_encoding", "").AsString();
@@ -100,6 +105,7 @@ public sealed class Settings
         config.SetValue("hud", "scale", HudScale);
         config.SetValue("hud", "mirror", _savedMirror ?? HudMirror);
         config.SetValue("hud", "enemy_bars", EnemyBars);
+        config.SetValue("hud", "awareness_indicator", AwarenessIndicator);
         config.SetValue("play", "auto_reload", AutoReload);
         config.Save(FilePath);
     }
