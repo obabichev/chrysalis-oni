@@ -7,7 +7,8 @@ A non-commercial, cross-platform engine remaster for Bungie's *Oni* (2001), buil
 - `src/OniNextgen.Formats`: reads Oni's `.dat`/`.raw` files: levels, collision, textures, characters, animations (no Godot dependency)
 - `src/OniNextgen.Simulation`: movement and combat rules: the animation lookup, the 60 Hz character controller, the
   combat world (attacks, combos, hits, blocks, throws, reactions, health), weapons and the data-driven particle engine
-  (shots, impacts, explosions, homing), items, the player and sparring brains (no Godot dependency)
+  (shots, impacts, explosions, homing), items, the player and sparring brains, the level world that runs the scripts,
+  and the enemy AI's perception (vision, the AI-noise channel, knowledge, alert, investigation, alarms; no Godot dependency)
 - `src/OniNextgen.Tools`: `onitool`, a CLI for inspecting game data
 - `tests/OniNextgen.Formats.Tests`: unit tests (formats, movement, combat, weapons, particles), plus real-data tests that run when the env vars below are set
 - `game/`: the Godot 4 (.NET) project: level viewer, character viewer and Play

@@ -634,6 +634,10 @@ Blocked segments that matter for finishing level 1 or starting level 2:
   #1`, `#2` and `partner_cop_2 partner_2 #2`, which the current 3-minute check no longer reaches (its AIs now fight
   and die first). A death caused between ticks or after the fight (a console line, a die script, the countdown's
   function) runs its die script on the next tick (Task 30; it was lost before).
+- As built (milestone 5b-1): the playthrough is unchanged by perception (both sets reach level 2's opening at tick
+  38,801 with the same skips and unsticks, no cheat). The ai-check (ai.md §2.4) uses the same step language with
+  `wait aware CHARACTER KEYWORD` and `hold CHARACTER KEYWORD for TICKS`; it keeps guards standing on their job with
+  `ai2_setmovementmode c stop` (perception, turns and pursuit errands still run; `ai2_idle` is a stub).
 
 ## Spec amendments (proposed)
 

@@ -237,6 +237,36 @@ gunfire, the 120-unit "I'm shot" shout, which names the shooter), alarms (§4.4)
 rule. An AI that hears a combat sound about a character it cannot see gets a strong contact at that character's
 position, so a fight draws everyone within earshot.
 
+### 2.4 As built: the whole of 5b-1 [L, D]
+
+- **Order.** `LevelPhase.Perception` runs after the input filters (`InputLock`, `ai2_takecontrol`) and before the
+  brains think: the noise channel hands over the noises made since the previous Perception phase, then `AiSystem` runs
+  each AI as §2.3 says. A noise, hit or shot of tick T is perceived on tick T+1.
+- **Sight.** Sight rays use their own triangle set (`ICollisionWorld.CastSight`, Godot physics layer 8): every quad but
+  Ghost, StairsUp, StairsDown, Transparent and Invisible ones (collision.md), so glass, broken glass and level 1's
+  invisible force-field barriers never block sight, closed door pieces do, characters never do. The eye is the feet +
+  the capsule's top − 2 (striker_easy_1 idle: 18.66; its head bone 17.74); the target points are the feet + 2, the
+  pelvis and the top − 2, so crouching lowers them. The view axis is the aim while aiming, else the facing.
+- **Hearing** (5b-1 only): straight distance to the feet, closed doors on the segment to the eye per their class
+  (§2.2); 5b-2 swaps in path distance.
+- **Glances and looks turn the body** (no head aim, §9); `ai2_lookatchar` too.
+- **Passivity freezes** (`ai2_passive`, `ai2_allpassive`, a cutscene's AI passivity): no perception, the AI's clock and
+  every timer counting on it stop, it stands; on release it goes on where it was.
+- **Callouts:** §9 and sound.md §10.4.
+- **Determinism.** Each AI's random numbers come from its own seeded generator (level number and placement id); every
+  timer counts ticks of the AI's clock; `LevelWorld.StateHash()` covers the AI state. Measured (both sets): levels 1
+  (save point 5) and 2 with scripts and every placement spawned, 3,000 ticks twice: equal hashes every tick; a retry
+  while AIs fight, pursue and glance equals a fresh load at that save point for 600 ticks, every AI back at its
+  placement's alert on its job knowing nothing.
+- **Cost.** Level 2's 38 AIs on a flat box world around a running, shooting Konoko: the Perception phase takes a
+  median 0.2 ms per tick (worst about 1.4 ms) on an M1 Max; levels 1–4 in Play stay at the display's 120 FPS.
+- **The ai-check** (`scripts/ai-check.sh`, both sets): in level 1, walking up to 32 units behind a standing guard is
+  never noticed; sprinting up behind one draws a glance and a fight; fists 128 units away behind locked door 16 are not
+  heard (with the door open the guard comes at the first punch), a pistol shot there is, the guard pursues, cannot
+  pass the door and is back on its job about 4,700 ticks later; console 6 runs the level's alarm cutscene. In level 2,
+  fists behind closed door 2 are not heard and a shot is; group 1's ambusher ignores the alarm while locked into its
+  path; the level's own `backup_2` alerts `backup_thug_2`.
+
 ## 3. Jobs and states [L]
 
 States: idle, guard (unimplemented in the shipped engine), patrol, team battle (unimplemented), combat, pursuit,
@@ -441,7 +471,8 @@ graph measures sound paths (§2.2) and pursuit distances.
 **What 5a lacks.** Straight lines with wall sliding and a 120-tick unstick skip (37% of level 1's and 52% of
 level 2's path legs cross geometry, `scripted-characters.md` §14); no rooms, no grid, no doors in routing, no
 character avoidance, no path distance for hearing or pursuit limits. The playthrough's unstick set (level 1
-`Alarm_Bay4_Striker_1/2`; level 2 `partner_cop_1/2`) is the first test set.
+`Alarm_Bay4_Striker_1/2`; level 2 `partner_cop_1/2`) is the first test set; the ai-check adds level 1
+`Bay1_Thug_1 pursuit #1` (a pursuit stopped by a locked door) and level 2 `hall_striker_2 hall_ambush_1 #1`.
 
 ## 6. What our code has today (5b-1, `src/OniNextgen.Simulation`)
 
@@ -456,7 +487,11 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   armed: R-AIWeapon (prediction, skill error, bursts, reload, pickup when standing next to a gun). No MELE/CMBT
   data, no tokens, no difficulty factors.
 - `Level/PathFollower.cs`: PATR semantics, straight movement, unstick.
-- `Sound/SoundState.cs`: records audio-radius `SoundEvent`s for "5b hearing" — the wrong source (§2.2).
+- `Sound/SoundState.cs`: `Callout` cues for the AIs' lines (§9); the audio-radius `SoundEvent`s are not what AIs hear
+  (they use `AiNoiseChannel`, §2.2).
+- `Presentation/AwarenessMarks.cs` and the game's `HudMarks`/`AiDebugOverlay`: the "?"/"!" marks over enemies (setting
+  `awareness_indicator`) and the F11 / `--ai-debug` overlay (cones, noise rings, alert · state · contact · clock).
+- `Level/Playthrough.cs`: the steps `wait aware` and `hold` of the ai-check (§2.4).
 - Not read: MELE, AKVA grids/AKAA. Read but unused: the CMBT range bands and behaviours, the ONGS difficulty
   factors (5b-3, 5b-4).
 - Registered `ai2_*`: spawn, dopath, setjobstate, setmovementmode, makeignoreplayer, passive/allpassive, doalarm,

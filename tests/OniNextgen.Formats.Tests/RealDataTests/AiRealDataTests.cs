@@ -158,6 +158,96 @@ public class AiRealDataTests(ITestOutputHelper output)
         }
     }
 
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Level_1_and_2_state_hash_is_reproducible_with_ais_over_3000_ticks()
+    {
+        // Determinism (spec §3): level 1 from save point 5 and level 2 from its start, scripts running, every placement
+        // spawned on a flat floor, Konoko (invincible) running a square through them: two runs hash alike every tick.
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var armory = Armory.Load(data);
+            foreach (var (number, savePoint) in new[] { (1, 5), (2, 0) })
+            {
+                using var level = LevelDataLoader.Load(data, number, armory);
+                var (a, b) = (Busy(level, savePoint), Busy(level, savePoint));
+                for (int tick = 0; tick < 3000; tick++)
+                {
+                    foreach (var world in new[] { a, b })
+                    {
+                        world.PlayerBrain.Input = new PlayerInput(1, 0, tick / 300 * MathF.PI / 2);
+                        world.Step();
+                    }
+                    Assert.Equal(a.StateHash(), b.StateHash());
+                }
+                var states = a.Ai.Ais.GroupBy(x => x.Brain.State).OrderBy(g => g.Key).Select(g => $"{g.Key}×{g.Count()}");
+                output.WriteLine($"{set} level {number}: {a.Ai.Ais.Count()} AIs after 3000 ticks: {string.Join(", ", states)}; hash {a.StateHash():x16}");
+                Assert.Equal(0, a.Log.Errors);
+            }
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Perception_of_level_2_costs_under_1_ms_per_tick_on_a_box_world()
+    {
+        // Review Focus 3: all 38 AIs of level 2 on a flat floor around Konoko, who runs a square and fights whoever
+        // engages her; the Perception phase (the noise channel's delivery, decay, hits, hearing, vision) is timed from the
+        // end of the Timer phase to the end of the Perception phase by a system added last. Median over 600 ticks.
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            using var level = LevelDataLoader.Load(data, 2, Armory.Load(data));
+            var collision = BoxCollisionWorld.Flat(level.Player!.Placement.Position.Y);
+            var world = new LevelWorld(level, collision, collision, new LevelWorldOptions { Scripts = false });
+            var clock = new PerceptionClock();
+            world.Add(clock);
+            world.Start();
+            world.Player!.Invincible = true;
+            foreach (var p in level.Placements.Where(p => !p.IsPlayer)) world.Characters.Spawn(p.Name, force: true);
+            for (int tick = 0; tick < 660; tick++)
+            {
+                world.PlayerBrain.Input = new PlayerInput(1, 0, tick / 120 * MathF.PI / 2, Fire: tick % 90 == 0);
+                world.Step();
+            }
+            var times = clock.Ticks.Skip(60).Order().ToList();   // the first second warms the JIT up
+            double median = times[times.Count / 2], worst = times[^1];
+            output.WriteLine($"{set}: {world.Ai.Ais.Count()} AIs, perception median {median:0.000} ms, worst {worst:0.000} ms per tick; " +
+                             string.Join(", ", world.Ai.Ais.GroupBy(x => x.Brain.State).OrderBy(g => g.Key).Select(g => $"{g.Key}×{g.Count()}")));
+            Assert.Equal(38, world.Ai.Ais.Count());
+            Assert.True(median < 1, $"{set}: perception median {median:0.000} ms per tick");
+        }
+    }
+
+    /// <summary>Level <paramref name="level"/> from <paramref name="savePoint"/> with scripts, every placement spawned on a flat floor, Konoko invincible.</summary>
+    private static LevelWorld Busy(LevelData level, int savePoint)
+    {
+        var collision = BoxCollisionWorld.Flat(level.Player!.Placement.Position.Y);
+        var world = new LevelWorld(level, collision, collision, new LevelWorldOptions { AutoDismissModals = true, SavePoint = savePoint });
+        world.Start();
+        world.Player!.Invincible = true;
+        foreach (var p in level.Placements.Where(p => !p.IsPlayer)) world.Characters.Spawn(p.Name, force: true);
+        return world;
+    }
+
+    /// <summary>Times the Perception phase: added last, it runs at the end of the Timer phase and of the Perception phase.</summary>
+    private sealed class PerceptionClock : ILevelSystem
+    {
+        private readonly System.Diagnostics.Stopwatch _watch = new();
+
+        /// <summary>Each tick's Perception phase in milliseconds.</summary>
+        public List<double> Ticks { get; } = new();
+
+        public void Register(CommandRegistry commands) { }
+
+        public void Step(LevelPhase phase)
+        {
+            if (phase == LevelPhase.Timer) _watch.Restart();
+            else if (phase == LevelPhase.Perception) Ticks.Add(_watch.Elapsed.TotalMilliseconds);
+        }
+
+        public void Hash(StateHasher hasher) { }
+    }
+
     /// <summary>The level's every placement spawned on a flat floor without scripts; the AIs whose alarm groups have <paramref name="group"/>.</summary>
     private static (LevelWorld World, List<(ScriptCharacter Character, ScriptedBrain Brain)> Group) Alarmed(LevelData level, int group)
     {
