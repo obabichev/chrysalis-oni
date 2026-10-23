@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using System.Xml.Linq;
 using OniNextgen.Formats.Container;
 using OniNextgen.Formats.Domain;
@@ -310,6 +311,26 @@ public class AiDataRealDataTests
             Assert.All(level.Placements, p => level.CombatProfile(p.CombatId, warnings.Add));
             Assert.Empty(warnings);
             Assert.Same(CombatProfile.BuiltIn, level.CombatProfile(-1));
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Striker_eye_estimate_is_within_3_units_of_its_head_bone()
+    {
+        // Ruling "Eye, view axis and target points": vision estimates the eye from the capsule (2 under its top) instead
+        // of posing the head bone as the original does [L]. striker_easy_1 standing idle (STRIKEidle2), both sets: capsule
+        // top 20.66, eye 18.66, head bone 17.74 (measured).
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var striker = CombatClassLoader.LoadPlaced(data, 1).First(c => c.Name == "striker_easy_1");
+            var world = new CombatWorld(BoxCollisionWorld.Flat());
+            var f = world.Spawn(FighterSetup.From(striker), Vector3.Zero, 0, IdleBrain.Instance, team: Teams.Syndicate);
+            for (int i = 0; i < 30; i++) world.Step();
+            var head = f.Shape.BoneTransform(f.Controller, CharacterPoser.Frame(f.Controller), (int)Bone.Head).Translation;
+            var eye = AiVision.Eye(f);
+            Assert.True(MathF.Abs(eye.Y - head.Y) <= 3, $"{set}: eye {eye.Y:0.00}, head bone {head.Y:0.00}");
+            Assert.True(new Vector2(head.X, head.Z).Length() <= 3, $"{set}: head bone {head} off the feet axis");
         }
     }
 }

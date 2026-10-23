@@ -69,7 +69,7 @@ vision distances and memory/alert timers except where noted, and hearing acuity 
 |---|---|---|
 | CentralDistance | 475 (TCTF_lite_1 and every `generic_male_*` / `generic_female_*` civilian: 250) | full sight range straight ahead |
 | PeripheralDistance | 150 | full peripheral range |
-| VerticalRange (cos) | 0.766 → ±40° | beyond 20 units, a target more than 40° above/below the view axis is unseen |
+| VerticalRange (cos) | 0.766 (cos 40°) | beyond 20 units, a target whose elevation over the view axis has a sine above it is unseen: the stored cosine is compared with a sine [L], so the limit is ±50° (measured in 5b-1) |
 | CentralRange / CentralMax (cos) | 35° / 55° (TCTF, civ: 55° / 75°) | central range is full within 35° of the view axis and shrinks to 0 at 55° (linear in the cosine) |
 | PeripheralRange / PeripheralMax (cos) | 80° / 115° | peripheral range is full within 80° and shrinks to 0 at 115° (it reaches **behind the shoulder**) |
 | HostileThreatDefinite/Strong/WeakTimer | 180 / 900 / 3600 | a contact decays definite → strong → weak → forgotten after these ticks without refresh |
@@ -94,7 +94,9 @@ the looker's eye; the target counts as seen if a ray from the eye reaches its **
 - Who is seen: every character that is not ignored. The player is always considered (unless `ai2_makeignoreplayer`
   / the global ignore flag); other characters only if hostility is possible either way. A cloaked character is
   unseen once it has been invisible for 90 ticks.
-- Cone test (new contact): beyond the 40° vertical limit → unseen. Otherwise with angle θ from the view axis:
+- Cone test (new contact): farther than the central distance, or (beyond 20 units) more than 50° above or below the
+  view axis's horizontal plane → unseen (the original compares the sine of the elevation with the stored cos 40°, so
+  the effective limit is 50°; measured in 5b-1). Otherwise with angle θ from the view axis:
   θ ≤ 35°: centrally seen out to 475; 35–55°: central distance shrinks to 0 (linearly in cos θ), peripheral 150 still applies;
   55–80°: peripheral only, out to 150; 80–115°: peripheral distance shrinks to 0 (linearly in cos θ); > 115°: unseen. Central
   → **definite** contact ("sight"); peripheral → **weak** contact ("glimpse").
@@ -107,6 +109,14 @@ the looker's eye; the target counts as seen if a ray from the eye reaches its **
   glass as shoot-through.
 - Not modelled by the original: lighting/darkness, the player's crouch or stance (crouching only lowers the target
   points), movement speed for sight, distance-based detection meters. Stealth in Oni is cone geometry + hearing.
+
+As built (5b-1, `AiVision`): the eye and the target points are estimated from the controller's capsule instead of
+posed bones (no posing in perception): the eye is 2 units under the capsule top (striker_easy_1 standing idle: capsule
+top 20.66, eye 18.66, its head bone 17.74, both sets), the target points are the feet + 2, the pelvis (capsule top /
+1.85) and the eye height, so crouching lowers all three. Each point is classified by the cone and the best one with a
+clear sight ray counts (the original classifies one point at the target's height and then tries pelvis, head and feet
+for the ray). The view axis is the aim direction (yaw and pitch from the weapon hand) while a drawn weapon aims, else
+the facing. Looks are staggered by index × 13 over the period (59, or 4 / 15 / 15) [L].
 
 ### 2.2 Hearing [L, D]
 
