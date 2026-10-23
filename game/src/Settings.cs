@@ -10,6 +10,7 @@ namespace OniNextgen.Game;
 /// the height / 480), the dials' sides swapped (R-HudSides), the enemy health bars (R-EnemyBar), the enemies' awareness
 /// marks (5b-1) and the classic bitmap font (R-OniFont); play: the original's automatic reload on a press on an empty
 /// magazine (R-ManualReload).
+/// Milestone 6: the menus' language (<c>[text] language</c>: <c>en</c>, <c>ru</c>, or empty to follow the OS).
 /// </summary>
 public sealed class Settings
 {
@@ -43,6 +44,9 @@ public sealed class Settings
     /// through the last round only clicks). Remaster (false, default): the player reloads with R only.
     /// </summary>
     public bool AutoReload { get; set; }
+
+    /// <summary>The menus' language (milestone 6, the ruling "Language default"): <c>en</c>, <c>ru</c>, or <c>""</c> to follow the OS.</summary>
+    public string Language { get; set; } = "";
 
     public const float DefaultHudScale = 0.6f, MinHudScale = 0.3f, MaxHudScale = 1.5f;
 
@@ -86,6 +90,8 @@ public sealed class Settings
             settings.AutoReload = config.GetValue("play", "auto_reload", false).AsBool();
             var encoding = config.GetValue("text", "text_encoding", "").AsString();
             settings.TextEncoding = encoding.Length > 0 ? encoding : null;
+            var language = config.GetValue("text", "language", "").AsString().Trim().ToLowerInvariant();
+            settings.Language = Localization.StringTable.ParseSetting(language) is null ? "" : language;
         }
         return settings;
     }
@@ -107,6 +113,7 @@ public sealed class Settings
         config.SetValue("hud", "enemy_bars", EnemyBars);
         config.SetValue("hud", "awareness_indicator", AwarenessIndicator);
         config.SetValue("play", "auto_reload", AutoReload);
+        config.SetValue("text", "language", Language);
         config.Save(FilePath);
     }
 

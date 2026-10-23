@@ -1,0 +1,8 @@
+# Our own English and Russian text for the menus and screens (milestone 6; never a line from the game data).
+# One row per key: key<TAB>English<TAB>Russian. \n is a line break, \t a tab; {0}, {1} are filled in by the game.
+
+# The death screen (Play) and the loading screen.
+death.title	Mission failed	Задание провалено
+death.retry	Retry from last save point	Повторить с последней точки сохранения
+death.restart	Restart level	Начать уровень заново
+loading.level	Loading level {0}…	Загрузка уровня {0}…

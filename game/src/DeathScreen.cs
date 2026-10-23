@@ -1,65 +1,108 @@
 using System;
+using System.Collections.Generic;
 using Godot;
+using OniNextgen.Game.Localization;
+using OniNextgen.Game.Menus;
 
 namespace OniNextgen.Game;
 
 /// <summary>
 /// The death screen (spec §7.17; the ruling "Checkpoints and level flow"): shown when the level is lost (after the
 /// scripts' own fade), it offers "Retry from last save point" and "Restart level"; Enter retries, R restarts.
+/// Milestone 6: drawn from our own skin (<see cref="UiSkin"/>, PT Sans) with our own text (<see cref="Strings"/>),
+/// centred in the 1280 × 720 safe area at any window size; the arrow keys or the D-pad move the focus, Enter, Space or
+/// the pad's A choose it, the mouse focuses and clicks.
 /// </summary>
 public sealed partial class DeathScreen : Control
 {
-    private readonly Button _retry = new() { Text = "Retry from last save point" }, _restart = new() { Text = "Restart level" };
-    private Action? _onRetry, _onRestart;
+    private const float PanelWidth = 600, ButtonWidth = 480, ButtonHeight = 46, ButtonGap = 14, TitleHeight = 96;
+
+    private readonly List<(string Key, Action Choose)> _choices = new();
+    private readonly List<Rect2> _buttons = new();
+    private int _focus;
 
     public override void _Ready()
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Stop;
-        AddChild(new ColorRect { Color = new Color(0, 0, 0, 0.7f), AnchorRight = 1, AnchorBottom = 1, MouseFilter = MouseFilterEnum.Ignore });
-        var centre = new CenterContainer { AnchorRight = 1, AnchorBottom = 1 };
-        AddChild(centre);
-        var column = new VBoxContainer();
-        column.AddThemeConstantOverride("separation", 16);
-        centre.AddChild(column);
-        var title = new Label { Text = "Konoko is dead", HorizontalAlignment = HorizontalAlignment.Center };
-        title.AddThemeFontOverride("font", UiFonts.Bold);
-        title.AddThemeFontSizeOverride("font_size", 40);
-        column.AddChild(title);
-        foreach (var button in new[] { _retry, _restart })
-        {
-            button.AddThemeFontOverride("font", UiFonts.Default);
-            button.AddThemeFontSizeOverride("font_size", 24);
-            column.AddChild(button);
-        }
-        _retry.Pressed += () => Choose(_onRetry);
-        _restart.Pressed += () => Choose(_onRestart);
+        Strings.Changed += QueueRedraw;
+        Resized += QueueRedraw;
         Hide();
     }
+
+    public override void _ExitTree() => Strings.Changed -= QueueRedraw;
 
     /// <summary>Shows the choices; the chosen callback runs once (the screen hides).</summary>
     public void Open(Action retry, Action restart)
     {
-        _onRetry = retry;
-        _onRestart = restart;
+        _choices.Clear();
+        _choices.Add(("death.retry", retry));
+        _choices.Add(("death.restart", restart));
+        _focus = 0;
         Show();
-        _retry.GrabFocus();
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        float scale = UiSkin.ScaleFor(Size);
+        DrawRect(new Rect2(Vector2.Zero, Size), new Color(0, 0, 0, 0.62f));
+        float height = TitleHeight + _choices.Count * (ButtonHeight + ButtonGap) + 30;
+        var panel = new Rect2((Size - new Vector2(PanelWidth, height) * scale) / 2, new Vector2(PanelWidth, height) * scale);
+        UiSkin.DrawPanel(this, panel, scale);
+        UiSkin.DrawText(this, new Vector2(panel.Position.X + panel.Size.X / 2, panel.Position.Y + 30 * scale), Strings.Get("death.title"),
+            UiSkin.FontSize(32, scale), UiSkin.Text, HorizontalAlignment.Center, bold: true);
+        _buttons.Clear();
+        for (int i = 0; i < _choices.Count; i++)
+        {
+            var at = panel.Position + new Vector2((PanelWidth - ButtonWidth) / 2, TitleHeight + i * (ButtonHeight + ButtonGap)) * scale;
+            var rect = new Rect2(at, new Vector2(ButtonWidth, ButtonHeight) * scale);
+            _buttons.Add(rect);
+            UiSkin.DrawButton(this, rect, Strings.Get(_choices[i].Key), i == _focus ? UiSkin.ButtonLook.Focused : UiSkin.ButtonLook.Normal, scale);
+        }
     }
 
     public override void _Input(InputEvent e)
     {
-        if (!Visible || e is not InputEventKey { Pressed: true, Echo: false } key) return;
-        if (key.Keycode is Key.Enter or Key.KpEnter) Choose(_onRetry);
-        else if (key.Keycode == Key.R) Choose(_onRestart);
+        if (!Visible || _choices.Count == 0) return;
+        if (e.IsActionPressed("ui_up", allowEcho: true)) Move(-1);
+        else if (e.IsActionPressed("ui_down", allowEcho: true)) Move(1);
+        else if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.R }) Choose(1);
+        else if (e.IsActionPressed("ui_accept")) Choose(_focus);
         else return;
         GetViewport().SetInputAsHandled();
     }
 
-    private void Choose(Action? action)
+    public override void _GuiInput(InputEvent e)
     {
-        if (!Visible) return;
+        int over = e is InputEventMouse mouse ? _buttons.FindIndex(r => r.HasPoint(mouse.Position)) : -1;
+        if (over < 0) return;
+        if (e is InputEventMouseMotion && over != _focus)
+        {
+            _focus = over;
+            UiSounds.Focus();
+            QueueRedraw();
+        }
+        else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
+        {
+            Choose(over);
+        }
+    }
+
+    private void Move(int step)
+    {
+        _focus = (_focus + step + _choices.Count) % _choices.Count;
+        UiSounds.Focus();
+        QueueRedraw();
+    }
+
+    private void Choose(int index)
+    {
+        if (!Visible || index >= _choices.Count) return;
+        var action = _choices[index].Choose;
         Hide();
-        _onRetry = _onRestart = null;
-        action?.Invoke();
+        _choices.Clear();
+        UiSounds.Accept();
+        action();
     }
 }

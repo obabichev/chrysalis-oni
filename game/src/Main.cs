@@ -9,6 +9,8 @@ using OniNextgen.Formats;
 using OniNextgen.Formats.Container;
 using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
+using OniNextgen.Game.Localization;
+using OniNextgen.Game.Menus;
 using OniNextgen.Simulation;
 using OniTexture = OniNextgen.Formats.Domain.Texture;
 
@@ -80,6 +82,8 @@ public partial class Main : Node3D
     public override void _Ready()
     {
         RenderingServer.SetDebugGenerateWireframes(true);
+        // Our own text (milestone 6): --language for this run, else the [text] language setting, else the OS language.
+        Strings.Load(_args.Language ?? _settings.Language);
         AddChild(new WorldEnvironment
         {
             Environment = new Godot.Environment
@@ -102,6 +106,7 @@ public partial class Main : Node3D
         _play.ScriptFinished += OnScriptFinished;
         _play.DuelFailed += message => Fail($"Duel: {message}");
         SoundPlayer.CreateBuses(_args.Mute);
+        UiSounds.Attach(this, _settings);
         _play.Sound.Settings = _settings;
         _play.Hud.Settings = _settings;
         // --classic-font and --hud-mirror override the settings for this run only (never saved).
@@ -332,7 +337,7 @@ public partial class Main : Node3D
         if (_data is not { } data || _loading.Visible) return;
         _picker.Hide();
         StopPlay();
-        _loading.Begin($"Loading level {number}…");
+        _loading.Begin(Strings.Format("loading.level", number));
         var clock = Stopwatch.StartNew();
         LevelData? levelData = null;
         try

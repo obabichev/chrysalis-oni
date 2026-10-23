@@ -53,6 +53,7 @@ namespace OniNextgen.Game;
 /// through the level and on into the next one; the run prints the playthrough line and exits 0 (finished, no script
 /// error, only allow-listed stubs, 60+ FPS with a window) or 9; with --screenshot a finished run saves the picture of
 /// where it stopped instead (a route cut short is a way to picture a moment of the level).
+/// Menus (milestone 6): --language=en|ru shows our own text in that language for this run (not saved).
 /// Pure C# (no Godot types) so the tests can compile it.
 /// </summary>
 public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels, float[]? Camera = null, string? Screenshot = null,
@@ -64,7 +65,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     int? ScriptCheck = null, IReadOnlyList<(int Tick, string Line)>? Exec = null, bool Mute = false,
     bool NoIntro = false, bool KeepModals = false, bool Labels = false, string? Playthrough = null, bool NoOverlay = false,
     bool HudHelp = false, bool KeepConsolesOnly = false, bool ClassicFont = false, bool HudMirror = false, bool AiDebug = false,
-    bool ShowNavGrid = false)
+    bool ShowNavGrid = false, string? Language = null)
 {
     /// <summary>--exec: BSL lines and the world tick before which each runs (never null after <see cref="Parse"/>).</summary>
     public IReadOnlyList<(int Tick, string Line)> Exec { get; init; } = Exec ?? Array.Empty<(int, string)>();
@@ -90,7 +91,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
         int? fromSave = null, scriptCheck = null;
         float[]? camera = null, orbit = null, spawn = null, look = null, freezeOrbit = null;
         string? screenshot = null, character = null, animation = null, input = null, duel = null;
-        string? range = null, weapon = null, partnerWeapon = null, playthrough = null;
+        string? range = null, weapon = null, partnerWeapon = null, playthrough = null, language = null;
         float? aggression = null;
         var exec = new List<(int Tick, string Line)>();
         foreach (var arg in args)
@@ -184,13 +185,15 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
             else if (arg.StartsWith("--exec=", StringComparison.Ordinal) && arg["--exec=".Length..].Split(':', 2) is [var tick, var line]
                      && int.TryParse(tick, NumberStyles.None, CultureInfo.InvariantCulture, out int beforeTick) && line.Length > 0)
                 exec.Add((beforeTick, line));
+            else if (arg.StartsWith("--language=", StringComparison.Ordinal) && arg["--language=".Length..].ToLowerInvariant() is "en" or "ru")
+                language = arg["--language=".Length..].ToLowerInvariant();
         }
         return new ViewerArgs(level, exitAfterLoad, printLevels, camera, screenshot, character, animation, frame, orbit, settle,
             collision, play || range is not null || scriptCheck is not null || playthrough is not null, input, spawn, look, flipLift,
             duel, aggression, passive,
             range, weapon, partnerWeapon, partners, freezeOrbit, weaponFade, layOutWeapons, noScripts, scriptTrace, fromSave, scriptCheck,
             exec.Count == 0 ? null : exec, mute, noIntro, keepModals, labels, playthrough, noOverlay, hudHelp, consolesOnly, classicFont, hudMirror,
-            aiDebug, navGrid);
+            aiDebug, navGrid, language);
     }
 
     private static float[]? ParseFloats(string text, int count)

@@ -228,4 +228,16 @@ public class ViewerArgsTests
     {
         Assert.True(ViewerArgs.Parse(new[] { "--character=all", "--exit-after-load" }).AllCharacters);
     }
+
+    [Theory]
+    [InlineData("--language=ru", "ru")]
+    [InlineData("--language=EN", "en")]
+    [InlineData("--language=de", null)]
+    [InlineData("--language=", null)]
+    public void Language_flag_takes_en_or_ru_for_the_run(string arg, string? expected)
+    {
+        var args = ViewerArgs.Parse(new[] { arg });
+        Assert.Equal(expected, args.Language);
+        Assert.False(args.Batch);
+    }
 }
