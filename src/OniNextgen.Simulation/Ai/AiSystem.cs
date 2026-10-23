@@ -15,13 +15,25 @@ namespace OniNextgen.Simulation;
 /// [L]); and, when its look schedule says so (<see cref="AiBrain.WantsLook"/>), a look at every such character
 /// (<see cref="AiVision.Look"/>; a contact already definite stays seen in the wider cone). A character that leaves the
 /// world is forgotten by every AI; a revived one starts afresh. The CHAR event scripts the AIs make due (the combat
-/// script when one first fights in a life) are queued and run in the Scripts phase, after the scheduler, in order
-/// (<see cref="LevelWorld.RunEvent"/>; ai.md §1.1).
+/// script when one first fights in a life, the alarm script when one first receives an alarm contact) are queued and
+/// run in the Scripts phase, after the scheduler, in order (<see cref="LevelWorld.RunEvent"/>; ai.md §1.1).
+/// <para>The script hooks (Task 11; ai.md §3.1): <c>ai2_attack</c> (registered by <see cref="ScriptedBrains"/>) forces a
+/// target (<see cref="AiBrain.Force"/>); <c>ai2_setalert</c> sets an AI's alert by name (<see cref="AlertNames"/>);
+/// <c>ai2_lookatchar</c> turns it to a character while it stands on its job; <c>ai2_tripalarm</c> and a console's
+/// ActivateAlarm event trip an alarm group (<see cref="TripAlarm"/>, R-Alarm); the BSL variable <c>ai2_ignore_player</c>
+/// hides the player from every AI [L]. A frozen AI (<see cref="Frozen"/>: passive, or every AI passive, or a cutscene's
+/// passivity) perceives nothing and ignores alarms (ruling "Passivity").</para>
 /// </summary>
 public sealed class AiSystem : ILevelSystem
 {
     /// <summary>The BSL variables of the unimportant-noise promotion [L].</summary>
     public const string StopIgnoringCount = "ai2_stopignoring_count", StopIgnoringTime = "ai2_stopignoring_time";
+
+    /// <summary>The BSL variable that makes every AI ignore the player [L] (an engine flag, <see cref="BasicCommands.Flags"/>).</summary>
+    public const string IgnorePlayerVariable = "ai2_ignore_player";
+
+    /// <summary>The <c>ai2_setalert</c> names, in <see cref="CharacterAlert"/> order [L].</summary>
+    public static readonly IReadOnlyList<string> AlertNames = new[] { "lull", "low", "medium", "high", "combat" };
 
     private readonly LevelWorld _world;
     private readonly List<(ScriptCharacter Character, string Function, string Origin)> _scripts = new();
@@ -36,6 +48,8 @@ public sealed class AiSystem : ILevelSystem
             foreach (var (_, brain) in Ais) brain.Ai.Forget(gone.Fighter);
         };
         world.Characters.Revived += c => (c.Brain as ScriptedBrain)?.Ai.Reset();
+        // R-Alarm: a console's ActivateAlarm N trips group N, caused by the console's user (an AI: its enemy).
+        world.OnObjectEvent(ObjectEventType.ActivateAlarm, (e, user) => TripAlarm(e.TargetId, CauseOf(user)));
     }
 
     /// <summary>Every character with a scripted brain, in creation order.</summary>
@@ -44,6 +58,48 @@ public sealed class AiSystem : ILevelSystem
 
     public void Register(CommandRegistry commands)
     {
+        const string Who = "[ai_name:string | script_id:int]";
+        commands.Register("ai2_setalert", $"{Who} alert:string", c => With(c, brain =>
+        {
+            int level = AlertNames.ToList().IndexOf(c.Str(1));
+            if (level < 0) c.Error($"could not find alert status '{c.Str(1)}'");
+            else brain.Ai.SetAlert((CharacterAlert)level);
+        }));
+        commands.Register("ai2_lookatchar", $"{Who} {Who}", c => With(c, brain =>
+        {
+            if (_world.Characters.Find(c.Arg(1)) is { } target) brain.Ai.LookAt = target.Fighter;
+            else c.Missing("character", c.Str(1));
+        }));
+        commands.Register("ai2_tripalarm", "alarm_id:int [ai_name:string | script_id:int | ]", c =>
+        {
+            // [L]: the cause is the named AI; nobody, the player or an unknown name: the player.
+            var cause = c.Has(1) && _world.Characters.Find(c.Arg(1)) is { Brain: ScriptedBrain } named ? named.Fighter : null;
+            TripAlarm(c.Int(0), cause);
+            return CommandResult.Done();
+        });
+    }
+
+    /// <summary>The AI is frozen (ruling "Passivity"): passive itself, every AI passive, or a cutscene's passivity.</summary>
+    public bool Frozen(ScriptedBrain brain) => brain.Passive || _world.AiPassive;
+
+    /// <summary>
+    /// R-Alarm [L]: every living AI that is not frozen, has <paramref name="group"/> (0–31) in its alarm groups and
+    /// perceives the cause gets a strong alarm contact on it (<see cref="AiBrain.Alarm"/>); its alarm script is queued
+    /// the first time. <paramref name="cause"/> null: the player.
+    /// </summary>
+    public void TripAlarm(int group, Fighter? cause)
+    {
+        cause ??= _world.Player;
+        if (cause is null || group is < 0 or >= 32) return;
+        foreach (var (character, brain) in Ais.ToList())
+        {
+            var self = character.Fighter;
+            if (!self.Alive || Frozen(brain) || (brain.Ai.Profile.AlarmGroups & (1u << group)) == 0 || !Perceives(brain, self, cause)) continue;
+            brain.Ai.Alarm(cause);
+            if (!brain.Ai.AlarmScriptDue) continue;
+            brain.Ai.AlarmScriptDue = false;
+            QueueScript(character, _world.ScriptsOf(self).Alarm, "alarm");
+        }
     }
 
     /// <summary>Queues a character's event script (<paramref name="function"/>; empty: none) for the next Scripts phase.</summary>
@@ -56,8 +112,9 @@ public sealed class AiSystem : ILevelSystem
     {
         if (phase == LevelPhase.Scripts)
         {
-            foreach (var (c, function, origin) in _scripts.ToList()) _world.RunEvent(function, c.Fighter, origin);
-            _scripts.Clear();
+            var due = _scripts.ToList();
+            _scripts.Clear();   // a script these start may queue more (an alarm it trips): they run next tick
+            foreach (var (c, function, origin) in due) _world.RunEvent(function, c.Fighter, origin);
             return;
         }
         if (phase != LevelPhase.Perception || _world.AiPassive) return;
@@ -97,10 +154,32 @@ public sealed class AiSystem : ILevelSystem
         }
     }
 
-    /// <summary>Whether <paramref name="self"/> perceives <paramref name="other"/> (ruling "What an AI perceives").</summary>
+    /// <summary>
+    /// Whether <paramref name="self"/> perceives <paramref name="other"/> (ruling "What an AI perceives"): its forced
+    /// target always; else a character hostile either way, the player unless it ignores her or every AI does
+    /// (<see cref="IgnorePlayerVariable"/>).
+    /// </summary>
     public bool Perceives(ScriptedBrain brain, Fighter self, Fighter other) =>
-        other != self && other.Alive && (Teams.Hostile(self.Team, other.Team) || Teams.Hostile(other.Team, self.Team))
-        && !(other == _world.Player && brain.IgnorePlayer);
+        other != self && other.Alive
+        && (other == brain.Ai.Forced
+            || (Teams.Hostile(self.Team, other.Team) || Teams.Hostile(other.Team, self.Team))
+            && !(other == _world.Player && (brain.IgnorePlayer || _world.Variables[IgnorePlayerVariable].AsBool)));
+
+    /// <summary>The cause of an alarm a console's user trips: the player for her (or nobody); for an AI its most important living hostile contact, else the player.</summary>
+    private Fighter? CauseOf(Fighter? user)
+    {
+        if (user is null || _world.Characters.All.FirstOrDefault(c => c.Fighter == user)?.Brain is not ScriptedBrain brain) return user;
+        return brain.Ai.Knowledge.Contacts.FirstOrDefault(c => c.Character is { Alive: true } && c.Priority >= ContactPriority.Hostile
+                                                               && c.Strength > ContactStrength.Forgotten)?.Character;
+    }
+
+    /// <summary>The command's AI (argument 0) with its scripted brain; a missing one is reported, the player and others without one are left alone.</summary>
+    private CommandResult With(CommandContext call, Action<ScriptedBrain> action)
+    {
+        if (_world.Characters.Find(call.Arg(0)) is not { } c) call.Missing("character", call.Str(0));
+        else if (c.Brain is ScriptedBrain brain) action(brain);
+        return CommandResult.Done();
+    }
 
     /// <summary>A hurt from <paramref name="attacker"/> is knowledge unless a friend did it [L].</summary>
     private static bool Hurts(Fighter self, Fighter attacker) => attacker != self && !Teams.Friendly(self.Team, attacker.Team);

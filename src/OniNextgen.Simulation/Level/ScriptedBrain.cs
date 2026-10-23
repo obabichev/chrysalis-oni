@@ -17,11 +17,11 @@ namespace OniNextgen.Simulation;
 /// nearest-hostile trigger is gone). A <see cref="AiDecision.Play"/> (a startle) is started and played out before
 /// anything else; while the AI panics the body has the panic varient (crouching instead when its class has no panic
 /// animations) and turns away; the AI's callouts are said through <see cref="SoundState.Callout"/>. <c>ai2_attack</c>
-/// forces a target until it dies, whatever the AI thinks (5a; Task 11 makes it a contact). Knocked down, it gets up the
-/// sparring brain's way. A revived character starts its job again. R-Alarm (5a stand-in): <c>ai2_doalarm</c>, or the
-/// AI's FindAlarm, sends it running straight to a console's marker (an errand like <c>ai2_dopath</c>); on arrival it
-/// uses the console (<see cref="Consoles.Use"/>) and goes back to its job; after <see cref="AlarmGiveUpTicks"/> ticks
-/// it gives up. Path finding is milestone 5b-2.
+/// is the AI's forced target (<see cref="AiBrain.Force"/>): it fights it even on an IgnorePlayer point. Knocked down,
+/// it gets up the sparring brain's way. A revived character starts its job again. R-Alarm (5a stand-in):
+/// <c>ai2_doalarm</c>, or the AI's FindAlarm, sends it running straight to a console's marker (an errand like
+/// <c>ai2_dopath</c>); on arrival it uses the console (<see cref="Consoles.Use"/>) and goes back to its job; after
+/// <see cref="AlarmGiveUpTicks"/> ticks it gives up. Path finding is milestone 5b-2.
 /// </summary>
 public sealed class ScriptedBrain : IBrain
 {
@@ -88,11 +88,11 @@ public sealed class ScriptedBrain : IBrain
     /// <summary><c>ai2_makeignoreplayer</c>: the player is never its opponent.</summary>
     public bool IgnorePlayer { get; set; }
 
-    /// <summary><c>ai2_attack</c>: the character it fights until that one dies, whatever its team, distance or lock-in.</summary>
-    public Fighter? ForcedTarget { get; set; }
+    /// <summary><c>ai2_attack</c>: the AI's living forced target (<see cref="AiBrain.Forced"/>), or null.</summary>
+    public Fighter? ForcedTarget => Ai.Forced is { Alive: true } forced ? forced : null;
 
-    /// <summary>Whether it fights (the AI is in combat, or a script forced a target).</summary>
-    public bool Fighting => ForcedTarget is { Alive: true } || Ai.State == AiState.Combat;
+    /// <summary>Whether it fights (the AI is in combat).</summary>
+    public bool Fighting => Ai.State == AiState.Combat;
 
     /// <summary>How it moves on its paths (path type 7, <c>ai2_setmovementmode</c>; a new path starts with it).</summary>
     public PathMovementMode Mode
@@ -118,6 +118,7 @@ public sealed class ScriptedBrain : IBrain
     public void DoPath(PatrolPath path)
     {
         Alarm = null;
+        Ai.LookAt = null;
         Follow(path);
         _currentIsJob = false;
     }
@@ -175,7 +176,6 @@ public sealed class ScriptedBrain : IBrain
         if (_restart)
         {
             _restart = false;
-            ForcedTarget = null;
             EndAlarm();
             DropErrand();
             StartJob();
@@ -185,7 +185,6 @@ public sealed class ScriptedBrain : IBrain
             EndAlarm();   // R-Alarm: too long, back to the job
             StartJob();
         }
-        if (ForcedTarget is { Alive: false }) ForcedTarget = null;
         if (Passive || _world.AiPassive)
         {
             Activity = "passive";
@@ -206,7 +205,7 @@ public sealed class ScriptedBrain : IBrain
         _last = decision.State;
         if (decision.MoveTo is null) DropErrand();
 
-        var target = ForcedTarget ?? decision.Fight;
+        var target = decision.Fight;
         bool fallen = Reactions.StanceOf(self.Controller) == Stance.Fallen;
         if (target is not null || fallen)
         {
@@ -342,10 +341,10 @@ public sealed class ScriptedBrain : IBrain
 /// <summary>
 /// The scripted brains' commands and bookkeeping (R-Path, R-Alarm): <c>ai2_dopath</c>, <c>ai2_doalarm</c>,
 /// <c>ai2_setjobstate</c>, <c>ai2_setmovementmode</c>, <c>ai2_makeignoreplayer</c>, <c>ai2_passive</c> (and its names
-/// <c>chr_neutral</c>, <c>chr_freeze</c>), <c>ai2_allpassive</c> and <c>ai2_attack</c>. Commands on a character without
-/// a scripted brain (the player) do nothing, as most <c>ai2_*</c> commands ignore her [L]. A revived character's brain
-/// restarts its job; every skipped path point is logged as <c>unstick &lt;character&gt; &lt;path&gt; #&lt;point&gt;</c>
-/// (the ruling "Routes": 5b's first path-finding test set).
+/// <c>chr_neutral</c>, <c>chr_freeze</c>), <c>ai2_allpassive</c> and <c>ai2_attack</c> (<see cref="AiBrain.Force"/>).
+/// Commands on a character without a scripted brain (the player) do nothing, as most <c>ai2_*</c> commands ignore her
+/// [L]. A revived character's brain restarts its job; every skipped path point is logged as
+/// <c>unstick &lt;character&gt; &lt;path&gt; #&lt;point&gt;</c> (the ruling "Routes": 5b's first path-finding test set).
 /// </summary>
 public sealed class ScriptedBrains : ILevelSystem
 {
@@ -360,12 +359,6 @@ public sealed class ScriptedBrains : ILevelSystem
     {
         _world = world;
         world.Characters.Revived += c => (c.Brain as ScriptedBrain)?.Restart();
-        // Review Focus 4: a character that leaves the world is nobody's forced target any more.
-        world.Characters.Removed += gone =>
-        {
-            foreach (var c in world.Characters.All)
-                if (c.Brain is ScriptedBrain brain && brain.ForcedTarget == gone.Fighter) brain.ForcedTarget = null;
-        };
     }
 
     /// <summary>Every <c>unstick …</c> line so far.</summary>
@@ -420,7 +413,7 @@ public sealed class ScriptedBrains : ILevelSystem
         }));
         commands.Register("ai2_attack", $"{Who} [target_name:string | target_script_id:int]", c => With(c, (_, brain) =>
         {
-            if (_world.Characters.Find(c.Arg(1)) is { } target) brain.ForcedTarget = target.Fighter;
+            if (_world.Characters.Find(c.Arg(1)) is { } target) brain.Ai.Force(target.Fighter);
             else c.Missing("character", c.Str(1));
         }));
     }

@@ -174,7 +174,8 @@ public class ScriptedBrainTests
     [Fact]
     public void Ai2_attack_forces_a_target_until_it_dies()
     {
-        // The TCTF walker and a friendly Konoko-team "pal" 1000 units away: no fight, until ai2_attack forces one.
+        // The TCTF walker and a friendly Konoko-team "pal" 1000 units away: no fight, until ai2_attack forces one (a
+        // forced contact: whatever the team and distance).
         var pal = SpawnTests.Placement(3, "pal", x: 1000, team: CharacterTeam.Konoko);
         var walker = SpawnTests.Placement(2, "walker", team: CharacterTeam.TCTF);
         var world = LevelWorlds.World(LevelWorlds.Data(new[] { "func void main(void)\n{\nai2_spawn walker\nai2_spawn pal\n}" },
@@ -191,7 +192,7 @@ public class ScriptedBrainTests
         world.Scripts.Execute("chr_set_health pal 0");
         world.Step();
         Assert.Null(brain.ForcedTarget);
-        Assert.NotEqual("fight pal", brain.Activity);
+        Assert.Equal("check body", brain.Activity);   // Task 11: a forced contact; a dead one is looked at, then the job
         world.Scripts.Execute("ai2_attack walker nobody");
         Assert.Equal(1, world.Log.MissingObjects["character nobody"]);
     }

@@ -160,6 +160,13 @@ public sealed class AiKnowledge
         if (changed) Sort();
     }
 
+    /// <summary>Sets <paramref name="contact"/>'s priority, up or down (a forced target that is no longer one).</summary>
+    public void Prioritize(AiContact contact, ContactPriority priority)
+    {
+        contact.Priority = priority;
+        Sort();
+    }
+
     /// <summary>The character left the world: its contact is dropped.</summary>
     public void Remove(Fighter character)
     {

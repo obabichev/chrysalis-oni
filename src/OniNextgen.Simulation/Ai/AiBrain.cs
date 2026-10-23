@@ -56,6 +56,16 @@ public readonly record struct AiDecision(AiState State, Vector3? MoveTo, bool Ru
 /// or gone [L] and returns to its job when the time is up. The CHAR combat script is due when it first fights in a life
 /// (<see cref="CombatScriptDue"/>). Lines are picked with its own random numbers (<see cref="AiCallouts"/>) and said
 /// through <see cref="Speak"/>.</para>
+/// <para>Script hooks (Task 11): <see cref="Force"/> (<c>ai2_attack</c>) posts a definite contact of the forced priority
+/// and fights the target at once, whatever the state, lock-in or team, without a startle [L]; the target stays the most
+/// important contact while it lives, is perceived whatever its team, and is pursued whatever the distance; once it
+/// dies, leaves or is forgotten (or a second order names another), its contact becomes an ordinary one and the AI
+/// carries on by its knowledge [L]. A non-combatant only takes note [L]. <see cref="SetAlert"/>
+/// (<c>ai2_setalert</c>) sets the alert level up or down, without a contact and so without a startle [L].
+/// <see cref="Alarm"/> (a tripped alarm group) posts a strong alarm contact on the cause, handled like any other new
+/// knowledge (alert high, then a pursuit by the usual rules), and makes the CHAR alarm script due once per life [L].
+/// <see cref="LookAt"/> (<c>ai2_lookatchar</c>) turns it to a character while it stands on its job; leaving the job
+/// ends it.</para>
 /// </summary>
 public sealed class AiBrain
 {
@@ -81,7 +91,7 @@ public sealed class AiBrain
     private enum Check { Initial, PostGlance, PostArrival, ChangeTarget }
 
     private readonly AiTimers _timers;
-    private bool _pursueDanger, _certain, _body, _lookAround, _turned = true, _saidAlert, _fought, _checkedBody;
+    private bool _pursueDanger, _certain, _body, _lookAround, _turned = true, _saidAlert, _fought, _checkedBody, _alarmed;
     private int _scanUntil, _alertLineAt = -1, _startledAt = -1, _pursueSay, _cowerSay;
     private float _scanBase, _scanOffset, _facing;
     private AnimationType? _play;
@@ -158,6 +168,15 @@ public sealed class AiBrain
     /// <summary>It has just fought for the first time in this life: the CHAR combat script is due (the AI system runs it, then clears this).</summary>
     public bool CombatScriptDue { get; set; }
 
+    /// <summary>It received its first alarm contact of this life: the CHAR alarm script is due (the AI system runs it, then clears this).</summary>
+    public bool AlarmScriptDue { get; set; }
+
+    /// <summary><c>ai2_attack</c>: the target a script ordered it to fight, while that one lives (null: none).</summary>
+    public Fighter? Forced { get; private set; }
+
+    /// <summary><c>ai2_lookatchar</c>: the character it turns to while it stands on its job (null: none; leaving the job ends it).</summary>
+    public Fighter? LookAt { get; set; }
+
     public AiAwareness Awareness => State switch
     {
         AiState.Job => AiAwareness.Unaware,
@@ -204,6 +223,7 @@ public sealed class AiBrain
             focus.ChangedAt++;   // [L]: no decay while it goes there
         var before = focus?.Strength;
         Knowledge.Step(Clock);
+        if (Forced is { } forced && (!forced.Alive || Knowledge.Find(forced) is not { Strength: > ContactStrength.Forgotten })) Unforce();
         Alert.Step(Clock, State == AiState.Job && !LockedIn);
         if (State == AiState.Combat && CombatTarget is { Alive: true } target && focus is { Strength: ContactStrength.Definite })
             focus.LastKnown = target.Position;   // [L]: in combat it knows where the target is until it loses contact
@@ -237,6 +257,37 @@ public sealed class AiBrain
     {
         Before(attacker);
         Notify(Knowledge.Hurt(attacker, melee, Clock));
+    }
+
+    /// <summary>
+    /// <c>ai2_attack</c> [L]: a definite contact of the forced priority on <paramref name="target"/> (a previous forced
+    /// target becomes an ordinary contact) and combat with it at once, without a startle, whatever its state, lock-in
+    /// or team; a non-combatant only takes note. A passive AI fights once released.
+    /// </summary>
+    public void Force(Fighter target)
+    {
+        if (Forced is not null && Forced != target) Unforce();
+        var contact = Knowledge.Post(ContactKind.Forced, ContactStrength.Definite, target.Position, target, ContactPriority.Forced, Clock);
+        if (Profile.NonCombatant) return;
+        Forced = target;
+        Rise(contact, CharacterAlert.Combat);
+        EnterCombat(contact);
+    }
+
+    /// <summary><c>ai2_setalert</c> [L]: the alert becomes <paramref name="level"/>, up or down (even below the minimum); no contact, no startle.</summary>
+    public void SetAlert(CharacterAlert level) => Alert.Set(level, Clock);
+
+    /// <summary>A tripped alarm group [L]: a strong alarm contact on <paramref name="cause"/>, new knowledge as any other; the alarm script once per life.</summary>
+    public void Alarm(Fighter cause)
+    {
+        Before(cause);
+        var contact = Knowledge.Post(ContactKind.Alarm, ContactStrength.Strong, cause.Position, cause, ContactPriority.Hostile, Clock);
+        if (!_alarmed)
+        {
+            _alarmed = true;
+            AlarmScriptDue = true;
+        }
+        Notify(contact);
     }
 
     /// <summary>
@@ -281,9 +332,11 @@ public sealed class AiBrain
         }
         else if (!AlarmRunning && State == AiState.Alarm) ReturnToJob();
         if (arrived && State == AiState.Pursuit && Mode == CharacterPursuit.GoTo) Arrive();
+        if (State != AiState.Job || LookAt is { Alive: false }) LookAt = null;
 
         var decision = State switch
         {
+            AiState.Job when LookAt is { } look => new AiDecision(AiState.Job, null, false, Toward(look.Position), null, null, "look at"),
             AiState.Job => new AiDecision(AiState.Job, null, false, null, null, null, ""),
             AiState.Alarm => new AiDecision(AiState.Alarm, null, false, null, null, null, ""),
             AiState.Combat => new AiDecision(AiState.Combat, null, false, null, CombatTarget, null, "fight"),
@@ -307,6 +360,8 @@ public sealed class AiBrain
     public void Forget(Fighter character)
     {
         bool focused = Focus?.Character == character || CombatTarget == character;
+        if (Forced == character) Forced = null;
+        if (LookAt == character) LookAt = null;
         Knowledge.Remove(character);
         if (!focused) return;
         if (State == AiState.Panic)
@@ -345,7 +400,8 @@ public sealed class AiBrain
         Alert = new AiAlert(Profile.InitialAlert, Profile.MinimumAlert, _timers);
         Unimportant = new UnimportantCounter();
         LockedIn = AlarmRunning = false;
-        _saidAlert = _fought = CombatScriptDue = false;
+        _saidAlert = _fought = CombatScriptDue = _alarmed = AlarmScriptDue = false;
+        Forced = LookAt = null;
         _alertLineAt = _startledAt = -1;
         _play = null;
         ReturnToJob();
@@ -364,7 +420,10 @@ public sealed class AiBrain
         hasher.Add(_scanBase);
         hasher.Add(_scanOffset);
         hasher.Add(_jobLocation ?? new Vector3(float.NaN));
-        hasher.Add((_saidAlert ? 1 : 0) | (_fought ? 2 : 0) | (_checkedBody ? 4 : 0) | (CombatScriptDue ? 8 : 0));
+        hasher.Add((_saidAlert ? 1 : 0) | (_fought ? 2 : 0) | (_checkedBody ? 4 : 0) | (CombatScriptDue ? 8 : 0) | (_alarmed ? 16 : 0)
+                   | (AlarmScriptDue ? 32 : 0));
+        hasher.Add(Forced?.Id ?? -1);
+        hasher.Add(LookAt?.Id ?? -1);
         hasher.Add(_alertLineAt);
         hasher.Add(_startledAt);
         hasher.Add(_pursueSay);
@@ -411,19 +470,7 @@ public sealed class AiBrain
         var to = AiAlert.For(contact.Kind);
         if (to >= Alert.Level)
         {
-            bool rose = Alert.Raise(to, Clock);
-            bool startled = rose && Alert.Level >= CharacterAlert.High && Startle(contact);
-            if (rose && !_saidAlert)
-            {
-                // R-Callouts [L]: the startle line at once when startled or fully alerted, else the alert line soon.
-                if (startled || Alert.Level == CharacterAlert.Combat)
-                {
-                    Say(AiVocalisation.Startle);
-                    _saidAlert = true;
-                    _alertLineAt = -1;
-                }
-                else if (_alertLineAt < 0) _alertLineAt = Clock + Random.Next(AlertLineMin, AlertLineMax);
-            }
+            Rise(contact, to);
             if (to == CharacterAlert.Combat && contact.Character is { Alive: true })
             {
                 EnterCombat(contact);
@@ -432,6 +479,30 @@ public sealed class AiBrain
         }
         if (Alert.Level == CharacterAlert.Lull) return;
         if (State == AiState.Job) EnterPursuit(contact);
+    }
+
+    /// <summary>R-Alert, R-Startle, R-Callouts [L]: the alert rises to <paramref name="to"/> because of <paramref name="contact"/>.</summary>
+    private void Rise(AiContact contact, CharacterAlert to)
+    {
+        bool rose = Alert.Raise(to, Clock);
+        bool startled = rose && Alert.Level >= CharacterAlert.High && Startle(contact);
+        if (!rose || _saidAlert) return;
+        // R-Callouts [L]: the startle line at once when startled or fully alerted, else the alert line soon.
+        if (startled || Alert.Level == CharacterAlert.Combat)
+        {
+            Say(AiVocalisation.Startle);
+            _saidAlert = true;
+            _alertLineAt = -1;
+        }
+        else if (_alertLineAt < 0) _alertLineAt = Clock + Random.Next(AlertLineMin, AlertLineMax);
+    }
+
+    /// <summary>The forced target died, left, was forgotten or replaced: its contact becomes an ordinary one.</summary>
+    private void Unforce()
+    {
+        if (Forced is { } old && Knowledge.Find(old) is { } contact)
+            Knowledge.Prioritize(contact, contact.HurtUs ? ContactPriority.HostileThreat : ContactPriority.Hostile);
+        Forced = null;
     }
 
     /// <summary>R-Investigate: new knowledge while glancing or pursuing [L].</summary>
@@ -594,7 +665,7 @@ public sealed class AiBrain
     private void LostContact()
     {
         var target = Focus!;
-        if (Best(ContactStrength.Definite, target) is { } next)
+        if (target.Priority != ContactPriority.Forced && Best(ContactStrength.Definite, target) is { } next)
         {
             EnterCombat(next);
             return;
@@ -652,6 +723,7 @@ public sealed class AiBrain
     /// <summary>Whether it would pursue its focus [L]: alert at least the investigate level and within the pursuit distance.</summary>
     private bool DesirePursuit(Check check)
     {
+        if (Focus is { Priority: ContactPriority.Forced }) return true;   // the script's order stands
         if (Alert.Level < Profile.InvestigateAlert) return false;
         float limit = Profile.Combat.PursuitDistance;
         if (limit <= 0) return true;   // pursuit distance 0: always
@@ -797,6 +869,13 @@ public sealed class AiBrain
             default:
                 return new AiDecision(State, null, false, null, null, null, $"pursuit {Mode}");
         }
+    }
+
+    /// <summary>The horizontal direction (x, z) from where it stands to <paramref name="at"/> (null when there).</summary>
+    private Vector2? Toward(Vector3 at)
+    {
+        var d = new Vector2(at.X - Here.X, at.Z - Here.Z);
+        return d.LengthSquared() > 1e-6f ? Vector2.Normalize(d) : null;
     }
 
     private static float Wrap(float a)

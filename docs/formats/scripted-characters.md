@@ -236,9 +236,9 @@ levels 1–2: `ai2_followme`, `ai2_movetoflag`, `chr_givepowerup`, `chr_wait_hea
 | `ai2_passive c 0/1` | 8 | 0 | passive: the AI stops thinking and halts; 0 resumes its state. Scripts still animate, teleport and play films on it | yes |
 | `ai2_allpassive 0/1` | 0 | 7/7 | all AIs passive | yes |
 | `ai2_setmovementmode c mode` | 6 | 0 | §4 movement modes; on the player only after `ai2_takecontrol 1` | yes |
-| `ai2_attack c target` | 3 | 4/4 | make c aware of target as an enemy and attack it (skips the startle) | stand-in |
+| `ai2_attack c target` | 3 | 4/4 | make c aware of target as an enemy and attack it (skips the startle) | yes (5b-1, ai.md §3.1) |
 | `ai2_doalarm c [console]` | 6 | 2/2 | run to the given alarm console (0: nearest) and use it | stand-in (R-Alarm) |
-| `ai2_tripalarm group [c]` | 0 | 3/3 | trip an alarm group, caused by c (default the player) | 5b (no-op) |
+| `ai2_tripalarm group [c]` | 0 | 3/3 | trip an alarm group, caused by c (default the player) | yes (5b-1, ai.md §3.1) |
 | `ai2_takecontrol 0/1` | 0 | 0/2 | the AI movement system drives the player; player input is ignored meanwhile | yes |
 | `chr_focus n` | 0 | 0/2 | AE only. Debug command in the original: control and camera switch to character index n (creation order, player = 0) | yes (camera) |
 | `lock_keys [group]`, `input 0/1` | 14 / 21 | 0 / 20 | §9 | yes |
@@ -505,11 +505,11 @@ Blocked segments that matter for finishing level 1 or starting level 2:
   180 ticks after losing it. Since 5b-1 an AI fights only after a definite contact (a central sight, a melee or
   gunshot noise within 40 units) or being hit, against the one target its `AiBrain` names; a pursuit or a fight
   suspends the path, which resumes from the nearest movement point (ReturnToNearest) when the AI is back on its job.
-  `ai2_attack c t` still forces t as its target until t dies (Task 11 makes it a forced contact).
+  `ai2_attack c t` gives c a forced definite contact on t (ai.md §3.1): it fights t at once until t dies or leaves.
   `ai2_makeignoreplayer c 1` hides the player from its perception.
 - **R-Alarm (5a stand-in):** `ai2_doalarm c id` makes c run (straight, R-Move) to console `id`'s position and use
   it (its console script runs as if pressed) on arrival; id 0 or missing: the nearest alarm console. Gives up
-  after 1,200 ticks. `ai2_tripalarm` is a no-op with a warning (5b).
+  after 1,200 ticks. `ai2_tripalarm` and a console's ActivateAlarm event alert the group (5b-1, ai.md §3.1).
   As built (Task 23): the run is a path `alarm <id>` (run mode, then the marker within 4 units); on arrival (or when
   the unstick rule skips the point) the character uses the console like the player (slide onto the marker, the
   Console animation, activation at its action frame) and returns to its job. A given id must name a ready (active,

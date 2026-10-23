@@ -263,19 +263,38 @@ its alert starts decaying from where it is.
 | Command | L1 | L2 | L3 | L4 | Original behaviour [L] | Ours today |
 |---|---|---|---|---|---|---|
 | `ai2_spawn`, `ai2_dopath`, `ai2_setjobstate`, `ai2_passive`, `ai2_allpassive`, `ai2_setmovementmode`, `ai2_makeignoreplayer`, `ai2_takecontrol` | ✓ | ✓ | ✓ | ✓ | `scripted-characters.md` | done (5a) |
-| `ai2_attack c t` | 4 | 4 | 8 | 1 | definite "forced target" contact on t: no startle, combat at once, t preferred over everyone | stand-in (sparring brain forced target) |
+| `ai2_attack c t` | 4 | 4 | 8 | 1 | definite "forced target" contact on t: no startle, combat at once, t preferred over everyone | done (5b-1: `AiBrain.Force`) |
 | `ai2_doalarm c [id]` | 6 | 2 | 1 | 0 | alarm state (§4.4) | stand-in (run straight, use console) |
-| `ai2_tripalarm group [c]` | 0 | 3 (2 valid) | 0 | 0 | every AI in that alarm group gets an alarm contact on c (default the player) | **stub** |
-| `ai2_setalert c level` | 0 | 0 | 3 | 0 | set alert (`high` in L3) | **stub** |
+| `ai2_tripalarm group [c]` | 0 | 3 (2 valid) | 0 | 0 | every AI in that alarm group gets an alarm contact on c (default the player) | done (5b-1: `AiSystem.TripAlarm`) |
+| `ai2_setalert c level` | 0 | 0 | 3 | 0 | set alert (`high` in L3) | done (5b-1) |
 | `ai2_movetoflag c flag [setfacing]` | 0 | 0 | 2 | 1 | path to the flag (used on the player under `ai2_takecontrol`) | **stub** |
-| `ai2_lookatchar c t` | 0 | 0 | 1 | 0 | turn head/aim to t | **stub** |
-| BSL variable `ai2_ignore_player` / `ai2_boss_battle` | — | — | — | — | global ignore; bosses prefer bosses | flags kept, unread |
+| `ai2_lookatchar c t` | 0 | 0 | 1 | 0 | turn head/aim to t | done (5b-1: the body turns while on its job) |
+| BSL variable `ai2_ignore_player` / `ai2_boss_battle` | — | — | — | — | global ignore; bosses prefer bosses | ignore read each perception (5b-1); boss flag kept, unread |
 
 Level 2's `ai2_tripalarm 1 0` and `2 0` trip alarm groups 1 and 2 (placements with masks 2 and 4); its
 `ai2_tripalarm konoko 1` is not executed (argument mismatch, `bsl.md`). Level 1's console 6 has the event
 ActivateAlarm 4, which alerts its two placements with mask 16 [D]. Stubs elsewhere in levels 1–4: none of the AI
 event scripts; `ai2_forget`, `ai2_makeaware`, `ai2_kill`, `ai2_makeblind/deaf`, `ai2_followme`, `ai2_idle`,
 `ai2_lookatme`, `ai2_neutralbehavior` are used only in later levels.
+
+As built (5b-1, `AiBrain`, `AiSystem`) from [L]: `ai2_attack` posts a definite contact of the forced priority and fights
+at once whatever the state, IgnorePlayer lock-in or team, without a startle; the target is perceived whatever its
+team (and even while the AI ignores the player); a second order demotes the first target to an ordinary contact; when
+the target dies, leaves or is forgotten its contact becomes ordinary and the AI goes on by its knowledge (another
+contact, else the body, then its job). A non-combatant only takes note (the original's non-combatant ignores it).
+Two choices of ours: the forced target is pursued whatever the pursuit distance (the script's order stands), and in
+combat a lost forced target is pursued rather than swapped for another definite contact. `ai2_setalert` sets the
+level up or down by name (`lull`, `low`, `medium`, `high`, `combat`; unknown: an error), without a contact and so
+without a startle. `ai2_lookatchar c t` needs both characters (dump_docs; the player only under `ai2_takecontrol`,
+which 5b-1 leaves alone): the body turns to t while it stands on its job; leaving the job or a new path ends it.
+`ai2_tripalarm group [c]`: the cause is the named AI, else the player (also for `0`); level 2's `ai2_tripalarm
+konoko 1` is an argument mismatch error, as in the original. A console's ActivateAlarm N trips group N with the
+console's user as the cause; when the user is an AI (an alarm run), the original named the AI itself, whom its friends
+ignore, so its alarm alerted nobody [L]: ours names the AI's most important living hostile contact, else the player.
+Tripped alarms skip frozen AIs (passive, all passive, a cutscene's passivity) and AIs that do not perceive the cause;
+the alarm script runs once per life, queued for the Scripts phase. `ai2_ignore_player` hides the player from every
+AI's sight and hearing; hits still count. Measured (both sets): level 1's console 6 alerts `Alarm_Bay4_Striker_1/2`
+(mask 16) to high; level 2's `ai2_tripalarm 1` and `2` alert `hall_striker_2` (mask 2) and `backup_thug_2` (mask 4).
 
 ## 4. Combat [L]
 
@@ -430,7 +449,7 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   (`AiKnowledge.cs`, `AiAlert.cs`), hearing (`AiHearing.cs`), the per-character profile (`AiProfile.cs`: class AI block,
   CMBT profile, CHAR alert, pursuit, lost behaviour, alarm groups, flags, seed), the state machine (`AiBrain.cs`: job,
   glance, pursuit, combat, alarm) and the Perception phase (`AiSystem.cs`).
-- `Level/ScriptedBrain.cs`: the body: job + current path, passive, ignore-player, forced target (`ai2_attack`, 5a),
+- `Level/ScriptedBrain.cs`: the body: job + current path, passive, ignore-player, forced target (`ai2_attack`: the AI's),
   alarm run (5a stand-in); it carries out its `AiBrain`'s decisions (pursuit errands, turns, the sparring brain against
   the AI's one target). The 5a nearest-hostile trigger (300 units, R-ClearLine) is gone.
 - `SparringBrain.cs`: melee picks single moves/combos of its class by reach, blocks by an aggression setting;
@@ -441,7 +460,7 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
 - Not read: MELE, AKVA grids/AKAA. Read but unused: the CMBT range bands and behaviours, the ONGS difficulty
   factors (5b-3, 5b-4).
 - Registered `ai2_*`: spawn, dopath, setjobstate, setmovementmode, makeignoreplayer, passive/allpassive, doalarm,
-  attack, takecontrol, active/inactive. Stubs: tripalarm, setalert, movetoflag, lookatchar and the rest.
+  attack, takecontrol, active/inactive, tripalarm, setalert, lookatchar (5b-1). Stubs: movetoflag and the rest.
 
 ## 7. Rules for implementation (proposed)
 

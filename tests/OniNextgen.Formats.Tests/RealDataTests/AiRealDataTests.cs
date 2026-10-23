@@ -111,4 +111,64 @@ public class AiRealDataTests(ITestOutputHelper output)
             Assert.All(lines, l => Assert.NotNull(level.Sounds.Ambient(l)));
         }
     }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Level_1_console_6_alerts_its_two_group_4_placements()
+    {
+        // ai.md §8: console 6's events are the script alarm_trig and ActivateAlarm 4; its user (Konoko) is the cause, and
+        // the two placements with alarm mask 16 (group 4) get a strong alarm contact on her and reach high alert.
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            using var level = LevelDataLoader.Load(data, 1, Armory.Load(data));
+            var (world, group) = Alarmed(level, 4);
+            Assert.Equal(2, group.Count);
+            var console = world.Consoles.WithId(6).Single();
+            Assert.Equal(new[] { ObjectEventType.Script, ObjectEventType.ActivateAlarm },
+                console.Console.Object.Events.Select(e => e.Type));
+            world.Scripts.Execute("console_activate 6");
+            world.Consoles.Activate(console, world.Player);
+            Report(set, 1, 4, group);
+            Assert.All(group, a => Assert.Equal((world.Player, ContactKind.Alarm, CharacterAlert.High),
+                (a.Brain.Ai.Knowledge.Top?.Character, a.Brain.Ai.Knowledge.Top?.Kind, a.Brain.Ai.Alert.Level)));
+            Assert.All(world.Ai.Ais.Except(group), a => Assert.Null(a.Brain.Ai.Knowledge.Top));
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Level_2_tripalarm_1_and_2_alert_the_mask_2_and_4_placements()
+    {
+        // ai.md §3.1: level 2's `ai2_tripalarm 1 0` and `2 0` trip groups 1 and 2 (masks 2 and 4: one placement each),
+        // the player the cause.
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            using var level = LevelDataLoader.Load(data, 2, Armory.Load(data));
+            foreach (int group in new[] { 1, 2 })
+            {
+                var (world, alarmed) = Alarmed(level, group);
+                Assert.Single(alarmed);   // hall_striker_2 (mask 2), backup_thug_2 (mask 4)
+                world.Scripts.Execute($"ai2_tripalarm {group} 0");
+                Report(set, 2, group, alarmed);
+                Assert.All(alarmed, a => Assert.Equal((world.Player, ContactKind.Alarm, CharacterAlert.High),
+                    (a.Brain.Ai.Knowledge.Top?.Character, a.Brain.Ai.Knowledge.Top?.Kind, a.Brain.Ai.Alert.Level)));
+                Assert.All(world.Ai.Ais.Except(alarmed), a => Assert.Null(a.Brain.Ai.Knowledge.Top));
+                Assert.Equal(0, world.Log.Errors);
+            }
+        }
+    }
+
+    /// <summary>The level's every placement spawned on a flat floor without scripts; the AIs whose alarm groups have <paramref name="group"/>.</summary>
+    private static (LevelWorld World, List<(ScriptCharacter Character, ScriptedBrain Brain)> Group) Alarmed(LevelData level, int group)
+    {
+        var collision = BoxCollisionWorld.Flat(level.Player!.Placement.Position.Y);
+        var world = new LevelWorld(level, collision, collision, new LevelWorldOptions { Scripts = false });
+        world.Start();
+        foreach (var p in level.Placements.Where(p => !p.IsPlayer)) world.Characters.Spawn(p.Name, force: true);
+        return (world, world.Ai.Ais.Where(a => a.Character.Placement!.InAlarmGroup(group)).ToList());
+    }
+
+    private void Report(string set, int level, int group, IEnumerable<(ScriptCharacter Character, ScriptedBrain Brain)> ais) =>
+        output.WriteLine($"{set} level {level} group {group}: " +
+                         string.Join(", ", ais.Select(a => $"{a.Character.Name} {a.Brain.Ai.Alert.Level} {a.Brain.State}")));
 }
