@@ -51,6 +51,7 @@ public partial class PlayMode : Node3D
     private WeaponRack _rack = new();
     private bool _pendingRack;
     private readonly List<FighterView> _views = new();
+    private readonly Dictionary<Fighter, FighterView> _viewOf = new();   // the HUD's head lookup, every frame
     private readonly Dictionary<Character, CharacterAssets> _assets = new();
     private readonly Dictionary<string, CombatClass> _classes = new(StringComparer.Ordinal);
     private readonly Dictionary<WorldItem, ItemView> _items = new();
@@ -178,6 +179,9 @@ public partial class PlayMode : Node3D
     /// <summary><c>--exec</c>: BSL lines run as console lines before the world tick each names (after main).</summary>
     public IReadOnlyList<(int Tick, string Line)> ExecLines { get; set; } = Array.Empty<(int, string)>();
 
+    /// <summary><c>--keep-modals=consoles</c>: splash screens close at once, text consoles stay (screenshots).</summary>
+    public bool KeepConsolesOnly { get; set; }
+
     /// <summary>Scripted mouse look: this much mouse motion (pixels) every rendered frame (<c>--look</c>), or null.</summary>
     public Vector2? ScriptedLook { get; set; }
 
@@ -198,7 +202,9 @@ public partial class PlayMode : Node3D
         screens.AddChild(_deathScreen = new DeathScreen { Name = "Death" });
         screens.AddChild(_console = new ScriptConsole { Name = "ScriptConsole", World = () => _levelWorld });
         _console.Toggled += () => ScreensChanged?.Invoke();
-        _consoleScreen.SetPictures(_hudLayer.Named);
+        _consoleScreen.Hud = _hudLayer;
+        _hudLayer.WeaponArt = t => _weaponAssets.TextureOf(t);
+        _hudLayer.HeadOf = HeadOf;
         // The skip's black (R-SKIP-RUN): over the HUD (which draws nothing while skipping), under the screens.
         var fade = new CanvasLayer { Name = "SkipFade", Layer = 10 };
         AddChild(fade);
@@ -432,6 +438,7 @@ public partial class PlayMode : Node3D
         _hudLayer.Sync(null, 1);
         foreach (var view in _views) view.Free();
         _views.Clear();
+        _viewOf.Clear();
         foreach (var item in _items.Values) item.Free();
         _items.Clear();
         _particles?.Free();
@@ -502,6 +509,7 @@ public partial class PlayMode : Node3D
         if (view is null) return;
         view.Free();
         _views.Remove(view);
+        _viewOf.Remove(fighter);
     }
 
     /// <summary>
@@ -560,6 +568,7 @@ public partial class PlayMode : Node3D
         {
             view.Free();
             _views.Remove(view);
+            _viewOf.Remove(view.Fighter);
         }
         foreach (var fighter in fighters)
             if (_views.All(v => v.Fighter != fighter) && _levelWorld!.Data.Classes.TryGetValue(fighter.Name, out var combatClass))
@@ -573,7 +582,9 @@ public partial class PlayMode : Node3D
             _assets[character] = assets = CharacterBuilder.Prepare(character, _textures);
             assets.SetLit(_lit);
         }
-        _views.Add(new FighterView(fighter, assets, _weaponAssets, this));
+        var made = new FighterView(fighter, assets, _weaponAssets, this);
+        _views.Add(made);
+        _viewOf[fighter] = made;
     }
 
     public override void _PhysicsProcess(double delta)
@@ -624,7 +635,11 @@ public partial class PlayMode : Node3D
         }
         // The weapon aims where the camera's centre ray first meets the level or a character (R-AimPoint).
         var aimRay = _camera.CentreRay();
-        if (_script is not null) brain.Input = _script.Controls(_scriptTick, _camera.Yaw) with { Aim = aimRay };
+        if (_script is not null)
+        {
+            brain.Input = _script.Controls(_scriptTick, _camera.Yaw) with { Aim = aimRay };
+            if (_script.Holds(_scriptTick, "objective")) _levelWorld.Text.ShowObjective();   // the O key
+        }
         else if (_console.Visible) brain.Input = new PlayerInput(0, 0, _camera.Yaw, Aim: aimRay);   // typing moves nobody
         else
         {
@@ -779,6 +794,11 @@ public partial class PlayMode : Node3D
     {
         var world = _levelWorld!;
         if (world.Modal is not { } modal || world.Options.AutoDismissModals) return false;
+        if (KeepConsolesOnly && modal.Kind != ModalKind.TextConsole && !_modalShown)
+        {
+            world.DismissModal();   // --keep-modals=consoles: a splash screen closes at once
+            return false;
+        }
         if (_modalShown)
         {
             if (_script is not null && ++_scriptTick == _script.TotalTicks) ScriptFinished?.Invoke();
@@ -1043,8 +1063,7 @@ public partial class PlayMode : Node3D
     {
         if (_hud is null) return;
         var cutscene = _levelWorld?.Cutscene;
-        bool hidden = cutscene is null || cutscene.HudHidden || cutscene.Skipping
-                      || !_levelWorld!.Text.UiShown.GetValueOrDefault("right", true);
+        bool hidden = cutscene is null || cutscene.HudHidden || cutscene.Skipping;
         if (!_camera.Current || _world is null || _player is null || hidden)
         {
             _hud.Hide();
@@ -1055,6 +1074,17 @@ public partial class PlayMode : Node3D
         var gun = _views.FirstOrDefault(v => v.Fighter == _player)?.Weapon.GunTransform;
         _hud.Render(_player, ray, point, character is not null, _weaponAssets, gun, _camera.View);
     }
+
+    /// <summary>The head of a fighter's view in engine space (its head part; above the pelvis for a short body), null without a view.</summary>
+    private Vector3? HeadOf(Fighter fighter)
+    {
+        if (!_viewOf.TryGetValue(fighter, out var view) || !view.Built.Root.Visible) return null;
+        var parts = view.Built.Parts;
+        return parts.Length > HeadPart ? parts[HeadPart].GlobalPosition : view.Built.PelvisPosition + new Vector3(0, 0.7f, 0);
+    }
+
+    /// <summary>The head's index among a body's parts (Oni's 19-part bodies: pelvis, legs, mid, chest, neck, head, arms).</summary>
+    public const int HeadPart = 10;
 
     /// <summary>Items lying in the world: a view for each new one, the views of the gone ones freed.</summary>
     private void RenderItems(float alpha)

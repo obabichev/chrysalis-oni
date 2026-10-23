@@ -184,6 +184,11 @@ public class ViewerArgsTests
     {
         var args = ViewerArgs.Parse(new[] { "--level=1", "--play", "--no-intro", "--keep-modals" });
         Assert.Equal((true, true, false), (args.NoIntro, args.KeepModals, args.Batch));
+        var hud = ViewerArgs.Parse(new[] { "--level=1", "--play", "--no-overlay", "--hud-help", "--classic-font", "--hud-mirror" });
+        Assert.Equal((true, true, false, false), (hud.NoOverlay, hud.HudHelp, args.NoOverlay, args.HudHelp));
+        Assert.Equal((true, true, false, false), (hud.ClassicFont, hud.HudMirror, args.ClassicFont, args.HudMirror));
+        var consoles = ViewerArgs.Parse(new[] { "--level=1", "--play", "--keep-modals=consoles" });
+        Assert.Equal((true, true, false), (consoles.KeepModals, consoles.KeepConsolesOnly, args.KeepConsolesOnly));
         var plain = ViewerArgs.Parse(new[] { "--level=1" });
         Assert.Equal((false, false), (plain.NoIntro, plain.KeepModals));
     }

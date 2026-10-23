@@ -104,6 +104,10 @@ public partial class Main : Node3D
         SoundPlayer.CreateBuses(_args.Mute);
         _play.Sound.Settings = _settings;
         _play.Hud.Settings = _settings;
+        // --classic-font and --hud-mirror override the settings for this run only (never saved).
+        _settings.OverrideForRun(_args.ClassicFont, _args.HudMirror);
+        UiFonts.Classic = _settings.ClassicBitmapFont;
+        _play.Hud.HelpShown = _args.HudHelp;
         _play.ScreensChanged += UpdatePlayFocus;
         // The death screen: retry from the level's latest save point, or restart it (a new level world either way).
         _play.DeathChosen += retry => _ = LoadLevelAsync(_levelNumber, play: true, retry ? Checkpoints.Latest(_levelNumber) ?? 0 : 0);
@@ -122,6 +126,7 @@ public partial class Main : Node3D
             ScriptStatus = () => _play.Active ? _play.ScriptStatus : null,
         };
         ui.AddChild(_overlay);
+        if (_args.NoOverlay) _overlay.Modulate = Colors.Transparent;   // --no-overlay: HUD screenshots
         _sparring = new SparringPanel { Name = "Sparring" };
         ui.AddChild(_sparring);
         _sparring.Bind(_play);
@@ -160,6 +165,9 @@ public partial class Main : Node3D
                 break;
             case Key.F1:
                 _overlay.ToggleHelp();
+                break;
+            case Key.H when _play.Active && !_picker.Visible:
+                _play.Hud.HelpShown = !_play.Hud.HelpShown;   // the original HUD help pictures and labels
                 break;
             case Key.F2:
             {
@@ -365,6 +373,11 @@ public partial class Main : Node3D
                 var missing = UiFonts.Missing(_levelData.Text.AllText);
                 GD.Print($"text glyphs missing: {missing.Count}{(missing.Count > 0 ? $" ({string.Concat(missing.Take(40))})" : "")} " +
                          $"({_levelData.Text.Encoding.WebName})");
+                UiFonts.SetBitmapFamily(_levelData.Interface.Font, _levelData.Text.Encoding);
+                GD.Print($"ui font: {UiFonts.Describe()}; interface: {_levelData.Interface.Art.Count} HUD textures, " +
+                         $"{_levelData.Interface.Font.Fonts.Count} bitmap fonts, {_levelData.Interface.Dialogs.Count} dialogs, " +
+                         $"{_levelData.Interface.Issues.Count} issues");
+                foreach (var issue in _levelData.Interface.Issues) GD.PushWarning($"interface: {issue.Message}");
             }
             long totalMs = clock.ElapsedMilliseconds;
 
@@ -537,6 +550,7 @@ public partial class Main : Node3D
         _play.Playthrough = _playthrough;
         _play.ScriptedLook = fromArgs && _args.Look is [var lookX, var lookY] ? new Vector2(lookX, lookY) : null;
         _play.ExecLines = fromArgs ? _args.Exec : Array.Empty<(int, string)>();
+        _play.KeepConsolesOnly = _args.KeepConsolesOnly;
         if (fromArgs && _args.Labels) _play.LabelsVisible = true;
         GD.Print($"play: level {data.Number} at save point {savePoint}" +
                  (Checkpoints.Latest(data.Number) is { } latest ? $" (latest stored: {latest})" : ""));

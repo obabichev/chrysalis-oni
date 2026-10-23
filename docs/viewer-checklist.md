@@ -519,3 +519,38 @@ Findings:
   where the camera looks (R-LessonControls), and the first lesson's turn is made with the mouse (R-MouseTurn).
 - Listen to the dialogue, music, ambience and game sounds in level 1 (Task 28's mix), and judge the skip's feel
   (20-tick fades, about 1.4 s for the swing cutscene).
+
+# Viewer checklist: original-style HUD (branch `hud-original`)
+
+Visual judgments made by Claude from windowed `--screenshot` pictures on 2026-10-23 (AE, `--no-overlay`), pending
+user review. Pictures are kept outside the repo (scratchpad `hud/shots/`). Rules: docs/formats/hud.md.
+
+## Moments
+- `l2_1080` (1920×1080, level 2 after the intro skip): the weapon dial bottom left (w1_tap's own ring of ten rounds,
+  one spare clip at 9 o'clock, the compass arc toward the objective, the up/down arrow circle at 3 o'clock), the
+  ammo number "10 /10" dimmed (holstered) with "+1" below; the health dial bottom right full green with one hypo mark;
+  the objective marker clamped to the right edge with its arrow and "41 m".
+- `marker_b` (1920×1080, same moment, camera turned toward the target): the marker over the target, no arrow.
+- `bar` (1920×1080, level 1 range vs striker_easy_1, w1_tap): the enemy bar over the striker after her hits (none
+  over the neutral guard or the droid); 7/10 rounds as the ring's arc, the weapon icon while drawn, the health dial
+  yellow-green after his shots with the hit quadrant lit at the top (he is ahead).
+- `console` (1920×1080, level 1 `level_1a`): the text console in the skin's frame, the stretched picture, the heading
+  and body in Tahoma 7 bold orange (Cyrillic correct), the data's own «Закрыть» button.
+- `objective` (1920×1080, level 2, O): the objective page and its hint in the pause screen's two frames.
+- `msg720` (1280×720, level 1 training, H): the dials hidden by the training (`ui_show_element`), the help pictures
+  and labels, the training message in the original's area between the dials with its cyan span.
+- `help720` (1280×720, level 1 range, w3_phr, H): help labels beside visible dials, energy cells, the ammo number
+  hidden while the help shows.
+- `classic43` (1024×768, `--classic-font --hud-mirror --hud-help`): the decoded bitmap Tahoma (sharp, Cyrillic),
+  health on the left, the weapon on the right, the help mirrored.
+
+## Pending the user (needs a person at the keyboard)
+- Judge the dials' size (`[hud] scale`, default 0.6) and the ammo number's readability at your resolution; try
+  `mirror`.
+- Fight a few enemies: the bars' 4 s and their occlusion; the marker's fade near a target and its pulse on a new one.
+- Read a few text consoles (scrolling with the wheel when a page is long) and compare with your memory of the original.
+
+## Findings
+- The original's compass and hit quadrants read her facing; ours read the camera heading (the player steers by it).
+- Shields and cloaks have no runtime amounts in the simulation yet: their arcs stay empty.
+- The LSI is shown as the text "LSI" at the health dial's centre (its icon is missing in both sets).

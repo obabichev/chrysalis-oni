@@ -40,8 +40,11 @@ namespace OniNextgen.Game;
 /// console line before world tick T (0 = right after main), in the order given: a debug cheat for screenshots and checks
 /// (e.g. --exec=0:trig_activate 3). Sound (milestone 5a): --mute plays nothing (the sound player still runs).
 /// Presentation (milestone 5a): --no-intro skips the intro video (batch runs never play it); --keep-modals keeps a
-/// batch run from dismissing the scripts' modal screens (text consoles, splash screens), e.g. to screenshot them.
-/// Play tools (milestone 5a): --labels starts with the character labels shown (L toggles them). A level's end (win)
+/// batch run from dismissing the scripts' modal screens (text consoles, splash screens), e.g. to screenshot them;
+/// --keep-modals=consoles keeps only the text consoles (the splash screens before them close at once).
+/// Play tools (milestone 5a): --labels starts with the character labels shown (L toggles them). HUD screenshots:
+/// --no-overlay hides the debug overlay, --hud-help starts with the original HUD help shown (H toggles it),
+/// --classic-font and --hud-mirror switch the ClassicBitmapFont and HudMirror settings on for the run (not saved). A level's end (win)
 /// loads the next level at save point 0; --input, --exec, --spawn, --duel, --range, --from-save and --script-check
 /// apply only to the level named by --level, not to a level reached by win or a retry.
 /// --playthrough=FILE (milestone 5a Task 31, implies --play, unattended): the step file (Playthrough) drives Konoko
@@ -57,7 +60,8 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     string? Weapon = null, string? PartnerWeapon = null, int Partners = 1, float[]? FreezeOrbit = null,
     bool WeaponFade = false, bool LayOutWeapons = false, bool NoScripts = false, bool ScriptTrace = false, int? FromSave = null,
     int? ScriptCheck = null, IReadOnlyList<(int Tick, string Line)>? Exec = null, bool Mute = false,
-    bool NoIntro = false, bool KeepModals = false, bool Labels = false, string? Playthrough = null)
+    bool NoIntro = false, bool KeepModals = false, bool Labels = false, string? Playthrough = null, bool NoOverlay = false,
+    bool HudHelp = false, bool KeepConsolesOnly = false, bool ClassicFont = false, bool HudMirror = false)
 {
     /// <summary>--exec: BSL lines and the world tick before which each runs (never null after <see cref="Parse"/>).</summary>
     public IReadOnlyList<(int Tick, string Line)> Exec { get; init; } = Exec ?? Array.Empty<(int, string)>();
@@ -78,7 +82,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
         int settle = 30, partners = 1;
         bool exitAfterLoad = false, printLevels = false, collision = false, play = false, flipLift = false, passive = false;
         bool weaponFade = false, layOutWeapons = false, noScripts = false, scriptTrace = false, mute = false;
-        bool noIntro = false, keepModals = false, labels = false;
+        bool noIntro = false, keepModals = false, labels = false, noOverlay = false, hudHelp = false, consolesOnly = false, classicFont = false, hudMirror = false;
         int? fromSave = null, scriptCheck = null;
         float[]? camera = null, orbit = null, spawn = null, look = null, freezeOrbit = null;
         string? screenshot = null, character = null, animation = null, input = null, duel = null;
@@ -150,8 +154,18 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 noIntro = true;
             else if (arg == "--keep-modals")
                 keepModals = true;
+            else if (arg == "--keep-modals=consoles")
+                keepModals = consolesOnly = true;
             else if (arg == "--labels")
                 labels = true;
+            else if (arg == "--no-overlay")
+                noOverlay = true;
+            else if (arg == "--hud-help")
+                hudHelp = true;
+            else if (arg == "--classic-font")
+                classicFont = true;
+            else if (arg == "--hud-mirror")
+                hudMirror = true;
             else if (arg.StartsWith("--playthrough=", StringComparison.Ordinal) && arg.Length > "--playthrough=".Length)
                 playthrough = arg["--playthrough=".Length..];
             else if (arg.StartsWith("--from-save=", StringComparison.Ordinal) && int.TryParse(arg["--from-save=".Length..], out int k) && k >= 0)
@@ -167,7 +181,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
             collision, play || range is not null || scriptCheck is not null || playthrough is not null, input, spawn, look, flipLift,
             duel, aggression, passive,
             range, weapon, partnerWeapon, partners, freezeOrbit, weaponFade, layOutWeapons, noScripts, scriptTrace, fromSave, scriptCheck,
-            exec.Count == 0 ? null : exec, mute, noIntro, keepModals, labels, playthrough);
+            exec.Count == 0 ? null : exec, mute, noIntro, keepModals, labels, playthrough, noOverlay, hudHelp, consolesOnly, classicFont, hudMirror);
     }
 
     private static float[]? ParseFloats(string text, int count)

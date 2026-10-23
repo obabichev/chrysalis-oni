@@ -6,7 +6,9 @@ namespace OniNextgen.Game;
 /// Viewer settings in user://settings.cfg (the OS user-data folder, outside the repo): the data folder; the sound
 /// volumes (0–2, multiplied into every voice's volume before R-SndVolume's conversion: master × the sound's bus);
 /// subtitles and the objective target marker (on by default, R-SubtitlesOn); a text encoding overriding R-TextEncoding
-/// (e.g. <c>windows-1252</c>; empty = detect).
+/// (e.g. <c>windows-1252</c>; empty = detect); the HUD (docs/formats/hud.md): the dials' size (R-HudScale, 0.3–1.5 ×
+/// the height / 480), the dials' sides swapped (R-HudSides), the enemy health bars (R-EnemyBar) and the classic bitmap
+/// font (R-OniFont).
 /// </summary>
 public sealed class Settings
 {
@@ -19,6 +21,37 @@ public sealed class Settings
     public float MusicVolume { get; set; } = 1;
     public bool Subtitles { get; set; } = true;
     public bool TargetMarker { get; set; } = true;
+
+    /// <summary>R-HudScale: the dials are 128 × this × (window height / 480) pixels (0.6: 173 px at 1080p).</summary>
+    public float HudScale { get; set; } = DefaultHudScale;
+
+    /// <summary>R-HudSides: health on the left, the weapon on the right (the original: weapon left, health right).</summary>
+    public bool HudMirror { get; set; }
+
+    /// <summary>R-EnemyBar: health bars over engaged enemies.</summary>
+    public bool EnemyBars { get; set; } = true;
+
+    /// <summary>R-OniFont: the decoded bitmap Tahoma even where the system has Tahoma.</summary>
+    public bool ClassicBitmapFont { get; set; }
+
+    public const float DefaultHudScale = 0.6f, MinHudScale = 0.3f, MaxHudScale = 1.5f;
+
+    private bool? _savedClassic, _savedMirror;
+
+    /// <summary>Switches the classic font and the mirrored HUD on for this run only (<c>--classic-font</c>, <c>--hud-mirror</c>): <see cref="Save"/> keeps the stored values.</summary>
+    public void OverrideForRun(bool classicFont, bool hudMirror)
+    {
+        if (classicFont)
+        {
+            _savedClassic ??= ClassicBitmapFont;
+            ClassicBitmapFont = true;
+        }
+        if (hudMirror)
+        {
+            _savedMirror ??= HudMirror;
+            HudMirror = true;
+        }
+    }
     public string? TextEncoding { get; set; }
 
     public static Settings Load()
@@ -35,6 +68,10 @@ public sealed class Settings
             settings.MusicVolume = Volume(config, "music");
             settings.Subtitles = config.GetValue("text", "subtitles", true).AsBool();
             settings.TargetMarker = config.GetValue("hud", "target_marker", true).AsBool();
+            settings.HudScale = Mathf.Clamp((float)config.GetValue("hud", "scale", DefaultHudScale).AsDouble(), MinHudScale, MaxHudScale);
+            settings.HudMirror = config.GetValue("hud", "mirror", false).AsBool();
+            settings.EnemyBars = config.GetValue("hud", "enemy_bars", true).AsBool();
+            settings.ClassicBitmapFont = config.GetValue("text", "classic_bitmap_font", false).AsBool();
             var encoding = config.GetValue("text", "text_encoding", "").AsString();
             settings.TextEncoding = encoding.Length > 0 ? encoding : null;
         }
@@ -51,7 +88,11 @@ public sealed class Settings
         config.SetValue("audio", "music", MusicVolume);
         config.SetValue("text", "subtitles", Subtitles);
         config.SetValue("text", "text_encoding", TextEncoding ?? "");
+        config.SetValue("text", "classic_bitmap_font", _savedClassic ?? ClassicBitmapFont);
         config.SetValue("hud", "target_marker", TargetMarker);
+        config.SetValue("hud", "scale", HudScale);
+        config.SetValue("hud", "mirror", _savedMirror ?? HudMirror);
+        config.SetValue("hud", "enemy_bars", EnemyBars);
         config.Save(FilePath);
     }
 

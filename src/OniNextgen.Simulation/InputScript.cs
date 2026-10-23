@@ -21,7 +21,7 @@ public sealed class InputScript
     public static readonly IReadOnlyList<string> Actions = new[]
     {
         "wait", "forward", "back", "left", "right", "walk", "sprint", "jump", "crouch", "punch", "kick", "fire", "fire2",
-        "reload", "swap", "drop", "use", "hypo", "skip",
+        "reload", "swap", "drop", "use", "hypo", "skip", "objective",
     };
 
     private readonly List<(HashSet<string> Actions, int Ticks)> _steps;
@@ -77,11 +77,14 @@ public sealed class InputScript
     }
 
     /// <summary>Whether the step at <paramref name="tick"/> holds <c>skip</c> (the host starts a skip when one is offered).</summary>
-    public bool Skips(int tick)
+    public bool Skips(int tick) => Holds(tick, "skip");
+
+    /// <summary>Whether the step at <paramref name="tick"/> holds <paramref name="action"/> (<c>objective</c>: the O key).</summary>
+    public bool Holds(int tick, string action)
     {
         foreach (var (actions, ticks) in _steps)
         {
-            if (tick < ticks) return actions.Contains("skip");
+            if (tick < ticks) return actions.Contains(action);
             tick -= ticks;
         }
         return false;

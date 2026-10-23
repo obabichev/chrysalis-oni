@@ -65,7 +65,16 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
   - Shift (as in Oni) or C: hold to crouch (with a direction: crouch-walk or crouch-run). Pressing crouch while running or
     sprinting rolls or slides instead (below).
   - Ctrl: use (Oni's action key): a console in front of her, then a neutral character to talk to, then a manual door;
-    the prompt at the bottom says what Ctrl will do. Tab: use a hypo. O: show the current objective again.
+    the prompt at the bottom says what Ctrl will do. Tab: use a hypo. O: show the current objective again (in the
+    original's objective frame). H: the original HUD help (labels for every part of both dials).
+  - The HUD (docs/formats/hud.md) is the original's two round dials, redrawn sharp at any resolution: the weapon dial
+    bottom left (the magazine as the weapon's own ring of rounds, spare clips up and cells down the left edge, the
+    weapon icon, the compass arc toward the objective with an up/down arrow) with a large ammo number beside it (the
+    magazine, /its size, and the spares below; a spinner while reloading), the health dial bottom right (health in the
+    original's colour ramp, over-health, the hypo and damage shadows, hypos carried, the side a hit came from, the
+    countdown). An objective marker floats over the target with its distance in metres (at the screen edge with an
+    arrow when the target is off screen; it fades out close to it). Enemies you fight, or that hurt you, show a health
+    bar for 4 s after the last exchange. Text consoles and the objective use the original's frames and Tahoma font.
   - Esc or Enter during a cutscene (or a scripted camera shot with her input off): skip it. The screen fades to black,
     the rest of the scene runs unseen (about a second for a long one), and play resumes where it would have; a text
     page or the level's end met on the way stops the skip there. Outside a cutscene Esc opens the level list.
@@ -95,8 +104,8 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
     weapon or ammo she stands next to (a held weapon is dropped for it), otherwise holsters or draws her weapon, E drops
     it. B (a testing aid) lays every real weapon (w1–w9, w11) in a row on the floor in front of her, full, each with two
     spare clips or cells; B again replaces the row. F punches with a gun drawn (a rifle butt-strikes). You aim with the camera: shots go to where the crosshair at
-    the screen centre meets a wall or a character (no auto-aim); the crosshair changes shape on a character. The ammo
-    meter bottom right shows the magazine and the spares; `w1_tap` and `w3_phr` have a laser sight.
+    the screen centre meets a wall or a character (no auto-aim); the crosshair changes shape on a character. The weapon
+    dial bottom left and the number beside it show the magazine and the spares; `w1_tap` and `w3_phr` have a laser sight.
     Holstered weapons are not drawn. A forward throw next to an armed opponent while she is unarmed or holstered takes
     his gun (disarm); knockdowns and blow-ups make the victim drop it. Konoko starts armed in levels 2, 3, 4 and 18;
     weapons, clips, cells and power-ups lie where the levels place them (hypos heal with Tab; shields and cloaks are
@@ -127,7 +136,10 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
   - The vanilla data set plays Oni's intro video first (converted once with ffmpeg if it is installed; any key skips
     it). The settings file `settings.cfg` in the same user folder holds the sound volumes (`[audio]` `master`,
     `effects`, `dialogue`, `music`, each 0–2), `[text]` `subtitles` (true/false) and `text_encoding` (empty = detect;
-    e.g. `windows-1252` for an English data set that is detected wrongly), and `[hud]` `target_marker` (true/false).
+    e.g. `windows-1252` for an English data set that is detected wrongly) and `classic_bitmap_font` (true: the data's
+    own bitmap Tahoma even where the system has Tahoma; without Tahoma, as on Linux, it is used anyway), and `[hud]`
+    `target_marker` (true/false), `enemy_bars` (true/false), `scale` (the dials' size, 0.3–1.5, default 0.6) and
+    `mirror` (true: health on the left, the weapon on the right).
 - **Characters**: pick a class and an animation (type in the filter box). Space play/pause, Left/Right step a frame,
   the slider sets the speed (0.1×–2×), Loop and Root motion check boxes, L lighting, right mouse drag orbits, the wheel
   zooms, Esc goes back. Overlay animations (recoils, hits) play on top of the idle.
@@ -137,8 +149,8 @@ Scripted runs (arguments after `--`): `--level=N`, `--exit-after-load`, `--print
 reading, since the first frames include shader compilation), `--collision`, `--character=CLASS` (or `all` with
 `--exit-after-load`), `--anim=NAME`, `--frame=N`, `--orbit=yaw,pitch,distance`. Play: `--play` (with `--level=N`),
 `--input=SCRIPT` (for example `wait:1s,forward:3s,forward+jump:20t,wait:2s`; actions `wait forward back left right walk
-sprint jump crouch punch kick use hypo skip`, joined with `+` (`use` is Ctrl, `hypo` Tab, `skip` asks for a cutscene
-skip as Esc does), durations `s`, `ms` or `t` ticks; the run then either freezes for `--screenshot`
+sprint jump crouch punch kick use hypo skip objective`, joined with `+` (`use` is Ctrl, `hypo` Tab, `skip` asks for a cutscene
+skip as Esc does, `objective` is the O key), durations `s`, `ms` or `t` ticks; the run then either freezes for `--screenshot`
 or prints a walk-check line and exits 0 or 5), `--spawn=x,y,z,facing` (Oni units, degrees), `--orbit` relative to
 Konoko's facing, `--look=dx,dy` (turns the play camera by that much mouse motion, in pixels, every frame),
 `--flip-lift` (the jump flip's optional extra lift), `--weapon-fade` (dropped weapons fade out as in the original:
@@ -161,7 +173,9 @@ at save point K (level 1: 1 skips the training), `--exec=T:LINE` (repeatable) ru
 exit 0 or 9; with `--screenshot` a finished route saves the picture of where it stopped, so a route cut short
 pictures a moment deep in the level, and still exits 9 after script errors or stubs outside the allow-list). Sound and text: `--mute` (the sound player runs, silently),
 `--no-intro` (no intro video), `--keep-modals` (an unattended run shows the scripts' text pages and splash screens
-instead of closing them, for screenshots). `--input`, `--exec`, `--spawn`, `--duel`, `--range`, `--from-save` and
+instead of closing them, for screenshots; `--keep-modals=consoles` keeps only the text pages). HUD screenshots:
+`--no-overlay` (no debug overlay), `--hud-help` (the HUD help shown), `--classic-font` and `--hud-mirror` (those settings
+on for the run, never saved). `--input`, `--exec`, `--spawn`, `--duel`, `--range`, `--from-save` and
 `--script-check` apply to the level `--level` names, not to the next level a win loads. Unattended runs keep save
 points in memory and never write the checkpoint files; they never capture the mouse.
 
