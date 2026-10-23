@@ -155,6 +155,19 @@ impact entry (cause: the damage owner), doors from the class's AI sound; gunfire
 height), throws, the half-way noises, melee hits and blocks (150 × 1 / 1.5 / 2 by the part's damage: < 10, ≥ 10,
 ≥ 15) and the shout of an AI hurt by gunfire (not the player, not a passive AI) are made in the CharacterEvents phase.
 
+Hearing as built (5b-1, `AiHearing`, interim until 5b-2's path distance): a noise reaches an AI when the straight
+distance from the noise to its feet, times the distance factor (1 / (1 − muffle), 2 for every door class of levels 1–4)
+of every closed door (shut, or moving while it still blocks) that the segment from the noise to the AI's eye crosses,
+is at most radius × acuity; a crossed closed door that does not let the type through stops it; walls do not block. As
+in the original [L], a heard noise posts up to two contacts: on the cause at the cause's place (definite for a melee or
+gunshot noise within 40 units of the eye, else strong; anonymous at the noise without a cause) and a strong one on the
+second character (the victim of a hit, a throw or a shot, the shouting victim) at its place; never on the hearer
+itself or on a dead character. The 6-in-240 promotion counts, per hearer and cause, a run of unimportant noises each
+within 240 ticks of the previous; the sixth is interesting (the original counts the gaps, one noise later, and any
+other contact on the cause restarts the run [L]). Note [L]: the original posts an unimportant noise as a strong
+contact too, so a hostile's footstep heard at low alert draws a 30-tick glance; whether 5b-1 keeps that is decided
+with the brain (Task 9).
+
 ### 2.3 Knowledge and awareness [L]
 
 Each AI keeps a list of **contacts** (one per character, plus anonymous sound positions), sorted by priority:
