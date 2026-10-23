@@ -127,6 +127,48 @@ public class AiBrainTests
     }
 
     [Fact]
+    public void A_lazy_glance_does_not_look_until_the_body_has_turned()
+    {
+        // ai.md §2.3: below medium alert no new looks until the body has turned to the glance direction. The order is
+        // the AI system's: the noise is heard, then the look is asked for, in the same Perception phase.
+        var (brain, guard, konoko, _) = Setup();
+        Assert.Equal(AiState.Job, Run(brain, guard, 1).State);   // a job decision: nothing to turn to
+        brain.Tick();
+        brain.Hear(Heard(AiSoundType.Unimportant, konoko), true);
+        Assert.Equal((AiState.Glance, 30), (brain.State, brain.VisionDelay));
+        Assert.False(brain.WantsLook(0));   // the noise is behind it: not turned yet
+        for (int i = 0; i < 5; i++)
+        {
+            brain.Think(guard, false, false);   // the body has not moved (nothing steps it here)
+            brain.Tick();
+            Assert.False(brain.WantsLook(0));
+        }
+        guard.Controller.SetFacing(MathF.PI);   // the body has turned to the noise
+        brain.Think(guard, false, false);
+        brain.Tick();
+        Assert.True(brain.WantsLook(0));
+        Assert.Equal(0, brain.VisionDelay);
+    }
+
+    [Fact]
+    public void Two_gunshots_beyond_the_pursuit_distance_glance_and_return_to_the_job()
+    {
+        // Only the top contact counts, and new knowledge about the same focus does not restart a pursuit during a
+        // timed glance: the second shot does not send it beyond the pursuit distance (ai.md §2.3).
+        var (brain, guard, konoko, _) = Setup();
+        konoko.Controller.Teleport(new Vector3(0, 0, -250));
+        brain.Hear(Heard(AiSoundType.Gunshot, konoko), true);
+        Assert.Equal((AiState.Glance, 120), (brain.State, brain.Delay));
+        Run(brain, guard, 30);
+        brain.Hear(Heard(AiSoundType.Gunshot, konoko), true);
+        Assert.Equal((AiState.Glance, CharacterPursuit.Glance, 90), (brain.State, brain.Mode, brain.Delay));
+        Run(brain, guard, 89);
+        Assert.Equal(AiState.Glance, brain.State);
+        Run(brain, guard, 1);
+        Assert.Equal((AiState.Job, CharacterAlert.High), (brain.State, brain.Alert.Level));
+    }
+
+    [Fact]
     public void A_glimpse_glances_180_then_forgets_below_the_investigate_level()
     {
         var (brain, guard, konoko, _) = Setup();

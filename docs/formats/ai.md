@@ -209,7 +209,11 @@ or gunshot; a run of six unimportant ones from one cause each within 240 ticks b
 the schedule of §2.1 (every 5 ticks in combat). Only knowledge about its most important contact moves the state
 machine. Glances and looks turn the body (no separate head, §9). The pursuit's checks use straight-line distances:
 before the glance and after it from where the AI stands to the contact, after the look-around and for a new target
-from where it left its job (5b-2: path distances). Wait, Move and Hunt stand still. A dead contact is walked to and
+from where it left its job (5b-2: path distances). New knowledge about the contact it already pursues does not restart
+the pursuit during the first glance (its timer runs out and the after-glance check decides), and otherwise sends it
+there again only if the contact is within the pursuit distance from where it stands: our choice, as the original's
+rule for that case was not available to check [L]; so repeated shots from beyond the pursuit distance draw one glance
+and a return to the job. A lazy glance's turn is measured against the glance direction when it starts. Wait, Move and Hunt stand still. A dead contact is walked to and
 looked at for InvestigateBodyDelay, then the AI returns to its job (the original went back to the body again and again
 [L]: fixed). Characters without a CHAR placement get the original's defaults [L]: alert lull / lull / low / medium,
 pursuit Move / Forget / Hunt / Look, ReturnToJob, the built-in combat profile. Non-combatants neither fight nor pursue

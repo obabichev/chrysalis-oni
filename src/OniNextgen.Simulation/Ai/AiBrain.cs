@@ -33,7 +33,9 @@ public readonly record struct AiDecision(AiState State, Vector3? MoveTo, bool Ru
 /// profile's pursuit distance, else a <see cref="AiState.Glance"/> towards it for <see cref="GlanceTicks"/> (a lazy one
 /// below medium alert: it does not look again until its body has turned or the glance is over), after which it goes
 /// there if its alert is at least the CHAR's investigate level and the contact within the pursuit distance, else it
-/// forgets. Reaching the contact (within <see cref="ArriveDistance"/>) starts a <see cref="LookAroundTicks"/> look-around;
+/// forgets. New knowledge about the focus while glancing or pursuing does not restart a pursuit during the timed
+/// glance; otherwise it goes there again if it would pursue from where it stands; a new, more important contact is
+/// measured from where it left its job. Reaching the contact (within <see cref="ArriveDistance"/>) starts a <see cref="LookAroundTicks"/> look-around;
 /// then, if it would still pursue (alert and distance from where it left its job), the CHAR's pursuit mode for the
 /// contact's strength and alert takes over; a forgotten contact runs the lost behaviour (return to the job, keep
 /// looking, or run for an alarm if it was ever certain of the enemy). A contact's decay pauses while the AI goes to it
@@ -509,15 +511,17 @@ public sealed class AiBrain
     private void NotifyPursuit(AiContact contact)
     {
         NotifyCasual(contact);
-        if (State is not (AiState.Glance or AiState.Pursuit)) return;
+        if (contact != Knowledge.Top || State is not (AiState.Glance or AiState.Pursuit)) return;
         _pursueDanger = Alert.Level >= CharacterAlert.Medium;
         var best = Knowledge.Top;
         if (best != Focus)
         {
             if (best is not { Priority: >= ContactPriority.Hostile, Strength: > ContactStrength.Forgotten }) return;
-            Focus = best;   // a new, more important threat
+            Focus = best;   // a new, more important threat: measured from where it left its job
+            if (!DesirePursuit(Check.ChangeTarget)) return;
         }
-        if (!DesirePursuit(Check.ChangeTarget)) return;
+        // The same focus: no restart during a timed glance; otherwise measured from where it stands.
+        else if (State == AiState.Glance || !DesirePursuit(Check.Initial)) return;
         _body = _lookAround = false;
         Delay = 0;
         Mode = CharacterPursuit.GoTo;
@@ -566,6 +570,8 @@ public sealed class AiBrain
         }
         ChangeMode();
         BeginMode();
+        // The last Think's turn state is stale (a job decision counts as turned): measure it against the glance.
+        if (VisionDelay > 0) _turned = MathF.Abs(Wrap(_scanBase - Facing)) < TurnedTolerance;
     }
 
     /// <summary>Starts <see cref="Mode"/>.</summary>
