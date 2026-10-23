@@ -116,6 +116,23 @@ public static class CharacterBuilder
         return built;
     }
 
+    /// <summary>
+    /// A pre-placed corpse (CRSA, scripted-characters.md §10.2): one node per body part, each placed by its stored
+    /// level-space matrix (rotation × class scale, then the part's origin); static, no hierarchy, no animation.
+    /// </summary>
+    public static Node3D InstantiateCorpse(CharacterAssets assets, System.Numerics.Matrix4x4[] pose, string name)
+    {
+        var root = new Node3D { Name = name };
+        int count = System.Math.Min(pose.Length, assets.Meshes.Length);
+        for (int i = 0; i < count; i++)
+            root.AddChild(new MeshInstance3D
+            {
+                Name = assets.Character.Body.Parts[i].Name, Mesh = assets.Meshes[i], MaterialOverride = assets.Materials[i],
+                Transform = LevelObjectsView.ToGodot(pose[i]),
+            });
+        return root;
+    }
+
     /// <summary>A part mesh (an M3GM: body parts, weapons, particle geometry) in engine space as one triangle surface.</summary>
     internal static ArrayMesh BuildMesh(PartMesh part)
     {

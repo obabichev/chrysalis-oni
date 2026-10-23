@@ -373,7 +373,11 @@ corpse (`generic_male_1` at (419, 51, −627)), so the 19 newest dead bodies rem
 (`bd_4`, `bd_5`), 18 dynamic. A 20th death recycles the oldest dynamic slot. `combat.md` R-Death said bodies fade
 out after 7200 ticks over 180; corrected there in milestone 5a. The pre-placed corpses are drawn: their CRSA poses
 decode (19 part matrices in level space per corpse, translations within a body length of the pelvis, rows scaled by
-the class's scale, 0.966 for level 1's `generic_male_1`; milestone 5a Task 4).
+the class's scale, 0.966 for level 1's `generic_male_1`; milestone 5a Task 4). Level 1's corpse is the dead agent
+Chang in bay 3 (vanilla's editor name `lvl_1_Bay3_Cop_A_corpse`), the body Konoko finds before `checkLSI`; level 2's
+are two dead scientists. Playtest 2 found that milestone 5a decoded them but never drew them (only Chang's drops lay
+there): Play now loads each corpse's class (`LevelData.CorpseClasses`; none of them is a placement's class) and draws
+every body part at its stored matrix, static, for the whole level, no collision (they hold the ring's fixed slots).
 
 `chr_death_lock c 1`: the character still dies (scripts, drops, death animation, removed from the living) but never
 becomes a corpse or is deleted; `chr_set_health c n` (n > 0) brings it back. Level 1's dummies use exactly this.

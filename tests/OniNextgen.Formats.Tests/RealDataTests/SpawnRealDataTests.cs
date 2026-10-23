@@ -126,4 +126,29 @@ public class SpawnRealDataTests(ITestOutputHelper output)
             output.WriteLine($"{set}: {rates.Count} classes, hypo rate {Fighter.HypoTicks}");
         }
     }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Every_pre_placed_corpse_of_levels_1_and_2_has_its_character_loaded_to_be_drawn()
+    {
+        // Playtest 2: Chang's body (level 1's CRSA corpse, bay 3) was decoded but never drawn. Its class is not a
+        // placement's, so it is loaded for the corpse alone; level 2's bd_4/bd_5 likewise.
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            foreach (var number in new[] { 1, 2 })
+            {
+                using var level = LevelDataLoader.Load(data, number, Armory.Load(data));
+                var placed = level.Characters.Corpses.Placed;
+                Assert.NotEmpty(placed);
+                foreach (var corpse in placed)
+                {
+                    Assert.NotNull(corpse.BonePose);
+                    var character = level.CorpseClasses[corpse.ClassName];
+                    Assert.Equal(corpse.BonePose!.Length, character.Body.Parts.Count);
+                    output.WriteLine($"{set} level {number}: {corpse.ClassName} at {corpse.Position}");
+                }
+                Assert.Equal(placed.Select(p => p.ClassName).Distinct().Order(), level.CorpseClasses.Keys.Order());
+            }
+        }
+    }
 }

@@ -59,6 +59,7 @@ public partial class PlayMode : Node3D
     private WeaponAssets _weaponAssets = new(Armory.Empty);
     private ParticleView? _particles;
     private LevelObjectsView? _objects;
+    private Node3D? _corpses;
     private SoundPlayer _sound = null!;
     private HudLayer _hudLayer = null!;
     private TextConsoleScreen _consoleScreen = null!;
@@ -299,6 +300,7 @@ public partial class PlayMode : Node3D
         AddChild(_objects);
         _objects.Build(_levelWorld, textures);
         _objects.SetVolumesVisible(level?.CollisionVisible == true);
+        BuildCorpses(data);
         _sound.Attach(_levelWorld);
         _script = script;
         _scriptTick = 0;
@@ -445,6 +447,8 @@ public partial class PlayMode : Node3D
         _particles = null;
         _objects?.QueueFree();
         _objects = null;
+        _corpses?.QueueFree();
+        _corpses = null;
         _assets.Clear();
         _collision?.Free();
         _collision = null;
@@ -575,13 +579,37 @@ public partial class PlayMode : Node3D
                 AddView(fighter, combatClass.Character);
     }
 
-    private void AddView(Fighter fighter, Character character)
+    /// <summary>
+    /// The level's pre-placed corpses (CRSA; level 1: the dead agent in bay 3, level 2: two bodies) lie where the data
+    /// poses them for the whole level: they hold the corpse ring's fixed slots, which dying characters never recycle
+    /// (scripted-characters.md §10.2).
+    /// </summary>
+    private void BuildCorpses(LevelData data)
+    {
+        _corpses = new Node3D { Name = "Corpses" };
+        AddChild(_corpses);
+        int index = 0;
+        foreach (var corpse in data.Characters.Corpses.Placed)
+        {
+            index++;
+            if (corpse.BonePose is not { } pose || !data.CorpseClasses.TryGetValue(corpse.ClassName, out var character)) continue;
+            _corpses.AddChild(CharacterBuilder.InstantiateCorpse(AssetsOf(character), pose, $"corpse{index}_{corpse.ClassName}"));
+        }
+    }
+
+    private CharacterAssets AssetsOf(Character character)
     {
         if (!_assets.TryGetValue(character, out var assets))
         {
             _assets[character] = assets = CharacterBuilder.Prepare(character, _textures);
             assets.SetLit(_lit);
         }
+        return assets;
+    }
+
+    private void AddView(Fighter fighter, Character character)
+    {
+        var assets = AssetsOf(character);
         var made = new FighterView(fighter, assets, _weaponAssets, this);
         _views.Add(made);
         _viewOf[fighter] = made;

@@ -27,6 +27,12 @@ public sealed class LevelData : IDisposable
     /// <summary>The classes of the placements and of the legacy setups, by class name, loaded with their animations.</summary>
     public IReadOnlyDictionary<string, CombatClass> Classes { get; init; } = new Dictionary<string, CombatClass>();
 
+    /// <summary>
+    /// The characters of the pre-placed corpses (CRSA, scripted-characters.md §10.2), by class name: the placed class's
+    /// when it is one, else loaded for the corpse alone. A class found nowhere is absent (its corpse is not drawn).
+    /// </summary>
+    public IReadOnlyDictionary<string, Character> CorpseClasses { get; init; } = new Dictionary<string, Character>();
+
     /// <summary>What the world spawns for each class name (<see cref="FighterSetup.From(CombatClass)"/> of <see cref="Classes"/>).</summary>
     public IReadOnlyDictionary<string, FighterSetup> Setups { get; init; } = new Dictionary<string, FighterSetup>();
 
@@ -101,6 +107,7 @@ public static class LevelDataLoader
         IReadOnlyList<WeaponPlacement> weapons;
         IReadOnlyList<PowerUpPlacement> powerUps;
         var classes = new Dictionary<string, CombatClass>(StringComparer.Ordinal);
+        var corpseClasses = new Dictionary<string, Character>(StringComparer.Ordinal);
         GameSoundSources gameSounds;
         var text = GameTextLoader.Load(data, level, options.TextEncoding, load);
         var scripts = options.Scripts && ScriptFolder.Find(data.Folder, geometry.Name) is { } folder ? ScriptFolder.Load(folder) : null;
@@ -120,6 +127,13 @@ public static class LevelDataLoader
             foreach (string name in names.Distinct(StringComparer.Ordinal))
                 if (CharacterLoader.Find(files, name) is { } oncc)
                     classes[name] = CombatClassLoader.Load(files, oncc, load, animations, bodies);
+            foreach (var corpse in characters.Corpses.Placed)
+            {
+                string name = corpse.ClassName;
+                if (corpse.BonePose is null || corpseClasses.ContainsKey(name)) continue;
+                if (classes.TryGetValue(name, out var placed)) corpseClasses[name] = placed.Character;
+                else if (CharacterLoader.Find(files, name) is { } oncc) corpseClasses[name] = CharacterLoader.Load(files, oncc, load, bodies);
+            }
             progress?.Invoke(0.9f);
             gameSounds = GameSoundSourcesLoader.Load(data, files, classes.Keys);
             scriptAnimations = LoadScriptAnimations(files, scripts, classes.Values);
@@ -134,7 +148,7 @@ public static class LevelDataLoader
         return new LevelData
         {
             Number = level, Name = geometry.Name, Level = geometry, Objects = objects, Characters = characters,
-            Placements = placements, Classes = classes,
+            Placements = placements, Classes = classes, CorpseClasses = corpseClasses,
             Setups = classes.ToDictionary(c => c.Key, c => FighterSetup.From(c.Value), StringComparer.Ordinal),
             Weapons = weapons, PowerUps = powerUps, Armory = armory,
             Particles = ParticleLibrary.Load(armory.Particles.Records, armory.Particles.Roots, armory.Impacts,
