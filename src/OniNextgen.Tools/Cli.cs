@@ -17,6 +17,8 @@ public static class Cli
           dump <level> <index|name>         hex dump of one instance (offsets include the 8-byte header)
           export-textures <level> <outDir>  the level's environment textures as PNG
           export-obj <level> <outDir>       the level's geometry as OBJ + MTL + PNG
+          nav-align <level> [--scan]        BNV grid alignment against the level geometry (ai.md §5); --scan
+                                            tries cell offsets of -4..4 units
           chars                             character classes with body, texture and animation counts
           anims <class> [--level N]         the class's animations, merged through its collection's parents
           export-char <class> <outDir> [--anim NAME] [--frame N] [--level N]
@@ -35,6 +37,7 @@ public static class Cli
         string? anim = TakeOption(rest, "--anim");
         int? frame = ParseOptionalInt(TakeOption(rest, "--frame"), "--frame");
         int? classLevel = ParseOptionalInt(TakeOption(rest, "--level"), "--level");
+        bool scan = rest.Remove("--scan");
         if (rest.Count < 1) throw new UsageException("missing command");
         if (string.IsNullOrWhiteSpace(folder)) throw new UsageException("no data folder: pass --data or set ONI_DATA");
 
@@ -66,6 +69,7 @@ public static class Cli
             case "dump": WithFile(data, level, file => Dump(file, Arg(rest, 2, "<index|name>"), output)); break;
             case "export-textures": ExportTextures(data, RequireLevel(level), Arg(rest, 2, "<outDir>"), output); break;
             case "export-obj": ExportObj(data, RequireLevel(level), Arg(rest, 2, "<outDir>"), output); break;
+            case "nav-align": NavAlignment.Run(data, RequireLevel(level), output, scan); break;
             default: throw new UsageException($"unknown command '{rest[0]}'");
         }
         return 0;
