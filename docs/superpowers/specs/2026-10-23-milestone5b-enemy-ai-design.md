@@ -1,7 +1,7 @@
 # Milestone 5b: Enemy AI — Design
 
 - **Date:** 2026-10-23
-- **Status:** Draft, waiting for the user's review
+- **Status:** Approved 2026-10-23
 - **Project:** oni-nextgen (working name)
 - **Builds on:** milestones [4](2026-10-12-milestone4-melee-combat-design.md), [4b](2026-10-18-milestone4b-firearms-design.md)
   and [5a](2026-10-20-milestone5a-scripting-design.md). Their principles, layering (Formats → Simulation → Godot
