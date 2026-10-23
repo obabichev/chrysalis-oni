@@ -8,11 +8,14 @@ namespace OniNextgen.Formats.Tests.Templates;
 
 public class ImpactTableTests
 {
-    /// <summary>An EINO block (particles.md §1.6) holding <paramref name="effects"/>; sounds are numbered in order of use.</summary>
+    /// <summary>
+    /// An EINO block (particles.md §1.6) holding <paramref name="effects"/>; an effect with a sound or an AI sound gets a
+    /// sound record (named by its sound, "" without one), numbered in order of use.
+    /// </summary>
     private static byte[] Eino(string[] impacts, string[] materials, params ImpactEffect[] effects)
     {
         var particles = effects.SelectMany(e => e.Particles).ToList();
-        var sounds = effects.Where(e => e.Sound is not null).Select(e => e.Sound!).ToList();
+        var sounds = effects.Where(HasRecord).ToList();
         var w = new PayloadWriter().At(8).FixedString("EINO", 4).Int32(0).Int32(2)
             .Int32(impacts.Length).Int32(materials.Length).Int32(particles.Count).Int32(sounds.Count).Int32(effects.Length).Int32(0);
         foreach (var name in impacts.Concat(materials)) w.FixedString(name, 128).Int32(0);
@@ -24,16 +27,24 @@ public class ImpactTableTests
             else if (p.Location == 4) w.Byte(p.Decal1 ? (byte)1 : (byte)0).Byte(p.Decal2 ? (byte)1 : (byte)0).Int16(0).Int32(0);
             else w.Int32(0).Int32(0);
         }
-        foreach (var s in sounds) w.FixedString(s, 32).Int32(0).Int32(0).Int16(1).Int16(2).Single(100);
+        foreach (var e in sounds)
+        {
+            // Run-time words as the data has them (0xCDCDCDCD, a pointer); flags 0x1 = AI can hear.
+            w.FixedString(e.Sound ?? "", 32).UInt32(0xCDCDCDCD).Int32(0x0124_5678)
+                .UInt16((ushort)(e.AiSound is null ? 0 : 1)).UInt16((ushort)(e.AiSound?.Type ?? AiSoundType.Danger))
+                .Single(e.AiSound?.Radius ?? 100);
+        }
         int first = 0, sound = 0;
         foreach (var e in effects)
         {
             w.Int16((short)e.Impact).Int16((short)e.Material).Int16((short)e.Component).Int16((short)e.Modifier)
-                .Int16((short)e.Particles.Count).Int16(0).Int32(e.Sound is null ? -1 : sound++).Int32(first);
+                .Int16((short)e.Particles.Count).Int16(0).Int32(HasRecord(e) ? sound++ : -1).Int32(first);
             first += e.Particles.Count;
         }
         return w.ToArray();
     }
+
+    private static bool HasRecord(ImpactEffect e) => e.Sound is not null || e.AiSound is not null;
 
     private static ImpactEffectParticle P(string name, int location = 0) =>
         new(name, 3, location, location == 1 ? 0.5f : 0, location == 4, false);
@@ -68,6 +79,58 @@ public class ImpactTableTests
         var wrongTag = Eino(new[] { "Default" }, new[] { "Default" });
         Encoding.ASCII.GetBytes("DBMT").CopyTo(wrongTag, 0);
         Assert.Throws<OniFormatException>(() => Onie.Read(wrongTag, "t.raw"));
+    }
+
+    [Fact]
+    public void Sound_record_ai_fields_decode()
+    {
+        var effects = new[]
+        {
+            new ImpactEffect(0, 0, ImpactComponent.Damage, ImpactModifier.Any, "punch_hit", Array.Empty<ImpactEffectParticle>(),
+                new AiSoundSpec(AiSoundType.Melee, 150)),
+            new ImpactEffect(1, 0, ImpactComponent.Projectile, ImpactModifier.Any, "ricochet", Array.Empty<ImpactEffectParticle>()),
+            new ImpactEffect(1, 1, ImpactComponent.Impact, ImpactModifier.Heavy, "boom", Array.Empty<ImpactEffectParticle>(),
+                new AiSoundSpec(AiSoundType.Gunshot, 150)),
+        };
+
+        var table = Onie.Read(Eino(new[] { "Melee", "w3_phr" }, new[] { "Character", "Default" }, effects), "t.raw");
+
+        Assert.Equal(new AiSoundSpec(AiSoundType.Melee, 150), table.Effects[0].AiSound);
+        Assert.Null(table.Effects[1].AiSound);                       // a record whose AI-can-hear flag is clear
+        Assert.Equal(new AiSoundSpec(AiSoundType.Gunshot, 150), table.Effects[2].AiSound);
+        Assert.Equal((0, 1, 2, 3, 4), ((int)AiSoundType.Unimportant, (int)AiSoundType.Interesting, (int)AiSoundType.Danger,
+            (int)AiSoundType.Melee, (int)AiSoundType.Gunshot));
+    }
+
+    [Fact]
+    public void Ai_sound_without_audio_is_kept()
+    {
+        // Footstep_Run → Footstep; Carpet → Soft → Default. Run has an AI-only record on Default and a quieter one on Carpet.
+        var data = Data(new[] { "Footstep_Run", "Footstep" }, new[] { "Carpet", "Soft", "Default" },
+            new[]
+            {
+                new ImpactEffect(0, 2, ImpactComponent.Damage, ImpactModifier.Any, null, Array.Empty<ImpactEffectParticle>(),
+                    new AiSoundSpec(AiSoundType.Unimportant, 80)),
+                new ImpactEffect(0, 0, ImpactComponent.Damage, ImpactModifier.Any, null, Array.Empty<ImpactEffectParticle>(),
+                    new AiSoundSpec(AiSoundType.Unimportant, 40)),
+                new ImpactEffect(1, 2, ImpactComponent.Impact, ImpactModifier.Any, "step", Array.Empty<ImpactEffectParticle>()),
+                new ImpactEffect(1, 2, ImpactComponent.Impact, ImpactModifier.Heavy, "", Array.Empty<ImpactEffectParticle>(),
+                    new AiSoundSpec(AiSoundType.Interesting, 150)),
+            },
+            new Dictionary<string, string?> { ["Footstep_Run"] = "Footstep", ["Footstep"] = null },
+            new Dictionary<string, string?> { ["Carpet"] = "Soft", ["Soft"] = "Default", ["Default"] = null });
+
+        Assert.Equal("", data.Table.Effects[0].Sound);
+        Assert.Equal(new AiSoundSpec(AiSoundType.Unimportant, 80), data.Table.Effects[0].AiSound);
+        Assert.Equal(new[] { new AiSoundSpec(AiSoundType.Unimportant, 80) }, data.AiSounds("Footstep_Run", "Soft", ImpactModifier.Any));
+        Assert.Equal(new[] { new AiSoundSpec(AiSoundType.Unimportant, 40) }, data.AiSounds("Footstep_Run", "Carpet", ImpactModifier.Light));
+        Assert.Equal(new[] { "step" }, data.Sounds("Footstep_Run", "Carpet", ImpactModifier.Light));
+        // Heavy: the exact Impact entry wins over Any, so its AI noise counts and its empty name plays nothing;
+        // components come in enum order (Impact, then Damage).
+        Assert.Equal(new[] { new AiSoundSpec(AiSoundType.Interesting, 150), new AiSoundSpec(AiSoundType.Unimportant, 40) },
+            data.AiSounds("Footstep_Run", "Carpet", ImpactModifier.Heavy));
+        Assert.Empty(data.Sounds("Footstep_Run", "Carpet", ImpactModifier.Heavy));
+        Assert.Empty(data.AiSounds("unknown", "Carpet", ImpactModifier.Any));
     }
 
     [Fact]

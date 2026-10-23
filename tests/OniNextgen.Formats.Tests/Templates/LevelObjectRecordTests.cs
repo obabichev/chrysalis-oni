@@ -211,4 +211,37 @@ public class LevelObjectRecordTests
         Assert.Empty(records.Issues);
         Assert.Empty(LevelObjectRecords.Empty.Doors);
     }
+
+    /// <summary>A DOOR class (128 bytes, level-objects.md §2.2) with the given AI-noise fields and no animation.</summary>
+    private static byte[] DoorClassPayload(float muffle, uint allow, uint aiType, float aiRadius) =>
+        new PayloadWriter().At(0x14).Single(muffle).UInt32(allow).UInt32(aiType).Single(aiRadius)
+            .FixedString("door2_shrt", 32).FixedString("door3_shrt", 32).At(0x80).ToArray();
+
+    [Fact]
+    public void Door_class_ai_sound_fields_decode()
+    {
+        var b = new DatFileBuilder();
+        b.Add("DOOR", "DOORswing", DoorClassPayload(0.5f, 2, 1, 100));
+        b.Add("DOOR", "DOORplain", DoorClassPayload(0.5f, 2, uint.MaxValue, 100));
+        b.Add("DOOR", "DOORshout", DoorClassPayload(0, 1, uint.MaxValue, 0));
+        b.Add("DOOR", "DOORsealed", DoorClassPayload(1, 3, uint.MaxValue, 0));
+        var file = InstanceFile.Parse("level0_Final.dat", b.Build());
+        var files = new LevelFiles(file, file);
+
+        var swing = ObjectClasses.Door(files, "swing")!;
+        var plain = ObjectClasses.Door(files, "plain")!;
+        var shout = ObjectClasses.Door(files, "shout")!;
+        var sealedDoor = ObjectClasses.Door(files, "sealed")!;
+
+        Assert.Equal((AiSoundType.Interesting, 100f, DoorSoundAllow.Gunfire, 0.5f),
+            ((AiSoundType)swing.AiSoundType!, swing.AiSoundRadius, swing.AiSoundAllow, swing.AiSoundAttenuation));
+        Assert.Equal(("door2_shrt", "door3_shrt"), (swing.OpenSound, swing.CloseSound));
+        Assert.Null(plain.AiSoundType);
+        Assert.Equal(new[] { AiSoundType.Gunshot }, Enum.GetValues<AiSoundType>().Where(swing.Passes));
+        Assert.Equal(new[] { AiSoundType.Danger, AiSoundType.Melee, AiSoundType.Gunshot }, Enum.GetValues<AiSoundType>().Where(shout.Passes));
+        Assert.DoesNotContain(Enum.GetValues<AiSoundType>(), sealedDoor.Passes);
+        Assert.True(Enum.GetValues<AiSoundType>().All((swing with { AiSoundAllow = DoorSoundAllow.All }).Passes));
+        Assert.Equal((2f, 1f), (swing.AiSoundDistanceFactor!.Value, shout.AiSoundDistanceFactor!.Value));
+        Assert.Null(sealedDoor.AiSoundDistanceFactor);
+    }
 }
