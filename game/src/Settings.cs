@@ -8,7 +8,7 @@ namespace OniNextgen.Game;
 /// subtitles and the objective target marker (on by default, R-SubtitlesOn); a text encoding overriding R-TextEncoding
 /// (e.g. <c>windows-1252</c>; empty = detect); the HUD (docs/formats/hud.md): the dials' size (R-HudScale, 0.3–1.5 ×
 /// the height / 480), the dials' sides swapped (R-HudSides), the enemy health bars (R-EnemyBar) and the classic bitmap
-/// font (R-OniFont).
+/// font (R-OniFont); play: the original's automatic reload on a press on an empty magazine (R-ManualReload).
 /// </summary>
 public sealed class Settings
 {
@@ -33,6 +33,12 @@ public sealed class Settings
 
     /// <summary>R-OniFont: the decoded bitmap Tahoma even where the system has Tahoma.</summary>
     public bool ClassicBitmapFont { get; set; }
+
+    /// <summary>
+    /// R-ManualReload. Original: a press on an empty magazine reloads when a spare is carried (holding the trigger
+    /// through the last round only clicks). Remaster (false, default): the player reloads with R only.
+    /// </summary>
+    public bool AutoReload { get; set; }
 
     public const float DefaultHudScale = 0.6f, MinHudScale = 0.3f, MaxHudScale = 1.5f;
 
@@ -72,6 +78,7 @@ public sealed class Settings
             settings.HudMirror = config.GetValue("hud", "mirror", false).AsBool();
             settings.EnemyBars = config.GetValue("hud", "enemy_bars", true).AsBool();
             settings.ClassicBitmapFont = config.GetValue("text", "classic_bitmap_font", false).AsBool();
+            settings.AutoReload = config.GetValue("play", "auto_reload", false).AsBool();
             var encoding = config.GetValue("text", "text_encoding", "").AsString();
             settings.TextEncoding = encoding.Length > 0 ? encoding : null;
         }
@@ -93,6 +100,7 @@ public sealed class Settings
         config.SetValue("hud", "scale", HudScale);
         config.SetValue("hud", "mirror", _savedMirror ?? HudMirror);
         config.SetValue("hud", "enemy_bars", EnemyBars);
+        config.SetValue("play", "auto_reload", AutoReload);
         config.Save(FilePath);
     }
 

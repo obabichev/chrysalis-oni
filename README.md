@@ -100,7 +100,8 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
   - Weapons (Oni's layout): left click fires while a weapon is drawn (hold for automatic weapons; the Campbell
     Equalizer, `w1_tap`, fires one shot per click), middle click fires
     the secondary mode (only Barabas's Wave Motion Cannon, `w11_ba1`, has one), R reloads (a spare clip or energy cell
-    is spent; firing on an empty magazine, or holding the trigger through the last shot, reloads too), Q picks up the
+    is spent; only R reloads: an empty weapon clicks and its ammo number pulses red with an "R" until you reload —
+    the setting `auto_reload` brings back Oni's reload on a click on an empty magazine), Q picks up the
     weapon or ammo she stands next to (a held weapon is dropped for it), otherwise holsters or draws her weapon, E drops
     it. B (a testing aid) lays every real weapon (w1–w9, w11) in a row on the floor in front of her, full, each with two
     spare clips or cells; B again replaces the row. F punches with a gun drawn (a rifle butt-strikes). You aim with the camera: shots go to where the crosshair at
@@ -139,7 +140,8 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
     e.g. `windows-1252` for an English data set that is detected wrongly) and `classic_bitmap_font` (true: the data's
     own bitmap Tahoma even where the system has Tahoma; without Tahoma, as on Linux, it is used anyway), and `[hud]`
     `target_marker` (true/false), `enemy_bars` (true/false), `scale` (the dials' size, 0.3–1.5, default 0.6) and
-    `mirror` (true: health on the left, the weapon on the right).
+    `mirror` (true: health on the left, the weapon on the right), and `[play]` `auto_reload` (true: as in Oni, a click
+    on an empty magazine reloads when she carries a spare; default false: only R reloads).
 - **Characters**: pick a class and an animation (type in the filter box). Space play/pause, Left/Right step a frame,
   the slider sets the speed (0.1×–2×), Loop and Root motion check boxes, L lighting, right mouse drag orbits, the wheel
   zooms, Esc goes back. Overlay animations (recoils, hits) play on top of the idle.

@@ -35,6 +35,28 @@ public class SoundClosureRealDataTests(ITestOutputHelper output)
     }
 
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Only_the_two_pistols_have_a_dry_fire_click_and_it_plays_in_levels_1_and_2()
+    {
+        // R-ManualReload: an empty pull without a reload plays the weapon's EmptyWeaponSound (weapons.md, ONWC 0x6D8).
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var armory = Armory.Load(data);
+            var clicking = armory.Weapons.Values.Where(w => w.Data.EmptyWeaponSound.Length > 0).ToList();
+            Assert.Equal(new[] { "w1_tap", "w2_sap" }, clicking.Select(w => w.Name).Order());
+            Assert.All(clicking, w => Assert.Equal("weapon_empty", w.Data.EmptyWeaponSound));
+            foreach (var number in new[] { 1, 2 })
+            {
+                using var level = LevelDataLoader.Load(data, number, armory);
+                var impulse = level.Sounds.Impulse("weapon_empty");
+                Assert.NotNull(impulse);
+                Assert.NotEmpty(level.Sounds.Closure(Array.Empty<string>(), new[] { "weapon_empty" }));
+                output.WriteLine($"{set} L{number}: weapon_empty → group {impulse!.Group}");
+            }
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
     public void Level_1s_opening_cues_its_music_dialogue_and_particle_ambients_and_silence_never_changes_the_world()
     {
         foreach (var (set, folder) in RealData.DataSets())

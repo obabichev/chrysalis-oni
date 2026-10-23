@@ -197,7 +197,8 @@ public sealed class HudDials
 
     /// <summary>
     /// R-AmmoNumber [R, modern]: beside the weapon dial, toward the screen centre, the magazine in a large bold numeral
-    /// with "/magazine" small after it and the spare clips or cells below in their colour; red when empty, a spinner
+    /// with "/magazine" small after it and the spare clips or cells below in their colour; red when empty (pulsing, with
+    /// an "R" after the spares, while a spare could reload it: R-ManualReload), a spinner
     /// while reloading, dimmed while holstered, ∞ for infinite magazines; nothing without a weapon or while the help shows.
     /// </summary>
     private void DrawAmmoNumber(CanvasItem c, HudFrame f, Fighter player)
@@ -211,7 +212,13 @@ public sealed class HudDials
         float alpha = (player.Holstered ? 0.55f : 1) * Flash(f, "ammo");
         float edge = right ? WeaponCentre.X - (HudDial.Size / 2 + 6) * s : WeaponCentre.X + (HudDial.Size / 2 + 6) * s;
         float baseline = WeaponCentre.Y + 6 * s;
-        var colour = weapon.Magazine == 0 && !weapon.InfiniteAmmo ? new Color(1f, 0.25f, 0.15f, alpha) : new Color(1, 1, 1, alpha);
+        bool cells = weapon.Class.UsesCells;
+        int spares = player.Inventory.Spares(cells);
+        bool empty = weapon.Magazine == 0 && !weapon.InfiniteAmmo;
+        // R-ManualReload: an empty magazine with a spare carried waits for R, so the red number pulses (steady red: no spare).
+        bool reloadable = empty && !player.Reloading && weapon.CanReload(spares);
+        float pulse = reloadable ? 0.55f + 0.45f * Mathf.Cos((float)(Time.GetTicksMsec() % 800 / 800.0 * Mathf.Tau)) : 1;
+        var colour = empty ? new Color(1f, 0.25f * pulse, 0.15f * pulse, alpha * (0.4f + 0.6f * pulse)) : new Color(1, 1, 1, alpha);
         var shadow = new Color(0, 0, 0, 0.7f * alpha);
         bool infinite = InfiniteMagazine(weapon) || weapon.InfiniteAmmo;
         string magazine = Cached(ref _maxText, (int)weapon.Class.Data.MaxShots, "/");
@@ -229,8 +236,6 @@ public sealed class HudDials
                 new Color(0.75f, 0.75f, 0.8f, alpha));
         }
         // Spares below: the clips' or cells' count in their colour, or a spinner while reloading.
-        bool cells = weapon.Class.UsesCells;
-        int spares = player.Inventory.Spares(cells);
         float line = baseline + spareFont.Height + 2 * s;
         // Light, saturated and shadowed so the count reads on any background (the user found the old meter hard to read).
         var spareColour = (cells ? Cells : Ammo).Lightened(0.45f) with { A = alpha };
@@ -248,6 +253,13 @@ public sealed class HudDials
         c.DrawRect(new Rect2(mark - new Vector2(3, 4.5f) * s, new Vector2(6, 9) * s), spareColour);
         c.DrawString(spareFont.Font, new Vector2(labelX, line) + Vector2.One * s, label, HorizontalAlignment.Left, -1, spareFont.Size, shadow);
         c.DrawString(spareFont.Font, new Vector2(labelX, line), label, HorizontalAlignment.Left, -1, spareFont.Size, spareColour);
+        if (!reloadable) return;
+        // The key to press, after the spares (before them on the mirrored side).
+        const string key = "R";
+        float keyX = right ? labelX - spareFont.Width(key) - 8 * s : labelX + spareFont.Width(label) + 8 * s;
+        var keyColour = new Color(1, 1, 1, alpha * (0.4f + 0.6f * pulse));
+        c.DrawString(spareFont.Font, new Vector2(keyX, line) + Vector2.One * s, key, HorizontalAlignment.Left, -1, spareFont.Size, shadow);
+        c.DrawString(spareFont.Font, new Vector2(keyX, line), key, HorizontalAlignment.Left, -1, spareFont.Size, keyColour);
     }
 
     private (int Value, string Text) _roundsText = (int.MinValue, ""), _maxText = (int.MinValue, ""), _sparesText = (int.MinValue, "");

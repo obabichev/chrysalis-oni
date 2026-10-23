@@ -98,6 +98,12 @@ public sealed record LevelWorldOptions
     /// <summary>R-FlipPhysics option for the player (<c>--flip-lift</c>).</summary>
     public bool FlipLift { get; init; }
 
+    /// <summary>
+    /// R-ManualReload: the player reloads on a press on an empty magazine, as in the original (the AutoReload setting);
+    /// false (default): only with the reload key.
+    /// </summary>
+    public bool AutoReload { get; init; }
+
     /// <summary>Where the player starts instead of her placement (feet in Oni units, facing in radians; <c>--spawn</c>).</summary>
     public (Vector3 Position, float Facing)? PlayerStart { get; init; }
 
@@ -547,6 +553,7 @@ public sealed class LevelWorld
         PlayerBrain.Reset();
         var player = Combat.Spawn(setup, position, facing, PlayerBrain, (int)CharacterTeam.Konoko,
             setup.Stats.Health + placement.AdditionalHealth, SpawnSearch);
+        player.ReloadRule = Options.AutoReload ? ReloadRule.Original : ReloadRule.Manual;   // R-ManualReload
         Data.Armory.Equip(player, placement, player: true);
         Register(player, placement.Name, placement.Scripts);
         Characters.AdoptPlayer(player, placement);

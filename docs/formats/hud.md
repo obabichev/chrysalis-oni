@@ -208,7 +208,8 @@ and row 52, stretched [D: read inclusively, column 89 adds stray decoration texe
   additive) because its marks are weapon-specific; the icon too.
 - **R-AmmoNumber [R, modern].** Beside the weapon dial (towards the screen centre), the magazine count in a large
   bold numeral (Tahoma at ≈ 0.28·dial height) with "/MaxShots" small after it and the spare clips or cells below
-  ("+n" with a mark in the clip/cell colour); red when empty, a spinner replaces the spares while reloading, dimmed
+  ("+n" with a mark in the clip/cell colour); red when empty (pulsing, with an "R" after the spares, while a carried
+  spare could reload it: the player reloads with R only, R-ManualReload), a spinner replaces the spares while reloading, dimmed
   while holstered. Hidden with no weapon carried and while the help labels show. Infinite magazines (9999, or the
   CHAR's InfiniteAmmo) show a drawn ∞.
 - **R-HealthDial.** As §2.2 including fore/after-shadow, the ramp, the low-health pulse, 6 hypo marks (a 7th hypo

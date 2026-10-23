@@ -128,7 +128,7 @@ public sealed partial class SoundPlayer : Node
         var (ambients, impulses) = SoundState.ScriptSounds(world.Data.Scripts);
         var sources = world.Data.GameSounds;
         var closure = library.Closure(ambients.Concat(sources.Placed.Select(p => p.Ambient)).Concat(sources.Ambients),
-            impulses.Concat(sources.Impulses)).Where(library.HasSample).ToList();
+            impulses.Concat(sources.Impulses).Concat(EmptyWeaponSounds(world.Data.Armory))).Where(library.HasSample).ToList();
         _preload = Task.Run(() =>
         {
             var clock = Stopwatch.StartNew();
@@ -143,6 +143,10 @@ public sealed partial class SoundPlayer : Node
             }
         });
     }
+
+    /// <summary>The weapons' dry-fire clicks (ONWC EmptyWeaponSound, R-ManualReload): decoded with the level, not on the first click.</summary>
+    private static IEnumerable<string> EmptyWeaponSounds(Armory armory) =>
+        armory.Weapons.Values.Select(w => w.Data.EmptyWeaponSound).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Stops every sound and forgets the world (before its level data is disposed).</summary>
     public void Detach()
