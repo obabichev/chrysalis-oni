@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using OniNextgen.Formats.Templates;
 using OniNextgen.Scripting;
 
 namespace OniNextgen.Simulation;
@@ -19,15 +20,20 @@ namespace OniNextgen.Simulation;
 /// her move: <c>input 1</c>, no cutscene), <c>skippable</c> (a skip is offered), <c>stalled COMMAND</c> (a script task
 /// waits in that command, e.g. <c>chr_wait_animtype</c>: the lesson is ready for the move; not the stall the last such
 /// wait saw), <c>enabled VOLUME</c> (the trigger volume is enabled), <c>active CONSOLE</c> (the console can be used:
-/// active and not used).</item>
+/// active and not used), <c>aware CHARACTER KEYWORD</c> (the scripted AI's awareness, alert or state: see
+/// <see cref="AwareKeywords"/>; false while the character is gone, dead or not a scripted AI).</item>
+/// <item><c>hold CHARACTER KEYWORD for TICKS</c>: a watch that starts now and lasts TICKS ticks while the steps after it
+/// run: the run fails, naming the hold's line, on the first tick the condition (as <c>wait aware</c>) does not hold, and
+/// it finishes only when every hold has run out.</item>
 /// <item><c>input SCRIPT</c>: an <see cref="InputScript"/> fragment, directions relative to her facing when it starts.</item>
 /// <item><c>turn DEGREES</c>: the mouse turns the camera (positive: left) until the next input step; while the scripts
 /// lock the movement keys this turns her (R-MouseTurn).</item>
 /// <item><c>console LINE</c>: one line of BSL run as a console line (a cheat); an error fails the run.</item>
 /// <item><c>goto flag ID</c>, <c>goto volume NAME</c>, <c>goto console ID</c>, <c>goto character NAME</c>,
-/// <c>goto point X Y Z</c>: the player is moved there (a cheat): onto the flag facing its way, to the middle of the
-/// volume's floor, in front of the console's marker facing it, <see cref="CharacterDistance"/> units in front of the
-/// living character facing it, or to the point (Oni units, e.g. where an item lies); the camera turns behind her and
+/// <c>goto point X Y Z [FACING]</c>: the player is moved there (a cheat): onto the flag facing its way, to the middle of
+/// the volume's floor, in front of the console's marker facing it, <see cref="CharacterDistance"/> units in front of the
+/// living character facing it, or to the point (Oni units, e.g. where an item lies; facing FACING degrees, the CHAR
+/// convention, when given); the camera turns behind her and
 /// the step ends when she stands on a floor (within <see cref="GotoTimeout"/> ticks).</item>
 /// <item><c>shoot glass FIRST LAST [within TICKS]</c>: with a weapon drawn, she aims at each intact breakable pane of
 /// the quad groups FIRST…LAST in turn (the camera turned toward it) and pulls the trigger every
@@ -58,7 +64,18 @@ public sealed class Playthrough
     /// <summary>How far in front of a console's marker <c>goto console</c> puts her (units; R-Console accepts −2 to 10).</summary>
     public const float ConsoleDistance = 4;
 
-    private enum Kind { Wait, Input, Console, Goto, Use, Skip, Dismiss, Turn, Shoot }
+    /// <summary>
+    /// The keywords of <c>wait aware</c> and <c>hold</c> (ai-check, milestone 5b-1): the awareness mark (<c>unaware</c>:
+    /// none, <c>suspicious</c>: "?" or "!", <c>alerted</c>: "!"; a glance that turns into a fight within a tick or two
+    /// still meets a wait for suspicious), the alert level (<c>lull</c> … <c>high</c>: at least), the state
+    /// (<c>combat</c>, <c>job</c>, <c>glance</c>, <c>pursuit</c>, <c>panic</c>: is).
+    /// </summary>
+    public static readonly IReadOnlyList<string> AwareKeywords = new[]
+    {
+        "unaware", "suspicious", "alerted", "lull", "low", "medium", "high", "combat", "job", "glance", "pursuit", "panic",
+    };
+
+    private enum Kind { Wait, Input, Console, Goto, Use, Skip, Dismiss, Turn, Shoot, Hold }
 
     private sealed record Step(int Line, string Stage, Kind Kind, string[] Args, int Timeout, InputScript? Input = null)
     {
@@ -68,7 +85,7 @@ public sealed class Playthrough
     private static readonly HashSet<string> Conditions = new(StringComparer.Ordinal)
     {
         "volume", "objective", "function", "dead", "alive", "level", "ticks", "modal", "nomodal", "input", "skippable", "stalled",
-        "enabled", "active",
+        "enabled", "active", "aware",
     };
 
     private readonly List<Step> _steps;
@@ -81,6 +98,8 @@ public sealed class Playthrough
     private LevelWorld? _world;
     private readonly SortedSet<string> _stubs = new(StringComparer.Ordinal), _missing = new(StringComparer.Ordinal);
     private readonly List<string> _skips = new();
+    // The running holds: the step and the run tick (Ticks) until which it must hold.
+    private readonly List<(Step Step, int Until)> _holds = new();
 
     private Playthrough(List<Step> steps, int stages)
     {
@@ -179,7 +198,7 @@ public sealed class Playthrough
                         break;
                     case "goto" when words.Length == 3 && words[1] is "flag" or "console" && Int(words[2]) >= 0:
                     case "goto" when words.Length == 3 && words[1] is "volume" or "character":
-                    case "goto" when words.Length == 5 && words[1] == "point" && words[2..].All(w => float.TryParse(w, NumberStyles.Float, CultureInfo.InvariantCulture, out _)):
+                    case "goto" when words.Length is 5 or 6 && words[1] == "point" && words[2..].All(w => float.TryParse(w, NumberStyles.Float, CultureInfo.InvariantCulture, out _)):
                         steps.Add(new Step(n, stage, Kind.Goto, words[1..], GotoTimeout));
                         break;
                     case "turn" when words.Length == 2 && float.TryParse(words[1], NumberStyles.Float, CultureInfo.InvariantCulture, out _):
@@ -190,6 +209,9 @@ public sealed class Playthrough
                         break;
                     case "use" when words.Length == 1:
                         steps.Add(new Step(n, stage, Kind.Use, Array.Empty<string>(), 0));
+                        break;
+                    case "hold" when words.Length == 5 && words[3] == "for" && Int(words[4]) > 0:
+                        steps.Add(new Step(n, stage, Kind.Hold, new[] { words[1], Keyword(words[2]) }, Int(words[4])));
                         break;
                     case "dismiss" when words.Length == 1:
                         steps.Add(new Step(n, stage, Kind.Dismiss, Array.Empty<string>(), 0));
@@ -210,8 +232,10 @@ public sealed class Playthrough
     private static Step Wait(int n, string stage, string[] words)
     {
         if (words.Length < 2 || !Conditions.Contains(words[1])) throw new FormatException($"unknown wait condition '{string.Join(' ', words.Skip(1))}'");
-        int argc = words[1] is "modal" or "nomodal" or "input" or "skippable" ? 0 : 1;
+        int argc = words[1] switch { "modal" or "nomodal" or "input" or "skippable" => 0, "aware" => 2, _ => 1 };
+        if (words[1] == "aware" && words.Length < 4) throw new FormatException("wait aware needs a character and a keyword");
         if (words.Length < 2 + argc) throw new FormatException($"wait {words[1]} needs a value");
+        if (words[1] == "aware") Keyword(words[3]);
         if (words[1] is "objective" or "level" or "ticks" or "active" && Int(words[2]) < 0) throw new FormatException($"bad number '{words[2]}'");
         int timeout = TimeoutOf(words, 2 + argc);
         if (words[1] == "ticks") timeout = Math.Max(timeout, Int(words[2]) + 1);
@@ -224,6 +248,10 @@ public sealed class Playthrough
         if (words.Length == at + 2 && words[at] == "within" && Int(words[at + 1]) > 0) return Int(words[at + 1]);
         throw new FormatException($"unexpected '{string.Join(' ', words.Skip(at))}' (only 'within TICKS' may follow)");
     }
+
+    private static string Keyword(string word) => AwareKeywords.Contains(word)
+        ? word
+        : throw new FormatException($"unknown awareness keyword '{word}' (known: {string.Join(", ", AwareKeywords)})");
 
     private static int Int(string text) =>
         int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int v) ? v : -1;
@@ -238,6 +266,12 @@ public sealed class Playthrough
         if (!ReferenceEquals(world, _world)) Enter(world, cameraYaw);
         else _ticks++;
         if (Finished || Failed) return null;
+        foreach (var (step, until) in _holds.ToList())
+        {
+            if (_ticks >= until) _holds.Remove((step, until));
+            else if (!Aware(world, step.Args[0], step.Args[1]))
+                return Fail(step, $"broke at level {world.Data.Number} tick {world.Tick} ({Awareness(world, step.Args[0])})");
+        }
         for (int guard = 0; guard < 1000 && _index < _steps.Count; guard++)
         {
             var step = _steps[_index];
@@ -301,7 +335,18 @@ public sealed class Playthrough
                     _yaw += float.Parse(step.Args[0], CultureInfo.InvariantCulture) * MathF.PI / 180;
                     Advance();
                     break;
+                case Kind.Hold:
+                    if (!Aware(world, step.Args[0], step.Args[1]))
+                        return Fail(step, $"broke at level {world.Data.Number} tick {world.Tick} ({Awareness(world, step.Args[0])})");
+                    _holds.Add((step, _ticks + step.Timeout));
+                    Advance();
+                    break;
             }
+        }
+        if (_index >= _steps.Count && _holds.Count > 0)
+        {
+            Status = $"{_holds[0].Step}: {Describe(_holds[0].Step)}";
+            return new PlayerInput(0, 0, _yaw);
         }
         if (_index >= _steps.Count)
         {
@@ -361,6 +406,7 @@ public sealed class Playthrough
         Kind.Goto => "goto " + string.Join(' ', step.Args),
         Kind.Turn => "turn " + step.Args[0],
         Kind.Shoot => $"shoot glass {step.Args[0]} {step.Args[1]}",
+        Kind.Hold => $"hold {step.Args[0]} {step.Args[1]} for {step.Timeout}",
         _ => step.Kind.ToString().ToLowerInvariant(),
     };
 
@@ -395,6 +441,8 @@ public sealed class Playthrough
                 return world.System<TriggerVolumes>().Find(value) is { Enabled: true };
             case "active":
                 return world.Consoles.WithId(Int(value)).Any(c => c.Ready);
+            case "aware":
+                return Aware(world, value, step.Args[2]);
             case "stalled":
                 // A new stall: not the one the last such wait saw (that lesson may still be waiting for its move).
                 var stall = world.Scripts.Tasks.Where(t => t.State == ScriptTaskState.Stalled && t.StalledOn is { } on
@@ -407,6 +455,29 @@ public sealed class Playthrough
                 return false;
         }
     }
+
+    /// <summary>The character's scripted AI, if it is alive and has one.</summary>
+    private static ScriptedBrain? Brain(LevelWorld world, string name) =>
+        world.Characters.Find(BslValue.Of(name)) is { Fighter.Alive: true, Brain: ScriptedBrain brain } ? brain : null;
+
+    /// <summary>Whether the character's AI meets the keyword (<see cref="AwareKeywords"/>).</summary>
+    private static bool Aware(LevelWorld world, string name, string keyword)
+    {
+        if (Brain(world, name) is not { } brain) return false;
+        return keyword switch
+        {
+            "unaware" => brain.Awareness == AiAwareness.Unaware,
+            "suspicious" => brain.Awareness >= AiAwareness.Suspicious,
+            "alerted" => brain.Awareness == AiAwareness.Alerted,
+            "lull" or "low" or "medium" or "high" => brain.Ai.Alert.Level >= Enum.Parse<CharacterAlert>(keyword, ignoreCase: true),
+            _ => brain.State == Enum.Parse<AiState>(keyword, ignoreCase: true),
+        };
+    }
+
+    /// <summary>What a broken hold reports: awareness, state and alert, or that the character is gone.</summary>
+    private static string Awareness(LevelWorld world, string name) => Brain(world, name) is { } brain
+        ? $"{brain.Awareness.ToString().ToLowerInvariant()}, {brain.State.ToString().ToLowerInvariant()}, alert {brain.Ai.Alert.Level.ToString().ToLowerInvariant()}"
+        : "gone, dead or not a scripted AI";
 
     /// <summary>
     /// <c>shoot glass</c>: aims from her head at the first intact pane of the groups (the camera turned that way, so she
@@ -445,7 +516,7 @@ public sealed class Playthrough
                 break;
             case "point":
                 var xyz = target.Split(' ').Select(w => float.Parse(w, CultureInfo.InvariantCulture)).ToArray();
-                (at, facing) = (new Vector3(xyz[0], xyz[1], xyz[2]), player.Facing);
+                (at, facing) = (new Vector3(xyz[0], xyz[1], xyz[2]), xyz.Length == 4 ? xyz[3] * MathF.PI / 180 : player.Facing);
                 break;
             case "character":
                 if (world.Characters.Find(BslValue.Of(target)) is not { } character) return $"no living character '{target}'";

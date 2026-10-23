@@ -152,7 +152,7 @@ public class PlaythroughTests
         world.DebugPrinted += lines.Add;
         var run = Playthrough.Parse(
             "wait stalled chr_wait_animtype\nturn 90\nwait stalled chr_wait_animtype within 120\ninput crouch:20t\n" +
-            "wait active 7 within 120\nwait enabled hall\ngoto character walker\nwait ticks 2\ngoto point 30 5 -20\nwait ticks 1");
+            "wait active 7 within 120\nwait enabled hall\ngoto character walker\nwait ticks 2\ngoto point 30 5 -20 90\nwait ticks 1");
         var konoko = world.Player!;
         var them = world.Characters.Find(BslValue.Of("walker"))!.Fighter;
         int ticks = 0;
@@ -174,6 +174,79 @@ public class PlaythroughTests
         Assert.Equal(new[] { "one", "two" }, lines);   // the second wait needed the second stall, not the first again
         Assert.Equal(30, konoko.Position.X, 3);
         Assert.Equal(-20, konoko.Position.Z, 3);
+        Assert.Equal(MathF.PI / 2, konoko.Facing, 3);   // the point's facing, in degrees
+    }
+
+    /// <summary>A started level with Konoko (invincible) at the origin and a Syndicate guard at (0, 0, 50) facing +X.</summary>
+    private static LevelWorld GuardWorld()
+    {
+        var guard = SpawnTests.Placement(2, "guard") with { Scripts = CharacterScripts.None };
+        var world = LevelWorlds.World(LevelWorlds.Data(new[] { "func void main(void)\n{\nai2_spawn guard\n}" },
+            placements: new[] { LevelWorlds.Player(), guard }));
+        world.Start();
+        world.Scripts.Execute("chr_invincible 0 1");
+        return world;
+    }
+
+    [Fact]
+    public void Wait_aware_parses_and_waits_for_awareness_alert_or_state()
+    {
+        // Alert levels are "at least", states "is"; suspicious is any mark ("?" or "!"); ai2_attack makes the guard fight
+        // at once.
+        var run = Playthrough.Parse(
+            "stage calm\nwait aware guard unaware within 5\nwait aware guard job within 5\nwait aware guard lull within 5\n" +
+            "stage told\nconsole ai2_setalert guard medium\nwait aware guard low within 5\nwait aware guard medium within 5\n" +
+            "stage attacked\nconsole ai2_attack guard konoko\nwait aware guard alerted within 10\nwait aware guard combat within 10\n" +
+            "wait aware guard suspicious within 1\nwait aware guard high within 10");
+        var world = GuardWorld();
+        var guard = (ScriptedBrain)world.Characters.Find(BslValue.Of("guard"))!.Brain;
+        Assert.Equal((AiAwareness.Unaware, AiState.Job, CharacterAlert.Low), (guard.Awareness, guard.State, guard.Ai.Alert.Level));
+        Drive(run, world);
+        Assert.True(run.Finished, run.Status);
+        Assert.Equal((3, 3), (run.StagesDone, run.Stages));
+        Assert.Equal((AiAwareness.Alerted, AiState.Combat), (guard.Awareness, guard.State));
+
+        // A state it is not in times out (a panic is for non-combatants), and so does a missing character.
+        var never = Playthrough.Parse("wait aware guard panic within 20");
+        Drive(never, GuardWorld());
+        Assert.Equal("line 1 (start): wait aware guard panic: timed out after 20 ticks at level 1 tick 20", never.Status);
+        var nobody = Playthrough.Parse("wait aware nobody job within 20");
+        Drive(nobody, GuardWorld());
+        Assert.True(nobody.Failed);
+    }
+
+    [Fact]
+    public void Hold_fails_the_stage_when_the_condition_breaks()
+    {
+        // A hold watches while the steps after it run; the run ends only after it has held its ticks. Konoko is in the
+        // guard's peripheral view (it glances at her 13 ticks in), so it ignores her here.
+        var quiet = Playthrough.Parse("console ai2_makeignoreplayer guard 1\nhold guard unaware for 120\nwait ticks 10");
+        int ticks = Drive(quiet, GuardWorld());
+        Assert.True(quiet.Finished, quiet.Status);
+        Assert.Equal(120, ticks);
+
+        // ai2_attack alerts the guard 20 ticks in: the hold fails at once, naming its line and stage.
+        var broken = Playthrough.Parse("stage sneak\nconsole ai2_makeignoreplayer guard 1\nhold guard unaware for 600\nwait ticks 20\n" +
+                                       "console ai2_attack guard konoko\nwait ticks 100");
+        var world = GuardWorld();
+        ticks = Drive(broken, world);
+        Assert.True(broken.Failed);
+        Assert.Equal(0, broken.StagesDone);
+        Assert.Equal("line 3 (sneak): hold guard unaware for 600: broke at level 1 tick 21 (alerted, combat, alert combat)", broken.Status);
+        Assert.Equal(21, ticks);
+    }
+
+    [Theory]
+    [InlineData("wait aware guard sleepy", "playthrough line 1: unknown awareness keyword 'sleepy' (known: unaware, suspicious, alerted, lull, low, medium, high, combat, job, glance, pursuit, panic)")]
+    [InlineData("wait aware guard", "playthrough line 1: wait aware needs a character and a keyword")]
+    [InlineData("hold guard dozing for 60", "playthrough line 1: unknown awareness keyword 'dozing' (known: unaware, suspicious, alerted, lull, low, medium, high, combat, job, glance, pursuit, panic)")]
+    [InlineData("hold guard job", "playthrough line 1: unknown step 'hold guard job'")]
+    [InlineData("hold guard job for x", "playthrough line 1: unknown step 'hold guard job for x'")]
+    [InlineData("wait aware guard job within", "playthrough line 1: unexpected 'within' (only 'within TICKS' may follow)")]
+    public void Unknown_keyword_is_a_parse_error(string text, string message)
+    {
+        var ex = Assert.Throws<FormatException>(() => Playthrough.Parse(text));
+        Assert.Equal(message, ex.Message);
     }
 
     [Fact]

@@ -229,6 +229,14 @@ Caveats:
   cheats, cutscenes skipped), follows the level's win into level 2 and runs its opening for 600 ticks; it fails on a
   stage that does not complete, any script error, a stub outside the allow-list and, windowed, under 60 FPS.
   `PLAYTHROUGH_HEADLESS=1` runs headless (about 70 s per set); windowed takes about 4½ min per set.
+- `scripts/ai-check.sh`: in levels 1 (from save point 4) and 2 of both data sets, our own scenario files
+  (`scripts/ai-scenarios/level1.txt`, `level2.txt`, identifiers only, in the playthrough's step language plus
+  `wait aware CHARACTER KEYWORD` and `hold CHARACTER KEYWORD for TICKS`) check what the enemies perceive with the levels'
+  scripts running: walking up behind a guard goes unnoticed, sprinting draws a glance and a fight, fighting behind a
+  closed door is not heard but a shot is (the guard investigates, then gives up), console 6's alarm in level 1 and the
+  alarm groups of level 2. One line per level and set (4: `ai level N SET: stages S/S finished at tick T …`); it fails on
+  a stage that does not complete, any script error, a stub outside the allow-list and, windowed, under 60 FPS.
+  `AI_HEADLESS=1` runs headless (about 35 s); windowed takes about 2 min per run.
 
 ## onitool commands
 `dotnet run --project src/OniNextgen.Tools -- [--data <folder>] <command> [args]`
