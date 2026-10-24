@@ -664,13 +664,29 @@ locked door with another way round costs no error; without one the plan fails (`
 steering" as built; a yielding walker re-plans with the blocker stamped at once (`NavSystem.Stamp`); its combat or
 pursuit target (`NavMover.Ignore`, set by the pursuit errand) is neither avoided nor stamped for it.
 
+**As built (5b-2): cost and determinism [D] (`NavRealDataTests`, `NavOverlayTests`, `CheckpointTests`,
+`AiRealDataTests`).** The budget stays 6,000 grid cells per tick. Thirty walkers asking in one tick for searches of
+about 1,275 cells each are served in id order over five ticks (6, 7, 7, 6, 4 a tick; 6,325–6,874 cells spent in a full
+tick: one search past the budget at most). Level 2's 38 AIs on a flat floor with the real navigation, all sent across
+the level at once (after a warm-up: the JIT's first burst costs about 11 ms once): their 38 graph plans take 0.5–0.8 ms
+together, the brains' phase a median of 0.34–0.37 ms per tick and at worst 2.9–5.5 ms on the burst tick (run alone,
+under heavy foreign CPU load; inside the parallel test suite the worst exceeds 100 ms, so the test asserts the median,
+under 1 ms, and the cells, not the worst);
+at most 4 requests queue and the budget is overrun by at most 64 cells. Level 3 (64 AIs, grids up to 26,562 cells),
+each sent to the placement farthest from it: at most 6,440 cells in a tick, 2 ticks over the budget, at most 6
+queued, brains' phase median 0.63–0.64 ms. Levels 1 (save point 5) and 2 with scripts and every placement spawned on a
+flat floor hash alike over 3,000 ticks in two runs while 36 and 23 AIs walk routes. A retry while one AI waits at a
+closed door, others walk routes and the rest are queued equals a fresh load at that save point for 600 ticks.
+Windowed `--script-check=10 --settle=300` with scripts and AI: levels 1–4 at 120 / 120 / 120 / 120 FPS (AE) and 120 /
+119 / 120 / 120 (vanilla).
+
 **What 5a lacks.** Straight lines with wall sliding and a 120-tick unstick skip (37% of level 1's and 52% of
 level 2's path legs cross geometry, `scripted-characters.md` §14); no rooms, no grid, no doors in routing, no
 character avoidance, no path distance for hearing or pursuit limits. The playthrough's unstick set (level 1
 `Alarm_Bay4_Striker_1/2`; level 2 `partner_cop_1/2`) is the first test set; the ai-check adds level 1
 `Bay1_Thug_1 pursuit #1` (a pursuit stopped by a locked door) and level 2 `hall_striker_2 hall_ambush_1 #1`.
 
-## 6. What our code has today (5b-1, `src/OniNextgen.Simulation`)
+## 6. What our code has today (5b-2, `src/OniNextgen.Simulation`)
 
 - `Ai/`: the AI-noise channel and its emitters (`AiNoise.cs`), vision (`AiVision.cs`), knowledge and alert
   (`AiKnowledge.cs`, `AiAlert.cs`), hearing (`AiHearing.cs`), the per-character profile (`AiProfile.cs`: class AI block,
@@ -682,13 +698,19 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
 - `SparringBrain.cs`: melee picks single moves/combos of its class by reach, blocks by an aggression setting;
   armed: R-AIWeapon (prediction, skill error, bursts, reload, pickup when standing next to a gun). No MELE/CMBT
   data, no tokens, no difficulty factors.
-- `Level/PathFollower.cs`: PATR semantics, straight movement, unstick.
+- `Level/PathFollower.cs`: PATR semantics; since 5b-2 every move steps a `NavMover`; the straight 5a mover with its
+  unstick rule only where there is no navigation (or the start lies outside every room).
+- `Nav/` (5b-2, §5): `NavGraph` (rooms, connections, door links), `NavLocator` (BSP room location), `RoomGridSearch`
+  (A* over one grid, smoothing), `NavPlanner` (routes, path distances, sound fields), `NavSystem` (`LevelWorld.Nav`:
+  overlay, budget, queue) and `NavMover` (following, doors, avoidance, path errors); hearing and pursuit use path
+  distances; `ai2_movetoflag`, alarm runs and FindAlarm route; the F11 overlay and Shift+F9 view draw routes and the
+  live overlay.
 - `Sound/SoundState.cs`: `Callout` cues for the AIs' lines (§9); the audio-radius `SoundEvent`s are not what AIs hear
   (they use `AiNoiseChannel`, §2.2).
 - `Presentation/AwarenessMarks.cs` and the game's `HudMarks`/`AiDebugOverlay`: the "?"/"!" marks over enemies (setting
   `awareness_indicator`) and the F11 / `--ai-debug` overlay (cones, noise rings, alert · state · contact · clock).
 - `Level/Playthrough.cs`: the steps `wait aware` and `hold` of the ai-check (§2.4).
-- Not read: MELE, AKVA grids/AKAA. Read but unused: the CMBT range bands and behaviours, the ONGS difficulty
+- Not read: MELE. Read but unused: the CMBT range bands and behaviours, the ONGS difficulty
   factors (5b-3, 5b-4).
 - Registered `ai2_*`: spawn, dopath, setjobstate, setmovementmode, makeignoreplayer, passive/allpassive, doalarm,
   attack, takecontrol, active/inactive, tripalarm, setalert, lookatchar (5b-1), movetoflag (5b-2). Stubs: the rest.
@@ -723,9 +745,14 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   attempts; ActivateAlarm events and `ai2_tripalarm group [chr]` alert the group's AIs (strong alarm contact on the
   cause, alert high).
 - **R-Panic:** non-combatants panic on the CMBT timers; no blocking while panicking.
-- **R-Nav:** two-level path finding (BNV graph with door rules → per-room grid A* with the cell costs, dynamic
-  character/door overlay at 20-tick refresh) and local avoidance; no jumps. Path-distance queries serve hearing and
-  pursuit limits. R-Move's straight-line unstick stays as the last-resort fallback, logged.
+- **R-Nav (as built in 5b-2, §5):** two-level path finding: a route over the room graph (rooms located by their BSP;
+  doors the character may not open refused, the OneWay side judged from the source room) refined lazily room by room
+  by A* over the room's grid with the cell costs (impassable cells only on a retry), smoothed by grid rays; a dynamic
+  overlay of doors (live), characters (stamps every 20 ticks) and switched pieces; a budget of 6,000 grid cells per
+  tick served in (request tick, id) order; following with waypoints, door waits, local avoidance and re-plans by the
+  four triggers; four path errors skip a point (`nopath`), a pursuit or alarm run ends at its first. Path distances
+  serve hearing and pursuit limits and the alarm console choice. No jumps. The straight 5a mover with its unstick rule
+  only without navigation or from outside every room, logged.
 - **R-Difficulty:** ONGS factors of §4.5; normal = ×1 (the default until a menu exists).
 
 ## 8. Test oracles [D]

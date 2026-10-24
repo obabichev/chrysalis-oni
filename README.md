@@ -230,8 +230,10 @@ Caveats:
   `RANGE_HEADLESS=1 bash scripts/range-check.sh` runs headless in about 45 s.
 - `scripts/script-check.sh`: every level of both data sets plays 3 minutes of game time with its scripts running and
   prints one line per level (ticks, tasks, errors, unknown commands, stubs used, missing objects, lone names, state
-  hash) and the path points scripted characters skipped as stuck; it fails on any interpreter error, and in levels 1
-  and 2 on unknown commands and on stubs outside the frozen allow-list (`cm_jello`). AE's bundled mods (levels 12 and
+  hash), the path points scripted characters skipped as stuck (`unstick`: the straight 5a mover, used only without
+  navigation or from outside every room) and, since milestone 5b-2, their navigation path errors (`nopath CHARACTER
+  PATH #POINT`: a point skipped after four, a pursuit or alarm run ended by one) and wall runs (`wallrun CHARACTER
+  ACTIVITY`); it fails on any interpreter error, and in levels 1 and 2 on unknown commands and on stubs outside the frozen allow-list (`cm_jello`). AE's bundled mods (levels 12 and
   14) are only reported. `SCRIPT_HEADLESS=1` runs it headless (about 20 min); otherwise a windowed level 1 run per set
   checks 60+ FPS. `SCRIPT_LEVELS="1 2"` limits the levels.
 - `scripts/playthrough-check.sh`: in both data sets, our own route (`scripts/playthroughs/level1.txt`, identifiers

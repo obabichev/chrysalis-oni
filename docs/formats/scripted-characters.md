@@ -455,6 +455,11 @@ Blocked segments that matter for finishing level 1 or starting level 2:
 - Level 2's partner cops (`partner_1/2`, `cop_backup_*`, up to 850 units through rooms) cannot follow Konoko by
   straight lines at all.
 
+Since milestone 5b-2 every such leg is routed (R-Move (5b-2), §16; ai.md §5): with every door open each leg of these
+paths has a route (level 1 37 legs, 15 across rooms; level 2 46 and 23; `NavRealDataTests`), the 5a unstick set is gone
+from the checks, and the straight mover with its unstick rule remains only for levels without navigation and for a
+start outside every room.
+
 ## 15. What our code has today
 
 - `src/OniNextgen.Formats/Templates/CharObject.cs` reads every CHAR field (flags, names, 8 scripts, health, job,

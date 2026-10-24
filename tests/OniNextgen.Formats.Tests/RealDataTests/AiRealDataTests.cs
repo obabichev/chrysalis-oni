@@ -159,10 +159,12 @@ public class AiRealDataTests(ITestOutputHelper output)
     }
 
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
-    public void Level_1_and_2_state_hash_is_reproducible_with_ais_over_3000_ticks()
+    public void Level_1_and_2_state_hash_is_reproducible_with_ais_routing_over_3000_ticks()
     {
-        // Determinism (spec §3): level 1 from save point 5 and level 2 from its start, scripts running, every placement
-        // spawned on a flat floor, Konoko (invincible) running a square through them: two runs hash alike every tick.
+        // Determinism (spec §3; 5b-2 ruling "Deterministic 60 Hz world"): level 1 from save point 5 and level 2 from its
+        // start, scripts running, every placement spawned on a flat floor with the level's real navigation, Konoko
+        // (invincible) running a square through them: the AIs route (jobs, pursuits, alarm runs) and two runs hash alike
+        // every tick (the hash covers every mover's route state, the overlay and the search queue).
         foreach (var (set, folder) in RealData.DataSets())
         {
             using var data = GameData.Open(folder);
@@ -171,6 +173,8 @@ public class AiRealDataTests(ITestOutputHelper output)
             {
                 using var level = LevelDataLoader.Load(data, number, armory);
                 var (a, b) = (Busy(level, savePoint), Busy(level, savePoint));
+                var routed = new HashSet<Fighter>();
+                int most = 0;
                 for (int tick = 0; tick < 3000; tick++)
                 {
                     foreach (var world in new[] { a, b })
@@ -179,9 +183,15 @@ public class AiRealDataTests(ITestOutputHelper output)
                         world.Step();
                     }
                     Assert.Equal(a.StateHash(), b.StateHash());
+                    var now = a.Ai.Ais.Select(x => x.Character.Fighter).Where(f => CharacterLabel.MoverOf(a, f) is { Route: not null }).ToList();
+                    routed.UnionWith(now);
+                    most = Math.Max(most, now.Count);
                 }
                 var states = a.Ai.Ais.GroupBy(x => x.Brain.State).OrderBy(g => g.Key).Select(g => $"{g.Key}×{g.Count()}");
-                output.WriteLine($"{set} level {number}: {a.Ai.Ais.Count()} AIs after 3000 ticks: {string.Join(", ", states)}; hash {a.StateHash():x16}");
+                output.WriteLine($"{set} level {number}: {a.Ai.Ais.Count()} AIs after 3000 ticks: {string.Join(", ", states)}; " +
+                                 $"{routed.Count} walked a route, at most {most} at once; overlay version {a.Nav.Version}; hash {a.StateHash():x16}");
+                Assert.True(a.Nav.Available);
+                Assert.NotEmpty(routed);
                 Assert.Equal(0, a.Log.Errors);
             }
         }

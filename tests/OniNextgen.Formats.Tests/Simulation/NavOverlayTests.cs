@@ -4,11 +4,12 @@ using OniNextgen.Formats.Templates;
 using OniNextgen.Formats.Tests.Support;
 using OniNextgen.Scripting;
 using OniNextgen.Simulation;
+using Xunit.Abstractions;
 
 namespace OniNextgen.Formats.Tests.Simulation;
 
 /// <summary>R-Nav in the world (rulings "Dynamic overlay", "Budget"): <see cref="NavSystem"/>'s overlay, budget and queue.</summary>
-public class NavOverlayTests
+public class NavOverlayTests(ITestOutputHelper output)
 {
     /// <summary>
     /// Two rooms, 4-unit cells: room 0 (x −2..48), a door frame at x 48 (z −2..18, midpoint (48, 0, 8)), room 1 (x 48..98).
@@ -31,6 +32,27 @@ public class NavOverlayTests
         SpawnTests.Placement(id, name, team: team) with { Position = new Vector3(x, 0, z) };
 
     private static Fighter Of(LevelWorld world, string name) => world.Characters.Find(BslValue.Of(name))!.Fighter;
+
+    /// <summary>
+    /// A hall of 4-unit cells (room 0: x 0..236, z 0..156) split by a wall along z 80 from x 0 to x 212, ringed by
+    /// near-wall cells: a walk from below the wall to above it goes round its east end, and its search fills most of the
+    /// hall first (well over a thousand cells). A door frame at x 240 (z −2..14, midpoint (240, 0, 6)) leads to room 1
+    /// (x 244..288). Added in Task 10 (also <see cref="CheckpointTests"/>).
+    /// </summary>
+    internal static LevelNavigation Comb()
+    {
+        var rows = new string[40];
+        for (int r = 0; r < rows.Length; r++)
+        {
+            var row = new char[73];
+            for (int c = 0; c < 60; c++)
+                row[c] = r == 20 ? (c < 54 ? '#' : c == 54 ? ',' : '.') : (r is 19 or 21) && c <= 54 ? ',' : '.';
+            row[60] = r < 4 ? 'D' : '=';
+            for (int c = 61; c < 73; c++) row[c] = '.';
+            rows[r] = new string(row);
+        }
+        return NavWorlds.FromMap(4, rows);
+    }
 
     private static void MoveTo(LevelWorld world, Fighter f, Vector3 at) =>
         f.Controller.Push(new Vector2(at.X - f.Position.X, at.Z - f.Position.Z), world.Combat.Level);
@@ -330,5 +352,67 @@ public class NavOverlayTests
         }
         Assert.Equal(1, one.Nav.Version);
         Assert.Equal(one.StateHash(), two.StateHash());
+    }
+
+    [Fact]
+    public void Thirty_requests_in_one_tick_are_served_in_order_within_the_budget()
+    {
+        // Review Focus 3: thirty walkers below the wall of the comb all ask for their room's grid search in their first
+        // tick; each search costs over a thousand cells, so the budget serves a few per tick, in id order (one request
+        // tick), overrunning it by one search at most; every request is served within a few ticks; two runs agree.
+        var (world, _) = Thirty();
+        var w0 = Of(world, "w0");
+        var plan = world.Nav.Planner.Plan(w0.Position, w0.Position with { Z = 40 }, w0);
+        Assert.Equal(NavSearchStatus.Found, world.Nav.Planner.Refine(plan.Route!, 0, w0.Position, w0, world.Nav.Search, new List<Vector2>()));
+        int one = world.Nav.Planner.RefineExpanded;
+        Assert.True(one > 1000, $"one search {one} cells");
+
+        var (served, spent, hash) = Serve();
+        Assert.DoesNotContain(-1, served);
+        for (int i = 1; i < served.Length; i++) Assert.True(served[i] >= served[i - 1], $"w{i} served before w{i - 1}");
+        int largest = Comb().Rooms.Max(r => r.Grid!.Cells.Length);
+        Assert.All(spent, s => Assert.InRange(s, 0, NavSystem.ExpansionsPerTick + largest - 1));   // one search past the budget at most
+        Assert.All(spent.Take(served.Max()), s => Assert.True(s >= NavSystem.ExpansionsPerTick, $"a tick spent only {s} while some waited"));
+        output.WriteLine($"one search {one} cells; served at ticks {string.Join(' ', served)}; spent per tick {string.Join(' ', spent)}");
+        Assert.InRange(served.Max(), 3, 12);
+        var again = Serve();
+        Assert.Equal(served, again.Served);
+        Assert.Equal(spent, again.Spent);
+        Assert.Equal(hash, again.Hash);
+    }
+
+    /// <summary>The comb with thirty walkers (ids 2–31) below its wall, each following a run to the point above the wall (z 40) alone.</summary>
+    private static (LevelWorld World, PathFollower[] Followers) Thirty()
+    {
+        var walkers = Enumerable.Range(0, 30)
+            .Select(i => Guard((uint)(2 + i), $"w{i}", 8 + i % 10 * 16, 112 + i / 10 * 16, CharacterTeam.TCTF) with { Scripts = CharacterScripts.None })
+            .ToArray();
+        var world = NavWorlds.World(Comb(), new Vector3(-400, 0, -400), walkers);
+        var followers = walkers.Select(w =>
+        {
+            var c = world.Characters.Find(BslValue.Of(w.Name))!;
+            var follower = new PathFollower(PathFollowerTests.Path(w.Name, 1, new PathPoint(PathPointType.MoveToPoint, Point: w.Position with { Z = 40 })),
+                world.Data.Objects.Flags);
+            c.Brain = new DelegateBrain((_, self) => new CombatIntent(follower.Step(world, self)));
+            return follower;
+        }).ToArray();
+        return (world, followers);
+    }
+
+    /// <summary>Steps <see cref="Thirty"/> until every search is served: per walker the tick (0: the first) its search was served, per tick the cells spent, and the final hash.</summary>
+    private static (int[] Served, List<int> Spent, ulong Hash) Serve()
+    {
+        var (world, followers) = Thirty();
+        var served = Enumerable.Repeat(-1, followers.Length).ToArray();
+        var spent = new List<int>();
+        for (int t = 0; t < 60 && served.Contains(-1); t++)
+        {
+            world.Step();
+            spent.Add(NavSystem.ExpansionsPerTick - world.Nav.BudgetLeft);
+            for (int i = 0; i < followers.Length; i++)
+                if (served[i] < 0 && followers[i].Nav is { Waypoints.Count: > 0 })
+                    served[i] = t;
+        }
+        return (served, spent, world.StateHash());
     }
 }

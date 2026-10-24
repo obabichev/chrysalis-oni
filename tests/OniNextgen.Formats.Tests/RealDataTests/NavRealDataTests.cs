@@ -573,4 +573,144 @@ public class NavRealDataTests(ITestOutputHelper output)
             }
         }
     }
+
+    /// <summary>
+    /// Level <paramref name="level"/> started without scripts (every door unlocked) on a flat floor with its real
+    /// navigation, every placement spawned, Konoko invincible, and a <see cref="ThinkClock"/> added last.
+    /// </summary>
+    private static (LevelWorld World, ThinkClock Clock) Crowd(GameData data, int level)
+    {
+        var loaded = LevelDataLoader.Load(data, level, Armory.Load(data));
+        var floor = BoxCollisionWorld.Flat(loaded.Player!.Placement.Position.Y);
+        var world = new LevelWorld(loaded, floor, floor, new LevelWorldOptions { Scripts = false });
+        var clock = new ThinkClock();
+        world.Add(clock);
+        world.Start();
+        world.Player!.Invincible = true;
+        foreach (var p in loaded.Placements.Where(p => !p.IsPlayer)) world.Characters.Spawn(p.Name, force: true);
+        return (world, clock);
+    }
+
+    /// <summary>Sends every AI, ignoring the player, on a run (<c>ai2_dopath</c>) to <paramref name="goal"/>'s point for it.</summary>
+    private static void SendAll(LevelWorld world, Func<int, Vector3> goal)
+    {
+        var ais = world.Ai.Ais.ToList();
+        for (int i = 0; i < ais.Count; i++)
+        {
+            ais[i].Brain.IgnorePlayer = true;
+            ais[i].Brain.DoPath(Simulation.PathFollowerTests.Path($"across{i}", 900 + i, Simulation.PathFollowerTests.Mode(PathMovementMode.Run),
+                new PathPoint(PathPointType.MoveToPoint, Point: goal(i))));
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Navigation_of_level_2_with_all_ais_routing_costs_under_1_ms_median_per_tick()
+    {
+        // Ruling "Budget", Review Focus 3: level 2's 38 AIs on a flat floor with the level's real navigation. Warm-up (the
+        // JIT compiles the route code on its first burst: that tick alone costs about 11 ms): 60 ticks of their jobs, each
+        // sent 7 places on, 60 more ticks. Then each is sent across the level to the placement of the AI 19 places on and
+        // the brains' phase (Combat.Think: decisions, route following, the grid searches within the budget) is timed from
+        // the end of the Perception phase to the end of the Scripts phase by a system added last; the whole tick too.
+        // 600 ticks. The worst tick is the burst itself (38 plans and a budget's worth of cells).
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var (world, clock) = Crowd(data, 2);
+            for (int tick = 0; tick < 60; tick++) world.Step();
+            var ais = world.Ai.Ais.ToList();
+            SendAll(world, i => ais[(i + 7) % ais.Count].Character.Placement!.Position);
+            for (int tick = 0; tick < 60; tick++) world.Step();
+            // The unbudgeted part of a burst: every AI's room-graph plan across the level, timed alone (warm).
+            var plans = System.Diagnostics.Stopwatch.StartNew();
+            for (int round = 0; round < 10; round++)
+                for (int i = 0; i < ais.Count; i++)
+                    world.Nav.Planner.Plan(ais[i].Character.Fighter.Position, ais[(i + ais.Count / 2) % ais.Count].Character.Placement!.Position,
+                        ais[i].Character.Fighter);
+            double planMs = plans.Elapsed.TotalMilliseconds / 10;
+            SendAll(world, i => ais[(i + ais.Count / 2) % ais.Count].Character.Placement!.Position);
+            clock.Ticks.Clear();
+            var whole = new List<double>();
+            int queued = 0, overrun = 0;
+            for (int tick = 0; tick < 600; tick++)
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                world.Step();
+                whole.Add(watch.Elapsed.TotalMilliseconds);
+                queued = Math.Max(queued, world.Nav.Queue.Count());
+                overrun = Math.Min(overrun, world.Nav.BudgetLeft);
+            }
+            var think = clock.Ticks.Order().ToList();
+            whole.Sort();
+            double median = think[think.Count / 2], worst = think[^1];
+            int routed = ais.Count(a => a.Brain.Current?.Nav is { Plans: > 0 });
+            output.WriteLine($"{set}: {ais.Count} AIs, {routed} routed; their {ais.Count} graph plans {planMs:0.000} ms together; think median {median:0.000} ms, worst {worst:0.000} ms; " +
+                             $"whole tick median {whole[whole.Count / 2]:0.000} ms, worst {whole[^1]:0.000} ms; queue at most {queued}, " +
+                             $"budget overrun at most {-overrun} cells; " +
+                             string.Join(", ", ais.GroupBy(a => a.Brain.Current?.Nav?.State).OrderBy(g => g.Key).Select(g => $"{g.Key?.ToString() ?? "no path"}×{g.Count()}")));
+            Assert.Equal(38, ais.Count);
+            Assert.True(median < 1, $"{set}: think median {median:0.000} ms per tick");
+            // The worst tick is recorded, not asserted: wall-clock worst cases follow the machine's load (measured in Task 10:
+            // 2.9–5.5 ms run alone under foreign load, over 100 ms inside the parallel test suite). The cells are bounded.
+            Assert.InRange(-overrun, 0, world.Nav.Graph.Rooms.Max(r => r.Grid?.Cells.Length ?? 0) - 1);
+            Assert.Equal(0, world.Log.Errors);
+            world.Data.Dispose();
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Level_3_longest_routes_stay_within_the_budget()
+    {
+        // Ruling "Budget": level 3 (the largest grids, up to 26,562 cells) with every placement spawned on a flat floor;
+        // after 60 ticks each AI is sent to the placement farthest from it. Every tick spends at most the budget plus one
+        // search (bounded by its room); the expansions per tick and the queue are recorded.
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var (world, clock) = Crowd(data, 3);
+            for (int tick = 0; tick < 60; tick++) world.Step();
+            var ais = world.Ai.Ais.ToList();
+            SendAll(world, i => ais.Select(a => a.Character.Placement!.Position)
+                .MaxBy(p => Vector3.Distance(p, ais[i].Character.Placement!.Position)));
+            int largest = world.Nav.Graph.Rooms.Max(r => r.Grid?.Cells.Length ?? 0);
+            clock.Ticks.Clear();
+            var spent = new List<int>();
+            int queued = 0, waiting = 0;
+            for (int tick = 0; tick < 600; tick++)
+            {
+                world.Step();
+                spent.Add(NavSystem.ExpansionsPerTick - world.Nav.BudgetLeft);
+                int count = world.Nav.Queue.Count();
+                queued = Math.Max(queued, count);
+                if (count > 0) waiting++;
+            }
+            var think = clock.Ticks.Order().ToList();
+            var busy = spent.Where(s => s > 0).Order().ToList();
+            output.WriteLine($"{set}: {ais.Count} AIs; largest grid {largest} cells; cells per tick: total {spent.Sum()}, " +
+                             $"{busy.Count} ticks searched, median of those {(busy.Count > 0 ? busy[busy.Count / 2] : 0)}, max {spent.Max()}, " +
+                             $"{spent.Count(s => s > NavSystem.ExpansionsPerTick)} ticks over the budget; queue at most {queued}, " +
+                             $"{waiting} ticks with a queue; think median {think[think.Count / 2]:0.000} ms, worst {think[^1]:0.000} ms");
+            Assert.All(spent, s => Assert.InRange(s, 0, NavSystem.ExpansionsPerTick + largest - 1));
+            Assert.Equal(0, world.Log.Errors);
+            world.Data.Dispose();
+        }
+    }
+
+    /// <summary>Times the brains: added last, it runs at the end of the Perception phase and of the Scripts phase (Combat.Think lies between).</summary>
+    private sealed class ThinkClock : ILevelSystem
+    {
+        private readonly System.Diagnostics.Stopwatch _watch = new();
+
+        /// <summary>Each tick's brains in milliseconds.</summary>
+        public List<double> Ticks { get; } = new();
+
+        public void Register(CommandRegistry commands) { }
+
+        public void Step(LevelPhase phase)
+        {
+            if (phase == LevelPhase.Perception) _watch.Restart();
+            else if (phase == LevelPhase.Scripts) Ticks.Add(_watch.Elapsed.TotalMilliseconds);
+        }
+
+        public void Hash(StateHasher hasher) { }
+    }
 }
