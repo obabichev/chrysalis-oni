@@ -458,10 +458,10 @@ Impact types reached: `w1_tap`(Light), `w2_sap`(Light), `w3_phr`(Any), `w4_psm`(
 |---|---|---|---|
 | Sprite | 79 | camera-facing quad, size Scale | billboard quad (MultiMesh), texture if it decodes, Tint × Alpha, additive |
 | RotatedSprite | 13 | facing quad rotated by Rotation | same + rotation |
-| Flat | 15 | quad fixed in the particle's frame | oriented quad |
+| Flat | 15 | quad fixed in the particle's frame, in its X–Z plane [L] | oriented quad, texture per R-SpriteTexture |
 | Beam | 12 | quad stretched along the particle's Y, faces camera around that axis; `ScaleToVelocity` stretches with speed; `XOffset`/`XShorten` shorten from the tail (bullets' growing beam) | camera-aligned stretched quad, length = Scale × (ScaleToVelocity ? speed/60 : 1) × XShorten |
 | Arrow | 3 | quad along the velocity | as Beam |
-| Discus | 3 | flat disc facing the particle's Y | oriented quad |
+| Discus | 3 | flat disc facing the particle's Y [W]; the original spans it along the particle's Y and X, i.e. facing its Z [L] | oriented quad in the X–Z plane (not yet the original's plane) |
 | Contrail | 14 | ribbon from the particle to its link | line/ribbon strip between linked pairs |
 | OrientedContrail | 4 | ribbon in the particle's plane (`w8_mbo_p01` beam) | same |
 | Geometry | 11 | an `M3GM` model (grenade, darts, SBG balls, warhead, shells) | the M3GM if the existing mesh decoder loads it, else a small box |
@@ -605,6 +605,18 @@ The rules of §10 are implemented as stated there; these are the ones running th
   the Invisible flag and lens flares' final look are not done. A ScaleToVelocity beam is Scale × speed (u/tick) ÷ 10
   long (w1's bolt 30 units, judged by eye), spans [XOffset, XOffset + 1] lengths along its axis, XShorten pulls the tail
   in. Measured: 1290 drawn quads hold 120 FPS; the heavy-fire screenshot draws 220 quads in 8 draw calls.
+- **R-SpriteTexture [L] (playtest 3).** A sprite drawn in its particle's own frame spans two of the particle's axes,
+  the texture's U growing along the first and its V — from the image's top row (v = 0) to its bottom row — along the
+  second. Flat: U along the particle's +X, V along its +Z, so the **image top lies toward the particle's −Z**
+  (`Presentation/SpriteAxes.cs`; Godot's unit quad has v = 0 at its +Y, so `ParticleView` lays the quad's Y along −V).
+  Before the fix the quad's Y ran along +Z: every Flat texture was mirrored top to bottom, and level 1's training
+  arrows (`arrow` PARTs `t1`–`t16`, an arrow pointing to the image top) pointed against the dash track. The level
+  confirms the rule: with the PART header rotations (`LevelObjects.Transform`), every arrow's image top points at the
+  next marker of the run (from `obj_start` beside `t17` down to `t1`, then `obj_end`), cosine ≥ 0.89 in both sets
+  (`SpriteAxesTests`). The other Flat textures (lens flares, muzzle flashes, ripples, the objective ring `scan`,
+  clouds, glass shards) are radial or random, so the flip does not show on them (screenshots of the objective rings
+  and a w3 shot, playtest 3). Discus (span along Y and X [L]) keeps its placeholder plane; Arrow mode (span along Y
+  and Z [L]) is still drawn like a beam.
 - **Batches are created when Play starts.** `ParticleView.Prewarm` creates the batch of every class that has art (texture
   upload, material, `MultiMesh`, geometry mesh; decals and vectors have none) before the first tick, with the instance
   hidden until it holds a particle, so no GPU resource is created in the middle of a fight; the first shot of each

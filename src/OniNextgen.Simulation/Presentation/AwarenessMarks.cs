@@ -10,19 +10,29 @@ public readonly record struct AwarenessMark(AwarenessGlyph Glyph, float Alpha);
 /// The awareness indicator (the user's decision, spec §3; ruling "The awareness indicator") as the presentation tracks
 /// it (no simulation state): over each enemy AI, "?" while it is suspicious (glancing, investigating), "!" while it is
 /// alerted (fighting, panicking), nothing while unaware or not <c>shown</c> (dead, not hostile to the player, or a
-/// cutscene runs). A glyph fades in over <see cref="FadeTicks"/> world ticks (≈ 0.2 s) and out over the same; a change
-/// of glyph cross-fades: the new one fades in (<see cref="Mark"/>) while the old one fades out (<see cref="Outgoing"/>),
+/// cutscene runs). "!" announces the alert only (playtest 3, the user's decision): it shows for <see cref="HoldTicks"/>
+/// (2 s) from the tick it is first shown in an alert, then fades out and stays hidden while the AI stays alerted (a
+/// cutscene or being hidden does not renew it); the next alert (after the AI leaves the alerted state — loses her and
+/// turns suspicious, or returns to its job — and is alerted again) shows it again. "?" shows for as long as the AI is
+/// suspicious. A glyph fades in over <see cref="FadeTicks"/> world ticks (≈ 0.2 s) and out over the same; a change of
+/// glyph cross-fades: the new one fades in (<see cref="Mark"/>) while the old one fades out (<see cref="Outgoing"/>),
 /// each from the alpha it had.
 /// </summary>
 public sealed class AwarenessMarks<TKey> where TKey : notnull
 {
     public const int FadeTicks = 12;
 
+    /// <summary>How long "!" shows per alert, from the tick it is first shown (2 s; its fade-out follows).</summary>
+    public const int HoldTicks = 120;
+
     private sealed class Entry
     {
         public AwarenessGlyph Glyph, Old;
         public float From, OldFrom;
         public int ChangedAt;
+
+        /// <summary>The tick this alert's "!" was first shown; null outside an alert or before it was shown.</summary>
+        public int? AlertShownAt;
 
         public float In(int tick) => Glyph == AwarenessGlyph.None ? 0 : Math.Min(1, From + Age(tick) / (float)FadeTicks);
 
@@ -50,11 +60,23 @@ public sealed class AwarenessMarks<TKey> where TKey : notnull
     public void Observe(int tick, TKey key, AiAwareness awareness, bool shown)
     {
         var glyph = shown ? GlyphOf(awareness) : AwarenessGlyph.None;
-        if (!_entries.TryGetValue(key, out var e))
+        _entries.TryGetValue(key, out var e);
+        if (awareness != AiAwareness.Alerted)
         {
-            if (glyph != AwarenessGlyph.None) _entries[key] = new Entry { Glyph = glyph, ChangedAt = tick };
+            if (e is not null) e.AlertShownAt = null;   // the alert is over: the next one shows "!" again
+        }
+        else if (glyph == AwarenessGlyph.Exclamation && e?.AlertShownAt is { } since && tick - since >= HoldTicks)
+            glyph = AwarenessGlyph.None;   // this alert's "!" is spent
+        if (e is null)
+        {
+            if (glyph != AwarenessGlyph.None)
+                _entries[key] = new Entry
+                {
+                    Glyph = glyph, ChangedAt = tick, AlertShownAt = glyph == AwarenessGlyph.Exclamation ? tick : null,
+                };
             return;
         }
+        if (glyph == AwarenessGlyph.Exclamation) e.AlertShownAt ??= tick;
         if (glyph == e.Glyph) return;
         float current = e.In(tick), old = e.Out(tick);
         var (outGlyph, outAlpha) = e.Glyph != AwarenessGlyph.None ? (e.Glyph, current) : (e.Old, old);

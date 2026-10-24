@@ -564,7 +564,10 @@ outside the repository. Rules: docs/formats/ai.md §2–§4 (as built: §2.4).
 ## Moments
 - Awareness marks (Task 12, level 1 with `--ai-debug`): a "?" fades in over a guard that glances at Konoko's sprint,
   then cross-fades to "!" when it fights; none over friends, the dead or during cutscenes; none with
-  `awareness_indicator` off.
+  `awareness_indicator` off. Playtest 3 (the user: "!" should not stay through the whole battle): "!" now shows for
+  2 s per alert, then fades out and stays hidden while the fight goes on; it returns only after the guard loses her
+  (turns "?" or back to its job) and re-notices her (hud.md R-AwarenessMark). Windowed screenshots of level 1's first
+  fight: "!" over the guard about 1 s in, gone about 4 s in.
 - AI debug overlay (F11, `--ai-debug`): each AI's central (green) and peripheral (blue) cones at its eye, the noise
   rings of the last second coloured by type, and under the feet `alert · state · top contact strength · clock`; the L
   labels gain the same `ai:` line.
@@ -586,7 +589,7 @@ What you see → where to look:
 | Not noticed when sprinting right behind a guard | Task 5/9 · `Sound/GameSounds.cs` (footstep AI noise), `Ai/AiBrain.cs` · `AiScenarioTests`, ai-check stage "sprint" |
 | Noticed when walking behind a guard | Task 8/9 · `Ai/AiHearing.cs` (6-in-240), ruling "Unimportant noises" · `AiHearingTests`, ai-check stage "sneak" |
 | An investigation that walks into a wall forever, or never ends | Task 9 · `Ai/AiBrain.cs`, `Level/ScriptedBrain.cs` (unstick, 600-tick look, decay) · `AiBrainTests`, ai-check stage "the investigation ends" |
-| A mark over a friend, a corpse, or during a cutscene | Task 12 · `Presentation/AwarenessMarks.cs`, `game/src/HudMarks.cs` · `AwarenessMarksTests` |
+| A mark over a friend, a corpse, or during a cutscene; "!" that stays up through a fight | Task 12 · `Presentation/AwarenessMarks.cs`, `game/src/HudMarks.cs` · `AwarenessMarksTests` |
 | A callout over a script's dialogue line, or a missing subtitle | Task 10 · `Sound/SoundState.cs` (`Callout`), `Level/TextState.cs` · `AiCalloutTests`, `DialogueTests` |
 | A guard startles twice, or turns into a fight without a startle | Task 10 · `Ai/AiBrain.cs` (R-Startle) · `AiStartleTests` |
 | An alarm that alerts nobody, or the wrong guards | Task 11 · `Ai/AiSystem.cs` (`TripAlarm`) · `AlarmTests`, `AiRealDataTests` |
