@@ -10,7 +10,8 @@ namespace OniNextgen.Game;
 /// the height / 480), the dials' sides swapped (R-HudSides), the enemy health bars (R-EnemyBar), the enemies' awareness
 /// marks (5b-1) and the classic bitmap font (R-OniFont); play: the original's automatic reload on a press on an empty
 /// magazine (R-ManualReload).
-/// Milestone 6: the menus' language (<c>[text] language</c>: <c>en</c>, <c>ru</c>, or empty to follow the OS).
+/// Milestone 6: the menus' language (<c>[text] language</c>: <c>en</c>, <c>ru</c>, or empty to follow the OS); whether the
+/// intro video has been seen (<c>[play] intro_seen</c>: it plays once).
 /// </summary>
 public sealed class Settings
 {
@@ -47,6 +48,9 @@ public sealed class Settings
 
     /// <summary>The menus' language (milestone 6, the ruling "Language default"): <c>en</c>, <c>ru</c>, or <c>""</c> to follow the OS.</summary>
     public string Language { get; set; } = "";
+
+    /// <summary>The intro video has played or been skipped once (milestone 6, the ruling "Boot flow"): it does not play again.</summary>
+    public bool IntroSeen { get; set; }
 
     public const float DefaultHudScale = 0.6f, MinHudScale = 0.3f, MaxHudScale = 1.5f;
 
@@ -92,6 +96,7 @@ public sealed class Settings
             settings.TextEncoding = encoding.Length > 0 ? encoding : null;
             var language = config.GetValue("text", "language", "").AsString().Trim().ToLowerInvariant();
             settings.Language = Localization.StringTable.ParseSetting(language) is null ? "" : language;
+            settings.IntroSeen = config.GetValue("play", "intro_seen", false).AsBool();
         }
         return settings;
     }
@@ -114,6 +119,7 @@ public sealed class Settings
         config.SetValue("hud", "awareness_indicator", AwarenessIndicator);
         config.SetValue("play", "auto_reload", AutoReload);
         config.SetValue("text", "language", Language);
+        config.SetValue("play", "intro_seen", IntroSeen);
         config.Save(FilePath);
     }
 

@@ -8,7 +8,8 @@ namespace OniNextgen.Game;
 
 /// <summary>
 /// The death screen (spec §7.17; the ruling "Checkpoints and level flow"): shown when the level is lost (after the
-/// scripts' own fade), it offers "Retry from last save point" and "Restart level"; Enter retries, R restarts.
+/// scripts' own fade), it offers "Retry from last save point" and "Restart level" (and "Quit to main menu" in Play from
+/// the menus, milestone 6); Enter retries, R restarts.
 /// Milestone 6: drawn from our own skin (<see cref="UiSkin"/>, PT Sans) with our own text (<see cref="Strings"/>),
 /// centred in the 1280 × 720 safe area at any window size; the arrow keys or the D-pad move the focus, Enter, Space or
 /// the pad's A choose it, the mouse focuses and clicks.
@@ -32,12 +33,13 @@ public sealed partial class DeathScreen : Control
 
     public override void _ExitTree() => Strings.Changed -= QueueRedraw;
 
-    /// <summary>Shows the choices; the chosen callback runs once (the screen hides).</summary>
-    public void Open(Action retry, Action restart)
+    /// <summary>Shows the choices (<paramref name="quit"/>: "Quit to main menu" too); the chosen callback runs once (the screen hides).</summary>
+    public void Open(Action retry, Action restart, Action? quit = null)
     {
         _choices.Clear();
         _choices.Add(("death.retry", retry));
         _choices.Add(("death.restart", restart));
+        if (quit is not null) _choices.Add(("death.quit", quit));
         _focus = 0;
         Show();
         QueueRedraw();

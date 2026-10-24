@@ -145,6 +145,26 @@ public partial class PlayMode : Node3D
     /// <summary>The world freezes (F8 free camera, the level picker, a scripted screenshot).</summary>
     public bool Paused { get; set; }
 
+    /// <summary>
+    /// Milestone 6 (the ruling "Pause, Esc and Start"): Play started from the menus. Esc without a skip offer and the
+    /// pad's Start raise <see cref="PauseRequested"/> (Main opens the pause menu); otherwise Esc goes on to Main as before
+    /// (the developer picker) and Start does nothing.
+    /// </summary>
+    public bool PauseMenuEnabled { get; set; }
+
+    /// <summary>Raised by Esc (no skip offered, none running) or the pad's Start while <see cref="PauseMenuEnabled"/>.</summary>
+    public event Action? PauseRequested;
+
+    /// <summary>The death screen offers "Quit to main menu" (<see cref="DeathQuitChosen"/>): Play started from the menus.</summary>
+    public bool OffersQuit { get; set; }
+
+    /// <summary>The death screen's "Quit to main menu".</summary>
+    public event Action? DeathQuitChosen;
+
+    /// <summary>What Play is doing, for <see cref="Menus.PauseGate"/> (Main adds whether a level is loading).</summary>
+    public Menus.PlayState State => new(Active, Loading: false, SkipOffered: _levelWorld?.Cutscene.CanSkip == true, SkipRunning: SkipInProgress,
+        ScreenOpen: ScreenOpen, Dying: _levelWorld?.Outcome == LevelOutcome.Lost);
+
     public CombatWorld? World => _world;
 
     /// <summary>The level world: scripts, pieces, the fight (null outside Play).</summary>
@@ -808,7 +828,7 @@ public partial class PlayMode : Node3D
         if (world.Outcome == LevelOutcome.Lost && !_deathShown)
         {
             _deathShown = true;
-            _deathScreen.Open(() => Choose(true), () => Choose(false));
+            _deathScreen.Open(() => Choose(true), () => Choose(false), OffersQuit ? ChooseQuit : null);
             ScreensChanged?.Invoke();
         }
         if (world.Outcome == LevelOutcome.Won && !_wonRaised)
@@ -816,6 +836,12 @@ public partial class PlayMode : Node3D
             _wonRaised = true;
             LevelWon?.Invoke();
         }
+    }
+
+    private void ChooseQuit()
+    {
+        ScreensChanged?.Invoke();
+        DeathQuitChosen?.Invoke();
     }
 
     private void Choose(bool retry)
@@ -887,7 +913,8 @@ public partial class PlayMode : Node3D
     {
         if (_player is null || Paused || _script is not null || !_camera.Current || ScreenOpen) return;
         bool captured = Input.MouseMode == Input.MouseModeEnum.Captured;
-        if (e is InputEventMouseMotion motion && captured) _camera.Look(motion.Relative);
+        if (e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.Start } && PauseMenuEnabled) PauseRequested?.Invoke();
+        else if (e is InputEventMouseMotion motion && captured) _camera.Look(motion.Relative);
         else if (e.IsActionPressed(PlayInput.ZoomIn)) _camera.Zoom(-1);
         else if (e.IsActionPressed(PlayInput.ZoomOut)) _camera.Zoom(1);
         else if (MouseFree && e is InputEventMouseButton) return;
@@ -903,9 +930,18 @@ public partial class PlayMode : Node3D
         else if (e.IsActionPressed(PlayInput.ScriptConsoleKey)) _console.Open();
         else if (e.IsActionPressed(PlayInput.Skip))
         {
-            // Esc or Enter skip when a skip is offered; otherwise Esc goes on to Main (the level picker).
-            if (_levelWorld is not { Cutscene.CanSkip: true } || SkipInProgress) return;
-            _skipRequested = true;
+            // Esc or Enter skip when a skip is offered; otherwise Esc asks for the pause menu (Play from the menus) or goes
+            // on to Main (the level picker).
+            bool escape = e is InputEventKey { PhysicalKeycode: Key.Escape } or InputEventKey { Keycode: Key.Escape };
+            if (_levelWorld is not { Cutscene.CanSkip: true } || SkipInProgress)
+            {
+                if (!PauseMenuEnabled || !escape || SkipInProgress) return;
+                PauseRequested?.Invoke();
+            }
+            else
+            {
+                _skipRequested = true;
+            }
         }
         else if (!HandleSparringKey(e)) return;
         GetViewport().SetInputAsHandled();

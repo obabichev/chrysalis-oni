@@ -27,3 +27,68 @@ menu.test.keys	Key binding	Назначение клавиш
 menu.test.ask	Ask a question	Задать вопрос
 menu.test.confirm_title	A question	Вопрос
 menu.test.confirm_body	Do you want to go on?\nThis dialog changes nothing.	Продолжить?\nЭтот диалог ничего не меняет.
+
+# The main menu.
+menu.main.title	ONI NEXTGEN	ONI NEXTGEN
+menu.main.subtitle	A remaster of the 2001 action game	Ремастер боевика 2001 года
+menu.main.continue	Continue	Продолжить
+menu.main.new_game	New game	Новая игра
+menu.main.load	Load	Загрузить
+menu.main.movies	Movies	Видеоролики
+menu.main.training	Training room	Тренировочный зал
+menu.main.settings	Settings	Настройки
+menu.main.quit	Quit	Выход
+menu.main.data_ae	Game data: Anniversary Edition	Данные игры: Anniversary Edition
+menu.main.data_vanilla	Game data: original release	Данные игры: оригинальное издание
+
+# The pause menu and the death screen's way out.
+pause.title	Paused	Пауза
+pause.resume	Resume	Продолжить
+pause.restart	Restart from last save point	С последней точки сохранения
+pause.objectives	Objectives	Задание
+pause.help	Controls	Управление
+pause.settings	Settings	Настройки
+pause.quit	Quit to main menu	Выйти в главное меню
+pause.quit_title	Quit to the main menu?	Выйти в главное меню?
+pause.quit_body	Progress since the last save point will be lost.	Всё, что сделано после последней точки\nсохранения, будет потеряно.
+death.quit	Quit to main menu	Выйти в главное меню
+
+# The controls page (help) and the names of inputs.
+help.title	Controls	Управление
+help.back	Back	Назад
+help.move	Move	Движение
+help.look	Look and aim	Обзор и прицел
+help.walk	Walk	Шагом
+help.sprint	Sprint	Бег
+help.jump	Jump	Прыжок
+help.crouch	Crouch	Присесть
+help.punch	Punch	Удар рукой
+help.kick	Kick	Удар ногой
+help.fire	Fire	Огонь
+help.alt_fire	Alternate fire	Второй режим огня
+help.reload	Reload	Перезарядка
+help.swap	Pick up, holster	Подобрать, убрать оружие
+help.drop	Drop weapon	Бросить оружие
+help.use	Use	Использовать
+help.hypo	Hypo	Аптечка
+help.objective	Objective	Задание
+help.hud_help	HUD help	Подсказки интерфейса
+help.zoom	Camera distance	Дальность камеры
+help.skip	Skip a cutscene	Пропустить сцену
+help.pause	Pause	Пауза
+input.arrows	arrow keys	стрелки
+input.mouse	mouse	мышь
+input.alt	Alt	Alt
+input.caps_lock	Caps Lock	Caps Lock
+input.double_forward	double-tap forward	дважды «вперёд»
+input.space	Space	Пробел
+input.shift	Shift	Shift
+input.ctrl	Ctrl	Ctrl
+input.tab	Tab	Tab
+input.enter	Enter	Enter
+input.esc	Esc	Esc
+input.mouse_left	left mouse button	левая кнопка мыши
+input.mouse_right	right mouse button	правая кнопка мыши
+input.mouse_middle	middle mouse button	средняя кнопка мыши
+input.wheel	mouse wheel	колесо мыши
+input.pad_start	pad Start	Start на геймпаде

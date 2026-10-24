@@ -45,6 +45,10 @@ public partial class Main : Node3D
     private LevelPicker _picker = null!;
     // The menus (milestone 6): hidden until a screen opens.
     private MenuCanvas _menu = null!;
+    // Play started from the main menu keeps its continues here, in memory, until the save slots (Task 6); null otherwise.
+    private MemoryCheckpointStore? _menuCheckpoints;
+    // --menu with --level: the screen opens over Play once, when the level first starts.
+    private bool _menuArgApplied;
     private LoadingScreen _loading = null!;
     private DebugOverlay _overlay = null!;
     private FreeCamera _camera = null!;
@@ -118,7 +122,9 @@ public partial class Main : Node3D
         _play.Hud.HelpShown = _args.HudHelp;
         _play.ScreensChanged += UpdatePlayFocus;
         // The death screen: retry from the level's latest save point, or restart it (a new level world either way).
-        _play.DeathChosen += retry => _ = LoadLevelAsync(_levelNumber, play: true, retry ? Checkpoints.Latest(_levelNumber) ?? 0 : 0);
+        _play.DeathChosen += retry => _ = LoadLevelAsync(_levelNumber, play: true, retry ? ActiveCheckpoints.Latest(_levelNumber) ?? 0 : 0);
+        _play.DeathQuitChosen += () => Callable.From(QuitToMainMenu).CallDeferred();
+        _play.PauseRequested += OpenPauseMenu;
         _play.CheckpointSaved += OnCheckpointSaved;
         // Deferred: the level is replaced after Play's physics tick has finished with it.
         _play.LevelWon += () => Callable.From(OnLevelWon).CallDeferred();
@@ -159,7 +165,7 @@ public partial class Main : Node3D
         if (_characters.Visible && key.Keycode != Key.F12) return;   // the Characters mode handles its own keys
         switch (key.Keycode)
         {
-            case Key.Escape when !_play.SkipInProgress:
+            case Key.Escape when !_play.SkipInProgress && !_play.PauseMenuEnabled:
                 if (_data is not null && !_loading.Visible)
                 {
                     _picker.Visible = !_picker.Visible;
@@ -294,11 +300,20 @@ public partial class Main : Node3D
         {
             if (_args.Character is not null) _ = RunCharacterArgsAsync();
             else if (_args.Level is int number) _ = LoadLevelAsync(number, _args.Play, _args.FromSave ?? 0);
-            else if (_args.Menu is not null) OpenMenuFromArgs();
+            else if (BootFlow.Choose(_args) == StartScreen.MainMenu) OpenMenuFromArgs();
         }
-        // R-VIDEO: the intro plays at start-up (vanilla only; never in batch runs or with --no-intro).
-        if (_args.Batch || _args.NoIntro) Continue();
-        else IntroVideo.PlayIfAvailable(this, data.Folder, Continue);
+        // R-VIDEO: the intro plays once (milestone 6: [play] intro_seen; vanilla only; never in batch runs or with
+        // --no-intro), then the start screen.
+        if (!BootFlow.PlaysIntro(_args, _settings.IntroSeen)) Continue();
+        else IntroVideo.PlayIfAvailable(this, data.Folder, () =>
+        {
+            if (File.Exists(Path.Combine(data.Folder, IntroVideo.BinkName)))
+            {
+                _settings.IntroSeen = true;
+                _settings.Save();
+            }
+            Continue();
+        });
     }
 
     private async Task FillPickerAsync(GameData data)
@@ -306,11 +321,11 @@ public partial class Main : Node3D
         try
         {
             _picker.ShowReading(data.Edition);
-            if (_menu.Open) _picker.Hide();
+            if (_menu.Open || BootFlow.Choose(_args) == StartScreen.MainMenu) _picker.Hide();
             var levels = await Task.Run(() => data.LevelNumbers.Select(n => new LevelEntry(n, ReadName(data, n))).ToList());
             if (!ReferenceEquals(data, _data)) return;
             _picker.SetLevels(levels, data.Edition);
-            if (_menu.Open) _picker.Hide();
+            if (_menu.Open || BootFlow.Choose(_args) == StartScreen.MainMenu) _picker.Hide();
             if (_args.Character is not null) _picker.Hide();
             if (_args.PrintLevels)
             {
@@ -389,6 +404,7 @@ public partial class Main : Node3D
                 _levelData = levelData;
                 levelData = null;
                 StartPlay(_levelData, savePoint);
+                OpenMenuOverPlay();
                 // The ruling "Text from the user's files": every decoded string of the level must have its glyphs.
                 var missing = UiFonts.Missing(_levelData.Text.AllText);
                 GD.Print($"text glyphs missing: {missing.Count}{(missing.Count > 0 ? $" ({string.Concat(missing.Take(40))})" : "")} " +
@@ -540,7 +556,7 @@ public partial class Main : Node3D
         }
         var options = new LevelWorldOptions
         {
-            SavePoint = savePoint, Scripts = !_args.NoScripts, Trace = _args.ScriptTrace, Checkpoints = Checkpoints,
+            SavePoint = savePoint, Scripts = !_args.NoScripts, Trace = _args.ScriptTrace, Checkpoints = ActiveCheckpoints,
             // Modal screens are shown and dismissed by the player; unattended runs dismiss them (unless --keep-modals).
             AutoDismissModals = _args.Batch && !_args.KeepModals,
             Combat = new CombatSettings { DisableFade = !_args.WeaponFade }, FlipLift = _args.FlipLift,
@@ -575,8 +591,10 @@ public partial class Main : Node3D
         _play.KeepConsolesOnly = _args.KeepConsolesOnly;
         if (fromArgs && _args.Labels) _play.LabelsVisible = true;
         if (fromArgs && _args.AiDebug) _play.AiDebugVisible = true;
+        // Play from the menus: Esc and the pad's Start open the pause menu, the death screen offers the main menu.
+        _play.PauseMenuEnabled = _play.OffersQuit = _menuCheckpoints is not null;
         GD.Print($"play: level {data.Number} at save point {savePoint}" +
-                 (Checkpoints.Latest(data.Number) is { } latest ? $" (latest stored: {latest})" : ""));
+                 (ActiveCheckpoints.Latest(data.Number) is { } latest ? $" (latest stored: {latest})" : ""));
         _play.SetLit(_charactersLit);
         _levelCharacters?.SetPlayerHidden(true);
         // With scripts the world spawns the level's characters: the viewer's static placements would stand beside them
@@ -607,7 +625,7 @@ public partial class Main : Node3D
     private void OnCheckpointSaved(Checkpoint saved)
     {
         GD.Print($"checkpoint: level {saved.Level} save point {saved.SavePoint}");
-        if (_args.Batch) return;
+        if (_args.Batch || _menuCheckpoints is not null) return;   // Play from the menus keeps them in memory (until Task 6)
         try
         {
             Checkpoints.Save(CheckpointsPath);
@@ -672,6 +690,11 @@ public partial class Main : Node3D
             _ = LoadLevelAsync(number, play: true);
             return;
         }
+        if (_menuCheckpoints is not null)
+        {
+            QuitToMainMenu();   // after the last level, Play from the menus ends at the main menu
+            return;
+        }
         StopPlay();
         _picker.Show();
         UpdatePlayFocus();
@@ -694,27 +717,133 @@ public partial class Main : Node3D
     }
 
     /// <summary>
-    /// <c>--menu=SCREEN</c> at start: <c>test</c> shows every widget, <c>test-confirm</c> with its dialog open; a
-    /// <c>--screenshot</c> is taken after <c>--settle</c> frames.
+    /// The continues Play uses: those of a game started from the main menu (in memory until the save slots of Task 6),
+    /// else the data set's file of milestone 5a (<see cref="Checkpoints"/>).
+    /// </summary>
+    private ICheckpointStore ActiveCheckpoints => _menuCheckpoints ?? (ICheckpointStore)Checkpoints;
+
+    /// <summary>
+    /// The menu at start (no launch flag, or <c>--menu=SCREEN</c>; <see cref="MenuScreenIds"/>): <c>main</c> (the
+    /// default), <c>help</c> and <c>confirm-delete</c> over it, <c>test</c> (every widget); <c>pause</c> needs a level
+    /// in Play (<c>--level=N --play</c>, opened by <see cref="OpenMenuOverPlay"/>). Screens of later tasks show the
+    /// main menu with a warning. A <c>--screenshot</c> is taken after <c>--settle</c> frames.
     /// </summary>
     private void OpenMenuFromArgs()
     {
-        if (_args.Menu is not ("test" or "test-confirm"))
+        _picker.Hide();
+        var id = MenuScreenId.Main;
+        if (_args.Menu is { } name && !MenuScreenIds.TryParse(name, out id, out _))
+            GD.PushWarning($"--menu={name}: no such screen; showing the main menu");
+        if (id == MenuScreenId.Test) _menu.Show(new WidgetTestScreen());
+        else ShowMainMenu();
+        switch (id)
         {
-            GD.PushWarning($"--menu={_args.Menu}: no such screen (test, test-confirm)");
+            case MenuScreenId.Help:
+                _menu.Push(new HelpScreen(overPlay: false));
+                break;
+            case MenuScreenId.Confirm:
+                _menu.Push(Confirm.Ask("menu.test.confirm_title", "menu.test.confirm_body", () => { }));
+                break;
+            case MenuScreenId.Pause:
+                GD.PushWarning("--menu=pause needs --level=N --play");
+                break;
+            case not (MenuScreenId.Main or MenuScreenId.Test):
+                GD.PushWarning($"--menu={_args.Menu}: not built yet; showing the main menu");
+                break;
+        }
+        if (_args.Screenshot is not null) _screenshotCountdown = _args.SettleFrames;
+    }
+
+    /// <summary><c>--menu=pause</c> or <c>--menu=help</c> with <c>--level=N --play</c>: that screen over the level, once it plays.</summary>
+    private void OpenMenuOverPlay()
+    {
+        if (_menuArgApplied || _args.Menu is not { } name || !_play.Active) return;
+        _menuArgApplied = true;
+        if (!MenuScreenIds.TryParse(name, out var id, out _) || id is not (MenuScreenId.Pause or MenuScreenId.Help))
+        {
+            GD.PushWarning($"--menu={name}: only pause and help open over Play");
             return;
         }
+        ShowPauseMenu();
+        if (id == MenuScreenId.Help) _menu.Push(new HelpScreen(overPlay: true));
+    }
+
+    /// <summary>The main menu: New Game and Quit work; Continue, Load, Movies, Training Room and Settings come with their tasks.</summary>
+    private void ShowMainMenu()
+    {
         _picker.Hide();
-        var screen = new WidgetTestScreen();
-        _menu.Show(screen);
-        if (_args.Menu == "test-confirm") screen.Activated("ask");
-        if (_args.Screenshot is not null) _screenshotCountdown = _args.SettleFrames;
+        var edition = _data?.Edition ?? DataEdition.AnniversaryEdition;
+        var main = new MainMenu(edition == DataEdition.AnniversaryEdition ? "menu.main.data_ae" : "menu.main.data_vanilla");
+        main.NewGameChosen += StartNewGame;
+        main.QuitChosen += () => GetTree().Quit();
+        _menu.Show(main);
+        main.SetAvailable(canContinue: false, continueSummary: null, canLoad: false, hasMovies: false);
+    }
+
+    /// <summary>New Game: level 1 from its start at Normal (no slot yet: the continues stay in memory until Task 6).</summary>
+    private void StartNewGame()
+    {
+        _menuCheckpoints = new MemoryCheckpointStore();
+        _menu.CloseAll();
+        _ = LoadLevelAsync(LevelOrder.Numbers[0], play: true);
+    }
+
+    /// <summary>Esc or the pad's Start in Play from the menus (<see cref="PlayMode.PauseRequested"/>): the pause menu, when <see cref="PauseGate"/> allows it.</summary>
+    private void OpenPauseMenu()
+    {
+        if (_menu.Open || !PauseGate.CanPause(_play.State with { Loading = _loading.Visible })) return;
+        ShowPauseMenu();
+    }
+
+    private void ShowPauseMenu()
+    {
+        var pause = new PauseMenu();
+        pause.Resume += () => _menu.CloseAll();
+        pause.RestartFromSave += () =>
+        {
+            _menu.CloseAll();
+            _ = LoadLevelAsync(_levelNumber, play: true, ActiveCheckpoints.Latest(_levelNumber) ?? 0);
+        };
+        pause.Objectives += () =>
+        {
+            _menu.CloseAll();
+            _play.Level?.Text.ShowObjective();   // as the O key: the level's own objective text
+        };
+        pause.Help += () => _menu.Push(new HelpScreen(overPlay: true));
+        pause.QuitToMenu += () => _menu.Push(Confirm.Ask("pause.quit_title", "pause.quit_body", QuitToMainMenu));
+        _menu.Show(pause);
+        UpdatePlayFocus();   // the world, its sound and films freeze; the mouse is freed
+    }
+
+    /// <summary>
+    /// Quit to main menu (the pause menu, the death screen, the end of the last level): Play stops (no sound, film, skip
+    /// or screen survives), the level is unloaded, nothing is written, the main menu shows.
+    /// </summary>
+    private void QuitToMainMenu()
+    {
+        _menu.CloseAll();
+        StopPlay();
+        UnloadLevel();
+        _menuCheckpoints = null;
+        _play.PauseMenuEnabled = _play.OffersQuit = false;
+        ShowMainMenu();
+    }
+
+    /// <summary>Frees the shown level, its characters and their textures (the menu draws over nothing).</summary>
+    private void UnloadLevel()
+    {
+        _level?.Root.QueueFree();
+        _level = null;
+        _levelCharacters?.Root.QueueFree();
+        _levelCharacters = null;
+        foreach (var texture in _characterTextures.Values) texture.Dispose();
+        _characterTextures = new Dictionary<OniTexture, ImageTexture>();
     }
 
     /// <summary>The last menu screen closed: Play takes the input back, or the level picker shows.</summary>
     private void OnMenuClosed()
     {
-        if (!_play.Active && _data is not null && !_loading.Visible) _picker.Show();
+        if (!_play.Active && _data is not null && !_loading.Visible && BootFlow.Choose(_args) != StartScreen.MainMenu) _picker.Show();
         UpdatePlayFocus();
     }
 

@@ -250,4 +250,23 @@ public class ViewerArgsTests
         Assert.True(ViewerArgs.Parse(new[] { "--menu=test", "--screenshot=/tmp/menu.png" }).Batch);
         Assert.Null(ViewerArgs.Parse(new[] { "--menu=" }).Menu);
     }
+
+    [Fact]
+    public void Dev_and_menu_flags_parse()
+    {
+        var args = ViewerArgs.Parse(new[] { "--dev", "--menu=settings-audio" });
+        Assert.True(args.Dev);
+        Assert.Equal("settings-audio", args.Menu);
+        Assert.False(ViewerArgs.Parse(Array.Empty<string>()).Dev);
+        Assert.False(args.Batch);
+    }
+
+    [Fact]
+    public void Menu_with_screenshot_is_a_batch_run()
+    {
+        var args = ViewerArgs.Parse(new[] { "--menu=main", "--screenshot=/tmp/main.png" });
+        Assert.True(args.Batch);
+        Assert.True(args.ShowsMenu);
+        Assert.False(ViewerArgs.Parse(new[] { "--screenshot=/tmp/level.png", "--level=1" }).ShowsMenu);
+    }
 }
