@@ -1,0 +1,27 @@
+# New Game, the first save point, Quit to main menu, Continue (milestone 6 spec Done-when 1 and §4): our own step file
+# for scripts/menu-check.sh (the step language is documented on OniNextgen.Game.Menus.MenuScript). A new game on Hard in
+# slot 1 plays level 1 with the playthrough route until the slot records save point 2 (the first the route reaches,
+# after the swing cutscene), quits from the pause menu, and after a fresh start (the slots read again from the save
+# root) Continue starts level 1 at save point 2 on Hard.
+expect screen main
+expect focus new_game                  # a fresh save root: nothing to continue
+choose new_game
+expect screen slots
+choose slot0
+expect screen new-game
+expect focus normal
+choose hard
+play ../playthroughs/level1.txt until saved 2
+pause
+expect screen pause
+expect focus resume
+choose quit
+expect focus no                        # "Quit to the main menu?" asks first, No focused
+choose yes
+expect screen main
+expect focus continue
+restart
+expect continue 1 2 hard
+expect focus continue
+choose continue
+expect play 1 2 hard

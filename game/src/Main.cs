@@ -29,7 +29,8 @@ namespace OniNextgen.Game;
 /// never touch the user's slots. The death screen retries from the level's latest save point or restarts it; a won level
 /// loads the next one (<see cref="LevelOrder"/>) at save point 0 with nothing carried over. Milestone 6 Task 10: Movies
 /// plays the data's videos and the openings of the levels reached, the Training Room a reached level without its scripts
-/// (both at Normal with a memory store, writing nothing), and each returns to its list.
+/// (both at Normal with a memory store, writing nothing), and each returns to its list. Task 11: <c>--menu-input</c>
+/// runs our own step file against the menus and Play (<see cref="MenuScript"/>, <c>scripts/menu-check.sh</c>).
 /// </summary>
 public partial class Main : Node3D
 {
@@ -100,6 +101,20 @@ public partial class Main : Node3D
 
     /// <summary>A playthrough's wall-clock allowance on top of <see cref="BatchTimeoutSeconds"/> (it plays whole levels).</summary>
     private const double PlaythroughTimeoutSeconds = 1800;
+
+    // --menu-input (milestone 6 Task 11): the scripted menu run, the step it is on, the steps passed, the frames the
+    // current step has waited, the save point its play step waits for, and its failure.
+    private MenuScript? _menuScript;
+    private int _menuStep, _menuPassed, _menuFrames;
+    private readonly Stopwatch _menuStepClock = new();
+    private (int Level, int SavePoint, Playthrough Run)? _menuPlay;
+    private string? _menuFailure;
+
+    /// <summary>A menu run's step (but <c>play</c>, which has the playthrough's allowance) must be done within this many seconds.</summary>
+    private const double MenuStepTimeoutSeconds = 120;
+
+    /// <summary>A menu run's expectation must hold within this many frames (a screen comes a frame later), else the step fails.</summary>
+    private const int MenuExpectFrames = 120;
     // Uploads of the current level's characters; cleared and disposed when the level (or its characters) is unloaded.
     private Dictionary<OniTexture, ImageTexture> _characterTextures = new();
 
@@ -346,7 +361,11 @@ public partial class Main : Node3D
                 BeginArgsSession();
                 _ = LoadLevelAsync(number, _args.Play, _args.FromSave ?? 0);
             }
-            else if (BootFlow.Choose(_args) == StartScreen.MainMenu) OpenMenuFromArgs();
+            else if (BootFlow.Choose(_args) == StartScreen.MainMenu)
+            {
+                OpenMenuFromArgs();
+                if (_args.MenuInput is not null) BeginMenuRun();
+            }
         }
         // R-VIDEO: the intro plays once (milestone 6: [play] intro_seen; vanilla only; never in batch runs or with
         // --no-intro), then the start screen.
@@ -761,7 +780,8 @@ public partial class Main : Node3D
     /// </summary>
     private void OnPlaythroughEnded()
     {
-        var run = _playthrough!;
+        if (_playthrough is null) return;   // a menu run's play step: it watches its playthrough itself
+        var run = _playthrough;
         _playthrough = null;
         var failures = new List<string>();
         if (!run.Finished) failures.Add(run.Status);
@@ -1303,6 +1323,191 @@ public partial class Main : Node3D
         GetTree().Quit(failures.Count == 0 ? 0 : 8);
     }
 
+    /// <summary>
+    /// <c>--menu-input=FILE</c> (milestone 6 Task 11; the ruling "Scripted menu run"): the step file is read, and its
+    /// steps run from the main menu one per frame (<see cref="StepMenuRun"/>).
+    /// </summary>
+    private void BeginMenuRun()
+    {
+        try
+        {
+            _menuScript = MenuScript.Parse(File.ReadAllText(_args.MenuInput!));
+        }
+        catch (Exception ex) when (ex is FormatException or IOException or UnauthorizedAccessException)
+        {
+            Fail($"Bad --menu-input: {ex.Message}");
+            return;
+        }
+        _menuStepClock.Restart();
+        GD.Print($"menu run: {_menuScript.Steps.Count} steps from {_args.MenuInput}");
+    }
+
+    /// <summary>
+    /// One frame of the menu run: while a level loads or waits for its floor every step waits; a step that is done is
+    /// printed and the next one runs on the next frame; a step that fails, throws or is not done within
+    /// <see cref="MenuStepTimeoutSeconds"/> ends the run (<see cref="ReportMenuRun"/>), as does the last step.
+    /// </summary>
+    private void StepMenuRun()
+    {
+        var script = _menuScript!;
+        if (_menuFailure is not null || _menuStep >= script.Steps.Count) return;
+        var step = script.Steps[_menuStep];
+        bool done = false;
+        string? failure = null;
+        try
+        {
+            if (!_loading.Visible && !(_play.Active && _play.Player is null)) (done, failure) = RunMenuStep(step);
+        }
+        catch (Exception ex)
+        {
+            failure = ex.ToString();
+        }
+        if (!done && failure is null && step is not PlayStep && _menuStepClock.Elapsed.TotalSeconds > MenuStepTimeoutSeconds)
+            failure = $"not done within {MenuStepTimeoutSeconds} s";
+        if (failure is not null)
+        {
+            _menuFailure = $"{script.Describe(step)}: {failure}";
+            ReportMenuRun();
+            return;
+        }
+        if (!done) return;
+        GD.Print($"menu step {script.Describe(step)}: ok");
+        _menuPassed++;
+        _menuStep++;
+        _menuFrames = 0;
+        _menuStepClock.Restart();
+        if (_menuStep == script.Steps.Count) ReportMenuRun();
+    }
+
+    /// <summary>Runs or checks one step: (true, null) done, (false, null) not yet, (false, why) failed.</summary>
+    private (bool Done, string? Failure) RunMenuStep(MenuStep step)
+    {
+        switch (step)
+        {
+            case PressStep press:
+                if (!_menu.Open) return (false, "no menu is open");
+                _menu.Command(press.Command);
+                return (true, null);
+            case ChooseStep choose:
+                if (_menu.Top is not { } top || _menu.Navigator.Top?.Find(choose.ItemId) is not { } item)
+                    return Expect(false, $"no item '{choose.ItemId}' on {MenuRunScreen()}");
+                if (!item.Enabled) return Expect(false, $"'{choose.ItemId}' is disabled on {MenuRunScreen()}");
+                _menu.Click(top, choose.ItemId);
+                return (true, null);
+            case ExpectScreenStep expected:
+                return Expect(ScreenOf(_menu.Top) is { } shown && shown.Id == expected.Screen
+                              && (shown.Id != MenuScreenId.Settings || shown.Tab == expected.Tab), $"the screen is {MenuRunScreen()}");
+            case ExpectFocusStep expected:
+                return Expect(_menu.Top?.IsFocused(expected.ItemId) == true, $"the focus is on '{_menu.Navigator.Top?.Focus}' of {MenuRunScreen()}");
+            case ExpectAbsentStep expected:
+                return Expect(_menu.Open && _menu.Navigator.Top?.Find(expected.ItemId) is null, $"'{expected.ItemId}' is on {MenuRunScreen()}");
+            case ExpectContinueStep expected:
+                return Expect(_data is not null && Slots.ContinueSlot(_data.LevelNumbers) is { Last: { } last } slot && last.Level == expected.Level
+                              && last.SavePoint == expected.SavePoint && slot.Difficulty == expected.Difficulty, $"Continue is {MenuRunContinue()}");
+            case ExpectPlayStep expected:
+            {
+                var world = _play.Level;
+                return Expect(world is not null && _session is { Kind: PlayModeKind.Story } && world.Data.Number == expected.Level
+                              && world.Options.SavePoint == expected.SavePoint && world.Options.Difficulty == expected.Difficulty,
+                    world is null
+                        ? "nothing is played"
+                        : $"Play runs level {world.Data.Number} at save point {world.Options.SavePoint}, {world.Options.Difficulty} ({_session?.Kind})");
+            }
+            case ExpectCutsceneStep:
+                return Expect(_play.Level is { } level && (level.Cutscene.InCutscene || !level.InputLock.InputEnabled),
+                    _play.Level is null ? "nothing is played" : "her input is on and no cutscene runs");
+            case ExpectSlotStep expected:
+                return Expect(Slots[expected.Slot].State == expected.State, $"slot {expected.Slot} is {Slots[expected.Slot].State}");
+            case PlayStep play:
+                return MenuRunPlay(play);
+            case PauseStep:
+                if (_play.Active && !_menu.Open) OpenPauseMenu();   // as the pad's Start: PauseGate decides
+                return Expect(_menu.Top is PauseMenu, $"the pause menu did not open ({_play.State with { Loading = _loading.Visible }})");
+            case WaitStep wait:
+                return (++_menuFrames >= wait.Ticks, null);
+            case RestartStep:
+                if (_play.Active) return (false, "Play runs (quit to the main menu first)");
+                // As a fresh start: the slots in memory are dropped and read again from the save root.
+                _slots = null;
+                _slotFiles = null;
+                GD.Print("menu run: restart: the slots are read again");
+                ShowMainMenu();
+                return (true, null);
+            default:
+                return (false, $"unknown step {step}");
+        }
+    }
+
+    /// <summary>An expectation: met, or not yet (the next frame looks again), or failed after <see cref="MenuExpectFrames"/> frames.</summary>
+    private (bool Done, string? Failure) Expect(bool met, string otherwise) =>
+        met ? (true, null) : ++_menuFrames < MenuExpectFrames ? (false, null) : (false, otherwise);
+
+    /// <summary>
+    /// <c>play FILE until saved K</c>: the playthrough (its path relative to the step file) gives the player's input from
+    /// now on, as <c>--playthrough</c> does, until the story game's slot records save point K of the level it started in;
+    /// then it stops (she is left without input; the next step pauses). Its end before that fails the step.
+    /// </summary>
+    private (bool Done, string? Failure) MenuRunPlay(PlayStep step)
+    {
+        if (_menuPlay is not { } watch)
+        {
+            if (!_play.Active || _slotStore is null || _data is null) return (false, "no story game is played");
+            string path = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_args.MenuInput!))!, step.PlaythroughFile);
+            var run = Playthrough.Parse(File.ReadAllText(path));
+            run.DataSet = _data.Edition == DataEdition.AnniversaryEdition ? "ae" : "vanilla";
+            _play.Playthrough = run;
+            _menuPlay = (_levelNumber, step.UntilSaved, run);
+            GD.Print($"menu run: {Path.GetFileName(path)} plays level {_levelNumber} until slot {_slotStore.Slot.Number} records save point {step.UntilSaved}");
+            return (false, null);
+        }
+        if (_slotStore?.Slot.Last is { } last && last.Level == watch.Level && last.SavePoint == watch.SavePoint)
+        {
+            _play.Playthrough = null;
+            _menuPlay = null;
+            GD.Print($"menu run: slot {_slotStore.Slot.Number} recorded level {last.Level} save point {last.SavePoint} at tick {_play.Level?.Tick}");
+            return (true, null);
+        }
+        if (watch.Run.Finished || watch.Run.Failed)
+        {
+            _menuPlay = null;
+            return (false, $"the playthrough ended before save point {watch.SavePoint}: {watch.Run.Status}");
+        }
+        return (false, null);
+    }
+
+    /// <summary>A menu screen as its <see cref="MenuScreenIds"/> id (with the settings tab); null when no menu is open.</summary>
+    private (MenuScreenId Id, int Tab)? ScreenOf(MenuScreen? screen) => screen switch
+    {
+        null => null,
+        MainMenu => (MenuScreenId.Main, 0),
+        NewGameScreen => (MenuScreenId.NewGame, 0),
+        SlotScreen => (MenuScreenId.Slots, 0),
+        LoadScreen => (MenuScreenId.Load, 0),
+        MoviesScreen => (MenuScreenId.Movies, 0),
+        TrainingScreen => (MenuScreenId.Training, 0),
+        SettingsScreen => (MenuScreenId.Settings, _menu.Navigator.Top?.Tab ?? 0),
+        PauseMenu => (MenuScreenId.Pause, 0),
+        HelpScreen => (MenuScreenId.Help, 0),
+        Confirm => (MenuScreenId.Confirm, 0),
+        _ => (MenuScreenId.Test, 0),
+    };
+
+    private string MenuRunScreen() => ScreenOf(_menu.Top) is { } shown ? MenuScreenIds.Name(shown.Id, shown.Tab) : "no menu";
+
+    /// <summary>What Continue starts: <c>slot=N level=L point=K difficulty=D</c>, or dashes when there is nothing to continue.</summary>
+    private string MenuRunContinue() => _data is not null && Slots.ContinueSlot(_data.LevelNumbers) is { Last: { } last } slot
+        ? $"slot={slot.Number} level={last.Level} point={last.SavePoint} difficulty={SlotJson.Name(slot.Difficulty)}"
+        : "slot=- level=- point=- difficulty=-";
+
+    /// <summary>Prints the menu run's line (and its failure) and quits: 0 every step passed, 10 a step failed.</summary>
+    private void ReportMenuRun()
+    {
+        string set = _data?.Edition == DataEdition.AnniversaryEdition ? "ae" : "vanilla";
+        GD.Print($"menu {Path.GetFileNameWithoutExtension(_args.MenuInput!)} {set}: steps {_menuPassed}/{_menuScript!.Steps.Count} {MenuRunContinue()}");
+        if (_menuFailure is not null) GD.Print($"menu run failed: {_menuFailure}");
+        GetTree().Quit(_menuFailure is null ? 0 : 10);
+    }
+
     private async Task EnterCharactersAsync()
     {
         if (_data is not { } data) return;
@@ -1385,7 +1590,7 @@ public partial class Main : Node3D
     public override void _Process(double delta)
     {
         // Real time, not game time: with --fixed-fps a slow load would otherwise use up the budget in a few seconds.
-        double timeout = BatchTimeoutSeconds + (_args.ScriptCheck ?? 0) + (_args.Playthrough is null ? 0 : PlaythroughTimeoutSeconds);
+        double timeout = BatchTimeoutSeconds + (_args.ScriptCheck ?? 0) + (_args.Playthrough is null && _args.MenuInput is null ? 0 : PlaythroughTimeoutSeconds);
         if (_args.Batch && _batchClock.Elapsed.TotalSeconds > timeout)
         {
             GD.PushError($"batch run did not finish within {timeout} s");
@@ -1394,6 +1599,7 @@ public partial class Main : Node3D
         }
         // Play time of a story game: real seconds while Play runs (not paused, not loading).
         _session?.Tick(delta, _play.Active && !_play.Paused && !_loading.Visible);
+        if (_menuScript is not null) StepMenuRun();
         if (_play.ScriptCheck is { Done: true } check && _scriptLine is null)
         {
             _scriptLine = check.Line;

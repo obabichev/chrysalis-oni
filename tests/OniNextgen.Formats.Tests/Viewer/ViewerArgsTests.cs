@@ -1,5 +1,6 @@
 using OniNextgen.Formats.Templates;
 using OniNextgen.Game;
+using OniNextgen.Game.Menus;
 
 namespace OniNextgen.Formats.Tests.Viewer;
 
@@ -321,5 +322,20 @@ public class ViewerArgsTests
         Assert.False(args.Batch);
         Assert.Null(ViewerArgs.Parse(Array.Empty<string>()).SettingsFile);
         Assert.Null(ViewerArgs.Parse(new[] { "--settings=" }).SettingsFile);
+    }
+
+    [Fact]
+    public void Menu_input_is_a_batch_run_that_shows_the_menu()
+    {
+        var args = ViewerArgs.Parse(new[] { "--menu-input=/repo/scripts/menu-runs/new-game-continue.txt", "--save-root=/tmp/saves" });
+        Assert.Equal("/repo/scripts/menu-runs/new-game-continue.txt", args.MenuInput);
+        Assert.Null(args.Menu);
+        // Unattended (no dialogs, no intro, the mouse never captured, the stored video settings ignored), on the main menu.
+        Assert.True(args.Batch);
+        Assert.True(args.ShowsMenu);
+        Assert.Equal(StartScreen.MainMenu, BootFlow.Choose(args));
+        Assert.False(BootFlow.PlaysIntro(args, introSeen: false));
+        Assert.Null(ViewerArgs.Parse(Array.Empty<string>()).MenuInput);
+        Assert.Null(ViewerArgs.Parse(new[] { "--menu-input=" }).MenuInput);
     }
 }

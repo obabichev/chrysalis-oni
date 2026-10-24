@@ -16,8 +16,8 @@ public enum StartScreen
 /// <summary>
 /// The start of a run (milestone 6): <c>--level</c>, <c>--character</c>, <c>--print-levels</c> and every batch flag
 /// start directly as before (the checks never see a menu; <c>--menu</c> with <c>--level</c> opens that screen over
-/// Play once it runs); otherwise <c>--menu</c> shows the menus, <c>--dev</c> the developer picker, and a plain start
-/// the main menu. The intro video plays once (<c>[play] intro_seen</c>), never in batch runs or with
+/// Play once it runs); otherwise <c>--menu</c> and <c>--menu-input</c> (the scripted menu run, a batch run) show the
+/// menus, <c>--dev</c> the developer picker, and a plain start the main menu. The intro video plays once (<c>[play] intro_seen</c>), never in batch runs or with
 /// <c>--no-intro</c>. Pure C# (no Godot types) so the tests can compile it.
 /// </summary>
 public static class BootFlow
@@ -25,7 +25,7 @@ public static class BootFlow
     public static StartScreen Choose(ViewerArgs args)
     {
         if (args.Level is not null || args.Character is not null || args.PrintLevels) return StartScreen.Direct;
-        if (args.Menu is not null) return StartScreen.MainMenu;
+        if (args.Menu is not null || args.MenuInput is not null) return StartScreen.MainMenu;
         if (args.Dev) return StartScreen.DeveloperPicker;
         return args.Batch ? StartScreen.Direct : StartScreen.MainMenu;
     }

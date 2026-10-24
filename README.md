@@ -253,6 +253,14 @@ Caveats:
   line per level and set (4: `ai level N SET: stages S/S finished at tick T …`); it fails on a stage that does not
   complete, any script error, a stub outside the allow-list and, windowed, under 60 FPS.
   `AI_HEADLESS=1` runs headless (about 35 s); windowed takes about 2 min per run.
+- `scripts/menu-check.sh`: each of our own step files in `scripts/menu-runs/` (`new-game-continue.txt`,
+  `quit-in-cutscene.txt`, `load-and-delete.txt`; the step language is documented on `MenuScript`) drives the game from
+  its main menu with `--menu-input` in both data sets, each run with a fresh throw-away save root and settings file: New
+  Game on Hard, the playthrough route to the first save point (2), Quit to main menu, a fresh start and Continue at
+  save point 2 on Hard; a quit during level 1's opening that writes nothing; Load and Delete over two slots. One line
+  per run and set (6: `menu RUN SET: steps S/S slot=N level=L point=K difficulty=D`); it fails on any step that does not
+  pass, an exception or an ERROR line. `MENU_HEADLESS=1` runs headless (about 2 min); windowed it never captures
+  the mouse.
 
 ## onitool commands
 `dotnet run --project src/OniNextgen.Tools -- [--data <folder>] <command> [args]`
