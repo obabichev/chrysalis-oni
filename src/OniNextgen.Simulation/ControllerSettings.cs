@@ -12,6 +12,12 @@ public sealed record ControllerSettings
     /// <summary>Floors up to this far below the feet keep the character on the ground; farther down she falls.</summary>
     public float StepDown { get; init; } = 4f;
 
+    /// <summary>
+    /// R-LandReach: falling, a floor under the foot square up to this far above the feet catches her and she lands on it
+    /// (the original bumps a falling character up to 6 units onto a floor its foot square touches [L]).
+    /// </summary>
+    public float LandReach { get; init; } = 6f;
+
     /// <summary>R-Capsule: capsule top = this × the current pelvis height (Konoko: 17.1 tall at pelvis 9.32).</summary>
     public float HeightPerPelvis { get; init; } = 1.85f;
 

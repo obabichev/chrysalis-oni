@@ -502,6 +502,19 @@ data showed where they needed to be more precise; these are our rules, tagged **
 - **R-Ledge / R-Land.** Losing the floor forces Fly and touching it forces the landing, through any atomic range; a
   LandHard request in a Flying* state falls back to Land. The landing starts on the tick after touchdown (on the
   touchdown tick the air animation is still current, with the feet already on the floor).
+- **R-LandReach (playtest 3).** Falling, she lands on the highest floor under the foot square from where the feet were
+  up to 6 units above them (more after a longer drop in one tick, or up to the capsule bottom with the feet tucked). The
+  original bumps a falling character up to 6 units (or half its height) onto a floor its foot square touches [L]. Before,
+  only the drop of the tick (at least 4 units when the capsule rested on something) counted: arriving at a crate's edge
+  with the feet 4.0–4.3 units below its top, the rounded capsule bottom carried her along the edge in the falling
+  animation for a few ticks before she landed ("she slides on the higher ground").
+- **R-Perch (playtest 3).** The original's body does not stand on floors, only its 3×3 foot square does [L]; our capsule
+  can come to rest on a floor edge the foot square misses. When a fall is stopped that way (less than half the tick's
+  drop done, a floor contact, no floor under the foot square), she steps onto that floor (the nearest spot within the
+  capsule radius, half-unit steps, eight directions, where the foot square finds it and the capsule fits) and lands.
+- **R-EdgeGap (playtest 3).** Walking off a floor into a gap the capsule cannot drop into (no spot within 2.5 units past
+  the edge fits the capsule lowered 0.5 units below the floor it leaves: a crate pushed against a wall, level 1 laser
+  room) is refused like a wall. Before, she stepped off and hung on the crate's edge in the air with no way out.
 - **R-Capsule (made concrete).** The capsule floats with its bottom at the step-up height (4 units) and its top at
   max(4 + 2 × radius, 1.85 × pelvis height × body scale) (radius 3.5). Its top grows back (standing up) only where the
   bigger capsule fits.
