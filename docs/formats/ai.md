@@ -522,9 +522,10 @@ guard × direction × connect × (1 − repeat penalty), × 2 for the current te
 its repeat delay (counted from its start) or for 60 ticks after it was aborted, without an attack token for techniques
 that need one, for disarm throws unless the target holds a drawn gun and the AI none, for throws while the target
 cannot be thrown (not on the floor, invulnerable, in a throw), and for techniques that do not start from where the AI
-is (lying down only get-up techniques count, standing never). Each start adds 0.4 to the technique's penalty (at most
-0.8); every pick multiplies all penalties by 0.6. The pick is one draw of the AI's RNG over the weights laid out in
-list order (equal weights go by order); nothing viable: no pick, no draw.
+is (lying down only get-up techniques count, standing never). Each start of an action adds 0.4 to its penalty (at most
+0.8; reactions and spacing techniques carry none [L]); every pick multiplies all penalties by 0.6. The pick is one
+draw of the AI's RNG over the weights laid out in list order (equal weights go by order); nothing viable: no pick, no
+draw.
 - **Guard** (the profile's multipliers): the target's guard against this AI is *open* (no block stance — no BlockHigh
   / BlockLow animation nor the combat crouch idle — or not free to block: held, staggered, in its attack's active frames,
   not standing or crouching), *must change stance* (a block stance, but this AI outside its 20° block angle) or
@@ -615,7 +616,8 @@ original [L]:
   every frontal hit: a thug blocks a quarter of them.
 - Measured (synthetic, Konoko's set): thug chances notice 100, dodge 10 at damage 0 → 22.5 at 15 → 35 from 30, block
   25 alone → 20 → 15 → 10 from 4 attackers; Easy (× 0.7 / 0.8 / 0.6) 70, 28, 15; Hard (× 1.4 / 1.5 / 1.3) 100 (capped),
-  52.5, 32.5. Until the attack tokens count a target's attackers (Task 7) the roll uses one attacker.
+  52.5, 32.5. The attackers counted are those of the fight the AI itself is in (its own target's hand-to-hand
+  attackers, itself included; 1 outside a fight) [L]: four thugs on Konoko each block her blows by Group %.
 
 **Down and up (as built 5b-3, `MeleeAi`; ruling "Daze and get-up").** A knockdown or a throw drops the technique in
 progress (not shunned) and any block stance. Once the AI lies still (the fallen idle), it is dazed for a time drawn
@@ -627,6 +629,30 @@ down (its get-up kicks GETUP_KF/KB and the GetUp* maneuvers, which press their d
 the usual weights, so a get-up kick needs the target in reach on its side), else forwards (the original's fallback
 [L]). Without a profile, or while passive, it gets up the R-Getup way (combat.md §4.2). striker_easy_1 with MELE 2
 uses both of its get-up kicks over 40 knockdowns with Konoko in front or behind (both sets).
+
+**Tokens and spacing (as built 5b-3, `MeleeTokens`, `CombatWorld.MeleeTokens`, `MeleeChooser.SpacingWeight`; ruling
+"Tokens").** Every melee AI that fights a target hand to hand joins that target's fight (one per target; another
+target moves it to that fight). Each fight has `ai2_spacing_cookies` tokens (2). Whenever the AI is about to choose a
+technique it asks for one [L]: a free token is taken and lasts 180 ticks; a holder keeps its token until it runs out
+and then gives it up if anyone in the fight waits (else it is renewed for 180); while it holds one, every point of
+melee damage it deals adds 10 ticks and every point it takes removes 6 (hits and throws, not shots) [L]. With a token
+it chooses among its actions; an action that needs none (circles, pauses, get-ups) gives the token up to anyone
+waiting, and so do finding nothing to do (it walks in), being knocked down or thrown, and standing passive [L].
+Without one it chooses among its spacing techniques; getting up it presses forwards. Leaving the fight — another
+target, out of melee, death, removal — returns the token at once; a dead or removed target ends its fight. Reactions
+ask for no token [L] (a damaging reaction, none in levels 1–4, needs one already held). `ai2_spacing_enable` 0 lets
+everyone attack; gunmen and the player never join. Spacing weights (`ai2_spacing_weights` 1) [L]: techniques with
+an attack, position or throw weigh 0; in the spacing list Advance and Retreat read (duration, target range,
+tolerance): Advance weighs (distance − range) / max(tolerance, 5) beyond the range, Retreat (range − distance) / the
+same within it — so a waiting thug (MELE 39: retreat to 30, advance to 25) drifts back to its band; a circle reads
+(duration, closeness angle) and weighs 1 + the pull of the fight's other attackers within the closeness angle round
+the target: one ahead in its direction takes 1 away within 30° (fading to 0 at the closeness angle), one behind adds
+the same; others at a distance more than 10 units different are ignored within 20° (nearly in line), and those more
+than 10 units farther that hold a token are ignored; ≤ 0 → 0. Carried out, spacing moves run as actions do (Advance
+stops nearer than max(range − tolerance, 8), Retreat farther than min(range + tolerance, 75), a circle lasts its
+duration). Measured (synthetic, Konoko's set): four thugs round a standing Konoko for 3,000 ticks never have more
+than two attacks playing (each attacked and held a token); with no token a lone thug spaces at 25–45 units on average
+and never attacks.
 
 ### 4.3 Dodging fire
 
@@ -938,7 +964,9 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   the player's inputs, local moves only on walkable ground (§4.2 "Carrying out a technique"); reactions by notice →
   dodge → block chances × difficulty, once per opponent attack, plus a block roll on every blockable hit (§4.2
   "Defence"); dazed time from the class (the profile's is never used [L]), then a get-up technique or forwards (§4.2
-  "Down and up"). 2 attack tokens per target (180 ticks, ±10/−6 per damage point); others space.
+  "Down and up"). 2 attack tokens per target (180 ticks, ±10/−6 per damage point, passed on when they run out and
+  someone waits); the others choose spacing techniques weighed by distance and by the other attackers' angles (§4.2
+  "Tokens and spacing").
 - **R-Dodge:** projectile and firing-spread dodging after DodgeReactFrames by the class's dodge flags.
 - **R-Alarm:** IsAlarm consoles, alarm state with ignore / attack / damage-threshold / fight-timer rules, 3 re-path
   attempts; ActivateAlarm events and `ai2_tripalarm group [chr]` alert the group's AIs (strong alarm contact on the

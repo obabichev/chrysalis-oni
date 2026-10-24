@@ -68,8 +68,8 @@ public readonly record struct MeleeSituation(float Distance, float Bearing, floa
 
 /// <summary>
 /// One AI's memory of its techniques (by <see cref="CompiledTechnique.Index"/>): the tick from which each may be chosen
-/// again (its repeat delay after a start, 60 ticks after an abort) and its repeat penalty (+0.4 per use up to 0.8,
-/// × 0.6 at every pick).
+/// again (its repeat delay after a start, 60 ticks after an abort) and an action's repeat penalty (+0.4 per use up to
+/// 0.8, × 0.6 at every pick).
 /// </summary>
 public sealed class MeleeMemory
 {
@@ -81,11 +81,15 @@ public sealed class MeleeMemory
 
     public float Penalty(int index) => _penalty.TryGetValue(index, out float p) ? p : 0;
 
-    /// <summary>The technique starts at <paramref name="tick"/>: it waits its repeat delay and its penalty grows.</summary>
+    /// <summary>
+    /// The technique starts at <paramref name="tick"/>: it waits its repeat delay and, for an action, its penalty grows
+    /// (reactions and spacing techniques carry none [L]; Task 7).
+    /// </summary>
     public void Used(CompiledTechnique t, int tick)
     {
         _usableAt[t.Index] = Math.Max(UsableAt(t.Index), tick + t.Source.RepeatDelay);
-        _penalty[t.Index] = Math.Min(Penalty(t.Index) + MeleeChooser.RepeatPenalty, MeleeChooser.MaxPenalty);
+        if (t.List == MeleeList.Action)
+            _penalty[t.Index] = Math.Min(Penalty(t.Index) + MeleeChooser.RepeatPenalty, MeleeChooser.MaxPenalty);
     }
 
     /// <summary>The technique was given up at <paramref name="tick"/>: shunned for <see cref="MeleeChooser.AbortShunTicks"/>.</summary>
@@ -144,6 +148,18 @@ public static class MeleeChooser
 
     /// <summary>A circle weighs less within this many degrees of its angle band's edge (added in Task 4).</summary>
     public const float CircleTolerance = 10;
+
+    /// <summary>A spacing advance or retreat fades over at least this tolerance (units) [L].</summary>
+    public const float SpacingMinTolerance = 5;
+
+    /// <summary>Other attackers within this distance difference count as at the same distance (units) [L].</summary>
+    public const float SpacingSameDistance = 10;
+
+    /// <summary>Others at another distance are ignored within this angle (nearly in line) (degrees) [L].</summary>
+    public const float SpacingSameAngle = 20;
+
+    /// <summary>Others within this angle ahead or behind count fully (degrees) [L].</summary>
+    public const float SpacingUrgentAngle = 30;
 
     /// <summary>
     /// The guard multiplier (one of the profile's six): an open target → NotBlocked; a target that would have to turn to
@@ -249,6 +265,74 @@ public static class MeleeChooser
             if (edge < m.P2) factor *= edge / m.P2;
         }
         return factor;
+    }
+
+    /// <summary>
+    /// The spacing factor of a technique of the spacing list (added in Task 7; ai.md §4.2 "Tokens and spacing" [L]),
+    /// multiplying its <see cref="Weight"/> for an AI without a token. 0 for techniques that need a token or contain an
+    /// attack, position or throw. Then the product over its maneuvers up to a RandomStop (in the spacing list Advance and
+    /// Retreat read (duration, target range, tolerance), a circle (duration, closeness angle)): Advance (distance − range)
+    /// / max(tolerance, <see cref="SpacingMinTolerance"/>), 0 when nearer than the range; Retreat (range − distance) /
+    /// the same, 0 when farther; a circle 1 + the pull of the other attackers of the fight in <paramref name="others"/>
+    /// (their distance to the target, their angle round the target from this AI towards where CircleRight goes, whether
+    /// they hold a token), 0 when that is ≤ 0. An other farther than this AI by more than <see cref="SpacingSameDistance"/>
+    /// that holds a token, or outside the closeness angle, does not count; one ahead in the circle's direction (beyond
+    /// <see cref="SpacingSameAngle"/> when their distances differ by <see cref="SpacingSameDistance"/> or more) takes 1
+    /// away within <see cref="SpacingUrgentAngle"/>, fading to 0 at the closeness angle; one behind adds the same.
+    /// Evades are judged by their ground (the caller's); the other maneuvers count 1.
+    /// </summary>
+    public static float SpacingWeight(CompiledTechnique t, MeleeSituation s, IReadOnlyList<(float Distance, float Angle, bool Holder)> others)
+    {
+        if (t.Has(TechniqueTraits.NeedsToken)) return 0;
+        float factor = 1;
+        foreach (var move in t.Moves)
+        {
+            var m = move.Source;
+            switch (m.Kind)
+            {
+                case MeleeMoveKind.Attack or MeleeMoveKind.Position or MeleeMoveKind.Throw:
+                    return 0;
+                case MeleeMoveKind.Maneuver:
+                    switch (m.Name)
+                    {
+                        case "RandomStop":
+                            return factor;
+                        case "Advance":
+                            if (s.Distance < m.P1) return 0;
+                            factor *= (s.Distance - m.P1) / Math.Max(m.P2, SpacingMinTolerance);
+                            break;
+                        case "Retreat":
+                            if (s.Distance > m.P1) return 0;
+                            factor *= (m.P1 - s.Distance) / Math.Max(m.P2, SpacingMinTolerance);
+                            break;
+                        case "CircleLeft" or "CircleRight":
+                            float pull = 1 + Crowding(m.Name == "CircleLeft", m.P1, s, others);
+                            if (pull <= 0) return 0;
+                            factor *= pull;
+                            break;
+                    }
+                    break;
+            }
+        }
+        return factor;
+    }
+
+    /// <summary>The circle's pull from the other attackers (− for those ahead, + for those behind), see <see cref="SpacingWeight"/>.</summary>
+    private static float Crowding(bool left, float comfort, MeleeSituation s, IReadOnlyList<(float Distance, float Angle, bool Holder)> others)
+    {
+        float pull = 0;
+        foreach (var (distance, angle, holder) in others)
+        {
+            float apart = distance - s.Distance;
+            if (apart > SpacingSameDistance && holder) continue;   // behind us, attacking: out of the way
+            if (MathF.Abs(angle) > comfort) continue;
+            float ahead = left ? -angle : angle;
+            float ignore = MathF.Abs(apart) < SpacingSameDistance ? 0 : SpacingSameAngle;
+            float fade = comfort > SpacingUrgentAngle ? comfort - SpacingUrgentAngle : 1;
+            if (ahead > ignore) pull -= ahead < SpacingUrgentAngle ? 1 : 1 - (ahead - SpacingUrgentAngle) / fade;
+            else if (ahead < 0) pull += -ahead < SpacingUrgentAngle ? 1 : 1 - (-ahead - SpacingUrgentAngle) / fade;
+        }
+        return pull;
     }
 
     /// <summary>The weight of <paramref name="t"/> now (0: not a candidate).</summary>

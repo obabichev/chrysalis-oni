@@ -29,7 +29,10 @@ public enum MeleeReaction { None, Unnoticed, Dodged, Blocked }
 /// part that R-Block would block is then rolled again by its block chance (<see cref="BlockRoll"/>, the fighter's
 /// block filter). Knocked down (ai.md §4.2 "Down and up") it drops its technique, lies dazed for its class's time (a
 /// hit ends the daze at once) and gets up with the best weighted technique that starts lying down, else forwards.
-/// Deterministic: its choices and rolls draw from the given generator.
+/// Attack tokens (ai.md §4.2 "Tokens and spacing", <see cref="Tokens"/>): it joins its target's fight; before each
+/// choice it asks for a token; with one it chooses among its actions (giving the token up when the action needs none),
+/// without one among its spacing techniques (<see cref="MeleeChooser.SpacingWeight"/>), and it gets up with a
+/// technique only holding one. Deterministic: its choices and rolls draw from the given generator.
 /// </summary>
 public sealed class MeleeAi
 {
@@ -55,7 +58,7 @@ public sealed class MeleeAi
     public const int GroupAttackers = 4;
 
     private readonly Random _random;
-    private Fighter? _target;
+    private Fighter? _self, _target;
     private int _tick, _moveStart, _pressTick = -1, _pressTransitions = -1, _maneuverEnd = -1;
     private bool _crouch;
     // The defence: the opponent's attack last rolled for (its Transitions) and the outcome; the attack being blocked.
@@ -79,6 +82,9 @@ public sealed class MeleeAi
 
     /// <summary>Where local moves may go; null: anywhere.</summary>
     public IMeleeGround? Ground { get; set; }
+
+    /// <summary>The attack tokens of its fights (the world's <see cref="CombatWorld.MeleeTokens"/>); null: it always holds one.</summary>
+    public MeleeTokens? Tokens { get; set; }
 
     /// <summary>The technique being carried out, if any.</summary>
     public CompiledTechnique? Current { get; private set; }
@@ -150,31 +156,36 @@ public sealed class MeleeAi
 
     /// <summary>
     /// The block roll (the fighter's <see cref="Fighter.BlockFilter"/>): asked only when R-Block would block a landing part
-    /// of <paramref name="attacker"/>'s; one draw against <see cref="BlockChance"/> (one attacker until the attack tokens
-    /// count them, Task 7). False without a profile, while passive or never blocking [L].
+    /// of <paramref name="attacker"/>'s; one draw against <see cref="BlockChance"/> for the attackers of the fight this AI
+    /// is in (its own target's attackers, itself included; 1 outside a fight) [L]. False without a profile, while passive
+    /// or never blocking [L].
     /// </summary>
     public bool BlockRoll(Fighter self, Fighter attacker)
     {
         if (Kit is null || Passive || NeverBlock) return false;
-        return _random.NextDouble() * 100 < BlockChance(Kit.Profile, 1, Settings.Difficulty);
+        int attackers = Tokens?.TargetOf(self) is { } fight ? Tokens.Attackers(fight) : 1;
+        return _random.NextDouble() * 100 < BlockChance(Kit.Profile, attackers, Settings.Difficulty);
     }
 
     /// <summary>
     /// This tick's input against <paramref name="target"/> (called once per tick by the AI's brain). A new target ends the
-    /// technique in progress as an abort.
+    /// technique in progress as an abort; the AI joins the target's fight (<see cref="Tokens"/>).
     /// </summary>
     public CombatIntent Think(CombatWorld world, Fighter self, Fighter target)
     {
         _tick = world.Tick;
+        _self = self;
         if (!ReferenceEquals(target, _target))
         {
             Abort();
             _target = target;
         }
+        Tokens?.Join(self, target);
         var stance = Reactions.StanceOf(self.Controller);
         if (stance == Stance.Thrown && !self.Controller.Animation.Has(AnimationFlags.ThrowSource))
         {
             End();
+            Tokens?.Release(self);
             _blocking = -1;
             DazedUntil = -1;
             Activity = "down";
@@ -190,6 +201,7 @@ public sealed class MeleeAi
         if (Passive)
         {
             End();
+            Tokens?.Release(self);
             _blocking = -1;
             Activity = "passive";
             return Stand(target);
@@ -222,6 +234,18 @@ public sealed class MeleeAi
         End();
     }
 
+    /// <summary>
+    /// It stops fighting hand to hand (out of melee, its target gone, passive by its owner): the technique in progress
+    /// is aborted (<see cref="Abort"/>), the block stance dropped, and it leaves its fight, returning its token.
+    /// </summary>
+    public void Leave()
+    {
+        Abort();
+        _blocking = -1;
+        _target = null;
+        if (_self is not null) Tokens?.Leave(_self);
+    }
+
     public void Hash(StateHasher h)
     {
         h.Add(Current?.Index ?? -1);
@@ -244,15 +268,51 @@ public sealed class MeleeAi
         Memory.Hash(h);
     }
 
-    /// <summary>Picks the next action; false when nothing is viable.</summary>
+    /// <summary>
+    /// Picks the next technique; false when nothing is viable. It asks for a token first: holding one it picks an
+    /// action (one that needs no token gives the token up to anyone waiting), else a spacing technique weighed by
+    /// <see cref="MeleeChooser.SpacingWeight"/> against the other attackers of its fight (unless spacing weights are off) [L].
+    /// </summary>
     private bool Begin(Fighter self, Fighter target)
     {
         var kit = Kit!;
-        var s = MeleeSituation.Of(self, target, hasToken: true, _tick);
-        var viable = kit.Actions.Where(t => GroundAllows(t, self, target)).ToList();
-        if (MeleeChooser.Pick(viable, s, kit.Profile, Memory, null, _random) is not { } picked) return false;
-        Start(picked);
+        bool token = Tokens?.Request(self, _tick) ?? true;
+        var s = MeleeSituation.Of(self, target, token, _tick);
+        if (token)
+        {
+            var viable = kit.Actions.Where(t => GroundAllows(t, self, target)).ToList();
+            if (MeleeChooser.Pick(viable, s, kit.Profile, Memory, null, _random) is not { } picked) return false;
+            if (!picked.Has(TechniqueTraits.NeedsToken)) Tokens?.Release(self);
+            Start(picked);
+            return true;
+        }
+        var tokens = Tokens!;
+        var others = tokens.Weights ? Others(self, target, tokens) : new List<(float, float, bool)>();
+        var spacing = kit.Spacing.Where(t => GroundAllows(t, self, target)).ToList();
+        if (MeleeChooser.Pick(spacing, s, kit.Profile, Memory, null, _random,
+                t => tokens.Weights ? MeleeChooser.SpacingWeight(t, s, others) : 1) is not { } space) return false;
+        Start(space);
         return true;
+    }
+
+    /// <summary>
+    /// The other attackers of its fight as the spacing weights see them: their distance to the target, their angle
+    /// round the target from this AI (degrees, + towards where CircleRight takes it: the world angle of their line to
+    /// the target less this AI's), whether they hold a token.
+    /// </summary>
+    private static List<(float Distance, float Angle, bool Holder)> Others(Fighter self, Fighter target, MeleeTokens tokens)
+    {
+        var to = target.Ground - self.Ground;
+        float mine = MathF.Atan2(to.X, to.Y);
+        var others = new List<(float, float, bool)>();
+        foreach (var other in tokens.Members(target))
+        {
+            if (other == self) continue;
+            var line = target.Ground - other.Ground;
+            float angle = MeleeSituation.Wrap((MathF.Atan2(line.X, line.Y) - mine) * 180 / MathF.PI);
+            others.Add((line.Length(), angle, tokens.Holds(other)));
+        }
+        return others;
     }
 
     /// <summary>
@@ -269,6 +329,7 @@ public sealed class MeleeAi
             DazedUntil = Math.Min(DazedUntil, _tick);
         if (Current is { } t && t.Has(TechniqueTraits.FromFallen)) return GettingUp(self, target, t);
         End();
+        Tokens?.Release(self);   // knocked down: its token goes to anyone waiting [L]
         bool lying = CharacterController.Group(c.State) == G.Fallen && c.Animation.FromState == c.State && c.Animation.Type == T.Stand;
         if (!lying)
         {
@@ -288,9 +349,12 @@ public sealed class MeleeAi
         }
         Activity = "getting up";
         if (Kit is null || Passive) return Getup(self);
-        var s = MeleeSituation.Of(self, target, hasToken: true, _tick);
-        if (MeleeChooser.Pick(Kit.Actions, s, Kit.Profile, Memory, null, _random) is not { } getup)
+        // Only a token holder chooses among its actions [L]; without one, or with nothing viable, it gets up forwards.
+        bool token = Tokens?.Request(self, _tick) ?? true;
+        var s = MeleeSituation.Of(self, target, token, _tick);
+        if (!token || MeleeChooser.Pick(Kit.Actions, s, Kit.Profile, Memory, null, _random) is not { } getup)
             return new CombatIntent(new MovementIntent(self.Forward));   // forwards, the original's fallback [L]
+        if (!getup.Has(TechniqueTraits.NeedsToken)) Tokens?.Release(self);
         Start(getup);
         return GettingUp(self, target, getup);
     }
@@ -428,11 +492,15 @@ public sealed class MeleeAi
         return to.Length() <= MeleeKit.RingReach(attack, degrees) + SparringBrain.TargetRadius;
     }
 
-    /// <summary>The reaction technique to dodge with: weighted as usual × how little its evade takes it nearer × its ground.</summary>
+    /// <summary>
+    /// The reaction technique to dodge with: weighted as usual × how little its evade takes it nearer × its ground.
+    /// Reactions ask for no token [L]; one that would deal damage (none in the profiles of levels 1–4) needs the token
+    /// the AI already holds.
+    /// </summary>
     private CompiledTechnique? Evasion(Fighter self, Fighter target)
     {
         var kit = Kit!;
-        var s = MeleeSituation.Of(self, target, hasToken: true, _tick);
+        var s = MeleeSituation.Of(self, target, hasToken: Tokens?.Holds(self) ?? true, _tick);
         return MeleeChooser.Pick(kit.Reactions, s, kit.Profile, Memory, null, _random,
             t => GroundAllows(t, self, target) ? WayOut(t, self, target) : 0);
     }
@@ -457,9 +525,13 @@ public sealed class MeleeAi
         return Math.Clamp(1 + 2 * along / across, 0, 1);
     }
 
-    /// <summary>Nothing viable: walk towards the target while it is farther than <see cref="MinRange"/> and the ground allows, else stand.</summary>
+    /// <summary>
+    /// Nothing viable: its token goes to anyone waiting [L], and it walks towards the target while it is farther than
+    /// <see cref="MinRange"/> and the ground allows, else stands.
+    /// </summary>
     private CombatIntent Idle(Fighter self, Fighter target)
     {
+        Tokens?.Release(self);
         var to = target.Ground - self.Ground;
         float distance = to.Length();
         if (distance > MinRange && Clear(self, to / distance, Math.Min(distance - MinRange, LocalMoveDistance)))

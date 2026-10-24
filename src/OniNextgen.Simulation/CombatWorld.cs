@@ -58,7 +58,8 @@ public sealed record CombatSettings
 /// Every character of a fight, stepped together at 60 Hz in a fixed order so the result is deterministic (spec §3.1):
 /// brains think (all of them, on the previous tick's world), fighters prepare (attack input starts attacks, so every
 /// fighter's new animation starts before anyone moves), controllers move them through the level, then characters are pushed apart (vertical cylinders), the fighters shoot (each weapon places its slot particles at the posed grip and fires), the particles step
-/// (R-WorldOrder), attacks land (R-HitTest), and the items lying in the world fall, rest and fade. A level world splits
+/// (R-WorldOrder), attacks land (R-HitTest), the attack tokens follow the hits (<see cref="MeleeTokens"/>), and the items
+/// lying in the world fall, rest and fade. A level world splits
 /// the tick in two (<see cref="Think"/>, then its scripts, doors and trigger volumes, then <see cref="Act"/>; R-LevelOrder)
 /// and reads the tick's <see cref="CharacterEvents"/> afterwards.
 /// </summary>
@@ -115,6 +116,9 @@ public sealed class CombatWorld
 
     /// <summary>The weapons and power-ups lying in the world, in creation order.</summary>
     public IReadOnlyList<WorldItem> Items => _items;
+
+    /// <summary>The attack tokens of the fights hand to hand (ruling D8; stepped after the tick's hits).</summary>
+    public MeleeTokens MeleeTokens { get; } = new();
 
     /// <summary>
     /// R-Drop: dropped weapons from now on never fade. Starts as <see cref="CombatSettings.DisableFade"/>; a level's
@@ -180,6 +184,7 @@ public sealed class CombatWorld
         fighter.ReleaseWeapon();
         _fighters.Remove(fighter);
         Particles.ForgetOwner(fighter);
+        MeleeTokens.Leave(fighter);
     }
 
     /// <summary>
@@ -230,7 +235,7 @@ public sealed class CombatWorld
 
     /// <summary>
     /// The second half: fighters prepare their intents (one added since <see cref="Think"/> has none), move, are pushed
-    /// apart and shoot; particles step, attacks land and items fall.
+    /// apart and shoot; particles step, attacks land, the attack tokens follow the hits and items fall.
     /// </summary>
     public void Act()
     {
@@ -253,6 +258,7 @@ public sealed class CombatWorld
             thrower.LastHit = f.LastHit = hit;
             _hits.Add(hit);
         }
+        MeleeTokens.Step(this);
         foreach (var item in _items) item.Step(Level, Settings);
         _items.RemoveAll(i => i.Gone);
         _acted = true;

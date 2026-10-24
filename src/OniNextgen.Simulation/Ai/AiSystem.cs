@@ -23,13 +23,22 @@ namespace OniNextgen.Simulation;
 /// target (<see cref="AiBrain.Force"/>); <c>ai2_setalert</c> sets an AI's alert by name (<see cref="AlertNames"/>);
 /// <c>ai2_lookatchar</c> turns it to a character while it stands on its job; <c>ai2_tripalarm</c> and a console's
 /// ActivateAlarm event trip an alarm group (<see cref="TripAlarm"/>, R-Alarm); the BSL variable <c>ai2_ignore_player</c>
-/// hides the player from every AI [L]. A frozen AI (<see cref="Frozen"/>: passive, or every AI passive, or a cutscene's
-/// passivity) perceives nothing and ignores alarms (ruling "Passivity").</para>
+/// hides the player from every AI [L]; <c>ai2_spacing_cookies</c>, <c>ai2_spacing_enable</c> and
+/// <c>ai2_spacing_weights</c> set the attack tokens (<see cref="CombatWorld.MeleeTokens"/>) [L]. A frozen AI
+/// (<see cref="Frozen"/>: passive, or every AI passive, or a cutscene's passivity) perceives nothing and ignores alarms
+/// (ruling "Passivity").</para>
 /// </summary>
 public sealed class AiSystem : ILevelSystem
 {
     /// <summary>The BSL variables of the unimportant-noise promotion [L].</summary>
     public const string StopIgnoringCount = "ai2_stopignoring_count", StopIgnoringTime = "ai2_stopignoring_time";
+
+    /// <summary>
+    /// The BSL variables of the attack tokens [L] (dump_docs lists all three): the tokens per fight, the master switch
+    /// and the position weighting of the spacing choice; read into <see cref="CombatWorld.MeleeTokens"/> every
+    /// Perception phase.
+    /// </summary>
+    public const string SpacingCookies = "ai2_spacing_cookies", SpacingEnable = "ai2_spacing_enable", SpacingWeights = "ai2_spacing_weights";
 
     /// <summary>The BSL variable that makes every AI ignore the player [L] (an engine flag, <see cref="BasicCommands.Flags"/>).</summary>
     public const string IgnorePlayerVariable = "ai2_ignore_player";
@@ -48,6 +57,9 @@ public sealed class AiSystem : ILevelSystem
         _world = world;
         world.Variables.Define(StopIgnoringCount, BslValue.Of(UnimportantCounter.DefaultCount));
         world.Variables.Define(StopIgnoringTime, BslValue.Of(UnimportantCounter.DefaultTicks));
+        world.Variables.Define(SpacingCookies, BslValue.Of(2));
+        world.Variables.Define(SpacingEnable, BslValue.Of(true));
+        world.Variables.Define(SpacingWeights, BslValue.Of(true));
         world.Characters.Removed += gone =>
         {
             foreach (var (_, brain) in Ais) brain.Ai.Forget(gone.Fighter);
@@ -122,7 +134,12 @@ public sealed class AiSystem : ILevelSystem
             foreach (var (c, function, origin) in due) _world.RunEvent(function, c.Fighter, origin);
             return;
         }
-        if (phase != LevelPhase.Perception || _world.AiPassive) return;
+        if (phase != LevelPhase.Perception) return;
+        var tokens = _world.Combat.MeleeTokens;
+        tokens.Count = _world.Variables[SpacingCookies].Int;
+        tokens.Enabled = _world.Variables[SpacingEnable].AsBool;
+        tokens.Weights = _world.Variables[SpacingWeights].AsBool;
+        if (_world.AiPassive) return;
         int count = _world.Variables[StopIgnoringCount].Int, ticks = _world.Variables[StopIgnoringTime].Int;
         foreach (var (character, brain) in Ais.ToList())
         {
