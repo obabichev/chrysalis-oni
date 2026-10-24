@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using OniNextgen.Game.Menus;
 using OniNextgen.Formats.Domain;
 using OniNextgen.Simulation;
 using OniNextgen.Simulation.Presentation;
@@ -67,7 +68,7 @@ public sealed class HudMarks
     {
         if (f.Camera is not { } camera || f.Player is not { } player) return;
         var space = camera.GetWorld3D()?.DirectSpaceState;
-        var font = UiFonts.At(AwarenessSize, true, f.Size.Y / 480 * 0.75f);
+        var font = UiSkin.Hud.Get(AwarenessSize, true, f.Size.Y / 480 * 0.75f);
         float s = f.Size.Y / 1080f, lift = Mathf.Max(3, BarHeight * f.Size.Y) + 8 * s;
         foreach (var fighter in f.World.Combat.Fighters)
         {
@@ -197,7 +198,7 @@ public sealed class HudMarks
         }
 
         // The distance below the icon.
-        var font = UiFonts.At(9, true, f.Size.Y / 480 * 0.75f);
+        var font = UiSkin.Hud.Get(9, true, f.Size.Y / 480 * 0.75f);
         float w = font.Width(place.Distance);
         var textAt = new Vector2(at.X - w / 2, at.Y + r + 6 * s + font.Ascent);
         c.DrawString(font.Font, textAt + new Vector2(1.5f, 1.5f) * s, place.Distance, HorizontalAlignment.Left, -1, font.Size, new Color(0, 0, 0, 0.8f * alpha));

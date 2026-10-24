@@ -60,7 +60,7 @@ public sealed partial class SplashScreen : Control
 
     public override void _Input(InputEvent e)
     {
-        if (!Visible || e is not (InputEventKey { Pressed: true, Echo: false } or InputEventMouseButton { Pressed: true })) return;
+        if (!Visible || e is not (InputEventKey { Pressed: true, Echo: false } or InputEventMouseButton { Pressed: true } or InputEventJoypadButton { Pressed: true })) return;
         if (_age >= MinSeconds) Leave();
         GetViewport().SetInputAsHandled();
     }

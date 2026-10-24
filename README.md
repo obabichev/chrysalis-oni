@@ -49,7 +49,68 @@ On first run the viewer asks for your Oni folder (or its `GameDataFolder`) and r
 saved folder, for example `ONI_DATA="$ONI_DATA_AE" godot-mono --path game`. Press F1 in the viewer for the controls.
 A Godot launched from the macOS GUI does not see your shell's `ONI_DATA`, so the folder picker is used instead.
 
-The start screen lists the levels (with *Open level* and *Play*) and switches to the Characters mode:
+**The game (milestone 6).** A plain start plays the intro video once (vanilla; remembered as `[play] intro_seen`),
+then shows the main menu. The menus are drawn in our own style: our own vector frames in the original's blue and
+orange, the PT Sans font (`game/fonts/`, SIL Open Font License, `game/fonts/OFL.txt`) and our own English and Russian
+words (`game/text/strings.tsv`; the language follows the system, Settings → Gameplay → Language changes it). Nothing
+in a menu comes from the game data. Every menu works with the mouse (hover and click, the wheel scrolls lists), the
+keyboard (arrows, Enter or Space, Esc back, Tab / Shift+Tab between tabs) and a gamepad (D-pad or left stick, A, B,
+LB / RB between tabs), at any window size and shape (the menus fit a 1280 × 720 area into the window).
+- **Continue** (first, and focused when there is a game): the most recently saved slot, at its last save point and
+  its difficulty. Disabled when no slot holds a game of this data set.
+- **New game**: one of three save slots (a used or damaged one asks before it is replaced), then Easy, Normal or
+  Hard. The difficulty stays with the slot. For now it changes Konoko's and her enemies' health by the data's own
+  difficulty factors (Normal changes nothing); the enemies' fighting follows with milestone 5b.
+- **Load**: a slot, then a level, then a save point reached in that slot ("Level start" for every level entered). A
+  slot can be deleted here (it asks first).
+- **Movies**: the intro (vanilla), the opening of every level reached in any slot, played on the game engine with
+  its sound (it returns here when Konoko would get control; Esc, Enter or the pad's Start or Back return at once), and
+  the outro once the last level has been reached.
+- **Training room**: level 1 and every level reached, without its scripts (no enemies, no cutscenes): G a sparring
+  partner, X clears them, [ and ] their class, P passive, − and = aggression, F10 the sparring panel, B the weapon
+  rack, F5 back to the start; Esc opens the pause menu, whose Quit returns to the list. These keys work only here and
+  with `--dev`, never in a game.
+- **Settings** (also from the pause menu; every change applies at once and is saved in `settings.cfg`):
+  *Controls*: every action with two keyboard/mouse inputs and one gamepad input. Enter, a click or A on a cell, then
+  the new key, button, stick or trigger; Esc or Start cancels. An input another action uses swaps with it (the notice
+  names that action; an action left without any input shows red, and the four moves, jump, punch, kick, fire and use
+  get their defaults back when you leave the tab). Esc, F1–F12, L, backquote, the Training Room's B, G, X, [, ], P, −
+and =, and 1–4 are fixed and cannot be bound (the notice says the key is reserved). *Reset all to
+  defaults*, mouse sensitivity, gamepad camera speed, invert vertical look. *Audio*: master, music, effects and voice
+  volumes (0–200 %), subtitles and their size. *Gameplay*: language, the current game's difficulty (shown), reload on
+  an empty trigger (applies at once), the enemies' awareness marks, enemy health bars, the objective marker, a
+  mirrored HUD and its size, and *Developer tools* (`[dev] developer_tools`, off by default): a game from the menus
+  hides the debug overlay and ignores the developer keys (F1–F9, F11, Shift+F9, 1–4) unless it is on; `--dev` and
+  `--level` runs always have them. *Video*: window, borderless or fullscreen, window size, vsync, frame-rate limit, field of view.
+- **Quit**.
+
+In a game, Esc opens the **pause menu** (the world, sound and films stop; the mouse is free): Resume, Restart from last
+save point, Objectives (as O), Controls (the keys and buttons as currently bound), Settings and Quit to main menu
+(it asks; quitting writes nothing, the slot holds the game up to its last save point). While a cutscene can be
+skipped Esc skips it instead, as before; the gamepad's Start pauses and resumes, and Back skips. A gamepad unplugged while
+you play with it pauses the game. The death screen offers Retry from last save point (Enter), Restart level (R) and
+Quit to main menu. A level that cannot be loaded in a game from the menus returns to the main menu with a short
+message (nothing is written to the slot).
+
+Gamepad (Xbox names; all rebindable but Start): left stick move (gently: walk), right stick look, A jump, B crouch,
+X punch, Y kick, RT fire, LT alternate fire, RB use, LB pick up / holster (Q), D-pad up hypo, down reload, left drop
+the weapon, right objective, L3 sprint, R3 walk, Back skip, Start pause. Text pages: A or D-pad right next page,
+D-pad left back, B close.
+
+**Save slots.** Three per data set: `saves-ae/slot-1.json` … `slot-3.json` (`saves-vanilla/` for vanilla) in Godot's
+user folder (macOS `~/Library/Application Support/Godot/app_userdata/oni-nextgen/`, Linux
+`~/.local/share/godot/app_userdata/oni-nextgen/`). A slot is written when New Game starts, at every save point of
+the level's scripts (`save_game`, shown as "autosave"), and when a level is won (the next level's start); quitting,
+dying, retrying, Training and Movies write nothing. A slot file that cannot be read shows as damaged: Continue and
+Load skip it, and New Game on it asks first and keeps the old file as `slot-N.damaged-<date-time>.json`. The first
+start after milestone 6 turns milestone 5a's continue file (`checkpoints-ae.json` / `checkpoints-vanilla.json`) into
+slot 1 on Normal and leaves it in place as a backup (a `migrated` file in the slot folder keeps that from happening
+again).
+
+**For developers.** `--dev` starts on the developer level picker, exactly as every start did before milestone 6
+(there Esc in Play toggles the picker); `--level=N` (with or without `--play`), `--character`, `--print-levels` and
+every scripted run also start directly, without the menu. The developer picker lists the levels (with *Open level*
+and *Play*) and switches to the Characters mode:
 - **Levels**: *Open level* (or Enter, double-click) flies through a level (WASD, Q/E, right mouse to look). Placed
   characters stand at their spots in their idle pose; characters that are not present at level start are dimmed. F4
   characters on/off, F5 class labels, F6 only the characters present at start, F7 character lighting, F9 the collision
@@ -86,7 +147,8 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
     and the objective use the original's frames and Tahoma font.
   - Esc or Enter during a cutscene (or a scripted camera shot with her input off): skip it. The screen fades to black,
     the rest of the scene runs unseen (about a second for a long one), and play resumes where it would have; a text
-    page or the level's end met on the way stops the skip there. Outside a cutscene Esc opens the level list.
+    page or the level's end met on the way stops the skip there. Outside a cutscene Esc opens the pause menu (a game
+    from the menus) or the level list (`--dev`, `--level`).
   - Backquote (`` ` ``): the script console: type one line of the level's script language (BSL) and Enter runs it
     (e.g. `chr_set_health 0 200`, `give_powerup hypo 2`, `win`); ok or the error shows above the line; Up and Down
     recall earlier lines; backquote or Esc close it. L: labels over every character (name, team, what it is doing:
@@ -100,7 +162,8 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
   - Space: jump (tap for a short jump, hold for higher; no steering in the air).
   - F8: free camera and back (Konoko waits). F9: collision view (green edges of the collision triangles) with the
     trigger-volume boxes.
-  - Esc: level list (Play pauses and the mouse is released; Esc again resumes). A click takes the mouse back.
+  - Esc (`--dev`, `--level`): level list (Play pauses and the mouse is released; Esc again resumes). A click takes the
+    mouse back. In a game from the menus Esc opens the pause menu instead (above).
   - F (or left click with no weapon drawn): punch. Right click: kick. With a direction: forward, back and side attacks; crouched: low attacks;
     running: running attacks; in the air: jump attacks, and crouch is the jump flip. Press again during an attack for
     the combos (punch, punch, punch; punch, punch, kick; kick, kick, kick; kick, kick, forward + kick). Crouch, release,
@@ -136,12 +199,11 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
   *sprinting* (double-tapped or Caps Lock) and she slides feet first (`KONOKOrun_slide`).
 
   **Death, save points and the next level:** when Konoko dies the level's own fade plays, then a screen offers
-  *Retry from last save point* (Enter) and *Restart level* (R). The level's autosaves (`save_game`, shown as
-  "autosave") are kept per level in Godot's user folder, one file per data set (`checkpoints-ae.json`,
-  `checkpoints-vanilla.json`; on macOS
-  `~/Library/Application Support/Godot/app_userdata/oni-nextgen/`), so a retry also works after quitting. When a
-  level is won the next one loads at its start (level 1 → level 2 → 3 → 4 → 6 → 8 …); nothing carries over, as in
-  Oni: each level starts Konoko with what it places. After level 19 Play returns to the level list.
+  *Retry from last save point* (Enter) and *Restart level* (R) (and *Quit to main menu* in a game from the menus).
+  The level's autosaves (`save_game`, shown as "autosave") go into the game's save slot (above); a `--dev` or
+  `--level` run keeps them in memory only (`--slot=K` plays with slot K's instead). When a level is won the next one
+  loads at its start (level 1 → level 2 → 3 → 4 → 6 → 8 …); nothing carries over, as in Oni: each level starts Konoko
+  with what it places. After level 19 Play returns to the main menu (the level list with `--dev`).
 
   **Before you play:**
   - Level 1's training teaches Oni's own controls, where the mouse always turned Konoko: while a lesson waits for a
@@ -157,7 +219,15 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
     `target_marker` (true/false), `enemy_bars` (true/false), `awareness_indicator` (true/false, default true), `scale`
     (the dials' size, 0.3–1.5, default 0.6) and
     `mirror` (true: health on the left, the weapon on the right), and `[play]` `auto_reload` (true: as in Oni, a click
-    on an empty magazine reloads when she carries a spare; default false: only R reloads).
+    on an empty magazine reloads when she carries a spare; default false: only R reloads). Milestone 6 adds (all set
+    from Settings): `[text]` `language` (empty = the system's, `en`, `ru`) and `subtitle_size` (0.75–1.5), `[play]`
+    `intro_seen`, `[video]` `mode` (`windowed`, `borderless`, `fullscreen`), `width`/`height` (0 = the project's
+    1600 × 900), `vsync`, `max_fps` (0 = no limit) and `fov` (50–100, default 70), and `[controls]`
+    `mouse_sensitivity` (0.25–4), `invert_y`, `pad_look_sensitivity` (radians per second, 0.5–6, default 2.5) and one
+    `bind.<action> = "<keyboard/mouse>;<second>;<gamepad>"` per rebindable action (e.g. `key:32`, `mouse:1`,
+    `padbutton:0`, `padaxis:5:1`; empty = none). A value out of range is clamped; a binding that cannot be read keeps
+    its default with a warning. Scripted runs never apply the `[video]` and `[controls]` values and never write the
+    file.
 - **Characters**: pick a class and an animation (type in the filter box). Space play/pause, Left/Right step a frame,
   the slider sets the speed (0.1×–2×), Loop and Root motion check boxes, L lighting, right mouse drag orbits, the wheel
   zooms, Esc goes back. Overlay animations (recoils, hits) play on top of the idle.
@@ -196,7 +266,17 @@ instead of closing them, for screenshots; `--keep-modals=consoles` keeps only th
 `--no-overlay` (no debug overlay), `--hud-help` (the HUD help shown), `--classic-font` and `--hud-mirror` (those settings
 on for the run, never saved). `--input`, `--exec`, `--spawn`, `--duel`, `--range`, `--from-save` and
 `--script-check` apply to the level `--level` names, not to the next level a win loads. Unattended runs keep save
-points in memory and never write the checkpoint files; they never capture the mouse.
+points in memory and never write a save slot; they never capture the mouse.
+Menus, slots and settings (milestone 6): `--dev` (the developer level picker, as before), `--menu=SCREEN` opens a
+screen at start, e.g. for `--screenshot` (`main`, `new-game`, `slots`, `load`, `movies`, `training`,
+`settings-controls`, `settings-audio`, `settings-gameplay`, `settings-video`, `help`, `confirm-delete`, `loading`,
+`test` = every widget; `pause`, `help` and `settings-…` with `--level=N --play` open over the level),
+`--language=en|ru` (for this run, not saved), `--menu-input=FILE` (a scripted menu run, below), `--save-root=DIR`
+(the save slots in `DIR/saves-ae/` and `DIR/saves-vanilla/` instead of the user folder: checks and screenshots use a
+throw-away folder), `--settings=FILE` (read and write the settings there instead of `settings.cfg`), `--slot=1..3`
+(with `--level`: play with that slot's save points and difficulty, and write it), `--unlock-all` (Load lists the start
+of every level; a debug aid), `--difficulty=easy|normal|hard` (for a `--level` or scripted run; default Normal; a game
+from the menus plays at its slot's).
 
 Caveats:
 - The Godot editor builds C# with the system dotnet (`/usr/local/share/dotnet`, currently 6.0) and ignores `~/.dotnet`.
@@ -253,6 +333,19 @@ Caveats:
   line per level and set (4: `ai level N SET: stages S/S finished at tick T …`); it fails on a stage that does not
   complete, any script error, a stub outside the allow-list and, windowed, under 60 FPS.
   `AI_HEADLESS=1` runs headless (about 35 s); windowed takes about 2 min per run.
+- `scripts/menu-check.sh`: each of our own step files in `scripts/menu-runs/` (`new-game-continue.txt`,
+  `quit-in-cutscene.txt`, `load-and-delete.txt`; the step language is documented on `MenuScript`) drives the game from
+  its main menu with `--menu-input` in both data sets, each run with a fresh throw-away save root and settings file: New
+  Game on Hard, the playthrough route to the first save point (2), Quit to main menu, a fresh start and Continue at
+  save point 2 on Hard; a quit during level 1's opening that writes nothing; Load and Delete over two slots. One line
+  per run and set (6: `menu RUN SET: steps S/S slot=N level=L point=K difficulty=D`); it fails on any step that does not
+  pass, an exception or an ERROR line. `MENU_HEADLESS=1` runs headless (about 2 min); windowed it never captures
+  the mouse. A step file may also hold `expect fps 60` (judged only with a window) after a `wait`.
+- `scripts/menu-shots.sh` (needs a display): every menu screen (each `--menu` name, the pause menu over level 1, the
+  loading and death screens) at 1280×720, 1920×1080, 1024×768 and 2560×1080 in English and Russian, 128 pictures in
+  `~/dev/oni-legal-data/screenshots/m6` (`SHOTS=` elsewhere; never the repository), with a prepared throw-away save
+  root and settings file; it checks each picture's size and exits 0 when all are right (about 3½ min).
+  `MENU_SHOTS_SET=AE` uses the AE data (default vanilla); `SCREENS`, `SHAPES` and `LANGS` narrow the run.
 
 ## onitool commands
 `dotnet run --project src/OniNextgen.Tools -- [--data <folder>] <command> [args]`

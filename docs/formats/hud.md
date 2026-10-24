@@ -192,11 +192,29 @@ and row 52, stretched [D: read inclusively, column 89 adds stray decoration texe
 | Dials + ammo number | `game/src/HudDials.cs` | Vector redraw (R-HudScale), weapon Empty/Fill as UV-mapped sectors on an additive pass, help pictures and labels (H) |
 | Marker, enemy bars | `game/src/HudMarks.cs` | R-Marker, R-EnemyBar (occlusion by a physics ray from the camera) |
 | Layer | `game/src/HudLayer.cs` | Passes: marks, dials, additive art, then prompt / objective / messages / letterbox / subtitles / fade / inserts |
-| Fonts | `game/src/UiFonts.cs` | R-OniFont |
+| Fonts | `game/src/UiFonts.cs`, the seam `UiSkin.Hud` in `game/src/Menus/UiSkin.cs` | R-OniFont, R-HudSkinSeam |
 | Text screens | `game/src/OniTextLayout.cs`, `TextConsoleScreen.cs` | R-TextConsoleLayout, R-ObjectiveLayout |
 | Crosshair, laser | `game/src/WeaponHud.cs` | Unchanged; the old ammo meter is gone |
+| Menus (milestone 6) | `game/src/Menus/`, `DeathScreen.cs`, `LoadingScreen.cs` | Our own art, font and words, not the original's (R-MenuSkin) |
 
 ## 5. Rules
+
+- **R-HudSkinSeam [R] (milestone 6).** Every font the HUD draws with — the messages, subtitles and help labels
+  (`HudLayer`), the dials' numbers and labels (`HudDials`), the awareness marks and the marker's distance
+  (`HudMarks`), the text consoles and objective pages (`TextConsoleScreen`, `OniTextLayout`) — comes from
+  `UiSkin.Hud` (`IHudFonts.Get(size, bold, scale)`, original point size at screen pixels per original pixel). Its
+  default `OriginalHudFonts` forwards to `UiFonts.At` (R-OniFont), so the HUD looks exactly as before (HUD
+  screenshots before and after the seam are pixel-identical); the asset milestone swaps in our own fonts there.
+  `HudSeamTests` keeps every other caller away from `UiFonts.At`. The HUD's art (dial textures, consoles' frames)
+  still comes from the data until then. The debug tools (labels, the AI overlay, the script console) are not HUD and
+  keep `UiFonts.Default`.
+- **R-MenuSkin [R] (milestone 6).** The menus, the pause menu, the death and loading screens and every list and
+  setting are ours, not the original's: `UiSkin` draws cut-corner panels and buttons in the original's palette
+  (sampled from the text console as drawn here: frame tube #6699EE around #14478C, text #FF7F00, headings
+  #74D0FF), the font is PT Sans (SIL OFL 1.1, `game/fonts/`), the words are our own (`game/text/strings.tsv`,
+  English and Russian), the background is drawn by code. Nothing in a menu reads a texture, font, sound or text from
+  the data. Menus are laid out in a 1280 × 720 area scaled by min(w/1280, h/720) and centred (4:3 and 21:9 add
+  margins), with fonts rasterised at the scaled size; the HUD keeps its own scaling (R-HudScale).
 
 - **R-HudSides.** Weapon dial bottom-left, health dial bottom-right (original). `[hud] mirror` swaps them (the help
   pictures and labels are mirrored with them). `ui_show_element left` hides the weapon dial, `right` the health dial.
@@ -237,7 +255,8 @@ and row 52, stretched [D: read inclusively, column 89 adds stray decoration texe
   the hint area, each in the outline frame, on the same virtual canvas (no tabs: modern).
 - **R-Messages.** Messages: the original rectangle (between the dials, bottom-anchored, at most 10 lines, Tahoma 12
   at 0.75 × H/480, centred, colour spans per R-TextMarkup). Subtitles stay **bottom-centre (modern, the user's
-  choice)**, stacked above the messages when both show.
+  choice)**, stacked above the messages when both show. `[text] subtitle_size` (0.75–1.5, default 1; Settings →
+  Audio → Subtitle size, milestone 6) scales the subtitles' font only, not the messages or the text consoles.
 - **R-Marker [R, modern].** While a compass target is set, no cutscene runs (letterboxed or not), and no skip or modal
   screen is on: an icon over
   the target (flag position + 10 units) and its distance in metres (units / 10, rounded; "12 m"). On screen (inside

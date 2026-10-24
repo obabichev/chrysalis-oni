@@ -1,0 +1,18 @@
+# Quit to the main menu during level 1's opening (Review Focus 3): the pause menu opens over the opening as the pad's
+# Start opens it, Quit stops Play and writes nothing, and after a fresh start Continue is still level 1's start on Easy,
+# New Game's own record of the slot.
+choose new_game
+choose slot0
+choose easy
+wait 120                               # the opening: her input is off from tick 1 to 1309
+expect cutscene
+pause
+expect screen pause
+choose quit
+expect focus no
+choose yes
+expect screen main
+restart
+expect slot 1 ready
+expect slot 2 empty
+expect continue 1 0 easy

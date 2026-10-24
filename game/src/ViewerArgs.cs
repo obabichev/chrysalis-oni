@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using OniNextgen.Formats.Templates;
 
 namespace OniNextgen.Game;
 
@@ -53,6 +54,21 @@ namespace OniNextgen.Game;
 /// through the level and on into the next one; the run prints the playthrough line and exits 0 (finished, no script
 /// error, only allow-listed stubs, 60+ FPS with a window) or 9; with --screenshot a finished run saves the picture of
 /// where it stopped instead (a route cut short is a way to picture a moment of the level).
+/// Menus (milestone 6): --language=en|ru shows our own text in that language for this run (not saved); --menu=SCREEN
+/// opens that menu screen at start (MenuScreenIds: main, help, confirm-delete, test…; pause and help with --level=N --play
+/// open over Play), e.g. for --screenshot; --dev starts on the developer level picker (Esc in Play toggles it), as every
+/// run did before milestone 6. A plain start shows the main menu; --level, --character, --print-levels and every batch
+/// flag start directly as before (BootFlow). --difficulty=easy|normal|hard plays a --level run (and every batch run) at
+/// that difficulty (default Normal; a game from the menus plays at its save slot's).
+/// Save slots (milestone 6): --save-root=DIR keeps the slots (DIR/saves-ae/, DIR/saves-vanilla/) and reads the 5a continue
+/// files from DIR instead of the game's user folder (checks and screenshots use a throw-away folder; a batch run without it
+/// keeps the slots in memory and writes nothing); --slot=1..3 with --level plays from that slot's game (its continues, so
+/// --from-save starts from them, its difficulty, and the slot is written as in a game from the menus); --unlock-all lists
+/// the start of every level of the data set in Load (a debug aid).
+/// Settings (milestone 6): --settings=FILE reads and writes the settings in FILE instead of the game's user://settings.cfg
+/// (checks use a throw-away file); a batch run without it reads the user's settings but never writes them.
+/// --menu-input=FILE (milestone 6 Task 11; unattended, starts on the main menu): our own step file (MenuScript) drives
+/// the menus and Play; the run prints its menu line and exits 0 (every step passed) or 10 (scripts/menu-check.sh).
 /// Pure C# (no Godot types) so the tests can compile it.
 /// </summary>
 public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels, float[]? Camera = null, string? Screenshot = null,
@@ -64,14 +80,21 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     int? ScriptCheck = null, IReadOnlyList<(int Tick, string Line)>? Exec = null, bool Mute = false,
     bool NoIntro = false, bool KeepModals = false, bool Labels = false, string? Playthrough = null, bool NoOverlay = false,
     bool HudHelp = false, bool KeepConsolesOnly = false, bool ClassicFont = false, bool HudMirror = false, bool AiDebug = false,
-    bool ShowNavGrid = false)
+    bool ShowNavGrid = false, string? Language = null, string? Menu = null, bool Dev = false, Difficulty? Difficulty = null,
+    string? SaveRoot = null, int? Slot = null, bool UnlockAll = false, string? SettingsFile = null, string? MenuInput = null)
 {
     /// <summary>--exec: BSL lines and the world tick before which each runs (never null after <see cref="Parse"/>).</summary>
     public IReadOnlyList<(int Tick, string Line)> Exec { get; init; } = Exec ?? Array.Empty<(int, string)>();
 
     /// <summary>Running unattended: never open dialogs, quit with an exit code instead.</summary>
     public bool Batch => ExitAfterLoad || PrintLevels || Screenshot is not null || ScriptedPlay || ScriptCheck is not null
-                         || Playthrough is not null;
+                         || Playthrough is not null || MenuInput is not null;
+
+    /// <summary>
+    /// The menus show at start: <c>--menu</c> or <c>--menu-input</c> is given, or nothing else starts the run (no
+    /// <c>--dev</c>, <c>--level</c>, <c>--character</c>, <c>--print-levels</c> or batch flag).
+    /// </summary>
+    public bool ShowsMenu => Menu is not null || MenuInput is not null || (!Dev && Level is null && Character is null && !PrintLevels && !Batch);
 
     /// <summary>--play with --input: an automated Play run.</summary>
     public bool ScriptedPlay => Play && Input is not null;
@@ -86,11 +109,13 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
         bool exitAfterLoad = false, printLevels = false, collision = false, navGrid = false, play = false, flipLift = false, passive = false;
         bool weaponFade = false, layOutWeapons = false, noScripts = false, scriptTrace = false, mute = false;
         bool noIntro = false, keepModals = false, labels = false, noOverlay = false, hudHelp = false, consolesOnly = false, classicFont = false, hudMirror = false,
-            aiDebug = false;
-        int? fromSave = null, scriptCheck = null;
+            aiDebug = false, dev = false, unlockAll = false;
+        int? fromSave = null, scriptCheck = null, slot = null;
         float[]? camera = null, orbit = null, spawn = null, look = null, freezeOrbit = null;
         string? screenshot = null, character = null, animation = null, input = null, duel = null;
-        string? range = null, weapon = null, partnerWeapon = null, playthrough = null;
+        string? range = null, weapon = null, partnerWeapon = null, playthrough = null, language = null, menu = null, saveRoot = null;
+        Difficulty? difficulty = null;
+        string? settingsFile = null, menuInput = null;
         float? aggression = null;
         var exec = new List<(int Tick, string Line)>();
         foreach (var arg in args)
@@ -184,13 +209,38 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
             else if (arg.StartsWith("--exec=", StringComparison.Ordinal) && arg["--exec=".Length..].Split(':', 2) is [var tick, var line]
                      && int.TryParse(tick, NumberStyles.None, CultureInfo.InvariantCulture, out int beforeTick) && line.Length > 0)
                 exec.Add((beforeTick, line));
+            else if (arg.StartsWith("--language=", StringComparison.Ordinal) && arg["--language=".Length..].ToLowerInvariant() is "en" or "ru")
+                language = arg["--language=".Length..].ToLowerInvariant();
+            else if (arg == "--dev")
+                dev = true;
+            else if (arg.StartsWith("--menu=", StringComparison.Ordinal) && arg.Length > "--menu=".Length)
+                menu = arg["--menu=".Length..];
+            else if (arg.StartsWith("--difficulty=", StringComparison.Ordinal))
+                difficulty = arg["--difficulty=".Length..].ToLowerInvariant() switch
+                {
+                    "easy" => Formats.Templates.Difficulty.Easy,
+                    "normal" => Formats.Templates.Difficulty.Normal,
+                    "hard" => Formats.Templates.Difficulty.Hard,
+                    _ => null,
+                };
+            else if (arg.StartsWith("--save-root=", StringComparison.Ordinal) && arg.Length > "--save-root=".Length)
+                saveRoot = arg["--save-root=".Length..];
+            else if (arg.StartsWith("--slot=", StringComparison.Ordinal) && int.TryParse(arg["--slot=".Length..], NumberStyles.None,
+                         CultureInfo.InvariantCulture, out int slotNumber) && slotNumber is >= 1 and <= 3)
+                slot = slotNumber;
+            else if (arg == "--unlock-all")
+                unlockAll = true;
+            else if (arg.StartsWith("--settings=", StringComparison.Ordinal) && arg.Length > "--settings=".Length)
+                settingsFile = arg["--settings=".Length..];
+            else if (arg.StartsWith("--menu-input=", StringComparison.Ordinal) && arg.Length > "--menu-input=".Length)
+                menuInput = arg["--menu-input=".Length..];
         }
         return new ViewerArgs(level, exitAfterLoad, printLevels, camera, screenshot, character, animation, frame, orbit, settle,
             collision, play || range is not null || scriptCheck is not null || playthrough is not null, input, spawn, look, flipLift,
             duel, aggression, passive,
             range, weapon, partnerWeapon, partners, freezeOrbit, weaponFade, layOutWeapons, noScripts, scriptTrace, fromSave, scriptCheck,
             exec.Count == 0 ? null : exec, mute, noIntro, keepModals, labels, playthrough, noOverlay, hudHelp, consolesOnly, classicFont, hudMirror,
-            aiDebug, navGrid);
+            aiDebug, navGrid, language, menu, dev, difficulty, saveRoot, slot, unlockAll, settingsFile, menuInput);
     }
 
     private static float[]? ParseFloats(string text, int count)

@@ -1,0 +1,113 @@
+using OniNextgen.Formats.Templates;
+using OniNextgen.Game.Menus;
+using OniNextgen.Game.Saves;
+
+namespace OniNextgen.Formats.Tests.Menus;
+
+/// <summary>The step language of the scripted menu run (<c>--menu-input</c>; the ruling "Scripted menu run").</summary>
+public class MenuScriptTests
+{
+    [Fact]
+    public void Parses_every_step()
+    {
+        var script = MenuScript.Parse(string.Join('\n',
+            "press down",
+            "press next_tab",
+            "choose new_game",
+            "expect screen settings-video",
+            "expect screen main",
+            "expect focus bind.jump.0",
+            "expect absent entry1",
+            "expect continue 1 2 hard",
+            "expect play 3 0 easy",
+            "expect cutscene",
+            "expect slot 2 empty",
+            "play ../playthroughs/level1.txt until saved 2",
+            "pause",
+            "wait 120",
+            "restart"));
+        Assert.Equal(new MenuStep[]
+        {
+            new PressStep(1, MenuCommand.Down),
+            new PressStep(2, MenuCommand.NextTab),
+            new ChooseStep(3, "new_game"),
+            new ExpectScreenStep(4, MenuScreenId.Settings, 3),
+            new ExpectScreenStep(5, MenuScreenId.Main, 0),
+            new ExpectFocusStep(6, "bind.jump.0"),
+            new ExpectAbsentStep(7, "entry1"),
+            new ExpectContinueStep(8, 1, 2, Difficulty.Hard),
+            new ExpectPlayStep(9, 3, 0, Difficulty.Easy),
+            new ExpectCutsceneStep(10),
+            new ExpectSlotStep(11, 2, SlotState.Empty),
+            new PlayStep(12, "../playthroughs/level1.txt", 2),
+            new PauseStep(13),
+            new WaitStep(14, 120),
+            new RestartStep(15),
+        }, script.Steps);
+        // Every command has its word.
+        Assert.Equal(Enum.GetValues<MenuCommand>(), new[] { "up", "down", "left", "right", "accept", "back", "next_tab", "previous_tab" }
+            .Select(word => ((PressStep)MenuScript.Parse("press " + word).Steps[0]).Command));
+    }
+
+    [Fact]
+    public void Comments_and_blank_lines_are_skipped()
+    {
+        var script = MenuScript.Parse("# a run\n\n   \nchoose quit   # the last\r\n  # indented comment\nwait 5\n");
+        Assert.Equal(new MenuStep[] { new ChooseStep(4, "quit"), new WaitStep(6, 5) }, script.Steps);
+        Assert.Equal("line 4: choose quit", script.Describe(script.Steps[0]));
+        Assert.Equal("line 6: wait 5", script.Describe(script.Steps[1]));
+        Assert.Empty(MenuScript.Parse("# nothing\n").Steps);
+    }
+
+    [Theory]
+    [InlineData("choose new_game\njump", 2, "unknown step 'jump'")]
+    [InlineData("press sideways", 1, "unknown command 'sideways'")]
+    [InlineData("expect screen nowhere", 1, "unknown screen 'nowhere'")]
+    [InlineData("expect weather", 1, "unknown expectation 'weather'")]
+    [InlineData("wait 0", 1, "bad number '0'")]
+    [InlineData("wait soon", 1, "bad number 'soon'")]
+    [InlineData("expect slot 4 empty", 1, "bad slot '4'")]
+    [InlineData("expect slot 1 full", 1, "unknown slot state 'full'")]
+    [InlineData("expect continue 1 10 hard", 1, "bad save point '10'")]
+    [InlineData("expect play 0 0 hard", 1, "bad level '0'")]
+    [InlineData("play level1.txt until 2", 1, "play FILE until saved K")]
+    [InlineData("pause now", 1, "unexpected 'now'")]
+    public void Unknown_step_is_a_format_error_with_its_line(string text, int line, string message)
+    {
+        var ex = Assert.Throws<FormatException>(() => MenuScript.Parse(text));
+        Assert.StartsWith($"menu script line {line}: ", ex.Message);
+        Assert.Contains(message, ex.Message);
+    }
+
+    [Theory]
+    [InlineData("choose")]
+    [InlineData("choose New Game")]
+    [InlineData("choose Quit")]
+    [InlineData("expect focus")]
+    [InlineData("expect absent a b")]
+    public void Choose_needs_an_item_id(string text)
+    {
+        var ex = Assert.Throws<FormatException>(() => MenuScript.Parse(text));
+        Assert.StartsWith("menu script line 1: ", ex.Message);
+    }
+
+    [Fact]
+    public void Expect_continue_parses_the_difficulty_name()
+    {
+        Assert.Equal(new ExpectContinueStep(1, 1, 0, Difficulty.Easy), MenuScript.Parse("expect continue 1 0 easy").Steps[0]);
+        Assert.Equal(new ExpectContinueStep(1, 19, 9, Difficulty.Normal), MenuScript.Parse("expect continue 19 9 Normal").Steps[0]);
+        Assert.Equal(new ExpectContinueStep(1, 2, 3, Difficulty.Hard), MenuScript.Parse("expect continue 2 3 HARD").Steps[0]);
+        var ex = Assert.Throws<FormatException>(() => MenuScript.Parse("expect continue 1 0 nightmare"));
+        Assert.Contains("unknown difficulty 'nightmare'", ex.Message);
+    }
+
+    [Fact]
+    public void Expect_fps_parses_its_minimum()
+    {
+        // Task 12: the frame rate judged where the step stands (with a window; a headless run has none to judge).
+        Assert.Equal(new ExpectFpsStep(1, 60), MenuScript.Parse("expect fps 60").Steps[0]);
+        Assert.Equal("line 2: expect fps 60", MenuScript.Parse("wait 300\nexpect fps 60   # level 1").Describe(new ExpectFpsStep(2, 60)));
+        Assert.Contains("bad number '0'", Assert.Throws<FormatException>(() => MenuScript.Parse("expect fps 0")).Message);
+        Assert.Contains("expected 'expect fps MINIMUM'", Assert.Throws<FormatException>(() => MenuScript.Parse("expect fps")).Message);
+    }
+}

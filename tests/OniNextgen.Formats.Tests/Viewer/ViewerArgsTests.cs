@@ -1,4 +1,6 @@
+using OniNextgen.Formats.Templates;
 using OniNextgen.Game;
+using OniNextgen.Game.Menus;
 
 namespace OniNextgen.Formats.Tests.Viewer;
 
@@ -227,5 +229,113 @@ public class ViewerArgsTests
     public void Character_all_is_the_smoke_run()
     {
         Assert.True(ViewerArgs.Parse(new[] { "--character=all", "--exit-after-load" }).AllCharacters);
+    }
+
+    [Theory]
+    [InlineData("--language=ru", "ru")]
+    [InlineData("--language=EN", "en")]
+    [InlineData("--language=de", null)]
+    [InlineData("--language=", null)]
+    public void Language_flag_takes_en_or_ru_for_the_run(string arg, string? expected)
+    {
+        var args = ViewerArgs.Parse(new[] { arg });
+        Assert.Equal(expected, args.Language);
+        Assert.False(args.Batch);
+    }
+
+    [Fact]
+    public void Menu_flag_names_a_screen_and_with_a_screenshot_is_a_batch_run()
+    {
+        var args = ViewerArgs.Parse(new[] { "--menu=test" });
+        Assert.Equal("test", args.Menu);
+        Assert.False(args.Batch);
+        Assert.True(ViewerArgs.Parse(new[] { "--menu=test", "--screenshot=/tmp/menu.png" }).Batch);
+        Assert.Null(ViewerArgs.Parse(new[] { "--menu=" }).Menu);
+    }
+
+    [Fact]
+    public void Dev_and_menu_flags_parse()
+    {
+        var args = ViewerArgs.Parse(new[] { "--dev", "--menu=settings-audio" });
+        Assert.True(args.Dev);
+        Assert.Equal("settings-audio", args.Menu);
+        Assert.False(ViewerArgs.Parse(Array.Empty<string>()).Dev);
+        Assert.False(args.Batch);
+    }
+
+    [Fact]
+    public void Menu_with_screenshot_is_a_batch_run()
+    {
+        var args = ViewerArgs.Parse(new[] { "--menu=main", "--screenshot=/tmp/main.png" });
+        Assert.True(args.Batch);
+        Assert.True(args.ShowsMenu);
+        Assert.False(ViewerArgs.Parse(new[] { "--screenshot=/tmp/level.png", "--level=1" }).ShowsMenu);
+    }
+
+    [Theory]
+    [InlineData("--difficulty=easy", Difficulty.Easy)]
+    [InlineData("--difficulty=Normal", Difficulty.Normal)]
+    [InlineData("--difficulty=HARD", Difficulty.Hard)]
+    [InlineData("--difficulty=nightmare", null)]
+    [InlineData("--difficulty=1", null)]
+    [InlineData("--difficulty=", null)]
+    public void Difficulty_flag_parses_and_rejects_unknown_names(string arg, Difficulty? expected)
+    {
+        var args = ViewerArgs.Parse(new[] { arg });
+        Assert.Equal(expected, args.Difficulty);
+        Assert.False(args.Batch);
+        Assert.Null(ViewerArgs.Parse(Array.Empty<string>()).Difficulty);
+    }
+
+    [Fact]
+    public void Save_root_slot_and_unlock_all_parse()
+    {
+        var args = ViewerArgs.Parse(new[] { "--level=2", "--play", "--from-save=3", "--slot=2", "--save-root=/tmp/oni saves", "--unlock-all" });
+        Assert.Equal("/tmp/oni saves", args.SaveRoot);
+        Assert.Equal(2, args.Slot);
+        Assert.True(args.UnlockAll);
+        Assert.Equal(3, args.FromSave);
+        Assert.False(args.Batch);
+        var none = ViewerArgs.Parse(Array.Empty<string>());
+        Assert.Null(none.SaveRoot);
+        Assert.Null(none.Slot);
+        Assert.False(none.UnlockAll);
+        Assert.Null(ViewerArgs.Parse(new[] { "--save-root=" }).SaveRoot);
+    }
+
+    [Theory]
+    [InlineData("--slot=0")]
+    [InlineData("--slot=4")]
+    [InlineData("--slot=-1")]
+    [InlineData("--slot=two")]
+    [InlineData("--slot=")]
+    public void Slot_outside_1_to_3_is_ignored(string arg)
+    {
+        Assert.Null(ViewerArgs.Parse(new[] { arg }).Slot);
+    }
+
+    [Fact]
+    public void Settings_file_flag_parses_and_is_not_a_batch_flag()
+    {
+        var args = ViewerArgs.Parse(new[] { "--settings=/tmp/oni check/settings.cfg", "--menu=settings-video" });
+        Assert.Equal("/tmp/oni check/settings.cfg", args.SettingsFile);
+        Assert.False(args.Batch);
+        Assert.Null(ViewerArgs.Parse(Array.Empty<string>()).SettingsFile);
+        Assert.Null(ViewerArgs.Parse(new[] { "--settings=" }).SettingsFile);
+    }
+
+    [Fact]
+    public void Menu_input_is_a_batch_run_that_shows_the_menu()
+    {
+        var args = ViewerArgs.Parse(new[] { "--menu-input=/repo/scripts/menu-runs/new-game-continue.txt", "--save-root=/tmp/saves" });
+        Assert.Equal("/repo/scripts/menu-runs/new-game-continue.txt", args.MenuInput);
+        Assert.Null(args.Menu);
+        // Unattended (no dialogs, no intro, the mouse never captured, the stored video settings ignored), on the main menu.
+        Assert.True(args.Batch);
+        Assert.True(args.ShowsMenu);
+        Assert.Equal(StartScreen.MainMenu, BootFlow.Choose(args));
+        Assert.False(BootFlow.PlaysIntro(args, introSeen: false));
+        Assert.Null(ViewerArgs.Parse(Array.Empty<string>()).MenuInput);
+        Assert.Null(ViewerArgs.Parse(new[] { "--menu-input=" }).MenuInput);
     }
 }

@@ -1,0 +1,222 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.RegularExpressions;
+using OniNextgen.Formats.Templates;
+using OniNextgen.Game.Saves;
+
+namespace OniNextgen.Game.Menus;
+
+/// <summary>One step of a scripted menu run (<see cref="MenuScript"/>), with its line in the file.</summary>
+public abstract record MenuStep(int Line);
+
+/// <summary><c>press up|down|left|right|accept|back|next_tab|previous_tab</c>: the menu command, as if its input arrived.</summary>
+public sealed record PressStep(int Line, MenuCommand Command) : MenuStep(Line);
+
+/// <summary><c>choose ITEM</c>: the item of the top screen is clicked (it must be there and enabled).</summary>
+public sealed record ChooseStep(int Line, string ItemId) : MenuStep(Line);
+
+/// <summary><c>expect screen NAME</c>: the top screen (a <see cref="MenuScreenIds"/> name; a settings tab by its name).</summary>
+public sealed record ExpectScreenStep(int Line, MenuScreenId Screen, int Tab) : MenuStep(Line);
+
+/// <summary><c>expect focus ITEM</c>: the top screen's focus.</summary>
+public sealed record ExpectFocusStep(int Line, string ItemId) : MenuStep(Line);
+
+/// <summary><c>expect absent ITEM</c>: the top screen has no such item (a list's length).</summary>
+public sealed record ExpectAbsentStep(int Line, string ItemId) : MenuStep(Line);
+
+/// <summary><c>expect continue LEVEL POINT DIFFICULTY</c>: what the main menu's Continue starts.</summary>
+public sealed record ExpectContinueStep(int Line, int Level, int SavePoint, Difficulty Difficulty) : MenuStep(Line);
+
+/// <summary><c>expect play LEVEL POINT DIFFICULTY</c>: a story game plays that level, entered at that save point, at that difficulty.</summary>
+public sealed record ExpectPlayStep(int Line, int Level, int SavePoint, Difficulty Difficulty) : MenuStep(Line);
+
+/// <summary><c>expect cutscene</c>: Play runs and the scripts hold her control (a cutscene, or input off).</summary>
+public sealed record ExpectCutsceneStep(int Line) : MenuStep(Line);
+
+/// <summary><c>expect slot N empty|ready|damaged</c>: the state of save slot N as the game holds it.</summary>
+public sealed record ExpectSlotStep(int Line, int Slot, SlotState State) : MenuStep(Line);
+
+/// <summary>
+/// <c>expect fps MINIMUM</c>: the frame rate (Godot's, over the last second) is at least MINIMUM now; judged only with a
+/// window (a headless run has no frame rate to judge and passes it). Not retried. Milestone 6 Task 12.
+/// </summary>
+public sealed record ExpectFpsStep(int Line, int Minimum) : MenuStep(Line);
+
+/// <summary>
+/// <c>play FILE until saved K</c>: the playthrough FILE (path relative to the step file) drives the story game until its
+/// slot records save point K of the level it started in.
+/// </summary>
+public sealed record PlayStep(int Line, string PlaythroughFile, int UntilSaved) : MenuStep(Line);
+
+/// <summary><c>pause</c>: the pause menu opens as the pad's Start would open it (also during a skippable span).</summary>
+public sealed record PauseStep(int Line) : MenuStep(Line);
+
+/// <summary><c>wait N</c>: N frames pass (one world tick each in a run at a fixed 60 ticks per frame).</summary>
+public sealed record WaitStep(int Line, int Ticks) : MenuStep(Line);
+
+/// <summary><c>restart</c>: every slot is dropped from memory and read again from the save root, and the main menu shows, as a fresh start would.</summary>
+public sealed record RestartStep(int Line) : MenuStep(Line);
+
+/// <summary>
+/// The scripted menu run's step file (milestone 6, spec §4; the ruling "Scripted menu run"; <c>--menu-input=FILE</c>,
+/// <c>scripts/menu-check.sh</c>): our own words, one step per line, <c>#</c> starts a comment. The steps drive the menus
+/// by their item ids (the ids of <c>MainMenu</c>, <c>SlotScreen</c>, <c>NewGameScreen</c>, <c>LoadScreen</c>,
+/// <c>PauseMenu</c>, <c>Confirm</c>…), play a level with a playthrough until a save point, and check the screens, the
+/// focus, Continue, Play and the slots. Pure C# (no Godot types).
+/// </summary>
+public sealed class MenuScript
+{
+    private static readonly Regex ItemIdPattern = new("^[a-z0-9_.]+$", RegexOptions.CultureInvariant);
+
+    private static readonly Dictionary<string, MenuCommand> Commands = new(StringComparer.Ordinal)
+    {
+        ["up"] = MenuCommand.Up, ["down"] = MenuCommand.Down, ["left"] = MenuCommand.Left, ["right"] = MenuCommand.Right,
+        ["accept"] = MenuCommand.Accept, ["back"] = MenuCommand.Back, ["next_tab"] = MenuCommand.NextTab,
+        ["previous_tab"] = MenuCommand.PreviousTab,
+    };
+
+    private readonly Dictionary<int, string> _text;
+
+    private MenuScript(List<MenuStep> steps, Dictionary<int, string> text)
+    {
+        Steps = steps;
+        _text = text;
+    }
+
+    public IReadOnlyList<MenuStep> Steps { get; }
+
+    /// <summary>The step's line as written (without its comment): <c>line 7: choose slot0</c>.</summary>
+    public string Describe(MenuStep step) => $"line {step.Line}: {_text.GetValueOrDefault(step.Line, step.GetType().Name)}";
+
+    /// <summary>Parses a step file; a <see cref="FormatException"/> names the line and what is wrong with it.</summary>
+    public static MenuScript Parse(string text)
+    {
+        var steps = new List<MenuStep>();
+        var lines = new Dictionary<int, string>();
+        string[] rows = text.Split('\n');
+        for (int i = 0; i < rows.Length; i++)
+        {
+            int n = i + 1;
+            string line = rows[i];
+            int hash = line.IndexOf('#');
+            if (hash >= 0) line = line[..hash];
+            line = line.Trim();
+            if (line.Length == 0) continue;
+            string[] words = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            try
+            {
+                steps.Add(Step(n, words));
+                lines[n] = string.Join(' ', words);
+            }
+            catch (FormatException ex)
+            {
+                throw new FormatException($"menu script line {n}: {ex.Message}");
+            }
+        }
+        return new MenuScript(steps, lines);
+    }
+
+    private static MenuStep Step(int n, string[] words)
+    {
+        switch (words[0])
+        {
+            case "press":
+                Count(words, 2, "press COMMAND");
+                return Commands.TryGetValue(words[1], out var command)
+                    ? new PressStep(n, command)
+                    : throw new FormatException($"unknown command '{words[1]}' (known: {string.Join(", ", Commands.Keys)})");
+            case "choose":
+                Count(words, 2, "choose ITEM");
+                return new ChooseStep(n, ItemId(words[1]));
+            case "expect":
+                return Expect(n, words);
+            case "play":
+                if (words.Length != 5 || words[2] != "until" || words[3] != "saved") throw new FormatException("expected 'play FILE until saved K'");
+                return new PlayStep(n, words[1], SavePoint(words[4]));
+            case "pause":
+                Count(words, 1, "pause");
+                return new PauseStep(n);
+            case "wait":
+                Count(words, 2, "wait FRAMES");
+                return new WaitStep(n, Positive(words[1]));
+            case "restart":
+                Count(words, 1, "restart");
+                return new RestartStep(n);
+            default:
+                throw new FormatException($"unknown step '{string.Join(' ', words)}'");
+        }
+    }
+
+    private static MenuStep Expect(int n, string[] words)
+    {
+        string what = words.Length > 1 ? words[1] : "";
+        switch (what)
+        {
+            case "screen":
+                Count(words, 3, "expect screen NAME");
+                return MenuScreenIds.TryParse(words[2], out var screen, out int tab)
+                    ? new ExpectScreenStep(n, screen, tab)
+                    : throw new FormatException($"unknown screen '{words[2]}'");
+            case "focus":
+                Count(words, 3, "expect focus ITEM");
+                return new ExpectFocusStep(n, ItemId(words[2]));
+            case "absent":
+                Count(words, 3, "expect absent ITEM");
+                return new ExpectAbsentStep(n, ItemId(words[2]));
+            case "continue":
+                Count(words, 5, "expect continue LEVEL POINT DIFFICULTY");
+                return new ExpectContinueStep(n, Level(words[2]), SavePoint(words[3]), DifficultyOf(words[4]));
+            case "play":
+                Count(words, 5, "expect play LEVEL POINT DIFFICULTY");
+                return new ExpectPlayStep(n, Level(words[2]), SavePoint(words[3]), DifficultyOf(words[4]));
+            case "cutscene":
+                Count(words, 2, "expect cutscene");
+                return new ExpectCutsceneStep(n);
+            case "slot":
+                Count(words, 4, "expect slot N empty|ready|damaged");
+                int slot = Int(words[2]);
+                if (slot is < 1 or > SaveSlots.Count) throw new FormatException($"bad slot '{words[2]}' (1–{SaveSlots.Count})");
+                return new ExpectSlotStep(n, slot, words[3] switch
+                {
+                    "empty" => SlotState.Empty,
+                    "ready" => SlotState.Ready,
+                    "damaged" => SlotState.Damaged,
+                    _ => throw new FormatException($"unknown slot state '{words[3]}' (empty, ready, damaged)"),
+                });
+            case "fps":
+                Count(words, 3, "expect fps MINIMUM");
+                return new ExpectFpsStep(n, Positive(words[2]));
+            default:
+                throw new FormatException($"unknown expectation '{what}' (screen, focus, absent, continue, play, cutscene, slot, fps)");
+        }
+    }
+
+    /// <summary>Exactly <paramref name="count"/> words, as <paramref name="form"/> says.</summary>
+    private static void Count(string[] words, int count, string form)
+    {
+        if (words.Length > count) throw new FormatException($"unexpected '{string.Join(' ', words.Skip(count))}' (expected '{form}')");
+        if (words.Length < count) throw new FormatException($"expected '{form}'");
+    }
+
+    private static string ItemId(string word) =>
+        ItemIdPattern.IsMatch(word) ? word : throw new FormatException($"bad item id '{word}' (lower-case letters, digits, '_' and '.')");
+
+    private static int Int(string word) =>
+        int.TryParse(word, NumberStyles.None, CultureInfo.InvariantCulture, out int value) ? value : -1;
+
+    private static int Positive(string word) => Int(word) is > 0 and var value ? value : throw new FormatException($"bad number '{word}'");
+
+    private static int Level(string word) => Int(word) is > 0 and var value ? value : throw new FormatException($"bad level '{word}'");
+
+    private static int SavePoint(string word) => Int(word) is >= 0 and <= 9 and var value ? value : throw new FormatException($"bad save point '{word}' (0–9)");
+
+    private static Difficulty DifficultyOf(string word) => word.ToLowerInvariant() switch
+    {
+        "easy" => Difficulty.Easy,
+        "normal" => Difficulty.Normal,
+        "hard" => Difficulty.Hard,
+        _ => throw new FormatException($"unknown difficulty '{word}' (easy, normal, hard)"),
+    };
+}

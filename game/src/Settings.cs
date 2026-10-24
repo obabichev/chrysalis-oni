@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using Godot;
+using OniNextgen.Game.Menus;
 
 namespace OniNextgen.Game;
 
@@ -10,6 +13,17 @@ namespace OniNextgen.Game;
 /// the height / 480), the dials' sides swapped (R-HudSides), the enemy health bars (R-EnemyBar), the enemies' awareness
 /// marks (5b-1) and the classic bitmap font (R-OniFont); play: the original's automatic reload on a press on an empty
 /// magazine (R-ManualReload).
+/// Milestone 6: the menus' language (<c>[text] language</c>: <c>en</c>, <c>ru</c>, or empty to follow the OS); whether the
+/// intro video has been seen (<c>[play] intro_seen</c>: it plays once); the subtitles' size (<c>[text] subtitle_size</c>,
+/// 0.75–1.5); the video settings (<c>[video]</c>: <c>mode</c> windowed / borderless / fullscreen, <c>width</c> and
+/// <c>height</c> of the window, 0 = the project's 1600 × 900, <c>vsync</c>, <c>max_fps</c>, 0 = no limit, and <c>fov</c>,
+/// the gameplay camera's vertical field of view, 50–100°), applied in interactive runs only (VideoApplier).
+/// The controls (<c>[controls]</c>): <c>mouse_sensitivity</c> (0.25–4 × the base mouse look), <c>invert_y</c>,
+/// <c>pad_look_sensitivity</c> (the right stick's turn at full deflection, 0.5–6 rad/s) and the bindings
+/// (<c>bind.&lt;action&gt; = "&lt;primary&gt;;&lt;secondary&gt;;&lt;pad&gt;"</c>, InputBindings' format; an action not
+/// stored keeps its defaults).
+/// <see cref="Save"/> raises <see cref="Changed"/>: the settings screen saves every change at once and Main applies it.
+/// A run with <c>--settings=FILE</c> keeps them in that file; a batch run without it never writes (<see cref="Persist"/>).
 /// </summary>
 public sealed class Settings
 {
@@ -44,6 +58,57 @@ public sealed class Settings
     /// </summary>
     public bool AutoReload { get; set; }
 
+    /// <summary>
+    /// The Developer tools switch (<c>[dev] developer_tools</c>, the final review's ruling; off by default): in a game from
+    /// the menus, the debug overlay, Main's developer keys, F11's AI overlay and Shift+F9's grid. <c>--dev</c> and
+    /// <c>--level</c> runs have them regardless.
+    /// </summary>
+    public bool DeveloperTools { get; set; }
+
+    /// <summary>The menus' language (milestone 6, the ruling "Language default"): <c>en</c>, <c>ru</c>, or <c>""</c> to follow the OS.</summary>
+    public string Language { get; set; } = "";
+
+    /// <summary>The intro video has played or been skipped once (milestone 6, the ruling "Boot flow"): it does not play again.</summary>
+    public bool IntroSeen { get; set; }
+
+    /// <summary>The subtitles' font size × this (the ruling "Subtitles": 0.75–1.5; messages and consoles keep theirs).</summary>
+    public float SubtitleSize { get; set; } = 1;
+
+    /// <summary>The ruling "Video": how the window is shown, its size (0 × 0 = the project default), vsync, the frame-rate limit (0 = none) and the gameplay FOV.</summary>
+    public WindowModeSetting WindowMode { get; set; }
+
+    public int WindowWidth { get; set; }
+
+    public int WindowHeight { get; set; }
+
+    public bool Vsync { get; set; } = true;
+
+    public int MaxFps { get; set; }
+
+    public float FieldOfView { get; set; } = VideoOptions.DefaultFov;
+
+    /// <summary>The ruling "Mouse and pad look": the mouse look × this, the vertical look inverted (mouse and stick), the stick's speed in rad/s.</summary>
+    public float MouseSensitivity { get; set; } = 1;
+
+    public bool InvertY { get; set; }
+
+    public float PadLookSensitivity { get; set; } = DefaultPadLookSensitivity;
+
+    /// <summary>The stored bindings, <c>bind.&lt;action&gt;</c> → its three slots (InputBindings.Save / Load); empty = every default.</summary>
+    public IReadOnlyDictionary<string, string> Bindings { get; set; } = new Dictionary<string, string>();
+
+    public const float MinMouseSensitivity = 0.25f, MaxMouseSensitivity = 4f;
+    public const float DefaultPadLookSensitivity = 2.5f, MinPadLookSensitivity = 0.5f, MaxPadLookSensitivity = 6f;
+
+    /// <summary>Raised by <see cref="Save"/> (also when nothing is written): whoever applies settings re-reads them.</summary>
+    public event Action? Changed;
+
+    /// <summary>The settings file (Godot path or absolute): <c>user://settings.cfg</c>, or <c>--settings=FILE</c>.</summary>
+    public string Path { get; private set; } = FilePath;
+
+    /// <summary><see cref="Save"/> writes the file (false: a batch run without <c>--settings</c>, which never touches the player's settings).</summary>
+    public bool Persist { get; private set; } = true;
+
     public const float DefaultHudScale = 0.6f, MinHudScale = 0.3f, MaxHudScale = 1.5f;
 
     private bool? _savedClassic, _savedMirror;
@@ -64,11 +129,14 @@ public sealed class Settings
     }
     public string? TextEncoding { get; set; }
 
-    public static Settings Load()
+    public static Settings Load() => Load(null, persist: true);
+
+    /// <summary>Reads <paramref name="path"/> (null: <c>user://settings.cfg</c>); <paramref name="persist"/> false makes <see cref="Save"/> write nothing.</summary>
+    public static Settings Load(string? path, bool persist)
     {
-        var settings = new Settings();
+        var settings = new Settings { Path = path ?? FilePath, Persist = persist };
         var config = new ConfigFile();
-        if (config.Load(FilePath) == Error.Ok)
+        if (config.Load(settings.Path) == Error.Ok)
         {
             var folder = config.GetValue("data", "folder", "").AsString();
             settings.DataFolder = folder.Length > 0 ? folder : null;
@@ -86,6 +154,28 @@ public sealed class Settings
             settings.AutoReload = config.GetValue("play", "auto_reload", false).AsBool();
             var encoding = config.GetValue("text", "text_encoding", "").AsString();
             settings.TextEncoding = encoding.Length > 0 ? encoding : null;
+            var language = config.GetValue("text", "language", "").AsString().Trim().ToLowerInvariant();
+            settings.Language = Localization.StringTable.ParseSetting(language) is null ? "" : language;
+            settings.IntroSeen = config.GetValue("play", "intro_seen", false).AsBool();
+            settings.DeveloperTools = config.GetValue("dev", "developer_tools", false).AsBool();
+            settings.SubtitleSize = VideoOptions.ClampSubtitleSize((float)config.GetValue("text", "subtitle_size", 1f).AsDouble());
+            settings.WindowMode = VideoOptions.ParseMode(config.GetValue("video", "mode", "windowed").AsString());
+            int width = config.GetValue("video", "width", 0).AsInt32(), height = config.GetValue("video", "height", 0).AsInt32();
+            bool sized = width >= 320 && height >= 200 && width <= 16384 && height <= 16384;
+            (settings.WindowWidth, settings.WindowHeight) = sized ? (width, height) : (0, 0);
+            settings.Vsync = config.GetValue("video", "vsync", true).AsBool();
+            settings.MaxFps = Math.Clamp(config.GetValue("video", "max_fps", 0).AsInt32(), 0, 1000);
+            settings.FieldOfView = VideoOptions.ClampFov((float)config.GetValue("video", "fov", VideoOptions.DefaultFov).AsDouble());
+            settings.MouseSensitivity = Clamped(config.GetValue("controls", "mouse_sensitivity", 1f).AsDouble(), MinMouseSensitivity, MaxMouseSensitivity, 1);
+            settings.InvertY = config.GetValue("controls", "invert_y", false).AsBool();
+            settings.PadLookSensitivity = Clamped(config.GetValue("controls", "pad_look_sensitivity", DefaultPadLookSensitivity).AsDouble(),
+                MinPadLookSensitivity, MaxPadLookSensitivity, DefaultPadLookSensitivity);
+            var bindings = new Dictionary<string, string>();
+            if (config.HasSection("controls"))
+                foreach (var key in config.GetSectionKeys("controls"))
+                    if (key.StartsWith("bind.", StringComparison.Ordinal))
+                        bindings[key] = config.GetValue("controls", key, "").AsString();
+            settings.Bindings = bindings;
         }
         return settings;
     }
@@ -107,8 +197,27 @@ public sealed class Settings
         config.SetValue("hud", "enemy_bars", EnemyBars);
         config.SetValue("hud", "awareness_indicator", AwarenessIndicator);
         config.SetValue("play", "auto_reload", AutoReload);
-        config.Save(FilePath);
+        config.SetValue("text", "language", Language);
+        config.SetValue("play", "intro_seen", IntroSeen);
+        config.SetValue("dev", "developer_tools", DeveloperTools);
+        config.SetValue("text", "subtitle_size", SubtitleSize);
+        config.SetValue("video", "mode", VideoOptions.ModeName(WindowMode));
+        config.SetValue("video", "width", WindowWidth);
+        config.SetValue("video", "height", WindowHeight);
+        config.SetValue("video", "vsync", Vsync);
+        config.SetValue("video", "max_fps", MaxFps);
+        config.SetValue("video", "fov", FieldOfView);
+        config.SetValue("controls", "mouse_sensitivity", MouseSensitivity);
+        config.SetValue("controls", "invert_y", InvertY);
+        config.SetValue("controls", "pad_look_sensitivity", PadLookSensitivity);
+        foreach (var (key, value) in Bindings) config.SetValue("controls", key, value);
+        if (Persist && config.Save(Path) is var error && error != Error.Ok) GD.PushWarning($"settings: {Path} not written: {error}");
+        Changed?.Invoke();
     }
+
+    /// <summary><paramref name="value"/> within <paramref name="min"/>–<paramref name="max"/> (a value that is not a number: <paramref name="fallback"/>).</summary>
+    private static float Clamped(double value, float min, float max, float fallback) =>
+        double.IsFinite(value) ? Math.Clamp((float)value, min, max) : fallback;
 
     private static float Volume(ConfigFile config, string key) => Mathf.Clamp((float)config.GetValue("audio", key, 1f).AsDouble(), 0, 2);
 }

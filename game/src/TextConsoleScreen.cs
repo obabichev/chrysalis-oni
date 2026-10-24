@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using OniNextgen.Game.Menus;
 using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
 using TextParagraph = OniNextgen.Formats.Templates.TextParagraph;
@@ -106,6 +107,7 @@ public sealed partial class TextConsoleScreen : Control
 
     public override void _Input(InputEvent e)
     {
+        if (Visible && e is InputEventJoypadButton or InputEventJoypadMotion) PadInput(e);
         if (!Visible || e is not InputEventKey { Pressed: true } key) return;
         switch (key.Keycode)
         {
@@ -123,6 +125,33 @@ public sealed partial class TextConsoleScreen : Control
                 Scroll(-1);
                 break;
             case Key.Down:
+                Scroll(1);
+                break;
+            default:
+                return;
+        }
+        GetViewport().SetInputAsHandled();
+    }
+
+    /// <summary>The pad (milestone 6 Task 9): A or the D-pad right turns the page, the D-pad left back, B closes, up and down scroll (the menu inputs).</summary>
+    private void PadInput(InputEvent e)
+    {
+        switch (Menus.MenuInput.Read(e))
+        {
+            case Menus.MenuCommand.Back:
+                Close();
+                break;
+            case Menus.MenuCommand.Accept or Menus.MenuCommand.Right:
+                Next();
+                break;
+            case Menus.MenuCommand.Left when _page > 0:
+                _page--;
+                ShowPage();
+                break;
+            case Menus.MenuCommand.Up:
+                Scroll(-1);
+                break;
+            case Menus.MenuCommand.Down:
                 Scroll(1);
                 break;
             default:
@@ -243,7 +272,7 @@ public sealed partial class TextConsoleScreen : Control
         var item = ButtonItem;
         string title = item?.TitleText(Hud.TextEncoding) ?? (LastPage ? "Close" : "Next");
         var info = item?.Font ?? OniTextLayout.DefaultFont with { Size = 10 };
-        var font = UiFonts.At(info.Size, info.Style == 1, k);
+        var font = UiSkin.Hud.Get(info.Size, info.Style == 1, k);
         var colour = HudDials.Argb(info.Shade);
         var at = new Vector2(button.Position.X + (button.Size.X - font.Width(title)) / 2, button.Position.Y + (button.Size.Y + font.Ascent) / 2 - 1);
         DrawString(font.Font, at + Vector2.One, title, HorizontalAlignment.Left, -1, font.Size, new Color(0, 0, 0, 0.7f));
@@ -252,7 +281,7 @@ public sealed partial class TextConsoleScreen : Control
         // The page count (modern), small at the bottom left.
         if (_console.Pages.Count > 1)
         {
-            var small = UiFonts.At(7, false, k);
+            var small = UiSkin.Hud.Get(7, false, k);
             string count = $"{_page + 1} / {_console.Pages.Count}";
             DrawString(small.Font, new Vector2(area.Position.X, button.Position.Y + (button.Size.Y + small.Ascent) / 2), count,
                 HorizontalAlignment.Left, -1, small.Size, new Color(0.6f, 0.6f, 0.7f));

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Godot;
+using OniNextgen.Game.Menus;
 using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
 using TextParagraph = OniNextgen.Formats.Templates.TextParagraph;
@@ -23,7 +24,7 @@ namespace OniNextgen.Game;
 /// hint area in the skin's frames) and a reminder while a new objective waits to be read;</item>
 /// <item>the message area (R-Messages: the original's rectangle between the dials, bottom-anchored, Tahoma 12, centred,
 /// colour spans per R-TextMarkup; hidden while the letterbox is up or a fade runs) and the subtitles (modern: bottom
-/// centre, above the messages; R-SubtitlesOn; switchable);</item>
+/// centre, above the messages; R-SubtitlesOn; switchable; their font × <see cref="Settings.SubtitleSize"/>, milestone 6);</item>
 /// <item>the letterbox bars (<see cref="Cutscene.Letterbox"/> × <see cref="Cutscene.LetterboxHeight"/> of the height,
 /// top and bottom) with a subtitle of the console area in the lower bar;</item>
 /// <item>the fade (R-FADE: over the bars and the HUD, under the portraits);</item>
@@ -239,7 +240,7 @@ public sealed partial class HudLayer : CanvasLayer
         var size = c.GetViewportRect().Size;
         var cutscene = world.Cutscene;
         int tick = world.Tick;
-        var text = UiFonts.At(MessageSize, false, TextScaleOf(size.Y));
+        var text = UiSkin.Hud.Get(MessageSize, false, TextScaleOf(size.Y));
         if (!cutscene.HudHidden)
         {
             DrawUsePrompt(c, world, size, text);
@@ -252,7 +253,9 @@ public sealed partial class HudLayer : CanvasLayer
             c.DrawRect(new Rect2(0, 0, size.X, bar), Colors.Black);
             c.DrawRect(new Rect2(0, size.Y - bar, size.X, bar), Colors.Black);
         }
-        DrawSubtitle(c, world, size, tick, text, bar, messagesTop);
+        // The subtitle size (milestone 6) scales the subtitles only; messages keep the original's size.
+        var subtitles = Settings.SubtitleSize == 1 ? text : UiSkin.Hud.Get(MessageSize, false, TextScaleOf(size.Y) * Settings.SubtitleSize);
+        DrawSubtitle(c, world, size, tick, subtitles, bar, messagesTop);
         var fade = cutscene.Fade;
         if (fade.Alpha > 0)
             c.DrawRect(new Rect2(Vector2.Zero, size), new Color(fade.Color.X, fade.Color.Y, fade.Color.Z, Math.Clamp(fade.Alpha, 0, 1)));
@@ -280,7 +283,7 @@ public sealed partial class HudLayer : CanvasLayer
         {
             if (text.ObjectivePromptVisible && tick / 30 % 2 == 0)
             {
-                var font = UiFonts.At(10, true, TextScaleOf(size.Y));
+                var font = UiSkin.Hud.Get(10, true, TextScaleOf(size.Y));
                 c.DrawString(font.Font, new Vector2(24 * size.Y / 768, 40 * size.Y / 768), "[O]", HorizontalAlignment.Left, -1, font.Size,
                     new Color(1f, 0.85f, 0.2f));
             }

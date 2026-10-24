@@ -661,3 +661,108 @@ What you see → where to look:
   runs in real time, so its outcome varies; the duel runs without scripts or navigation and Tasks 9–11 change no
   simulation. The range check's heavy-fire runs fell to 10–21 FPS for 120+ frames (18 and then 21 of 22 passed), the
   5b-1 finding under foreign load; re-run both on an idle machine.
+
+# Viewer checklist: milestone 6 (menus, save slots and settings)
+
+Judgments made by Claude from windowed `--screenshot` runs (`scripts/menu-shots.sh`: every screen at 1280×720,
+1920×1080, 1024×768 and 2560×1080 in English and Russian) and the checks on 2026-10-24, pending user review. Pictures
+stay outside the repository. Rules: docs/formats/hud.md R-MenuSkin and R-HudSkinSeam; the plan's rulings
+(docs/superpowers/plans/2026-10-23-milestone6-menus-saves.md).
+
+## Moments
+- Main menu (vanilla, slot 1 a game at level 4 on Hard): "ONI NEXTGEN" and our subtitle, seven buttons with Continue
+  focused (the orange arrow, the lit frame, three slashes at the cut), "Slot 1: Airfield, Level start · Hard · 1 h 23
+  min" under the panel, "Game data: original release" at the bottom right; the grid background fills the 21:9 sides
+  and the 4:3 top and bottom.
+- Slot list: slot 1 with its summary and date, slot 2 "damaged" (greyed, "The file cannot be read"), slot 3 "empty",
+  a Delete button per slot (greyed for the empty one); the delete question over it with No focused.
+- New game: Easy / Normal (focused) / Hard, a line about the focused one, "The difficulty stays with the slot".
+- Load: four levels by our own titles (Warehouse, Assembly line, Research wing, Airfield) with their save-point counts.
+- Movies: Prologue (video) and four "…: the opening" rows ("Level N · on the game engine"); Training room: four
+  levels and the two lines of sandbox keys.
+- Settings: Controls (seven of the 26 actions at a time with a scroll bar, three columns of cells, the sensitivity
+  rows and Reset all), Audio, Gameplay, Video; the tab under the cursor underlined.
+- The pause menu over the dimmed level; the controls help built from the current bindings (two columns); the death
+  screen; the loading panel.
+- Russian at 1024×768 (the smallest scale): every label inside its button, row or cell. Fixed while checking: the
+  Controls tab's «Скорость камеры с геймпада» ran into its slider (now «Камера с геймпада»; a setting's label now
+  shrinks rather than overlap its value). The help page's Russian D-pad names («Крестовина вправо») are drawn a little
+  smaller to fit their column.
+- The HUD through the new font seam (`UiSkin.Hud`): pictures before and after identical to the pixel.
+
+## Pending the user (needs a person at the keyboard)
+Start with `godot-mono --path game` (your own settings and saves) or, to keep them untouched, add
+`-- --settings=/tmp/m6.cfg --save-root=/tmp/m6-saves`.
+1. **Start and Continue (Done-when 1).** A fresh start plays the intro once (vanilla), then the main menu. New game →
+   slot 1 → Hard → level 1. Play past the first autosave (the training's end), Esc → Quit to main menu (it asks),
+   quit the game, start it again: Continue names slot 1, the level and Hard, and starts at that save point.
+2. **Load (Done-when 2).** Load → slot 1 → level 1 lists "Level start" and every save point reached; each starts
+   there. With `-- --unlock-all` every level's start is listed.
+3. **Slots (Done-when 3).** Games in two slots stay independent; Delete asks and empties only that slot; your 5a
+   continue file (`checkpoints-ae.json` / `checkpoints-vanilla.json`, if you had one) appears as slot 1 at the first
+   start and is still in the user folder afterwards.
+4. **Controls (Done-when 4).** Settings → Controls: rebind jump to a free key, then to the key of another action (the
+   two swap and the notice names it); a gamepad cell takes a button, a stick or a trigger; Reset all; quit and start
+   again: your bindings are kept. Play level 1 with the new keys.
+5. **Settings (Done-when 5).** Each volume and the subtitles change at once in Play (pause → Settings → Audio); the
+   subtitle size; the HUD toggles and size; window mode, size, vsync, frame-rate limit and field of view; quit and
+   start again: all kept.
+6. **Movies and Training (Done-when 6).** Movies plays the prologue (vanilla) and the Warehouse's opening, which
+   returns to the list when Konoko can move (Esc returns at once). Training room → Warehouse: an empty level with the
+   key line at the bottom of the window naming G, X, [ ], P, − =, B, F5 and F10 (in your language); each of those keys
+   works there; in a story game they do nothing. Esc → Quit returns to the Training list.
+7. **Shapes and FPS (Done-when 7).** Resize the window to a tall, a wide and a small shape with a menu open: it
+   re-fits at once and stays readable; mouse, keyboard and pad work in each. The FPS in Play (the overlay's first line, top left) stays ≥ 60.
+8. **The pause menu and the death screen.** Esc during level 1's opening (no skip offered) and the pad's Start open
+   the pause menu with the world frozen; Resume takes the mouse back; Restart from last save point; Objectives;
+   die and use Quit to main menu.
+9. **With a real gamepad** (no pad was connected while the milestone was built; note the pad's model and your OS):
+   - The menus: D-pad and left stick move the focus one step per push, A accepts, B goes back, LB / RB change the
+     settings tab.
+   - Level 1 with the pad: left stick moves (gently: walking pace), right stick turns the camera (no drift when let
+     go), A jump, B crouch, X punch, Y kick, RT fire, LT alternate fire, RB use (a console), LB pick up, D-pad up hypo,
+     down reload, left drop, right objective, L3 sprint, R3 walk; text pages turn with A and close with B; Back skips
+     the opening when a skip is offered; Start opens the pause menu (also during the opening).
+   - Controls tab: a pad cell, A, then a button (jump → RB) swaps with Use and names it; a stick or trigger pushed
+     half way is taken; Esc or Start cancel; a keyboard cell refuses a pad button with the notice; the new button works
+     at once and after a restart; Reset all puts everything back.
+   - Unplug the pad in Play while using it: the pause menu opens; plug it back: nothing happens until a button;
+     unplug it while the keyboard was last used: nothing happens; unplug it during a pad capture: the capture ends with
+     the notice and the keyboard keeps the same focus.
+   - "Gamepad camera speed" and "Invert vertical look" change the stick's turn after Resume; "Mouse sensitivity" the
+     mouse's.
+10. **Sign-off (Done-when 9).** When 1–9 are fine, say so; the milestone is then done.
+
+What you see → where to look:
+
+| Seen | Owning task · file · test |
+|---|---|
+| A label clipped or overlapping, a screen off-centre at some window shape | Task 12 / 2 · the screen in `game/src/Menus/`, `Widgets.cs`, `Model/MenuLayout.cs` · `MenuLayoutTests`, `scripts/menu-shots.sh` |
+| A word missing (`⟦key⟧`) or in the wrong language | Task 1 · `game/text/strings.tsv`, `Localization/StringTable.cs` · `StringTableTests` (`Every_key_used_in_game_code_exists`) |
+| A key or button that does not rebind, or a swap that loses a binding | Task 8 / 9 · `Controls/Model/InputBindings.cs`, `Controls/InputMapAdapter.cs`, `Menus/ControlsTab.cs` · `InputBindingsTests` |
+| A binding forgotten after a restart | Task 8 / 9 · `Settings.cs` (`[controls] bind.*`), `InputBindings.Load` · `InputBindingCodecTests` |
+| A slot that does not continue, or continues at the wrong point or difficulty | Task 4 / 6 · `Saves/SaveSlots.cs`, `Saves/SlotCheckpointStore.cs`, `Main.cs` · `SaveSlotTests`, `scripts/menu-runs/new-game-continue.txt` |
+| A slot shown as damaged that should not be, or a damaged one overwritten | Task 4 · `Saves/SlotJson.cs`, `Saves/SaveSlotFiles.cs` · `SaveSlotFilesTests` |
+| The old continue file not appearing as slot 1 | Task 4 / 6 · `Saves/SlotMigration.cs` · `SlotMigrationTests` |
+| Quit to the menu that leaves sound or a film running, or writes the slot | Task 3 / 6 · `Main.cs` (`QuitToMainMenu`), `PlayMode.cs` · `PauseGateTests`, `scripts/menu-runs/quit-in-cutscene.txt` |
+| Esc or Start that does not pause, or pauses during a skip or a text page | Task 3 / 9 · `Menus/Model/PauseGate.cs`, `PlayMode._UnhandledInput` · `PauseGateTests` |
+| A pad that does not navigate a menu | Task 2 / 9 · `Menus/MenuInput.cs`, `Menus/Model/MenuNavigator.cs` · `MenuNavigatorTests` |
+| The right stick turning too fast, too slow, or drifting | Task 9 · `Controls/Model/PadLookMath.cs`, `PlayCamera.cs` · `PadLookMathTests` |
+| A setting that does not apply at once or is not kept | Task 7 · `Menus/SettingsScreen.cs`, `VideoApplier.cs`, `Settings.cs` · `VideoOptionsTests` |
+| Easy or Hard feeling no different | Task 5 · `LevelWorld.cs` (health factors; AI factors are 5b's) · `DifficultyTests`, `DifficultyRealDataTests` |
+| A level opening in Movies that stops too early or never ends | Task 10 · `Menus/Model/MovieCatalog.cs` (`OpeningWatch`) · `MovieCatalogTests`, `MovieRealDataTests` |
+| Sandbox keys working in a story game, or not in Training | Task 10 · `PlayMode.cs` (`SandboxKeys`) · Task 10's driven check |
+| The HUD looking different from milestone 5b-1 | Task 12 · `Menus/UiSkin.cs` (`UiSkin.Hud`) · `HudSeamTests`, Task 12's HUD pixel diff |
+| FPS < 60 in Play from the menus | Task 12 · `Menus/MenuCanvas.cs` (hidden, not processing in Play) · Task 12's `expect fps 60` run |
+
+## Findings
+- FPS, windowed, Play started from the menus (scripted: New Game, then the pause menu and two settings tabs opened and
+  closed, then level 2 by Load; `wait 300` frames each): AE 120 / 119 / 119, vanilla 119 / 120 / 120 (M1 Max, 120 Hz).
+- No window clamp at 2560×1080 on the M1 Max's display; the 2240×960 fallback of `menu-shots.sh` was not needed.
+- Batch runs (`--level`, `--play`, every check) still start without the menu and write neither settings nor slots.
+- Final verification (2026-10-24): every check passes headless; windowed, walk (114–120 FPS), duel (119–121),
+  script (level 1 at 120), playthrough (118/119), ai (117–119) and menu pass. The windowed range check's FPS rule
+  failed 2 of 22 runs twice in a row (a different pair each time, 11–37 FPS for 120 frames of heavy fire while
+  another project's Godot processes loaded the machine, load average 6–16); under the same conditions the commit
+  before milestone 6 (e75f50e) failed 6 of 22 and milestone 6 3 of 22, and the failing cases pass alone on both. The
+  same environmental dips as in 5b-1's findings, not a milestone 6 regression; re-run on an idle machine.

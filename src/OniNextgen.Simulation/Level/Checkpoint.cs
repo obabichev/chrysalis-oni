@@ -73,8 +73,8 @@ public sealed class MemoryCheckpointStore : ICheckpointStore
         _latest.Remove(level);
     }
 
-    /// <summary>Sets a level's latest save point without a new continue (reading a store back).</summary>
-    internal void SetLatest(int level, int savePoint) => _latest[level] = savePoint;
+    /// <summary>Sets a level's latest save point without a new continue (reading a store or a save slot back).</summary>
+    public void SetLatest(int level, int savePoint) => _latest[level] = savePoint;
 }
 
 /// <summary>
@@ -96,6 +96,12 @@ public sealed class JsonCheckpointStore : ICheckpointStore
     public int? Latest(int level) => _store.Latest(level);
 
     public void Clear(int level) => _store.Clear(level);
+
+    /// <summary>Every stored continue, by level and save point (milestone 6: the migration into save slot 1).</summary>
+    public IEnumerable<Checkpoint> All => _store.All;
+
+    /// <summary>Each level's latest save point.</summary>
+    public IReadOnlyDictionary<int, int> LatestByLevel => _store.LatestByLevel;
 
     /// <summary>The continue file of a data set: <c>checkpoints-ae.json</c> or <c>checkpoints-vanilla.json</c>.</summary>
     public static string FileName(DataEdition edition) =>
@@ -149,17 +155,7 @@ public sealed class JsonCheckpointStore : ICheckpointStore
             if (root.GetProperty("version").GetInt32() != Version) throw new FormatException("unknown checkpoint file version");
             foreach (var c in root.GetProperty("checkpoints").EnumerateArray())
             {
-                var p = c.GetProperty("position");
-                store._store.Put(new Checkpoint(
-                    c.GetProperty("level").GetInt32(), c.GetProperty("savePoint").GetInt32(),
-                    new Vector3(p[0].GetSingle(), p[1].GetSingle(), p[2].GetSingle()), c.GetProperty("facing").GetSingle(),
-                    c.GetProperty("health").GetInt32(), c.GetProperty("maxHealth").GetInt32(), c.GetProperty("pendingHypo").GetInt32(),
-                    c.GetProperty("clips").GetInt32(), c.GetProperty("cells").GetInt32(), c.GetProperty("hypos").GetInt32(),
-                    c.GetProperty("shields").GetInt32(), c.GetProperty("cloaks").GetInt32(), c.GetProperty("lsi").GetBoolean(),
-                    c.GetProperty("keys").GetInt32(),
-                    c.GetProperty("weapons").EnumerateArray()
-                        .Select(w => new WeaponSlot(w.GetProperty("class").GetString() ?? "", w.GetProperty("magazine").GetInt32())).ToList(),
-                    c.GetProperty("ignore").GetBoolean()));
+                store._store.Put(CheckpointJson.Read(c));
             }
             foreach (var latest in root.GetProperty("latest").EnumerateObject())
                 store._store.SetLatest(int.Parse(latest.Name, CultureInfo.InvariantCulture), latest.Value.GetInt32());
@@ -184,39 +180,7 @@ public sealed class JsonCheckpointStore : ICheckpointStore
             foreach (var (level, point) in _store.LatestByLevel) w.WriteNumber(level.ToString(CultureInfo.InvariantCulture), point);
             w.WriteEndObject();
             w.WriteStartArray("checkpoints");
-            foreach (var c in _store.All)
-            {
-                w.WriteStartObject();
-                w.WriteNumber("level", c.Level);
-                w.WriteNumber("savePoint", c.SavePoint);
-                w.WriteStartArray("position");
-                w.WriteNumberValue(c.Position.X);
-                w.WriteNumberValue(c.Position.Y);
-                w.WriteNumberValue(c.Position.Z);
-                w.WriteEndArray();
-                w.WriteNumber("facing", c.Facing);
-                w.WriteNumber("health", c.Health);
-                w.WriteNumber("maxHealth", c.MaxHealth);
-                w.WriteNumber("pendingHypo", c.PendingHypo);
-                w.WriteNumber("clips", c.Clips);
-                w.WriteNumber("cells", c.Cells);
-                w.WriteNumber("hypos", c.Hypos);
-                w.WriteNumber("shields", c.Shields);
-                w.WriteNumber("cloaks", c.Cloaks);
-                w.WriteBoolean("lsi", c.Lsi);
-                w.WriteNumber("keys", c.Keys);
-                w.WriteStartArray("weapons");
-                foreach (var slot in c.Weapons)
-                {
-                    w.WriteStartObject();
-                    w.WriteString("class", slot.Class);
-                    w.WriteNumber("magazine", slot.Magazine);
-                    w.WriteEndObject();
-                }
-                w.WriteEndArray();
-                w.WriteBoolean("ignore", c.Ignore);
-                w.WriteEndObject();
-            }
+            foreach (var c in _store.All) CheckpointJson.Write(w, c);
             w.WriteEndArray();
             w.WriteEndObject();
         }

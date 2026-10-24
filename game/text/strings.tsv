@@ -1,0 +1,277 @@
+# Our own English and Russian text for the menus and screens (milestone 6; never a line from the game data).
+# One row per key: key<TAB>English<TAB>Russian. \n is a line break, \t a tab; {0}, {1} are filled in by the game.
+
+# The death screen (Play) and the loading screen.
+death.title	Mission failed	Задание провалено
+death.retry	Retry from last save point	Повторить с последней точки сохранения
+death.restart	Restart level	Начать уровень заново
+loading.level	Loading level {0}…	Загрузка уровня {0}…
+
+# Widgets and dialogs shared by every menu.
+menu.on	On	Вкл.
+menu.off	Off	Выкл.
+confirm.yes	Yes	Да
+confirm.no	No	Нет
+confirm.ok	OK	ОК
+error.title	Something went wrong	Что-то пошло не так
+error.level_load	Level {0} could not be loaded.\nBack to the main menu.	Не удалось загрузить уровень {0}.\nВозврат в главное меню.
+
+# The widget test screen (--menu=test, developers only).
+menu.test.title	Widget test	Проверка элементов
+menu.test.button	A button	Кнопка
+menu.test.disabled	A disabled button	Недоступная кнопка
+menu.test.slider	A slider	Ползунок
+menu.test.toggle	A switch	Переключатель
+menu.test.choice	A choice	Выбор
+menu.test.option_a	First	Первый
+menu.test.option_b	Second	Второй
+menu.test.option_c	Third	Третий
+menu.test.keys	Key binding	Назначение клавиш
+menu.test.ask	Ask a question	Задать вопрос
+menu.test.confirm_title	A question	Вопрос
+menu.test.confirm_body	Do you want to go on?\nThis dialog changes nothing.	Продолжить?\nЭтот диалог ничего не меняет.
+
+# The main menu.
+menu.main.title	ONI NEXTGEN	ONI NEXTGEN
+menu.main.subtitle	A remaster of the 2001 action game	Ремастер боевика 2001 года
+menu.main.continue	Continue	Продолжить
+menu.main.new_game	New game	Новая игра
+menu.main.load	Load	Загрузить
+menu.main.movies	Movies	Видеоролики
+menu.main.training	Training room	Тренировочный зал
+menu.main.settings	Settings	Настройки
+menu.main.quit	Quit	Выход
+menu.main.data_ae	Game data: Anniversary Edition	Данные игры: Anniversary Edition
+menu.main.data_vanilla	Game data: original release	Данные игры: оригинальное издание
+
+# The pause menu and the death screen's way out.
+pause.title	Paused	Пауза
+pause.resume	Resume	Продолжить
+pause.restart	Restart from last save point	С последней точки сохранения
+pause.objectives	Objectives	Задание
+pause.help	Controls	Управление
+pause.settings	Settings	Настройки
+pause.quit	Quit to main menu	Выйти в главное меню
+pause.quit_title	Quit to the main menu?	Выйти в главное меню?
+pause.quit_body	Progress since the last save point will be lost.	Всё, что сделано после последней точки\nсохранения, будет потеряно.
+death.quit	Quit to main menu	Выйти в главное меню
+
+# The controls page (help) and the names of inputs.
+help.title	Controls	Управление
+help.back	Back	Назад
+help.column.keys	Keyboard and mouse	Клавиатура и мышь
+help.column.pad	Gamepad	Геймпад
+help.look	Look and aim	Обзор и прицел
+help.pause	Pause	Пауза
+input.mouse	Mouse	Мышь
+input.alt	Alt	Alt
+input.caps_lock	Caps Lock	Caps Lock
+input.space	Space	Пробел
+input.shift	Shift	Shift
+input.ctrl	Ctrl	Ctrl
+input.tab	Tab	Tab
+input.enter	Enter	Enter
+input.esc	Esc	Esc
+input.mouse_left	Left mouse button	Левая кнопка мыши
+input.mouse_right	Right mouse button	Правая кнопка мыши
+input.mouse_middle	Middle mouse button	Средняя кнопка мыши
+input.pad_start	Start	Start
+input.kp_enter	Keypad Enter	Enter (цифр.)
+input.key_up	Up arrow	Стрелка вверх
+input.key_down	Down arrow	Стрелка вниз
+input.key_left	Left arrow	Стрелка влево
+input.key_right	Right arrow	Стрелка вправо
+input.wheel_up	Wheel up	Колесо вверх
+input.wheel_down	Wheel down	Колесо вниз
+input.mouse_n	Mouse button {0}	Кнопка мыши {0}
+input.pad_a	A	A
+input.pad_b	B	B
+input.pad_x	X	X
+input.pad_y	Y	Y
+input.pad_back	Back	Back
+input.pad_l3	L3	L3
+input.pad_r3	R3	R3
+input.pad_lb	LB	LB
+input.pad_rb	RB	RB
+input.pad_lt	LT	LT
+input.pad_rt	RT	RT
+input.pad_dpad_up	D-pad up	Крестовина вверх
+input.pad_dpad_down	D-pad down	Крестовина вниз
+input.pad_dpad_left	D-pad left	Крестовина влево
+input.pad_dpad_right	D-pad right	Крестовина вправо
+input.pad_ls_up	Left stick up	Левый стик вверх
+input.pad_ls_down	Left stick down	Левый стик вниз
+input.pad_ls_left	Left stick left	Левый стик влево
+input.pad_ls_right	Left stick right	Левый стик вправо
+input.pad_rs_up	Right stick up	Правый стик вверх
+input.pad_rs_down	Right stick down	Правый стик вниз
+input.pad_rs_left	Right stick left	Правый стик влево
+input.pad_rs_right	Right stick right	Правый стик вправо
+input.pad_right_stick	Right stick	Правый стик
+input.pad_button_n	Pad button {0}	Кнопка геймпада {0}
+input.pad_axis_n	Pad axis {0}	Ось геймпада {0}
+
+# Save slots, New Game's difficulty and Load (milestone 6 Task 6).
+menu.back	Back	Назад
+menu.main.continue_summary	Slot {0}: {1} · {2} · {3}	Ячейка {0}: {1} · {2} · {3}
+slot.title_new	New game: choose a slot	Новая игра: выберите ячейку
+slot.title_load	Load: choose a slot	Загрузка: выберите ячейку
+slot.row	Slot {0}: {1}	Ячейка {0}: {1}
+slot.where	{0}, {1}	{0}, {1}
+slot.detail	{0} · {1} · {2}	{0} · {1} · {2}
+slot.play_time	{0} h {1:00} min	{0} ч {1:00} мин
+slot.empty	empty	пусто
+slot.damaged	damaged	повреждена
+slot.damaged_detail	The file cannot be read	Файл не читается
+slot.delete	Delete	Удалить
+slot.delete_title	Delete this slot?	Удалить ячейку?
+slot.delete_body	Slot {0} ({1}) will be deleted.\nThis cannot be undone.	Ячейка {0} ({1}) будет удалена.\nЭто нельзя отменить.
+slot.overwrite_title	Overwrite this slot?	Перезаписать ячейку?
+slot.overwrite_body	Slot {0} holds a game ({1}).\nA new game replaces it.	В ячейке {0} есть игра ({1}).\nНовая игра заменит её.
+slot.damaged_title	Replace the damaged slot?	Заменить повреждённую ячейку?
+slot.damaged_body	Slot {0} cannot be read. Its file is kept\nas a backup beside the new game.	Ячейку {0} не удаётся прочитать. Её файл\nостанется рядом как резервная копия.
+difficulty.title	New game in slot {0}: difficulty	Новая игра в ячейке {0}: сложность
+difficulty.easy	Easy	Легко
+difficulty.normal	Normal	Нормально
+difficulty.hard	Hard	Сложно
+difficulty.easy_body	Konoko has more health.\nEnemies are slower to react\nand miss more often.	У Коноко больше здоровья.\nВраги медленнее реагируют\nи чаще промахиваются.
+difficulty.normal_body	The game as it was meant to be played.	Игра в том виде, в каком она задумана.
+difficulty.hard_body	Enemies take more punishment,\nreact faster and shoot straighter.	Враги выносливее,\nбыстрее реагируют и метче стреляют.
+difficulty.note	The difficulty stays with the slot.	Сложность закрепляется за ячейкой.
+load.title	Load: slot {0}	Загрузка: ячейка {0}
+load.title_points	Slot {0}: {1}	Ячейка {0}: {1}
+load.level_detail	Level {0} · save points: {1}	Уровень {0} · точек сохранения: {1}
+load.start	Level start	Начало уровня
+load.point	Save point {0}	Точка сохранения {0}
+load.missing_level	Not in this data set	Нет в этих данных игры
+level.unknown	Level {0}	Уровень {0}
+
+# Our own titles of the levels (descriptive words, never the data's level names).
+level.1.title	Warehouse	Склад
+level.2.title	Assembly line	Сборочный цех
+level.3.title	Research wing	Исследовательский корпус
+level.4.title	Airfield	Аэродром
+level.6.title	Cargo hangars	Грузовые ангары
+level.8.title	Headquarters	Штаб
+level.9.title	Generating station	Генераторная станция
+level.10.title	Reactor halls	Реакторный зал
+level.11.title	Government tower	Правительственная башня
+level.12.title	Above the city	Над городом
+level.13.title	Dreamscape	Мир снов
+level.14.title	Mind lab	Лаборатория разума
+level.18.title	Headquarters under siege	Штаб в осаде
+level.19.title	Fortress	Крепость
+
+# The settings screen (milestone 6 Task 7).
+settings.title	Settings	Настройки
+settings.tab.controls	Controls	Управление
+settings.tab.audio	Audio	Звук
+settings.tab.gameplay	Gameplay	Игра
+settings.tab.video	Video	Видео
+settings.controls.hint	Enter, a click or A: change · Esc or Start: cancel · LB, RB: tabs · Saved at once	Enter, щелчок или A: изменить · Esc или Start: отмена · LB, RB: вкладки · Сохраняется сразу
+settings.hint	Tab, Shift+Tab or LB, RB: switch tabs · Changes apply and are saved at once	Tab, Shift+Tab или LB, RB: вкладки · Изменения применяются и сохраняются сразу
+settings.audio.master	Master volume	Общая громкость
+settings.audio.music	Music	Музыка
+settings.audio.effects	Effects	Эффекты
+settings.audio.voice	Voices	Голоса
+settings.audio.subtitles	Subtitles	Субтитры
+settings.audio.subtitle_size	Subtitle size	Размер субтитров
+settings.gameplay.language	Language	Язык
+settings.language.auto	System language	Язык системы
+settings.language.en	English	English
+settings.language.ru	Русский	Русский
+settings.gameplay.difficulty	Difficulty of this game	Сложность этой игры
+settings.gameplay.no_slot	—	—
+settings.gameplay.auto_reload	Reload on an empty trigger	Перезарядка при пустом магазине
+settings.gameplay.awareness	Enemy awareness marks	Метки внимания врагов
+settings.gameplay.enemy_bars	Enemy health bars	Полоски здоровья врагов
+settings.gameplay.target_marker	Objective marker	Маркер цели
+settings.gameplay.hud_mirror	Mirror the HUD	Зеркальный интерфейс
+settings.gameplay.developer_tools	Developer tools	Инструменты разработчика
+settings.gameplay.hud_scale	HUD size	Размер интерфейса
+settings.video.mode	Display	Режим экрана
+settings.video.windowed	Window	В окне
+settings.video.borderless	Borderless full screen	Полный экран без рамки
+settings.video.fullscreen	Exclusive full screen	Исключительный полный экран
+settings.video.resolution	Window size	Размер окна
+settings.video.vsync	Vertical sync	Вертикальная синхронизация
+settings.video.max_fps	Frame-rate limit	Ограничение частоты кадров
+settings.video.fps_none	No limit	Без ограничения
+settings.video.fps_60	60 FPS	60 кадров/с
+settings.video.fps_120	120 FPS	120 кадров/с
+settings.video.fps_144	144 FPS	144 кадра/с
+settings.video.fps_240	240 FPS	240 кадров/с
+settings.video.fov	Field of view	Угол обзора
+
+# The rebindable actions' names (milestone 6 Task 8; the Controls tab of Task 9 lists them).
+action.move_forward	Forward	Вперёд
+action.move_back	Back	Назад
+action.move_left	Step left	Шаг влево
+action.move_right	Step right	Шаг вправо
+action.walk	Walk	Шагом
+action.sprint	Sprint	Бег
+action.jump	Jump	Прыжок
+action.crouch	Crouch	Присесть
+action.punch	Punch	Удар рукой
+action.kick	Kick	Удар ногой
+action.fire	Fire	Огонь
+action.fire2	Alternate fire	Второй режим огня
+action.reload	Reload	Перезарядка
+action.swap	Pick up, holster	Подобрать, убрать оружие
+action.drop_weapon	Drop weapon	Бросить оружие
+action.use	Use	Использовать
+action.hypo	Hypo	Аптечка
+action.objective	Objective	Задание
+action.hud_help	HUD help	Подсказки интерфейса
+action.camera_zoom_in	Camera closer	Камера ближе
+action.camera_zoom_out	Camera farther	Камера дальше
+action.skip	Skip a cutscene	Пропустить сцену
+action.look_left	Look left	Обзор влево
+action.look_right	Look right	Обзор вправо
+action.look_up	Look up	Обзор вверх
+action.look_down	Look down	Обзор вниз
+
+# The Controls tab (milestone 6 Task 9): rebinding, its notices, the look settings.
+controls.column.primary	Keys / mouse	Клавиши / мышь
+controls.column.secondary	Alternative	Запасная
+controls.column.pad	Gamepad	Геймпад
+controls.capture.key	Press a key or a mouse button… (Esc cancels)	Нажмите клавишу или кнопку мыши… (Esc — отмена)
+controls.capture.pad	Press a gamepad button, or push a stick or a trigger… (Esc or Start cancels)	Нажмите кнопку геймпада или отклоните стик или курок… (Esc или Start — отмена)
+controls.mouse_sensitivity	Mouse sensitivity	Чувствительность мыши
+controls.pad_sensitivity	Gamepad camera speed	Камера с геймпада
+controls.invert_y	Invert vertical look	Инверсия по вертикали
+controls.reset_all	Reset all to defaults	Сбросить всё
+controls.reset_title	Reset the controls	Сброс управления
+controls.reset_body	Put every key and gamepad button\nback to its default?	Вернуть всем клавишам и кнопкам геймпада\nначальные значения?
+controls.notice.swapped	{0} was on “{1}”: the two swapped.	{0} было у действия «{1}»: они поменялись.
+controls.notice.unbound	{0} was on “{1}”, which now has no input.	{0} было у действия «{1}», теперь оно ничем не назначено.
+controls.notice.reserved	{0} is reserved: the game uses it as a fixed key.	{0} зарезервирована: это постоянная клавиша игры.
+controls.notice.keyboard_only	This column takes keys and mouse buttons.	В этом столбце — клавиши и кнопки мыши.
+controls.notice.pad_only	This column takes gamepad buttons, sticks and triggers.	В этом столбце — кнопки, стики и курки геймпада.
+controls.notice.restored	Back to their defaults (they had no key): {0}.	Возвращены начальные клавиши (их не было): {0}.
+controls.notice.reset	Every control is back to its default.	Всё управление возвращено к начальному.
+controls.notice.pad_lost	The gamepad was disconnected: rebinding cancelled.	Геймпад отключён: назначение отменено.
+
+# Movies, the Training Room and the sparring panel (milestone 6 Task 10). Our own titles, never the data's.
+movies.title	Movies	Видеоролики
+movies.intro	Prologue	Пролог
+movies.outro	Epilogue	Эпилог
+movies.opening	{0}: the opening	{0}: вступление
+movies.video	Video	Видеоролик
+movies.scene	Level {0} · on the game engine	Уровень {0} · на движке игры
+movies.hint	Esc, Enter or the gamepad's Start or Back returns to this list	Esc, Enter, Start или Back на геймпаде — назад к списку
+movies.none	Start a story game: the openings of the levels you reach appear here	Начните игру: здесь появятся вступления пройденных уровней
+video.preparing	Preparing the video…	Подготовка видеоролика…
+training.title	Training room	Тренировочный зал
+training.note	Level 1 and every level reached in a slot · no scripts, no enemies	Уровень 1 и все уровни, пройденные в ячейках · без сценариев и врагов
+training.detail	Level {0}	Уровень {0}
+training.help_1	G: a sparring partner · X: clear them · [ ]: their class · P: passive · − =: aggression	G: спарринг-партнёр · X: убрать · [ ]: класс · P: пассивный · − =: агрессия
+training.help_2	B: weapon rack · F5: back to the start · F10: sparring panel · Esc: pause	B: стойка с оружием · F5: в начало · F10: панель спарринга · Esc: пауза
+sparring.title	Sparring partners	Спарринг-партнёры
+sparring.weapon	Weapon	Оружие
+sparring.own_weapon	its own weapon	своё оружие
+sparring.passive	Passive (stands and blocks, never attacks)	Пассивный (стоит и блокирует, не атакует)
+sparring.aggression	Aggression	Агрессия
+sparring.spawn	Spawn (G)	Вызвать (G)
+sparring.clear	Clear (X)	Убрать (X)
+sparring.close	F10 closes	F10 — закрыть

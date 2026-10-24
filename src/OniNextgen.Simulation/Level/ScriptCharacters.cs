@@ -216,7 +216,7 @@ public sealed class ScriptCharacters : ILevelSystem
             return null;
         }
         var fighter = _world.Combat.Spawn(fighterSetup, flag.Position, flag.Facing, IdleBrain.Instance, (int)setup.Team,
-            fighterSetup.Stats.Health, LevelWorld.SpawnSearch);
+            EnemyHealth((int)setup.Team, fighterSetup.Stats.Health), LevelWorld.SpawnSearch);
         fighter.Inventory.Uncapped = true;
         if (setup.Weapon.Length > 0 && _world.Data.Armory.Find(setup.Weapon) is not null) fighter.Arm(_world.Data.Armory.Create(setup.Weapon));
         var character = Add(fighter, scriptId.ToString(CultureInfo.InvariantCulture), null, setup, scriptId, setup.Scripts);
@@ -382,11 +382,15 @@ public sealed class ScriptCharacters : ILevelSystem
         }
         _created.Add(placement);
         var fighter = _world.Combat.Spawn(setup, placement.Position, placement.FacingDegrees * MathF.PI / 180f, IdleBrain.Instance,
-            (int)placement.Team, Math.Max(1, setup.Stats.Health + placement.AdditionalHealth), LevelWorld.SpawnSearch);
+            (int)placement.Team, EnemyHealth((int)placement.Team, Math.Max(1, setup.Stats.Health + placement.AdditionalHealth)), LevelWorld.SpawnSearch);
         _world.Data.Armory.Equip(fighter, placement, player: false);
         fighter.Unkillable = placement.Unkillable;
         return Add(fighter, placement.Name, placement, null, null, placement.Scripts);
     }
+
+    /// <summary>R-Difficulty: a character hostile to the player is created with the enemy health factor.</summary>
+    private int EnemyHealth(int team, int health) =>
+        DifficultyRules.IsEnemy(team) ? DifficultyRules.ScaleHealth(health, _world.Difficulty.EnemyHealth) : health;
 
     private ScriptCharacter Add(Fighter fighter, string name, CharacterPlacement? placement, LegacySetup? setup, int? scriptId,
         CharacterScripts scripts)

@@ -473,9 +473,26 @@ As built (milestone 5a Task 29): Play converts `intro.bik` once with `ffmpeg -i 
 -c:a libvorbis -q:a 5` into `user://video/intro.ogv` (vanilla: 7 MB, 91 s, 512 × 384 at 15 fps, a few seconds on the
 M1 Max) and plays it at every interactive start (not in batch runs, not with `--no-intro`), 4:3 in any window; any key
 or click skips it, also while it is still being converted (the conversion then finishes in the background).
+*Superseded by milestone 6 (below): the intro plays once, not at every start; the conversion and the skip are unchanged.*
 The splash screens are `TXMB` mosaics (`training_splash_screen`: 640 × 480 from six tiles, 256 + 256 + 128 wide in two
 rows of 256, cut to 480), drawn over black keeping their aspect. Portraits are drawn at their virtual position scaled
 by width/1024 and height/768 (mirrored by a negative width); level 1 names 8 portrait textures, level 2 11, all found.
+
+As built (milestone 6): the intro plays **once** (`[play] intro_seen`, set after it played or was skipped, only when
+the data has `intro.bik`), then the main menu. **Movies** replays the data's videos and the levels' openings: the
+intro (vanilla only: AE has no `intro.bik`), the opening of every level reached in any save slot of the data set (in
+level order), and the outro (`outro.bik`, both sets) once level 19 has been reached. Each video is converted once
+into its own `user://video/<name>.ogv`. A level opening is the level played from save point 0 with its scripts,
+Normal difficulty and nobody at the controls (the player's input ignored, the modal screens dismissed, no death
+screen or win), until "the opening is over" (`OpeningWatch`): it begins when the scripts take her control (a
+cutscene, the letterbox, or her input off) and ends on the first tick after that with her input back, no cutscene,
+no letterbox and the camera following her; or when the level ends, after 10,800 ticks (3 min), or after 1,800 ticks
+(30 s) when nothing has begun. Measured at save point 0 (both sets unless noted): level 1's opening has no
+`begin_cutscene` (input off from tick 1, the camera follows again at 1055, input back at 1309); level 2's cutscene
+runs from tick 15 to `end_cutscene` at 4667 (AE) / 4665 (vanilla); level 13 ends at 10117; AE level 14's cutscene
+ends at 3074 with the camera moving until 3394; AE level 12 and vanilla level 14 never take her control (no
+opening). Because `swing_cutscene` never calls `end_cutscene`, the letterbox and her input count, not the cutscene
+flag alone. Mid-level cutscenes are not listed: they depend on the state the level built on the way there.
 
 ## 11. Open questions
 
