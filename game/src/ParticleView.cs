@@ -4,6 +4,7 @@ using Godot;
 using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
 using OniNextgen.Simulation;
+using OniNextgen.Simulation.Presentation;
 using NVector3 = System.Numerics.Vector3;
 
 namespace OniNextgen.Game;
@@ -115,9 +116,19 @@ public sealed class ParticleView
         float s = look.Scale * OniSpace.Scale, ys = look.YScale * OniSpace.Scale;
         switch (c.Display)
         {
-            case ParticleDisplayType.Flat or ParticleDisplayType.Discus:
+            case ParticleDisplayType.Flat:
             {
-                // In the particle's X–Z plane, facing its +Y.
+                // In the particle's X–Z plane, facing its +Y; the texture's U along +X and V (top row → bottom row)
+                // along +Z, so the image top lies toward −Z (R-SpriteTexture, SpriteAxes.Flat). The unit quad's
+                // V = 0 is at its +Y, hence the quad's Y runs along −V.
+                var (u, v) = SpriteAxes.Flat(look.Orientation);
+                Vector3 right = ToGodot(u), down = ToGodot(v);
+                return new Transform3D(new Basis(right * 2 * s, -down * 2 * ys, right.Cross(-down)), at);
+            }
+            case ParticleDisplayType.Discus:
+            {
+                // Placeholder: in the particle's X–Z plane, facing its +Y (the original's plane differs: particles.md
+                // R-SpriteTexture).
                 var frame = new Basis(ToGodot(look.Orientation));
                 return new Transform3D(new Basis(frame.X * 2 * s, frame.Z * 2 * ys, frame.Y), at);
             }
