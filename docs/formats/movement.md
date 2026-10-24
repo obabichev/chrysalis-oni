@@ -508,6 +508,18 @@ data showed where they needed to be more precise; these are our rules, tagged **
   only the drop of the tick (at least 4 units when the capsule rested on something) counted: arriving at a crate's edge
   with the feet 4.0–4.3 units below its top, the rounded capsule bottom carried her along the edge in the falling
   animation for a few ticks before she landed ("she slides on the higher ground").
+- **Jump height, original vs ours (playtest 3).** In the original the held-jump lift is checked before the tick's move
+  and only while the air-frame counter (1 on the take-off tick, 2 after its move) is below JetpackTimer, so it works for
+  18 ticks, not 20 [L]: tap peak 10.64, held 18.11 (ours 10.64 / 18.64, 0.5 higher; left as is). A running jump has
+  the same vertical speed (the start's velocity estimate has no vertical part [L]); the flip changes no velocity [L].
+  What the flip changes is the reach: the original looks for a floor up to half-way between the feet (the lowest body
+  part, so the tucked feet) and the pelvis [L], as our R-LandReach with R-FlipPhysics does.
+- **The tutorial's ledge (level 1, laser room, playtest 3).** After the flip lesson the script asks for a dash and a
+  jump-flip "up to the next level": the floor beyond x = −1026 is 23 units above the room's (−298 over −321). The
+  script drops the forcefield along that edge (script group 2012, `env_show 2012 0`) only after the lesson's next
+  lines, about 20 s after the flip; until then the edge blocks her at any height (as in the original), and so do
+  `--no-scripts` runs. Once it is down, a running jump with jump held gets up, with or without the flip (from 4 units
+  before the room's back wall, or from the target marker); a tap does not. `--flip-lift` is not needed.
 - **R-Perch (playtest 3).** The original's body does not stand on floors, only its 3×3 foot square does [L]; our capsule
   can come to rest on a floor edge the foot square misses. When a fall is stopped that way (less than half the tick's
   drop done, a floor contact, no floor under the foot square), she steps onto that floor (the nearest spot within the
