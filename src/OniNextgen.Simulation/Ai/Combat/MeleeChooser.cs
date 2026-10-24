@@ -17,10 +17,12 @@ public enum TargetGuard { Open, MustChangeStance, Guarding }
 /// AI's facing (degrees, + to the left, −180..180), the angle of this AI seen from the target's facing (degrees,
 /// 0 = in front of it, 180 = right behind it), the target's closing speed (units per tick, + when it comes nearer),
 /// its guard and crouch, who holds a drawn gun, whether the target can be thrown now, whether this AI holds an attack
-/// token, whether it lies on the floor, and the clock tick.
+/// token, whether it lies on the floor, and the clock tick. <see cref="Around"/> is where this AI stands around the
+/// target: degrees from the target's facing, −180..180, + on the target's right (the original's sign for the circles'
+/// angle bands [L]; added in Task 4).
 /// </summary>
 public readonly record struct MeleeSituation(float Distance, float Bearing, float BehindAngle, float ClosingSpeed, TargetGuard Guard,
-    bool TargetCrouched, bool TargetArmed, bool SelfArmed, bool TargetThrowable, bool HasToken, bool Fallen, int Tick)
+    bool TargetCrouched, bool TargetArmed, bool SelfArmed, bool TargetThrowable, bool HasToken, bool Fallen, int Tick, float Around = 0)
 {
     /// <summary>The situation of <paramref name="self"/> against <paramref name="target"/> now.</summary>
     public static MeleeSituation Of(Fighter self, Fighter target, bool hasToken, int tick)
@@ -30,10 +32,11 @@ public readonly record struct MeleeSituation(float Distance, float Bearing, floa
         float bearing = distance < 1e-4f ? 0 : Wrap(MathF.Atan2(to.X, to.Y) * 180 / MathF.PI - self.Facing * 180 / MathF.PI);
         float behind = target.BearingTo(self) * 180 / MathF.PI;
         float closing = distance < 1e-4f ? 0 : Vector2.Dot(target.Controller.Velocity, -to / distance);
+        float around = distance < 1e-4f ? 0 : Wrap((target.Facing - MathF.Atan2(-to.X, -to.Y)) * 180 / MathF.PI);
         var c = target.Controller;
         var stance = Reactions.StanceOf(c);
         return new MeleeSituation(distance, bearing, behind, closing, GuardOf(target, self), stance == Stance.Crouching, target.Armed,
-            self.Armed, Throws.Throwable(target), hasToken, Reactions.StanceOf(self.Controller) == Stance.Fallen, tick);
+            self.Armed, Throws.Throwable(target), hasToken, Reactions.StanceOf(self.Controller) == Stance.Fallen, tick, around);
     }
 
     /// <summary>
@@ -120,7 +123,7 @@ public sealed class MeleeMemory
 
 /// <summary>
 /// The technique weights and the weighted pick (ai.md §4.2 "Choosing a technique", R-MeleeAI): weight = base × guard
-/// multiplier × direction × connect × (1 − repeat penalty), ×2 for the current technique when it is interruptible;
+/// multiplier × direction × connect × maneuvers × (1 − repeat penalty), ×2 for the current technique when it is interruptible;
 /// 0 inside the repeat delay or an abort's shunning, without a token for techniques that need one, for disarms unless
 /// the target holds a drawn gun and this AI none, for throws when the target cannot be thrown, and for techniques that
 /// do not start from where the AI is (lying down: only get-up techniques). Pure: the caller records uses and decay.
@@ -138,6 +141,9 @@ public static class MeleeChooser
 
     /// <summary>The run-in tolerance of a technique whose first damaging move has no positioning move before it.</summary>
     public const float NoPositionTolerance = 2;
+
+    /// <summary>A circle weighs less within this many degrees of its angle band's edge (added in Task 4).</summary>
+    public const float CircleTolerance = 10;
 
     /// <summary>
     /// The guard multiplier (one of the profile's six): an open target → NotBlocked; a target that would have to turn to
@@ -204,6 +210,47 @@ public static class MeleeChooser
         return PositionBefore(t, first) is { } p ? Band(runIn, p.P0, p.P1, p.P2) : Band(runIn, 0, 0, NoPositionTolerance);
     }
 
+    /// <summary>
+    /// The maneuver factor of an action (added in Task 4; ai.md §4.2 "Carrying out a technique" [L]), the product over its
+    /// maneuver moves up to a RandomStop: Advance (duration, min range, threshold) is 0 unless the target is farther than
+    /// min range + threshold and fades in over the threshold beyond; Retreat (duration, max range, threshold) is 0 unless
+    /// nearer than max range + threshold, fading in over the threshold below; a circle (duration, two angles) is 0 unless
+    /// <see cref="MeleeSituation.Around"/> lies between its angles, fading in over <see cref="CircleTolerance"/> from either
+    /// edge. 1 for reactions and spacing techniques (their parameters mean something else).
+    /// </summary>
+    public static float Maneuvers(CompiledTechnique t, MeleeSituation s)
+    {
+        if (t.List != MeleeList.Action) return 1;
+        float factor = 1;
+        foreach (var move in t.Moves)
+        {
+            var m = move.Source;
+            if (m.Kind != MeleeMoveKind.Maneuver) continue;
+            float edge;
+            switch (m.Name)
+            {
+                case "RandomStop":
+                    return factor;
+                case "Advance":
+                    edge = s.Distance - m.P1 - m.P2;
+                    break;
+                case "Retreat":
+                    edge = m.P1 + m.P2 - s.Distance;
+                    break;
+                case "CircleLeft" or "CircleRight":
+                    edge = Math.Min(s.Around - Math.Min(m.P1, m.P2), Math.Max(m.P1, m.P2) - s.Around);
+                    if (edge < 0) return 0;
+                    factor *= Math.Min(edge / CircleTolerance, 1);
+                    continue;
+                default:
+                    continue;
+            }
+            if (edge < 0) return 0;
+            if (edge < m.P2) factor *= edge / m.P2;
+        }
+        return factor;
+    }
+
     /// <summary>The weight of <paramref name="t"/> now (0: not a candidate).</summary>
     public static float Weight(CompiledTechnique t, MeleeSituation s, MeleeProfile p, MeleeMemory m, CompiledTechnique? current)
     {
@@ -212,7 +259,7 @@ public static class MeleeChooser
         if (t.Has(TechniqueTraits.NeedsToken) && !s.HasToken) return 0;
         if (t.Has(TechniqueTraits.Disarm) && !(s.TargetArmed && !s.SelfArmed)) return 0;
         if (t.Has(TechniqueTraits.Throw) && !s.TargetThrowable) return 0;
-        float w = t.Source.Weight * Guard(t, s, p.Weights) * Direction(t, s) * Connects(t, s) * (1 - m.Penalty(t.Index));
+        float w = t.Source.Weight * Guard(t, s, p.Weights) * Direction(t, s) * Connects(t, s) * Maneuvers(t, s) * (1 - m.Penalty(t.Index));
         if (w > 0 && ReferenceEquals(t, current) && t.Source.Has(MeleeTechniqueFlags.Interruptible)) w *= CurrentBonus;
         return Math.Max(w, 0);
     }

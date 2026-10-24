@@ -546,6 +546,51 @@ list order (equal weights go by order); nothing viable: no pick, no draw.
   the guard multiplier. Measured: thug_wh_1 with MELE 39 against an open Konoko 10 units ahead, token held: Punch_Cmbo
   160, Kick_Cmbo 120, Two Fisted Smash 60, Uppercut Punch 20, Low Kick 2, Circle Left/Right and Taunt 1, Running Punch
   and Kick_Stagger 0 (no room for their run-ins of 10–25 and 6–15).
+- **Maneuvers** (actions only; added in 5b-3 Task 4 [L]): the factor of the technique's maneuver moves up to a
+  RandomStop. Advance (min range, threshold) 0 unless the target is farther than min range + threshold, fading in over
+  the threshold beyond; Retreat (max range, threshold) 0 unless nearer than max range + threshold, fading in over the
+  threshold below; a circle (two angles, either order) 0 unless the AI's angle round the target — degrees from the
+  target's facing, −180..180, + on the target's right (`MeleeSituation.Around`, the original's sign) — lies between
+  them, fading in over 10° from either edge. So MELE 39's circles (0–270°, 0–90°) weigh 0 straight in front of her.
+
+**Carrying out a technique (as built 5b-3, `MeleeAi`, `MeleeGround`; ruling "Movement in a fight").** When it is free —
+no attack or throw of its own playing or waiting in the input buffer, on the floor — the AI picks an action among those
+whose local moves have ground (below), records the start (`MeleeMemory.Decay`, then `Used`) and runs its moves in order,
+each through the inputs a player has; a finished move hands on to the next in the same tick. The target lies on each
+move's side: the AI faces it, or turns away by the move's direction (left 90°, back 180°, right 270°) while the
+move's direction, held relative to that facing, points at it (R-StanceInput, R-FaceSnap).
+- *Positions*: Crouch/StartToCrouch hold crouch until crouched (and keep holding it until a Stand or the technique's
+  end), Stand releases it; JumpUp/JumpForward press jump until airborne; Close* walk towards the target — running while
+  more than 20 units of run-in are left — and Run* run until the next damaging move's run-in (the connect test's
+  predicted distance less its ideal range) is ≤ 0 (Run*: and it is running; RunJump* then jump). Given up after 120
+  ticks (the original's limit [L]).
+- *Attacks and throws*: one press of the button with the move's direction, crouch, run or jump; a standing attack
+  stops a run first (pressed running it would be the running attack), a throw stops walking (R-Throw throws standing or
+  from the first run step) and needs the AI on the named side of the target (front: within 90° of its facing); a jump
+  attack is pressed in the air after a jump press, a running one while running. A combo step is pressed as soon as the
+  step before started (inside the combo window; the input buffer serves it at the link), a button still held from the
+  last press is let go for a tick first. The move is done when its animation type starts (a throw: a throw animation
+  of the named side's type).
+- *Evades*: the direction with crouch (rolls) or jump, running for the running ones, until the evade starts.
+- *Maneuvers*: RandomStop aborts the technique by its chance; the others last their duration (seconds × 60 ticks),
+  counted from when no attack of its own plays and it stands on the floor [L]. Pause stands; Taunt presses the taunt
+  (`CombatIntent.Taunt`: the class's Taunt from its state); Crouch and Jump hold their key; Advance runs in until nearer
+  than max(min range − threshold, 8); Retreat runs back until farther than min(max range + threshold, 75) — the original
+  never stopped before 75 (it took the larger of the two [L]), an obvious flaw fixed; circles sidestep round the target
+  until the duration ends or (actions only) its angle leaves the band. Get-up maneuvers come with the daze (§4.2 below).
+- *Giving up*: a press that starts something else or is dropped, a move that waits 90 ticks (positions 120), the wrong
+  side for a throw, ground that will not take a moving maneuver or closing step: the technique is aborted (shunned for
+  60 ticks); `Abort()` does the same from outside (a new target too). An attack already playing always finishes.
+- *Nothing viable*: it walks (running beyond 28 units) towards the target while farther than 8 units and the ground
+  allows, as the original did [L]; else it stands facing it. Without a profile it only faces its target.
+- *Ground* (`MeleeGround`, ours; the original looks 50 units around with its local path finder [L]): a local move is
+  the straight segment of its next 15 units (closing in: the run-in left, at least 1; circles: 15 units of arc as 3
+  straight steps; evades: their root motion) extended by the body's radius. It is walkable when a ray 6 units above
+  the feet hits no solid geometry (walls, closed doors, crates), a floor lies within a step (4) all along (no ledge),
+  and — where the level has navigation and the AI stands in a room — every point (2 units apart) lies in a room on a
+  cell that is neither impassable nor danger. Techniques with a local move that is not walkable weigh 0; while running,
+  a step that stops being walkable aborts it. The Fearless flag (the original lets such techniques ignore danger) is
+  read but not applied: our danger cells are drops.
 
 ### 4.3 Dodging fire
 
@@ -853,7 +898,8 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   position" pursuit start, dead-target timers and taunt.
 - **R-MeleeAI:** MELE techniques compiled against the class's TRAC (as built: §4.2 "Compiling a profile"); weight =
   base × guard multiplier × direction × connect × (1 − repeat penalty), skipping repeat delays, aborted techniques
-  (60 ticks) and token-less damaging ones (as built: §4.2 "Choosing a technique"); reactions by notice → dodge → block chances × difficulty; dazed time from
+  (60 ticks) and token-less damaging ones (as built: §4.2 "Choosing a technique"); carried out move by move through
+  the player's inputs, local moves only on walkable ground (§4.2 "Carrying out a technique"); reactions by notice → dodge → block chances × difficulty; dazed time from
   the profile. 2 attack tokens per target (180 ticks, ±10/−6 per damage point); others space.
 - **R-Dodge:** projectile and firing-spread dodging after DodgeReactFrames by the class's dodge flags.
 - **R-Alarm:** IsAlarm consoles, alarm state with ignore / attack / damage-threshold / fight-timer rules, 3 re-path

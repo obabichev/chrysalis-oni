@@ -281,7 +281,7 @@ public class MeleeRealDataTests
             var weights = kit.Actions.Select(t => MeleeChooser.Weight(t, s, kit.Profile, new MeleeMemory(), null)).ToList();
 
             Assert.Equal("Punch_Cmbo 160, Kick_Cmbo 120, Running Punch 0, Kick_Stagger 0, Two Fisted Smash 60, Uppercut Punch 20, " +
-                         "Low Kick 2, Circle Left 1, Circle Right 1, Taunt 1",
+                         "Low Kick 2, Circle Left 0, Circle Right 0, Taunt 1",
                 string.Join(", ", kit.Actions.Zip(weights, (t, w) => FormattableString.Invariant($"{t.Name} {w:0.##}"))));
             var picks = Enumerable.Range(0, 400).Select(seed =>
                 MeleeChooser.Pick(kit.Actions, s, kit.Profile, new MeleeMemory(), null, new Random(seed))!.Name).ToList();

@@ -277,7 +277,7 @@ public sealed class Fighter
     private int _handBone;
     private AnimationVarient _weaponVarient;
     private MoveAnimation? _reloadOverlay;
-    private bool _reloadStarted, _reloadHeld, _pickUpHeld, _holsterHeld, _dropHeld, _hypoHeld, _heldEmpty;
+    private bool _reloadStarted, _reloadHeld, _pickUpHeld, _holsterHeld, _dropHeld, _hypoHeld, _heldEmpty, _tauntHeld;
     private int _hypoTimer;
     private WorldItem? _pickup;
     private MoveAnimation? _pickupAnimation, _holsterAnimation;
@@ -320,6 +320,8 @@ public sealed class Fighter
         _holsterHeld = intent.Holster;
         _pickUpHeld = intent.PickUp;
         Attacks.Update(intent, _move);
+        if (intent.Taunt && !_tauntHeld && Alive && !Controller.Animation.IsAttack) Controller.TryStart(T.Taunt);
+        _tauntHeld = intent.Taunt;
         if (intent.Guard && Alive && !Controller.Animation.IsAttack)
         {
             // Hold the block up: start it where the state has one, then keep its loop going for another tick.

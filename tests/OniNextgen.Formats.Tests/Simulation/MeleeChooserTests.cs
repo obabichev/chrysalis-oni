@@ -164,7 +164,7 @@ public class MeleeChooserTests
     {
         var none = At(hasToken: false);
         Assert.All(new[] { "Combo", "Kfw", "Throw", "Punch" }, n => Assert.Equal(0f, Weight(T(n), none)));
-        Assert.Equal(40f, Weight(T("Circle"), none));
+        Assert.Equal(40f, Weight(T("Circle"), none with { Around = 60 }));   // the middle of its 0°–120° band
     }
 
     [Fact]
@@ -237,6 +237,7 @@ public class MeleeChooserTests
         var s = MeleeSituation.Of(a, b, hasToken: true, tick: 7);
         Assert.Equal((12f, 0f, 0f, TargetGuard.Open), (s.Distance, s.Bearing, s.BehindAngle, s.Guard));
         Assert.Equal((false, false, false, true, true, false, 7), (s.TargetCrouched, s.TargetArmed, s.SelfArmed, s.TargetThrowable, s.HasToken, s.Fallen, s.Tick));
+        Assert.Equal(0f, s.Around, 3);
 
         // Locked on her it stands in its combat idle (BlockHigh): guarding; turned 30° away it would have to turn first.
         d.Hold(b, new CombatIntent(new MovementIntent(Vector2.Zero), Target: a));
@@ -251,5 +252,42 @@ public class MeleeChooserTests
         var side = MeleeSituation.Of(a, b, true, 0);
         Assert.Equal(90f, side.Bearing, 3);
         Assert.Equal(180f, side.BehindAngle, 3);
+        Assert.Equal(180f, MathF.Abs(side.Around), 3);
+
+        // Turned to face +Z it has her on its right (its left is +X): + (the original's sign); facing −Z, on its left: −.
+        b.Controller.SetFacing(0);
+        Assert.Equal(90f, MeleeSituation.Of(a, b, true, 0).Around, 3);
+        b.Controller.SetFacing(MathF.PI);
+        Assert.Equal(-90f, MeleeSituation.Of(a, b, true, 0).Around, 3);
+    }
+
+    [Fact]
+    public void Maneuvers_weigh_by_their_ranges_and_circle_angles()
+    {
+        var kit = Kit(
+            Technique("Back off", 10, Retreat(1, 20, 10)),
+            Technique("Come on", 10, Advance(1, 15, 10)),
+            Technique("Circle", 10, Circle(true, 0.8f, 120, 0)),
+            Technique("Maybe", 10, Pause(0.2f), RandomStop(50), Retreat(1, 20, 10)));
+        float F(string name, MeleeSituation s) => MeleeChooser.Maneuvers(kit.Actions.Single(t => t.Name == name), s);
+
+        // Retreat (max range 20, threshold 10): full within 20, fading to 0 at 30.
+        Assert.Equal(1f, F("Back off", At(distance: 15)));
+        Assert.Equal(0.5f, F("Back off", At(distance: 25)), 3);
+        Assert.Equal(0f, F("Back off", At(distance: 31)));
+        // Advance (min range 15, threshold 10): 0 within 25, full from 35.
+        Assert.Equal(0f, F("Come on", At(distance: 24)));
+        Assert.Equal(0.5f, F("Come on", At(distance: 30)), 3);
+        Assert.Equal(1f, F("Come on", At(distance: 40)));
+        // A circle between 0° and 120° (either order) round to the target's right, fading over 10° from either edge.
+        Assert.Equal(0f, F("Circle", At() with { Around = -5 }));
+        Assert.Equal(0.5f, F("Circle", At() with { Around = 5 }), 3);
+        Assert.Equal(1f, F("Circle", At() with { Around = 60 }));
+        Assert.Equal(0.5f, F("Circle", At() with { Around = 115 }), 3);
+        Assert.Equal(0f, F("Circle", At() with { Around = 130 }));
+        // Moves after a RandomStop are not weighed; the factor joins the weight.
+        Assert.Equal(1f, F("Maybe", At(distance: 40)));
+        Assert.Equal(0f, MeleeChooser.Weight(kit.Actions[0], At(distance: 31), kit.Profile, new MeleeMemory(), null));
+        Assert.Equal(5f, MeleeChooser.Weight(kit.Actions[0], At(distance: 25), kit.Profile, new MeleeMemory(), null), 3);
     }
 }

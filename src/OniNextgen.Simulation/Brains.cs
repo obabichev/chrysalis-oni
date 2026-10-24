@@ -8,11 +8,12 @@ namespace OniNextgen.Simulation;
 /// brains) raises the block animation while held, so its block flag stops attacks from the front. The weapon's
 /// triggers (fire1, fire2; held states), reload, pick up, holster/draw and drop (presses) and the point the weapon
 /// aims at (world, Oni units; R-AimPoint) come with it (spec §7.2). Use (the use key: consoles, talk, manual doors;
-/// served by the level, milestone 5a Task 23) and Hypo (R-Hypo) are held states like the others.
+/// served by the level, milestone 5a Task 23) and Hypo (R-Hypo) are held states like the others. Taunt (a press; the melee
+/// AI's Taunt maneuver, the original's action key [L]) starts the class's taunt where its state has one.
 /// </summary>
 public readonly record struct CombatIntent(MovementIntent Move, bool Punch = false, bool Kick = false, Fighter? Target = null,
     bool Guard = false, bool Fire = false, bool AltFire = false, bool Reload = false, bool PickUp = false, bool Holster = false,
-    bool Drop = false, Vector3? AimPoint = null, bool Use = false, bool Hypo = false)
+    bool Drop = false, Vector3? AimPoint = null, bool Use = false, bool Hypo = false, bool Taunt = false)
 {
     public static readonly CombatIntent None = default;
 }
