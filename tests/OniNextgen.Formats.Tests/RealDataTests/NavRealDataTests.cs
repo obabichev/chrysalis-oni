@@ -20,12 +20,16 @@ public class NavRealDataTests(ITestOutputHelper output)
         return NavigationLoader.Read(files, LevelLoader.ReadEnvironment(files));
     }
 
-    /// <summary>The level without running its scripts, on a flat floor: its doors in play and its objects (dispose its Data).</summary>
-    private static LevelWorld World(GameData data, int level)
+    /// <summary>
+    /// The level, not started, on a flat floor: its doors in play and its objects (dispose its Data). Without
+    /// <paramref name="locks"/> every door starts unlocked (ruling "--no-scripts"); with it the doors keep their placed
+    /// locks and jams.
+    /// </summary>
+    private static LevelWorld World(GameData data, int level, bool locks = false)
     {
         var loaded = LevelDataLoader.Load(data, level, Armory.Load(data), new LevelDataOptions(Scripts: level <= 2));
         var floor = BoxCollisionWorld.Flat(loaded.Player!.Placement.Position.Y);
-        return new LevelWorld(loaded, floor, floor, new LevelWorldOptions { Scripts = false });
+        return new LevelWorld(loaded, floor, floor, new LevelWorldOptions { Scripts = locks });
     }
 
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
@@ -295,6 +299,184 @@ public class NavRealDataTests(ITestOutputHelper output)
             Assert.Equal(NavSearchStatus.Found, status);
             Assert.Equal(17_434, search.Expanded);
             Assert.InRange(search.Expanded, 1, grid.Cells.Length);
+        }
+    }
+
+    /// <summary>Plans <paramref name="from"/> → <paramref name="to"/> and refines every leg in turn; the failure, the route and the grid cells expanded.</summary>
+    private static (NavFailure Failure, NavRoute? Route, int Cells) Walk(NavPlanner planner, RoomGridSearch search, Vector3 from, Vector3 to)
+    {
+        var plan = planner.Plan(from, to, null);
+        if (plan.Route is not { } route) return (plan.Failure, null, 0);
+        var waypoints = new List<Vector2>();
+        var at = from;
+        int cells = 0;
+        for (int leg = 0; leg < route.Legs.Count; leg++)
+        {
+            var status = planner.Refine(route, leg, at, null, search, waypoints);
+            cells += planner.RefineExpanded;
+            if (status == NavSearchStatus.NoPath) return (NavFailure.NoGridPath, route, cells);
+            at = route.Legs[leg].Crossing;
+        }
+        return (NavFailure.None, route, cells);
+    }
+
+    private static (NavPlanner Planner, RoomGridSearch Search) PlannerFor(LevelNavigation nav, IReadOnlyList<DoorState>? doors = null)
+    {
+        var graph = NavGraph.Build(nav, doors ?? Array.Empty<DoorState>());
+        return (new NavPlanner(graph, new NavLocator(graph), new StaticNavOverlay(doors is null ? null : graph)),
+            new RoomGridSearch(nav.Rooms.Max(r => r.Grid?.Cells.Length ?? 0)));
+    }
+
+    /// <summary>
+    /// Every leg (consecutive move points) of every job and <c>ai2_dopath</c> path of levels 1–2, every door open, has a
+    /// route whose every room has a grid path.
+    /// </summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Every_level_1_and_2_path_leg_has_a_route()
+    {
+        var oracle = new Dictionary<int, (int Legs, int Failed, int Crossing)> { [1] = (37, 0, 15), [2] = (46, 0, 23) };
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            foreach (int level in new[] { 1, 2 })
+            {
+                var world = World(data, level);
+                using var loaded = world.Data;
+                var (planner, search) = PlannerFor(world.Data.Level.Navigation);
+                var points = MovePoints(world).ToList();
+                int legs = 0, crossing = 0;
+                var ratios = new List<float>();
+                var failed = new List<string>();
+                for (int i = 1; i < points.Count; i++)
+                {
+                    if (points[i].Path != points[i - 1].Path || Vector3.Distance(points[i - 1].At, points[i].At) < 1) continue;
+                    legs++;
+                    var (failure, route, _) = Walk(planner, search, points[i - 1].At, points[i].At);
+                    if (failure != NavFailure.None)
+                    {
+                        failed.Add($"{points[i].Path} #{points[i].Index}: {failure}");
+                        continue;
+                    }
+                    if (route!.Legs.Count > 1) crossing++;
+                    ratios.Add(route.Length / Vector3.Distance(points[i - 1].At, points[i].At));
+                }
+                ratios.Sort();
+                output.WriteLine($"{set} level {level}: {legs} legs, {failed.Count} without a route, {crossing} cross rooms; " +
+                                 $"route / straight length: median {ratios[ratios.Count / 2]:0.00}, max {ratios[^1]:0.00}");
+                foreach (var f in failed) output.WriteLine($"  {f}");
+                Assert.Equal(oracle[level], (legs, failed.Count, crossing));
+            }
+        }
+    }
+
+    /// <summary>The leg into point <paramref name="index"/> of <paramref name="path"/>: from the previous move point, else from the character's placement.</summary>
+    private static (Vector3 From, Vector3 To) Leg(LevelWorld world, string character, string path, int index)
+    {
+        var points = MovePoints(world).Where(p => p.Path == path).ToList();
+        var to = points.Single(p => p.Index == index).At;
+        var before = points.LastOrDefault(p => p.Index < index);
+        return (before.Path is null ? world.Data.Placements.First(p => p.Name == character).Position : before.At, to);
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void The_5a_unstick_legs_have_routes()
+    {
+        var legs = new (int Level, string Character, string Path, int Point)[]
+        {
+            (1, "Alarm_Bay4_Striker_1", "Alarm_Bay4_Striker_1", 3), (1, "Alarm_Bay4_Striker_2", "Alarm_Bay4_Striker_2", 1),
+            (1, "Alarm_Bay4_Striker_2", "Alarm_Bay4_Striker_2", 3), (2, "partner_cop_1", "partner_1", 1),
+            (2, "partner_cop_1", "partner_1", 2), (2, "partner_cop_2", "partner_2", 2),
+        };
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            foreach (var group in legs.GroupBy(l => l.Level))
+            {
+                var world = World(data, group.Key);
+                using var loaded = world.Data;
+                var (planner, search) = PlannerFor(world.Data.Level.Navigation, world.Doors.All);
+                foreach (var (level, character, path, point) in group)
+                {
+                    var (from, to) = Leg(world, character, path, point);
+                    var (failure, route, cells) = Walk(planner, search, from, to);
+                    output.WriteLine($"{set} level {level} {character} {path} #{point}: {failure}, {route?.Legs.Count} rooms, " +
+                                     $"length {route?.Length:0} (straight {Vector3.Distance(from, to):0}), {cells} cells expanded");
+                    Assert.Equal(NavFailure.None, failure);
+                }
+                if (group.Key != 1) continue;
+                // The ai-check's level 1 pursuit: from flag 46 to the dummy at flag 47, through door 16 unlocked.
+                var flags = world.Data.Objects.Flags;
+                var chase = Walk(planner, search, flags[46].Position, flags[47].Position);
+                output.WriteLine($"{set} level 1 Bay1_Thug_1 pursuit: {chase.Failure}, {chase.Route?.Legs.Count} rooms, length {chase.Route?.Length:0}");
+                Assert.Equal(NavFailure.None, chase.Failure);
+            }
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Level_1_door_16_locked_cuts_the_route_and_unlocked_restores_it()
+    {
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var world = World(data, 1, locks: true);
+            using var loaded = world.Data;
+            var graph = NavGraph.Build(world.Data.Level.Navigation, world.Doors.All);
+            var planner = new NavPlanner(graph, new NavLocator(graph), new StaticNavOverlay(graph));
+            var door = world.Doors.WithId(16).Single();
+            Assert.True(world.Scripts.Execute("door_unlock 16").Ok);
+            var from = world.Data.Objects.Flags[46].Position;
+            var to = world.Data.Objects.Flags[47].Position;
+            Assert.Equal(2, graph.ConnectionsOf(door).Count);
+
+            var open = planner.Plan(from, to, null);
+            Assert.Contains(open.Route!.Legs, l => l.Exit >= 0 && graph.DoorOn(l.Exit) == door);
+            Assert.True(world.Scripts.Execute("door_lock 16").Ok);
+            Assert.True(door.Locked);
+            var locked = planner.Plan(from, to, null);
+            var lockedDistance = planner.PathDistance(from, to, 10_000, null);
+            Assert.True(world.Scripts.Execute("door_unlock 16").Ok);
+            var again = planner.Plan(from, to, null);
+            output.WriteLine($"{set}: door 16 ({door.Door.Object.Flags}) open: {open.Route.Legs.Count} rooms, length {open.Route.Length:0}; " +
+                             $"locked: {locked.Failure}; unlocked again: {again.Route?.Legs.Count} rooms");
+            Assert.Equal(NavFailure.NoRoute, locked.Failure);
+            Assert.Null(lockedDistance);
+            Assert.Equal(open.Route.Legs, again.Route!.Legs);
+        }
+    }
+
+    /// <summary>The clear cell centre nearest the room's box centre, on the room's floor.</summary>
+    private static Vector3 MiddleClear(NavRoom room)
+    {
+        var grid = room.Grid!;
+        var centre = new Vector2((room.Min.X + room.Max.X) / 2, (room.Min.Z + room.Max.Z) / 2);
+        var best = Enumerable.Range(0, grid.Cells.Length).Where(i => grid.Cells[i] == NavCellType.Clear)
+            .Select(i => grid.CellCentre(i % grid.Width, i / grid.Width)).MinBy(c => Vector2.DistanceSquared(c, centre));
+        return new Vector3(best.X, NavGraph.FloorAt(room, best), best.Y);
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void A_level_3_cross_level_route_costs_one_graph_search()
+    {
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var nav = Navigation(data, 3);
+            var (planner, search) = PlannerFor(nav);
+            // From the first clear cell of the first room to the farthest room's last clear cell.
+            var first = nav.Rooms.First(r => r.Grid is not null && !r.IsStairs);
+            var from = MiddleClear(first);
+            var far = nav.Rooms.Where(r => r.Grid is not null && !r.IsStairs && r.Grid.Cells.Contains(NavCellType.Clear))
+                .MaxBy(r => Vector3.Distance((r.Min + r.Max) / 2, from))!;
+            var to = MiddleClear(far);
+            var (failure, route, cells) = Walk(planner, search, from, to);
+            planner.Plan(from, to, null);
+            output.WriteLine($"{set} level 3 room {first.Index} -> room {far.Index}: {failure}, {route?.Legs.Count} rooms, length {route?.Length:0} " +
+                             $"(straight {Vector3.Distance(from, to):0}); graph search {planner.Expanded} of {nav.Connections.Count} connections, " +
+                             $"refinement {cells} cells");
+            Assert.Equal(NavFailure.None, failure);
+            Assert.InRange(planner.Expanded, 1, nav.Connections.Count);
+            Assert.Equal((first.Index, far.Index, 11, 72, 40_035), (first.Index, far.Index, route!.Legs.Count, planner.Expanded, cells));
         }
     }
 

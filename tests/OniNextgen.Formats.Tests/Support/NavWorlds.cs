@@ -203,10 +203,13 @@ public static class NavWorlds
             new ObanKey(Quaternion.Identity, Vector3.Zero, 100),
         }));
 
-    /// <summary>Door <paramref name="id"/> (object 7000 + id) at <paramref name="at"/> facing +Z, activation radius 30, its panel 15 above.</summary>
-    public static LevelDoor Door(int id, Vector3 at, DoorFlags flags = 0)
+    /// <summary>
+    /// Door <paramref name="id"/> (object 7000 + id) at <paramref name="at"/> facing +Z turned by <paramref name="yaw"/>
+    /// degrees about Y, activation radius 30, its panel 15 above.
+    /// </summary>
+    public static LevelDoor Door(int id, Vector3 at, DoorFlags flags = 0, float yaw = 0)
     {
-        var obj = new DoorObject((uint)(7000 + id), at, Vector3.Zero, "test_door", id, 0, flags,
+        var obj = new DoorObject((uint)(7000 + id), at, new Vector3(0, yaw, 0), "test_door", id, 0, flags,
             at + new Vector3(0, 16.5f, 0), 900, "", "", Array.Empty<ObjectEvent>());
         var panel = new SceneryObject(id, $"object_door_{id}", SceneryFlags.InUse, 0, id, 0, 65535,
             Matrix4x4.CreateTranslation(at + new Vector3(0, 15, 0)), Array.Empty<SceneryMesh>(), null, Array.Empty<EnvParticle>());
