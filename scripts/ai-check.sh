@@ -7,7 +7,8 @@
 # stubs=… missing=…" (with a window also "fps=N"), then every path point a scripted character skipped as stuck,
 # de-duplicated ("[SET]   unstick <character> <path> #<point>"), and every navigation path error and wall run the same way
 # ("[SET]   nopath <character> <path> #<point>", "[SET]   wallrun <character> <activity>"). Pass: exit 0 (every stage of every run done, no script
-# error, only allow-listed stubs, 60+ FPS with a window) and no exception or ERROR line. AI_HEADLESS=1 runs headless;
+# error, only allow-listed stubs, 60+ FPS with a window), no exception or ERROR line, and no unstick, nopath or wallrun
+# line outside the allow-list below (milestone 5b-2, Task 11). AI_HEADLESS=1 runs headless;
 # otherwise windowed, both at a fixed 60 ticks per frame. A run that Godot aborts (exit 134) after printing its line is
 # retried once (as playthrough-check.sh does). Works with macOS's bash 3.2.
 set -euo pipefail
@@ -16,6 +17,11 @@ GODOT="${GODOT:-$(command -v godot-mono || echo /Applications/Godot_mono.app/Con
 : "${ONI_DATA_VANILLA:?set ONI_DATA_VANILLA}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 status=0
+# The navigation lines the levels' own flow causes, as in the original (milestone 5b-2, Task 11; ai.md §5 "As built
+# (5b-2): the checks"), one per line. Level 1: the alarm cutscene (alarm_trig) spawns Alarm_Bay4_Striker_2 while door 73
+# is still locked (the level unlocks it in unlock5 / unlock_alarm, later); its job's first point lies beyond the door, so
+# that point has no route and is skipped after four path errors before the level sends it at Konoko (ai2_attack).
+allowed="nopath Alarm_Bay4_Striker_2 Alarm_Bay4_Striker_2 #1"
 display=()
 [ "${AI_HEADLESS:-0}" = "1" ] && display=(--headless)
 
@@ -45,7 +51,14 @@ for level in 1 2; do
     errors="$(echo "$out" | grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)|Exception|^playthrough check failed' | head -5 || true)"
     if [ "$code" -eq 0 ] && [ -n "$line" ] && [ -z "$errors" ]; then
       echo "[$set] $shown$note"
-      echo "$out" | grep -E '^(unstick|nopath|wallrun) ' | sort -u | sed "s/^/[$set]   /" || true
+      nav="$(echo "$out" | grep -E '^(unstick|nopath|wallrun) ' | sort -u || true)"
+      [ -n "$nav" ] && echo "$nav" | sed "s/^/[$set]   /"
+      stray="$(echo "$nav" | grep -vxF "$allowed" | grep . || true)"
+      if [ -n "$stray" ]; then
+        echo "[$set] ai level $level FAILED: navigation lines outside the allow-list"
+        echo "$stray" | sed "s/^/[$set]   /"
+        status=1
+      fi
     else
       echo "[$set] ai level $level FAILED (exit $code)$note $shown"
       [ -n "$errors" ] && echo "$errors"

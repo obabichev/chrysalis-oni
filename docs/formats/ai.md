@@ -680,6 +680,25 @@ closed door, others walk routes and the rest are queued equals a fresh load at t
 Windowed `--script-check=10 --settle=300` with scripts and AI: levels 1–4 at 120 / 120 / 120 / 120 FPS (AE) and 120 /
 119 / 120 / 120 (vanilla).
 
+**As built (5b-2): the checks [D] (`scripts/ai-check.sh`, `scripts/playthrough-check.sh`).** The ai-check's scenario
+files gain navigation stages, checked with the step `wait route CHARACTER done|nopath` (done: the AI walks no order any
+more and no `nopath` line named it since the wait began). Level 1: *around the crates* (`Final_Thug_1` from flag 51 to
+flag 52, one room, 139 units apart with a crate stack between: about 180 units walked), *up the stairs*
+(`Final_Thug_2` from flag 68 through stair rooms to flag 70, 50 units higher), *alarm run* (`Bay6_Striker_1b` runs from
+its placement through 13 rooms and doors 110 and 88 to alarm console 9, activated first, and uses it: `open_warehouse`
+runs about 830 ticks later); the 5b-1/Task 7 stages already chase through door 16 unlocked and stop at it locked.
+Level 2: the alarm stage now unlocks door 11 before spawning `hall_striker_2`, as the level does (its ambush path leads
+through the door; behind it locked, the first point had no route); *the partner cops' paths* walks the legs 5a skipped
+as stuck (`partner_1` #1 to flag 22 and #2 to flag 113, `partner_2` #1 to flag 21 and #2 to flag 26, at a walk: the
+route to flag 113 crosses six rooms) after unlocking door 3 as the level's `door_1` would (locked, it closes the
+one-way ghost from room 3 to room 4 and the cops' job leg back to flag 22 has no route). Both checks fail on any
+`unstick`, `nopath` or `wallrun` line outside an allow-list kept in the script with its reason; each holds one line,
+`nopath Alarm_Bay4_Striker_2 Alarm_Bay4_Striker_2 #1`: the alarm cutscene (`alarm_trig`) spawns that striker while door
+73 is still locked (the level unlocks it in `unlock5` / `unlock_alarm`), its job's first point lies beyond the door,
+so the point is skipped after four path errors before the level sends it at Konoko, as the original would. The
+script-check only prints its lines: levels 1–2 print none but vanilla level 2's `nopath partner_cop_1 partner_1 #1`
+(the same door 3: the unattended run never reaches `door_1`).
+
 **What 5a lacks.** Straight lines with wall sliding and a 120-tick unstick skip (37% of level 1's and 52% of
 level 2's path legs cross geometry, `scripted-characters.md` §14); no rooms, no grid, no doors in routing, no
 character avoidance, no path distance for hearing or pursuit limits. The playthrough's unstick set (level 1

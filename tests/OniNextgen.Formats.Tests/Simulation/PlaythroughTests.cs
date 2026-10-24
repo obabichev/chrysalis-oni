@@ -236,7 +236,44 @@ public class PlaythroughTests
         Assert.Equal(21, ticks);
     }
 
+    /// <summary>
+    /// Two rooms, 4-unit cells: room 0 (x 0..44) and room 1 (x 52..96), z 0..16, a door frame at x 48 with door 1 in it;
+    /// the guard (TCTF; Konoko is far outside every room) at (8, 0, 6), flag 1 at (88, 0, 6) beyond the door, flag 2 at
+    /// (16, 0, 6) back in room 0.
+    /// </summary>
+    private static LevelWorld RouteWorld()
+    {
+        var guard = SpawnTests.Placement(2, "guard", team: CharacterTeam.TCTF) with { Position = new Vector3(8, 0, 6), Scripts = CharacterScripts.None };
+        return NavWorlds.World(NavWorlds.FromMap(4,
+                "............D............",
+                "............D............",
+                "............D............",
+                "............D............"), new Vector3(-400, 0, -400), new[] { guard },
+            new[] { NavWorlds.Door(1, new Vector3(48, 0, 6), yaw: 90, radius: 12) },
+            flags: new[] { PathFollowerTests.Flag(1, 88, 6), PathFollowerTests.Flag(2, 16, 6) }, doorHalfWidth: 8);
+    }
+
+    [Fact]
+    public void Wait_route_waits_for_an_order_to_be_walked_or_to_end_in_a_path_error()
+    {
+        // Milestone 5b-2: done once the order is walked (through the door), nopath once the order ends in a path error
+        // (the door locked behind it: no route back, four errors skip the point).
+        var run = Playthrough.Parse("stage through\nconsole ai2_movetoflag guard 1\nwait route guard done within 900\n" +
+                                    "stage locked\nconsole door_lock 1\nconsole ai2_movetoflag guard 2\nwait route guard nopath within 600");
+        var world = RouteWorld();
+        Drive(run, world);
+        Assert.True(run.Finished, run.Status);
+        Assert.Equal(new[] { "nopath guard movetoflag 2 #0" }, world.Brains.PathErrors);
+
+        // A path error is not done: the wait times out.
+        var never = Playthrough.Parse("console door_lock 1\nconsole ai2_movetoflag guard 1\nwait route guard done within 400");
+        Drive(never, RouteWorld());
+        Assert.Equal("line 3 (start): wait route guard done: timed out after 400 ticks at level 1 tick 400", never.Status);
+    }
+
     [Theory]
+    [InlineData("wait route guard soon", "playthrough line 1: unknown route keyword 'soon' (known: done, nopath)")]
+    [InlineData("wait route guard", "playthrough line 1: wait route needs a character and a keyword")]
     [InlineData("wait aware guard sleepy", "playthrough line 1: unknown awareness keyword 'sleepy' (known: unaware, suspicious, alerted, lull, low, medium, high, combat, job, glance, pursuit, panic)")]
     [InlineData("wait aware guard", "playthrough line 1: wait aware needs a character and a keyword")]
     [InlineData("hold guard dozing for 60", "playthrough line 1: unknown awareness keyword 'dozing' (known: unaware, suspicious, alerted, lull, low, medium, high, combat, job, glance, pursuit, panic)")]

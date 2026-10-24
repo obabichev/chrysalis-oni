@@ -246,8 +246,12 @@ Caveats:
   `wait aware CHARACTER KEYWORD` and `hold CHARACTER KEYWORD for TICKS`) check what the enemies perceive with the levels'
   scripts running: walking up behind a guard goes unnoticed, sprinting draws a glance and a fight, fighting behind a
   closed door is not heard but a shot is (the guard investigates, then gives up), console 6's alarm in level 1 and the
-  alarm groups of level 2. One line per level and set (4: `ai level N SET: stages S/S finished at tick T …`); it fails on
-  a stage that does not complete, any script error, a stub outside the allow-list and, windowed, under 60 FPS.
+  alarm groups of level 2; since milestone 5b-2 also the navigation stages (`wait route CHARACTER done|nopath`): a
+  guard round a crate stack, one up a staircase, an alarm run to console 9 in level 1, the partner cops' path legs in
+  level 2, a chase through a closed unlocked door and none through a locked one. It and the playthrough check fail on
+  any `unstick`, `nopath` or `wallrun` line outside the allow-list in the script (one line each, with its reason). One
+  line per level and set (4: `ai level N SET: stages S/S finished at tick T …`); it fails on a stage that does not
+  complete, any script error, a stub outside the allow-list and, windowed, under 60 FPS.
   `AI_HEADLESS=1` runs headless (about 35 s); windowed takes about 2 min per run.
 
 ## onitool commands
