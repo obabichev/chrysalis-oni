@@ -651,6 +651,7 @@ public partial class Main : Node3D
         if (_args.Aggression is { } aggression) _play.Roster.SetAggression(aggression);
         if (_args.Passive) _play.Roster.SetPassive(true);
         if (fromArgs && _args.Duel is { } duel) _play.StartDuel(duel);
+        if (fromArgs && _args.DuelAi is { } duelAi) _play.StartDuel(duelAi, ai: true);
         if (fromArgs && _args.LayOutWeapons) _play.LayOutWeaponsWhenPlaced();
         if (fromArgs && _args.Range is { } range)
         {
@@ -1338,8 +1339,8 @@ public partial class Main : Node3D
     }
 
     /// <summary>
-    /// Prints the walk-check line and quits: 0 passed, 5 failed; a duel prints its duel-check line instead and quits with
-    /// 0 or 6, a range its range-check line and 0 or 7 (FPS is judged only with a window).
+    /// Prints the walk-check line and quits: 0 passed, 5 failed; a duel prints its duel-check line instead (<c>duel-ai</c>
+    /// for an AI partner) and quits with 0 or 6, a range its range-check line and 0 or 7 (FPS is judged only with a window).
     /// </summary>
     private void ReportWalkCheck()
     {
@@ -1360,11 +1361,12 @@ public partial class Main : Node3D
         if (_play.Duel is { } duel)
         {
             var partner = _play.World!.Fighters.FirstOrDefault(f => f != _play.Player)?.Name ?? "?";
-            GD.Print($"duel level {_levelNumber} '{_play.Setup?.Character.ClassName}' vs '{partner}': {duel.Summary(fps)}");
+            string kind = _args.DuelAi is not null ? "duel-ai" : "duel";
+            GD.Print($"{kind} level {_levelNumber} '{_play.Setup?.Character.ClassName}' vs '{partner}': {duel.Summary(fps)}");
             GetTree().Quit(duel.Failures(fps).Count == 0 ? 0 : 6);
             return;
         }
-        if (_args.Duel is not null)
+        if (_args.Duel is not null || _args.DuelAi is not null)
         {
             Fail("Duel: the partner never appeared");
             return;

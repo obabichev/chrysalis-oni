@@ -248,7 +248,9 @@ Konoko's facing, `--look=dx,dy` (turns the play camera by that much mouse motion
 after 80 s they fade over 10 s and are gone; by default they stay), `--armory` (lays out the weapon rack, as B, once
 Konoko stands on the floor). Duels: `--duel=CLASS` spawns a sparring partner of a class the level
 places in front of her; with `--input` (which also knows `punch` and `kick`) the run prints a duel-check line and exits
-0 or 6; `--aggression=0..1` and `--passive` set the partners. Ranges: `--range=CLASS --weapon=NAME` (implies `--play`)
+0 or 6; `--aggression=0..1` and `--passive` set the partners; `--duel-ai=CLASS` (milestone 5b-3) spawns instead an AI
+partner that fights with the class's MELE profile in that level (its duel-check line, `duel-ai level …`, also counts
+its techniques, blocks and dodges). Ranges: `--range=CLASS --weapon=NAME` (implies `--play`)
 gives Konoko the weapon (one shot short of full, 3 spares) and spawns an armed partner of CLASS 40 units ahead with
 the same weapon (`--partner-weapon=NAME` for another, `--partners=N` for up to 8); with `--input` (actions also `fire`,
 `fire2`, `reload`, `swap` = Q, `drop` = E; `punch` is F) the partners hold their fire until she has reloaded and fired,
@@ -304,7 +306,10 @@ Caveats:
 - `scripts/duel-check.sh`: in levels 1, 3, 8, 11, 13 and 19 of both data sets, Konoko duels a sparring partner of a class
   the level places (striker, comguy, tanker, ninja, red, elite) with a fixed 21-second script and checks that nobody
   enters level geometry or another fighter, both lose health, no error is printed, at 60+ FPS. One line per duel (12).
-  Windowed by default (about 5 min); `DUEL_HEADLESS=1 bash scripts/duel-check.sh` runs headless in about 25 s.
+  Then (milestone 5b-3) the AI duels: the same script against `thug_wh_1` and `striker_easy_1` (level 1), `thug_mfg_1`
+  (level 2) and `comguy_1` (level 3) driven by their MELE profiles (`--duel-ai`); each `duel-ai` line must also show at
+  least 3 distinct techniques of the profile and at least one block or dodge (8 more lines, 20 in all).
+  Windowed by default (about 8 min); `DUEL_HEADLESS=1 bash scripts/duel-check.sh` runs headless in about 40 s.
 - `scripts/range-check.sh`: in levels 1, 3, 8, 9, 11 and 19 of both data sets, Konoko reloads and fires each of the ten
   real weapons at an armed partner of a class the level places, who shoots back (plus one heavy-fire run per set: her
   w4_psm against three w2_sap partners), and checks that she fired, the ammo spent matches her shots, she reloaded, both

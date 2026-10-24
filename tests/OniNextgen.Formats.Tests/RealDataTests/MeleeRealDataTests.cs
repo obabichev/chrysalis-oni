@@ -364,4 +364,26 @@ public class MeleeRealDataTests
             Assert.True(lengths.Distinct().Count() > 5, $"{set}: {string.Join(", ", lengths)}");
         }
     }
+
+    /// <summary>
+    /// The duel check's AI partners (ruling "Duel check", Task 10): the MELE profile most placements of the class use in
+    /// the level, else the class's default (ai.md §1).
+    /// </summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Duel_ai_partner_uses_the_level_s_profile_for_its_class()
+    {
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var armory = Armory.Load(data);
+            var found = new List<string>();
+            foreach (var (number, className) in new[] { (1, "thug_wh_1"), (1, "striker_easy_1"), (2, "thug_mfg_1"), (3, "comguy_1") })
+            {
+                using var level = LevelDataLoader.Load(data, number, armory, new LevelDataOptions(Scripts: false));
+                var profile = MeleeBrain.ProfileFor(level, className);
+                found.Add($"{number}:{className} {profile?.Id} {profile?.Name}");
+            }
+            Assert.Equal(new[] { "1:thug_wh_1 39 THUG_Wh", "1:striker_easy_1 2 STRIKER_Easy", "2:thug_mfg_1 3 THUG_Air", "3:comguy_1 4 COMGUY" }, found);
+        }
+    }
 }

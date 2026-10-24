@@ -122,6 +122,18 @@ public class ViewerArgsTests
     }
 
     [Fact]
+    public void Duel_ai_takes_a_class_name()
+    {
+        // 5b-3 Task 10: --duel-ai=CLASS is --duel with an AI partner (the class's MELE profile in that level).
+        var args = ViewerArgs.Parse(new[] { "--level=1", "--play", "--duel-ai=thug_wh_1", "--input=wait:1s" });
+        Assert.Equal("thug_wh_1", args.DuelAi);
+        Assert.Null(args.Duel);
+        Assert.True(args.Play);
+        Assert.Null(ViewerArgs.Parse(new[] { "--duel-ai=" }).DuelAi);
+        Assert.Null(ViewerArgs.Parse(new[] { "--duel=thug_wh_1" }).DuelAi);
+    }
+
+    [Fact]
     public void Range_arguments_parse()
     {
         var args = ViewerArgs.Parse(new[] { "--level=19", "--range=elite_med_1", "--weapon=w2_sap", "--partner-weapon=w4_psm", "--partners=3" });
