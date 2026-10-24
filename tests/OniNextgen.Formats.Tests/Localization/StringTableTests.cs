@@ -254,4 +254,26 @@ public class StringTableTests
             return mapped;
         }
     }
+
+    /// <summary>
+    /// The loader's seam (the game passes Godot's FileAccess, which reads res:// inside an exported .pck): the reader's
+    /// text is parsed; an unreadable file (null) or a reader that throws gives an empty table and a warning naming it.
+    /// </summary>
+    [Fact]
+    public void Load_reads_through_the_given_reader_and_survives_a_missing_file()
+    {
+        var warnings = new List<string>();
+        var table = StringTable.Load(() => "menu.quit\tQuit\tВыход\n", "res://text/strings.tsv", warnings.Add);
+        Assert.Equal("Quit", table.Get("menu.quit", Language.En));
+        Assert.Empty(warnings);
+
+        var missing = StringTable.Load(() => null, "res://text/strings.tsv", warnings.Add);
+        Assert.Empty(missing.Keys);
+        Assert.Contains(warnings, w => w.Contains("res://text/strings.tsv"));
+
+        warnings.Clear();
+        var failing = StringTable.Load(() => throw new IOException("denied"), "res://text/strings.tsv", warnings.Add);
+        Assert.Empty(failing.Keys);
+        Assert.Contains(warnings, w => w.Contains("denied"));
+    }
 }

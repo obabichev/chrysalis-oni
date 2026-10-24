@@ -74,19 +74,23 @@ LB / RB between tabs), at any window size and shape (the menus fit a 1280 × 720
   *Controls*: every action with two keyboard/mouse inputs and one gamepad input. Enter, a click or A on a cell, then
   the new key, button, stick or trigger; Esc or Start cancels. An input another action uses swaps with it (the notice
   names that action; an action left without any input shows red, and the four moves, jump, punch, kick, fire and use
-  get their defaults back when you leave the tab). Esc, F1–F12 and the developer keys are fixed. *Reset all to
+  get their defaults back when you leave the tab). Esc, F1–F12, L, backquote, the Training Room's B, G, X, [, ], P, −
+and =, and 1–4 are fixed and cannot be bound (the notice says the key is reserved). *Reset all to
   defaults*, mouse sensitivity, gamepad camera speed, invert vertical look. *Audio*: master, music, effects and voice
   volumes (0–200 %), subtitles and their size. *Gameplay*: language, the current game's difficulty (shown), reload on
-  an empty trigger, the enemies' awareness marks, enemy health bars, the objective marker, a mirrored HUD and its
-  size. *Video*: window, borderless or fullscreen, window size, vsync, frame-rate limit, field of view.
+  an empty trigger (applies at once), the enemies' awareness marks, enemy health bars, the objective marker, a
+  mirrored HUD and its size, and *Developer tools* (`[dev] developer_tools`, off by default): a game from the menus
+  hides the debug overlay and ignores the developer keys (F1–F9, F11, Shift+F9, 1–4) unless it is on; `--dev` and
+  `--level` runs always have them. *Video*: window, borderless or fullscreen, window size, vsync, frame-rate limit, field of view.
 - **Quit**.
 
 In a game, Esc opens the **pause menu** (the world, sound and films stop; the mouse is free): Resume, Restart from last
 save point, Objectives (as O), Controls (the keys and buttons as currently bound), Settings and Quit to main menu
 (it asks; quitting writes nothing, the slot holds the game up to its last save point). While a cutscene can be
-skipped Esc skips it instead, as before; the gamepad's Start always pauses and Back skips. A gamepad unplugged while
+skipped Esc skips it instead, as before; the gamepad's Start pauses and resumes, and Back skips. A gamepad unplugged while
 you play with it pauses the game. The death screen offers Retry from last save point (Enter), Restart level (R) and
-Quit to main menu.
+Quit to main menu. A level that cannot be loaded in a game from the menus returns to the main menu with a short
+message (nothing is written to the slot).
 
 Gamepad (Xbox names; all rebindable but Start): left stick move (gently: walk), right stick look, A jump, B crouch,
 X punch, Y kick, RT fire, LT alternate fire, RB use, LB pick up / holster (Q), D-pad up hypo, down reload, left drop

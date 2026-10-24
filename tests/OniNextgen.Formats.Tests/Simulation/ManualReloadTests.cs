@@ -135,4 +135,18 @@ public class ManualReloadTests
         original.Start();
         Assert.Equal(ReloadRule.Original, original.Player!.ReloadRule);
     }
+
+    /// <summary>The AutoReload setting applies at once (the final review, Minor 4): the player's rule follows, and a respawn keeps it.</summary>
+    [Fact]
+    public void AutoReload_changes_apply_to_the_player_at_once()
+    {
+        var world = LevelWorlds.World(LevelWorlds.Data(new[] { "func void main(void) { }" }));
+        world.Start();
+        Assert.False(world.AutoReload);
+        world.AutoReload = true;
+        Assert.Equal(ReloadRule.Original, world.Player!.ReloadRule);
+        Assert.Equal(ReloadRule.Original, world.RespawnPlayer()!.ReloadRule);
+        world.AutoReload = false;
+        Assert.Equal(ReloadRule.Manual, world.Player!.ReloadRule);
+    }
 }

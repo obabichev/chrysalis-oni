@@ -14,7 +14,7 @@ namespace OniNextgen.Game.Menus;
 /// actions", "Mouse and pad look"): four tabs — Controls (the bindings, <see cref="ControlsTab"/>; mouse sensitivity,
 /// the gamepad camera's speed, inverted vertical look, reset all with a confirmation), Audio (master, music, effects
 /// and voice volumes, subtitles and their size), Gameplay (language, the slot's difficulty read-only, automatic reload,
-/// awareness marks, enemy bars, objective marker, mirrored HUD, HUD size) and Video (display mode, window size, vsync,
+/// awareness marks, enemy bars, objective marker, mirrored HUD beside the developer tools, HUD size) and Video (display mode, window size, vsync,
 /// frame-rate limit, field of view). Every change is written to <see cref="Settings"/> and saved at once
 /// (<see cref="Settings.Save"/> raises <see cref="Settings.Changed"/>, on which Main applies the video settings and the
 /// controls); volumes, subtitles and the HUD read the settings live, and a language change switches every open screen.
@@ -99,7 +99,12 @@ public sealed partial class SettingsScreen : MenuScreen
         Switch(2, "awareness", "settings.gameplay.awareness", 3, s.AwarenessIndicator, v => s.AwarenessIndicator = v);
         Switch(2, "enemy_bars", "settings.gameplay.enemy_bars", 4, s.EnemyBars, v => s.EnemyBars = v);
         Switch(2, "target_marker", "settings.gameplay.target_marker", 5, s.TargetMarker, v => s.TargetMarker = v);
-        Switch(2, "hud_mirror", "settings.gameplay.hud_mirror", 6, s.HudMirror, v => s.HudMirror = v);
+        // Row 6 holds two switches side by side (eight full rows would reach the Back button).
+        const float halfRow = (RowWidth - 16) / 2;
+        Place(2, new Toggle("hud_mirror", "settings.gameplay.hud_mirror", 6, s.HudMirror), new Rect2(RowX, RowTop + 6 * RowStep, halfRow, RowHeight))
+            .Changed += v => Save(() => s.HudMirror = v);
+        Place(2, new Toggle("developer_tools", "settings.gameplay.developer_tools", 6, s.DeveloperTools, column: 1),
+            new Rect2(RowX + halfRow + 16, RowTop + 6 * RowStep, halfRow, RowHeight)).Changed += v => Save(() => s.DeveloperTools = v);
         Row(2, new Slider("hud_scale", "settings.gameplay.hud_scale", 7, Settings.MinHudScale, Settings.MaxHudScale, 0.05f, s.HudScale,
             v => v.ToString("0.00", CultureInfo.InvariantCulture))).Changed += v => Save(() => s.HudScale = v);
 

@@ -37,9 +37,8 @@ public sealed partial class DeathScreen : Control
     public void Open(Action retry, Action restart, Action? quit = null)
     {
         _choices.Clear();
-        _choices.Add(("death.retry", retry));
-        _choices.Add(("death.restart", restart));
-        if (quit is not null) _choices.Add(("death.quit", quit));
+        foreach (string key in DeathChoices.Keys(quit is not null))
+            _choices.Add((key, key switch { DeathChoices.Retry => retry, DeathChoices.Restart => restart, _ => quit! }));
         _focus = 0;
         Show();
         QueueRedraw();
@@ -69,7 +68,7 @@ public sealed partial class DeathScreen : Control
         if (!Visible || _choices.Count == 0) return;
         if (e.IsActionPressed("ui_up", allowEcho: true)) Move(-1);
         else if (e.IsActionPressed("ui_down", allowEcho: true)) Move(1);
-        else if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.R }) Choose(1);
+        else if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.R }) Choose(DeathChoices.RestartIndex(_choices.ConvertAll(c => c.Key)));
         else if (e.IsActionPressed("ui_accept")) Choose(_focus);
         else return;
         GetViewport().SetInputAsHandled();
@@ -100,7 +99,7 @@ public sealed partial class DeathScreen : Control
 
     private void Choose(int index)
     {
-        if (!Visible || index >= _choices.Count) return;
+        if (!Visible || index < 0 || index >= _choices.Count) return;
         var action = _choices[index].Choose;
         Hide();
         _choices.Clear();

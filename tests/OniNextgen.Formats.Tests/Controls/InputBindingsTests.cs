@@ -73,7 +73,7 @@ public class InputBindingsTests
             Assert.Equal(new BindResult(false, null, false, key.Encode()), bindings.Bind("jump", BindingColumn.Primary, key));
             Assert.Equal(Space, bindings.Get("jump", BindingColumn.Primary));
         }
-        Assert.Equal(13, ActionCatalog.ReservedKeys.Count);   // Esc and F1–F12
+        Assert.Equal(27, ActionCatalog.ReservedKeys.Count);   // Esc, F1–F12, L, backquote, B, G, X, [, ], P, −, = and 1–4
         Assert.True(bindings.Bind("jump", BindingColumn.Primary, InputBinding.OfKey(ActionCatalog.KeyF12 + 1)).Accepted);   // F13 is an ordinary key
     }
 

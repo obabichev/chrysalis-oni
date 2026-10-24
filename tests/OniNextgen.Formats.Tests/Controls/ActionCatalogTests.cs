@@ -153,4 +153,21 @@ public class ActionCatalogTests
         Path.GetFullPath(Path.Combine(new[] { Here(), "..", "..", ".." }.Concat(parts).ToArray()));
 
     private static string Here([CallerFilePath] string file = "") => Path.GetDirectoryName(file)!;
+
+    /// <summary>
+    /// The fixed keys that still act in a game from the menus (L, backquote; the Training Room's B, G, X, [ ], P, − =;
+    /// 1–4 with the Developer tools setting) are reserved like Esc and F1–F12: no rebindable action takes them.
+    /// </summary>
+    [Fact]
+    public void Fixed_keys_live_in_menu_games_are_reserved()
+    {
+        // Godot's Key codes: L 76, backquote 96, B 66, G 71, X 88, [ 91, ] 93, P 80, − 45, = 61, 1–4 49–52.
+        foreach (int code in new[] { 76, 96, 66, 71, 88, 91, 93, 80, 45, 61, 49, 50, 51, 52 })
+        {
+            Assert.Contains(code, ActionCatalog.ReservedKeys);
+            var bindings = InputBindings.Defaults();
+            Assert.False(bindings.Bind("punch", BindingColumn.Secondary, InputBinding.OfKey(code)).Accepted);
+        }
+        Assert.Equal((76, 96), (ActionCatalog.KeyL, ActionCatalog.KeyQuoteleft));
+    }
 }

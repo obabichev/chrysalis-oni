@@ -430,15 +430,24 @@ public sealed partial class Confirm : MenuScreen
     private readonly object[] _bodyArgs;
     private readonly Action _yes;
     private readonly Action? _no;
+    private readonly bool _single;
 
-    private Confirm(string titleKey, string bodyKey, Action yes, Action? no, object[] bodyArgs)
+    private Confirm(string titleKey, string bodyKey, Action yes, Action? no, object[] bodyArgs, bool single = false)
     {
         _titleKey = titleKey;
         _bodyKey = bodyKey;
         _yes = yes;
         _no = no;
         _bodyArgs = bodyArgs;
+        _single = single;
         var origin = new Vector2((MenuLayout.Width - Width) / 2, (MenuLayout.Height - Height) / 2);
+        if (single)
+        {
+            // A message with one OK button (Back closes it too).
+            Add(new MenuButton("ok", "confirm.ok", 0, 0), new Rect2(origin + new Vector2((Width - 220) / 2, Height - 76), new Vector2(220, 46))).Pressed +=
+                () => Canvas?.Pop();
+            return;
+        }
         Add(new MenuButton("yes", "confirm.yes", 0, 0), new Rect2(origin + new Vector2(70, Height - 76), new Vector2(220, 46))).Pressed += () =>
         {
             Canvas?.Pop();
@@ -455,9 +464,12 @@ public sealed partial class Confirm : MenuScreen
     public static Confirm Ask(string titleKey, string bodyKey, Action yes, Action? no = null, params object[] bodyArgs) =>
         new(titleKey, bodyKey, yes, no, bodyArgs);
 
+    /// <summary>A message <paramref name="bodyKey"/> (formatted with <paramref name="bodyArgs"/>) under <paramref name="titleKey"/> with one OK button; push it on the canvas.</summary>
+    public static Confirm Tell(string titleKey, string bodyKey, params object[] bodyArgs) => new(titleKey, bodyKey, () => { }, null, bodyArgs, single: true);
+
     public override bool Overlay => true;
 
-    public override string? InitialFocus => "no";
+    public override string? InitialFocus => _single ? "ok" : "no";
 
     public override MenuPage BuildPage() => Page("confirm");
 

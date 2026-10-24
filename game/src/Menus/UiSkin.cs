@@ -225,9 +225,12 @@ public static class UiSkin
         return closed;
     }
 
-    private static Font LoadFont(string resPath, bool bold)
+    /// <summary>
+    /// PT Sans from <paramref name="path"/> (<c>res://</c>, read through Godot's FileAccess: the project folder or an
+    /// exported .pck, whose export filter must include <c>fonts/*.ttf</c> and <c>fonts/OFL.txt</c>).
+    /// </summary>
+    private static Font LoadFont(string path, bool bold)
     {
-        string path = ProjectSettings.GlobalizePath(resPath);
         var font = new FontFile
         {
             Antialiasing = TextServer.FontAntialiasing.Gray, Hinting = TextServer.Hinting.Light,

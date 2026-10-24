@@ -273,4 +273,16 @@ public class SaveSlotTests
         Assert.Equal(3, store.Latest(1));
         Assert.Equal(90, store.Get(1, 3)!.Health);
     }
+
+    /// <summary>The main menu's Load is enabled only when some ready slot has a row the data can load (not every row greyed out).</summary>
+    [Fact]
+    public void Load_is_possible_only_with_an_available_row()
+    {
+        var slot = SaveSlot.New(1, Difficulty.Normal, T0);
+        slot.Reach(3, 0, T0);
+        var slots = new SaveSlots(new[] { slot, SaveSlot.Empty(2), SaveSlot.Empty(3) });
+        Assert.True(slots.CanLoad(AllLevels, unlockAll: false));
+        Assert.False(slots.CanLoad(new[] { 1 }, unlockAll: false));   // level 3 is not in this data set
+        Assert.False(SaveSlots.None().CanLoad(AllLevels, unlockAll: false));
+    }
 }

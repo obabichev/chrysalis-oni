@@ -79,4 +79,25 @@ public class BootFlowTests
         Assert.False(BootFlow.PlaysIntro(ViewerArgs.Parse(new[] { "--menu=main", "--screenshot=/tmp/m.png" }), introSeen: false));
         Assert.False(BootFlow.PlaysIntro(ViewerArgs.Parse(new[] { "--level=1", "--script-check=5" }), introSeen: false));
     }
+
+    /// <summary>
+    /// The final review's fix list: the developer tools (overlay, Main's developer keys, F11 and Shift+F9) are on outside
+    /// the menus (--dev, --level, batch checks) and in a game from the menus only with the Developer tools setting.
+    /// </summary>
+    [Fact]
+    public void Developer_tools_are_off_in_menu_games_unless_the_setting_is_on()
+    {
+        Assert.True(BootFlow.DeveloperTools(menuGame: false, setting: false));
+        Assert.True(BootFlow.DeveloperTools(menuGame: false, setting: true));
+        Assert.False(BootFlow.DeveloperTools(menuGame: true, setting: false));
+        Assert.True(BootFlow.DeveloperTools(menuGame: true, setting: true));
+    }
+
+    /// <summary>A level that fails to load or start returns a menu game to the main menu, a developer run to the picker.</summary>
+    [Fact]
+    public void A_load_failure_returns_a_menu_game_to_the_main_menu()
+    {
+        Assert.Equal(StartScreen.MainMenu, BootFlow.AfterLoadFailure(menuGame: true));
+        Assert.Equal(StartScreen.DeveloperPicker, BootFlow.AfterLoadFailure(menuGame: false));
+    }
 }

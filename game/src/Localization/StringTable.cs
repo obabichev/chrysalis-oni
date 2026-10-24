@@ -32,6 +32,27 @@ public sealed class StringTable
 
     public bool Has(string key) => _rows.ContainsKey(key);
 
+    /// <summary>
+    /// The table at <paramref name="path"/> through <paramref name="read"/> (the game passes Godot's FileAccess, which
+    /// reads <c>res://</c> in the editor and inside an exported .pck): null (unreadable) or an exception gives an empty
+    /// table (every text its <c>⟦key⟧</c> marker) and a warning naming the file.
+    /// </summary>
+    public static StringTable Load(Func<string?> read, string path, Action<string>? warn = null)
+    {
+        string? text;
+        try
+        {
+            text = read();
+        }
+        catch (Exception ex)
+        {
+            warn?.Invoke($"strings: {path}: {ex.Message}");
+            return Parse("", warn);
+        }
+        if (text is null) warn?.Invoke($"strings: {path}: cannot be read");
+        return Parse(text ?? "", warn);
+    }
+
     public static StringTable Parse(string tsv, Action<string>? warn = null)
     {
         var rows = new Dictionary<string, (string En, string Ru)>(StringComparer.Ordinal);

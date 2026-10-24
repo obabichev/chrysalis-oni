@@ -31,4 +31,17 @@ public static class BootFlow
     }
 
     public static bool PlaysIntro(ViewerArgs args, bool introSeen) => !args.Batch && !args.NoIntro && !introSeen;
+
+    /// <summary>
+    /// The developer tools (the debug overlay, Main's developer keys F1–F9 and 1–4, F11's AI overlay, Shift+F9's
+    /// navigation grid) are on outside the menus (<c>--dev</c>, <c>--level</c>, every batch check, as before milestone 6)
+    /// and in a game from the menus only with the Developer tools setting (<c>[dev] developer_tools</c>, off by default).
+    /// </summary>
+    public static bool DeveloperTools(bool menuGame, bool setting) => !menuGame || setting;
+
+    /// <summary>
+    /// Where a level that fails to load or start goes (after a short message): a game from the menus ends at the main
+    /// menu (its session abandoned, nothing written); a developer run shows the level picker, as before.
+    /// </summary>
+    public static StartScreen AfterLoadFailure(bool menuGame) => menuGame ? StartScreen.MainMenu : StartScreen.DeveloperPicker;
 }

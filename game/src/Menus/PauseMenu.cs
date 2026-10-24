@@ -7,7 +7,8 @@ namespace OniNextgen.Game.Menus;
 /// <summary>
 /// The pause menu (milestone 6, the ruling "Pause, Esc and Start"): over the frozen, dimmed game, a centred panel with
 /// Resume, Restart from last save point, Objectives, Controls (the help page), Settings (disabled until Task 7) and Quit
-/// to main menu. Back (Esc, the pad's B) resumes: the page closes the menu.
+/// to main menu. Back (Esc, the pad's B) resumes: the page closes the menu; the pad's Start, which opened it, resumes too
+/// (the modern convention; the final review).
 /// </summary>
 public sealed partial class PauseMenu : MenuScreen
 {
@@ -36,6 +37,15 @@ public sealed partial class PauseMenu : MenuScreen
     public override bool ShowsBackground => false;
 
     public override MenuPage BuildPage() => Page("pause");
+
+    /// <summary>The pad's Start (the fixed <see cref="PlayInput.Pause"/>; Esc is the menus' Back) while this menu is on top: resume.</summary>
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (e is not InputEventJoypadButton || !e.IsActionPressed(PlayInput.Pause) || Canvas?.Top != this) return;
+        GetViewport().SetInputAsHandled();
+        UiSounds.Back();
+        Resume?.Invoke();
+    }
 
     public override void _Draw()
     {

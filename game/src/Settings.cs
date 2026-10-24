@@ -58,6 +58,13 @@ public sealed class Settings
     /// </summary>
     public bool AutoReload { get; set; }
 
+    /// <summary>
+    /// The Developer tools switch (<c>[dev] developer_tools</c>, the final review's ruling; off by default): in a game from
+    /// the menus, the debug overlay, Main's developer keys, F11's AI overlay and Shift+F9's grid. <c>--dev</c> and
+    /// <c>--level</c> runs have them regardless.
+    /// </summary>
+    public bool DeveloperTools { get; set; }
+
     /// <summary>The menus' language (milestone 6, the ruling "Language default"): <c>en</c>, <c>ru</c>, or <c>""</c> to follow the OS.</summary>
     public string Language { get; set; } = "";
 
@@ -150,6 +157,7 @@ public sealed class Settings
             var language = config.GetValue("text", "language", "").AsString().Trim().ToLowerInvariant();
             settings.Language = Localization.StringTable.ParseSetting(language) is null ? "" : language;
             settings.IntroSeen = config.GetValue("play", "intro_seen", false).AsBool();
+            settings.DeveloperTools = config.GetValue("dev", "developer_tools", false).AsBool();
             settings.SubtitleSize = VideoOptions.ClampSubtitleSize((float)config.GetValue("text", "subtitle_size", 1f).AsDouble());
             settings.WindowMode = VideoOptions.ParseMode(config.GetValue("video", "mode", "windowed").AsString());
             int width = config.GetValue("video", "width", 0).AsInt32(), height = config.GetValue("video", "height", 0).AsInt32();
@@ -191,6 +199,7 @@ public sealed class Settings
         config.SetValue("play", "auto_reload", AutoReload);
         config.SetValue("text", "language", Language);
         config.SetValue("play", "intro_seen", IntroSeen);
+        config.SetValue("dev", "developer_tools", DeveloperTools);
         config.SetValue("text", "subtitle_size", SubtitleSize);
         config.SetValue("video", "mode", VideoOptions.ModeName(WindowMode));
         config.SetValue("video", "width", WindowWidth);

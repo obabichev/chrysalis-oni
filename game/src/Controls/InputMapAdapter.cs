@@ -33,7 +33,7 @@ public static class InputMapAdapter
         foreach (var info in ActionCatalog.Rebindable)
         {
             if (InputMap.HasAction(info.Action)) InputMap.ActionEraseEvents(info.Action);
-            else InputMap.AddAction(info.Action, info.PadOnly ? 0 : ActionDeadZone);
+            else InputMap.AddAction(info.Action, ActionDeadZone);   // look_* too: a resting stick is not "pressed" both ways
             foreach (var column in Columns)
                 if (ToEvent(bindings.Get(info.Action, column)) is { } e)
                     InputMap.ActionAddEvent(info.Action, e);

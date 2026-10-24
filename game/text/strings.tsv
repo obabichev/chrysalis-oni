@@ -12,6 +12,9 @@ menu.on	On	Вкл.
 menu.off	Off	Выкл.
 confirm.yes	Yes	Да
 confirm.no	No	Нет
+confirm.ok	OK	ОК
+error.title	Something went wrong	Что-то пошло не так
+error.level_load	Level {0} could not be loaded.\nBack to the main menu.	Не удалось загрузить уровень {0}.\nВозврат в главное меню.
 
 # The widget test screen (--menu=test, developers only).
 menu.test.title	Widget test	Проверка элементов
@@ -184,6 +187,7 @@ settings.gameplay.awareness	Enemy awareness marks	Метки внимания в
 settings.gameplay.enemy_bars	Enemy health bars	Полоски здоровья врагов
 settings.gameplay.target_marker	Objective marker	Маркер цели
 settings.gameplay.hud_mirror	Mirror the HUD	Зеркальный интерфейс
+settings.gameplay.developer_tools	Developer tools	Инструменты разработчика
 settings.gameplay.hud_scale	HUD size	Размер интерфейса
 settings.video.mode	Display	Режим экрана
 settings.video.windowed	Window	В окне
@@ -241,7 +245,7 @@ controls.reset_title	Reset the controls	Сброс управления
 controls.reset_body	Put every key and gamepad button\nback to its default?	Вернуть всем клавишам и кнопкам геймпада\nначальные значения?
 controls.notice.swapped	{0} was on “{1}”: the two swapped.	{0} было у действия «{1}»: они поменялись.
 controls.notice.unbound	{0} was on “{1}”, which now has no input.	{0} было у действия «{1}», теперь оно ничем не назначено.
-controls.notice.reserved	{0} is kept for the pause and the developer keys.	{0} занята: пауза и клавиши разработчика.
+controls.notice.reserved	{0} is reserved: the game uses it as a fixed key.	{0} зарезервирована: это постоянная клавиша игры.
 controls.notice.keyboard_only	This column takes keys and mouse buttons.	В этом столбце — клавиши и кнопки мыши.
 controls.notice.pad_only	This column takes gamepad buttons, sticks and triggers.	В этом столбце — кнопки, стики и курки геймпада.
 controls.notice.restored	Back to their defaults (they had no key): {0}.	Возвращены начальные клавиши (их не было): {0}.

@@ -39,6 +39,9 @@ public sealed class SaveSlots
         .Where(s => s.State == SlotState.Ready && s.Last is { } last && levelsInData.Contains(last.Level))
         .OrderByDescending(s => s.Written).ThenBy(s => s.Number).FirstOrDefault();
 
+    /// <summary>The main menu's Load: some ready slot has a row the data can load (rows greyed out as "not in this data set" do not count).</summary>
+    public bool CanLoad(IReadOnlyCollection<int> levelsInData, bool unlockAll) => _slots.Any(s => s.State == SlotState.Ready && s.LoadList(levelsInData, unlockAll).Any(e => e.Available));
+
     /// <summary>Every level reached in any ready slot, in the game's order (Movies and the Training Room list them).</summary>
     public IEnumerable<int> LevelsReached => _slots.Where(s => s.State == SlotState.Ready)
         .SelectMany(s => s.Reached.Keys).Distinct().OrderBy(SaveSlot.Order);

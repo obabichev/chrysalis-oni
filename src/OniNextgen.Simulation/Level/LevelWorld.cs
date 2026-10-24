@@ -145,6 +145,7 @@ public sealed class LevelWorld
     {
         Data = data;
         Options = options;
+        _autoReload = options.AutoReload;
         Combat = new CombatWorld(collision, options.Combat, data.Particles ?? data.Armory.Particles);
         Log = new ScriptLog { Tracing = options.Trace };
         if (data.DifficultyColumns.TryGetValue(options.Difficulty, out var factors)) Difficulty = factors;
@@ -198,6 +199,24 @@ public sealed class LevelWorld
 
     public LevelData Data { get; }
     public LevelWorldOptions Options { get; }
+
+    /// <summary>
+    /// R-ManualReload now: starts as <see cref="LevelWorldOptions.AutoReload"/>; the Gameplay tab changes it over Play
+    /// (milestone 6 final review), and the player's <see cref="Fighter.ReloadRule"/> follows at once (and on a respawn).
+    /// </summary>
+    public bool AutoReload
+    {
+        get => _autoReload;
+        set
+        {
+            _autoReload = value;
+            if (Player is { } player) player.ReloadRule = PlayerReloadRule;
+        }
+    }
+
+    private bool _autoReload;
+
+    private ReloadRule PlayerReloadRule => _autoReload ? ReloadRule.Original : ReloadRule.Manual;
 
     /// <summary>
     /// The factors of <see cref="LevelWorldOptions.Difficulty"/> (R-Difficulty): the column of <see cref="LevelData.DifficultyColumns"/>,
@@ -633,7 +652,7 @@ public sealed class LevelWorld
         PlayerBrain.Reset();
         var player = Combat.Spawn(setup, position, facing, PlayerBrain, (int)CharacterTeam.Konoko,
             DifficultyRules.ScaleHealth(setup.Stats.Health + placement.AdditionalHealth, Difficulty.PlayerHealth), SpawnSearch);
-        player.ReloadRule = Options.AutoReload ? ReloadRule.Original : ReloadRule.Manual;   // R-ManualReload
+        player.ReloadRule = PlayerReloadRule;   // R-ManualReload
         Data.Armory.Equip(player, placement, player: true);
         Register(player, placement.Name, placement.Scripts);
         Characters.AdoptPlayer(player, placement);

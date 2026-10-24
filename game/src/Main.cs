@@ -165,6 +165,7 @@ public partial class Main : Node3D
         ApplySettings();
         _settings.Changed += ApplyControls;
         ApplyControls();
+        _settings.Changed += ApplyGameplay;
         _play.Hud.HelpShown = _args.HudHelp;
         _play.ScreensChanged += UpdatePlayFocus;
         // The death screen: retry from the level's latest save point, or restart it (a new level world either way).
@@ -178,7 +179,7 @@ public partial class Main : Node3D
         _play.LevelWon += () => Callable.From(OnLevelWon).CallDeferred();
         _play.PlaythroughEnded += OnPlaythroughEnded;
         _play.RangeFailed += message => Fail($"Range: {message}");
-        _play.StartFailed += message => Fail($"Could not start level {_levelNumber}:\n\n{message}", () => _picker.Show());
+        _play.StartFailed += message => FailLevel(_levelNumber, $"Could not start level {_levelNumber}:\n\n{message}");
 
         var ui = new CanvasLayer();
         AddChild(ui);
@@ -189,6 +190,7 @@ public partial class Main : Node3D
         };
         ui.AddChild(_overlay);
         if (_args.NoOverlay) _overlay.Modulate = Colors.Transparent;   // --no-overlay: HUD screenshots
+        _settings.Changed += ApplyDeveloperTools;
         _sparring = new SparringPanel { Name = "Sparring" };
         ui.AddChild(_sparring);
         _sparring.Bind(_play);
@@ -220,6 +222,9 @@ public partial class Main : Node3D
         }
         if (e is not InputEventKey { Pressed: true, Echo: false } key) return;
         if (_characters.Visible && key.Keycode != Key.F12) return;   // the Characters mode handles its own keys
+        // A game from the menus: the developer keys only with the Developer tools setting (Esc, F10's Training Room
+        // panel and F12's screenshot always).
+        if (!DeveloperToolsOn && key.Keycode is not (Key.Escape or Key.F10 or Key.F12)) return;
         switch (key.Keycode)
         {
             case Key.Escape when !_play.SkipInProgress && !_play.PauseMenuEnabled && !_menuGame:
@@ -500,7 +505,7 @@ public partial class Main : Node3D
         {
             levelData?.Dispose();
             GD.PushError(ex.ToString());
-            Fail($"Could not load level {number}:\n\n{ex.Message}", () => _picker.Show());
+            FailLevel(number, $"Could not load level {number}:\n\n{ex.Message}");
         }
         finally
         {
@@ -666,6 +671,7 @@ public partial class Main : Node3D
         // has no pause menu: Esc leaves it).
         _play.PauseMenuEnabled = _play.OffersQuit = _menuGame;
         if (kind == PlayModeKind.Movie) _play.PauseMenuEnabled = false;
+        ApplyDeveloperTools();
         GD.Print($"play: level {data.Number} at save point {savePoint}, {options.Difficulty}" +
                  (kind is PlayModeKind.Training or PlayModeKind.Movie ? $", {kind}" : "") +
                  (ActiveCheckpoints.Latest(data.Number) is { } latest ? $" (latest stored: {latest})" : ""));
@@ -747,6 +753,7 @@ public partial class Main : Node3D
     {
         BeginSlotSession(number);
         _menuGame = true;
+        ApplyDeveloperTools();
         _menu.CloseAll();
         _ = LoadLevelAsync(level, play: true, savePoint);
     }
@@ -975,7 +982,7 @@ public partial class Main : Node3D
         if (_mainMenu is not { } main || _data is null) return;
         var levels = _data.LevelNumbers;
         var next = Slots.ContinueSlot(levels);
-        bool canLoad = Slots.All.Any(s => s.State == SlotState.Ready && s.LoadList(levels, _args.UnlockAll).Count > 0);
+        bool canLoad = Slots.CanLoad(levels, _args.UnlockAll);
         main.SetAvailable(next is not null, next is null ? null : SlotText.Summary(next), canLoad, hasMovies: Movies().Count > 0);
     }
 
@@ -1036,6 +1043,7 @@ public partial class Main : Node3D
         _slotStore = null;
         _memoryCheckpoints = new MemoryCheckpointStore();
         _menuGame = true;
+        ApplyDeveloperTools();
         _menu.CloseAll();
     }
 
@@ -1172,6 +1180,57 @@ public partial class Main : Node3D
         return bindings;
     }
 
+    /// <summary>The AutoReload switch applies at once to the level being played (the final review, Minor 4).</summary>
+    private void ApplyGameplay()
+    {
+        if (_play.Level is { } world) world.AutoReload = _settings.AutoReload;
+    }
+
+    /// <summary>The developer tools are on (<see cref="BootFlow.DeveloperTools"/>): outside the menus, or with the Developer tools setting.</summary>
+    private bool DeveloperToolsOn => BootFlow.DeveloperTools(_menuGame, _settings.DeveloperTools);
+
+    /// <summary>
+    /// The debug overlay shows only with the developer tools (a game from the menus hides its FPS, data path, key help and
+    /// the data's level name); switching them off over Play also ends the free camera, F11's AI overlay and F9's views.
+    /// </summary>
+    private void ApplyDeveloperTools()
+    {
+        bool on = DeveloperToolsOn;
+        if (!_characters.Visible) _overlay.Visible = on;
+        if (on || !_play.Active) return;
+        if (_flying) SetFlying(false);
+        _play.AiDebugVisible = false;
+        if (_level is not null)
+        {
+            if (_level.CollisionVisible)
+            {
+                _level.SetCollisionVisible(false);
+                _play.SetVolumesVisible(false);
+            }
+            if (_level.NavigationVisible) _level.SetNavigationVisible(false);
+        }
+    }
+
+    /// <summary>
+    /// A level failed to load or start: a game from the menus returns to the main menu (its session abandoned, nothing
+    /// written) with a short message of ours (<see cref="BootFlow.AfterLoadFailure"/>); a developer run shows the error
+    /// and then the level picker, as before; a batch run exits with 2.
+    /// </summary>
+    private void FailLevel(int number, string detail)
+    {
+        if (_args.Batch || BootFlow.AfterLoadFailure(_menuGame) != StartScreen.MainMenu)
+        {
+            Fail(detail, () => _picker.Show());
+            return;
+        }
+        GD.PushError(detail);
+        Callable.From(() =>
+        {
+            QuitToMainMenu();
+            _menu.Push(Confirm.Tell("error.title", "error.level_load", number));
+        }).CallDeferred();
+    }
+
     /// <summary>
     /// The bindings into the input map, and the mouse and pad look into the play camera: at start and on every settings
     /// change (the Controls tab saves each change at once). Batch runs keep the 1× mouse, no inversion and 2.5 rad/s.
@@ -1203,6 +1262,7 @@ public partial class Main : Node3D
         _slotStore = null;
         _menuGame = false;
         _play.PauseMenuEnabled = _play.OffersQuit = false;
+        ApplyDeveloperTools();
         ShowMainMenu();
         if (from == PlayModeKind.Movie) _menu.Push(MoviesPage());
         else if (from == PlayModeKind.Training) _menu.Push(TrainingPage());
