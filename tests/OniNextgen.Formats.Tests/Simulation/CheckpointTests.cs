@@ -170,6 +170,68 @@ public class CheckpointTests
         Assert.Equal(0, retry.Log.Errors);
     }
 
+    /// <summary>
+    /// The comb (<see cref="NavOverlayTests.Comb"/>) with door 1 in its frame (activation radius 12): the porter at
+    /// (216, 0, 6) and twelve walkers (w0–w11) below the wall, all TCTF, Konoko far outside every room. Main saves point 1
+    /// (from point 0) with the porter sent through the door to flag 1 (276, 0, 6) at once and the walkers sent above the
+    /// wall to flag 2 (100, 0, 40) at tick 28, so that the save, a tick later, finds the porter at the closed door,
+    /// some walkers on their routes and the rest queued for the search budget; or it restores point 1.
+    /// </summary>
+    private static LevelWorld NavRetryLevel(ICheckpointStore store, int savePoint)
+    {
+        var porter = SpawnTests.Placement(2, "porter", team: CharacterTeam.TCTF) with { Position = new Vector3(216, 0, 6), Scripts = CharacterScripts.None };
+        var walkers = Enumerable.Range(0, 12).Select(i => SpawnTests.Placement((uint)(3 + i), $"w{i}", team: CharacterTeam.TCTF) with
+        {
+            Position = new Vector3(8 + i % 6 * 24, 0, 116 + i / 6 * 24), Scripts = CharacterScripts.None,
+        });
+        string send = string.Concat(Enumerable.Range(0, 12).Select(i => $"ai2_movetoflag w{i} 2\n"));
+        string main = "if (save_point eq 1)\n{\nrestore_game\n}\nif (save_point eq 0)\n{\nai2_movetoflag porter 1\nsleep 28\n" + send +
+                      "sleep 1\nsave_game 1 autosave\n}";
+        return NavWorlds.World(NavOverlayTests.Comb(), new Vector3(-400, 0, -400), new[] { porter }.Concat(walkers).ToList(),
+            new[] { NavWorlds.Door(1, new Vector3(240, 0, 6), yaw: 90, radius: 12) },
+            flags: new[] { PathFollowerTests.Flag(1, 276, 6), PathFollowerTests.Flag(2, 100, 40) }, main: main,
+            options: new LevelWorldOptions { SavePoint = savePoint, Checkpoints = store }, doorHalfWidth: 8);
+    }
+
+    [Fact]
+    public void Retry_while_ais_walk_routes_equals_a_fresh_load_at_that_save_point()
+    {
+        // Review Focus 5 (5b-2): the level saves while one AI waits at a closed door, others walk their routes and the rest
+        // wait for the search budget; a retry from that save point and a fresh load from a copy of the store start with no
+        // route, no wait and no queue, and stay hash-equal tick for tick while the old world goes on beside them.
+        var store = new JsonCheckpointStore();
+        var first = NavRetryLevel(store, 0);
+        int saved = -1;
+        for (int i = 0; i < 60 && saved < 0; i++)
+        {
+            first.Step();
+            if (store.Latest(1) == 1) saved = first.Tick;
+        }
+        Assert.True(saved > 0, "saved");
+        var porter = CharacterLabel.MoverOf(first, first.Characters.Find(BslValue.Of("porter"))!.Fighter);
+        Assert.Equal(NavMoveState.WaitingForDoor, porter?.State);
+        var walkers = Enumerable.Range(0, 12).Select(i => first.Characters.Find(BslValue.Of($"w{i}"))!.Fighter).ToList();
+        Assert.Contains(walkers, w => CharacterLabel.MoverOf(first, w) is { State: NavMoveState.Walking, Route: not null });
+        Assert.NotEmpty(first.Nav.Queue);
+
+        var retry = NavRetryLevel(store, 1);
+        var fresh = NavRetryLevel(JsonCheckpointStore.Parse(store.ToJson()), 1);
+        retry.Step();
+        fresh.Step();
+        Assert.Empty(retry.Nav.Queue);
+        Assert.All(retry.Ai.Ais, a => Assert.Null(CharacterLabel.MoverOf(retry, a.Character.Fighter)));
+        Assert.Equal(fresh.StateHash(), retry.StateHash());
+        for (int i = 0; i < 600; i++)
+        {
+            first.Step();
+            retry.Step();
+            fresh.Step();
+            Assert.Equal(fresh.StateHash(), retry.StateHash());
+        }
+        Assert.Equal(0, retry.Log.Errors);
+        Assert.Equal(0, first.Log.Errors);
+    }
+
     [Fact]
     public void Health_is_scaled_when_the_maximum_differs()
     {

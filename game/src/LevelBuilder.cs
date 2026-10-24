@@ -102,6 +102,13 @@ public sealed class BuiltLevel : ILevelPieces
         }
         if (_navigationView is not null) _navigationView.Visible = visible;
     }
+
+    /// <summary>Play feeds the Shift+F9 view's live overlay (<see cref="NavLiveView"/>) once per frame; null clears it.</summary>
+    public void SyncNavigation(NavSystem? nav, int tick)
+    {
+        if (_navigationView?.GetNodeOrNull<NavLiveView>("Live") is not { } live) return;
+        live.Sync(_navigationView.Visible ? nav : null, tick);
+    }
 }
 
 /// <summary>Turns a decoded level into Godot meshes and unshaded materials showing texture × baked vertex light.</summary>

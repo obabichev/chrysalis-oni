@@ -39,9 +39,12 @@ public static class AiWorlds
     /// <summary>
     /// <see cref="Room"/> split by a wall across z <paramref name="z"/> (60 high) with a doorway x −10..10 that
     /// <paramref name="door"/> (a door at x 0 and that z, e.g. DoorTests.Door) fills: its piece as a box and as
-    /// collision triangles, so hearing finds its panel (<see cref="DoorState.Crosses"/>).
+    /// collision triangles, so hearing finds its panel (<see cref="DoorState.Crosses"/>); and the matching navigation
+    /// (added in Task 7): two rooms of 4-unit cells over x −100..100, z <paramref name="z"/> − 200 .. z + 200, a row of
+    /// near-wall cells along each side of the wall, the doorway a door-frame connection.
     /// </summary>
-    public static (BoxCollisionWorld Collision, LevelPieces Pieces, LevelCollision Faces) TwoRoomsWithDoor(LevelDoor door, float z)
+    public static (BoxCollisionWorld Collision, LevelPieces Pieces, LevelCollision Faces, LevelNavigation Navigation) TwoRoomsWithDoor(
+        LevelDoor door, float z)
     {
         var key = new PieceKey(PieceKind.Door, (int)door.Object.ObjectId);
         var collision = Room()
@@ -58,7 +61,12 @@ public static class AiWorlds
                     .Select(c => c * OniSpace.Scale).ToArray(), new string?[2]),
             },
         };
-        return (collision, new LevelPieces(new[] { new LevelPiece(key, new[] { 0 }, null, true) }), faces);
+        var rows = new List<string>();
+        for (int r = 0; r <= 100; r++)
+            rows.Add(r == 50 ? new string('=', 23) + new string('D', 5) + new string('=', 23)
+                : r is 49 or 51 ? new string(',', 51) : new string('.', 51));
+        var navigation = NavWorlds.FromMap(4, new Vector2(-100, z - 200), rows.ToArray());
+        return (collision, new LevelPieces(new[] { new LevelPiece(key, new[] { 0 }, null, true) }), faces, navigation);
     }
 
     /// <summary>
@@ -74,16 +82,20 @@ public static class AiWorlds
             Alert = new[] { alert, alert, CharacterAlert.Low, CharacterAlert.Medium },
         };
 
-    /// <summary>A started level world on <paramref name="collision"/>: Konoko (her real class) at the origin facing +Z, the guards spawned.</summary>
+    /// <summary>
+    /// A started level world on <paramref name="collision"/> (with <paramref name="navigation"/>, added in Task 7; none:
+    /// the straight 5a movers and the interim hearing): Konoko (her real class) at the origin facing +Z, the guards spawned.
+    /// </summary>
     public static LevelWorld World(AiClasses classes, BoxCollisionWorld collision, IReadOnlyList<CharacterPlacement> guards,
-        string main = "", IReadOnlyList<LevelDoor>? doors = null, LevelPieces? pieces = null, LevelCollision? faces = null)
+        string main = "", IReadOnlyList<LevelDoor>? doors = null, LevelPieces? pieces = null, LevelCollision? faces = null,
+        LevelNavigation? navigation = null)
     {
         var player = new CharacterPlacement(1, classes.PlayerClass, "konoko", "", Vector3.Zero, 0, CharacterFlags.IsPlayer, CharacterTeam.Konoko);
         string spawns = string.Concat(guards.Select(g => $"ai2_spawn {g.Name}\n"));
         var data = LevelWorlds.Data(new[] { $"func void main(void)\n{{\n{spawns}{main}\n}}" },
             placements: new[] { player }.Concat(guards).ToList(), objects: LevelWorlds.Objects(doors: doors), pieces: pieces,
             collision: faces, particles: classes.Particles, gameSounds: classes.GameSounds, setups: classes.Setups,
-            combatProfiles: classes.CombatProfiles);
+            combatProfiles: classes.CombatProfiles, navigation: navigation);
         var world = LevelWorlds.World(data, collision: collision);
         world.Start();
         return world;

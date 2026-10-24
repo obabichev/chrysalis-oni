@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Godot;
 using OniNextgen.Formats.Domain;
+using OniNextgen.Simulation;
 using SysVector2 = System.Numerics.Vector2;
 using SysVector3 = System.Numerics.Vector3;
 
@@ -11,7 +12,8 @@ namespace OniNextgen.Game;
 /// its floor, and the room connections as lines along their ghost quads' floor edges with a post at the midpoint.
 /// Built once on first use: one mesh per room (cells merged into runs along X), one mesh for the connections.
 /// A room draws only the cells whose centres lie in its own box (the two-cell margins overlap the neighbours);
-/// stair rooms are drawn on their stair plane.
+/// stair rooms are drawn on their stair plane. In Play a <see cref="NavLiveView"/> child adds the live overlay
+/// (milestone 5b-2: the door connections' state and the cells characters stamp).
 /// </summary>
 public static class NavGridView
 {
@@ -59,6 +61,7 @@ public static class NavGridView
             }
         }
         if (ConnectionMesh(navigation) is { } lines) root.AddChild(new MeshInstance3D { Mesh = lines, Name = "Connections" });
+        root.AddChild(new NavLiveView { Name = "Live" });
         return root;
     }
 
@@ -155,6 +158,94 @@ public static class NavGridView
         vertices.Add(Engine(b));
         colors.Add(color);
         colors.Add(color);
+    }
+
+    private static Vector3 Engine(SysVector3 p)
+    {
+        var e = OniSpace.ToEngine(p);
+        return new Vector3(e.X, e.Y, e.Z);
+    }
+}
+
+/// <summary>
+/// The live part of the Shift+F9 view in Play (ruling "Debug views"; <see cref="NavSystem"/>'s overlay): every door
+/// connection's floor edge with a post, coloured by what a route may do there now — red: no route crosses it (locked,
+/// jammed, or the locked side of a OneWay door), yellow: closed but a route may open it, green: open — each direction
+/// drawn a unit towards its own room, so a OneWay lock shows both colours; and the cells the characters stamp for
+/// planning (<see cref="NavSystem.Stamped"/>) as magenta crosses. Redrawn once per world tick while the view is shown;
+/// presentation only.
+/// </summary>
+public sealed partial class NavLiveView : Node3D
+{
+    public static readonly Color Blocked = new(1f, 0.15f, 0.15f), Closed = new(1f, 0.9f, 0.2f), Open = new(0.3f, 1f, 0.4f),
+        Stamp = new(1f, 0.3f, 1f);
+
+    private ImmediateMesh _mesh = null!;
+    private int _tick = -1;
+
+    public override void _Ready()
+    {
+        _mesh = new ImmediateMesh();
+        AddChild(new MeshInstance3D
+        {
+            Name = "Live lines", Mesh = _mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            MaterialOverride = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true,
+            },
+        });
+    }
+
+    /// <summary>Draws <paramref name="nav"/>'s live state at <paramref name="tick"/> (null or without navigation: nothing).</summary>
+    public void Sync(NavSystem? nav, int tick)
+    {
+        if (_mesh is null) return;
+        if (nav is not { Available: true })
+        {
+            if (_tick != -1) _mesh.ClearSurfaces();
+            _tick = -1;
+            return;
+        }
+        if (tick == _tick) return;
+        _tick = tick;
+        _mesh.ClearSurfaces();
+        _mesh.SurfaceBegin(Mesh.PrimitiveType.Lines);
+        int vertices = 0;
+        var graph = nav.Graph;
+        var lift = new SysVector3(0, 3, 0);
+        for (int c = 0; c < graph.Connections.Count; c++)
+        {
+            if (graph.DoorOn(c) is not { } door) continue;
+            var colour = !nav.MayCross(c, null) ? Blocked : door.Closed ? Closed : Open;
+            var connection = graph.Connections[c];
+            var room = graph.Rooms[connection.From];
+            var toward = (room.Min + room.Max) / 2 - connection.Midpoint;
+            toward.Y = 0;
+            toward = toward.LengthSquared() > 1e-6f ? SysVector3.Normalize(toward) : SysVector3.Zero;
+            Line(connection.EdgeA + lift + toward, connection.EdgeB + lift + toward, colour);
+            Line(connection.Midpoint + lift + toward, connection.Midpoint + toward + new SysVector3(0, 20, 0), colour);
+            vertices += 4;
+        }
+        foreach (var (index, cell) in nav.Stamped)
+        {
+            var room = graph.Rooms[index];
+            if (room.Grid is not { } grid) continue;
+            var centre = grid.CellCentre(cell.X, cell.Z);
+            float half = grid.CellSize * 0.4f, y = NavGridView.FloorY(room, centre) + 1.2f;
+            Line(new SysVector3(centre.X - half, y, centre.Y - half), new SysVector3(centre.X + half, y, centre.Y + half), Stamp);
+            Line(new SysVector3(centre.X - half, y, centre.Y + half), new SysVector3(centre.X + half, y, centre.Y - half), Stamp);
+            vertices += 4;
+        }
+        if (vertices == 0) Line(SysVector3.Zero, SysVector3.Zero, Colors.Transparent);   // a surface needs a vertex
+        _mesh.SurfaceEnd();
+    }
+
+    private void Line(SysVector3 from, SysVector3 to, Color colour)
+    {
+        _mesh.SurfaceSetColor(colour);
+        _mesh.SurfaceAddVertex(Engine(from));
+        _mesh.SurfaceSetColor(colour);
+        _mesh.SurfaceAddVertex(Engine(to));
     }
 
     private static Vector3 Engine(SysVector3 p)

@@ -1,8 +1,9 @@
-# Level 1 (EnvWarehouse) AI scenarios for scripts/ai-check.sh (milestone 5b-1, Task 13), run from save point 4 (past the
-# training; nobody is spawned yet). Our own step file in the playthrough language (OniNextgen.Simulation.Playthrough): it
-# names only the level's identifiers (characters, flags, doors, consoles, functions) and points in Oni units. Console
-# lines set each scenario up: a guard is spawned at its placement (or moved to a flag) and kept standing on its job
-# with the movement mode "stop" (it still perceives, turns and pursues: its errands run); Konoko is invincible.
+# Level 1 (EnvWarehouse) AI scenarios for scripts/ai-check.sh (milestone 5b-1, Task 13; the door stages amended in
+# 5b-2, Task 7; the navigation stages added in 5b-2, Task 11), run from save point 4 (past the training; nobody is
+# spawned yet). Our own step file in the playthrough language (OniNextgen.Simulation.Playthrough): it names only the
+# level's identifiers (characters, flags, doors, consoles, functions) and points in Oni units. Console lines set each
+# scenario up: a guard is spawned at its placement (or moved to a flag) and kept standing on its job with the movement
+# mode "stop" (it still perceives, turns and pursues: its errands run); Konoko is invincible.
 
 stage sneak: walking up behind a standing guard
 console chr_invincible 0 1
@@ -44,15 +45,42 @@ input forward:20t,punch:3t,wait:30t,punch:3t,wait:30t,kick:3t,wait:60t,punch:3t,
 wait ticks 400
 
 stage gunshot behind the door
-# gunfire (radius 300) passes the door at double length: heard from 150
+# gunfire (radius 300) passes the closed door, the path beyond it at double length: heard; but no route leads through
+# the locked door (milestone 5b-2, ruling "Pursuit distance by path"): a glance, no pursuit
 console chr_giveweapon 0 w1_tap
 input wait:30t,fire:3t,wait:10t
-wait aware Bay1_Thug_1 pursuit within 300
+wait aware Bay1_Thug_1 glance within 300
 
-stage the investigation ends
-wait aware Bay1_Thug_1 job within 6000   # it cannot reach her through the locked door; the contact is forgotten
+stage the glance ends
+wait aware Bay1_Thug_1 job within 600    # the 120-tick glance, then (still no route) back to its job
+
+stage chase through the closed unlocked door
+console door_unlock 16
+input wait:30t,fire:3t,wait:10t
+wait aware Bay1_Thug_1 pursuit within 300
+wait aware Bay1_Thug_1 combat within 900 # it runs to door 16, the door opens as it comes, it fights her
 console chr_delete Bay1_Thug_1
 console chr_delete Bay2_Thug_1
+
+stage around the crates
+# Milestone 5b-2: a guard sent from flag 51 to flag 52 (one room, 139 units apart), whose straight line runs into a
+# crate stack (the 5a mover ran into such stacks and was skipped by the unstick rule), walks round it on its route (about
+# 180 units): done, no unstick, no wall run
+console ai2_spawn Final_Thug_1
+console ai2_makeignoreplayer Final_Thug_1 1
+console chr_teleport Final_Thug_1 51
+console ai2_movetoflag Final_Thug_1 52
+wait route Final_Thug_1 done within 900
+console chr_delete Final_Thug_1
+
+stage up the stairs
+# from flag 68 (50 units up) through stair rooms to flag 70 (100 units up); the straight line crosses walls
+console ai2_spawn Final_Thug_2
+console ai2_makeignoreplayer Final_Thug_2 1
+console chr_teleport Final_Thug_2 68
+console ai2_movetoflag Final_Thug_2 70
+wait route Final_Thug_2 done within 1800
+console chr_delete Final_Thug_2
 
 stage alarm console
 # Console 6's events are the level's alarm_trig and ActivateAlarm 4. The level's script spawns the two group-4 strikers
@@ -68,3 +96,15 @@ use
 wait function alarm_trig within 300
 wait aware Alarm_Bay4_Striker_2 combat within 3000
 wait aware Alarm_Bay4_Striker_1 high within 600
+
+stage alarm run
+# Milestone 5b-2: a striker runs (ai2_doalarm) from its placement near flag 99 up through 13 rooms and doors 110 and 88
+# to the alarm console 9 (activated first: an inactive console is no alarm) and uses it: the console's event
+# (open_warehouse) runs
+console console_activate 9
+wait active 9 within 5
+console ai2_spawn Bay6_Striker_1b
+console ai2_makeignoreplayer Bay6_Striker_1b 1
+console ai2_doalarm Bay6_Striker_1b 9
+wait function open_warehouse within 2400
+wait route Bay6_Striker_1b done within 60

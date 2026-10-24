@@ -35,7 +35,9 @@ public readonly record struct AiDecision(AiState State, Vector3? MoveTo, bool Ru
 /// there if its alert is at least the CHAR's investigate level and the contact within the pursuit distance, else it
 /// forgets. New knowledge about the focus while glancing or pursuing, or a new, more important contact, sends it there
 /// at once (also mid-glance) if its alert is high enough and it is within the pursuit distance of where it left its
-/// job [L]; knowledge about a lesser contact changes nothing (our fix). Reaching the contact (within <see cref="ArriveDistance"/>) starts a <see cref="LookAroundTicks"/> look-around;
+/// job [L]; knowledge about a lesser contact changes nothing (our fix). These distances are route lengths on the room
+/// graph (<see cref="PathDistance"/>, 5b-2): no route to the contact means no pursuit, no route back to the job does not
+/// stop one [L]. Reaching the contact (within <see cref="ArriveDistance"/>) starts a <see cref="LookAroundTicks"/> look-around;
 /// then, if it would still pursue (alert and distance from where it left its job), the CHAR's pursuit mode for the
 /// contact's strength and alert takes over; a forgotten contact runs the lost behaviour (return to the job, keep
 /// looking, or run for an alarm if it was ever certain of the enemy). A contact's decay pauses while the AI goes to it
@@ -160,6 +162,12 @@ public sealed class AiBrain
 
     /// <summary>Whether the body can play an animation of that type now (null: yes); a startle it cannot play does not happen [L].</summary>
     public Func<AnimationType, bool>? CanPlay { get; set; }
+
+    /// <summary>
+    /// The route length from a point to another for its body, at most the limit (null: no route within it; ruling
+    /// "Pursuit distance by path", <see cref="NavSystem.PathDistance"/>); null: straight lines (no navigation, 5b-1).
+    /// </summary>
+    public Func<Vector3, Vector3, float, float?>? PathDistance { get; set; }
 
     /// <summary>R-Startle: it startled less than <see cref="StartledTicks"/> ago and does not fight: it looks every 4 ticks.</summary>
     public bool Startled => _startledAt >= 0 && Clock - _startledAt < StartledTicks && State != AiState.Combat;
@@ -725,17 +733,28 @@ public sealed class AiBrain
         return true;
     }
 
-    /// <summary>Whether it would pursue its focus [L]: alert at least the investigate level and within the pursuit distance.</summary>
+    /// <summary>
+    /// Whether it would pursue its focus [L]: alert at least the investigate level and within the pursuit distance (by
+    /// <see cref="PathDistance"/> when it has one).
+    /// </summary>
     private bool DesirePursuit(Check check)
     {
         if (Focus is { Priority: ContactPriority.Forced }) return true;   // the script's order stands
         if (Alert.Level < Profile.InvestigateAlert) return false;
         float limit = Profile.Combat.PursuitDistance;
         if (limit <= 0) return true;   // pursuit distance 0: always
-        // 5b-1: straight-line distances (5b-2: path distances). After arriving, or for new knowledge while glancing or
-        // pursuing, measured from where it left its job [L]; before, from where it stands to the contact.
-        if (check is Check.PostArrival or Check.ChangeTarget) return _jobLocation is not { } job || Vector3.Distance(Here, job) < limit;
-        return Focus is { } f && Vector3.Distance(Here, f.LastKnown) < limit;
+        // [L] After arriving, or for new knowledge while glancing or pursuing: from where it stands back to where it left
+        // its job, and no route back pursues too; before: from where it stands to the contact, only along a route.
+        // Path distances on the room graph (5b-2); straight lines without navigation (5b-1).
+        if (check is Check.PostArrival or Check.ChangeTarget)
+        {
+            if (_jobLocation is not { } job) return true;
+            if (PathDistance is null) return Vector3.Distance(Here, job) < limit;
+            return PathDistance(Here, job, float.PositiveInfinity) is not { } back || back < limit;
+        }
+        if (Focus is not { } f) return false;
+        if (PathDistance is null) return Vector3.Distance(Here, f.LastKnown) < limit;
+        return PathDistance(Here, f.LastKnown, limit) is { } way && way < limit;
     }
 
     /// <summary>The lost behaviour [L]: an alarm run if it was certain of the enemy and finds a console, else the job.</summary>

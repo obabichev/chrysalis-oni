@@ -21,7 +21,10 @@ namespace OniNextgen.Simulation;
 /// waits in that command, e.g. <c>chr_wait_animtype</c>: the lesson is ready for the move; not the stall the last such
 /// wait saw), <c>enabled VOLUME</c> (the trigger volume is enabled), <c>active CONSOLE</c> (the console can be used:
 /// active and not used), <c>aware CHARACTER KEYWORD</c> (the scripted AI's awareness, alert or state: see
-/// <see cref="AwareKeywords"/>; false while the character is gone, dead or not a scripted AI).</item>
+/// <see cref="AwareKeywords"/>; false while the character is gone, dead or not a scripted AI), <c>route CHARACTER
+/// done</c> (milestone 5b-2: the scripted AI walks no order any more: no path but its job, no pursuit errand, no alarm
+/// run, and no <c>nopath</c> line for it since the wait began) and <c>route CHARACTER nopath</c> (a <c>nopath</c> line for
+/// it since the wait began).</item>
 /// <item><c>hold CHARACTER KEYWORD for TICKS</c>: a watch that starts now and lasts TICKS ticks while the steps after it
 /// run: the run fails, naming the hold's line, on the first tick the condition (as <c>wait aware</c>) does not hold, and
 /// it finishes only when every hold has run out.</item>
@@ -85,14 +88,17 @@ public sealed class Playthrough
     private static readonly HashSet<string> Conditions = new(StringComparer.Ordinal)
     {
         "volume", "objective", "function", "dead", "alive", "level", "ticks", "modal", "nomodal", "input", "skippable", "stalled",
-        "enabled", "active", "aware",
+        "enabled", "active", "aware", "route",
     };
+
+    /// <summary>The keywords of <c>wait route</c> (milestone 5b-2, the ai-check's navigation stages).</summary>
+    public static readonly IReadOnlyList<string> RouteKeywords = new[] { "done", "nopath" };
 
     private readonly List<Step> _steps;
     // The functions entered, with the step running when they were (a function wait counts those from _since on: the
     // last wait on something else than a function, or skip).
     private readonly Dictionary<string, int> _entered = new(StringComparer.Ordinal);
-    private int _index, _stepTicks, _ticks, _errors, _since;
+    private int _index, _stepTicks, _ticks, _errors, _since, _pathErrorsBefore;
     private float _yaw;
     private string? _lastStall;
     private LevelWorld? _world;
@@ -232,10 +238,12 @@ public sealed class Playthrough
     private static Step Wait(int n, string stage, string[] words)
     {
         if (words.Length < 2 || !Conditions.Contains(words[1])) throw new FormatException($"unknown wait condition '{string.Join(' ', words.Skip(1))}'");
-        int argc = words[1] switch { "modal" or "nomodal" or "input" or "skippable" => 0, "aware" => 2, _ => 1 };
-        if (words[1] == "aware" && words.Length < 4) throw new FormatException("wait aware needs a character and a keyword");
+        int argc = words[1] switch { "modal" or "nomodal" or "input" or "skippable" => 0, "aware" or "route" => 2, _ => 1 };
+        if (words[1] is "aware" or "route" && words.Length < 4) throw new FormatException($"wait {words[1]} needs a character and a keyword");
         if (words.Length < 2 + argc) throw new FormatException($"wait {words[1]} needs a value");
         if (words[1] == "aware") Keyword(words[3]);
+        if (words[1] == "route" && !RouteKeywords.Contains(words[3]))
+            throw new FormatException($"unknown route keyword '{words[3]}' (known: {string.Join(", ", RouteKeywords)})");
         if (words[1] is "objective" or "level" or "ticks" or "active" && Int(words[2]) < 0) throw new FormatException($"bad number '{words[2]}'");
         int timeout = TimeoutOf(words, 2 + argc);
         if (words[1] == "ticks") timeout = Math.Max(timeout, Int(words[2]) + 1);
@@ -443,6 +451,9 @@ public sealed class Playthrough
                 return world.Consoles.WithId(Int(value)).Any(c => c.Ready);
             case "aware":
                 return Aware(world, value, step.Args[2]);
+            case "route":
+                if (_stepTicks == 0) _pathErrorsBefore = world.Brains.PathErrors.Count;
+                return Route(world, value, step.Args[2]);
             case "stalled":
                 // A new stall: not the one the last such wait saw (that lesson may still be waiting for its move).
                 var stall = world.Scripts.Tasks.Where(t => t.State == ScriptTaskState.Stalled && t.StalledOn is { } on
@@ -472,6 +483,17 @@ public sealed class Playthrough
             "lull" or "low" or "medium" or "high" => brain.Ai.Alert.Level >= Enum.Parse<CharacterAlert>(keyword, ignoreCase: true),
             _ => brain.State == Enum.Parse<AiState>(keyword, ignoreCase: true),
         };
+    }
+
+    /// <summary>
+    /// <c>wait route</c>: <c>nopath</c> once a <c>nopath</c> line names the character since the wait began; <c>done</c>
+    /// while its scripted AI walks no order (only its job or nothing, no errand, no alarm run) and no such line came.
+    /// </summary>
+    private bool Route(LevelWorld world, string name, string keyword)
+    {
+        bool failed = world.Brains.PathErrors.Skip(_pathErrorsBefore).Any(l => l.StartsWith($"nopath {name} ", StringComparison.Ordinal));
+        if (keyword == "nopath") return failed;
+        return !failed && Brain(world, name) is { Errand: null, Alarm: null } brain && (brain.Current is null || brain.OnJob);
     }
 
     /// <summary>What a broken hold reports: awareness, state and alert, or that the character is gone.</summary>

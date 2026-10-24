@@ -19,9 +19,14 @@ namespace OniNextgen.Simulation;
 /// animations) and turns away; the AI's callouts are said through <see cref="SoundState.Callout"/>. <c>ai2_attack</c>
 /// is the AI's forced target (<see cref="AiBrain.Force"/>): it fights it even on an IgnorePlayer point. Knocked down,
 /// it gets up the sparring brain's way. A revived character starts its job again. R-Alarm (5a stand-in):
-/// <c>ai2_doalarm</c>, or the AI's FindAlarm, sends it running straight to a console's marker (an errand like
+/// <c>ai2_doalarm</c>, or the AI's FindAlarm, sends it running to a console's marker (an errand like
 /// <c>ai2_dopath</c>); on arrival it uses the console (<see cref="Consoles.Use"/>) and goes back to its job; after
-/// <see cref="AlarmGiveUpTicks"/> ticks it gives up. Path finding is milestone 5b-2.
+/// <see cref="AlarmGiveUpTicks"/> ticks it gives up. R-Nav (5b-2): every path leg is routed (<see cref="PathFollower"/>
+/// on <see cref="NavMover"/>); a pursuit's moving point keeps its errand and moves its goal; a pursuit errand with a
+/// path error ends where the AI stands as if arrived (logged as <c>nopath</c>); skipped points and wall runs are logged;
+/// the AI's pursuit checks measure route lengths (<see cref="AiBrain.PathDistance"/>); <c>ai2_movetoflag</c> is a
+/// one-point errand like <c>ai2_dopath</c>; an alarm run goes to the console chosen by route length
+/// (<see cref="ScriptedBrains.NearestAlarm"/>) and is given up at its first path error.
 /// </summary>
 public sealed class ScriptedBrain : IBrain
 {
@@ -50,6 +55,8 @@ public sealed class ScriptedBrain : IBrain
         Ai = new AiBrain(AiProfile.For(character, world))
         {
             Body = character.Fighter, StartAlarm = StartAlarm, Speak = Say, CanPlay = CanPlay,
+            // Ruling "Pursuit distance by path": route lengths with its own door rules; straight lines without navigation.
+            PathDistance = world.Nav.Available ? (from, to, limit) => world.Nav.PathDistance(from, to, limit, character.Fighter) : null,
         };
         var moves = character.Fighter.Moves;
         _panicAnimations = moves.Candidates(AnimationState.Standing, AnimationType.Stand, AnimationVarient.Panic)
@@ -122,6 +129,18 @@ public sealed class ScriptedBrain : IBrain
         Follow(path);
         _currentIsJob = false;
     }
+
+    /// <summary>
+    /// <c>ai2_movetoflag</c> [L]: replaces the current state with a route to <paramref name="flag"/> (path
+    /// <c>movetoflag &lt;id&gt;</c>: one MoveToFlag point, or MoveAndFaceFlag with <paramref name="face"/>, turning to the
+    /// flag's facing on arrival), as <see cref="DoPath"/> does: once there it returns to its job.
+    /// </summary>
+    public void MoveToFlag(FlagObject flag, bool face) => DoPath(FlagPath(flag, face));
+
+    /// <summary>The one-point path of <c>ai2_movetoflag</c> (an AI's or the player's).</summary>
+    internal static PatrolPath FlagPath(FlagObject flag, bool face) =>
+        new(0, $"movetoflag {flag.FlagId}", -1, false,
+            new[] { new PathPoint(face ? PathPointType.MoveAndFaceFlag : PathPointType.MoveToFlag, Flag: flag.FlagId) });
 
     /// <summary>
     /// R-Alarm: replaces the current state with a run (path <c>alarm &lt;id&gt;</c>: run mode, then the console's marker),
@@ -243,6 +262,15 @@ public sealed class ScriptedBrain : IBrain
             return CombatIntent.None;
         }
         var move = Current.Step(_world, self);
+        if (Alarm is not null && Current.Nav is { State: NavMoveState.Failed })
+        {
+            // Ruling "Path errors": an alarm run with a path error is given up (logged); back to the job.
+            _world.Brains.ReportPathError(Character, Current.Path, Current.Index);
+            EndAlarm();
+            StartJob();
+            Activity = Current?.Activity ?? "idle";
+            return CombatIntent.None;
+        }
         if (Current.Finished && Alarm is { } alarm)
         {
             // R-Alarm: arrived (or the point was skipped as stuck): use the console, then the job.
@@ -266,21 +294,41 @@ public sealed class ScriptedBrain : IBrain
         return new CombatIntent(move);
     }
 
-    /// <summary>A pursuit's errand to <paramref name="to"/> (a new one when the point moves); its end is the AI's arrival.</summary>
+    /// <summary>
+    /// A pursuit's errand to <paramref name="to"/>; when the point moves, the errand keeps its route and moves its goal
+    /// (ruling "Following" (c)). Its end is the AI's arrival, and so is a path error (ruling "Path errors": a locked door
+    /// ends the chase where the AI stands, logged as <c>nopath</c>).
+    /// </summary>
     private MovementIntent GoTo(Fighter self, Vector3 to, bool run)
     {
-        if (_errand is null || _errandTo != to)
+        var mode = run ? PathMovementMode.Run : PathMovementMode.Walk;
+        if (_errand is null)
         {
             var path = new PatrolPath(0, PursuitPath, -1, false, new[]
             {
-                new PathPoint(PathPointType.MovementMode, Value: (int)(run ? PathMovementMode.Run : PathMovementMode.Walk)),
+                new PathPoint(PathPointType.MovementMode, Value: (int)mode),
                 new PathPoint(PathPointType.MoveThroughPoint, Distance: AiBrain.ArriveDistance, Point: to),
             });
             _errand = new PathFollower(path, _world.Data.Objects.Flags);
-            _errand.Unstuck += (p, index) => _world.Brains.ReportUnstuck(Character, p, index);
+            Watch(_errand);
             _errandTo = to;
         }
+        else if (_errandTo != to)
+        {
+            _errand.Mode = mode;
+            _errand.Retarget(to);
+            _errandTo = to;
+        }
+        // Ruling "Avoidance": the one it chases is never stepped round nor stamped for its searches.
+        if (_errand.Nav is { } mover) mover.Ignore = Ai.CombatTarget ?? Ai.Focus?.Character;
         var move = _errand.Step(_world, self);
+        if (_errand.Nav is { State: NavMoveState.Failed } && !_errand.Finished)
+        {
+            _world.Brains.ReportPathError(Character, _errand.Path, _errand.Index);
+            _arrived = true;
+            DropErrand();
+            return MovementIntent.None;
+        }
         if (_errand.Finished)
         {
             _arrived = true;
@@ -302,8 +350,17 @@ public sealed class ScriptedBrain : IBrain
         return Character.Fighter.Moves.Candidates(c.State, type, c.Varient).Count > 0;
     }
 
+    /// <summary>
+    /// Ends the pursuit errand. Its mover forgets the chase target and the doors it gave up (both are kept per character
+    /// in <see cref="NavSystem"/>), so a door jammed during the chase counts again for later routes and pursuit checks.
+    /// </summary>
     private void DropErrand()
     {
+        if (_errand?.Nav is { } mover)
+        {
+            mover.Ignore = null;
+            mover.Reset();
+        }
         _errand = null;
         _errandTo = null;
     }
@@ -311,9 +368,7 @@ public sealed class ScriptedBrain : IBrain
     /// <summary>FindAlarm: a run to the nearest ready alarm console, as <c>ai2_doalarm</c> without one (false: none).</summary>
     private bool StartAlarm()
     {
-        var at = Character.Fighter.Position;
-        if (_world.Consoles.All.Where(k => k.IsAlarm && k.Ready).MinBy(k => Vector3.DistanceSquared(k.Console.Marker, at)) is not { } console)
-            return false;
+        if (_world.Brains.NearestAlarm(Character.Fighter) is not { } console) return false;
         DoAlarm(console);
         return true;
     }
@@ -334,17 +389,28 @@ public sealed class ScriptedBrain : IBrain
     private void Follow(PatrolPath path)
     {
         Current = new PathFollower(path, _world.Data.Objects.Flags) { Mode = _mode };
-        Current.Unstuck += (p, index) => _world.Brains.ReportUnstuck(Character, p, index);
+        Watch(Current);
+    }
+
+    /// <summary>The logs of a path being followed: unsticks (straight only), 4-error skips and wall runs.</summary>
+    private void Watch(PathFollower follower)
+    {
+        follower.Unstuck += (p, index) => _world.Brains.ReportUnstuck(Character, p, index);
+        follower.PathSkipped += (p, index) => _world.Brains.ReportPathError(Character, p, index);
+        follower.WallRun += () => _world.Brains.ReportWallRun(Character, follower.Activity);
     }
 }
 
 /// <summary>
 /// The scripted brains' commands and bookkeeping (R-Path, R-Alarm): <c>ai2_dopath</c>, <c>ai2_doalarm</c>,
-/// <c>ai2_setjobstate</c>, <c>ai2_setmovementmode</c>, <c>ai2_makeignoreplayer</c>, <c>ai2_passive</c> (and its names
-/// <c>chr_neutral</c>, <c>chr_freeze</c>), <c>ai2_allpassive</c> and <c>ai2_attack</c> (<see cref="AiBrain.Force"/>).
-/// Commands on a character without a scripted brain (the player) do nothing, as most <c>ai2_*</c> commands ignore her
-/// [L]. A revived character's brain restarts its job; every skipped path point is logged as
-/// <c>unstick &lt;character&gt; &lt;path&gt; #&lt;point&gt;</c> (the ruling "Routes": 5b's first path-finding test set).
+/// <c>ai2_movetoflag</c>, <c>ai2_setjobstate</c>, <c>ai2_setmovementmode</c>, <c>ai2_makeignoreplayer</c>,
+/// <c>ai2_passive</c> (and its names <c>chr_neutral</c>, <c>chr_freeze</c>), <c>ai2_allpassive</c> and <c>ai2_attack</c>
+/// (<see cref="AiBrain.Force"/>). Commands on a character without a scripted brain (the player) do nothing, as most
+/// <c>ai2_*</c> commands ignore her [L]; <c>ai2_movetoflag</c> moves her under <c>ai2_takecontrol 1</c>
+/// (<see cref="LevelWorld.MovePlayerTo"/>). A revived character's brain restarts its job; every path point skipped walking straight is logged as
+/// <c>unstick &lt;character&gt; &lt;path&gt; #&lt;point&gt;</c> (the ruling "Routes": 5b's first path-finding test set),
+/// every path error that skips a point or ends a pursuit as <c>nopath &lt;character&gt; &lt;path&gt; #&lt;point&gt;</c>
+/// and every wall run (R-Nav, ruling "Wall runs") as <c>wallrun &lt;character&gt; &lt;activity&gt;</c>.
 /// </summary>
 public sealed class ScriptedBrains : ILevelSystem
 {
@@ -353,7 +419,7 @@ public sealed class ScriptedBrains : ILevelSystem
         new[] { "by_alert_level", "stop", "crouch", "creep", "walk_noaim", "walk", "run_noaim", "run" };
 
     private readonly LevelWorld _world;
-    private readonly List<string> _unsticks = new();
+    private readonly List<string> _unsticks = new(), _pathErrors = new(), _wallRuns = new();
 
     public ScriptedBrains(LevelWorld world)
     {
@@ -363,6 +429,12 @@ public sealed class ScriptedBrains : ILevelSystem
 
     /// <summary>Every <c>unstick …</c> line so far.</summary>
     public IReadOnlyList<string> Unsticks => _unsticks;
+
+    /// <summary>Every <c>nopath …</c> line so far.</summary>
+    public IReadOnlyList<string> PathErrors => _pathErrors;
+
+    /// <summary>Every <c>wallrun …</c> line so far.</summary>
+    public IReadOnlyList<string> WallRuns => _wallRuns;
 
     public void Register(CommandRegistry commands)
     {
@@ -399,9 +471,8 @@ public sealed class ScriptedBrains : ILevelSystem
             ConsoleState? console;
             if (id == 0)
             {
-                // The nearest ready alarm console [L]; none: nothing happens.
-                console = _world.Consoles.All.Where(k => k.IsAlarm && k.Ready)
-                    .MinBy(k => Vector3.DistanceSquared(k.Console.Marker, ch.Fighter.Position));
+                // The nearest ready alarm console by route [L]; none: nothing happens.
+                console = NearestAlarm(ch.Fighter);
             }
             else if (_world.Consoles.WithId(id).FirstOrDefault() is not { } first)
             {
@@ -411,6 +482,29 @@ public sealed class ScriptedBrains : ILevelSystem
             else console = first.Ready ? first : null;   // an inactive or used console is no alarm to run to [L]
             if (console is not null) brain.DoAlarm(console);
         }));
+        // [L] dump_docs: an AI is sent along a route to the flag (an errand, as ai2_dopath); the player only under
+        // ai2_takecontrol 1 (else a console line and nothing); "setfacing" turns it to the flag's facing on arrival.
+        commands.Register("ai2_movetoflag", $"{Who} flag_id:int [setfacing:string{{\"setfacing\"}} | ]", c =>
+        {
+            if (_world.Characters.Find(c.Arg(0)) is not { } ch)
+            {
+                c.Missing("character", c.Str(0));
+                return CommandResult.Done();
+            }
+            if (!_world.Data.Objects.Flags.TryGetValue(c.Int(1), out var flag))
+            {
+                c.Missing("flag", c.Int(1).ToString(CultureInfo.InvariantCulture));
+                return CommandResult.Done();
+            }
+            bool face = c.Has(2) && c.Str(2) == "setfacing";
+            if (ch.Brain is ScriptedBrain brain) brain.MoveToFlag(flag, face);
+            else if (ch.Fighter == _world.Player)
+            {
+                if (_world.TakeControl) _world.MovePlayerTo(flag, face);
+                else c.Warn("cannot move player character without first using ai2_takecontrol 1");
+            }
+            return CommandResult.Done();
+        });
         commands.Register("ai2_attack", $"{Who} [target_name:string | target_script_id:int]", c => With(c, (_, brain) =>
         {
             if (_world.Characters.Find(c.Arg(1)) is { } target) brain.Ai.Force(target.Fighter);
@@ -436,14 +530,56 @@ public sealed class ScriptedBrains : ILevelSystem
             hasher.Add(brain.ForcedTarget?.Id ?? -1);
             hasher.Add(brain.Alarm?.Id ?? -1);
             hasher.Add(brain.Errand?.Index ?? -1);
+            Hash(hasher, brain.Current?.Nav);
+            Hash(hasher, brain.Errand?.Nav);
         }
     }
 
-    /// <summary>The ruling "Routes": a skipped point is logged and kept.</summary>
-    internal void ReportUnstuck(ScriptCharacter character, PatrolPath path, int index)
+    private static void Hash(StateHasher hasher, NavMover? mover)
     {
-        string line = $"unstick {character.Name} {path.Name} #{index}";
-        _unsticks.Add(line);
+        if (mover is null) hasher.Add(-1);
+        else mover.Hash(hasher);
+    }
+
+    /// <summary>
+    /// R-Alarm (ruling "Alarm runs" [L]): the nearest ready alarm console for <paramref name="who"/> by route length
+    /// within its combat profile's alarm search distance (the built-in profile's for a character without one); consoles
+    /// without a route, or beyond it, are skipped; equal lengths go to the nearer by line, then to the first in object
+    /// order. Without navigation: by straight distance within the search distance. Null: none.
+    /// </summary>
+    public ConsoleState? NearestAlarm(Fighter who)
+    {
+        float limit = (_world.Characters.Of(who)?.Brain as ScriptedBrain)?.Ai.Profile.Combat.Alarm.SearchDistance
+                      ?? CombatProfile.BuiltIn.Alarm.SearchDistance;
+        ConsoleState? best = null;
+        float bestPath = float.PositiveInfinity, bestLine = float.PositiveInfinity;
+        foreach (var console in _world.Consoles.All)
+        {
+            if (!console.IsAlarm || !console.Ready) continue;
+            float line = Vector3.Distance(who.Position, console.Console.Marker);
+            float? path = _world.Nav.Available ? _world.Nav.PathDistance(who.Position, console.Console.Marker, limit, who)
+                : line <= limit ? line : null;
+            if (path is not { } d || d > bestPath || d == bestPath && line >= bestLine) continue;
+            (best, bestPath, bestLine) = (console, d, line);
+        }
+        return best;
+    }
+
+    /// <summary>The ruling "Routes": a skipped point is logged and kept.</summary>
+    internal void ReportUnstuck(ScriptCharacter character, PatrolPath path, int index) =>
+        Report(_unsticks, $"unstick {character.Name} {path.Name} #{index}");
+
+    /// <summary>The ruling "Path errors": a point skipped after four path errors, or a pursuit ended by one.</summary>
+    internal void ReportPathError(ScriptCharacter character, PatrolPath path, int index) =>
+        Report(_pathErrors, $"nopath {character.Name} {path.Name} #{index}");
+
+    /// <summary>The ruling "Wall runs": 60 ticks of moving into a wall without progress, once per point.</summary>
+    internal void ReportWallRun(ScriptCharacter character, string activity) =>
+        Report(_wallRuns, $"wallrun {character.Name} {activity}");
+
+    private void Report(List<string> lines, string line)
+    {
+        lines.Add(line);
         _world.Log.Output?.Invoke(line);
     }
 

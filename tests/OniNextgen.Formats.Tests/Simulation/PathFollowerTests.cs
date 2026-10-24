@@ -314,4 +314,30 @@ public class PathFollowerTests
         keep.Resume(new Vector2(-250, 40));
         Assert.Equal(0, keep.Index);
     }
+
+    [Fact]
+    public void ReturnToNearest_and_movement_modes_keep_their_meaning_on_nav()
+    {
+        // A hall (x 0..116, z 0..44) with navigation: the walker routes, and modes and ReturnToNearest work as on 5a's straight lines.
+        var nav = NavWorlds.FromMap(4, Enumerable.Repeat(new string('.', 30), 12).ToArray());
+        var points = new[] { new Vector3(20, 0, 8), new Vector3(60, 0, 8), new Vector3(100, 0, 8) };
+        foreach (var (mode, walk) in new[] { (PathMovementMode.Walk, true), (PathMovementMode.Run, false) })
+        {
+            var path = Path("n", 1, true, new[] { Mode(mode) }.Concat(points.Select(p => new PathPoint(P.MoveToPoint, Point: p))).ToArray());
+            var walker = SpawnTests.Placement(2, "walker", team: CharacterTeam.TCTF) with { Position = new Vector3(4, 0, 30) };
+            var world = NavWorlds.World(nav, new Vector3(-400, 0, -400), new[] { walker });
+            var fighter = world.Characters.Find(BslValue.Of("walker"))!;
+            var follower = Follow(world, fighter, path);
+            Run(world, 10);
+            Assert.Equal((NavMoveState.Walking, walk, false), (follower.Nav!.State, fighter.Fighter.Intent.Move.Walk, fighter.Fighter.Intent.Move.Crouch));
+            Assert.True(fighter.Fighter.Intent.Move.Moving);
+
+            follower.Resume(new Vector2(96, 30));
+            Assert.Equal(3, follower.Index);   // the point nearest to (96, 30)
+            Assert.Equal((NavMoveState.Idle, 0), (follower.Nav.State, follower.Nav.Plans));
+            world.Step();
+            Assert.Equal(1, follower.Nav.Plans);
+            Assert.Equal(points[2], follower.Nav.Route!.Goal);
+        }
+    }
 }

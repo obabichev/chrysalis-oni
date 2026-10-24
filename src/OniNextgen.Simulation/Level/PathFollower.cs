@@ -9,10 +9,14 @@ namespace OniNextgen.Simulation;
 /// One character's walk along a patrol path (scripted-characters.md §4, §6; R-Path, R-Move, R-Arrive, R-Guard; spec
 /// §7.3 and the ruling "Routes"). Instant points (movement mode, lock-in, loops, script starts, looks and scans) run and
 /// fall through in the same tick; blocking points (moves, pauses, guards, waiting scripts) hold the path until they are
-/// done. Between points the character walks or runs straight at the target with the normal controller and its wall
-/// sliding; when it has not come 2 units closer in 120 ticks the point is skipped at once (<see cref="Unstuck"/>). A
-/// point whose flag the level lacks is skipped with a missing-object warning. Looks, glances and scans are instant
-/// no-ops (no head aim exists in 5a): a guard turns to its flag's facing and waits.
+/// done. Between points the character follows a route (R-Nav, <see cref="NavMover"/>, made on its first move): rooms,
+/// grid waypoints, re-plans; the route's end counts as arrival (a goal in blocked cells ends at the nearest free cell);
+/// <see cref="NavMover.MaxPathErrors"/> path errors on one point skip it (<see cref="PathSkipped"/>, the original's
+/// patrol rule). Where there is no route to follow (a level without navigation, a character outside every room) it walks
+/// or runs straight at the target with the normal controller and its wall sliding, and when it has not come 2 units
+/// closer in 120 ticks the point is skipped at once (<see cref="Unstuck"/>; 5a's rule, kept only there). A point whose
+/// flag the level lacks is skipped with a missing-object warning. Looks, glances and scans are instant no-ops (no head
+/// aim exists in 5a): a guard turns to its flag's facing and waits.
 /// </summary>
 public sealed class PathFollower
 {
@@ -40,7 +44,10 @@ public sealed class PathFollower
         _flags = flags;
     }
 
-    public PatrolPath Path { get; }
+    public PatrolPath Path { get; private set; }
+
+    /// <summary>The route follower of the current move (null before the first move, and on a level without navigation).</summary>
+    public NavMover? Nav { get; private set; }
 
     /// <summary>The point being worked on.</summary>
     public int Index { get; private set; }
@@ -63,8 +70,17 @@ public sealed class PathFollower
     /// <summary>For the labels: <c>path patrol_56 #3</c>.</summary>
     public string Activity => Finished ? $"path {Path.Name} done" : $"path {Path.Name} #{Index}";
 
-    /// <summary>A point was skipped because the character made no progress towards it (the path and the point's index).</summary>
+    /// <summary>
+    /// A point was skipped because the character made no progress towards it walking straight (the path and the point's
+    /// index): only where it has no route (5a's rule).
+    /// </summary>
     public event Action<PatrolPath, int>? Unstuck;
+
+    /// <summary>A point was skipped after <see cref="NavMover.MaxPathErrors"/> path errors (the path and the point's index).</summary>
+    public event Action<PatrolPath, int>? PathSkipped;
+
+    /// <summary>The route follower logged a wall run on the current point (the ruling "Wall runs").</summary>
+    public event Action? WallRun;
 
     /// <summary>
     /// One tick of the path for <paramref name="self"/>: runs the instant points, then works on the blocking one and
@@ -225,8 +241,9 @@ public sealed class PathFollower
     }
 
     /// <summary>
-    /// R-Move: towards <paramref name="target"/> until within <paramref name="distance"/> (horizontally); then, when
-    /// <paramref name="advance"/>, the next point (null: the caller goes on in this tick). Skips the point when stuck.
+    /// R-Move: towards <paramref name="target"/> until within <paramref name="distance"/> (horizontally) or at the route's
+    /// end; then, when <paramref name="advance"/>, the next point (null: the caller goes on in this tick). On a route it
+    /// skips the point after <see cref="NavMover.MaxPathErrors"/> path errors; walking straight, when stuck.
     /// </summary>
     private MovementIntent? Move(LevelWorld world, Fighter self, Vector3 target, float distance, bool advance = true)
     {
@@ -238,6 +255,31 @@ public sealed class PathFollower
             return null;
         }
         if (Mode == PathMovementMode.Stop) return MovementIntent.None;
+        if (world.Nav.Available)
+        {
+            if (Gait(self, out bool walking, out bool crouching) is { } crouchFirst) return crouchFirst;
+            if (Nav is null)
+            {
+                Nav = new NavMover(world, self);
+                Nav.WallRun += () => WallRun?.Invoke();
+            }
+            var routed = Nav.Step(target, distance, walking, crouching);
+            switch (Nav.State)
+            {
+                case NavMoveState.Arrived:
+                    if (advance) Next();
+                    return null;
+                case NavMoveState.Failed when Nav.PathErrors >= NavMover.MaxPathErrors:
+                    int skipped = Index;
+                    Next();
+                    PathSkipped?.Invoke(Path, skipped);
+                    return null;
+                case not NavMoveState.Straight:
+                    return routed;
+            }
+        }
+        else world.Nav.WarnUnavailable(world.NameOf(self));
+        // Straight (5a, the ruling "Path errors": no navigation or outside every room): the unstick rule.
         if (d < _best - StuckProgress || float.IsPositiveInfinity(_best))
         {
             _best = d;
@@ -250,16 +292,40 @@ public sealed class PathFollower
             Unstuck?.Invoke(Path, index);
             return null;
         }
-        bool walk = Mode is PathMovementMode.ByAlertLevel or PathMovementMode.Walk or PathMovementMode.WalkNoAim or PathMovementMode.Creep;
+        if (Gait(self, out bool walk, out bool crouch) is { } first) return first;
+        return new MovementIntent(to / d, Walk: walk, Crouch: crouch);
+    }
+
+    /// <summary>
+    /// Walk or run, crouched or not, by the movement mode; the crouch-only intent while it must crouch before moving
+    /// (null: it may move).
+    /// </summary>
+    private MovementIntent? Gait(Fighter self, out bool walk, out bool crouch)
+    {
+        walk = Mode is PathMovementMode.ByAlertLevel or PathMovementMode.Walk or PathMovementMode.WalkNoAim or PathMovementMode.Creep;
         // Creep and crouch move crouched when the class can (strikers have no crouch walk: they walk upright).
-        bool crouch = Mode is (PathMovementMode.Crouch or PathMovementMode.Creep)
-                      && self.Moves.Candidates(AnimationState.Crouch, walk ? AnimationType.CrouchWalk : AnimationType.CrouchRun,
-                          self.Controller.Varient).Count > 0;
+        crouch = Mode is (PathMovementMode.Crouch or PathMovementMode.Creep)
+                 && self.Moves.Candidates(AnimationState.Crouch, walk ? AnimationType.CrouchWalk : AnimationType.CrouchRun,
+                     self.Controller.Varient).Count > 0;
         // Crouch first, then move: a crouch pressed while moving would be a forward roll (movement.md §6).
         if (crouch && CharacterController.Group(self.Controller.State) is not (CharacterController.StateGroup.Crouched
                 or CharacterController.StateGroup.CrouchMoving))
             return new MovementIntent(Vector2.Zero, Crouch: true);
-        return new MovementIntent(to / d, Walk: walk, Crouch: crouch);
+        return null;
+    }
+
+    /// <summary>
+    /// A pursuit's moving goal (ruling "Following" (c)): the current move point's position becomes
+    /// <paramref name="point"/> without starting the point again, so its route adapts instead of being planned anew.
+    /// </summary>
+    internal void Retarget(Vector3 point)
+    {
+        if (Index >= Path.Points.Count || Path.Points[Index].Type is not (PathPointType.MoveToPoint or PathPointType.MoveThroughPoint)) return;
+        var points = Path.Points.ToArray();
+        points[Index] = points[Index] with { Point = point };
+        Path = Path with { Points = points };
+        _best = float.PositiveInfinity;
+        _stuck = 0;
     }
 
     /// <summary>The point's flag, or a missing-object warning (R-Move: level 1's flag 19).</summary>
@@ -304,6 +370,7 @@ public sealed class PathFollower
         _task = null;
         _best = float.PositiveInfinity;
         _stuck = 0;
+        Nav?.Reset();
     }
 
     /// <summary>MoveNear/MoveThrough: their distance, 0 meaning arrival (R-Arrive).</summary>

@@ -509,6 +509,7 @@ script_id:int]`. **Blk** = blocking (§7). **Needs** = data owned by another sur
 | `ai2_tripalarm` | 0 | 3 | `alarm_id [chr]` | trip an alarm group | AI (5b) | | — |
 | `ai2_setmovementmode` | 6 | 0 | `chr mode` | creep/walk/walk_noaim/run/run_noaim | AI | | — |
 | `ai2_takecontrol` | 0 | 0 (2) | `on_off` | AI movement drives the player | AI | | — |
+| `ai2_movetoflag` | 0 | 0 | `chr flag_id [setfacing]` | route to a flag (the player only under `ai2_takecontrol 1`) | AI (5b-2) | | ai.md §3.1 |
 | `chr_delete` | 10 | 7 | `chr` | remove a character | chars | | — |
 | `chr_teleport` | 5 | 0 | `chr flag_id:int` | move to a flag | chars | | flags (characters.md) |
 | `chr_changeteam` | 7 | 0 | `chr team_name` | set team | chars | | — |

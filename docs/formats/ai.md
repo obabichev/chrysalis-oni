@@ -123,7 +123,9 @@ the facing. Looks are staggered by index × 13 over the period (59, or 4 / 15 / 
 A sound event has a type, a position, a radius ("volume": the distance at which acuity 1 hears it) and up to two
 characters (the cause and the victim). A non-passive, non-deaf AI hears it if within radius × acuity **and** either
 there is a clear line from the sound to its eye or a **path through the room graph** from the sound to it no longer
-than that radius. Through a **closed** door the path is allowed only for the sound types the door class allows and
+than that radius. The clear line is the sight test (the quads that stop AI vision: glass and invisible quads let it
+pass) plus the bounding spheres of physics objects; the path runs from the sound to the hearer's eye, starting from the
+hearer's current room, and may be at most radius × acuity long [L]. Through a **closed** door the path is allowed only for the sound types the door class allows and
 is lengthened by its muffling: every door class of levels 1–4 lets **only gunfire** through, at double path length
 (attenuation 0.5) [D]. A melee/gunshot sound within 40 units of the hearer makes the contact definite (you can be
 "heard" while cloaked if you fight next to someone), else strong.
@@ -155,7 +157,18 @@ impact entry (cause: the damage owner), doors from the class's AI sound; gunfire
 height), throws, the half-way noises, melee hits and blocks (150 × 1 / 1.5 / 2 by the part's damage: < 10, ≥ 10,
 ≥ 15) and the shout of an AI hurt by gunfire (not the player, not a passive AI) are made in the CharacterEvents phase.
 
-Hearing as built (5b-1, `AiHearing`, interim until 5b-2's path distance): a noise reaches an AI when the straight
+Hearing as built (5b-2, `AiHearing`, `AiSystem`, `NavSoundField`) [L]: a noise reaches an AI when the straight
+distance from the noise to its feet is at most radius × acuity and either the sight line from the noise (2 units above
+it, ours: most noises lie on the floor) to its eye is clear (`CastSight`: walls and closed door pieces stop it, glass
+does not) or the room-graph path from the noise to its eye, from the AI's located room, is at most that long. A closed
+door on a connection passes only the types its class lets through and multiplies the path beyond its connection's
+midpoint by its distance factor (2 for every class of levels 1–4, gunshots only); open doors, frames without a door
+and doors on no connection change nothing; walls block (a fight behind a solid wall is heard only around it within the
+radius). One bounded search per noise (limit: its radius × the largest acuity of the level's AIs), made when the first
+AI within its straight reach asks, answers every hearer of that tick. With a clear line the reach is the straight
+distance to the feet, else the path length (the original's two branches [L]).
+
+Hearing as built in 5b-1 (`AiHearing`'s interim rule, kept for levels without navigation): a noise reaches an AI when the straight
 distance from the noise to its feet, times the distance factor (1 / (1 − muffle), 2 for every door class of levels 1–4)
 of every closed door (shut, or moving while it still blocks) that the segment from the noise to the AI's eye crosses,
 is at most radius × acuity; a crossed closed door that does not let the type through stops it; walls do not block. As
@@ -208,9 +221,14 @@ clock and decays, the previous tick's hits and shots that hurt it (not by a frie
 hears (about characters hostile either way, the player unless ignored; noises without a cause only when danger, melee
 or gunshot; a run of six unimportant ones from one cause each within 240 ticks becomes interesting), and its look on
 the schedule of §2.1 (every 5 ticks in combat). Only knowledge about its most important contact moves the state
-machine. Glances and looks turn the body (no separate head, §9). The pursuit's checks use straight-line distances:
-before the glance and after it from where the AI stands to the contact, after the look-around and for new knowledge
-during a glance or pursuit from where it left its job (5b-2: path distances). New knowledge while glancing or pursuing
+machine. Glances and looks turn the body (no separate head, §9). The pursuit's checks (5b-2, `AiBrain.PathDistance`,
+route lengths over the room graph with the AI's own door rules [L]; straight lines on a level without navigation):
+before the glance and after it from where the AI stands to the contact, pursuing only if a route shorter than the
+pursuit distance exists (no route, e.g. behind a locked door: a glance and back to the job); after the look-around and
+for new knowledge during a glance or pursuit from where it stands back to where it left its job, pursuing if that route
+is shorter **or there is no route back** [L]. A pursuit distance of 0 and a forced target still always pursue; such a
+pursuit with no route ends where the AI stands (a path error, ruling "Path errors"), as does a second noise about the
+glanced-at contact (new knowledge: measured from the job, so it pursues) when the contact cannot be reached. New knowledge while glancing or pursuing
 follows the original [L]: the AI looks at its most important contact; if that is still the one it pursues, or a
 different hostile that now becomes its target, it goes to the contact's last known position at once, also in the
 middle of its first glance, provided its alert is at least its investigate level and it stands within the pursuit
@@ -228,7 +246,10 @@ pursuit Move / Forget / Hunt / Look, ReturnToJob, the built-in combat profile. N
 behind a guard is never heard (the walk's 25); walking to 20 units behind it, a lull guard hears 4 footsteps and does
 nothing, a low guard glances at the first and fights 18 ticks later; sprinting up behind a low guard draws a glance
 (sprint footsteps: interesting, 100) and combat 9 ticks later; a shot investigated 150 units away is reached after 207
-ticks and forgotten 4,500 ticks later (strong 900 + weak 3,600; the decay pauses on the way).
+ticks and forgotten 4,500 ticks later (strong 900 + weak 3,600; the decay pauses on the way). With navigation (5b-2,
+two rooms and a door): a shot behind the locked door draws a 120-tick glance and the job; with the door closed but
+unlocked the guard 40 units behind it runs to it, the door opens 103 ticks after the shot and the guard comes through
+and fights her 17 ticks later.
 
 A friendly or neutral contact only draws a lazy glance. Non-hostile characters become hostile if they hurt the AI
 by more than half its health, or hurt it while no threat is near (hostility wears off after 900 ticks), or if the
@@ -258,8 +279,8 @@ position, so a fight draws everyone within earshot.
   invisible force-field barriers never block sight, closed door pieces do, characters never do. The eye is the feet +
   the capsule's top − 2 (striker_easy_1 idle: 18.66; its head bone 17.74); the target points are the feet + 2, the
   pelvis and the top − 2, so crouching lowers them. The view axis is the aim while aiming, else the facing.
-- **Hearing** (5b-1 only): straight distance to the feet, closed doors on the segment to the eye per their class
-  (§2.2); 5b-2 swaps in path distance.
+- **Hearing** (5b-1; since 5b-2 only on levels without navigation): straight distance to the feet, closed doors on
+  the segment to the eye per their class (§2.2); 5b-2 hears by a clear line or the room-graph path (§2.2).
 - **Glances and looks turn the body** (no head aim, §9); `ai2_lookatchar` too.
 - **Passivity freezes** (`ai2_passive`, `ai2_allpassive`, a cutscene's AI passivity): no perception, the AI's clock and
   every timer counting on it stop, it stands; on release it goes on where it was.
@@ -276,7 +297,11 @@ position, so a fight draws everyone within earshot.
   heard (with the door open the guard comes at the first punch), a pistol shot there is, the guard pursues, cannot
   pass the door and is back on its job about 4,700 ticks later; console 6 runs the level's alarm cutscene. In level 2,
   fists behind closed door 2 are not heard and a shot is; group 1's ambusher ignores the alarm while locked into its
-  path; the level's own `backup_2` alerts `backup_thug_2`.
+  path; the level's own `backup_2` alerts `backup_thug_2`. Amended in 5b-2 (Task 7): the shot behind locked door 16
+  (level 1) or 2 (level 2) draws a glance and the guard is back on its job 120 ticks later (no route through the door);
+  unlocked but still closed, a second shot sends it to the door, the door opens as it comes and it fights Konoko. In
+  level 2 the guard is now `tech_thug_1` west of door 2 (CMBT 0, pursuit distance 200) and `nookleft_thug_1` the dummy:
+  its CMBT 6 has pursuit distance 0, so it always pursues and behind the locked door ends in a path error.
 
 ## 3. Jobs and states [L]
 
@@ -305,10 +330,10 @@ its alert starts decaying from where it is.
 |---|---|---|---|---|---|---|
 | `ai2_spawn`, `ai2_dopath`, `ai2_setjobstate`, `ai2_passive`, `ai2_allpassive`, `ai2_setmovementmode`, `ai2_makeignoreplayer`, `ai2_takecontrol` | ✓ | ✓ | ✓ | ✓ | `scripted-characters.md` | done (5a) |
 | `ai2_attack c t` | 4 | 4 | 8 | 1 | definite "forced target" contact on t: no startle, combat at once, t preferred over everyone | done (5b-1: `AiBrain.Force`) |
-| `ai2_doalarm c [id]` | 6 | 2 | 1 | 0 | alarm state (§4.4) | stand-in (run straight, use console) |
+| `ai2_doalarm c [id]` | 6 | 2 | 1 | 0 | alarm state (§4.4) | stand-in: a routed run, the console by path (5b-2, §4.4); the alarm state proper is 5b-4 |
 | `ai2_tripalarm group [c]` | 0 | 3 (2 valid) | 0 | 0 | every AI in that alarm group gets an alarm contact on c (default the player) | done (5b-1: `AiSystem.TripAlarm`) |
 | `ai2_setalert c level` | 0 | 0 | 3 | 0 | set alert (`high` in L3) | done (5b-1) |
-| `ai2_movetoflag c flag [setfacing]` | 0 | 0 | 2 | 1 | path to the flag (used on the player under `ai2_takecontrol`) | **stub** |
+| `ai2_movetoflag c flag [setfacing]` | 0 | 0 | 2 | 1 | path to the flag (used on the player under `ai2_takecontrol`) | done (5b-2: a routed one-point errand; the player under the takeover) |
 | `ai2_lookatchar c t` | 0 | 0 | 1 | 0 | turn head/aim to t | done (5b-1: the body turns while on its job) |
 | BSL variable `ai2_ignore_player` / `ai2_boss_battle` | — | — | — | — | global ignore; bosses prefer bosses | ignore read each perception (5b-1); boss flag kept, unread |
 
@@ -317,6 +342,16 @@ Level 2's `ai2_tripalarm 1 0` and `2 0` trip alarm groups 1 and 2 (placements wi
 ActivateAlarm 4, which alerts its two placements with mask 16 [D]. Stubs elsewhere in levels 1–4: none of the AI
 event scripts; `ai2_forget`, `ai2_makeaware`, `ai2_kill`, `ai2_makeblind/deaf`, `ai2_followme`, `ai2_idle`,
 `ai2_lookatme`, `ai2_neutralbehavior` are used only in later levels.
+
+`ai2_movetoflag` as built (5b-2) [L]: dump_docs gives `[ai_name:string | script_id:int] flag_id:int
+[setfacing:string{"setfacing"} | ]`; the original sets the character's path destination to the flag (stopping there,
+turning to the flag's facing with `setfacing`). For an AI ours replaces its current state with a one-point errand
+(`movetoflag <id>`: MoveToFlag, or MoveAndFaceFlag with `setfacing`) routed like `ai2_dopath`, after which it returns
+to its job (an idle AI stays at the flag, as in the original). For the player it needs `ai2_takecontrol 1` (else the
+original's console line and nothing): a route of her own drives her (`LevelWorld.PlayerErrand`, through
+`Fighter.Driver`) until she arrives; `ai2_takecontrol 0` or a new order ends it. A missing flag is a missing object
+(the original reports a script error). Levels 3 and 4 use it on the player in cutscenes (`ai2_movetoflag 0 <flag>`)
+and level 3 once on an AI.
 
 As built (5b-1, `AiBrain`, `AiSystem`) from [L]: `ai2_attack` posts a definite contact of the forced priority and fights
 at once whatever the state, IgnorePlayer lock-in or team, without a startle; the target is perceived whatever its
@@ -436,6 +471,13 @@ N, scripts run); give up after 3 failed re-paths; on the way it ignores enemies 
 tripped alarm gives every non-passive AI of that group a strong alarm contact on the cause (alert high → pursuit
 towards the cause) and runs its alarm script.
 
+As built (5b-2, `ScriptedBrains.NearestAlarm`, `ScriptedBrain.DoAlarm`) [L]: the console of `ai2_doalarm` without an id
+(every level's script gives one) and of the lost behaviour FindAlarm is the ready alarm console nearest by route length
+within the CMBT's alarm search distance (300; 1000 in CMBT 2); consoles without a route or beyond it are
+skipped, equal lengths go to the nearer by line. The run (run mode, then the console's marker) is routed like any
+errand; a path error gives it up (logged `nopath <character> alarm <id> #1`, back to the job, the console unused); the
+1,200-tick give-up stays. Re-paths, ignoring and fighting back on the way are 5b-4.
+
 ### 4.5 Difficulty [D: ONGS; L]
 
 | | Easy | Normal | Hard |
@@ -536,8 +578,126 @@ characters, objects and doors refreshed three times a second; then local steerin
 avoids other characters (a character may be walked through only by friends who are idle). Stairs are sloped BNVs.
 There are **no jumps, ladders or drops** in AI pathfinding (the class jump fields are unused); AIs reach other
 heights only by stairs/ramps. Doors on the route are opened by walking into them. A point that cannot be reached
-counts a path error; repeated errors run the no-path script and (patrol) skip the point after 4 failures. The same
+counts a path error; (patrol) four errors skip the point. The CHAR no-path script is never run: the engine has a
+runner for it (once per life, like the alarm and combat scripts) but nothing ever asks for it [L]; no character of
+levels 1–4 has one (level 9's `sniper1` names `hurt_sniper1`), and ours does not run it either. The same
 graph measures sound paths (§2.2) and pursuit distances.
+
+**Volumes [D, L] (decoder `Akbp`/`Plea`, `NavVolumes`).** AKEV 0x38 links AKBP, the BSP nodes of the BNVs (a
+uint16 count at 0x1E; 12-byte nodes at 0x20: a PLEA plane index with bit 31 = reversed, then the inner and the outer
+child, 0xFFFFFFFF = none); AKEV 0x0C links PLEA (count at 0x1C; a, b, c, d floats from 0x20). A BNV's AKVA field 0x00 is
+its root. A point lies in the BNV when walking from the root ends on an inner side: at each node the point's plane value
+(a x + b y + c z + d, negated for a reversed index) at most 0 goes to the inner child, above 0 to the outer child; no
+inner child means inside, no outer child outside, rejected by that plane [L]. Every room of levels 1–4, 6, 8–14, 18 and
+19 has a root (BSP nodes: L1 1,440, L2 465, L3 1,732, L4 1,005). Level 1's first rooms are axis boxes written as a
+chain of six planes. Stair-room planes grow upwards (b > 0): 0 on the stair floor, the stair height at the top of the
+band; the walkable stair floor is the plane (levels 1–4: within 4.4 units).
+
+**Doors on connections [L, D] (`NavGraph`).** The original links each connection to the first door, in object order,
+whose position lies within half the connection's floor-edge width (measured flat) of the edge's midpoint (measured in
+3-D) and that still has room for it: a door keeps one connection per direction, two in all; a further connection
+replaces a kept one only when it is clearly (10 %) nearer, or about as near (within 10 %) and narrower, or about as near
+and as wide and the reverse of the door's other one, and a replaced connection keeps its door link. Any connection
+kind qualifies, so a door standing within half the width of a wide open ghost quad also guards it, one way only.
+Routing asks only "which door is on this connection": a door frame without a door is open, a door on no connection is
+ignored. Measured (both sets): L1 87 of 97 doors on connections (10 on none), 178 connections with a door (174 in door
+frames, 4 wide ghost quads, one way each: 140→209, 147→209, 154→208, 161→208), 87 of the 129 door-frame quads with
+a door; L2 25 of 27 doors, 53 connections (3 wide ghosts: 3→4 door 3, 4→5 and 5→4 door 2), 25 of 37 frames; L3 52 of
+56 doors, 107 connections (11→13 and 13→11 door 48), 53 of 102 frames (one frame one way, 170→174 door 5); L4 14 of
+14 doors, 30 connections (62→75 door 12, 65→72 door 13), 14 of 22 frames.
+
+**Room location [L, D] (`NavLocator`).** The original finds a character's room from its pathfinding location (the feet
+0.5 units up) [L]: among the BNVs near the point, one the point lies in (by its BSP) counts, and so does one it lies
+less than 5 units outside of through a wall-like plane (normal less than 0.5 vertical), never one it lies outside of
+through a floor or ceiling, never one whose box floor is more than 5 units above it, and a straight-stair BNV only
+while the point's stair-plane value lies between 0 and the stair height. An inside BNV beats an outside one, a stair
+BNV beats another, then the smaller sum of the outside distance and the height above the box floor; equal sums go to
+the smaller box. Ours on top: a point no BNV holds (grids draw some floor just outside their non-box volumes) goes to a
+room whose box (1-unit slack) holds it, whose floor is at most 8 above and 40 below it and whose grid cell there is
+neither danger nor impassable. Measured on every clear cell centre inside its room's box, at that room's floor (both
+sets): L1 99.33% locate to their own room, 100% to a room whose grid walks there (overlapping rooms: both grids draw
+that floor), none unlocated; L2 97.21% / 99.998% (1 cell); L3 99.37% / 99.97% (86 cells of room 16 fall into the stair
+band of room 283); L4 98.62% / 99.99%. Levels 1–2: every move point of the job and `ai2_dopath` paths (104 and 80),
+every console marker (21 and 17) and every placement locate, except level 1's griffin, shinatama and kerr, placed in
+no room 260 units below the level.
+
+**Manual doors and AIs [L].** An AI following a route opens the door on the connection it is about to cross by
+walking up to it: once within the door's activation radius it opens the door if it may (locks, jams and the OneWay
+side as for anyone), whether or not the door is Manual; no use key, no facing test. For routing, the graph refuses
+only doors the AI may not open. Only casual local movement (combat manoeuvring outside a route) treats a closed
+Manual door as an obstacle.
+
+**Other levels [D].** Levels 6, 8–14, 18 and 19 decode completely on both sets (318, 261, 314, 177, 151, 268, 28,
+149, 258 and 237 rooms; every room with a grid and a BSP; connections paired except 2 in level 12), so the 5a
+fallback for "no navigation" is needed only for levels whose data fails to load.
+
+**Dynamic overlay [L, D] (`NavSystem`, `LevelWorld.Nav`, stepped right after the doors).** The original refreshes its
+overlay three times a second [L]; ours every 20 ticks and at once on events. Doors: whether a route may cross a
+connection is read live (`NavPlanner.DoorLets`); a change of it (a lock or unlock event at once, a jam, which raises no
+event, at the next refresh) bumps the overlay version once and marks the rooms on both sides of the door's
+connections; a door opening or closing changes no route (a closed door an AI may open is crossed by walking up to it).
+Sound reads `NavPlanner.SoundThrough` live. Characters: at each refresh every living, colliding character stamps the
+cells of its located room within its radius + 2 of its feet; a grid search skips the cells stamped by others, except
+the asker's combat or pursuit target and friends that were walking; stamps do not bump the version (walkers would
+re-plan every refresh; a character in the way is met by avoidance). Pieces: a script group or glass pane gets a
+footprint on a room's grid where its character-colliding triangles stand on that room's floor (their lowest point
+within 4 units of it, their highest more than 4 above it), the cells closer than half a cell to them; while the piece
+is solid the baked cells stand (the generator drew the piece: 102 of level 1's 103 footprint cells are impassable in
+the data); hidden (`env_show g 0`) or broken, its cells take the cheapest type of their other neighbours in the grid
+the planner searches (`GridFor`), polled every tick. Measured (both sets): level 1 4 of 19 groups (201, 2010, 2011,
+2012), no pane, 103 cells (102 impassable in the data); level 2 none (its 30 panes are windows over sills); level 3 1
+of 5 groups (778) and 6 of 102 panes, 10 piece-room pairs, 105 cells (105); level 4 no group, 2 of 50 panes, 6 pairs,
+41 cells (41). Budget: 6,000 grid-cell expansions per tick for all characters; a search that would start with the
+budget spent, or while older requests wait, is queued and served from the next tick in (request tick, id) order, one
+search past the budget at most; a request not asked again for a tick is dropped, and so are a deleted or revived
+character's. Building it takes 1–12 ms and 0.2–1.9 MB per level (levels 1–4). A level without navigation is not
+available: characters walk straight, with one warning per level.
+
+**Doors and other characters on the move (5b-2, `NavMover`) [L].** Doors: approaching a crossing whose door is closed
+(its wait point within 20 units, or within the door's activation radius), the walker goes to the door's wait point
+(on its side, in line with the connection's midpoint, half the door quads' thickness + its radius + 3 from the door
+plane, capped at the activation radius − 1), walking the last 10 units, and stands facing the door until it is no
+longer closed (proximity opens it; a Manual door it opens itself within the radius); a door it may no longer open (a
+lock or jam meanwhile) or a wait over 240 ticks is one path error (`DoorShut`) and the walker re-plans without that
+door (`NavSystem.Shun`, until its next path point). A lock seen by the overlay re-plans first (the version), so a
+locked door with another way round costs no error; without one the plan fails (`NoRoute`). Avoidance: §9 "local
+steering" as built; a yielding walker re-plans with the blocker stamped at once (`NavSystem.Stamp`); its combat or
+pursuit target (`NavMover.Ignore`, set by the pursuit errand) is neither avoided nor stamped for it.
+
+**As built (5b-2): cost and determinism [D] (`NavRealDataTests`, `NavOverlayTests`, `CheckpointTests`,
+`AiRealDataTests`).** The budget stays 6,000 grid cells per tick. Thirty walkers asking in one tick for searches of
+about 1,275 cells each are served in id order over five ticks (6, 7, 7, 6, 4 a tick; 6,325–6,874 cells spent in a full
+tick: one search past the budget at most). Level 2's 38 AIs on a flat floor with the real navigation, all sent across
+the level at once (after a warm-up: the JIT's first burst costs about 11 ms once): their 38 graph plans take 0.5–0.8 ms
+together, the brains' phase a median of 0.34–0.37 ms per tick and at worst 2.9–5.5 ms on the burst tick (run alone,
+under heavy foreign CPU load; inside the parallel test suite the worst exceeds 100 ms, so the test asserts the median,
+under 1 ms, and the cells, not the worst);
+at most 4 requests queue and the budget is overrun by at most 64 cells. Level 3 (64 AIs, grids up to 26,562 cells),
+each sent to the placement farthest from it: at most 6,440 cells in a tick, 2 ticks over the budget, at most 6
+queued, brains' phase median 0.63–0.64 ms. Levels 1 (save point 5) and 2 with scripts and every placement spawned on a
+flat floor hash alike over 3,000 ticks in two runs while 36 and 23 AIs walk routes. A retry while one AI waits at a
+closed door, others walk routes and the rest are queued equals a fresh load at that save point for 600 ticks.
+Windowed `--script-check=10 --settle=300` with scripts and AI: levels 1–4 at 120 / 120 / 120 / 120 FPS (AE) and 120 /
+119 / 120 / 120 (vanilla).
+
+**As built (5b-2): the checks [D] (`scripts/ai-check.sh`, `scripts/playthrough-check.sh`).** The ai-check's scenario
+files gain navigation stages, checked with the step `wait route CHARACTER done|nopath` (done: the AI walks no order any
+more and no `nopath` line named it since the wait began). Level 1: *around the crates* (`Final_Thug_1` from flag 51 to
+flag 52, one room, 139 units apart with a crate stack between: about 180 units walked), *up the stairs*
+(`Final_Thug_2` from flag 68 through stair rooms to flag 70, 50 units higher), *alarm run* (`Bay6_Striker_1b` runs from
+its placement through 13 rooms and doors 110 and 88 to alarm console 9, activated first, and uses it: `open_warehouse`
+runs about 830 ticks later); the 5b-1/Task 7 stages already chase through door 16 unlocked and stop at it locked.
+Level 2: the alarm stage now unlocks door 11 before spawning `hall_striker_2`, as the level does (its ambush path leads
+through the door; behind it locked, the first point had no route); *the partner cops' paths* walks the legs 5a skipped
+as stuck (`partner_1` #1 to flag 22 and #2 to flag 113, `partner_2` #1 to flag 21 and #2 to flag 26, at a walk: the
+route to flag 113 crosses six rooms) after unlocking door 3 as the level's `door_1` would (locked, it closes the
+one-way ghost from room 3 to room 4 and the cops' job leg back to flag 22 has no route). Both checks fail on any
+`unstick`, `nopath` or `wallrun` line outside an allow-list kept in the script with its reason; each holds one line,
+`nopath Alarm_Bay4_Striker_2 Alarm_Bay4_Striker_2 #1`: the alarm cutscene (`alarm_trig`) spawns that striker while door
+73 is still locked (the level unlocks it in `unlock5` / `unlock_alarm`), its job's first point lies beyond the door,
+so the point is skipped after four path errors before the level sends it at Konoko, as the original would. The
+script-check only prints its lines: levels 1–2 print none but vanilla level 2's `nopath partner_cop_1 partner_1 #1`
+(the same door 3: the unattended run never reaches `door_1`).
 
 **What 5a lacks.** Straight lines with wall sliding and a 120-tick unstick skip (37% of level 1's and 52% of
 level 2's path legs cross geometry, `scripted-characters.md` §14); no rooms, no grid, no doors in routing, no
@@ -545,7 +705,7 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
 `Alarm_Bay4_Striker_1/2`; level 2 `partner_cop_1/2`) is the first test set; the ai-check adds level 1
 `Bay1_Thug_1 pursuit #1` (a pursuit stopped by a locked door) and level 2 `hall_striker_2 hall_ambush_1 #1`.
 
-## 6. What our code has today (5b-1, `src/OniNextgen.Simulation`)
+## 6. What our code has today (5b-2, `src/OniNextgen.Simulation`)
 
 - `Ai/`: the AI-noise channel and its emitters (`AiNoise.cs`), vision (`AiVision.cs`), knowledge and alert
   (`AiKnowledge.cs`, `AiAlert.cs`), hearing (`AiHearing.cs`), the per-character profile (`AiProfile.cs`: class AI block,
@@ -557,16 +717,22 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
 - `SparringBrain.cs`: melee picks single moves/combos of its class by reach, blocks by an aggression setting;
   armed: R-AIWeapon (prediction, skill error, bursts, reload, pickup when standing next to a gun). No MELE/CMBT
   data, no tokens, no difficulty factors.
-- `Level/PathFollower.cs`: PATR semantics, straight movement, unstick.
+- `Level/PathFollower.cs`: PATR semantics; since 5b-2 every move steps a `NavMover`; the straight 5a mover with its
+  unstick rule only where there is no navigation (or the start lies outside every room).
+- `Nav/` (5b-2, §5): `NavGraph` (rooms, connections, door links), `NavLocator` (BSP room location), `RoomGridSearch`
+  (A* over one grid, smoothing), `NavPlanner` (routes, path distances, sound fields), `NavSystem` (`LevelWorld.Nav`:
+  overlay, budget, queue) and `NavMover` (following, doors, avoidance, path errors); hearing and pursuit use path
+  distances; `ai2_movetoflag`, alarm runs and FindAlarm route; the F11 overlay and Shift+F9 view draw routes and the
+  live overlay.
 - `Sound/SoundState.cs`: `Callout` cues for the AIs' lines (§9); the audio-radius `SoundEvent`s are not what AIs hear
   (they use `AiNoiseChannel`, §2.2).
 - `Presentation/AwarenessMarks.cs` and the game's `HudMarks`/`AiDebugOverlay`: the "?"/"!" marks over enemies (setting
   `awareness_indicator`) and the F11 / `--ai-debug` overlay (cones, noise rings, alert · state · contact · clock).
 - `Level/Playthrough.cs`: the steps `wait aware` and `hold` of the ai-check (§2.4).
-- Not read: MELE, AKVA grids/AKAA. Read but unused: the CMBT range bands and behaviours, the ONGS difficulty
+- Not read: MELE. Read but unused: the CMBT range bands and behaviours, the ONGS difficulty
   factors (5b-3, 5b-4).
 - Registered `ai2_*`: spawn, dopath, setjobstate, setmovementmode, makeignoreplayer, passive/allpassive, doalarm,
-  attack, takecontrol, active/inactive, tripalarm, setalert, lookatchar (5b-1). Stubs: movetoflag and the rest.
+  attack, takecontrol, active/inactive, tripalarm, setalert, lookatchar (5b-1), movetoflag (5b-2). Stubs: the rest.
 
 ## 7. Rules for implementation (proposed)
 
@@ -598,9 +764,14 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   attempts; ActivateAlarm events and `ai2_tripalarm group [chr]` alert the group's AIs (strong alarm contact on the
   cause, alert high).
 - **R-Panic:** non-combatants panic on the CMBT timers; no blocking while panicking.
-- **R-Nav:** two-level path finding (BNV graph with door rules → per-room grid A* with the cell costs, dynamic
-  character/door overlay at 20-tick refresh) and local avoidance; no jumps. Path-distance queries serve hearing and
-  pursuit limits. R-Move's straight-line unstick stays as the last-resort fallback, logged.
+- **R-Nav (as built in 5b-2, §5):** two-level path finding: a route over the room graph (rooms located by their BSP;
+  doors the character may not open refused, the OneWay side judged from the source room) refined lazily room by room
+  by A* over the room's grid with the cell costs (impassable cells only on a retry), smoothed by grid rays; a dynamic
+  overlay of doors (live), characters (stamps every 20 ticks) and switched pieces; a budget of 6,000 grid cells per
+  tick served in (request tick, id) order; following with waypoints, door waits, local avoidance and re-plans by the
+  four triggers; four path errors skip a point (`nopath`), a pursuit or alarm run ends at its first. Path distances
+  serve hearing and pursuit limits and the alarm console choice. No jumps. The straight 5a mover with its unstick rule
+  only without navigation or from outside every room, logged.
 - **R-Difficulty:** ONGS factors of §4.5; normal = ×1 (the default until a menu exists).
 
 ## 8. Test oracles [D]
@@ -622,6 +793,8 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   peripheral limit 106.3 → glimpse.
 - AI noise: footstep Run on Default 80, RunSprint Default 100 interesting, Walk Default 25; w1_tap 300, w10_sni 800,
   w11_ba1 400 / 800; every door class of levels 1–4 lets gunfire only, attenuation 0.5.
+- Navigation in play (5b-2 Task 1, `NavRealDataTests`): door links and room location as in §5 "Doors on
+  connections" and "Room location"; BSP nodes 1,440 / 465 / 1,732 / 1,005.
 - AKVA: BNV counts 240 / 70 / 286 / 167 (L1–4, both sets); every grid decodes to exactly X × Z cells; totals
   385,714 / 97,792 / 529,808 / 481,231; level 4 BNV with flags 0x14 has no grid; every grid's tile size is 4.
   Connections (AKAA) 528 / 138 / 691 / 440, all from ghost or stair quads, paired except one in level 3; level 1
@@ -633,6 +806,14 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
 ## 9. Open questions
 
 - The exact local steering and the grid-to-path smoothing (only the cost model and two-level structure are pinned).
+  As built (5b-2, `NavMover`, ours where [L] is silent): steering straight at the next smoothed waypoint, reached within
+  2 units or once passed; a character standing or coming the other way within 20 units ahead whose cylinder (both radii
+  + 1) the segment crosses is passed beside it, on the right if that point (at most 8 units off the walker's line) and
+  the way to it are on passable, unoccupied cells, else on the left; with neither, the higher id (or anyone facing a
+  standing character) yields: it backs away from a coming one (stands before a standing one) for up to 60 ticks, then
+  re-plans with the blocker stamped; the lower id walks on. Characters going the same way are followed, not avoided.
+  "Walked through only by friends who are idle" [L] is read as: idle friends may be pushed aside by `CombatWorld`'s
+  separation; routes do not go through them (they are stamped).
 - How the original turns the head vs the body for glances and scans (the turn rates are class rotation speed ×
   internal aiming speeds; pursuit uses half speed).
 - Vocalisation timing details and the class sound-probability fields (all 100 for the strikers' main lines). As built

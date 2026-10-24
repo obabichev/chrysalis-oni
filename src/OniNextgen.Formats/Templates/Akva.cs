@@ -110,3 +110,44 @@ public static class Akaa
         return result;
     }
 }
+
+/// <summary>
+/// One node of a BNV's BSP (AKBP element, 12 bytes) [L]: a PLEA plane (bit 31 = reversed) and the node to test next
+/// when the point is on the plane's inner side (value ≤ 0) or its outer side; −1 there ends the test: inside on the inner
+/// side, outside on the outer side.
+/// </summary>
+public readonly record struct BnvBspNode(uint Plane, int Inner, int Outer);
+
+/// <summary>AKBP: the BSP nodes of the BNVs, a uint16 count at 0x1E, 12-byte nodes at 0x20 (0xFFFFFFFF children read as −1).</summary>
+public static class Akbp
+{
+    public static readonly Tag Id = Tag.Parse("AKBP");
+
+    public static BnvBspNode[] Read(InstanceRef instance)
+    {
+        var r = new InstanceReader(instance, Id);
+        int count = r.ReadArrayCount16(0x1E, 0x20, 12);
+        var result = new BnvBspNode[count];
+        for (int i = 0; i < count; i++)
+        {
+            int b = 0x20 + i * 12;
+            result[i] = new BnvBspNode(r.ReadUInt32(b), r.ReadInt32(b + 4), r.ReadInt32(b + 8));
+        }
+        return result;
+    }
+}
+
+/// <summary>PLEA: the environment's plane equations (a, b, c, d: a x + b y + c z + d = 0), count at 0x1C, 16 bytes each at 0x20.</summary>
+public static class Plea
+{
+    public static readonly Tag Id = Tag.Parse("PLEA");
+
+    public static Vector4[] Read(InstanceRef instance)
+    {
+        var r = new InstanceReader(instance, Id);
+        int count = r.ReadArrayCount(0x1C, 0x20, 16);
+        var result = new Vector4[count];
+        for (int i = 0; i < count; i++) result[i] = new Vector4(r.ReadVector3(0x20 + i * 16), r.ReadSingle(0x20 + i * 16 + 12));
+        return result;
+    }
+}

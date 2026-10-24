@@ -63,7 +63,8 @@ public sealed class CharacterOverride
 /// missing object; it, or a refused <c>interp</c>, ends the path a scripted AI is walking [L]. A knock-down stops the
 /// film of an AI on a path and sends it back to its job [L]; death stops any film.</item>
 /// <item><c>chr_focus n</c> makes the camera follow the character of creation index n (<see cref="LevelWorld.CameraStar"/>;
-/// 0 = the player); <c>ai2_takecontrol 1</c> ignores the player's input until <c>ai2_takecontrol 0</c>.</item>
+/// 0 = the player); <c>ai2_takecontrol 1</c> ignores the player's input until <c>ai2_takecontrol 0</c>, which also ends
+/// her <c>ai2_movetoflag</c> errand (<see cref="LevelWorld.PlayerErrand"/>).</item>
 /// </list>
 /// </summary>
 public sealed class CharacterOverrides : ILevelSystem
@@ -233,6 +234,7 @@ public sealed class CharacterOverrides : ILevelSystem
         commands.Register("ai2_takecontrol", "on_off:int{0 | 1}", c =>
         {
             _world.TakeControl = c.Int(0) != 0;
+            if (!_world.TakeControl) _world.DropPlayerErrand();   // her ai2_movetoflag errand ends with the takeover
             return CommandResult.Done();
         });
     }
@@ -272,6 +274,8 @@ public sealed class CharacterOverrides : ILevelSystem
     public void Hash(StateHasher hasher)
     {
         hasher.Add(_world.TakeControl ? 1 : 0);
+        hasher.Add(_world.PlayerErrand?.Index ?? -1);
+        _world.PlayerErrand?.Nav?.Hash(hasher);
         hasher.Add(PlayerLesson ? 1 : 0);
         hasher.Add(_world.CameraStar?.Id ?? -1);
         foreach (var c in _world.Characters.All)

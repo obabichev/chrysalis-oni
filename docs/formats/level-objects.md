@@ -166,6 +166,13 @@ quads (6 per single panel, 12 per double door, textures `_DOOR _WH_1SIDE`…), L
 - **Manual doors** open only through the action key: among closed doors within radius whose position is within 80° of
   the character's facing (from the pelvis), prefer one she can open, then the most frontal; success plays the
   `door_success` event sound, a locked one `door_fail`. Automatic doors she can open ignore the key.
+- **AIs on a route (5b-2, `NavMover`) [L].** An AI walking a route whose next crossing has a door that is closed
+  walks to the door's wait point (on its side, in line with the doorway, half the door's thickness + its radius + 3
+  units from the door plane, inside the activation radius; the last 10 units at a walk so its stop does not slide into
+  the panel), faces the door and stands until the door is no longer closed; proximity opens an automatic door, and the
+  AI opens a Manual door itself once within the radius (no use key, no facing test; locks, jams and the OneWay side
+  still apply). A door that becomes one it may not open, or a wait over 240 ticks, counts a path error and the AI
+  re-plans without that door until its next path point. R-DoorClear keeps the door open while the AI is in the doorway.
 - **Lock/unlock** set or clear the Locked flag (and play `door_lock`/`door_unlock` once); they do not close an open door
   by themselves.
   Id 65535 (−1) addresses all doors. Jammed doors skip the whole proximity step: they neither open nor close by

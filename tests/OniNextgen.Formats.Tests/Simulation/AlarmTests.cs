@@ -9,7 +9,8 @@ namespace OniNextgen.Formats.Tests.Simulation;
 
 /// <summary>
 /// R-Alarm's 5b-1 part (ai.md §4.4; ruling "Alarms"): a tripped alarm group gives its AIs a strong alarm contact on the
-/// cause and runs their alarm scripts once; sources are <c>ai2_tripalarm</c> and a console's ActivateAlarm event.
+/// cause and runs their alarm scripts once; sources are <c>ai2_tripalarm</c> and a console's ActivateAlarm event. The
+/// alarm runs on navigation (5b-2): the console chosen by path, a path error giving the run up.
 /// Konoko stands at the origin; the guards are Syndicate AIs at (x, 0, 50) facing +X with the given alarm groups.
 /// </summary>
 public class AlarmTests
@@ -140,5 +141,113 @@ public class AlarmTests
         for (int i = 0; i < 300; i++) world.Step();
         Assert.Equal((AiState.Job, CharacterAlert.High), (far.State, far.Ai.Alert.Level));
         Assert.True(Vector3.Distance(near.Character.Fighter.Position, world.Player!.Position) < 40);
+    }
+
+    // R-Alarm on navigation (5b-2, ruling "Alarm runs" [L]): the console without an id is the nearest ready alarm console
+    // by path distance within the CMBT's alarm search distance (300 for the built-in profile); a path error gives the
+    // run up.
+
+    /// <summary>
+    /// Two rooms, 4-unit cells: room 0 (x 0..44), room 1 (x 52..96), a wall at x 48 (z −2..30, ringed by near-wall cells)
+    /// and a ghost doorway below it at z 30..42 (<paramref name="gap"/>: else the seam is all wall, room 1 unreachable).
+    /// </summary>
+    private static LevelNavigation Rooms(bool gap = true)
+    {
+        var rows = Enumerable.Repeat("...........,=,...........", 8).ToList();
+        rows.AddRange(Enumerable.Repeat(gap ? "............|............" : "...........,=,...........", 3));
+        return NavWorlds.FromMap(4, rows.ToArray());
+    }
+
+    /// <summary>
+    /// The runner (team TCTF, the built-in combat profile) at <paramref name="at"/> in a world over <paramref name="nav"/>
+    /// with <paramref name="consoles"/>; Konoko far away, outside every room.
+    /// </summary>
+    private static (LevelWorld World, ScriptedBrain Runner) Runner(LevelNavigation nav, Vector3 at, IReadOnlyList<LevelConsole> consoles,
+        IReadOnlyList<LevelDoor>? doors = null)
+    {
+        var runner = SpawnTests.Placement(2, "runner", team: CharacterTeam.TCTF) with { Position = at, Scripts = CharacterScripts.None };
+        var world = NavWorlds.World(nav, new Vector3(-400, 0, -400), new[] { runner }, doors, consoles: consoles, doorHalfWidth: 8);
+        return (world, Brain(world, "runner"));
+    }
+
+    /// <summary>Alarm console 4 behind the wall (in room 1, near by line) and 5 in the runner's room (farther by line).</summary>
+    private static LevelConsole[] TwoConsoles() => new[]
+    {
+        ConsoleTests.Facing(7000, 4, 60, 12, ConsoleFlags.InitialActive | ConsoleFlags.IsAlarm, true),
+        ConsoleTests.Facing(7001, 5, 8, 12, ConsoleFlags.InitialActive | ConsoleFlags.IsAlarm, true),
+    };
+
+    [Fact]
+    public void Doalarm_without_an_id_runs_to_the_nearest_ready_console_by_path_not_by_line()
+    {
+        var at = new Vector3(36, 0, 8);
+        var consoles = TwoConsoles();
+        Assert.True(Vector3.Distance(at, consoles[0].Marker) < Vector3.Distance(at, consoles[1].Marker));   // 4 is nearer by line
+        var (world, runner) = Runner(Rooms(), at, consoles);
+        Assert.True(world.Scripts.Execute("ai2_doalarm runner").Ok);
+        Assert.Equal((5, true), (runner.Alarm!.Id, runner.Ai.AlarmRunning));
+        world.Step();
+        Assert.Equal((AiState.Alarm, "path alarm 5 #1"), (runner.State, runner.Activity));
+        Assert.Same(runner.Alarm, world.Brains.NearestAlarm(runner.Character.Fighter));
+    }
+
+    [Fact]
+    public void An_unreachable_console_is_skipped()
+    {
+        // Room 1 without a way in: console 4 there is skipped though nearer by line; alone, no console is found.
+        var at = new Vector3(36, 0, 8);
+        var (world, runner) = Runner(Rooms(gap: false), at, TwoConsoles());
+        world.Scripts.Execute("ai2_doalarm runner");
+        Assert.Equal(5, runner.Alarm!.Id);
+        var (alone, lone) = Runner(Rooms(gap: false), at, TwoConsoles()[..1]);
+        alone.Scripts.Execute("ai2_doalarm runner");
+        Assert.Null(lone.Alarm);
+        Assert.Null(alone.Brains.NearestAlarm(lone.Character.Fighter));
+
+        // Beyond the profile's alarm search distance (300) by path: not found either [L].
+        var hall = NavWorlds.FromMap(4, Enumerable.Repeat(new string('.', 100), 4).ToArray());
+        var far = new[] { ConsoleTests.Facing(7000, 4, 380, 12, ConsoleFlags.InitialActive | ConsoleFlags.IsAlarm, true) };
+        var (distant, walker) = Runner(hall, new Vector3(8, 0, 6), far);
+        Assert.Equal(300f, walker.Ai.Profile.Combat.Alarm.SearchDistance);
+        Assert.Null(distant.Brains.NearestAlarm(walker.Character.Fighter));
+        var (near, close) = Runner(hall, new Vector3(100, 0, 6), far);
+        Assert.Equal(4, near.Brains.NearestAlarm(close.Character.Fighter)!.Id);
+    }
+
+    [Fact]
+    public void A_path_error_gives_the_alarm_run_up()
+    {
+        // Console 6 behind door 1 (open way when ordered); the door locks as the run starts: no other way, so the plan
+        // fails, the run is given up (logged), the console is not used and the runner is back on its job (idle here).
+        var nav = NavWorlds.FromMap(4,
+            "............D............",
+            "............D............",
+            "............D............",
+            "............D............");
+        var console = ConsoleTests.Facing(7000, 6, 88, 10, ConsoleFlags.InitialActive | ConsoleFlags.IsAlarm, true);
+        var (world, runner) = Runner(nav, new Vector3(8, 0, 6), new[] { console },
+            new[] { NavWorlds.Door(1, new Vector3(48, 0, 6), yaw: 90, radius: 5) });
+        Assert.True(world.Scripts.Execute("ai2_doalarm runner 6").Ok);
+        world.Step();
+        Assert.Equal(AiState.Alarm, runner.State);
+        world.Scripts.Execute("door_lock 1");
+        for (int i = 0; i < 30 && runner.Alarm is not null; i++) world.Step();
+        Assert.Equal(new[] { "nopath runner alarm 6 #1" }, world.Brains.PathErrors);
+        Assert.Equal((null, false), (runner.Alarm, runner.Ai.AlarmRunning));
+        world.Step();
+        Assert.Equal(AiState.Job, runner.State);   // its next think
+        Assert.True(world.Consoles.WithId(6).Single().Ready);
+        Assert.True(runner.Character.Fighter.Position.X < 48);
+        Assert.Empty(world.Brains.Unsticks);
+    }
+
+    [Fact]
+    public void Find_alarm_uses_the_same_choice()
+    {
+        var (world, runner) = Runner(Rooms(), new Vector3(36, 0, 8), TwoConsoles());
+        Assert.True(runner.Ai.StartAlarm!());
+        Assert.Equal((5, true), (runner.Alarm!.Id, runner.Ai.AlarmRunning));
+        world.Step();
+        Assert.Equal("path alarm 5 #1", runner.Activity);
     }
 }

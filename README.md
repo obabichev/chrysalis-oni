@@ -55,7 +55,10 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
   characters on/off, F5 class labels, F6 only the characters present at start, F7 character lighting, F9 the collision
   triangles (green edges; invisible blockers show up), Shift+F9 the AI pathfinding grids (cells coloured by type:
   green clear, yellow near wall, orange borders/semi-passable, red impassable, blue stair outlets, purple danger = no
-  floor) and the room connections (white ghost, cyan door frame, blue stairs; a post at each midpoint).
+  floor) and the room connections (white ghost, cyan door frame, blue stairs; a post at each midpoint). In Play the
+  view adds the live navigation overlay (milestone 5b-2): each door connection green (open), yellow (closed, a route
+  may open it) or red (no route crosses it: locked, jammed, a OneWay door's locked side), each direction drawn a unit
+  towards its own room, and magenta crosses on the cells the characters stamp for the AIs' route planning.
 - **Play** (button): control Konoko from the level's player start, with the
   camera behind her. The level's own scripts run (milestone 5a): characters spawn and walk their paths, doors,
   consoles, trigger volumes and cutscenes work, dialogue, music and sounds play with subtitles, and the level's end
@@ -88,8 +91,12 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
     (e.g. `chr_set_health 0 200`, `give_powerup hypo 2`, `win`); ok or the error shows above the line; Up and Down
     recall earlier lines; backquote or Esc close it. L: labels over every character (name, team, what it is doing:
     its path point, fight, film or animation, and the script waiting on it; for an AI also `ai: alert · state · top
-    contact`). F11: the AI debug overlay (each AI's vision cones, central green and peripheral blue; the rings of the
-    noises AIs could hear in the last second, coloured by type; under each AI its alert, state, top contact and clock).
+    contact`, and for anyone following a route `nav: route 2/5`, `plan`, `wait door 16`, `yield NAME`, `nopath
+    NoRoute` or `straight`). F11: the AI debug overlay (each AI's vision cones, central green and peripheral blue; the
+    rings of the noises AIs could hear in the last second, coloured by type; under each AI its alert, state, top
+    contact and clock, then its route line; milestone 5b-2: each AI's route from its feet through its grid waypoints
+    and the rooms' crossings to the goal, cyan while walking, yellow waiting for a door, orange yielding, grey queued
+    for the search budget, magenta walking straight, and a red cross at a goal it found no route to).
   - Space: jump (tap for a short jump, hold for higher; no steering in the air).
   - F8: free camera and back (Konoko waits). F9: collision view (green edges of the collision triangles) with the
     trigger-volume boxes.
@@ -223,8 +230,10 @@ Caveats:
   `RANGE_HEADLESS=1 bash scripts/range-check.sh` runs headless in about 45 s.
 - `scripts/script-check.sh`: every level of both data sets plays 3 minutes of game time with its scripts running and
   prints one line per level (ticks, tasks, errors, unknown commands, stubs used, missing objects, lone names, state
-  hash) and the path points scripted characters skipped as stuck; it fails on any interpreter error, and in levels 1
-  and 2 on unknown commands and on stubs outside the frozen allow-list (`cm_jello`). AE's bundled mods (levels 12 and
+  hash), the path points scripted characters skipped as stuck (`unstick`: the straight 5a mover, used only without
+  navigation or from outside every room) and, since milestone 5b-2, their navigation path errors (`nopath CHARACTER
+  PATH #POINT`: a point skipped after four, a pursuit or alarm run ended by one) and wall runs (`wallrun CHARACTER
+  ACTIVITY`); it fails on any interpreter error, and in levels 1 and 2 on unknown commands and on stubs outside the frozen allow-list (`cm_jello`). AE's bundled mods (levels 12 and
   14) are only reported. `SCRIPT_HEADLESS=1` runs it headless (about 20 min); otherwise a windowed level 1 run per set
   checks 60+ FPS. `SCRIPT_LEVELS="1 2"` limits the levels.
 - `scripts/playthrough-check.sh`: in both data sets, our own route (`scripts/playthroughs/level1.txt`, identifiers
@@ -237,8 +246,12 @@ Caveats:
   `wait aware CHARACTER KEYWORD` and `hold CHARACTER KEYWORD for TICKS`) check what the enemies perceive with the levels'
   scripts running: walking up behind a guard goes unnoticed, sprinting draws a glance and a fight, fighting behind a
   closed door is not heard but a shot is (the guard investigates, then gives up), console 6's alarm in level 1 and the
-  alarm groups of level 2. One line per level and set (4: `ai level N SET: stages S/S finished at tick T …`); it fails on
-  a stage that does not complete, any script error, a stub outside the allow-list and, windowed, under 60 FPS.
+  alarm groups of level 2; since milestone 5b-2 also the navigation stages (`wait route CHARACTER done|nopath`): a
+  guard round a crate stack, one up a staircase, an alarm run to console 9 in level 1, the partner cops' path legs in
+  level 2, a chase through a closed unlocked door and none through a locked one. It and the playthrough check fail on
+  any `unstick`, `nopath` or `wallrun` line outside the allow-list in the script (one line each, with its reason). One
+  line per level and set (4: `ai level N SET: stages S/S finished at tick T …`); it fails on a stage that does not
+  complete, any script error, a stub outside the allow-list and, windowed, under 60 FPS.
   `AI_HEADLESS=1` runs headless (about 35 s); windowed takes about 2 min per run.
 
 ## onitool commands

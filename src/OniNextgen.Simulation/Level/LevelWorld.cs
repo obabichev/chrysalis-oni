@@ -130,6 +130,7 @@ public sealed class LevelWorld
     private readonly Dictionary<ObjectEventType, List<Action<ObjectEvent, Fighter?>>> _eventHandlers = new();
     private readonly Dictionary<Fighter, (string Name, CharacterScripts Scripts)> _characters = new();
     private Fighter? _star;
+    private IBrain? _errandDriver;
     private float _fogTarget, _fogDelta;
     private int _fogTicks;
     private bool _started;
@@ -155,9 +156,12 @@ public sealed class LevelWorld
         Add(Scenery = new Scenery(this));
         Combat.Particles.Environment = Scenery;
         Add(Doors = new Doors(this, unlockAll: !options.Scripts || data.Scripts is null));
+        // R-Nav: right after the doors, whose links it builds on; it resets its budget and refreshes in the Timer phase.
+        Add(Nav = new NavSystem(this));
         // R-Hearing: before the AI systems, so the Perception phase hands them this tick's noises first.
         Add(Noise = new AiNoiseChannel(this));
         Add(Characters = new ScriptCharacters(this));
+        Nav.Watch(Characters);
         // Every created AI gets the scripted brain (also those created inside Start, before main runs).
         Add(Brains = new ScriptedBrains(this));
         Characters.BrainFactory = c => new ScriptedBrain(this, c, new SparringSettings { Seed = c.Index });
@@ -254,6 +258,9 @@ public sealed class LevelWorld
     /// <summary>The doors (R-DoorTiming; ruling "--no-scripts": without scripts every door starts unlocked).</summary>
     public Doors Doors { get; }
 
+    /// <summary>Navigation: the room graph, the dynamic overlay, the search budget and path distances (R-Nav).</summary>
+    public NavSystem Nav { get; }
+
     /// <summary>The AI noises (R-Hearing): made during a tick, heard in the next tick's Perception phase.</summary>
     public AiNoiseChannel Noise { get; }
 
@@ -291,6 +298,47 @@ public sealed class LevelWorld
     /// <summary><c>ai2_takecontrol</c>: the player's input is ignored (the AI movement system would drive her).</summary>
     public bool TakeControl { get; set; }
 
+    /// <summary>
+    /// <c>ai2_movetoflag</c> on the player under <c>ai2_takecontrol 1</c> [L]: her route to a flag (a path follower with a
+    /// route follower of its own) that drives her (<see cref="Fighter.Driver"/>) while set; it ends on arrival (or when
+    /// the point is skipped after its path errors), with <c>ai2_takecontrol 0</c> or a new order. Null: none.
+    /// </summary>
+    public PathFollower? PlayerErrand { get; private set; }
+
+    /// <summary>
+    /// Sends the player along a route to <paramref name="flag"/> (turning to its facing there with
+    /// <paramref name="face"/>), replacing an errand she has; while another driver holds her (a film, a console) the
+    /// order is dropped. The script command checks <see cref="TakeControl"/>.
+    /// </summary>
+    public void MovePlayerTo(FlagObject flag, bool face)
+    {
+        DropPlayerErrand();
+        if (Player is not { } player || player.Driver is not null) return;
+        var errand = new PathFollower(ScriptedBrain.FlagPath(flag, face), Data.Objects.Flags);
+        if (Characters.Of(player) is { } character)
+        {
+            errand.PathSkipped += (path, index) => Brains.ReportPathError(character, path, index);
+            errand.WallRun += () => Brains.ReportWallRun(character, errand.Activity);
+        }
+        PlayerErrand = errand;
+        player.Driver = _errandDriver ??= new DelegateBrain((_, self) => PlayerErrandIntent(self));
+    }
+
+    /// <summary>Ends the player's errand (<c>ai2_takecontrol 0</c>, a respawn); she stands until her controls move her.</summary>
+    internal void DropPlayerErrand()
+    {
+        PlayerErrand = null;
+        if (Player is { } player && _errandDriver is not null && player.Driver == _errandDriver) player.Driver = null;
+    }
+
+    private CombatIntent PlayerErrandIntent(Fighter self)
+    {
+        if (PlayerErrand is not { } errand) return CombatIntent.None;
+        var move = errand.Step(this, self);
+        if (errand.Finished) DropPlayerErrand();
+        return new CombatIntent(move);
+    }
+
     /// <summary>The system of type <typeparamref name="T"/>.</summary>
     /// <exception cref="InvalidOperationException">No such system was added.</exception>
     public T System<T>() where T : ILevelSystem =>
@@ -326,6 +374,7 @@ public sealed class LevelWorld
     /// <summary>Konoko again at her start with full health (F5 in Play); her old body leaves the world.</summary>
     public Fighter? RespawnPlayer()
     {
+        DropPlayerErrand();
         if (Player is { } old)
         {
             Combat.Remove(old);

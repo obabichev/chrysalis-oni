@@ -606,3 +606,58 @@ What you see → where to look:
   while eight to eleven foreign headless Godot processes of another project each used a full core; re-run, it passed,
   and the pre-5b-1 commit shows the same 12–19 FPS minima under the same load (not a 5b-1 regression). Re-run the range
   check on an idle machine.
+
+# Viewer checklist: milestone 5b-2 (navigation)
+
+Judgments made by Claude from windowed `--screenshot` runs and the checks, pending user review. Screenshots stay
+outside the repository. Rules: docs/formats/ai.md §5 (as built in 5b-2), §7 R-Nav.
+
+## Moments
+- Debug views (Task 9, level 1 from save point 4 with `--ai-debug --nav-grid --labels`; `Bay1_Thug_1` at flag 46
+  ignoring the player, sent by `ai2_movetoflag` to flag 47 beyond door 16): with the door unlocked, at tick 30 it
+  stands at the door's wait point, its route yellow, `wait door 16` under its feet and on its label; by tick 50 the
+  door slides open and the route turns cyan, `route 1/2`; at tick 100 it is through, `route 2/2`. With the door locked
+  (as the level has it there) the guard stands with `nopath NoRoute` (its red cross marks flag 47 behind the wall);
+  the Shift+F9 view shows door 16's connection post red beside the doorway and the characters' stamped cells as
+  magenta crosses round their feet.
+- Frame rate with both overlays on (level 1, save point 5, `--script-check=10 --settle=300`): 120 FPS, the same state
+  hash as without them (presentation only).
+- The ai-check's navigation stages (Task 11; ai.md §5 "the checks"): a guard round level 1's crate stack (flags 51 →
+  52), one up a staircase (flags 68 → 70), an alarm run to console 9 that uses it, level 2's partner cops walking
+  their path legs; both sets, headless and windowed, with no `unstick`, `nopath` or `wallrun` line but the one
+  allow-listed alarm-cutscene line of level 1.
+
+## Pending the user (needs a person at the keyboard)
+- The feel test of level 1 (spec §1 Done-when 5): watch the warehouse patrols walk round the crates and up the stairs
+  (F11 shows their routes), fire a shot behind a closed door and see the guard come through it, lock a door and see it
+  stop and give up, run past several enemies so they chase you through rooms, trip the bay 4 alarm. Then level 2's
+  opening rooms with the partner cops.
+
+What you see → where to look:
+
+| Seen in play | Owning task · file · test |
+|---|---|
+| A patrol stuck at a crate or a pillar | Task 2/5 · `Nav/RoomGridSearch.cs`, `Nav/NavMover.cs` · `NavMoverTests.A_patrol_walks_around_a_crate_to_its_point_without_unstick`, ai-check stage "around the crates" |
+| An enemy running at a wall (`wallrun` in the log) | Task 5 · `Nav/NavMover.cs` (re-plans, wall runs) · `NavMoverTests.Sixty_ticks_of_moving_into_a_wall_log_one_wallrun` |
+| An enemy pushing a closed door, or hesitating long at one | Task 6 · `Nav/NavMover.cs` (`AtDoor`, `WaitPoint`) · `NavDoorTests` |
+| An enemy that does not follow through an open (or closed, unlocked) door | Task 6/7 · `Nav/NavMover.cs`, `Ai/AiBrain.cs` (pursuit by path) · `AiScenarioTests`, ai-check stage "chase through the closed unlocked door" |
+| An enemy that walks through a locked door, or chases forever behind one | Task 3/7 · `Nav/NavPlanner.cs` (`DoorLets`), `Ai/AiBrain.cs` · `NavPlannerTests.A_locked_door_is_no_edge_and_a_closed_unlocked_one_is`, ai-check stage "the glance ends" |
+| A crowd jammed in a doorway | Task 6 · `Nav/NavMover.cs` (avoidance) · `NavAvoidanceTests.Two_ais_meeting_head_on_in_a_doorway_pass_within_60_ticks` |
+| An enemy that never climbs a staircase | Task 2/5 · stair bands, `NavLocator` · `NavRealDataTests.Every_stair_room_of_levels_1_to_4_has_a_path_between_its_outlets`, ai-check stage "up the stairs" |
+| A stutter when many enemies start chasing | Task 4/10 · `Nav/NavSystem.cs` (budget) · `NavOverlayTests.Thirty_requests_in_one_tick_are_served_in_order_within_the_budget`, `NavRealDataTests.Navigation_of_level_2_with_all_ais_routing_costs_under_1_ms_median_per_tick` |
+| Heard through a solid wall, or not heard round a corner | Task 7 · `Ai/AiHearing.cs` · `AiHearingTests` |
+| A retry that plays differently | Task 10 · `LevelWorld.StateHash` · `CheckpointTests.Retry_while_ais_walk_routes_equals_a_fresh_load_at_that_save_point` |
+| FPS < 60 | Task 10 · `Nav/NavSystem.cs` (`ExpansionsPerTick`) · windowed `--settle=300` runs (Findings) |
+
+## Findings
+- Frame rate, windowed `--play --level=N --from-save=K --script-check=10 --settle=300` (scripts and AI running; level 1
+  from save point 5): AE 120 / 120 / 120 / 120 FPS, vanilla 120 / 119 / 120 / 120 (levels 1–4; 120 Hz display), while
+  seven or eight foreign headless Godot processes each used a core.
+- Under that load the brains' worst tick when all 38 AIs of level 2 are sent across the level at once is 2.9–5.5 ms
+  (the 38 graph plans 0.5–0.8 ms of it); the median is 0.34–0.37 ms.
+- Windowed checks (Task 11, the same load): walk 30 `ok` at 118–120 FPS; playthrough 117 (AE) / 88 (vanilla); ai-check
+  119 / 96 (level 1) and 119 / 115 (level 2); script-check level 1 at 120. The duel check failed one duel per run, twice
+  (level 11 against ninja_easy_1, "k4_F lost no health", once AE, once vanilla; alone it passed 3 of 3): a windowed duel
+  runs in real time, so its outcome varies; the duel runs without scripts or navigation and Tasks 9–11 change no
+  simulation. The range check's heavy-fire runs fell to 10–21 FPS for 120+ frames (18 and then 21 of 22 passed), the
+  5b-1 finding under foreign load; re-run both on an idle machine.

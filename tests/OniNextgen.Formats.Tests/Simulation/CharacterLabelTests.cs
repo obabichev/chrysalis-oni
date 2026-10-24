@@ -1,4 +1,5 @@
 using System.Numerics;
+using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
 using OniNextgen.Formats.Tests.Support;
 using OniNextgen.Scripting;
@@ -90,5 +91,67 @@ public class CharacterLabelTests
         Run(other, 30);
         _ = CharacterLabel.Text(other, otherWalker.Fighter);
         Assert.Equal(other.StateHash(), world.StateHash());
+    }
+
+    /// <summary>
+    /// Two rooms, 4-unit cells: room 0 (x 0..44) and room 1 (x 52..96), z 0..16, a door frame at x 48 (midpoint
+    /// (48, 0, 6)) with door 1 in it (activation radius 12, so the walker waits for it to open); the walker at
+    /// <paramref name="x"/> (default 8: in room 0), flag 1 at (88, 0, 6) in room 1.
+    /// </summary>
+    private static LevelWorld DoorWorld(DoorFlags flags = 0, float x = 8) => NavWorlds.World(NavWorlds.FromMap(4,
+            "............D............",
+            "............D............",
+            "............D............",
+            "............D............"), new Vector3(-400, 0, -400),
+        new[] { SpawnTests.Placement(2, "walker", team: CharacterTeam.TCTF) with { Position = new Vector3(x, 0, 6), Scripts = CharacterScripts.None } },
+        new[] { NavWorlds.Door(1, new Vector3(48, 0, 6), flags, yaw: 90, radius: 12) },
+        flags: new[] { Flag(1, 88, 6) }, doorHalfWidth: 8);
+
+    private static string Nav(LevelWorld world, string name) =>
+        CharacterLabel.Text(world, world.Characters.Find(BslValue.Of(name))!.Fighter).Split('\n').Single(l => l.StartsWith("nav: "));
+
+    [Fact]
+    public void Route_line_shows_leg_door_wait_yield_and_errors()
+    {
+        // Ruling "Debug views": a scripted AI's route following, as the label's nav line and the F11 overlay show it.
+        var world = DoorWorld();
+        var walker = world.Characters.Find(BslValue.Of("walker"))!;
+        Assert.Null(CharacterLabel.Route(world, null));
+        Assert.Null(CharacterLabel.MoverOf(world, walker.Fighter));   // no routed step yet: no nav line
+        Assert.DoesNotContain("nav: ", CharacterLabel.Text(world, walker.Fighter));
+        Assert.True(world.Scripts.Execute("ai2_movetoflag walker 1").Ok);
+        Run(world, 2);
+        Assert.Equal("nav: route 1/2", Nav(world, "walker"));
+        for (int i = 0; i < 600 && CharacterLabel.MoverOf(world, walker.Fighter)?.State != NavMoveState.WaitingForDoor; i++) world.Step();
+        Assert.Equal("nav: wait door 1", Nav(world, "walker"));
+        for (int i = 0; i < 600 && CharacterLabel.MoverOf(world, walker.Fighter)?.Leg != 1; i++) world.Step();
+        Assert.Equal("nav: route 2/2", Nav(world, "walker"));
+
+        // The door locked: no route (a path error; it stands before the next try).
+        var locked = DoorWorld(DoorFlags.InitialLocked);
+        Assert.True(locked.Scripts.Execute("ai2_movetoflag walker 1").Ok);
+        Run(locked, 2);
+        Assert.Equal("nav: nopath NoRoute", Nav(locked, "walker"));
+
+        // Outside every room it walks straight; passive, its path waits and the line goes.
+        var outside = DoorWorld(x: -40);
+        Assert.True(outside.Scripts.Execute("ai2_movetoflag walker 1").Ok);
+        Run(outside, 2);
+        Assert.Equal("nav: straight", Nav(outside, "walker"));
+        outside.Scripts.Execute("ai2_passive walker 1");
+        Run(outside, 2);
+        Assert.DoesNotContain("nav: ", CharacterLabel.Text(outside, outside.Characters.Find(BslValue.Of("walker"))!.Fighter));
+
+        // Two meeting head-on in a doorway too narrow to pass in: the higher id yields to the other by name.
+        var rows = Enumerable.Range(0, 12).Select(r => r is >= 4 and <= 6 ? "............|............" : "...........,=,...........").ToArray();
+        CharacterPlacement Walker(uint id, string name, float x) =>
+            SpawnTests.Placement(id, name, team: CharacterTeam.TCTF) with { Position = new Vector3(x, 0, 20), Scripts = CharacterScripts.None };
+        var crowd = NavWorlds.World(NavWorlds.FromMap(4, rows), new Vector3(-400, 0, -400), new[] { Walker(2, "a", 8), Walker(3, "b", 88) },
+            flags: new[] { Flag(1, 88, 20), Flag(2, 8, 20) });
+        Assert.True(crowd.Scripts.Execute("ai2_movetoflag a 1").Ok);
+        Assert.True(crowd.Scripts.Execute("ai2_movetoflag b 2").Ok);
+        var b = crowd.Characters.Find(BslValue.Of("b"))!.Fighter;
+        for (int i = 0; i < 600 && CharacterLabel.MoverOf(crowd, b)?.State != NavMoveState.Yielding; i++) crowd.Step();
+        Assert.Equal("nav: yield a", Nav(crowd, "b"));
     }
 }

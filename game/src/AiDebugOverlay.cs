@@ -15,7 +15,12 @@ namespace OniNextgen.Game;
 /// grey-blue, both drawn flat in the axis's horizontal plane out to the central distance), the noise rings of the last
 /// <see cref="AiNoiseChannel.RecentTicks"/> ticks (<see cref="AiNoiseChannel.Recent"/>: the noise's radius at its
 /// position, coloured by type, fading with age) and a label under the feet: <c>alert · state · top contact strength ·
-/// clock</c>. Drawn through walls; presentation only (never hashed). The drawing is rebuilt once per world tick.
+/// clock</c>. Milestone 5b-2 (ruling "Debug views"): each AI's route (and the player's <c>ai2_movetoflag</c> errand)
+/// from its feet through the rest of its room's grid waypoints (small posts) and the later rooms' crossings to the goal
+/// (a tall post), coloured by its state (<see cref="RouteColour"/>); a path error is a red cross at the goal it could
+/// not reach, a straight walk (no navigation there) a magenta line to it; the label's second line is
+/// <see cref="CharacterLabel.Route"/> (<c>route 3/7</c>, <c>wait door 16</c>, <c>yield NAME</c>, <c>nopath …</c>).
+/// Drawn through walls; presentation only (never hashed). The drawing is rebuilt once per world tick.
 /// </summary>
 public sealed partial class AiDebugOverlay : Node3D
 {
@@ -23,6 +28,9 @@ public sealed partial class AiDebugOverlay : Node3D
     private const int ConeSteps = 24, RingSegments = 32;
 
     private static readonly Color Central = new(0.3f, 1f, 0.35f, 0.9f), Peripheral = new(0.45f, 0.6f, 1f, 0.55f);
+
+    /// <summary>Oni units the route lines float above the floor.</summary>
+    private const float RouteLift = 2f;
 
     private static readonly Color[] NoiseColours =
     {
@@ -80,15 +88,36 @@ public sealed partial class AiDebugOverlay : Node3D
                 AddChild(label);
                 newTick = true;
             }
-            if (newTick) label.Text = Line(brain.Ai);
+            if (newTick) label.Text = Line(world, brain);
             var feet = OniSpace.ToEngine(fighter.Controller.InterpolatedPosition(alpha));
             label.Position = new Vector3(feet.X, feet.Y - 0.05f, feet.Z);   // under the feet, clear of the L labels
         }
         if (newTick) Draw(world, ais.Select(a => a.Character.Fighter));
     }
 
-    /// <summary>The label line: <c>high · pursuit · strong · 1234</c> (<see cref="CharacterLabel.Ai"/> and the AI's clock).</summary>
-    public static string Line(AiBrain ai) => $"{CharacterLabel.Ai(ai)} · {ai.Clock}";
+    /// <summary>
+    /// The label: <c>high · pursuit · strong · 1234</c> (<see cref="CharacterLabel.Ai"/> and the AI's clock), then its
+    /// route line when it follows one (<see cref="CharacterLabel.Route"/>).
+    /// </summary>
+    public static string Line(LevelWorld world, ScriptedBrain brain)
+    {
+        string line = $"{CharacterLabel.Ai(brain.Ai)} · {brain.Ai.Clock}";
+        return CharacterLabel.Route(world, CharacterLabel.MoverOf(world, brain.Character.Fighter)) is { } route ? $"{line}\n{route}" : line;
+    }
+
+    /// <summary>
+    /// A route's colour by its state: walking cyan, waiting for a door yellow, yielding orange, queued for the budget
+    /// grey, failed red, walking straight magenta.
+    /// </summary>
+    public static Color RouteColour(NavMoveState state) => state switch
+    {
+        NavMoveState.WaitingForDoor => new Color(1f, 0.9f, 0.2f),
+        NavMoveState.Yielding => new Color(1f, 0.55f, 0.15f),
+        NavMoveState.Planning => new Color(0.6f, 0.6f, 0.6f),
+        NavMoveState.Failed => new Color(1f, 0.15f, 0.15f),
+        NavMoveState.Straight => new Color(1f, 0.3f, 1f),
+        _ => new Color(0.3f, 0.95f, 1f),
+    };
 
     private void Forget()
     {
@@ -112,7 +141,9 @@ public sealed partial class AiDebugOverlay : Node3D
             float heading = MathF.Atan2(axis.X, axis.Z);
             vertices += Cone(eye, heading, cone, peripheral: true);
             vertices += Cone(eye, heading, cone, peripheral: false);
+            vertices += Route(world, fighter);
         }
+        if (world.Player is { } player) vertices += Route(world, player);   // her ai2_movetoflag errand
         foreach (var noise in world.Noise.Recent)
         {
             float age = Math.Clamp((world.Tick - noise.Tick) / (float)AiNoiseChannel.RecentTicks, 0, 1);
@@ -121,6 +152,59 @@ public sealed partial class AiDebugOverlay : Node3D
         }
         if (vertices == 0) Line(NVector3.Zero, NVector3.Zero, Colors.Transparent);   // a surface needs a vertex
         _mesh.SurfaceEnd();
+    }
+
+    /// <summary>
+    /// The route of <paramref name="fighter"/>'s mover (<see cref="CharacterLabel.MoverOf"/>): feet → the remaining grid
+    /// waypoints of the room being walked (on its floor) → each later room's crossing → the goal; a path error's cross,
+    /// a straight walk's line. Returns the vertices added.
+    /// </summary>
+    private int Route(LevelWorld world, Fighter fighter)
+    {
+        if (CharacterLabel.MoverOf(world, fighter) is not { } mover) return 0;
+        var colour = RouteColour(mover.State);
+        var feet = fighter.Position + new NVector3(0, RouteLift, 0);
+        var goal = mover.Goal + new NVector3(0, RouteLift, 0);
+        switch (mover.State)
+        {
+            case NavMoveState.Failed:
+                Line(goal + new NVector3(-4, 0, -4), goal + new NVector3(4, 0, 4), colour);
+                Line(goal + new NVector3(-4, 0, 4), goal + new NVector3(4, 0, -4), colour);
+                Line(goal, goal + new NVector3(0, 12, 0), colour);
+                return 6;
+            case NavMoveState.Straight:
+                Line(feet, goal, colour);
+                return 2;
+        }
+        if (mover.Route is not { } route) return 0;
+        int count = 0;
+        var previous = feet;
+        if (mover.Leg < route.Legs.Count)
+        {
+            var room = world.Nav.Graph.Rooms[route.Legs[mover.Leg].Room];
+            for (int i = mover.Waypoint; i < mover.Waypoints.Count; i++)
+            {
+                var w = mover.Waypoints[i];
+                var point = new NVector3(w.X, NavGraph.FloorAt(room, w) + RouteLift, w.Y);
+                Line(previous, point, colour);
+                Line(point, point + new NVector3(0, 3, 0), colour);
+                previous = point;
+                count += 4;
+            }
+        }
+        // The current room's crossing is its last waypoint while some are left; the last room's "crossing" is the goal.
+        for (int leg = mover.Waypoint < mover.Waypoints.Count ? mover.Leg + 1 : mover.Leg; leg < route.Legs.Count - 1; leg++)
+        {
+            var crossing = route.Legs[leg].Crossing + new NVector3(0, RouteLift, 0);
+            Line(previous, crossing, colour);
+            Line(crossing, crossing + new NVector3(0, 6, 0), colour);
+            previous = crossing;
+            count += 4;
+        }
+        var end = route.Goal + new NVector3(0, RouteLift, 0);
+        Line(previous, end, colour);
+        Line(end, end + new NVector3(0, 12, 0), colour);
+        return count + 4;
     }
 
     /// <summary>A cone's outline in the horizontal plane: from the eye out along the reach at each angle and back.</summary>
