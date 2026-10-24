@@ -9,6 +9,7 @@ using OniNextgen.Formats;
 using OniNextgen.Formats.Container;
 using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
+using OniNextgen.Game.Controls;
 using OniNextgen.Game.Localization;
 using OniNextgen.Game.Menus;
 using OniNextgen.Game.Saves;
@@ -37,6 +38,8 @@ public partial class Main : Node3D
     private const double BatchTimeoutSeconds = 180;
 
     private readonly Settings _settings;
+    // The player's bindings (milestone 6 Task 9): the input map follows them; the Controls tab edits them.
+    private InputBindings _bindings = InputBindings.Defaults();
     private readonly ViewerArgs _args = ViewerArgs.Parse(OS.GetCmdlineUserArgs());
     private readonly Bookmarks _bookmarks = new();
     private GameData? _data;
@@ -121,7 +124,8 @@ public partial class Main : Node3D
         _characters = new CharacterMode();
         AddChild(_characters);
         _characters.ExitRequested += ShowStartScreen;
-        PlayInput.Register();
+        _bindings = LoadBindings();
+        PlayInput.Register(_bindings);
         MenuInput.Register();
         _play = new PlayMode { Name = "Play" };
         AddChild(_play);
@@ -138,6 +142,8 @@ public partial class Main : Node3D
         // project's window, vsync, no frame-rate limit and the 70° camera, so screenshots and FPS checks stay as they were).
         _settings.Changed += ApplySettings;
         ApplySettings();
+        _settings.Changed += ApplyControls;
+        ApplyControls();
         _play.Hud.HelpShown = _args.HudHelp;
         _play.ScreensChanged += UpdatePlayFocus;
         // The death screen: retry from the level's latest save point, or restart it (a new level world either way).
@@ -180,6 +186,13 @@ public partial class Main : Node3D
 
     public override void _UnhandledInput(InputEvent e)
     {
+        // H (or its rebinding, also a pad button): the original HUD help pictures and labels.
+        if (e.IsActionPressed(PlayInput.HudHelp) && _play.Active && !_picker.Visible && !_characters.Visible)
+        {
+            _play.Hud.HelpShown = !_play.Hud.HelpShown;
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if (e is not InputEventKey { Pressed: true, Echo: false } key) return;
         if (_characters.Visible && key.Keycode != Key.F12) return;   // the Characters mode handles its own keys
         switch (key.Keycode)
@@ -201,9 +214,6 @@ public partial class Main : Node3D
                 break;
             case Key.F1:
                 _overlay.ToggleHelp();
-                break;
-            case Key.H when _play.Active && !_picker.Visible:
-                _play.Hud.HelpShown = !_play.Hud.HelpShown;   // the original HUD help pictures and labels
                 break;
             case Key.F2:
             {
@@ -835,7 +845,7 @@ public partial class Main : Node3D
         switch (id)
         {
             case MenuScreenId.Help:
-                _menu.Push(new HelpScreen(overPlay: false));
+                _menu.Push(new HelpScreen(overPlay: false, _bindings));
                 break;
             case MenuScreenId.NewGame:
                 _menu.Push(SlotList(SlotPurpose.NewGame));
@@ -881,7 +891,7 @@ public partial class Main : Node3D
             return;
         }
         ShowPauseMenu();
-        if (id == MenuScreenId.Help) _menu.Push(new HelpScreen(overPlay: true));
+        if (id == MenuScreenId.Help) _menu.Push(new HelpScreen(overPlay: true, _bindings));
         if (id == MenuScreenId.Settings) _menu.Push(SettingsPage(tab, overPlay: true));
     }
 
@@ -1010,7 +1020,7 @@ public partial class Main : Node3D
             _menu.CloseAll();
             _play.Level?.Text.ShowObjective();   // as the O key: the level's own objective text
         };
-        pause.Help += () => _menu.Push(new HelpScreen(overPlay: true));
+        pause.Help += () => _menu.Push(new HelpScreen(overPlay: true, _bindings));
         pause.SetItemEnabled("settings", true);
         pause.Settings += () => _menu.Push(SettingsPage(0, overPlay: true));
         pause.QuitToMenu += () => _menu.Push(Confirm.Ask("pause.quit_title", "pause.quit_body", QuitToMainMenu));
@@ -1020,7 +1030,7 @@ public partial class Main : Node3D
 
     /// <summary>The settings screen on <paramref name="tab"/>; over a story game it shows that game's difficulty.</summary>
     private SettingsScreen SettingsPage(int tab, bool overPlay) =>
-        new(_settings, _play.Active && _session is { Kind: PlayModeKind.Story, SlotNumber: not null } session ? session.Difficulty : null, overPlay, tab);
+        new(_settings, _bindings, _play.Active && _session is { Kind: PlayModeKind.Story, SlotNumber: not null } session ? session.Difficulty : null, overPlay, tab);
 
     /// <summary>
     /// A setting changed (or the settings were saved): the window, vsync, the frame-rate limit and the gameplay camera's
@@ -1031,6 +1041,32 @@ public partial class Main : Node3D
         if (_args.Batch) return;
         VideoApplier.Apply(_settings);
         _play.Camera.FieldOfView = _settings.FieldOfView;
+    }
+
+    /// <summary>
+    /// The player's bindings from the settings (milestone 6 Task 9; the ruling "Rebindable actions"): stored garbage is
+    /// dropped with a warning; a required action left without a key (a crash in the middle of the Controls tab) gets its
+    /// defaults back. Batch runs use the defaults, so the checks never depend on the player's keys.
+    /// </summary>
+    private InputBindings LoadBindings()
+    {
+        if (_args.Batch) return InputBindings.Defaults();
+        var bindings = InputBindings.Load(_settings.Bindings, message => GD.PushWarning(message));
+        foreach (var action in bindings.RestoreRequired()) GD.PushWarning($"controls: {action} had no key or mouse button; its defaults are back");
+        return bindings;
+    }
+
+    /// <summary>
+    /// The bindings into the input map, and the mouse and pad look into the play camera: at start and on every settings
+    /// change (the Controls tab saves each change at once). Batch runs keep the 1× mouse, no inversion and 2.5 rad/s.
+    /// </summary>
+    private void ApplyControls()
+    {
+        InputMapAdapter.Apply(_bindings);
+        if (_args.Batch) return;
+        _play.Camera.Sensitivity = _settings.MouseSensitivity;
+        _play.Camera.InvertY = _settings.InvertY;
+        _play.Camera.PadSpeed = _settings.PadLookSensitivity;
     }
 
     /// <summary>

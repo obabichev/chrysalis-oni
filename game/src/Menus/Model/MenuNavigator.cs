@@ -54,7 +54,8 @@ public readonly record struct NavOutcome(NavResult Result, string? ItemId, int D
 /// wrapping page), Left/Right adjust an adjustable item or move along the row, Accept activates the focused item (never
 /// a disabled one), Back pops to the page below with its focus as it was (or closes a root page that allows it), the tab
 /// commands cycle the page's tabs. While a key capture runs (rebinding) every command is ignored: the capture reads the
-/// raw input. Pure C# (no Godot types) so the tests can compile it.
+/// raw input; a gamepad capture ends when the pad is unplugged (<see cref="DeviceLost"/>). Pure C# (no Godot types)
+/// so the tests can compile it.
 /// </summary>
 public sealed class MenuNavigator
 {
@@ -177,6 +178,18 @@ public sealed class MenuNavigator
         Capturing = false;
         CaptureItem = null;
         CapturingPad = false;
+    }
+
+    /// <summary>
+    /// A device went away (milestone 6, Review Focus 5): a capture waiting for that kind of input
+    /// (<paramref name="pad"/>: a gamepad capture) is cancelled; true when one was. The pages and their focus stay as
+    /// they are, so the keyboard and the mouse go on where the pad left off.
+    /// </summary>
+    public bool DeviceLost(bool pad)
+    {
+        if (!Capturing || CapturingPad != pad) return false;
+        EndCapture();
+        return true;
     }
 
     private static NavOutcome MoveTo(MenuPage page, MenuItem? item)

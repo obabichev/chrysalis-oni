@@ -4,20 +4,24 @@ using System.Globalization;
 using System.Linq;
 using Godot;
 using OniNextgen.Formats.Templates;
+using OniNextgen.Game.Controls;
 using OniNextgen.Game.Localization;
 
 namespace OniNextgen.Game.Menus;
 
 /// <summary>
-/// The settings screen (milestone 6, spec §3.5; the rulings "Video", "Subtitles", "Language default"): four tabs —
-/// Controls (rebinding comes with Task 9: a note until then), Audio (master, music, effects and voice volumes, subtitles
-/// and their size), Gameplay (language, the slot's difficulty read-only, automatic reload, awareness marks, enemy bars,
-/// objective marker, mirrored HUD, HUD size) and Video (display mode, window size, vsync, frame-rate limit, field of
-/// view). Every change is written to <see cref="Settings"/> and saved at once (<see cref="Settings.Save"/> raises
-/// <see cref="Settings.Changed"/>, on which Main applies the video settings); volumes, subtitles and the HUD read the
-/// settings live, and a language change switches every open screen. Tab / Shift+Tab, the pad's LB / RB or a click on a
-/// tab switch tabs; Back (Esc, the pad's B, the Back button) returns to the menu it came from. Over Play (from the pause
-/// menu) the frozen game shows dimmed behind it.
+/// The settings screen (milestone 6, spec §3.5; the rulings "Video", "Subtitles", "Language default", "Rebindable
+/// actions", "Mouse and pad look"): four tabs — Controls (the bindings, <see cref="ControlsTab"/>; mouse sensitivity,
+/// the gamepad camera's speed, inverted vertical look, reset all with a confirmation), Audio (master, music, effects
+/// and voice volumes, subtitles and their size), Gameplay (language, the slot's difficulty read-only, automatic reload,
+/// awareness marks, enemy bars, objective marker, mirrored HUD, HUD size) and Video (display mode, window size, vsync,
+/// frame-rate limit, field of view). Every change is written to <see cref="Settings"/> and saved at once
+/// (<see cref="Settings.Save"/> raises <see cref="Settings.Changed"/>, on which Main applies the video settings and the
+/// controls); volumes, subtitles and the HUD read the settings live, and a language change switches every open screen.
+/// Tab / Shift+Tab, the pad's LB / RB or a click on a tab switch tabs; Back (Esc, the pad's B, the Back button) returns
+/// to the menu it came from. Over Play (from the pause menu) the frozen game shows dimmed behind it. A notice line above
+/// Back tells what a rebinding did (a swap, a refused key, the capture's prompt, the required controls restored on
+/// leaving the Controls tab).
 /// </summary>
 public sealed partial class SettingsScreen : MenuScreen
 {
@@ -36,18 +40,36 @@ public sealed partial class SettingsScreen : MenuScreen
     private static readonly string[] LanguageSettings = { "", "en", "ru" };
 
     private readonly Settings _settings;
+    private readonly ControlsTab _controls;
     private readonly bool _overPlay;
     private readonly List<MenuWidget>[] _tabs = { new(), new(), new(), new() };
     private readonly IReadOnlyList<(int Width, int Height)> _sizes;
     private int _tab;
+    private string? _notice;
+    private bool _noticeDanger;
 
+    /// <param name="bindings">The player's bindings (the Controls tab edits them; every change is stored in <paramref name="settings"/> and saved).</param>
     /// <param name="difficulty">The difficulty of the story game being played (shown read-only), or null outside one.</param>
     /// <param name="tab">The first tab (<see cref="MenuScreenIds.SettingsTabs"/>: 0 controls, 1 audio, 2 gameplay, 3 video).</param>
-    public SettingsScreen(Settings settings, Difficulty? difficulty, bool overPlay, int tab = 0)
+    public SettingsScreen(Settings settings, InputBindings bindings, Difficulty? difficulty, bool overPlay, int tab = 0)
     {
         _settings = settings;
         _overPlay = overPlay;
         var s = settings;
+
+        // Controls: the bindings' grid, then two rows of two settings (navigation: rows 0–25, 40, 41, then Back).
+        _controls = Place(0, new ControlsTab(bindings, 0, SetNotice, () => Save(() => s.Bindings = bindings.Save())),
+            new Rect2(RowX, 160, RowWidth, ControlsTab.HeaderHeight + ControlsTab.VisibleRows * ControlsTab.RowHeight));
+        const float half = (RowWidth - 16) / 2;
+        Place(0, new Slider("mouse_sensitivity", "controls.mouse_sensitivity", 40, Settings.MinMouseSensitivity, Settings.MaxMouseSensitivity, 0.05f,
+            s.MouseSensitivity, v => v.ToString("0.00", CultureInfo.InvariantCulture) + "×"), new Rect2(RowX, 434, half, 38)).Changed += v =>
+            Save(() => s.MouseSensitivity = v);
+        Place(0, new Slider("pad_sensitivity", "controls.pad_sensitivity", 40, Settings.MinPadLookSensitivity, Settings.MaxPadLookSensitivity, 0.25f,
+            s.PadLookSensitivity, v => (v * 180 / MathF.PI).ToString("0", CultureInfo.InvariantCulture) + "°/s", column: 1),
+            new Rect2(RowX + half + 16, 434, half, 38)).Changed += v => Save(() => s.PadLookSensitivity = v);
+        Place(0, new Toggle("invert_y", "controls.invert_y", 41, s.InvertY), new Rect2(RowX, 478, half, 38)).Changed += v => Save(() => s.InvertY = v);
+        Place(0, new MenuButton("reset_controls", "controls.reset_all", 41, 1), new Rect2(RowX + half + 16, 478, half, 38)).Pressed += () =>
+            Canvas?.Push(Confirm.Ask("controls.reset_title", "controls.reset_body", () => _controls.ResetAll()));
 
         // Audio. The volumes keep the settings file's range (0–200 %, 100 % = the original's level).
         Volume("master", "settings.audio.master", 0, s.MasterVolume, v => s.MasterVolume = v);
@@ -103,11 +125,14 @@ public sealed partial class SettingsScreen : MenuScreen
         Row(3, new Slider("fov", "settings.video.fov", 4, VideoOptions.MinFov, VideoOptions.MaxFov, 5, s.FieldOfView,
             v => v.ToString("0", CultureInfo.InvariantCulture) + "°")).Changed += v => Save(() => s.FieldOfView = v);
 
-        Add(new MenuButton("back", "menu.back", 20), new Rect2((MenuLayout.Width - 300) / 2, PanelRect.End.Y - 96, 300, 46)).Pressed += () => Canvas?.Pop();
+        Add(new MenuButton("back", "menu.back", 100), new Rect2((MenuLayout.Width - 300) / 2, PanelRect.End.Y - 96, 300, 46)).Pressed += () => Canvas?.Pop();
         ShowTab(Math.Clamp(tab, 0, _tabs.Length - 1));
     }
 
     public override bool ShowsBackground => !_overPlay;
+
+    /// <summary>The notice line's text (null: none shown).</summary>
+    public string? Notice => _notice;
 
     public override MenuPage BuildPage()
     {
@@ -118,8 +143,24 @@ public sealed partial class SettingsScreen : MenuScreen
 
     public override void TabChanged(int tab)
     {
+        // Leaving the Controls tab gives the required actions without a key their defaults back (Review Focus 2).
+        SetNotice(_tab == 0 && tab != 0 ? _controls.Leave() : null, false);
         ShowTab(tab);
         ItemsChanged();
+    }
+
+    /// <summary>A capture runs: the Controls tab takes the input.</summary>
+    public override bool Capture(InputEvent e) => _tab == 0 && _controls.Capture(e);
+
+    public override void DeviceLost(bool pad, bool captureCancelled)
+    {
+        if (captureCancelled) SetNotice(Strings.Get("controls.notice.pad_lost"), true);
+    }
+
+    /// <summary>Closing the screen leaves the Controls tab too.</summary>
+    public override void _ExitTree()
+    {
+        if (_tab == 0) _controls.Leave();
     }
 
     /// <summary>A click on a tab's header selects it (the keys and the pad cycle through <see cref="MenuCommand.NextTab"/>).</summary>
@@ -152,15 +193,12 @@ public sealed partial class SettingsScreen : MenuScreen
             UiSkin.DrawButton(this, rect, Strings.Get(TabKeys[i]), i == _tab ? UiSkin.ButtonLook.Normal : UiSkin.ButtonLook.Pressed, s);
             if (i == _tab) DrawRect(new Rect2(rect.Position.X + 12 * s, rect.End.Y + 4 * s, rect.Size.X - 24 * s, 3 * s), UiSkin.Text);
         }
-        if (_tab == 0)
-        {
-            var lines = Strings.Get("settings.controls.note").Split('\n');
-            for (int i = 0; i < lines.Length; i++)
-                UiSkin.DrawText(this, ToWindow(new Rect2(MenuLayout.Width / 2, RowTop + 40 + 30 * i, 0, 0)).Position, lines[i], UiSkin.FontSize(18, s),
-                    UiSkin.Accent, HorizontalAlignment.Center);
-        }
-        UiSkin.DrawText(this, ToWindow(new Rect2(MenuLayout.Width / 2, PanelRect.End.Y - 38, 0, 0)).Position, Strings.Get("settings.hint"),
-            UiSkin.FontSize(14, s), UiSkin.TextDisabled, HorizontalAlignment.Center);
+        if (_notice is { } notice)
+            UiSkin.DrawText(this, ToWindow(new Rect2(MenuLayout.Width / 2, PanelRect.End.Y - 124, 0, 0)).Position, notice,
+                UiSkin.FitSize(notice, UiSkin.FontSize(17, s), RowWidth * s), _noticeDanger ? UiSkin.Danger : UiSkin.Accent, HorizontalAlignment.Center);
+        string hint = Strings.Get(_tab == 0 ? "settings.controls.hint" : "settings.hint");
+        UiSkin.DrawText(this, ToWindow(new Rect2(MenuLayout.Width / 2, PanelRect.End.Y - 38, 0, 0)).Position, hint,
+            UiSkin.FitSize(hint, UiSkin.FontSize(14, s), RowWidth * s), UiSkin.TextDisabled, HorizontalAlignment.Center);
     }
 
     private static Rect2 TabRect(int i)
@@ -177,6 +215,20 @@ public sealed partial class SettingsScreen : MenuScreen
             foreach (var widget in _tabs[i])
                 widget.Visible = i == tab;
         Redraw();
+    }
+
+    private void SetNotice(string? text, bool danger)
+    {
+        _notice = text;
+        _noticeDanger = danger;
+        Redraw();
+    }
+
+    private T Place<T>(int tab, T widget, Rect2 rect) where T : MenuWidget
+    {
+        Add(widget, rect);
+        _tabs[tab].Add(widget);
+        return widget;
     }
 
     private T Row<T>(int tab, T widget) where T : MenuWidget

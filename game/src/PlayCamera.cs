@@ -1,5 +1,6 @@
 using Godot;
 using OniNextgen.Formats.Domain;
+using OniNextgen.Game.Controls;
 using OniNextgen.Simulation;
 
 namespace OniNextgen.Game;
@@ -135,8 +136,31 @@ public partial class PlayCamera : Node3D
         Apply();
     }
 
+    /// <summary>
+    /// Milestone 6 (the ruling "Mouse and pad look"): the mouse look × <see cref="Sensitivity"/> (<c>[controls]
+    /// mouse_sensitivity</c>; <see cref="MouseSensitivity"/> is its 1×), the vertical look inverted when
+    /// <see cref="InvertY"/>, and the right stick's turn at full deflection (<see cref="PadSpeed"/>, rad/s).
+    /// </summary>
+    public float Sensitivity { get; set; } = 1;
+
+    public bool InvertY { get; set; }
+
+    public float PadSpeed { get; set; } = Settings.DefaultPadLookSensitivity;
+
     public void Look(Vector2 mouseDelta) =>
-        Orbit(Yaw - mouseDelta.X * MouseSensitivity, Pitch - mouseDelta.Y * MouseSensitivity, Distance);
+        Turn(mouseDelta.X * MouseSensitivity * Sensitivity, mouseDelta.Y * MouseSensitivity * Sensitivity * (InvertY ? -1 : 1));
+
+    /// <summary>Turns by <paramref name="yaw"/> and <paramref name="pitch"/> radians as the mouse would (positive: right and down).</summary>
+    public void Turn(float yaw, float pitch) => Orbit(Yaw - yaw, Pitch - pitch, Distance);
+
+    /// <summary>The right stick's look for one frame of <paramref name="delta"/> seconds (<see cref="PadLookMath"/>); false inside the dead zone.</summary>
+    public bool PadLook(Vector2 stick, double delta)
+    {
+        var turn = PadLookMath.Turn(new System.Numerics.Vector2(stick.X, stick.Y), PadSpeed, InvertY, (float)delta);
+        if (turn == System.Numerics.Vector2.Zero) return false;
+        Turn(turn.X, turn.Y);
+        return true;
+    }
 
     public void Zoom(int steps) => Orbit(Yaw, Pitch, Distance * Mathf.Pow(1.15f, steps));
 

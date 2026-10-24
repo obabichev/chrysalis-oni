@@ -8,7 +8,8 @@ namespace OniNextgen.Game.Menus;
 /// and the left stick move; Enter, Space and the pad's A accept; Esc and the pad's B go back; Shift+Tab / Tab and the
 /// pad's shoulder buttons change tabs. The mouse is handled by the widgets themselves (hover focuses, a click accepts,
 /// the wheel scrolls a list). Keys are physical, like Play's. Held arrow keys repeat (the OS key repeat); the stick
-/// gives one step per push past half its travel.
+/// gives one step per push past half its travel. The pad inputs match every pad (milestone 6 Task 9: the device id a
+/// pad gets is not always 0, e.g. after it was plugged in again).
 /// </summary>
 public static class MenuInput
 {
@@ -73,9 +74,11 @@ public static class MenuInput
         if (InputMap.HasAction(action)) return;
         InputMap.AddAction(action);
         foreach (var key in keys) InputMap.ActionAddEvent(action, new InputEventKey { PhysicalKeycode = key });
-        InputMap.ActionAddEvent(action, new InputEventJoypadButton { ButtonIndex = button });
+        InputMap.ActionAddEvent(action, new InputEventJoypadButton { ButtonIndex = button, Device = Controls.InputMapAdapter.AllDevices });
         // The left stick is read by Stick (with its own push threshold); the actions carry it for completeness.
-        if (action is Up or Down) InputMap.ActionAddEvent(action, new InputEventJoypadMotion { Axis = JoyAxis.LeftY, AxisValue = action == Up ? -1 : 1 });
-        if (action is Left or Right) InputMap.ActionAddEvent(action, new InputEventJoypadMotion { Axis = JoyAxis.LeftX, AxisValue = action == Left ? -1 : 1 });
+        if (action is Up or Down)
+            InputMap.ActionAddEvent(action, new InputEventJoypadMotion { Axis = JoyAxis.LeftY, AxisValue = action == Up ? -1 : 1, Device = Controls.InputMapAdapter.AllDevices });
+        if (action is Left or Right)
+            InputMap.ActionAddEvent(action, new InputEventJoypadMotion { Axis = JoyAxis.LeftX, AxisValue = action == Left ? -1 : 1, Device = Controls.InputMapAdapter.AllDevices });
     }
 }

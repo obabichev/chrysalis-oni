@@ -85,9 +85,9 @@ public class ActionCatalogTests
         var rebindable = ActionCatalog.Rebindable.Select(a => a.Action).ToHashSet();
         foreach (var name in names)
             Assert.True(rebindable.Contains(name) ^ ActionCatalog.FixedActions.Contains(name), $"{name}: rebindable or fixed, exactly one");
-        // The catalogue's actions PlayInput does not register yet are the ones milestone 6 adds (H as an action, the right stick).
-        var added = rebindable.Except(names).ToHashSet();
-        Assert.Subset(new HashSet<string> { ActionCatalog.HudHelp, ActionCatalog.LookLeft, ActionCatalog.LookRight, ActionCatalog.LookUp, ActionCatalog.LookDown }, added);
+        // PlayInput registers every catalogue action (milestone 6 Task 9 added H as an action, the right stick and the pause).
+        Assert.Subset(names, rebindable);
+        Assert.Subset(names, ActionCatalog.FixedActions.ToHashSet());
         Assert.Contains(ActionCatalog.Pause, ActionCatalog.FixedActions);
     }
 

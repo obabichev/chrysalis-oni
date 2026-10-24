@@ -20,4 +20,11 @@ public static class PauseGate
 
     public static bool EscapeSkips(PlayState state) =>
         state.Active && !state.Loading && state.SkipOffered && !state.SkipRunning && !state.ScreenOpen;
+
+    /// <summary>
+    /// A gamepad was unplugged in Play (milestone 6, Review Focus 5; the modern convention, the original had no pads):
+    /// the pause menu opens when that pad was what she played with (<paramref name="padInUse"/>: the last input came
+    /// from it) and the pause may open now; with the keyboard and mouse in use nothing happens.
+    /// </summary>
+    public static bool PauseOnPadLost(PlayState state, bool padInUse) => padInUse && CanPause(state);
 }

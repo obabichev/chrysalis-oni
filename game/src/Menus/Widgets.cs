@@ -46,6 +46,9 @@ public abstract partial class MenuWidget : Control
 
     public virtual void Adjust(string itemId, int delta) { }
 
+    /// <summary><paramref name="itemId"/> (one of this widget's) took the focus: a scrolling widget brings it into view.</summary>
+    public virtual void Reveal(string itemId) { }
+
     /// <summary>The item under <paramref name="local"/> (a list's row), or null.</summary>
     protected virtual string? ItemAt(Vector2 local) => ItemId;
 
@@ -112,8 +115,9 @@ public sealed partial class Slider : MenuWidget
 {
     private readonly Func<float, string> _format;
 
-    public Slider(string itemId, string labelKey, int row, float min, float max, float step, float value, Func<float, string>? format = null)
-        : base(itemId, row)
+    public Slider(string itemId, string labelKey, int row, float min, float max, float step, float value, Func<float, string>? format = null,
+        int column = 0)
+        : base(itemId, row, column)
     {
         LabelKey = labelKey;
         Min = min;
@@ -177,7 +181,7 @@ public sealed partial class Slider : MenuWidget
 /// <summary>A setting row that is on or off: accept, Left/Right or a click flips it.</summary>
 public sealed partial class Toggle : MenuWidget
 {
-    public Toggle(string itemId, string labelKey, int row, bool value) : base(itemId, row)
+    public Toggle(string itemId, string labelKey, int row, bool value, int column = 0) : base(itemId, row, column)
     {
         LabelKey = labelKey;
         Value = value;
@@ -271,8 +275,8 @@ public sealed partial class Choice : MenuWidget
 }
 
 /// <summary>
-/// A controls row: the action's label and its three inputs (keyboard/mouse primary and secondary, gamepad) as text.
-/// Milestone 6 Task 9 makes each cell an item with key capture.
+/// A controls row: the action's label and its three inputs (keyboard/mouse primary and secondary, gamepad) as text
+/// (the widget test screen). The Controls tab's rows, with a focus and a capture per cell, are <see cref="ControlsTab"/>.
 /// </summary>
 public sealed partial class KeyBindRow : MenuWidget
 {
@@ -352,6 +356,8 @@ public sealed partial class MenuList : MenuWidget
         int i = IndexOf(itemId);
         if (i >= 0 && _rows[i].Enabled) Chosen?.Invoke(i);
     }
+
+    public override void Reveal(string itemId) => EnsureVisible(itemId);
 
     /// <summary>Scrolls so that <paramref name="itemId"/> (a row of this list) is shown.</summary>
     public void EnsureVisible(string? itemId)

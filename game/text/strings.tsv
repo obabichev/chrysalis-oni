@@ -56,42 +56,57 @@ death.quit	Quit to main menu	Выйти в главное меню
 # The controls page (help) and the names of inputs.
 help.title	Controls	Управление
 help.back	Back	Назад
-help.move	Move	Движение
+help.column.keys	Keyboard and mouse	Клавиатура и мышь
+help.column.pad	Gamepad	Геймпад
 help.look	Look and aim	Обзор и прицел
-help.walk	Walk	Шагом
-help.sprint	Sprint	Бег
-help.jump	Jump	Прыжок
-help.crouch	Crouch	Присесть
-help.punch	Punch	Удар рукой
-help.kick	Kick	Удар ногой
-help.fire	Fire	Огонь
-help.alt_fire	Alternate fire	Второй режим огня
-help.reload	Reload	Перезарядка
-help.swap	Pick up, holster	Подобрать, убрать оружие
-help.drop	Drop weapon	Бросить оружие
-help.use	Use	Использовать
-help.hypo	Hypo	Аптечка
-help.objective	Objective	Задание
-help.hud_help	HUD help	Подсказки интерфейса
-help.zoom	Camera distance	Дальность камеры
-help.skip	Skip a cutscene	Пропустить сцену
 help.pause	Pause	Пауза
-input.arrows	arrow keys	стрелки
-input.mouse	mouse	мышь
+input.mouse	Mouse	Мышь
 input.alt	Alt	Alt
 input.caps_lock	Caps Lock	Caps Lock
-input.double_forward	double-tap forward	дважды «вперёд»
 input.space	Space	Пробел
 input.shift	Shift	Shift
 input.ctrl	Ctrl	Ctrl
 input.tab	Tab	Tab
 input.enter	Enter	Enter
 input.esc	Esc	Esc
-input.mouse_left	left mouse button	левая кнопка мыши
-input.mouse_right	right mouse button	правая кнопка мыши
-input.mouse_middle	middle mouse button	средняя кнопка мыши
-input.wheel	mouse wheel	колесо мыши
-input.pad_start	pad Start	Start на геймпаде
+input.mouse_left	Left mouse button	Левая кнопка мыши
+input.mouse_right	Right mouse button	Правая кнопка мыши
+input.mouse_middle	Middle mouse button	Средняя кнопка мыши
+input.pad_start	Start	Start
+input.kp_enter	Keypad Enter	Enter (цифр.)
+input.key_up	Up arrow	Стрелка вверх
+input.key_down	Down arrow	Стрелка вниз
+input.key_left	Left arrow	Стрелка влево
+input.key_right	Right arrow	Стрелка вправо
+input.wheel_up	Wheel up	Колесо вверх
+input.wheel_down	Wheel down	Колесо вниз
+input.mouse_n	Mouse button {0}	Кнопка мыши {0}
+input.pad_a	A	A
+input.pad_b	B	B
+input.pad_x	X	X
+input.pad_y	Y	Y
+input.pad_back	Back	Back
+input.pad_l3	L3	L3
+input.pad_r3	R3	R3
+input.pad_lb	LB	LB
+input.pad_rb	RB	RB
+input.pad_lt	LT	LT
+input.pad_rt	RT	RT
+input.pad_dpad_up	D-pad up	Крестовина вверх
+input.pad_dpad_down	D-pad down	Крестовина вниз
+input.pad_dpad_left	D-pad left	Крестовина влево
+input.pad_dpad_right	D-pad right	Крестовина вправо
+input.pad_ls_up	Left stick up	Левый стик вверх
+input.pad_ls_down	Left stick down	Левый стик вниз
+input.pad_ls_left	Left stick left	Левый стик влево
+input.pad_ls_right	Left stick right	Левый стик вправо
+input.pad_rs_up	Right stick up	Правый стик вверх
+input.pad_rs_down	Right stick down	Правый стик вниз
+input.pad_rs_left	Right stick left	Правый стик влево
+input.pad_rs_right	Right stick right	Правый стик вправо
+input.pad_right_stick	Right stick	Правый стик
+input.pad_button_n	Pad button {0}	Кнопка геймпада {0}
+input.pad_axis_n	Pad axis {0}	Ось геймпада {0}
 
 # Save slots, New Game's difficulty and Load (milestone 6 Task 6).
 menu.back	Back	Назад
@@ -150,8 +165,8 @@ settings.tab.controls	Controls	Управление
 settings.tab.audio	Audio	Звук
 settings.tab.gameplay	Gameplay	Игра
 settings.tab.video	Video	Видео
+settings.controls.hint	Enter, a click or A: change · Esc or Start: cancel · LB, RB: tabs · Saved at once	Enter, щелчок или A: изменить · Esc или Start: отмена · LB, RB: вкладки · Сохраняется сразу
 settings.hint	Tab, Shift+Tab or LB, RB: switch tabs · Changes apply and are saved at once	Tab, Shift+Tab или LB, RB: вкладки · Изменения применяются и сохраняются сразу
-settings.controls.note	Rebinding the keys and the gamepad will be here.\nThe pause menu's Controls page lists the current keys.	Здесь появится переназначение клавиш и геймпада.\nТекущие клавиши — на странице «Управление» в меню паузы.
 settings.audio.master	Master volume	Общая громкость
 settings.audio.music	Music	Музыка
 settings.audio.effects	Effects	Эффекты
@@ -211,3 +226,24 @@ action.look_left	Look left	Обзор влево
 action.look_right	Look right	Обзор вправо
 action.look_up	Look up	Обзор вверх
 action.look_down	Look down	Обзор вниз
+
+# The Controls tab (milestone 6 Task 9): rebinding, its notices, the look settings.
+controls.column.primary	Keys / mouse	Клавиши / мышь
+controls.column.secondary	Alternative	Запасная
+controls.column.pad	Gamepad	Геймпад
+controls.capture.key	Press a key or a mouse button… (Esc cancels)	Нажмите клавишу или кнопку мыши… (Esc — отмена)
+controls.capture.pad	Press a gamepad button, or push a stick or a trigger… (Esc or Start cancels)	Нажмите кнопку геймпада или отклоните стик или курок… (Esc или Start — отмена)
+controls.mouse_sensitivity	Mouse sensitivity	Чувствительность мыши
+controls.pad_sensitivity	Gamepad camera speed	Скорость камеры с геймпада
+controls.invert_y	Invert vertical look	Инверсия по вертикали
+controls.reset_all	Reset all to defaults	Сбросить всё
+controls.reset_title	Reset the controls	Сброс управления
+controls.reset_body	Put every key and gamepad button\nback to its default?	Вернуть всем клавишам и кнопкам геймпада\nначальные значения?
+controls.notice.swapped	{0} was on “{1}”: the two swapped.	{0} было у действия «{1}»: они поменялись.
+controls.notice.unbound	{0} was on “{1}”, which now has no input.	{0} было у действия «{1}», теперь оно ничем не назначено.
+controls.notice.reserved	{0} is kept for the pause and the developer keys.	{0} занята: пауза и клавиши разработчика.
+controls.notice.keyboard_only	This column takes keys and mouse buttons.	В этом столбце — клавиши и кнопки мыши.
+controls.notice.pad_only	This column takes gamepad buttons, sticks and triggers.	В этом столбце — кнопки, стики и курки геймпада.
+controls.notice.restored	Back to their defaults (they had no key): {0}.	Возвращены начальные клавиши (их не было): {0}.
+controls.notice.reset	Every control is back to its default.	Всё управление возвращено к начальному.
+controls.notice.pad_lost	The gamepad was disconnected: rebinding cancelled.	Геймпад отключён: назначение отменено.

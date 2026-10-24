@@ -50,6 +50,15 @@ public abstract partial class MenuScreen : Control
     /// <summary>The screen was closed by Back (not by its own choice): a dialog answers "no".</summary>
     public virtual void Dismissed() { }
 
+    /// <summary>
+    /// While a key capture runs (<see cref="MenuNavigator.BeginCapture"/>) every input comes here instead of the menu
+    /// commands; true when the screen took it (it is then handled: nothing else sees it).
+    /// </summary>
+    public virtual bool Capture(InputEvent e) => false;
+
+    /// <summary>A device went away (<paramref name="pad"/>: a gamepad); <paramref name="captureCancelled"/>: it ended the screen's capture.</summary>
+    public virtual void DeviceLost(bool pad, bool captureCancelled) { }
+
     public override void _Ready()
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);

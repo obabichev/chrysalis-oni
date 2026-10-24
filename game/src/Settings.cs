@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 using OniNextgen.Game.Menus;
 
@@ -17,6 +18,10 @@ namespace OniNextgen.Game;
 /// 0.75–1.5); the video settings (<c>[video]</c>: <c>mode</c> windowed / borderless / fullscreen, <c>width</c> and
 /// <c>height</c> of the window, 0 = the project's 1600 × 900, <c>vsync</c>, <c>max_fps</c>, 0 = no limit, and <c>fov</c>,
 /// the gameplay camera's vertical field of view, 50–100°), applied in interactive runs only (VideoApplier).
+/// The controls (<c>[controls]</c>): <c>mouse_sensitivity</c> (0.25–4 × the base mouse look), <c>invert_y</c>,
+/// <c>pad_look_sensitivity</c> (the right stick's turn at full deflection, 0.5–6 rad/s) and the bindings
+/// (<c>bind.&lt;action&gt; = "&lt;primary&gt;;&lt;secondary&gt;;&lt;pad&gt;"</c>, InputBindings' format; an action not
+/// stored keeps its defaults).
 /// <see cref="Save"/> raises <see cref="Changed"/>: the settings screen saves every change at once and Main applies it.
 /// A run with <c>--settings=FILE</c> keeps them in that file; a batch run without it never writes (<see cref="Persist"/>).
 /// </summary>
@@ -74,6 +79,19 @@ public sealed class Settings
     public int MaxFps { get; set; }
 
     public float FieldOfView { get; set; } = VideoOptions.DefaultFov;
+
+    /// <summary>The ruling "Mouse and pad look": the mouse look × this, the vertical look inverted (mouse and stick), the stick's speed in rad/s.</summary>
+    public float MouseSensitivity { get; set; } = 1;
+
+    public bool InvertY { get; set; }
+
+    public float PadLookSensitivity { get; set; } = DefaultPadLookSensitivity;
+
+    /// <summary>The stored bindings, <c>bind.&lt;action&gt;</c> → its three slots (InputBindings.Save / Load); empty = every default.</summary>
+    public IReadOnlyDictionary<string, string> Bindings { get; set; } = new Dictionary<string, string>();
+
+    public const float MinMouseSensitivity = 0.25f, MaxMouseSensitivity = 4f;
+    public const float DefaultPadLookSensitivity = 2.5f, MinPadLookSensitivity = 0.5f, MaxPadLookSensitivity = 6f;
 
     /// <summary>Raised by <see cref="Save"/> (also when nothing is written): whoever applies settings re-reads them.</summary>
     public event Action? Changed;
@@ -140,6 +158,16 @@ public sealed class Settings
             settings.Vsync = config.GetValue("video", "vsync", true).AsBool();
             settings.MaxFps = Math.Clamp(config.GetValue("video", "max_fps", 0).AsInt32(), 0, 1000);
             settings.FieldOfView = VideoOptions.ClampFov((float)config.GetValue("video", "fov", VideoOptions.DefaultFov).AsDouble());
+            settings.MouseSensitivity = Clamped(config.GetValue("controls", "mouse_sensitivity", 1f).AsDouble(), MinMouseSensitivity, MaxMouseSensitivity, 1);
+            settings.InvertY = config.GetValue("controls", "invert_y", false).AsBool();
+            settings.PadLookSensitivity = Clamped(config.GetValue("controls", "pad_look_sensitivity", DefaultPadLookSensitivity).AsDouble(),
+                MinPadLookSensitivity, MaxPadLookSensitivity, DefaultPadLookSensitivity);
+            var bindings = new Dictionary<string, string>();
+            if (config.HasSection("controls"))
+                foreach (var key in config.GetSectionKeys("controls"))
+                    if (key.StartsWith("bind.", StringComparison.Ordinal))
+                        bindings[key] = config.GetValue("controls", key, "").AsString();
+            settings.Bindings = bindings;
         }
         return settings;
     }
@@ -170,9 +198,17 @@ public sealed class Settings
         config.SetValue("video", "vsync", Vsync);
         config.SetValue("video", "max_fps", MaxFps);
         config.SetValue("video", "fov", FieldOfView);
+        config.SetValue("controls", "mouse_sensitivity", MouseSensitivity);
+        config.SetValue("controls", "invert_y", InvertY);
+        config.SetValue("controls", "pad_look_sensitivity", PadLookSensitivity);
+        foreach (var (key, value) in Bindings) config.SetValue("controls", key, value);
         if (Persist && config.Save(Path) is var error && error != Error.Ok) GD.PushWarning($"settings: {Path} not written: {error}");
         Changed?.Invoke();
     }
+
+    /// <summary><paramref name="value"/> within <paramref name="min"/>–<paramref name="max"/> (a value that is not a number: <paramref name="fallback"/>).</summary>
+    private static float Clamped(double value, float min, float max, float fallback) =>
+        double.IsFinite(value) ? Math.Clamp((float)value, min, max) : fallback;
 
     private static float Volume(ConfigFile config, string key) => Mathf.Clamp((float)config.GetValue("audio", key, 1f).AsDouble(), 0, 2);
 }

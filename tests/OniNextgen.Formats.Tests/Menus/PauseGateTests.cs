@@ -37,4 +37,18 @@ public class PauseGateTests
         Assert.False(PauseGate.CanPause(offered with { SkipRunning = true }));
         Assert.False(PauseGate.EscapeSkips(offered with { ScreenOpen = true }));     // the screen has Esc
     }
+
+    [Fact]
+    public void Pad_lost_in_play_requests_pause_only_when_the_pad_was_in_use()
+    {
+        Assert.True(PauseGate.PauseOnPadLost(Playing, padInUse: true));
+        Assert.False(PauseGate.PauseOnPadLost(Playing, padInUse: false));   // she plays with the keyboard: nothing happens
+        Assert.True(PauseGate.PauseOnPadLost(Playing with { SkipOffered = true }, padInUse: true));   // a skippable span pauses as Start would
+        // Whatever refuses the pause refuses it here too (the screen or the skip has the input; nothing is playing).
+        Assert.False(PauseGate.PauseOnPadLost(Playing with { ScreenOpen = true }, padInUse: true));
+        Assert.False(PauseGate.PauseOnPadLost(Playing with { SkipRunning = true }, padInUse: true));
+        Assert.False(PauseGate.PauseOnPadLost(Playing with { Loading = true }, padInUse: true));
+        Assert.False(PauseGate.PauseOnPadLost(Playing with { Dying = true }, padInUse: true));
+        Assert.False(PauseGate.PauseOnPadLost(Playing with { Active = false }, padInUse: true));
+    }
 }

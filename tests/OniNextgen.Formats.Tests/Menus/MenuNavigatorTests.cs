@@ -209,4 +209,42 @@ public class MenuNavigatorTests
         Assert.False(nav.Capturing);
         Assert.Equal(new NavOutcome(NavResult.Moved, "new"), nav.Handle(MenuCommand.Down));
     }
+
+    [Fact]
+    public void A_lost_pad_during_capture_cancels_it()
+    {
+        var nav = new MenuNavigator();
+        nav.Push(MainPage());
+        nav.Hover("new");
+        nav.BeginCapture("new", pad: true);
+        Assert.True(nav.DeviceLost(pad: true));
+        Assert.False(nav.Capturing);
+        Assert.False(nav.CapturingPad);
+        Assert.Null(nav.CaptureItem);
+        Assert.Equal(new NavOutcome(NavResult.Moved, "quit"), nav.Handle(MenuCommand.Down));   // the keys work again at once
+        // A keyboard capture is not the pad's: it goes on (the player is at the keyboard).
+        nav.BeginCapture("quit");
+        Assert.False(nav.DeviceLost(pad: true));
+        Assert.True(nav.Capturing);
+        Assert.Equal("quit", nav.CaptureItem);
+        // Losing a pad with no capture running changes nothing.
+        nav.EndCapture();
+        Assert.False(nav.DeviceLost(pad: true));
+        Assert.False(nav.Capturing);
+    }
+
+    [Fact]
+    public void A_lost_pad_keeps_the_focus()
+    {
+        var nav = new MenuNavigator();
+        nav.Push(MainPage());
+        nav.Handle(MenuCommand.Down);
+        nav.Push(Column("settings", items: new[] { new MenuItem("a", 0), new MenuItem("b", 1), new MenuItem("back", 2) }), focus: "b");
+        nav.BeginCapture("b", pad: true);
+        nav.DeviceLost(pad: true);
+        Assert.Equal(2, nav.Depth);
+        Assert.Equal("b", nav.Top!.Focus);
+        Assert.Equal(new NavOutcome(NavResult.Popped, "settings"), nav.Handle(MenuCommand.Back));
+        Assert.Equal("new", nav.Top!.Focus);   // the page below kept its focus too
+    }
 }

@@ -103,6 +103,13 @@ public static class UiSkin
     /// <summary>A font size in window pixels for <paramref name="virtualSize"/> virtual pixels (at least 8).</summary>
     public static int FontSize(float virtualSize, float scale) => Math.Max(8, (int)MathF.Round(virtualSize * scale));
 
+    /// <summary><paramref name="size"/>, made smaller (down to 8) until <paramref name="text"/> fits <paramref name="width"/> window pixels (long Russian labels).</summary>
+    public static int FitSize(string text, int size, float width, bool bold = false)
+    {
+        while (size > 8 && TextWidth(text, size, bold) > width) size--;
+        return size;
+    }
+
     public enum ButtonLook { Normal, Focused, Pressed, Disabled }
 
     /// <summary>

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Godot;
+using OniNextgen.Game.Controls;
 using OniNextgen.Simulation;
 
 namespace OniNextgen.Game;
@@ -14,6 +15,11 @@ namespace OniNextgen.Game;
 /// crouch is Shift and C only; Tab uses a hypo; O shows the current objective; backquote opens the script console; L
 /// toggles the character labels; Esc or Enter skip a cutscene when one can be skipped (Esc otherwise opens the level
 /// picker).
+/// Milestone 6 (the rulings "Rebindable actions" and "Mouse and pad look"): the rebindable actions come from the
+/// player's <see cref="InputBindings"/> (<see cref="InputMapAdapter.Apply"/>; the defaults are the keys above and the
+/// ruling's pad layout), H is the action <see cref="HudHelp"/>, the right stick drives the four <c>look_*</c> actions, and
+/// Esc and the pad's Start are the fixed <see cref="Pause"/> (Esc still skips when a skip is offered). The other fixed
+/// actions (F5, B, the sparring keys, L, backquote) are registered here as before.
 /// </summary>
 public static class PlayInput
 {
@@ -27,27 +33,20 @@ public static class PlayInput
     public const string ZoomIn = "camera_zoom_in", ZoomOut = "camera_zoom_out";
     public const string Use = "use", Hypo = "hypo", Objective = "objective", ScriptConsoleKey = "script_console";
     public const string Labels = "labels", Skip = "skip";
+    public const string HudHelp = "hud_help", LookLeft = "look_left", LookRight = "look_right", LookUp = "look_up", LookDown = "look_down";
+    public const string Pause = "pause";
 
-    public static void Register()
+    /// <summary>The rebindable actions from <paramref name="bindings"/>, then the fixed ones (registered once).</summary>
+    public static void Register(InputBindings bindings)
     {
-        Add(Forward, Key.W, Key.Up);
-        Add(Back, Key.S, Key.Down);
-        Add(Left, Key.A, Key.Left);
-        Add(Right, Key.D, Key.Right);
-        Add(Sprint, Key.Capslock);
-        Add(Walk, Key.Alt);
-        Add(Jump, Key.Space);
-        Add(Crouch, Key.Shift, Key.C);
-        Add(Use, Key.Ctrl);
-        Add(Hypo, Key.Tab);
-        Add(Objective, Key.O);
+        InputMapAdapter.Apply(bindings);
         Add(ScriptConsoleKey, Key.Quoteleft);
         Add(Labels, Key.L);
-        Add(Skip, Key.Escape, Key.Enter, Key.KpEnter);
-        Add(Punch, Key.F);
-        Add(Swap, Key.Q);
-        Add(DropWeapon, Key.E);
-        Add(Reload, Key.R);
+        if (!InputMap.HasAction(Pause))
+        {
+            Add(Pause, Key.Escape);
+            InputMap.ActionAddEvent(Pause, new InputEventJoypadButton { ButtonIndex = JoyButton.Start, Device = InputMapAdapter.AllDevices });
+        }
         Add(Respawn, Key.F5);
         Add(WeaponRack, Key.B);
         Add(SparSpawn, Key.G);
@@ -57,11 +56,6 @@ public static class PlayInput
         Add(SparPassive, Key.P);
         Add(SparCalmer, Key.Minus);
         Add(SparFiercer, Key.Equal);
-        AddButton(Fire, MouseButton.Left);
-        AddButton(AltFire, MouseButton.Middle);
-        AddButton(Kick, MouseButton.Right);
-        AddButton(ZoomIn, MouseButton.WheelUp);
-        AddButton(ZoomOut, MouseButton.WheelDown);
     }
 
     /// <summary>
@@ -96,12 +90,5 @@ public static class PlayInput
         if (InputMap.HasAction(action)) return;
         InputMap.AddAction(action);
         foreach (var key in keys) InputMap.ActionAddEvent(action, new InputEventKey { PhysicalKeycode = key });
-    }
-
-    private static void AddButton(string action, MouseButton button)
-    {
-        if (InputMap.HasAction(action)) return;
-        InputMap.AddAction(action);
-        InputMap.ActionAddEvent(action, new InputEventMouseButton { ButtonIndex = button });
     }
 }

@@ -89,14 +89,14 @@ public static partial class IntroVideo
         return true;
     }
 
-    /// <summary>Any key or click skips.</summary>
+    /// <summary>Any key, click or pad button skips.</summary>
     private sealed partial class Skipper : Control
     {
         public Action? Skipped { get; set; }
 
         public override void _Input(InputEvent e)
         {
-            if (e is not (InputEventKey { Pressed: true, Echo: false } or InputEventMouseButton { Pressed: true })) return;
+            if (e is not (InputEventKey { Pressed: true, Echo: false } or InputEventMouseButton { Pressed: true } or InputEventJoypadButton { Pressed: true })) return;
             GetViewport().SetInputAsHandled();
             var skipped = Skipped;
             Skipped = null;

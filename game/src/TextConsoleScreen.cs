@@ -106,6 +106,7 @@ public sealed partial class TextConsoleScreen : Control
 
     public override void _Input(InputEvent e)
     {
+        if (Visible && e is InputEventJoypadButton or InputEventJoypadMotion) PadInput(e);
         if (!Visible || e is not InputEventKey { Pressed: true } key) return;
         switch (key.Keycode)
         {
@@ -123,6 +124,33 @@ public sealed partial class TextConsoleScreen : Control
                 Scroll(-1);
                 break;
             case Key.Down:
+                Scroll(1);
+                break;
+            default:
+                return;
+        }
+        GetViewport().SetInputAsHandled();
+    }
+
+    /// <summary>The pad (milestone 6 Task 9): A or the D-pad right turns the page, the D-pad left back, B closes, up and down scroll (the menu inputs).</summary>
+    private void PadInput(InputEvent e)
+    {
+        switch (Menus.MenuInput.Read(e))
+        {
+            case Menus.MenuCommand.Back:
+                Close();
+                break;
+            case Menus.MenuCommand.Accept or Menus.MenuCommand.Right:
+                Next();
+                break;
+            case Menus.MenuCommand.Left when _page > 0:
+                _page--;
+                ShowPage();
+                break;
+            case Menus.MenuCommand.Up:
+                Scroll(-1);
+                break;
+            case Menus.MenuCommand.Down:
                 Scroll(1);
                 break;
             default:

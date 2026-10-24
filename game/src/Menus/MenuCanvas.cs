@@ -11,6 +11,9 @@ namespace OniNextgen.Game.Menus;
 /// <see cref="MenuBackground"/> (behind screens that want it), fits the 1280 × 720 safe area into the window at once
 /// when it is resized, reads the fixed menu inputs (<see cref="MenuInput"/>) before anything else while it is open, and
 /// plays the menu sounds. Hidden and not processing while closed, so Play pays nothing for it.
+/// Milestone 6 Task 9: while a key capture runs (rebinding) every input goes to the top screen's
+/// <see cref="MenuScreen.Capture"/> instead; an unplugged pad cancels a pad capture (<see cref="MenuNavigator.DeviceLost"/>)
+/// and changes nothing else, so the keyboard and the mouse go on with the same focus.
 /// </summary>
 public sealed partial class MenuCanvas : CanvasLayer
 {
@@ -37,10 +40,15 @@ public sealed partial class MenuCanvas : CanvasLayer
         AddChild(_root);
         GetViewport().SizeChanged += Relayout;
         Strings.Changed += Refresh;
+        Input.JoyConnectionChanged += OnJoyConnectionChanged;
         SetOpen(false);
     }
 
-    public override void _ExitTree() => Strings.Changed -= Refresh;
+    public override void _ExitTree()
+    {
+        Strings.Changed -= Refresh;
+        Input.JoyConnectionChanged -= OnJoyConnectionChanged;
+    }
 
     /// <summary>Shows <paramref name="screen"/> alone (every other screen closes without raising <see cref="Closed"/>).</summary>
     public void Show(MenuScreen screen)
@@ -130,15 +138,32 @@ public sealed partial class MenuCanvas : CanvasLayer
 
     public override void _Input(InputEvent e)
     {
-        if (!Open || Navigator.Capturing || MenuInput.Read(e) is not { } command) return;
+        if (!Open) return;
+        if (Navigator.Capturing)
+        {
+            // The stick's push state follows even now, so the stick just bound does not also move the focus afterwards.
+            MenuInput.Read(e);
+            if (Top?.Capture(e) == true) GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (MenuInput.Read(e) is not { } command) return;
         GetViewport().SetInputAsHandled();
         Command(command);
+    }
+
+    /// <summary>A pad was unplugged (Review Focus 5): a pad capture is cancelled and the top screen told; nothing else changes.</summary>
+    private void OnJoyConnectionChanged(long device, bool connected)
+    {
+        if (connected || !Open) return;
+        bool cancelled = Navigator.DeviceLost(pad: true);
+        Top?.DeviceLost(pad: true, cancelled);
+        Top?.Redraw();
     }
 
     private void FocusMoved()
     {
         if (Top is not { } screen) return;
-        if (Navigator.Top?.Focus is { } focus && screen.WidgetOf(focus) is MenuList list) list.EnsureVisible(focus);
+        if (Navigator.Top?.Focus is { } focus) screen.WidgetOf(focus)?.Reveal(focus);
         screen.Redraw();
     }
 
