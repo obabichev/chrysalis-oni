@@ -1,4 +1,7 @@
+using System.Numerics;
+using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
+using OniNextgen.Simulation;
 
 namespace OniNextgen.Formats.Tests.Support;
 
@@ -50,4 +53,33 @@ public static class MeleeSamples
     /// <summary>A profile with MELE 39's numbers (THUG_Wh: notice 100, dodge 10 + 25 up to 30, block 25 / 10, its guard multipliers, dazed 60–100), the given actions and no reactions or spacing.</summary>
     public static MeleeProfile Profile(params MeleeTechnique[] actions) => new(39, "THUG_Wh", "thug_wh_1", 100, 10, 25, 30, 25, 10,
         new MeleeWeights(2, 0.5f, 1.5f, 1.2f, 0.7f, 0.5f, 2), 60, 100, actions, Array.Empty<MeleeTechnique>(), Array.Empty<MeleeTechnique>());
+
+    /// <summary>MELE 39's numbers with a punch combo and a kick (Task 9).</summary>
+    public static readonly MeleeProfile Brawl = Profile(
+        Technique("Punch_Cmbo", 80, Close(), Attack("P"), Attack("PP"), Attack("PPP"), Pause(0.7f)),
+        Technique("Kick", 60, Close(), Attack("K"), Pause(0.5f)));
+
+    /// <summary>
+    /// A level (Konoko's synthetic set) with Konoko at the origin facing +Z and <paramref name="count"/> Syndicate guards
+    /// <c>g0</c>, <c>g1</c>, … 40 units ahead (x −30, −10, 10, 30) facing her, each with <see cref="Brawl"/> as MELE 39 and
+    /// the built-in CMBT 0. Its main spawns them, runs <paramref name="before"/>, makes Konoko invincible, sets every
+    /// guard on her (<c>ai2_attack</c>) and runs <paramref name="after"/>. <paramref name="difficultyColumns"/> and the
+    /// sound and text sources go to <see cref="LevelWorlds.Data"/> as given.
+    /// </summary>
+    public static LevelData Gang(int count, string before = "", string after = "",
+        IReadOnlyDictionary<Difficulty, DifficultyFactors>? difficultyColumns = null, Armory? armory = null, SoundLibrary? sounds = null,
+        GameSoundSources? gameSounds = null, GameText? text = null)
+    {
+        var guards = Enumerable.Range(0, count).Select(i => new CharacterPlacement((uint)(2 + i), LevelWorlds.PlayerClass, $"g{i}", "",
+            new Vector3(-30 + 20 * i, 0, 40), 180, CharacterFlags.NotInitiallyPresent, CharacterTeam.Syndicate)
+        {
+            MeleeId = 39, CombatId = 0, Scripts = CharacterScripts.None,
+        }).ToList();
+        string main = string.Concat(guards.Select(g => $"ai2_spawn {g.Name}\n")) + before + "chr_invincible 0 1\n" +
+                      string.Concat(guards.Select(g => $"ai2_attack {g.Name} 0\n")) + after;
+        return LevelWorlds.Data(new[] { $"func void main(void)\n{{\n{main}}}" },
+            placements: new[] { LevelWorlds.Player() }.Concat(guards).ToList(), armory: armory, sounds: sounds, gameSounds: gameSounds,
+            text: text, combatProfiles: new Dictionary<int, CombatProfile> { [0] = CombatProfile.BuiltIn },
+            meleeProfiles: new Dictionary<int, MeleeProfile> { [39] = Brawl }, difficultyColumns: difficultyColumns);
+    }
 }

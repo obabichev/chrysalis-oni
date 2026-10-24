@@ -69,11 +69,11 @@ public sealed class ScriptedBrain : IBrain
             // Ruling "Pursuit distance by path": route lengths with its own door rules; straight lines without navigation.
             PathDistance = world.Nav.Available ? (from, to, limit) => world.Nav.PathDistance(from, to, limit, character.Fighter) : null,
         };
-        // Ruling "Composition": the melee body, with its own generator seeded from the AI's.
+        // Ruling "Composition": the melee body, with its own generator seeded from the AI's, at the world's difficulty.
         var fighter = character.Fighter;
         void Warn(string m) => world.Log.Report(new BslDiagnostic(BslSeverity.Warning, new SourcePos(character.Name, 0), m));
         var kit = Ai.Profile.Melee is { } melee ? MeleeKits.For(melee, fighter.Moves, Warn) : null;
-        Melee = new MeleeAi(kit, new MeleeSettings(world.Data.Difficulty), new Random(Ai.Random.Next()))
+        Melee = new MeleeAi(kit, new MeleeSettings(world.Difficulty), new Random(Ai.Random.Next()))
         {
             Tokens = world.Combat.MeleeTokens,
             Ground = new MeleeGround(world.Combat.Level, world.Nav.Available ? world.Nav : null),
@@ -632,6 +632,7 @@ public sealed class ScriptedBrains : ILevelSystem
             hasher.Add(brain.Errand?.Index ?? -1);
             Hash(hasher, brain.Current?.Nav);
             Hash(hasher, brain.Errand?.Nav);
+            brain.Melee.Hash(hasher);
         }
     }
 

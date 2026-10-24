@@ -300,6 +300,31 @@ public class LevelWorldTests
     }
 
     [Fact]
+    public void State_hash_covers_melee_state_and_tokens()
+    {
+        // 5b-3 (Global Constraints "Deterministic 60 Hz world"): two guards fight Konoko hand to hand; two identical runs hash
+        // alike, and worlds that differ only in one AI's melee memory (a technique's repeat timer) or only in the attack
+        // tokens hash differently.
+        LevelWorld Fight()
+        {
+            var world = LevelWorlds.World(MeleeSamples.Gang(2));
+            world.Start();
+            for (int i = 0; i < 240; i++) world.Step();
+            return world;
+        }
+        var (a, b) = (Fight(), Fight());
+        Assert.Equal(a.StateHash(), b.StateHash());
+        var brain = (ScriptedBrain)b.Characters.Find(BslValue.Of("g0"))!.Brain;
+        Assert.True(brain.Ai.InMelee);
+        brain.Melee.Memory.Aborted(brain.Melee.Kit!.Actions[1], b.Tick + 1000);
+        Assert.NotEqual(a.StateHash(), b.StateHash());
+
+        var (c, d) = (Fight(), Fight());
+        d.Combat.MeleeTokens.Join(d.Player!, d.Characters.Find(BslValue.Of("g1"))!.Fighter);
+        Assert.NotEqual(c.StateHash(), d.StateHash());
+    }
+
+    [Fact]
     public void Think_then_act_is_one_combat_step()
     {
         var (one, a1, b1) = CombatDriver.Duel(12);

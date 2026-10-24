@@ -228,6 +228,103 @@ public class AiRealDataTests(ITestOutputHelper output)
         }
     }
 
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Level_1_and_2_with_melee_fights_hash_equally_twice()
+    {
+        // 5b-3 Task 9 (Global Constraints "Deterministic 60 Hz world"): level 1 from save point 5 and level 2 from save point
+        // 1 (its start keeps the AIs passive through the opening cutscene), scripts running, every placement spawned on a
+        // flat floor, Konoko (invincible) running a square through them: the thugs, strikers and cops fight her and each
+        // other hand to hand (techniques, reactions, block rolls, dazes, tokens, never more than two tokens held on one
+        // target) and two runs hash alike every tick.
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var armory = Armory.Load(data);
+            foreach (var (number, savePoint) in new[] { (1, 5), (2, 1) })
+            {
+                using var level = LevelDataLoader.Load(data, number, armory);
+                var (a, b) = (Busy(level, savePoint), Busy(level, savePoint));
+                var fought = new HashSet<string>();
+                var techniques = new HashSet<string>();
+                int most = 0;
+                for (int tick = 0; tick < 3000; tick++)
+                {
+                    foreach (var world in new[] { a, b })
+                    {
+                        world.PlayerBrain.Input = new PlayerInput(1, 0, tick / 300 * MathF.PI / 2);
+                        world.Step();
+                    }
+                    Assert.Equal(a.StateHash(), b.StateHash());
+                    var melee = a.Ai.Ais.Where(x => x.Brain.Ai.InMelee).ToList();
+                    fought.UnionWith(melee.Select(x => x.Character.Name));
+                    techniques.UnionWith(melee.Where(x => x.Brain.Melee.Current is not null).Select(x => x.Brain.Melee.Current!.Name));
+                    most = Math.Max(most, a.Combat.Fighters.Max(f => a.Combat.MeleeTokens.Holders(f).Count));
+                }
+                output.WriteLine($"{set} level {number}: {fought.Count} AIs fought hand to hand ({string.Join(", ", fought.Order())}); " +
+                                 $"{techniques.Count} techniques; at most {most} tokens held on one target; blocks {a.Ai.Ais.Sum(x => x.Brain.Melee.Blocks)}, " +
+                                 $"dodges {a.Ai.Ais.Sum(x => x.Brain.Melee.Dodges)}; hash {a.StateHash():x16}");
+                Assert.NotEmpty(fought);
+                Assert.True(techniques.Count >= 3, $"{set} level {number}: {string.Join(", ", techniques)}");
+                Assert.InRange(most, 1, 2);
+                Assert.Equal(0, a.Log.Errors);
+            }
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Melee_costs_little_per_tick()
+    {
+        // 5b-3 Task 9: the unarmed AIs of level 2 on a flat floor, all set on a standing, invincible Konoko (no scripts): the
+        // brains' think (the melee bodies with their choices, reactions and ground checks, tokens) is timed from the end of
+        // the Perception phase to the start of the Scripts phase. Median and worst over 600 ticks recorded, not asserted.
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            using var level = LevelDataLoader.Load(data, 2, Armory.Load(data));
+            var collision = BoxCollisionWorld.Flat(level.Player!.Placement.Position.Y);
+            var world = new LevelWorld(level, collision, collision, new LevelWorldOptions { Scripts = false });
+            var clock = new BrainClock();
+            world.Add(clock);
+            world.Start();
+            world.Player!.Invincible = true;
+            foreach (var p in level.Placements.Where(p => !p.IsPlayer && p.Weapon.Length == 0))
+            {
+                world.Characters.Spawn(p.Name, force: true);
+                world.Scripts.Execute($"ai2_attack {p.Name} 0");
+            }
+            int most = 0;
+            for (int tick = 0; tick < 660; tick++)
+            {
+                world.Step();
+                most = Math.Max(most, world.Ai.Ais.Count(x => x.Brain.Ai.InMelee));
+            }
+            var times = clock.Ticks.Skip(60).Order().ToList();   // the first second warms the JIT up
+            double median = times[times.Count / 2], worst = times[^1];
+            output.WriteLine($"{set}: {world.Ai.Ais.Count()} unarmed AIs, at most {most} hand to hand at once; brains median " +
+                             $"{median:0.000} ms, worst {worst:0.000} ms per tick");
+            Assert.True(most > 0);
+        }
+    }
+
+    /// <summary>Times the brains' think: from the end of the Perception phase to the Scripts phase (no scripts run between).</summary>
+    private sealed class BrainClock : ILevelSystem
+    {
+        private readonly System.Diagnostics.Stopwatch _watch = new();
+
+        /// <summary>Each tick's think in milliseconds.</summary>
+        public List<double> Ticks { get; } = new();
+
+        public void Register(CommandRegistry commands) { }
+
+        public void Step(LevelPhase phase)
+        {
+            if (phase == LevelPhase.Perception) _watch.Restart();
+            else if (phase == LevelPhase.Scripts) Ticks.Add(_watch.Elapsed.TotalMilliseconds);
+        }
+
+        public void Hash(StateHasher hasher) { }
+    }
+
     /// <summary>Level <paramref name="level"/> from <paramref name="savePoint"/> with scripts, every placement spawned on a flat floor, Konoko invincible.</summary>
     private static LevelWorld Busy(LevelData level, int savePoint)
     {

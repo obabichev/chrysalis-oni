@@ -74,6 +74,44 @@ public class CharacterLabelTests
     }
 
     [Fact]
+    public void The_melee_line_names_technique_move_token_and_reaction()
+    {
+        // 5b-3 Task 9: a guard fighting Konoko hand to hand shows its technique and move, whether it holds an attack token
+        // and its last reaction to her attacks; the F11 overlay shows the same line. None while it closes in or stands
+        // passive.
+        var world = LevelWorlds.World(MeleeSamples.Gang(1));
+        world.Start();
+        var guard = world.Characters.Find(BslValue.Of("g0"))!;
+        var brain = (ScriptedBrain)guard.Brain;
+        Assert.Null(CharacterLabel.Melee(brain));
+        for (int i = 0; i < 300 && brain.Melee.MoveIndex < 2; i++) world.Step();
+        Assert.Equal($"{brain.Melee.Current!.Name} #2 · token · none", CharacterLabel.Melee(brain));
+        Assert.Equal($"g0 · Syndicate\n{brain.Activity}\nai: combat · combat · definite\nmelee: {brain.Melee.Current.Name} #2 · token · none",
+            CharacterLabel.Text(world, guard.Fighter));
+        Assert.StartsWith("fight konoko · ", brain.Activity);
+
+        // Konoko jabs it from in front: it notices (Notice 100) and, with no evade to dodge with, blocks.
+        for (int i = 0; i < 600 && brain.Melee.LastReaction == MeleeReaction.None; i++)
+        {
+            var her = world.Player!;
+            if (i % 40 == 0)
+            {
+                her.Controller.Teleport(guard.Fighter.Position + new Vector3(guard.Fighter.Forward.X, 0, guard.Fighter.Forward.Y) * 8);
+                her.Controller.SetFacing(guard.Fighter.Facing + MathF.PI);
+                her.Controller.TryStart(AnimationType.Punch, force: true);
+            }
+            world.Step();
+        }
+        Assert.Equal(MeleeReaction.Blocked, brain.Melee.LastReaction);
+        Assert.EndsWith(" · blocked", CharacterLabel.Melee(brain));
+
+        world.Scripts.Execute("ai2_passive g0 1");
+        world.Step();
+        Assert.Null(CharacterLabel.Melee(brain));
+        Assert.DoesNotContain("melee: ", CharacterLabel.Text(world, guard.Fighter));
+    }
+
+    [Fact]
     public void A_task_stalled_on_the_character_is_listed_with_its_function_and_labels_never_change_the_world()
     {
         var (world, walker, _) = World(Flags, Array.Empty<PatrolPath>(), "func void watch(void)\n{\nchr_wait_health walker 10\n}");

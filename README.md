@@ -153,12 +153,15 @@ and *Play*) and switches to the Characters mode:
     (e.g. `chr_set_health 0 200`, `give_powerup hypo 2`, `win`); ok or the error shows above the line; Up and Down
     recall earlier lines; backquote or Esc close it. L: labels over every character (name, team, what it is doing:
     its path point, fight, film or animation, and the script waiting on it; for an AI also `ai: alert · state · top
-    contact`, and for anyone following a route `nav: route 2/5`, `plan`, `wait door 16`, `yield NAME`, `nopath
+    contact` and, while it fights hand to hand, `melee: Punch_Cmbo #2 · token · blocked` (milestone 5b-3: its MELE
+    technique and move, whether it holds one of its target's two attack tokens, its last reaction to an attack), and
+    for anyone following a route `nav: route 2/5`, `plan`, `wait door 16`, `yield NAME`, `nopath
     NoRoute` or `straight`). F11: the AI debug overlay (each AI's vision cones, central green and peripheral blue; the
     rings of the noises AIs could hear in the last second, coloured by type; under each AI its alert, state, top
     contact and clock, then its route line; milestone 5b-2: each AI's route from its feet through its grid waypoints
     and the rooms' crossings to the goal, cyan while walking, yellow waiting for a door, orange yielding, grey queued
-    for the search budget, magenta walking straight, and a red cross at a goal it found no route to).
+    for the search budget, magenta walking straight, and a red cross at a goal it found no route to; milestone 5b-3: the
+    melee line while it fights hand to hand).
   - Space: jump (tap for a short jump, hold for higher; no steering in the air).
   - F8: free camera and back (Konoko waits). F9: collision view (green edges of the collision triangles) with the
     trigger-volume boxes.

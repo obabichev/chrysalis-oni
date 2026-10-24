@@ -92,6 +92,9 @@ public sealed class MeleeAi
     /// <summary>The technique being carried out, if any.</summary>
     public CompiledTechnique? Current { get; private set; }
 
+    /// <summary>Whom it fights hand to hand now (null: no fight since it left one, <see cref="Leave"/>).</summary>
+    public Fighter? Target => _target;
+
     /// <summary>The current move's index in <see cref="Current"/>.</summary>
     public int MoveIndex { get; private set; }
 

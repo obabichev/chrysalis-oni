@@ -20,7 +20,9 @@ namespace OniNextgen.Game;
 /// (a tall post), coloured by its state (<see cref="RouteColour"/>); a path error is a red cross at the goal it could
 /// not reach, a straight walk (no navigation there) a magenta line to it; the label's second line is
 /// <see cref="CharacterLabel.Route"/> (<c>route 3/7</c>, <c>wait door 16</c>, <c>yield NAME</c>, <c>nopath …</c>).
-/// Drawn through walls; presentation only (never hashed). The drawing is rebuilt once per world tick.
+/// Milestone 5b-3: while the AI fights hand to hand a further line, <see cref="CharacterLabel.Melee"/> (technique and
+/// move, token, last reaction). Drawn through walls; presentation only (never hashed). The drawing is rebuilt once per
+/// world tick.
 /// </summary>
 public sealed partial class AiDebugOverlay : Node3D
 {
@@ -97,12 +99,14 @@ public sealed partial class AiDebugOverlay : Node3D
 
     /// <summary>
     /// The label: <c>high · pursuit · strong · 1234</c> (<see cref="CharacterLabel.Ai"/> and the AI's clock), then its
-    /// route line when it follows one (<see cref="CharacterLabel.Route"/>).
+    /// route line when it follows one (<see cref="CharacterLabel.Route"/>) and its melee line while it fights hand to hand
+    /// (<see cref="CharacterLabel.Melee"/>: <c>melee Punch_Cmbo #2 · token · blocked</c>).
     /// </summary>
     public static string Line(LevelWorld world, ScriptedBrain brain)
     {
         string line = $"{CharacterLabel.Ai(brain.Ai)} · {brain.Ai.Clock}";
-        return CharacterLabel.Route(world, CharacterLabel.MoverOf(world, brain.Character.Fighter)) is { } route ? $"{line}\n{route}" : line;
+        if (CharacterLabel.Route(world, CharacterLabel.MoverOf(world, brain.Character.Fighter)) is { } route) line += $"\n{route}";
+        return CharacterLabel.Melee(brain) is { } melee ? $"{line}\nmelee {melee}" : line;
     }
 
     /// <summary>

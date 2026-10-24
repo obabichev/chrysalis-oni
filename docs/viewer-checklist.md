@@ -769,3 +769,19 @@ What you see → where to look:
   another project's Godot processes loaded the machine, load average 6–16); under the same conditions the commit
   before milestone 6 (e75f50e) failed 6 of 22 and milestone 6 3 of 22, and the failing cases pass alone on both. The
   same environmental dips as in 5b-1's findings, not a milestone 6 regression; re-run on an idle machine.
+
+# Viewer checklist: milestone 5b-3 (melee AI)
+
+Judgments made by Claude from the checks and windowed runs, pending user review. Screenshots stay outside the
+repository. Rules: docs/formats/ai.md §4.2 (as built in 5b-3), §4.5, §7 R-MeleeAI, R-Difficulty.
+
+## Moments
+- Debug views (Task 9): the L labels and the F11 overlay add a melee line while an AI fights hand to hand —
+  `melee: Punch_Cmbo #2 · token · none` (its technique and move, its attack token, its last reaction), `block · no
+  token · blocked` while it guards against a noticed attack; none while it closes in by route, shoots or stands
+  passive (`CharacterLabelTests.The_melee_line_names_technique_move_token_and_reaction`).
+
+## Findings
+- Frame rate, windowed `--play --level=N --script-check=10 --settle=300` (Task 9; scripts and AI running; level 1 from
+  save point 5): AE 120 / 118 / 145 / 145, vanilla 145 / 145 / 118 / 120 FPS (levels 1–4), load average 11–15 with
+  foreign Godot processes running.

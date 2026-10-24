@@ -725,6 +725,16 @@ Nothing else (vision, hearing, timers, token count) depends on difficulty.
 columns (easy, normal, hard) from 0xAB8: notice 0xAB8, block 0xAC4, dodge 0xAD0, weapon inaccuracy 0xADC (OniSplit
 "WeaponAccuracyFactors"), enemy health 0xAE8, player health 0xAF4. Play keeps the Normal column (`LevelData.Difficulty`).
 
+**As built (5b-3 Task 9, on milestone 6's `LevelWorld.Difficulty`).** The world plays at one column (milestone 6: the
+save slot's, or `--difficulty`; Normal by default). Every melee body takes it when its AI is created
+(`MeleeSettings`): the notice chance × melee notice, the dodge chance × dodge, the block roll × block, each capped at
+100 (§4.2 "Defence"). The health factors are milestone 6's: the player × player health when she is created, a
+character hostile to her × enemy health when it is created, rounded half away from zero [L]. Nothing else in melee
+reads the difficulty — not damage, not the weights, not the tokens — so "harder" in the original means enemies that
+notice, dodge and block more and last longer, not ones that hit harder or attack more often. Measured (MELE 39, thug):
+notice / dodge at damage 30 / block alone Easy 70 / 28 / 15, Normal 100 / 35 / 25, Hard 100 / 52.5 / 32.5; a guard of
+200 health has 250 on Hard. The weapon inaccuracy factor waits for the gun AI (5b-4).
+
 ## 5. Navigation [L, D]
 
 **Data.** Each level's BNVs (AKVA, 0x74 bytes; `collision.md` §3) carry a **pathfinding grid** in the `.raw`:
@@ -962,9 +972,12 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
 - `Presentation/AwarenessMarks.cs` and the game's `HudMarks`/`AiDebugOverlay`: the "?"/"!" marks over enemies (setting
   `awareness_indicator`) and the F11 / `--ai-debug` overlay (cones, noise rings, alert · state · contact · clock).
 - `Level/Playthrough.cs`: the steps `wait aware` and `hold` of the ai-check (§2.4).
-- MELE decoded into `LevelData.MeleeProfiles` (5b-3 Task 1), resolved per AI (`AiProfile.Melee`) and compiled per
-  class (`MeleeKit`, Task 2), not yet used in play. Read but unused: the CMBT range bands
-  and behaviours, the ONGS difficulty factors (5b-3, 5b-4).
+- MELE decoded into `LevelData.MeleeProfiles`, resolved per AI (`AiProfile.Melee`), compiled per class (`MeleeKit`)
+  and fought with by every scripted AI's melee body (`Ai/Combat/`, 5b-3, §4.2); the melee bodies and the attack tokens
+  are in the state hash; the L labels and the F11 overlay show a melee line (`melee: Punch_Cmbo #2 · token · blocked`:
+  technique and move, token, last reaction) while an AI fights hand to hand. The ONGS difficulty factors are applied
+  (§4.5: melee chances, health). Read but unused: the CMBT range bands and behaviours other than the melee switch and
+  the weapon inaccuracy factor (5b-4).
 - Registered `ai2_*`: spawn, dopath, setjobstate, setmovementmode, makeignoreplayer, passive/allpassive, doalarm,
   attack, takecontrol, active/inactive, tripalarm, setalert, lookatchar (5b-1), movetoflag (5b-2). Stubs: the rest.
 
@@ -1012,7 +1025,9 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   four triggers; four path errors skip a point (`nopath`), a pursuit or alarm run ends at its first. Path distances
   serve hearing and pursuit limits and the alarm console choice. No jumps. The straight 5a mover with its unstick rule
   only without navigation or from outside every room, logged.
-- **R-Difficulty:** ONGS factors of §4.5; normal = ×1 (the default until a menu exists).
+- **R-Difficulty:** ONGS factors of §4.5; normal = ×1. As built (milestone 6 + 5b-3): the world's column scales every
+  melee AI's notice, dodge and block chances (capped at 100) and, at creation, the player's and her enemies' health;
+  nothing else (damage, weights, tokens) depends on it; the weapon inaccuracy factor comes with the gun AI (5b-4).
 
 ## 8. Test oracles [D]
 
@@ -1043,7 +1058,8 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   385,714 / 97,792 / 529,808 / 481,231; level 4 BNV with flags 0x14 has no grid; every grid's tile size is 4.
   Connections (AKAA) 528 / 138 / 691 / 440, all from ghost or stair quads, paired except one in level 3; level 1
   BNV 0: 59 × 61 cells, box min (−502, 0, −675), grid origin (−510, −683) (`NavigationRealDataTests`).
-- ONGS difficulty factors as §4.5.
+- ONGS difficulty factors as §4.5. Melee chances of MELE 39 (thug) × the factors (5b-3 Task 9, `DifficultyTests`):
+  notice / dodge at damage 30 / block alone Easy 70 / 28 / 15, Normal 100 / 35 / 25, Hard 100 / 52.5 / 32.5.
 - CHAR (levels 1–4, both sets): counts and distributions of §1.1; level 1 console 6 events = Script `alarm_trig` +
   ActivateAlarm 4, two level 1 placements with alarm mask 16.
 
