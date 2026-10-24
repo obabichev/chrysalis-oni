@@ -77,7 +77,7 @@ vision distances and memory/alert timers except where noted, and hearing acuity 
 | EarshotRadius | 1 | hearing acuity: multiplies every sound's radius |
 | DeadMakeSureDelay / InvestigateBodyDelay / LostContactDelay | 90 / 240 / 180 | combat timers (§5) |
 | GoForGunChance / RunPickupChance | 30/40 thugs & easy strikers; 40/40 med; 50/35 hard & comguy; 45/40 TCTF | chance (rolled once per combat) to go for a gun when unarmed/empty; to grab a gun while running past |
-| DazedMin/Max (class) | 96/138 strikers… | overridden by the MELE profile's dazed frames when the AI has one |
+| DazedMin/Max (class) | 96/138 strikers, 132/168 thugs, 84/108 comguys and TCTF… | how long a knocked-down AI lies dazed; the MELE profile's dazed frames (60–100 mostly) are read but never used — the original's daze timer reads the class's (measured 5b-3 Task 6 [L]; the class header's comment says the profile overrides them, the code does not) |
 | Flags | thugs/strikers EnableMeleeFireDodge + RunAwayDodge; comguys, mad_bomber ShootDodge | how it dodges fire (§5.3) |
 
 The view axis is the aim direction when the character is aiming, else its body facing [L]. Head/eye position is
@@ -445,8 +445,8 @@ Defence: when the opponent starts an attack the AI notices it with the profile's
 1.4), then dodges with Dodge Base % plus Extra % scaled by the attack's damage up to the threshold (× 0.8 / 1 / 1.5);
 otherwise its block decision is BlockSkill Single % — moving towards Group % as up to 4 attackers gang up on it —
 (× 0.6 / 1 / 1.3). Levels 1–4: thugs notice 100, dodge 10+25, block 25/10; easy strikers notice 80, dodge 30+30,
-block 50/10; comguys 80, 45+15, 50/10; TCTF 100, 30+30, 60/10 [D]. After a knockdown it lies for the profile's
-dazed min–max (60–100 mostly).
+block 50/10; comguys 80, 45+15, 50/10; TCTF 100, 30+30, 60/10 [D]. After a knockdown it lies for its class's dazed
+min–max (§1.2; the profile's own dazed frames are never used [L]).
 
 **Group fights:** attackers on one target share **2 attack tokens** (BSL `ai2_spacing_cookies`): only a token
 holder may start a damaging technique; a token lasts 180 ticks, extended by 10 ticks per point of damage dealt and
@@ -616,6 +616,17 @@ original [L]:
 - Measured (synthetic, Konoko's set): thug chances notice 100, dodge 10 at damage 0 → 22.5 at 15 → 35 from 30, block
   25 alone → 20 → 15 → 10 from 4 attackers; Easy (× 0.7 / 0.8 / 0.6) 70, 28, 15; Hard (× 1.4 / 1.5 / 1.3) 100 (capped),
   52.5, 32.5. Until the attack tokens count a target's attackers (Task 7) the roll uses one attacker.
+
+**Down and up (as built 5b-3, `MeleeAi`; ruling "Daze and get-up").** A knockdown or a throw drops the technique in
+progress (not shunned) and any block stance. Once the AI lies still (the fallen idle), it is dazed for a time drawn
+uniformly from its class's [DazedMin, DazedMax) ticks (the original's draw; min alone when max ≤ min) [L] — the MELE
+profile's dazed frames are read but never used: the original's timer reads the class's fields only (striker_easy_1:
+class 96–138, MELE 2 60–100; measured in Task 6). Any hit or shot landing on it while dazed ends the daze at once [L],
+so it is not beaten again and again on the floor. Then it gets up with the best weighted action that starts lying
+down (its get-up kicks GETUP_KF/KB and the GetUp* maneuvers, which press their direction relative to its own facing;
+the usual weights, so a get-up kick needs the target in reach on its side), else forwards (the original's fallback
+[L]). Without a profile, or while passive, it gets up the R-Getup way (combat.md §4.2). striker_easy_1 with MELE 2
+uses both of its get-up kicks over 40 knockdowns with Konoko in front or behind (both sets).
 
 ### 4.3 Dodging fire
 
@@ -926,8 +937,8 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   (60 ticks) and token-less damaging ones (as built: §4.2 "Choosing a technique"); carried out move by move through
   the player's inputs, local moves only on walkable ground (§4.2 "Carrying out a technique"); reactions by notice →
   dodge → block chances × difficulty, once per opponent attack, plus a block roll on every blockable hit (§4.2
-  "Defence"); dazed time from
-  the profile. 2 attack tokens per target (180 ticks, ±10/−6 per damage point); others space.
+  "Defence"); dazed time from the class (the profile's is never used [L]), then a get-up technique or forwards (§4.2
+  "Down and up"). 2 attack tokens per target (180 ticks, ±10/−6 per damage point); others space.
 - **R-Dodge:** projectile and firing-spread dodging after DodgeReactFrames by the class's dodge flags.
 - **R-Alarm:** IsAlarm consoles, alarm state with ignore / attack / damage-threshold / fight-timer rules, 3 re-path
   attempts; ActivateAlarm events and `ai2_tripalarm group [chr]` alert the group's AIs (strong alarm contact on the

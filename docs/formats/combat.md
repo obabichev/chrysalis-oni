@@ -164,7 +164,10 @@ the victim's facing [R-Behind]), and the victim's stance.
   character lies in the fallen idle until a getup is requested: the player by input (direction = Run/RunBackwards/
   turns, punch/kick = getup attacks), an AI after a random wait in ONCC `[DazedMin, DazedMax]` ticks (0x130/0x132;
   Konoko 6–24, strikers 96–138, thugs 132–168) [W]. AI getup choice: first available of Run, StandingTurnLeft/Right,
-  RunBackwards, Kick, GetupKickBack, Punch [R-Getup] (comguys therefore always get up kicking).
+  RunBackwards, Kick, GetupKickBack, Punch [R-Getup] (comguys therefore always get up kicking). **Since 5b-3** an AI
+  with a MELE profile gets up with its profile's get-up techniques by weight, else forwards, and a hit while it lies
+  dazed ends the daze at once (ai.md §4.2 "Down and up" [L]); R-Getup stays for AIs without a profile and the sparring
+  partners. The daze is the class's range for both (the profile's dazed frames are never used).
 - **Knockdown resistance:** ONCC 0xC97 "can't touch this" (only `mutantmuro` = 1) [W]. Rule: Knockdown* hit types
   become the matching Hit* type for such classes [R-KDResist].
 - **Combat mode:** taking or dealing damage enters combat mode for the ONCC fight-mode timer (0xC4C, 300 ticks; Mutant

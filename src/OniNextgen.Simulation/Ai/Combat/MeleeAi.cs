@@ -1,6 +1,7 @@
 using System.Numerics;
 using OniNextgen.Formats.Templates;
 using G = OniNextgen.Simulation.CharacterController.StateGroup;
+using T = OniNextgen.Formats.Templates.AnimationType;
 
 namespace OniNextgen.Simulation;
 
@@ -26,7 +27,9 @@ public enum MeleeReaction { None, Unnoticed, Dodged, Blocked }
 /// opponent starts it rolls to notice it, and if so to dodge it; a noticed attack that would reach it is dodged with the
 /// best evade that does not take it nearer, else met with a block stance held to the attack's last active frame; every
 /// part that R-Block would block is then rolled again by its block chance (<see cref="BlockRoll"/>, the fighter's
-/// block filter). Deterministic: its choices and rolls draw from the given generator.
+/// block filter). Knocked down (ai.md §4.2 "Down and up") it drops its technique, lies dazed for its class's time (a
+/// hit ends the daze at once) and gets up with the best weighted technique that starts lying down, else forwards.
+/// Deterministic: its choices and rolls draw from the given generator.
 /// </summary>
 public sealed class MeleeAi
 {
@@ -110,6 +113,15 @@ public sealed class MeleeAi
     /// <summary>Never blocks by roll (set by its owner while it panics or is a non-combatant) [L].</summary>
     public bool NeverBlock { get; set; }
 
+    /// <summary>The tick its daze ends once it lies on the floor after a knockdown; −1 while it is not dazed.</summary>
+    public int DazedUntil { get; private set; } = -1;
+
+    /// <summary>
+    /// How long a knockdown dazes it (ticks; drawn from [min, max), min alone when max ≤ min): its class's dazed range.
+    /// The MELE profile's dazed frames are read but, as in the original, never used [L] (measured in Task 6).
+    /// </summary>
+    public static (int Min, int Max) DazedRange(CombatStats stats) => (stats.DazedMin, stats.DazedMax);
+
     /// <summary>The chance (percent) to notice an attack: Notice × the difficulty's factor, at most 100.</summary>
     public static float NoticeChance(MeleeProfile p, DifficultyFactors d) => Math.Min(p.Notice * d.MeleeNotice, 100);
 
@@ -159,6 +171,17 @@ public sealed class MeleeAi
             Abort();
             _target = target;
         }
+        var stance = Reactions.StanceOf(self.Controller);
+        if (stance == Stance.Thrown && !self.Controller.Animation.Has(AnimationFlags.ThrowSource))
+        {
+            End();
+            _blocking = -1;
+            DazedUntil = -1;
+            Activity = "down";
+            return Stand(target);
+        }
+        if (stance == Stance.Fallen) return Down(world, self, target);
+        DazedUntil = -1;
         if (Kit is null)
         {
             Activity = "no technique";
@@ -169,13 +192,6 @@ public sealed class MeleeAi
             End();
             _blocking = -1;
             Activity = "passive";
-            return Stand(target);
-        }
-        if (Reactions.StanceOf(self.Controller) is Stance.Fallen or Stance.Thrown && !self.Controller.Animation.Has(AnimationFlags.ThrowSource))
-        {
-            End();
-            _blocking = -1;
-            Activity = "down";
             return Stand(target);
         }
         if (Defend(self, target) is { } guard) return guard;
@@ -224,6 +240,7 @@ public sealed class MeleeAi
         h.Add(Dodges);
         h.Add(Blocks);
         h.Add((Passive ? 1 : 0) | (NeverBlock ? 2 : 0));
+        h.Add(DazedUntil);
         Memory.Hash(h);
     }
 
@@ -236,6 +253,85 @@ public sealed class MeleeAi
         if (MeleeChooser.Pick(viable, s, kit.Profile, Memory, null, _random) is not { } picked) return false;
         Start(picked);
         return true;
+    }
+
+    /// <summary>
+    /// On the floor (ai.md §4.2 "Down and up" [L]). A knockdown drops the technique in progress (a get-up technique carries
+    /// on). Once it lies still it is dazed for <see cref="DazedRange"/>; any hit or shot while dazed ends the daze at once
+    /// (so it is not hit again and again lying there). Then it gets up with the best weighted technique that starts lying
+    /// down (its get-up kicks and get-ups), else forwards; without a profile, or passive, the R-Getup way.
+    /// </summary>
+    private CombatIntent Down(CombatWorld world, Fighter self, Fighter target)
+    {
+        var c = self.Controller;
+        _blocking = -1;
+        if (DazedUntil >= 0 && (world.Hits.Any(h => h.Victim == self) || world.Shots.Any(h => h.Victim == self)))
+            DazedUntil = Math.Min(DazedUntil, _tick);
+        if (Current is { } t && t.Has(TechniqueTraits.FromFallen)) return GettingUp(self, target, t);
+        End();
+        bool lying = CharacterController.Group(c.State) == G.Fallen && c.Animation.FromState == c.State && c.Animation.Type == T.Stand;
+        if (!lying)
+        {
+            // Knocked down and falling, hit on the floor, or its get-up playing (from lying, into a standing state).
+            if (CharacterController.Group(c.State) == G.Fallen || !Activity.StartsWith("getting up", StringComparison.Ordinal)) Activity = "down";
+            return Stand(target);
+        }
+        if (DazedUntil < 0)
+        {
+            var (min, max) = DazedRange(self.Stats);
+            DazedUntil = _tick + (max > min ? min + _random.Next(max - min) : min);
+        }
+        if (_tick < DazedUntil)
+        {
+            Activity = "dazed";
+            return Stand(target);
+        }
+        Activity = "getting up";
+        if (Kit is null || Passive) return Getup(self);
+        var s = MeleeSituation.Of(self, target, hasToken: true, _tick);
+        if (MeleeChooser.Pick(Kit.Actions, s, Kit.Profile, Memory, null, _random) is not { } getup)
+            return new CombatIntent(new MovementIntent(self.Forward));   // forwards, the original's fallback [L]
+        Start(getup);
+        return GettingUp(self, target, getup);
+    }
+
+    /// <summary>Carries out a get-up technique; once its move has started, it lets the get-up play.</summary>
+    private CombatIntent GettingUp(Fighter self, Fighter target, CompiledTechnique t)
+    {
+        Activity = $"getting up {t.Name}";
+        for (int step = 0; step < 4 && Current is not null; step++)
+            if (Carry(self, target) is { } intent)
+            {
+                Activity = $"getting up {t.Name}";
+                return intent;
+            }
+        Activity = $"getting up {t.Name}";
+        return Stand(target);
+    }
+
+    /// <summary>
+    /// R-Getup (combat.md §4.2) for an AI without a profile (or passive): the first get-up its class has from where it lies,
+    /// in <see cref="SparringBrain.GetupOrder"/>, by the direction or button relative to its own facing.
+    /// </summary>
+    private static CombatIntent Getup(Fighter self)
+    {
+        var c = self.Controller;
+        var forward = self.Forward;
+        foreach (var type in SparringBrain.GetupOrder)
+        {
+            if (c.Moves.Candidates(c.State, type, c.Varient).Count == 0) continue;
+            return type switch
+            {
+                T.Run => new CombatIntent(new MovementIntent(forward)),
+                T.StandingTurnLeft => new CombatIntent(new MovementIntent(Rotate(forward, 90))),
+                T.StandingTurnRight => new CombatIntent(new MovementIntent(Rotate(forward, -90))),
+                T.RunBackwards => new CombatIntent(new MovementIntent(-forward)),
+                T.Kick => new CombatIntent(MovementIntent.None, Kick: !self.Intent.Kick),
+                T.GetupKickBack => new CombatIntent(new MovementIntent(-forward), Kick: !self.Intent.Kick),
+                _ => new CombatIntent(MovementIntent.None, Punch: !self.Intent.Punch),
+            };
+        }
+        return CombatIntent.None;
     }
 
     /// <summary>The technique starts now: its repeat delay and penalty are recorded after every penalty fades.</summary>
@@ -505,6 +601,7 @@ public sealed class MeleeAi
         var m = move.Source;
         string name = m.Name;
         if (name == "RandomStop") return _random.NextDouble() * 100 < m.P0 ? Fail() : Next();
+        if (move.Input is { From: AnimationState.FallenBack } getUp) return GetUp(self, target, t, getUp);
         var c = self.Controller;
         if (_maneuverEnd < 0)
         {
@@ -546,6 +643,20 @@ public sealed class MeleeAi
             default:   // Pause; the get-ups standing
                 return Stand(target);
         }
+    }
+
+    /// <summary>
+    /// A get-up maneuver (GetUpForward, GetUpBackward, GetUpRollLeft/Right): its direction relative to its own facing
+    /// while it lies, until that get-up starts.
+    /// </summary>
+    private CombatIntent? GetUp(Fighter self, Fighter target, CompiledTechnique t, MeleeInput input)
+    {
+        var c = self.Controller;
+        if (_pressTransitions >= 0 && c.Transitions != _pressTransitions && c.Animation.Type == input.Type) return Next();
+        if (_tick - _moveStart > PressTicks) return Fail();
+        if (_pressTransitions < 0) _pressTransitions = c.Transitions;
+        Activity = $"{t.Name} #{MoveIndex + 1}";
+        return Move(target, Rotate(self.Forward, MeleeKit.DirectionDegrees(input.Direction)));
     }
 
     /// <summary>The move is done: the next one starts (this tick), or the technique ends after its last.</summary>

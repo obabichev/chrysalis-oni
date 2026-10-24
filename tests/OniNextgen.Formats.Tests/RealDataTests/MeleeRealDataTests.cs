@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using System.Xml.Linq;
 using OniNextgen.Formats.Container;
 using OniNextgen.Formats.Domain;
@@ -287,6 +288,76 @@ public class MeleeRealDataTests
                 MeleeChooser.Pick(kit.Actions, s, kit.Profile, new MeleeMemory(), null, new Random(seed))!.Name).ToList();
             Assert.True(picks.Count(n => n == "Punch_Cmbo") > picks.Count(n => n == "Kick_Cmbo"));
             Assert.DoesNotContain("Running Punch", picks);
+        }
+    }
+
+    /// <summary>
+    /// striker_easy_1 with MELE 2 knocked down 40 times (seeds 0–39) on a flat floor, Konoko standing 12 units from where it
+    /// lies — in front of it for even seeds, behind it for odd ones (ai.md §4.2 "Down and up"): it gets up with both of its
+    /// profile's get-up kicks, each where its direction fits.
+    /// </summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Striker_easy_1_gets_up_with_its_get_up_kicks()
+    {
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var classes = CombatClassLoader.LoadPlaced(data, 1);
+            var striker = FighterSetup.From(classes.First(c => c.Name == "striker_easy_1"));
+            var konoko = FighterSetup.From(classes.First(c => c.Name == "konoko_generic"));
+            var kit = MeleeKit.Compile(Profiles(data)[2], striker.Moves);
+            var seen = new Dictionary<string, int>();
+            for (int seed = 0; seed < 40; seed++)
+            {
+                var world = new CombatWorld(BoxCollisionWorld.Flat());
+                var her = world.Spawn(konoko, Vector3.Zero, 0, IdleBrain.Instance, team: 0);
+                var melee = new MeleeAi(kit, MeleeSettings.Normal, new Random(seed));
+                var ai = world.Spawn(striker, new Vector3(0, 0, 10), MathF.PI, new DelegateBrain((w, self) => melee.Think(w, self, her)), Teams.Syndicate);
+                ai.Controller.TryStart(AnimationType.KnockdownHead, force: true);
+                for (int i = 0; i < 120 && melee.DazedUntil < 0; i++) world.Step();
+                var forward = new Vector3(ai.Forward.X, 0, ai.Forward.Y);
+                her.Controller.Teleport(ai.Position + forward * (seed % 2 == 0 ? 12 : -12));
+                for (int i = 0; i < 200 && Reactions.StanceOf(ai.Controller) == Stance.Fallen; i++)
+                {
+                    world.Step();
+                    if (melee.Activity.StartsWith("getting up ", StringComparison.Ordinal))
+                        seen[melee.Activity] = seen.GetValueOrDefault(melee.Activity) + 1;
+                }
+            }
+            string all = string.Join(", ", seen.Keys.Order());
+            Assert.True(seen.ContainsKey("getting up Getup Kick Fwd"), $"{set}: {all}");
+            Assert.True(seen.ContainsKey("getting up Getup Kick Back"), $"{set}: {all}");
+        }
+    }
+
+    /// <summary>
+    /// The ruling "Daze and get-up" settled (ai.md §1.2): the original's daze timer reads the class's dazed frames and never
+    /// the profile's [L]. striker_easy_1's class says 96–138, its MELE 2 profile 60–100; knocked down, it lies 96–137 ticks.
+    /// </summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Where_the_dazed_override_happens()
+    {
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var striker = FighterSetup.From(CombatClassLoader.LoadPlaced(data, 1).First(c => c.Name == "striker_easy_1"));
+            var profile = Profiles(data)[2];
+            Assert.Equal((60, 100), (profile.DazedMin, profile.DazedMax));
+            Assert.Equal((96, 138), MeleeAi.DazedRange(striker.Stats));
+
+            var lengths = new List<int>();
+            for (int seed = 0; seed < 20; seed++)
+            {
+                var world = new CombatWorld(BoxCollisionWorld.Flat());
+                var her = world.Spawn(striker, new Vector3(0, 0, -60), 0, IdleBrain.Instance, team: 0);
+                var melee = new MeleeAi(MeleeKit.Compile(profile, striker.Moves), MeleeSettings.Normal, new Random(seed));
+                var ai = world.Spawn(striker, Vector3.Zero, MathF.PI, new DelegateBrain((w, self) => melee.Think(w, self, her)), Teams.Syndicate);
+                ai.Controller.TryStart(AnimationType.KnockdownHead, force: true);
+                for (int i = 0; i < 120 && melee.DazedUntil < 0; i++) world.Step();
+                lengths.Add(melee.DazedUntil - world.Tick);
+            }
+            Assert.All(lengths, n => Assert.InRange(n, 96, 137));
+            Assert.True(lengths.Distinct().Count() > 5, $"{set}: {string.Join(", ", lengths)}");
         }
     }
 }
