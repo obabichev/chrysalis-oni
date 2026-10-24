@@ -512,4 +512,65 @@ public class NavRealDataTests(ITestOutputHelper output)
             }
         }
     }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Levels_1_to_4_build_their_nav_system_in_under_the_load_budget()
+    {
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            foreach (int level in Levels)
+            {
+                var world = World(data, level);
+                // A second navigation system over the same world: its build time and memory are notes, not asserted.
+                long bytes = GC.GetAllocatedBytesForCurrentThread();
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                var nav = new NavSystem(world);
+                clock.Stop();
+                bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
+                output.WriteLine($"{set} level {level}: navigation system built in {clock.Elapsed.TotalMilliseconds:0} ms, " +
+                                 $"{bytes / 1024} KB allocated");
+                Assert.True(nav.Available);
+                Assert.Equal((0, NavSystem.ExpansionsPerTick), (nav.Version, nav.BudgetLeft));
+                world.Data.Dispose();
+            }
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Script_switched_pieces_on_grids_are_listed()
+    {
+        // Groups and glass panes with a footprint, piece-room pairs, footprint cells, of them impassable in the data.
+        var oracle = new Dictionary<int, (int Groups, int Panes, int Pairs, int Cells, int Impassable)>
+        {
+            [1] = (4, 0, 4, 103, 102), [2] = (0, 0, 0, 0, 0), [3] = (1, 6, 10, 105, 105), [4] = (0, 2, 6, 41, 41),
+        };
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            foreach (int level in Levels)
+            {
+                var world = World(data, level);
+                var nav = world.Nav;
+                var feet = nav.Footprints.ToList();
+                int groups = feet.Where(f => f.Piece.Kind == PieceKind.Group).Select(f => f.Piece).Distinct().Count();
+                int panes = feet.Where(f => f.Piece.Kind == PieceKind.Glass).Select(f => f.Piece).Distinct().Count();
+                int allGroups = world.Data.Level.Pieces.All.Count(p => p.Key.Kind == PieceKind.Group);
+                int allPanes = world.Data.Level.Pieces.Glass.Count;
+                int cells = feet.Sum(f => f.Cells.Count);
+                // How the baked grids have those cells: impassable (the generator drew the piece) or not.
+                int blocked = 0;
+                foreach (var f in feet)
+                {
+                    var grid = nav.Graph.Rooms[f.Room].Grid!;
+                    blocked += f.Cells.Count(i => grid.Cells[i] == NavCellType.Impassable);
+                }
+                output.WriteLine($"{set} level {level}: {groups} of {allGroups} groups and {panes} of {allPanes} glass panes touch a grid " +
+                                 $"({feet.Count} piece-room pairs, {cells} cells, {blocked} of them impassable in the data); groups " +
+                                 string.Join(" ", feet.Where(f => f.Piece.Kind == PieceKind.Group).Select(f => f.Piece.Id).Distinct()));
+                Assert.Equal(oracle[level], (groups, panes, feet.Count, cells, blocked));
+                world.Data.Dispose();
+            }
+        }
+    }
 }

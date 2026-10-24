@@ -31,13 +31,15 @@ public static class LevelWorlds
     /// <paramref name="sounds"/> and <paramref name="gameSounds"/> the level's sound records and game-sound sources;
     /// <paramref name="text"/> its messages, subtitles, text consoles and objectives; <paramref name="setups"/> replaces the
     /// fighter setups by class (default: <see cref="CombatDriver.Konoko"/> as <see cref="PlayerClass"/>);
-    /// <paramref name="combatProfiles"/> the CMBT profiles by id (default none).
+    /// <paramref name="combatProfiles"/> the CMBT profiles by id (default none); <paramref name="navigation"/> the level's
+    /// rooms and grids (default none).
     /// </summary>
     public static LevelData Data(string[]? scripts = null, IReadOnlyList<CharacterPlacement>? placements = null,
         LevelObjects? objects = null, LevelPieces? pieces = null, int number = 1, LevelCharacterData? characters = null,
         ShotCollision? shots = null, ParticleLibrary? particles = null, LevelCollision? collision = null, Armory? armory = null,
         SoundLibrary? sounds = null, GameSoundSources? gameSounds = null, GameText? text = null,
-        IReadOnlyDictionary<string, FighterSetup>? setups = null, IReadOnlyDictionary<int, CombatProfile>? combatProfiles = null)
+        IReadOnlyDictionary<string, FighterSetup>? setups = null, IReadOnlyDictionary<int, CombatProfile>? combatProfiles = null,
+        LevelNavigation? navigation = null)
     {
         ScriptLoad? load = null;
         if (scripts is not null)
@@ -60,6 +62,7 @@ public static class LevelWorlds
                 Textures = Array.Empty<Texture?>(), TextureNames = Array.Empty<string?>(), Issues = Array.Empty<LoadIssue>(),
                 UnresolvedPlaceholders = Array.Empty<string>(), Pieces = pieces ?? LevelPieces.Empty,
                 ShotCollision = shots ?? ShotCollision.Empty, Collision = collision ?? LevelCollision.Empty,
+                Navigation = navigation ?? LevelNavigation.Empty,
             },
             Objects = objects ?? LevelObjects.Empty,
             Characters = characters ?? LevelCharacterData.Empty,

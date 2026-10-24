@@ -341,6 +341,15 @@ public class LevelWorldTests
         Assert.Throws<InvalidOperationException>(() => world.System<OtherSystem>());
     }
 
+    [Fact]
+    public void Navigation_steps_right_after_the_doors()
+    {
+        var world = LevelWorlds.Box();
+        var systems = world.Systems.ToList();
+        Assert.Same(world.Nav, world.System<NavSystem>());
+        Assert.Equal(systems.IndexOf(world.Doors) + 1, systems.IndexOf(world.Nav));
+    }
+
     /// <summary>Logs the player's input and the noises handed over, in the Perception phase.</summary>
     private sealed class PerceptionProbe(LevelWorld world, List<string> log) : ILevelSystem
     {

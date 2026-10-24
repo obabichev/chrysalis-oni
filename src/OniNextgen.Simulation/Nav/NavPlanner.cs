@@ -6,14 +6,16 @@ namespace OniNextgen.Simulation;
 
 /// <summary>
 /// What the planner asks of the world's dynamic state (ruling "Dynamic overlay"): whether a character may cross a
-/// connection, whether and how muffled a noise passes one, which cells of a room are blocked for a character, and a
-/// version that changes with any of it.
+/// connection, whether and how muffled a noise passes one, which cells of a room are blocked for a character, the
+/// room's grid as switched pieces leave it (amended in Task 4; null: the data's grid), and a version that changes with
+/// any of it.
 /// </summary>
 public interface INavOverlay
 {
     bool MayCross(int connection, Fighter? who);
     bool SoundPasses(int connection, AiSoundType type, out float factor);
     CellBlocked? BlockedFor(int room, Fighter? who);
+    NavGrid? GridFor(int room) => null;
     int Version { get; }
 }
 
@@ -213,14 +215,16 @@ public sealed class NavPlanner
 
     /// <summary>
     /// The grid path through leg <paramref name="leg"/>'s room from <paramref name="from"/> to the leg's crossing into
-    /// <paramref name="waypoints"/> (Oni x, z): the overlay's blocked cells vetoed, retried once with impassable cells
-    /// allowed; a room without a grid is crossed straight.
+    /// <paramref name="waypoints"/> (Oni x, z) over the overlay's grid of the room (<see cref="INavOverlay.GridFor"/>, else
+    /// the data's): the overlay's blocked cells vetoed, retried once with impassable cells allowed; a room without a grid
+    /// is crossed straight.
     /// </summary>
     public NavSearchStatus Refine(NavRoute route, int leg, Vector3 from, Fighter? who, RoomGridSearch search, List<Vector2> waypoints)
     {
         var target = route.Legs[leg].Crossing;
         var to = new Vector2(target.X, target.Z);
-        if (_graph.Rooms[route.Legs[leg].Room].Grid is not { } grid)
+        RefineExpanded = 0;
+        if ((_overlay.GridFor(route.Legs[leg].Room) ?? _graph.Rooms[route.Legs[leg].Room].Grid) is not { } grid)
         {
             waypoints.Clear();
             waypoints.Add(to);

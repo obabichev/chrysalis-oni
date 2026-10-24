@@ -219,4 +219,64 @@ public static class NavWorlds
     /// <summary>The doors in play (a started level world holding only them; see <see cref="OniNextgen.Formats.Tests.Simulation.DoorTests.World"/>).</summary>
     public static IReadOnlyList<DoorState> DoorStates(params LevelDoor[] doors) =>
         OniNextgen.Formats.Tests.Simulation.DoorTests.World(null, doors).Doors.All;
+
+    /// <summary>
+    /// A started level world over <paramref name="nav"/>: the walls of <see cref="Walls"/>, the player
+    /// (<see cref="LevelWorlds.Player"/>) at <paramref name="player"/>, the <paramref name="others"/> spawned by
+    /// <c>main</c> before <paramref name="main"/> runs, <paramref name="doors"/> (each a panel 30 high and
+    /// 2 × <paramref name="doorHalfWidth"/> wide across its doorway, as a box piece and as collision triangles) and
+    /// <paramref name="pieces"/> (script groups or glass panes, each a box: a piece of the collision world and its four
+    /// sides as collision triangles), with <paramref name="flags"/> and <paramref name="characters"/>' paths.
+    /// </summary>
+    public static LevelWorld World(LevelNavigation nav, Vector3 player, IReadOnlyList<CharacterPlacement>? others = null,
+        IReadOnlyList<LevelDoor>? doors = null, IReadOnlyList<(LevelPiece Piece, Box Box)>? pieces = null,
+        IReadOnlyList<FlagObject>? flags = null, LevelCharacterData? characters = null, string main = "",
+        LevelWorldOptions? options = null, float doorHalfWidth = 10)
+    {
+        var box = Walls(nav, RoomHeight);
+        var faces = new Dictionary<PieceKey, PieceFaces>();
+        var levelPieces = new List<LevelPiece>();
+        int quad = 0;
+        foreach (var d in doors ?? Array.Empty<LevelDoor>())
+        {
+            var key = new PieceKey(PieceKind.Door, (int)d.Object.ObjectId);
+            var at = d.Object.Position;
+            bool alongX = MathF.Abs(MathF.Sin(d.Object.Rotation.Y * MathF.PI / 180)) < 0.5f;   // facing ±Z: the panel runs along x
+            var half = alongX ? new Vector3(doorHalfWidth, 0, 0.5f) : new Vector3(0.5f, 0, doorHalfWidth);
+            var panel = new Box(at - half, at + half + new Vector3(0, 30, 0));
+            box.AddPiece(key, panel);
+            faces[key] = new PieceFaces(Sides(panel), new string?[8]);
+            levelPieces.Add(new LevelPiece(key, new[] { quad++ }, null, true));
+        }
+        foreach (var (piece, shape) in pieces ?? Array.Empty<(LevelPiece, Box)>())
+        {
+            box.AddPiece(piece.Key, shape);
+            faces[piece.Key] = new PieceFaces(Sides(shape), new string?[8]);
+            levelPieces.Add(piece);
+        }
+        string spawns = string.Concat((others ?? Array.Empty<CharacterPlacement>()).Select(o => $"ai2_spawn {o.Name}\n"));
+        var data = LevelWorlds.Data(new[] { $"func void main(void)\n{{\n{spawns}{main}\n}}\n" },
+            placements: new[] { LevelWorlds.Player() with { Position = player } }.Concat(others ?? Array.Empty<CharacterPlacement>()).ToList(),
+            objects: LevelWorlds.Objects(doors: doors, flags: flags), pieces: new LevelPieces(levelPieces),
+            collision: new LevelCollision(Array.Empty<Vector3>(), 0) { Pieces = faces }, characters: characters, navigation: nav);
+        var world = LevelWorlds.World(data, options, box);
+        world.Start();
+        return world;
+    }
+
+    /// <summary>A box's four upright sides as triangles in engine metres (what the loader gives a piece's collision).</summary>
+    public static Vector3[] Sides(Box b)
+    {
+        var (lo, hi) = (b.Min, b.Max);
+        Vector3 C(float x, float y, float z) => new Vector3(x, y, z) * OniSpace.Scale;
+        var corners = new[] { (lo.X, lo.Z), (hi.X, lo.Z), (hi.X, hi.Z), (lo.X, hi.Z) };
+        var faces = new List<Vector3>();
+        for (int i = 0; i < 4; i++)
+        {
+            var (x0, z0) = corners[i];
+            var (x1, z1) = corners[(i + 1) % 4];
+            faces.AddRange(new[] { C(x0, lo.Y, z0), C(x1, lo.Y, z1), C(x1, hi.Y, z1), C(x0, lo.Y, z0), C(x1, hi.Y, z1), C(x0, hi.Y, z0) });
+        }
+        return faces.ToArray();
+    }
 }

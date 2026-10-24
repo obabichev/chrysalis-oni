@@ -589,6 +589,28 @@ Manual door as an obstacle.
 149, 258 and 237 rooms; every room with a grid and a BSP; connections paired except 2 in level 12), so the 5a
 fallback for "no navigation" is needed only for levels whose data fails to load.
 
+**Dynamic overlay [L, D] (`NavSystem`, `LevelWorld.Nav`, stepped right after the doors).** The original refreshes its
+overlay three times a second [L]; ours every 20 ticks and at once on events. Doors: whether a route may cross a
+connection is read live (`NavPlanner.DoorLets`); a change of it (a lock or unlock event at once, a jam, which raises no
+event, at the next refresh) bumps the overlay version once and marks the rooms on both sides of the door's
+connections; a door opening or closing changes no route (a closed door an AI may open is crossed by walking up to it).
+Sound reads `NavPlanner.SoundThrough` live. Characters: at each refresh every living, colliding character stamps the
+cells of its located room within its radius + 2 of its feet; a grid search skips the cells stamped by others, except
+the asker's combat or pursuit target and friends that were walking; stamps do not bump the version (walkers would
+re-plan every refresh; a character in the way is met by avoidance). Pieces: a script group or glass pane gets a
+footprint on a room's grid where its character-colliding triangles stand on that room's floor (their lowest point
+within 4 units of it, their highest more than 4 above it), the cells closer than half a cell to them; while the piece
+is solid the baked cells stand (the generator drew the piece: 102 of level 1's 103 footprint cells are impassable in
+the data); hidden (`env_show g 0`) or broken, its cells take the cheapest type of their other neighbours in the grid
+the planner searches (`GridFor`), polled every tick. Measured (both sets): level 1 4 of 19 groups (201, 2010, 2011,
+2012), no pane, 103 cells (102 impassable in the data); level 2 none (its 30 panes are windows over sills); level 3 1
+of 5 groups (778) and 6 of 102 panes, 10 piece-room pairs, 105 cells (105); level 4 no group, 2 of 50 panes, 6 pairs,
+41 cells (41). Budget: 6,000 grid-cell expansions per tick for all characters; a search that would start with the
+budget spent, or while older requests wait, is queued and served from the next tick in (request tick, id) order, one
+search past the budget at most; a request not asked again for a tick is dropped, and so are a deleted or revived
+character's. Building it takes 1–12 ms and 0.2–1.9 MB per level (levels 1–4). A level without navigation is not
+available: characters walk straight, with one warning per level.
+
 **What 5a lacks.** Straight lines with wall sliding and a 120-tick unstick skip (37% of level 1's and 52% of
 level 2's path legs cross geometry, `scripted-characters.md` §14); no rooms, no grid, no doors in routing, no
 character avoidance, no path distance for hearing or pursuit limits. The playthrough's unstick set (level 1

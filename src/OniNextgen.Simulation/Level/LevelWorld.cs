@@ -155,9 +155,12 @@ public sealed class LevelWorld
         Add(Scenery = new Scenery(this));
         Combat.Particles.Environment = Scenery;
         Add(Doors = new Doors(this, unlockAll: !options.Scripts || data.Scripts is null));
+        // R-Nav: right after the doors, whose links it builds on; it resets its budget and refreshes in the Timer phase.
+        Add(Nav = new NavSystem(this));
         // R-Hearing: before the AI systems, so the Perception phase hands them this tick's noises first.
         Add(Noise = new AiNoiseChannel(this));
         Add(Characters = new ScriptCharacters(this));
+        Nav.Watch(Characters);
         // Every created AI gets the scripted brain (also those created inside Start, before main runs).
         Add(Brains = new ScriptedBrains(this));
         Characters.BrainFactory = c => new ScriptedBrain(this, c, new SparringSettings { Seed = c.Index });
@@ -253,6 +256,9 @@ public sealed class LevelWorld
 
     /// <summary>The doors (R-DoorTiming; ruling "--no-scripts": without scripts every door starts unlocked).</summary>
     public Doors Doors { get; }
+
+    /// <summary>Navigation: the room graph, the dynamic overlay, the search budget and path distances (R-Nav).</summary>
+    public NavSystem Nav { get; }
 
     /// <summary>The AI noises (R-Hearing): made during a tick, heard in the next tick's Perception phase.</summary>
     public AiNoiseChannel Noise { get; }
