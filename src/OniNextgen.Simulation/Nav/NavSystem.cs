@@ -227,13 +227,22 @@ public sealed class NavSystem : ILevelSystem, INavOverlay
         BudgetLeft -= cells;
     }
 
-    /// <summary>The character's room (−1: in none), located with its last room as the hint.</summary>
-    public int RoomOf(Fighter who)
+    /// <summary>
+    /// The character's room (−1: in none), located with its last room as the hint, which it then updates. The hint is
+    /// hashed state (and a tie-breaker), so only the simulation step calls this; views use <see cref="PeekRoomOf"/>.
+    /// </summary>
+    internal int RoomOf(Fighter who)
     {
         int room = Locator.RoomAt(who.Position, _hints.TryGetValue(who, out int hint) ? hint : -1);
         if (room >= 0) _hints[who] = room;
         return room;
     }
+
+    /// <summary>
+    /// The character's room as <see cref="RoomOf"/> would locate it now, without updating the hint: the only room lookup
+    /// views (debug overlays, labels) may use, as it leaves the simulation state and its hash untouched.
+    /// </summary>
+    public int PeekRoomOf(Fighter who) => Locator.RoomAt(who.Position, _hints.TryGetValue(who, out int hint) ? hint : -1);
 
     /// <summary>The route length for <paramref name="who"/> (movement door rules; null: no route within the limit or no navigation).</summary>
     public float? PathDistance(Vector3 from, Vector3 to, float limit, Fighter? who) =>

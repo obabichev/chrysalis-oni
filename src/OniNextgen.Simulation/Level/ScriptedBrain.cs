@@ -350,8 +350,17 @@ public sealed class ScriptedBrain : IBrain
         return Character.Fighter.Moves.Candidates(c.State, type, c.Varient).Count > 0;
     }
 
+    /// <summary>
+    /// Ends the pursuit errand. Its mover forgets the chase target and the doors it gave up (both are kept per character
+    /// in <see cref="NavSystem"/>), so a door jammed during the chase counts again for later routes and pursuit checks.
+    /// </summary>
     private void DropErrand()
     {
+        if (_errand?.Nav is { } mover)
+        {
+            mover.Ignore = null;
+            mover.Reset();
+        }
         _errand = null;
         _errandTo = null;
     }

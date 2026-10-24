@@ -287,6 +287,36 @@ public class NavMoverTests
     }
 
     [Fact]
+    public void A_goal_on_a_near_wall_cell_moving_within_its_cell_does_not_re_plan()
+    {
+        // Final review, Minor (b): the last waypoint follows a small goal move over a near-wall cell (as smoothing allows
+        // the path's own dearest cell) instead of re-running the room's grid search every tick.
+        var rows = Enumerable.Repeat(new string('.', 30), 7).ToArray();
+        rows[3] = new string('.', 25) + ',' + new string('.', 4);   // the cell at x 100, z 12 is near a wall
+        var world = NavWorlds.World(NavWorlds.FromMap(4, rows), Away, new[] { Walker(new Vector3(4, 0, 12)) });
+        var walker = world.Characters.Find(BslValue.Of("walker"))!;
+        var mover = new NavMover(world, walker.Fighter);
+        var goal = new Vector3(100, 0, 12);
+        walker.Brain = new DelegateBrain((_, _) => new CombatIntent(mover.Step(goal, 4, true, false)));
+        Run(world, 5);
+        Assert.Equal((1, NavMoveState.Walking), (mover.Plans, mover.State));
+        Assert.Single(mover.Waypoints);
+
+        var searched = new List<int>();
+        for (int i = 0; i < 30; i++)
+        {
+            goal.X = 100 + (i % 2 == 0 ? 0.5f : -0.5f);
+            goal.Z = 12 + (i % 3 == 0 ? 0.5f : 0);
+            world.Step();
+            if (world.Nav.BudgetLeft != NavSystem.ExpansionsPerTick) searched.Add(world.Tick);
+        }
+        Assert.Empty(searched);
+        Assert.Equal(1, mover.Plans);
+        Assert.Equal(new Vector2(goal.X, goal.Z), mover.Waypoints[^1]);
+        Assert.Equal(NavMoveState.Walking, mover.State);
+    }
+
+    [Fact]
     public void A_pursuit_errand_with_no_route_ends_as_arrived_where_it_stands()
     {
         // Two rooms with door 1 between them; the guard in room 0 hears a gunshot of Konoko's in room 1 and pursues (a
@@ -317,6 +347,41 @@ public class NavMoverTests
         Assert.InRange(Vector3.Distance(at, brain.Character.Fighter.Position), 0, 3);
         Assert.Single(world.Brains.PathErrors);
         Assert.Empty(world.Brains.Unsticks);
+    }
+
+    [Fact]
+    public void A_door_jammed_during_a_chase_counts_again_once_unjammed()
+    {
+        // Final review, Important 1: the guard waits at door 1 during a pursuit, the door jams (a DoorShut path error that
+        // gives the door up and ends the chase), then it is unjammed: the door counts again for that guard's routes and
+        // its pursuit path distance (the chase target is forgotten too).
+        var two = NavWorlds.FromMap(4,
+            "............D............",
+            "............D............",
+            "............D............",
+            "............D............",
+            "............D............");
+        var guard = SpawnTests.Placement(2, "guard") with { Position = new Vector3(8, 0, 8), Scripts = CharacterScripts.None };
+        var world = NavWorlds.World(two, new Vector3(88, 0, 8), new[] { guard },
+            new[] { NavWorlds.Door(1, new Vector3(48, 0, 8), yaw: 90) });
+        world.Scripts.Execute("chr_invincible 0 1");
+        world.Scripts.Execute("ai2_makeignoreplayer guard 1");
+        var brain = AiWorlds.Brain(world, "guard");
+        var self = brain.Character.Fighter;
+        brain.Ai.Hear(AiBrainTests.Heard(AiSoundType.Gunshot, world.Player!), true);
+        Assert.Equal((AiState.Pursuit, CharacterPursuit.GoTo), (brain.State, brain.Ai.Mode));
+        RunUntil(world, () => brain.Errand?.Nav?.WaitingFor is not null && world.Tick % NavSystem.RefreshTicks != 0, 300);
+        var failures = new List<NavFailure>();
+        brain.Errand!.Nav!.PathError += failures.Add;
+        world.Scripts.Execute("door_jam 1");
+        RunUntil(world, () => world.Brains.PathErrors.Count > 0, 30);
+        Assert.Equal(new[] { NavFailure.DoorShut }, failures);
+        Assert.Equal(new[] { "nopath guard pursuit #1" }, world.Brains.PathErrors);
+        Assert.Null(brain.Errand);
+        world.Scripts.Execute("door_unjam 1");
+        Run(world, NavSystem.RefreshTicks);
+        Assert.NotNull(world.Nav.PathDistance(self.Position, world.Player!.Position, 400, self));
+        Assert.All(world.Nav.Graph.ConnectionsOf(world.Doors.All[0]), c => Assert.True(world.Nav.MayCross(c, self)));
     }
 
     [Fact]

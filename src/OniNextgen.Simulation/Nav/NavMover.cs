@@ -431,9 +431,20 @@ public sealed class NavMover
         var end = new Vector2(goal.X, goal.Z);
         var start = Waypoint > 0 ? _waypoints[Waypoint - 1] : _from;
         var grid = _world.Nav.GridFor(_goalRoom) ?? _world.Nav.Graph.Rooms[_goalRoom].Grid;
-        if (grid is null || Waypoint == _waypoints.Count - 1 && RoomGridSearch.RayClear(grid, start, end, 1, null)) _waypoints[^1] = end;
+        // As smoothing: the ray may cross cells as dear as the dearest of its ends and the old end (a near-wall goal).
+        if (grid is null || Waypoint == _waypoints.Count - 1 && RoomGridSearch.RayClear(grid, start, end, EndCost(grid, start, _waypoints[^1], end), null))
+            _waypoints[^1] = end;
         else _refined = false;
     }
+
+    /// <summary>The dearest passable cell cost among the points' cells (0 if one is off the grid or impassable: no ray passes).</summary>
+    private static float EndCost(NavGrid grid, Vector2 a, Vector2 b, Vector2 c) =>
+        MathF.Min(MathF.Min(CellCost(grid, a), CellCost(grid, b)), CellCost(grid, c)) <= 0 ? 0
+        : MathF.Max(MathF.Max(CellCost(grid, a), CellCost(grid, b)), CellCost(grid, c));
+
+    /// <summary>The cost of the point's cell (0: off the grid or impassable).</summary>
+    private static float CellCost(NavGrid grid, Vector2 point) =>
+        grid.TryCellAt(point, out int x, out int z) && grid[x, z] != NavCellType.Impassable ? NavCells.Cost(grid[x, z]) : 0;
 
     /// <summary>Plans a route from where it stands; false: no route this tick (failed, or walking straight).</summary>
     private bool Plan(Vector3 goal, int tick)

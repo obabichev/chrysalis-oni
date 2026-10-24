@@ -4,6 +4,9 @@
     <RootNamespace>OniNextgen.Simulation</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="OniNextgen.Formats.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\OniNextgen.Formats\OniNextgen.Formats.csproj" />
     <ProjectReference Include="..\OniNextgen.Scripting\OniNextgen.Scripting.csproj" />
   </ItemGroup>
