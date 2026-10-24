@@ -43,6 +43,8 @@ public partial class Main : Node3D
     // The data set's weapons, particle classes and impact tables with their Godot assets: loaded with the first Play.
     private WeaponAssets? _weapons;
     private LevelPicker _picker = null!;
+    // The menus (milestone 6): hidden until a screen opens.
+    private MenuCanvas _menu = null!;
     private LoadingScreen _loading = null!;
     private DebugOverlay _overlay = null!;
     private FreeCamera _camera = null!;
@@ -101,6 +103,7 @@ public partial class Main : Node3D
         AddChild(_characters);
         _characters.ExitRequested += ShowStartScreen;
         PlayInput.Register();
+        MenuInput.Register();
         _play = new PlayMode { Name = "Play" };
         AddChild(_play);
         _play.ScriptFinished += OnScriptFinished;
@@ -143,6 +146,9 @@ public partial class Main : Node3D
         _picker.PlayChosen += number => _ = LoadLevelAsync(number, play: true);
         _picker.ChangeFolderRequested += AskForFolder;
         _picker.CharactersRequested += () => _ = EnterCharactersInteractivelyAsync();
+        _menu = new MenuCanvas { Name = "Menus" };
+        AddChild(_menu);
+        _menu.Closed += OnMenuClosed;
 
         StartWithConfiguredFolder();
     }
@@ -288,6 +294,7 @@ public partial class Main : Node3D
         {
             if (_args.Character is not null) _ = RunCharacterArgsAsync();
             else if (_args.Level is int number) _ = LoadLevelAsync(number, _args.Play, _args.FromSave ?? 0);
+            else if (_args.Menu is not null) OpenMenuFromArgs();
         }
         // R-VIDEO: the intro plays at start-up (vanilla only; never in batch runs or with --no-intro).
         if (_args.Batch || _args.NoIntro) Continue();
@@ -299,9 +306,11 @@ public partial class Main : Node3D
         try
         {
             _picker.ShowReading(data.Edition);
+            if (_menu.Open) _picker.Hide();
             var levels = await Task.Run(() => data.LevelNumbers.Select(n => new LevelEntry(n, ReadName(data, n))).ToList());
             if (!ReferenceEquals(data, _data)) return;
             _picker.SetLevels(levels, data.Edition);
+            if (_menu.Open) _picker.Hide();
             if (_args.Character is not null) _picker.Hide();
             if (_args.PrintLevels)
             {
@@ -684,6 +693,31 @@ public partial class Main : Node3D
         Input.MouseMode = Input.MouseModeEnum.Visible;
     }
 
+    /// <summary>
+    /// <c>--menu=SCREEN</c> at start: <c>test</c> shows every widget, <c>test-confirm</c> with its dialog open; a
+    /// <c>--screenshot</c> is taken after <c>--settle</c> frames.
+    /// </summary>
+    private void OpenMenuFromArgs()
+    {
+        if (_args.Menu is not ("test" or "test-confirm"))
+        {
+            GD.PushWarning($"--menu={_args.Menu}: no such screen (test, test-confirm)");
+            return;
+        }
+        _picker.Hide();
+        var screen = new WidgetTestScreen();
+        _menu.Show(screen);
+        if (_args.Menu == "test-confirm") screen.Activated("ask");
+        if (_args.Screenshot is not null) _screenshotCountdown = _args.SettleFrames;
+    }
+
+    /// <summary>The last menu screen closed: Play takes the input back, or the level picker shows.</summary>
+    private void OnMenuClosed()
+    {
+        if (!_play.Active && _data is not null && !_loading.Visible) _picker.Show();
+        UpdatePlayFocus();
+    }
+
     /// <summary>F8: the free camera takes over at the play camera's pose and the character freezes; F8 again resumes Play.</summary>
     private void SetFlying(bool flying)
     {
@@ -706,7 +740,7 @@ public partial class Main : Node3D
     private void UpdatePlayFocus()
     {
         if (!_play.Active) return;
-        bool playing = !_picker.Visible && !_flying;
+        bool playing = !_picker.Visible && !_flying && !_menu.Open;
         _play.Paused = !playing;
         // A modal or death screen needs the mouse (its buttons) and has the keys.
         playing &= !_play.ScreenOpen;

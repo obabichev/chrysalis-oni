@@ -240,4 +240,14 @@ public class ViewerArgsTests
         Assert.Equal(expected, args.Language);
         Assert.False(args.Batch);
     }
+
+    [Fact]
+    public void Menu_flag_names_a_screen_and_with_a_screenshot_is_a_batch_run()
+    {
+        var args = ViewerArgs.Parse(new[] { "--menu=test" });
+        Assert.Equal("test", args.Menu);
+        Assert.False(args.Batch);
+        Assert.True(ViewerArgs.Parse(new[] { "--menu=test", "--screenshot=/tmp/menu.png" }).Batch);
+        Assert.Null(ViewerArgs.Parse(new[] { "--menu=" }).Menu);
+    }
 }

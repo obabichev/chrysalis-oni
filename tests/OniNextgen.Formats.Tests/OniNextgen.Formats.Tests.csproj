@@ -19,6 +19,7 @@
     <Compile Include="..\..\game\src\IntroConversion.cs" Link="Viewer\IntroConversion.cs" />
     <Compile Include="..\..\game\src\FontChoice.cs" Link="Viewer\FontChoice.cs" />
     <Compile Include="..\..\game\src\Localization\StringTable.cs" Link="Localization\StringTable.cs" />
+    <Compile Include="..\..\game\src\Menus\Model\**\*.cs" Link="Menus\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\OniNextgen.Formats\OniNextgen.Formats.csproj" />

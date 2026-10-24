@@ -6,3 +6,24 @@ death.title	Mission failed	Задание провалено
 death.retry	Retry from last save point	Повторить с последней точки сохранения
 death.restart	Restart level	Начать уровень заново
 loading.level	Loading level {0}…	Загрузка уровня {0}…
+
+# Widgets and dialogs shared by every menu.
+menu.on	On	Вкл.
+menu.off	Off	Выкл.
+confirm.yes	Yes	Да
+confirm.no	No	Нет
+
+# The widget test screen (--menu=test, developers only).
+menu.test.title	Widget test	Проверка элементов
+menu.test.button	A button	Кнопка
+menu.test.disabled	A disabled button	Недоступная кнопка
+menu.test.slider	A slider	Ползунок
+menu.test.toggle	A switch	Переключатель
+menu.test.choice	A choice	Выбор
+menu.test.option_a	First	Первый
+menu.test.option_b	Second	Второй
+menu.test.option_c	Third	Третий
+menu.test.keys	Key binding	Назначение клавиш
+menu.test.ask	Ask a question	Задать вопрос
+menu.test.confirm_title	A question	Вопрос
+menu.test.confirm_body	Do you want to go on?\nThis dialog changes nothing.	Продолжить?\nЭтот диалог ничего не меняет.
