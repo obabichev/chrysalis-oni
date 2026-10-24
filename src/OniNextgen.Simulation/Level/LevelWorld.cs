@@ -109,6 +109,12 @@ public sealed record LevelWorldOptions
 
     /// <summary>The stored continues (R-BslSave): what <c>save_game</c> writes and the level is entered with (the game's JSON file in Play).</summary>
     public ICheckpointStore Checkpoints { get; init; } = new MemoryCheckpointStore();
+
+    /// <summary>
+    /// The difficulty column the world plays at (milestone 6, R-Difficulty; the save slot's, or <c>--difficulty</c>):
+    /// <see cref="LevelWorld.Difficulty"/> holds its factors.
+    /// </summary>
+    public Difficulty Difficulty { get; init; } = Difficulty.Normal;
 }
 
 /// <summary>
@@ -141,6 +147,13 @@ public sealed class LevelWorld
         Options = options;
         Combat = new CombatWorld(collision, options.Combat, data.Particles ?? data.Armory.Particles);
         Log = new ScriptLog { Tracing = options.Trace };
+        if (data.DifficultyColumns.TryGetValue(options.Difficulty, out var factors)) Difficulty = factors;
+        else
+        {
+            Difficulty = data.DifficultyColumns.GetValueOrDefault(Formats.Templates.Difficulty.Normal, DifficultyFactors.Normal);
+            Log.Report(new BslDiagnostic(BslSeverity.Warning, new SourcePos("difficulty", 0),
+                $"difficulty {options.Difficulty} is not in the level's settings; playing at Normal"));
+        }
         Scripts = new ScriptEngine(Commands, Variables, Log);
         Pieces = new PieceSwitch(data.Level.Pieces, pieces);
         // R-EnvShow: with scripts, main's env_show statements hide the start groups; without them (or without a script
@@ -185,6 +198,12 @@ public sealed class LevelWorld
 
     public LevelData Data { get; }
     public LevelWorldOptions Options { get; }
+
+    /// <summary>
+    /// The factors of <see cref="LevelWorldOptions.Difficulty"/> (R-Difficulty): the column of <see cref="LevelData.DifficultyColumns"/>,
+    /// or Normal's with one warning when the data lacks it. Every reader of a difficulty factor reads it here.
+    /// </summary>
+    public DifficultyFactors Difficulty { get; }
     public CombatWorld Combat { get; }
     public CommandRegistry Commands { get; } = new();
     public EngineVariables Variables { get; } = new();
@@ -613,7 +632,7 @@ public sealed class LevelWorld
         var (position, facing) = Options.PlayerStart ?? (placement.Position, placement.FacingDegrees * MathF.PI / 180f);
         PlayerBrain.Reset();
         var player = Combat.Spawn(setup, position, facing, PlayerBrain, (int)CharacterTeam.Konoko,
-            setup.Stats.Health + placement.AdditionalHealth, SpawnSearch);
+            DifficultyRules.ScaleHealth(setup.Stats.Health + placement.AdditionalHealth, Difficulty.PlayerHealth), SpawnSearch);
         player.ReloadRule = Options.AutoReload ? ReloadRule.Original : ReloadRule.Manual;   // R-ManualReload
         Data.Armory.Equip(player, placement, player: true);
         Register(player, placement.Name, placement.Scripts);

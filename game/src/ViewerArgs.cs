@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using OniNextgen.Formats.Templates;
 
 namespace OniNextgen.Game;
 
@@ -57,7 +58,8 @@ namespace OniNextgen.Game;
 /// opens that menu screen at start (MenuScreenIds: main, help, confirm-delete, test…; pause and help with --level=N --play
 /// open over Play), e.g. for --screenshot; --dev starts on the developer level picker (Esc in Play toggles it), as every
 /// run did before milestone 6. A plain start shows the main menu; --level, --character, --print-levels and every batch
-/// flag start directly as before (BootFlow).
+/// flag start directly as before (BootFlow). --difficulty=easy|normal|hard plays a --level run (and every batch run) at
+/// that difficulty (default Normal; a game from the menus plays at its save slot's).
 /// Pure C# (no Godot types) so the tests can compile it.
 /// </summary>
 public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels, float[]? Camera = null, string? Screenshot = null,
@@ -69,7 +71,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     int? ScriptCheck = null, IReadOnlyList<(int Tick, string Line)>? Exec = null, bool Mute = false,
     bool NoIntro = false, bool KeepModals = false, bool Labels = false, string? Playthrough = null, bool NoOverlay = false,
     bool HudHelp = false, bool KeepConsolesOnly = false, bool ClassicFont = false, bool HudMirror = false, bool AiDebug = false,
-    bool ShowNavGrid = false, string? Language = null, string? Menu = null, bool Dev = false)
+    bool ShowNavGrid = false, string? Language = null, string? Menu = null, bool Dev = false, Difficulty? Difficulty = null)
 {
     /// <summary>--exec: BSL lines and the world tick before which each runs (never null after <see cref="Parse"/>).</summary>
     public IReadOnlyList<(int Tick, string Line)> Exec { get; init; } = Exec ?? Array.Empty<(int, string)>();
@@ -102,6 +104,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
         float[]? camera = null, orbit = null, spawn = null, look = null, freezeOrbit = null;
         string? screenshot = null, character = null, animation = null, input = null, duel = null;
         string? range = null, weapon = null, partnerWeapon = null, playthrough = null, language = null, menu = null;
+        Difficulty? difficulty = null;
         float? aggression = null;
         var exec = new List<(int Tick, string Line)>();
         foreach (var arg in args)
@@ -201,13 +204,21 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 dev = true;
             else if (arg.StartsWith("--menu=", StringComparison.Ordinal) && arg.Length > "--menu=".Length)
                 menu = arg["--menu=".Length..];
+            else if (arg.StartsWith("--difficulty=", StringComparison.Ordinal))
+                difficulty = arg["--difficulty=".Length..].ToLowerInvariant() switch
+                {
+                    "easy" => Formats.Templates.Difficulty.Easy,
+                    "normal" => Formats.Templates.Difficulty.Normal,
+                    "hard" => Formats.Templates.Difficulty.Hard,
+                    _ => null,
+                };
         }
         return new ViewerArgs(level, exitAfterLoad, printLevels, camera, screenshot, character, animation, frame, orbit, settle,
             collision, play || range is not null || scriptCheck is not null || playthrough is not null, input, spawn, look, flipLift,
             duel, aggression, passive,
             range, weapon, partnerWeapon, partners, freezeOrbit, weaponFade, layOutWeapons, noScripts, scriptTrace, fromSave, scriptCheck,
             exec.Count == 0 ? null : exec, mute, noIntro, keepModals, labels, playthrough, noOverlay, hudHelp, consolesOnly, classicFont, hudMirror,
-            aiDebug, navGrid, language, menu, dev);
+            aiDebug, navGrid, language, menu, dev, difficulty);
     }
 
     private static float[]? ParseFloats(string text, int count)

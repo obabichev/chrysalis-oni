@@ -1,3 +1,4 @@
+using OniNextgen.Formats.Templates;
 using OniNextgen.Game;
 
 namespace OniNextgen.Formats.Tests.Viewer;
@@ -268,5 +269,20 @@ public class ViewerArgsTests
         Assert.True(args.Batch);
         Assert.True(args.ShowsMenu);
         Assert.False(ViewerArgs.Parse(new[] { "--screenshot=/tmp/level.png", "--level=1" }).ShowsMenu);
+    }
+
+    [Theory]
+    [InlineData("--difficulty=easy", Difficulty.Easy)]
+    [InlineData("--difficulty=Normal", Difficulty.Normal)]
+    [InlineData("--difficulty=HARD", Difficulty.Hard)]
+    [InlineData("--difficulty=nightmare", null)]
+    [InlineData("--difficulty=1", null)]
+    [InlineData("--difficulty=", null)]
+    public void Difficulty_flag_parses_and_rejects_unknown_names(string arg, Difficulty? expected)
+    {
+        var args = ViewerArgs.Parse(new[] { arg });
+        Assert.Equal(expected, args.Difficulty);
+        Assert.False(args.Batch);
+        Assert.Null(ViewerArgs.Parse(Array.Empty<string>()).Difficulty);
     }
 }

@@ -32,14 +32,15 @@ public static class LevelWorlds
     /// <paramref name="text"/> its messages, subtitles, text consoles and objectives; <paramref name="setups"/> replaces the
     /// fighter setups by class (default: <see cref="CombatDriver.Konoko"/> as <see cref="PlayerClass"/>);
     /// <paramref name="combatProfiles"/> the CMBT profiles by id (default none); <paramref name="navigation"/> the level's
-    /// rooms and grids (default none).
+    /// rooms and grids (default none); <paramref name="difficultyColumns"/> the ONGS difficulty columns (default: Normal
+    /// only, as <see cref="LevelData.DifficultyColumns"/>).
     /// </summary>
     public static LevelData Data(string[]? scripts = null, IReadOnlyList<CharacterPlacement>? placements = null,
         LevelObjects? objects = null, LevelPieces? pieces = null, int number = 1, LevelCharacterData? characters = null,
         ShotCollision? shots = null, ParticleLibrary? particles = null, LevelCollision? collision = null, Armory? armory = null,
         SoundLibrary? sounds = null, GameSoundSources? gameSounds = null, GameText? text = null,
         IReadOnlyDictionary<string, FighterSetup>? setups = null, IReadOnlyDictionary<int, CombatProfile>? combatProfiles = null,
-        LevelNavigation? navigation = null)
+        LevelNavigation? navigation = null, IReadOnlyDictionary<Difficulty, DifficultyFactors>? difficultyColumns = null)
     {
         ScriptLoad? load = null;
         if (scripts is not null)
@@ -75,6 +76,7 @@ public static class LevelWorlds
             GameSounds = gameSounds ?? GameSoundSources.Empty,
             Text = text ?? GameText.Empty,
             CombatProfiles = combatProfiles ?? new Dictionary<int, CombatProfile>(),
+            DifficultyColumns = difficultyColumns ?? new Dictionary<Difficulty, DifficultyFactors> { [Difficulty.Normal] = DifficultyFactors.Normal },
         };
     }
 

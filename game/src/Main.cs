@@ -561,6 +561,8 @@ public partial class Main : Node3D
             AutoDismissModals = _args.Batch && !_args.KeepModals,
             Combat = new CombatSettings { DisableFade = !_args.WeaponFade }, FlipLift = _args.FlipLift,
             AutoReload = _settings.AutoReload,
+            // R-Difficulty (milestone 6): --difficulty, else Normal.
+            Difficulty = _args.Difficulty ?? Difficulty.Normal,
             PlayerStart = fromArgs && _args.Spawn is [var x, var y, var z, var degrees]
                 ? (new System.Numerics.Vector3(x, y, z), Mathf.DegToRad(degrees))
                 : null,
@@ -593,7 +595,7 @@ public partial class Main : Node3D
         if (fromArgs && _args.AiDebug) _play.AiDebugVisible = true;
         // Play from the menus: Esc and the pad's Start open the pause menu, the death screen offers the main menu.
         _play.PauseMenuEnabled = _play.OffersQuit = _menuCheckpoints is not null;
-        GD.Print($"play: level {data.Number} at save point {savePoint}" +
+        GD.Print($"play: level {data.Number} at save point {savePoint}, {options.Difficulty}" +
                  (ActiveCheckpoints.Latest(data.Number) is { } latest ? $" (latest stored: {latest})" : ""));
         _play.SetLit(_charactersLit);
         _levelCharacters?.SetPlayerHidden(true);

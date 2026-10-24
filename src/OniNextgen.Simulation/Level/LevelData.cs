@@ -87,6 +87,13 @@ public sealed class LevelData : IDisposable
     /// <summary>The difficulty factors in force: the ONGS Normal column (all 1) until a menu exists (R-Difficulty).</summary>
     public DifficultyFactors Difficulty { get; init; } = DifficultyFactors.Normal;
 
+    /// <summary>
+    /// The three ONGS difficulty columns (milestone 6, R-Difficulty): what <see cref="LevelWorldOptions.Difficulty"/>
+    /// chooses from (<see cref="LevelWorld.Difficulty"/>); Normal only when level0 has no readable settings.
+    /// </summary>
+    public IReadOnlyDictionary<Formats.Templates.Difficulty, DifficultyFactors> DifficultyColumns { get; init; } =
+        new Dictionary<Formats.Templates.Difficulty, DifficultyFactors> { [Formats.Templates.Difficulty.Normal] = DifficultyFactors.Normal };
+
     private readonly HashSet<int> _unknownCombatIds = new();
 
     /// <summary>
@@ -135,7 +142,7 @@ public static class LevelDataLoader
         IReadOnlyDictionary<string, Texture> namedTextures;
         InterfaceData ui;
         IReadOnlyDictionary<int, CombatProfile> combatProfiles;
-        DifficultyFactors difficulty;
+        IReadOnlyDictionary<Difficulty, DifficultyFactors> difficulty;
         using (var files = data.OpenLevel(level))
         {
             objects = LevelObjectsLoader.Load(files, load);
@@ -185,15 +192,17 @@ public static class LevelDataLoader
             GameDataFolder = data.Folder,
             Edition = data.Edition,
             CombatProfiles = combatProfiles,
-            Difficulty = difficulty,
+            Difficulty = difficulty[Difficulty.Normal],
+            DifficultyColumns = difficulty,
         };
     }
 
     /// <summary>
-    /// The CMBT profiles and the Normal difficulty factors of level0. Lenient unless strict: a list or settings block
-    /// that fails to decode leaves no profiles (every id then gets the built-in settings) or the Normal factors of 1.
+    /// The CMBT profiles and the three difficulty columns of level0. Lenient unless strict: a list or settings block
+    /// that fails to decode leaves no profiles (every id then gets the built-in settings) or the Normal factors of 1 alone.
     /// </summary>
-    private static (IReadOnlyDictionary<int, CombatProfile>, DifficultyFactors) LoadAiSettings(InstanceFile level0, LoadOptions load)
+    private static (IReadOnlyDictionary<int, CombatProfile>, IReadOnlyDictionary<Difficulty, DifficultyFactors>) LoadAiSettings(
+        InstanceFile level0, LoadOptions load)
     {
         IReadOnlyDictionary<int, CombatProfile> profiles;
         try
@@ -204,12 +213,13 @@ public static class LevelDataLoader
         {
             profiles = new Dictionary<int, CombatProfile>();
         }
-        var difficulty = DifficultyFactors.Normal;
+        IReadOnlyDictionary<Difficulty, DifficultyFactors> difficulty =
+            new Dictionary<Difficulty, DifficultyFactors> { [Difficulty.Normal] = DifficultyFactors.Normal };
         if (level0.TryFind(GameSettingsSounds.InstanceName, out _))
         {
             try
             {
-                difficulty = DifficultySettings.Read(level0)[Formats.Templates.Difficulty.Normal];
+                difficulty = DifficultySettings.Read(level0);
             }
             catch (OniFormatException) when (!load.Strict)
             {
