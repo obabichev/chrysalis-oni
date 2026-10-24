@@ -293,6 +293,8 @@ public sealed class ScriptedBrain : IBrain
             _errand.Retarget(to);
             _errandTo = to;
         }
+        // Ruling "Avoidance": the one it chases is never stepped round nor stamped for its searches.
+        if (_errand.Nav is { } mover) mover.Ignore = Ai.CombatTarget ?? Ai.Focus?.Character;
         var move = _errand.Step(_world, self);
         if (_errand.Nav is { State: NavMoveState.Failed } && !_errand.Finished)
         {

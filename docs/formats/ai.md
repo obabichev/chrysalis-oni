@@ -611,6 +611,17 @@ search past the budget at most; a request not asked again for a tick is dropped,
 character's. Building it takes 1–12 ms and 0.2–1.9 MB per level (levels 1–4). A level without navigation is not
 available: characters walk straight, with one warning per level.
 
+**Doors and other characters on the move (5b-2, `NavMover`) [L].** Doors: approaching a crossing whose door is closed
+(its wait point within 20 units, or within the door's activation radius), the walker goes to the door's wait point
+(on its side, in line with the connection's midpoint, half the door quads' thickness + its radius + 3 from the door
+plane, capped at the activation radius − 1), walking the last 10 units, and stands facing the door until it is no
+longer closed (proximity opens it; a Manual door it opens itself within the radius); a door it may no longer open (a
+lock or jam meanwhile) or a wait over 240 ticks is one path error (`DoorShut`) and the walker re-plans without that
+door (`NavSystem.Shun`, until its next path point). A lock seen by the overlay re-plans first (the version), so a
+locked door with another way round costs no error; without one the plan fails (`NoRoute`). Avoidance: §9 "local
+steering" as built; a yielding walker re-plans with the blocker stamped at once (`NavSystem.Stamp`); its combat or
+pursuit target (`NavMover.Ignore`, set by the pursuit errand) is neither avoided nor stamped for it.
+
 **What 5a lacks.** Straight lines with wall sliding and a 120-tick unstick skip (37% of level 1's and 52% of
 level 2's path legs cross geometry, `scripted-characters.md` §14); no rooms, no grid, no doors in routing, no
 character avoidance, no path distance for hearing or pursuit limits. The playthrough's unstick set (level 1
@@ -707,6 +718,14 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
 ## 9. Open questions
 
 - The exact local steering and the grid-to-path smoothing (only the cost model and two-level structure are pinned).
+  As built (5b-2, `NavMover`, ours where [L] is silent): steering straight at the next smoothed waypoint, reached within
+  2 units or once passed; a character standing or coming the other way within 20 units ahead whose cylinder (both radii
+  + 1) the segment crosses is passed beside it, on the right if that point (at most 8 units off the walker's line) and
+  the way to it are on passable, unoccupied cells, else on the left; with neither, the higher id (or anyone facing a
+  standing character) yields: it backs away from a coming one (stands before a standing one) for up to 60 ticks, then
+  re-plans with the blocker stamped; the lower id walks on. Characters going the same way are followed, not avoided.
+  "Walked through only by friends who are idle" [L] is read as: idle friends may be pushed aside by `CombatWorld`'s
+  separation; routes do not go through them (they are stamped).
 - How the original turns the head vs the body for glances and scans (the turn rates are class rotation speed ×
   internal aiming speeds; pursuit uses half speed).
 - Vocalisation timing details and the class sound-probability fields (all 100 for the strikers' main lines). As built

@@ -1,4 +1,5 @@
 using System.Numerics;
+using OniNextgen.Formats.Domain;
 
 namespace OniNextgen.Simulation;
 
@@ -43,11 +44,30 @@ public enum NavMoveState
 /// (<see cref="CharacterController.LastMove"/>) for <see cref="WallRunTicks"/> consecutive ticks with less than
 /// <see cref="ProgressDistance"/> units of progress raises <see cref="WallRun"/> once until the next <see cref="Reset"/>
 /// (once per path point).
+/// <para>Doors (ruling "Doors on the move"; ai.md §5 "Manual doors and AIs") [L]: walking a room whose exit has a door
+/// that is <see cref="DoorState.Closed"/>, once the door's <see cref="WaitPoint"/> is within <see cref="AvoidLookahead"/>
+/// (or it is within the door's activation radius) it goes there, walking the last <see cref="DoorApproach"/> units,
+/// faces the door and stands until the door is no longer closed (proximity opens it; a Manual door it opens itself with
+/// <see cref="Doors.Open"/> once within the radius, no use key); a door it may not open (locked or jammed meanwhile)
+/// or a wait longer than <see cref="DoorWaitTicks"/> counts one path error and re-plans without that door
+/// (<see cref="NavSystem.Shun"/>, until the next <see cref="Reset"/>). Other characters (ruling "Avoidance") [L]: a
+/// living, colliding character within <see cref="AvoidLookahead"/> units ahead on its segment whose cylinder (both radii
+/// + 1) the segment crosses and that stands or comes the other way (never <see cref="Ignore"/>, its target) is passed
+/// beside: it steers to the point beside the blocker on its right, else on its left, whose offset from its own line is at
+/// most <see cref="SideStep"/> and whose cells are passable and free; with neither, the character with the higher
+/// <see cref="Fighter.Id"/> (or anyone facing a standing blocker) yields: it backs away from a coming blocker (stands
+/// before a standing one) for up to <see cref="YieldTicks"/> ticks, then re-plans with the blocker stamped
+/// (<see cref="NavSystem.Stamp"/>); the lower id walks on.</para>
 /// </summary>
 public sealed class NavMover
 {
     public const float WaypointReach = 2f, OffRouteDistance = 12f, GoalMoveTolerance = 8f, ProgressDistance = 2f;
     public const int ProgressTicks = 60, MaxPathErrors = 4, WallRunTicks = 60, GoalReplanTicks = 20;
+    public const int DoorWaitTicks = 240, YieldTicks = 60;
+    public const float AvoidLookahead = 20f, SideStep = 8f;
+
+    /// <summary>The last stretch to a door's wait point is walked (Oni units).</summary>
+    public const float DoorApproach = 10f;
 
     private readonly LevelWorld _world;
     private readonly Fighter _self;
@@ -62,7 +82,9 @@ public sealed class NavMover
     private int _stall;
     private int _wallTicks, _lastStep = int.MinValue / 2;
     private float _wallFrom;
-    private bool _wallLogged, _moved;
+    private bool _wallLogged, _moved, _replan;
+    private int _waitFrom, _yieldFrom;
+    private Fighter? _ignore;
 
     public NavMover(LevelWorld world, Fighter self)
     {
@@ -89,6 +111,23 @@ public sealed class NavMover
     public int Plans { get; private set; }
 
     public NavFailure LastFailure { get; private set; }
+
+    /// <summary>The closed door it waits at (null: none).</summary>
+    public DoorState? WaitingFor { get; private set; }
+
+    /// <summary>The character it yields to (null: none).</summary>
+    public Fighter? YieldingTo { get; private set; }
+
+    /// <summary>Its combat or pursuit target: never avoided (the fight closes in) nor stamped for its searches.</summary>
+    public Fighter? Ignore
+    {
+        get => _ignore;
+        set
+        {
+            _ignore = value;
+            _world.Nav.SetTarget(_self, value);
+        }
+    }
 
     public event Action<NavFailure>? PathError;
     public event Action? WallRun;
@@ -137,6 +176,8 @@ public sealed class NavMover
         }
 
         var target = _waypoints[Waypoint];
+        if (AtDoor(tick, ground, walk, crouch) is { } door) return door;
+        if (Around(tick, ground, target, walk, crouch) is { } around) return around;
         float distance = Vector2.Distance(ground, target);
         if (distance < _best - ProgressDistance || float.IsPositiveInfinity(_best))
         {
@@ -161,6 +202,10 @@ public sealed class NavMover
         State = NavMoveState.Idle;
         PathErrors = Plans = 0;
         LastFailure = NavFailure.None;
+        WaitingFor = null;
+        YieldingTo = null;
+        _replan = false;
+        _world.Nav.Unshun(_self);
         _refined = false;
         _goalRoom = -1;
         _plannedAt = int.MinValue / 2;
@@ -183,6 +228,170 @@ public sealed class NavMover
         hasher.Add(_goal);
         hasher.Add(_stall);
         hasher.Add(_wallTicks);
+        hasher.Add(WaitingFor?.Id ?? -1);
+        hasher.Add(YieldingTo?.Id ?? -1);
+        hasher.Add(_waitFrom);
+        hasher.Add(_yieldFrom);
+    }
+
+    /// <summary>
+    /// Where to wait for <paramref name="door"/> on <paramref name="connection"/> (ruling "Doors on the move"): on the
+    /// character's side of the door plane, in line with the connection's midpoint, as far from the plane as half the
+    /// thickness of the door's quads + its radius + 1 (<see cref="DoorState.InDoorway"/>'s margin) + 2, inside the
+    /// door's activation radius; at the character's height.
+    /// </summary>
+    public static Vector3 WaitPoint(DoorState door, NavConnection connection, Fighter self)
+    {
+        var normal = Vector3.Normalize(door.Normal with { Y = 0 });
+        var at = door.Door.Object.Position;
+        float half = 0;
+        if (door.BoundsMin is { } min && door.BoundsMax is { } max)
+        {
+            var extent = (max - min) / 2;
+            half = MathF.Abs(extent.X * normal.X) + MathF.Abs(extent.Z * normal.Z);
+        }
+        float distance = MathF.Min(half + self.Controller.Shape.Radius + 3, MathF.Sqrt(door.Door.Object.SquaredActivationRadius) - 1);
+        float side = Vector3.Dot(normal, self.Position - at) < 0 ? -1 : 1;
+        var mid = connection.Midpoint;
+        float off = Vector3.Dot(normal, mid - at);   // the midpoint's own offset from the plane (0 for a door in its frame)
+        var point = mid + normal * (side * distance - off);
+        return point with { Y = self.Position.Y };
+    }
+
+    /// <summary>
+    /// The door of the room's exit, while it is closed and near (its wait point within <see cref="AvoidLookahead"/>, or
+    /// the walker within its activation radius): walk to the wait point (at a walk for the last
+    /// <see cref="DoorApproach"/> units, so the stop does not slide into the door) until it is within
+    /// <see cref="WaypointReach"/> of it or nearer the door plane than it, then stand facing the door; or give the door up.
+    /// </summary>
+    private MovementIntent? AtDoor(int tick, Vector2 ground, bool walk, bool crouch)
+    {
+        int exit = Route!.Legs[Leg].Exit;
+        if (exit < 0 || _world.Nav.Graph.DoorOn(exit) is not { Closed: true } door)
+        {
+            WaitingFor = null;
+            return null;
+        }
+        var wait = WaitPoint(door, _world.Nav.Graph.Connections[exit], _self);
+        var to = new Vector2(wait.X, wait.Z) - ground;
+        bool near = Vector3.DistanceSquared(_self.Position, door.Door.Object.Position) < door.Door.Object.SquaredActivationRadius;
+        if (!near && to.Length() > AvoidLookahead)
+        {
+            WaitingFor = null;
+            return null;
+        }
+        if (WaitingFor != door)
+        {
+            WaitingFor = door;
+            _waitFrom = tick;
+        }
+        if (!door.CanOpen(_self) || tick - _waitFrom >= DoorWaitTicks)
+        {
+            Shun(door, tick);
+            return Stand();
+        }
+        // Ruling "Manual doors": a Manual door on the route opens for an AI within its radius, no use key [L].
+        if (near && door.Manual && door.Phase == DoorPhase.Closed) _world.Doors.Open(door, _self);
+        State = NavMoveState.WaitingForDoor;
+        ResetProgress();
+        // There: within reach of the wait point, or already nearer the door plane than it (a stop slides on).
+        var normal = Vector2.Normalize(new Vector2(door.Normal.X, door.Normal.Z));
+        var at = new Vector2(door.Door.Object.Position.X, door.Door.Object.Position.Z);
+        bool there = to.Length() <= WaypointReach
+                     || MathF.Abs(Vector2.Dot(ground - at, normal)) < MathF.Abs(Vector2.Dot(new Vector2(wait.X, wait.Z) - at, normal));
+        if (!there) return Go(to, walk || to.Length() < DoorApproach, crouch);
+        var face = new Vector2(door.Door.Object.Position.X, door.Door.Object.Position.Z) - ground;
+        _moved = false;
+        return new MovementIntent(Vector2.Zero, Crouch: crouch, Face: face.LengthSquared() > 1e-6f ? Vector2.Normalize(face) : null);
+    }
+
+    /// <summary>A door it may not open, or waited at too long: one path error, and a route without it.</summary>
+    private void Shun(DoorState door, int tick)
+    {
+        _world.Nav.Shun(_self, door);
+        WaitingFor = null;
+        Fail(NavFailure.DoorShut, tick);
+        _retryAt = tick + 1;
+    }
+
+    /// <summary>Another character in the way: step round it, yield, or walk on (ruling "Avoidance").</summary>
+    private MovementIntent? Around(int tick, Vector2 ground, Vector2 target, bool walk, bool crouch)
+    {
+        var ahead = target - ground;
+        float length = ahead.Length();
+        Fighter? blocker = null;
+        float nearest = float.PositiveInfinity, lateral = 0, clearance = 0;
+        if (length > 1e-4f)
+        {
+            var dir = ahead / length;
+            var right = new Vector2(dir.Y, -dir.X);
+            float look = MathF.Min(AvoidLookahead, length + _self.Controller.Shape.Radius);
+            foreach (var f in _world.Combat.Fighters)
+            {
+                if (f == _self || f == Ignore || !f.Collides) continue;
+                var rel = f.Ground - ground;
+                float along = Vector2.Dot(rel, dir), side = Vector2.Dot(rel, right);
+                float clear = f.Controller.Shape.Radius + _self.Controller.Shape.Radius + 1;
+                if (along <= 0 || along > look || MathF.Abs(side) >= clear) continue;
+                var move = f.Intent.Move;
+                if (move.Moving && Vector2.Dot(move.Direction, dir) >= 0) continue;   // going our way: followed, not avoided
+                if (along >= nearest) continue;
+                (blocker, nearest, lateral, clearance) = (f, along, side, clear);
+            }
+            if (blocker is not null)
+            {
+                foreach (float s in new[] { 1f, -1f })
+                {
+                    float offset = lateral + s * clearance;
+                    if (MathF.Abs(offset) > SideStep + 1e-3f) continue;
+                    var beside = ground + dir * nearest + right * offset;
+                    if (!Free(beside, blocker, clearance) || !Free((ground + beside) / 2, blocker, clearance)) continue;
+                    YieldingTo = null;
+                    State = NavMoveState.Walking;
+                    return Go(beside - ground, walk, crouch);
+                }
+                if (!blocker.Intent.Move.Moving || blocker.Id < _self.Id) return Yield(tick, ground, dir, blocker, crouch);
+            }
+        }
+        YieldingTo = null;
+        return null;
+    }
+
+    /// <summary>Yields to <paramref name="blocker"/>: backs away from a coming one, stands before a standing one; then re-plans with it stamped.</summary>
+    private MovementIntent Yield(int tick, Vector2 ground, Vector2 dir, Fighter blocker, bool crouch)
+    {
+        if (YieldingTo != blocker)
+        {
+            YieldingTo = blocker;
+            _yieldFrom = tick;
+        }
+        State = NavMoveState.Yielding;
+        ResetProgress();
+        if (tick - _yieldFrom >= YieldTicks)
+        {
+            _world.Nav.Stamp(blocker);
+            YieldingTo = null;
+            _replan = true;
+            return Stand();
+        }
+        if (!blocker.Intent.Move.Moving || !Free(ground - dir * WaypointReach * 2, blocker, 0)) return Stand();
+        _moved = true;
+        return new MovementIntent(-dir, Walk: true, Crouch: crouch, Face: dir);
+    }
+
+    /// <summary>Whether a point is on a passable cell of its room's grid and no character but <paramref name="blocker"/> stands within <paramref name="clearance"/> of it.</summary>
+    private bool Free(Vector2 point, Fighter blocker, float clearance)
+    {
+        var nav = _world.Nav;
+        int room = Route!.Legs[Leg].Room;
+        if ((nav.GridFor(room) ?? nav.Graph.Rooms[room].Grid) is { } grid)
+        {
+            if (!grid.TryCellAt(point, out int x, out int z) || grid[x, z] is NavCellType.Impassable or NavCellType.Danger) return false;
+        }
+        foreach (var f in _world.Combat.Fighters)
+            if (f != _self && f != blocker && f.Collides
+                && Vector2.Distance(f.Ground, point) < f.Controller.Shape.Radius + _self.Controller.Shape.Radius + 1) return false;
+        return true;
     }
 
     /// <summary>Re-plan triggers (a)–(c); a small goal move within its room only moves the route's end.</summary>
@@ -193,6 +402,7 @@ public sealed class NavMover
         for (int i = Leg; i < route.Legs.Count; i++)
             if (nav.RoomVersion(route.Legs[i].Room) > route.Version) return true;   // (a)
         if (_refined && Waypoint < _waypoints.Count && OffSegment(_self.Ground) > OffRouteDistance) return true;   // (b)
+        if (_replan) return true;   // after a yield: with the blocker stamped
         if (goal == _goal) return false;
         int room = nav.Locator.RoomAt(goal, _goalRoom);
         if (room != _goalRoom) return true;   // (c) it left the planned goal room
@@ -240,6 +450,7 @@ public sealed class NavMover
             return false;
         }
         Route = route;
+        _replan = false;
         _goalRoom = route.Legs[^1].Room;
         Leg = 0;
         _refined = false;

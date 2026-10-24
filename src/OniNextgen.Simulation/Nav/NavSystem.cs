@@ -50,10 +50,11 @@ public sealed class NavSystem : ILevelSystem, INavOverlay
     private readonly List<int> _changed = new();
     private readonly List<Request> _queue = new();
     private readonly Dictionary<Fighter, int> _hints = new();
-    private readonly List<Stamp> _stamps = new();
-    private readonly List<(int Room, GridCell Cell)> _stamped = new();
+    private readonly List<CellStamp> _stamps = new();
     private readonly List<PieceFootprint> _footprints = new();
     private readonly Dictionary<int, NavGrid> _patched = new();
+    private readonly Dictionary<Fighter, List<DoorState>> _shunned = new();
+    private readonly Dictionary<Fighter, Fighter> _targets = new();
     private Fighter? _granted;
     private bool _warned;
 
@@ -95,8 +96,9 @@ public sealed class NavSystem : ILevelSystem, INavOverlay
     /// <summary>The rooms changed since the last refresh (in order of change, once each).</summary>
     public IReadOnlyList<int> ChangedRooms => _changed;
 
-    /// <summary>The characters' stamped cells of the last refresh (for the view).</summary>
-    public IReadOnlyList<(int Room, GridCell Cell)> Stamped => _stamped;
+    /// <summary>The characters' stamped cells (for the view).</summary>
+    public IReadOnlyList<(int Room, GridCell Cell)> Stamped =>
+        _stamps.Select(s => (s.Room, new GridCell(s.Cell % Graph.Rooms[s.Room].Grid!.Width, s.Cell / Graph.Rooms[s.Room].Grid!.Width))).ToList();
 
     /// <summary>The script groups and glass panes whose footprint touches a grid: the piece, its room, its cell indices.</summary>
     public IEnumerable<(PieceKey Piece, int Room, IReadOnlyList<int> Cells)> Footprints =>
@@ -149,6 +151,46 @@ public sealed class NavSystem : ILevelSystem, INavOverlay
             hasher.Add(room);
         }
         hasher.Add(_stamps.Count);
+        foreach (var (who, doors) in _shunned)
+        {
+            hasher.Add(who.Id);
+            foreach (var door in doors) hasher.Add(door.Id);
+        }
+        foreach (var (who, target) in _targets)
+        {
+            hasher.Add(who.Id);
+            hasher.Add(target.Id);
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="who"/> gave the door up (it would not open, or it waited too long; ruling "Doors on the move"): its
+    /// routes leave the door's connections out until <see cref="Unshun"/> (added in Task 6).
+    /// </summary>
+    public void Shun(Fighter who, DoorState door)
+    {
+        if (!_shunned.TryGetValue(who, out var doors)) _shunned[who] = doors = new List<DoorState>();
+        if (!doors.Contains(door)) doors.Add(door);
+    }
+
+    /// <summary>The doors <paramref name="who"/> gave up count again (a new path point).</summary>
+    public void Unshun(Fighter who) => _shunned.Remove(who);
+
+    /// <summary>
+    /// Stamps <paramref name="who"/>'s cells now (until the next refresh), as a yielding walker re-plans with the
+    /// character that blocked it (ruling "Avoidance"; added in Task 6).
+    /// </summary>
+    public void Stamp(Fighter who)
+    {
+        _stamps.RemoveAll(s => s.Who == who);
+        StampCells(who);
+    }
+
+    /// <summary>The target a route follower closes in on (<see cref="NavMover.Ignore"/>): not stamped for it; null forgets it.</summary>
+    public void SetTarget(Fighter who, Fighter? target)
+    {
+        if (target is null) _targets.Remove(who);
+        else _targets[who] = target;
     }
 
     /// <summary>
@@ -213,7 +255,9 @@ public sealed class NavSystem : ILevelSystem, INavOverlay
         _world.Log.Output?.Invoke($"warning: the level has no navigation, characters walk straight ({who} first)");
     }
 
-    public bool MayCross(int connection, Fighter? who) => NavPlanner.DoorLets(Graph, connection);
+    public bool MayCross(int connection, Fighter? who) =>
+        NavPlanner.DoorLets(Graph, connection)
+        && !(who is not null && _shunned.TryGetValue(who, out var doors) && Graph.DoorOn(connection) is { } door && doors.Contains(door));
 
     public bool SoundPasses(int connection, AiSoundType type, out float factor) =>
         NavPlanner.SoundThrough(Graph, connection, type, out factor);
@@ -239,7 +283,8 @@ public sealed class NavSystem : ILevelSystem, INavOverlay
 
     /// <summary>The asker's combat or pursuit target: never stamped for it (the fight closes in).</summary>
     private Fighter? TargetOf(Fighter who) =>
-        _world.Characters.Of(who)?.Brain is ScriptedBrain brain ? brain.Ai.CombatTarget ?? brain.Ai.Focus?.Character : null;
+        _targets.TryGetValue(who, out var target) ? target
+        : _world.Characters.Of(who)?.Brain is ScriptedBrain brain ? brain.Ai.CombatTarget ?? brain.Ai.Focus?.Character : null;
 
     private void Forget(Fighter who)
     {
@@ -247,6 +292,8 @@ public sealed class NavSystem : ILevelSystem, INavOverlay
         _hints.Remove(who);
         _stamps.RemoveAll(s => s.Who == who);
         if (_granted == who) _granted = null;
+        _shunned.Remove(who);
+        _targets.Remove(who);
     }
 
     private void DoorChanged(DoorState door) => Recheck(Graph.ConnectionsOf(door));
@@ -286,24 +333,23 @@ public sealed class NavSystem : ILevelSystem, INavOverlay
         _changed.Clear();
         Recheck(Enumerable.Range(0, _lets.Length).Where(c => Graph.DoorOn(c) is not null));
         _stamps.Clear();
-        _stamped.Clear();
         foreach (var f in _world.Combat.Fighters)
-        {
-            if (!f.Collides) continue;
-            int room = RoomOf(f);
-            if (room < 0 || Graph.Rooms[room].Grid is not { } grid) continue;
-            float reach = f.Controller.Shape.Radius + StampMargin;
-            var feet = f.Ground;
-            if (!grid.TryCellAt(feet, out int cx, out int cz)) continue;
-            int span = (int)MathF.Ceiling(reach / grid.CellSize);
-            for (int z = Math.Max(0, cz - span); z <= Math.Min(grid.Depth - 1, cz + span); z++)
-                for (int x = Math.Max(0, cx - span); x <= Math.Min(grid.Width - 1, cx + span); x++)
-                {
-                    if (Vector2.Distance(grid.CellCentre(x, z), feet) > reach) continue;
-                    _stamps.Add(new Stamp(room, z * grid.Width + x, f, f.Intent.Move.Moving));
-                    _stamped.Add((room, new GridCell(x, z)));
-                }
-        }
+            if (f.Collides) StampCells(f);
+    }
+
+    /// <summary>The cells of the character's located room within its radius + <see cref="StampMargin"/> of its feet.</summary>
+    private void StampCells(Fighter f)
+    {
+        int room = RoomOf(f);
+        if (room < 0 || Graph.Rooms[room].Grid is not { } grid) return;
+        float reach = f.Controller.Shape.Radius + StampMargin;
+        var feet = f.Ground;
+        if (!grid.TryCellAt(feet, out int cx, out int cz)) return;
+        int span = (int)MathF.Ceiling(reach / grid.CellSize);
+        for (int z = Math.Max(0, cz - span); z <= Math.Min(grid.Depth - 1, cz + span); z++)
+            for (int x = Math.Max(0, cx - span); x <= Math.Min(grid.Width - 1, cx + span); x++)
+                if (Vector2.Distance(grid.CellCentre(x, z), feet) <= reach)
+                    _stamps.Add(new CellStamp(room, z * grid.Width + x, f, f.Intent.Move.Moving));
     }
 
     /// <summary>A footprint piece that became solid or not since the last poll rebuilds its room's grid.</summary>
@@ -418,7 +464,7 @@ public sealed class NavSystem : ILevelSystem, INavOverlay
 
     private readonly record struct Request(int Tick, Fighter Who, int Asked);
 
-    private readonly record struct Stamp(int Room, int Cell, Fighter Who, bool Moving);
+    private readonly record struct CellStamp(int Room, int Cell, Fighter Who, bool Moving);
 
     private sealed class PieceFootprint(PieceKey piece, int room, int[] cells)
     {

@@ -205,15 +205,16 @@ public static class NavWorlds
 
     /// <summary>
     /// Door <paramref name="id"/> (object 7000 + id) at <paramref name="at"/> facing +Z turned by <paramref name="yaw"/>
-    /// degrees about Y, activation radius 30, its panel 15 above.
+    /// degrees about Y, activation radius <paramref name="radius"/> (added in Task 6), its panel 15 above; without
+    /// <paramref name="animated"/> its class has no animation, so it never opens (added in Task 6).
     /// </summary>
-    public static LevelDoor Door(int id, Vector3 at, DoorFlags flags = 0, float yaw = 0)
+    public static LevelDoor Door(int id, Vector3 at, DoorFlags flags = 0, float yaw = 0, float radius = 30, bool animated = true)
     {
         var obj = new DoorObject((uint)(7000 + id), at, new Vector3(0, yaw, 0), "test_door", id, 0, flags,
-            at + new Vector3(0, 16.5f, 0), 900, "", "", Array.Empty<ObjectEvent>());
+            at + new Vector3(0, 16.5f, 0), radius * radius, "", "", Array.Empty<ObjectEvent>());
         var panel = new SceneryObject(id, $"object_door_{id}", SceneryFlags.InUse, 0, id, 0, 65535,
             Matrix4x4.CreateTranslation(at + new Vector3(0, 15, 0)), Array.Empty<SceneryMesh>(), null, Array.Empty<EnvParticle>());
-        return new LevelDoor(obj, new DoorClass("test_door", Slide, "door2_shrt", "door2_shrt", 0.5f), panel, null);
+        return new LevelDoor(obj, new DoorClass("test_door", animated ? Slide : null, "door2_shrt", "door2_shrt", 0.5f), panel, null);
     }
 
     /// <summary>The doors in play (a started level world holding only them; see <see cref="OniNextgen.Formats.Tests.Simulation.DoorTests.World"/>).</summary>
