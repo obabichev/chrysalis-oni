@@ -155,6 +155,9 @@ public sealed class AiSystem : ILevelSystem
             foreach (var shot in _world.Combat.Shots)
                 if (shot.Victim == self && shot.Damage > 0 && shot.Owner is { } owner && Hurts(self, owner) && fighters.Contains(owner))
                     ai.Hurt(owner, melee: false);
+            // [L] a kill while it fought hand to hand lets it taunt at the body (5b-3).
+            foreach (var e in _world.Combat.CharacterEvents)
+                if (e.Kind == CharacterEventKind.Died && e.Cause == self && ai.InMelee) ai.KilledInMelee();
             Hear(brain, self, count, ticks);
             if (ai.WantsLook(character.Index)) Look(brain, self);
             if (ai.CombatScriptDue)

@@ -86,6 +86,9 @@ public sealed class MeleeAi
     /// <summary>The attack tokens of its fights (the world's <see cref="CombatWorld.MeleeTokens"/>); null: it always holds one.</summary>
     public MeleeTokens? Tokens { get; set; }
 
+    /// <summary>Called when a Taunt maneuver starts (its owner says the class's taunt line by its chance; Task 8).</summary>
+    public Action? Taunted { get; set; }
+
     /// <summary>The technique being carried out, if any.</summary>
     public CompiledTechnique? Current { get; private set; }
 
@@ -683,6 +686,7 @@ public sealed class MeleeAi
                 return Stand(target);
             }
             _maneuverEnd = _tick + (int)MathF.Round(m.P0 * 60);
+            if (name == "Taunt") Taunted?.Invoke();
         }
         if (_tick >= _maneuverEnd) return Next();
         var to = Direction(self, target);

@@ -102,7 +102,7 @@ public class AiCommandTests
         Assert.Equal((at, "passive", 0), (body.Character.Fighter.Position, body.Activity, body.Ai.Clock));
         world.Scripts.Execute("ai2_passive guard 0");
         Step(world, 300);
-        Assert.Equal("fight konoko", body.Activity);
+        Assert.Equal("fight konoko · no technique", body.Activity);   // 5b-3: hand to hand, without a MELE profile
         Assert.Equal(ContactStrength.Definite, body.Ai.Knowledge.Find(world.Player!)!.Strength);
         world.Scripts.Execute("ai2_attack guard nobody");
         Assert.Equal(1, world.Log.MissingObjects["character nobody"]);

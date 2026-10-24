@@ -50,7 +50,7 @@ public class CharacterLabelTests
         var brain = Assert.IsType<ScriptedBrain>(walker.Brain);
         for (int i = 0; i < 600 && !brain.Fighting; i++) world.Step();
         Assert.True(brain.Fighting);
-        Assert.Equal("walker · Syndicate\nfight konoko\nai: combat · combat · definite", CharacterLabel.Text(world, walker.Fighter));
+        Assert.Equal("walker · Syndicate\nclose in konoko\nai: combat · combat · definite", CharacterLabel.Text(world, walker.Fighter));
 
         world.Scripts.Execute("chr_set_health walker 0");
         Run(world, 2);

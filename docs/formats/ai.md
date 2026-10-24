@@ -419,6 +419,34 @@ inaccuracy (easy 1.2, normal 1, hard 0.6) [D]. Reload when empty; the out-of-amm
 switching: a nearer, more threatening contact (closer than 0.8 × current, or the current one not hit for 150
 ticks) takes over; a gunman that is attacking it in melee is preferred for 90 ticks.
 
+**The combat body (as built 5b-3, `ScriptedBrain`, `MeleeSwitch`; ruling "Melee switch").** Every 5 ticks (and at
+once for a new target) the AI decides whether it fights hand to hand: the distance's band (short below the profile's
+short range, medium below its medium range, else long; the retreat variants are not told apart) is Melee (CMBT 14's
+short band); or the melee switch says so — always; if punched: its combat target landed a melee hit on it (damage > 0)
+within the last 240 ticks of its clock; at short range: in the short band; at medium range: in the short or medium
+band; never for "never" and the unused "if an attack opportunity" (its name in the original is "---") [L]; or it has
+no usable gun (none drawn, or empty without a spare to reload) and its no-gun behaviour is Melee. The original asks
+the switch of an armed AI only when it stands too close to shoot and of an unarmed one before it looks for a gun [L];
+until 5b-4 the switch is asked always, GoForGunChance is not rolled, and the no-gun behaviours Retreat and
+RunForAlarm also fight hand to hand, logged once per AI as `melee-interim <character> <behaviour>`. Not hand to hand,
+an armed AI keeps 4b's R-AIWeapon (`SparringBrain.ThinkArmed`); where that would fight hand to hand (inside the
+minimum distance within an attack's reach, empty without a spare, a switcher weapon's fight timer) the melee body
+takes over for the tick. Hand to hand, beyond 40 units or without a clear line (R-ClearLine) it closes in by a route
+(the pursuit errand, running, its target ignored by the avoidance; a route that ends without bringing it near — no
+route: a path error, logged — is tried again after 60 ticks, while it fights from where it is), else `MeleeAi` fights
+(§4.2) with the attack tokens of the target's fight; it leaves that fight (token returned) whenever it is not fighting hand to hand. The melee body's
+block roll is the fighter's block filter; it never blocks by roll while panicking, a non-combatant or passive.
+Passive (`ai2_passive`, `ai2_allpassive`, a cutscene's passivity) it drops its technique and guard, leaves the fight
+and stands. A new target aborts the technique in progress (shunned 60 ticks) and joins the new target's fight.
+
+**The dead target (as built 5b-3) [L].** An AI whose target dies and that knows no other definite enemy first makes
+sure — only if it holds a loaded gun and does not fight hand to hand: it faces the body for the class's
+DeadMakeSureDelay (90 ticks; the original kept shooting; we aim without firing until 5b-4), then walks to the body
+(§2.3). An AI that killed its target while fighting hand to hand taunts at the body, when it says its check-body line
+half way through InvestigateBodyDelay: the class's taunt animation with DeadTauntChance % (40), if it stands and its
+class has one; the roll is made either way. The MELE Taunt maneuver says the class's Taunt line by its chance when it
+starts (§9; the taunt animation's AI noise is 5b-1's).
+
 Losing the target: a definite target not seen again degrades after 180 ticks; the AI then waits LostContactDelay
 (180) and enters pursuit **at the target's actual current position** (the engine updates the contact to where the
 target is at that moment, so it does not lose you around a corner). A cloaked target is lost at once. When the
@@ -913,11 +941,15 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   CMBT profile, CHAR alert, pursuit, lost behaviour, alarm groups, flags, seed), the state machine (`AiBrain.cs`: job,
   glance, pursuit, combat, alarm) and the Perception phase (`AiSystem.cs`).
 - `Level/ScriptedBrain.cs`: the body: job + current path, passive, ignore-player, forced target (`ai2_attack`: the AI's),
-  alarm run (5a stand-in); it carries out its `AiBrain`'s decisions (pursuit errands, turns, the sparring brain against
-  the AI's one target). The 5a nearest-hostile trigger (300 units, R-ClearLine) is gone.
+  alarm run (5a stand-in); it carries out its `AiBrain`'s decisions (pursuit errands, turns, combat against the AI's
+  one target). The 5a nearest-hostile trigger (300 units, R-ClearLine) is gone. Since 5b-3 its combat is the melee
+  switch (`Ai/Combat/MeleeSwitch.cs`), then the sparring brain's armed part or the melee body `Ai/Combat/MeleeAi.cs`
+  with the MELE profile, the attack tokens (`MeleeTokens`, `CombatWorld.MeleeTokens`) and the block roll (§4.1 "The
+  combat body").
 - `SparringBrain.cs`: melee picks single moves/combos of its class by reach, blocks by an aggression setting;
   armed: R-AIWeapon (prediction, skill error, bursts, reload, pickup when standing next to a gun). No MELE/CMBT
-  data, no tokens, no difficulty factors.
+  data, no tokens, no difficulty factors. The sandbox partners and the duel and range checks use all of it; scripted
+  AIs only its armed part (`ThinkArmed`, until 5b-4).
 - `Level/PathFollower.cs`: PATR semantics; since 5b-2 every move steps a `NavMover`; the straight 5a mover with its
   unstick rule only where there is no navigation (or the start lies outside every room).
 - `Nav/` (5b-2, §5): `NavGraph` (rooms, connections, door links), `NavLocator` (BSP room location), `RoomGridSearch`

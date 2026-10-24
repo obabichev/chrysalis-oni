@@ -656,4 +656,59 @@ public class AiBrainTests
         Assert.Equal((AiState.Pursuit, CharacterPursuit.GoTo), (brain.State, brain.Mode));
         Assert.Equal(hiding, brain.Think(guard, false, false).MoveTo);
     }
+
+    [Fact]
+    public void After_the_target_dies_it_makes_sure_for_90_ticks_then_taunts_by_chance()
+    {
+        // [L] A guard with a loaded pistol that is not fighting hand to hand faces the dead target for DeadMakeSureDelay
+        // (90) first; then the body flow (walk there, look InvestigateBodyDelay).
+        var d = new CombatDriver(null, null, WeaponClasses.Library());
+        var guard = d.Add(Vector3.Zero, 0, team: Teams.Syndicate, setup: CombatDriver.KonokoArmed);
+        var konoko = d.Add(new Vector3(0, 0, -100), 0, team: Teams.Konoko);
+        guard.Arm(new Weapon(WeaponClasses.Pistol(), WeaponClasses.Pistol().Data.MaxShots));
+        var brain = new AiBrain(Profile()) { Body = guard };
+        brain.Force(konoko);
+        konoko.SetHealth(0);
+        var decision = Run(brain, guard, 1);
+        Assert.Equal((AiState.Combat, "make sure", (Fighter?)null), (decision.State, decision.Activity, decision.Fight));
+        Assert.Same(konoko, brain.DeadTarget);
+        Assert.True(decision.Face!.Value.Y < -0.99f);   // towards the body (−Z)
+        Assert.Equal(brain.Clock + OnccAi.Default.DeadMakeSureDelay, brain.DeadTargetUntil);
+        int sure = 1;
+        while (Run(brain, guard, 1).Activity == "make sure") sure++;
+        Assert.Equal(OnccAi.Default.DeadMakeSureDelay, sure);
+        Assert.Equal(("check body", -1), (brain.Activity, brain.DeadTargetUntil));
+
+        // Hand to hand (or without a gun) there is nothing to make sure of.
+        (brain, guard, konoko, _) = Setup();
+        brain.InMelee = true;
+        brain.Force(konoko);
+        konoko.SetHealth(0);
+        Assert.Equal("check body", Run(brain, guard, 1).Activity);
+
+        // A target it killed hand to hand: at the body, when it says its check-body line, it taunts by DeadTauntChance
+        // (40 %): 400 seeds, within 4 σ; never without the kill.
+        int taunts = 0, plain = 0;
+        const int Seeds = 400;
+        for (int seed = 0; seed < Seeds; seed++)
+        {
+            for (int killed = 0; killed < 2; killed++)
+            {
+                (brain, guard, konoko, _) = Setup(Profile() with { Seed = seed });
+                brain.Force(konoko);
+                brain.InMelee = true;
+                if (killed == 1) brain.KilledInMelee();
+                konoko.SetHealth(0);
+                Run(brain, guard, 1);
+                Arrive(brain, guard);
+                bool taunted = false;
+                for (int i = 0; i < OnccAi.Default.InvestigateBodyDelay; i++) taunted |= Run(brain, guard, 1).Play == AnimationType.Taunt;
+                if (killed == 1 && taunted) taunts++;
+                if (killed == 0 && taunted) plain++;
+            }
+        }
+        double p = OnccAi.Default.DeadTauntChance / 100.0, sigma = Math.Sqrt(p * (1 - p) / Seeds);
+        Assert.InRange(taunts / (double)Seeds, p - 4 * sigma, p + 4 * sigma);
+        Assert.Equal(0, plain);
+    }
 }

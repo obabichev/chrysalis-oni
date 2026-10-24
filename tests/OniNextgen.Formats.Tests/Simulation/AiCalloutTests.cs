@@ -144,4 +144,40 @@ public class AiCalloutTests
         Assert.True(callouts > 0);
         Assert.Equal(hashes[0], hashes[1]);
     }
+
+    [Fact]
+    public void The_taunt_technique_says_the_taunt_line_by_its_chance()
+    {
+        // A guard whose only melee action is a one-second taunt, fighting Konoko 12 units away: every taunt it starts
+        // rolls the class's Taunt line (chance 100: always said; 0: never).
+        foreach (int chance in new[] { 100, 0 })
+        {
+            var chances = new int[10];
+            chances[(int)AiVocalisation.Taunt] = chance;
+            var lines = Enumerable.Repeat("", 10).ToArray();
+            lines[(int)AiVocalisation.Taunt] = "taunt";
+            var taunter = CombatDriver.Konoko with { Name = "taunter", Ai = OnccAi.Default with { Vocalisations = new OnccVocalisations(chances, lines) } };
+            var placement = new CharacterPlacement(2, "taunter", "guard", "", new Vector3(0, 0, 12), 180, CharacterFlags.NotInitiallyPresent,
+                CharacterTeam.Syndicate) { MeleeId = 39 };
+            var profile = MeleeSamples.Profile(MeleeSamples.Technique("Taunt", 10, MeleeSamples.Taunt(1)));
+            var data = LevelWorlds.Data(new[] { "func void main(void)\n{\nai2_spawn guard\nchr_invincible 0 1\nai2_attack guard 0\n}" },
+                placements: new[] { LevelWorlds.Player(), placement }, meleeProfiles: new Dictionary<int, MeleeProfile> { [39] = profile },
+                setups: new Dictionary<string, FighterSetup> { [LevelWorlds.PlayerClass] = CombatDriver.Konoko, ["taunter"] = taunter });
+            var world = LevelWorlds.World(data);
+            world.Start();
+            var brain = (ScriptedBrain)world.Characters.Find(OniNextgen.Scripting.BslValue.Of("guard"))!.Brain;
+            var said = new List<string>();
+            brain.Ai.Speak = said.Add;
+            int taunts = 0;
+            var taunted = brain.Melee.Taunted!;
+            brain.Melee.Taunted = () =>
+            {
+                taunts++;
+                taunted();
+            };
+            for (int i = 0; i < 600; i++) world.Step();
+            Assert.True(taunts >= 3, $"{taunts} taunts");
+            Assert.Equal(chance == 100 ? taunts : 0, said.Count(l => l == "taunt"));
+        }
+    }
 }

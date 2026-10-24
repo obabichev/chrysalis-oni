@@ -261,7 +261,11 @@ public class MeleeRealDataTests
             Assert.Equal("-1×5, 0×4, 1×6, 2×14, 4×1, 18×3, 22×1, 35×5, 39×18",
                 string.Join(", ", ais.GroupBy(a => a.Brain.Ai.Profile.Melee?.Id ?? -1).OrderBy(g => g.Key).Select(g => $"{g.Key}×{g.Count()}")));
             Assert.Same(level.MeleeProfiles[39], ais.First(a => a.Character.Placement!.MeleeId == 39).Brain.Ai.Profile.Melee);
-            Assert.DoesNotContain(world.Log.Diagnostics, d => d.Message.Contains("melee profile"));
+            // Every id names a profile; since Task 8 each AI's body compiles its profile, warning once per (profile, class)
+            // about the techniques its class cannot perform (ruling "Error policy").
+            Assert.DoesNotContain(world.Log.Diagnostics, d => d.Message.Contains("melee profile") && d.Message.Contains("does not exist"));
+            Assert.Equal(new[] { "Bay4_Comguy_1: 4 COMGUY", "shinatama: 0 Security_Guard" }, world.Log.Diagnostics
+                .Where(d => d.Message.Contains("dropped")).Select(d => $"{d.Pos.File}: {d.Message.Split(':')[0]["melee profile ".Length..]}"));
         }
     }
 
