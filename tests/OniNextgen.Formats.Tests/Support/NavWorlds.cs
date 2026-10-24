@@ -1,0 +1,219 @@
+using System.Numerics;
+using OniNextgen.Formats.Domain;
+using OniNextgen.Formats.Templates;
+using OniNextgen.Simulation;
+
+namespace OniNextgen.Formats.Tests.Support;
+
+/// <summary>
+/// Synthetic navigation for the navigation tests: rooms with grids and connections drawn as ASCII maps, the matching
+/// walls as a <see cref="BoxCollisionWorld"/>, and doors.
+/// </summary>
+public static class NavWorlds
+{
+    /// <summary>How high a map's rooms are (their box from y 0 up).</summary>
+    public const float RoomHeight = 30;
+
+    /// <summary>
+    /// A level's navigation from a map: row r is z = r × <paramref name="cell"/>, column c is x = c × cell, every room's
+    /// floor is y 0. Cells: <c>.</c> clear, <c>,</c> near wall, <c>#</c> impassable, <c>~</c> danger, <c>s</c> stairs,
+    /// <c>1</c>–<c>4</c> border 1–4, a space no room. Seams between rooms: <c>|</c> a ghost connection, <c>D</c> a
+    /// door-frame connection, <c>=</c> a wall without connection. A room is a 4-connected block of non-seam cells
+    /// (numbered in reading order of their first cell); a seam cell joins the rooms on its two opposite sides (left and
+    /// right, else above and below) and a run of equal seam cells between the same rooms is one connection each way,
+    /// its edge through the seam cells' centres. A room's box reaches the centre line of its seams (else its cells'
+    /// outer edges); its grid covers the box plus one cell all round: its own cells, its seams (<c>|</c>/<c>D</c> clear,
+    /// <c>=</c> impassable), and danger elsewhere (no floor), like the original's grids.
+    /// </summary>
+    public static LevelNavigation FromMap(float cell, params string[] rows)
+    {
+        int depth = rows.Length, width = rows.Max(r => r.Length);
+        char At(int c, int r) => c >= 0 && r >= 0 && r < depth && c < rows[r].Length ? rows[r][c] : ' ';
+        bool IsSeam(char ch) => ch is '|' or 'D' or '=';
+        bool IsCell(char ch) => ch != ' ' && !IsSeam(ch);
+
+        // Rooms: 4-connected blocks of cells.
+        var room = new int[width, depth];
+        for (int c = 0; c < width; c++) for (int r = 0; r < depth; r++) room[c, r] = -1;
+        int rooms = 0;
+        for (int r = 0; r < depth; r++)
+            for (int c = 0; c < width; c++)
+            {
+                if (!IsCell(At(c, r)) || room[c, r] >= 0) continue;
+                var stack = new Stack<(int, int)>();
+                stack.Push((c, r));
+                room[c, r] = rooms;
+                while (stack.Count > 0)
+                {
+                    var (x, z) = stack.Pop();
+                    foreach (var (nx, nz) in new[] { (x + 1, z), (x - 1, z), (x, z + 1), (x, z - 1) })
+                        if (IsCell(At(nx, nz)) && room[nx, nz] < 0)
+                        {
+                            room[nx, nz] = rooms;
+                            stack.Push((nx, nz));
+                        }
+                }
+                rooms++;
+            }
+        int RoomOf(int c, int r) => c >= 0 && r >= 0 && c < width && r < depth ? room[c, r] : -1;
+
+        // Seams: which rooms each seam cell joins, and whether its run goes along z (a vertical seam) or along x.
+        var seams = new List<(int C, int R, int A, int B, bool AlongZ, char Kind)>();
+        for (int r = 0; r < depth; r++)
+            for (int c = 0; c < width; c++)
+            {
+                char ch = At(c, r);
+                if (!IsSeam(ch)) continue;
+                int left = RoomOf(c - 1, r), right = RoomOf(c + 1, r), up = RoomOf(c, r - 1), down = RoomOf(c, r + 1);
+                if (left >= 0 && right >= 0 && left != right) seams.Add((c, r, left, right, true, ch));
+                else if (up >= 0 && down >= 0 && up != down) seams.Add((c, r, up, down, false, ch));
+            }
+
+        // Runs of equal seams between the same rooms: one connection each way per run of | or D.
+        var runs = new List<(int A, int B, NavConnectionKind Kind, Vector3 EdgeA, Vector3 EdgeB)>();
+        var done = new HashSet<(int, int)>();
+        float half = cell / 2;
+        foreach (var s in seams)
+        {
+            if (s.Kind == '=' || done.Contains((s.C, s.R))) continue;
+            var run = seams.Where(o => o.A == s.A && o.B == s.B && o.Kind == s.Kind && o.AlongZ == s.AlongZ &&
+                                       (s.AlongZ ? o.C == s.C : o.R == s.R)).ToList();
+            // Only the consecutive cells from this one on.
+            int step = 0;
+            var cells = new List<(int C, int R)>();
+            while (run.Any(o => s.AlongZ ? o.R == s.R + step : o.C == s.C + step))
+            {
+                cells.Add(s.AlongZ ? (s.C, s.R + step) : (s.C + step, s.R));
+                step++;
+            }
+            foreach (var x in cells) done.Add(x);
+            var first = cells[0];
+            var last = cells[^1];
+            Vector3 edgeA = s.AlongZ ? new(first.C * cell, 0, first.R * cell - half) : new(first.C * cell - half, 0, first.R * cell);
+            Vector3 edgeB = s.AlongZ ? new(last.C * cell, 0, last.R * cell + half) : new(last.C * cell + half, 0, last.R * cell);
+            runs.Add((s.A, s.B, s.Kind == 'D' ? NavConnectionKind.Door : NavConnectionKind.Ghost, edgeA, edgeB));
+        }
+
+        var connections = new List<NavConnection>();
+        var navRooms = new NavRoom[rooms];
+        for (int i = 0; i < rooms; i++)
+        {
+            var own = new List<(int C, int R)>();
+            for (int r = 0; r < depth; r++) for (int c = 0; c < width; c++) if (room[c, r] == i) own.Add((c, r));
+            var mine = seams.Where(s => s.A == i || s.B == i).Select(s => (s.C, s.R)).Distinct().ToList();
+            int minC = own.Min(o => o.C), maxC = own.Max(o => o.C), minR = own.Min(o => o.R), maxR = own.Max(o => o.R);
+            float boxMinX = mine.Any(s => s.C < minC) ? (minC - 1) * cell : minC * cell - half;
+            float boxMaxX = mine.Any(s => s.C > maxC) ? (maxC + 1) * cell : maxC * cell + half;
+            float boxMinZ = mine.Any(s => s.R < minR) ? (minR - 1) * cell : minR * cell - half;
+            float boxMaxZ = mine.Any(s => s.R > maxR) ? (maxR + 1) * cell : maxR * cell + half;
+
+            int gMinC = Math.Min(minC, mine.Count > 0 ? mine.Min(s => s.C) : minC) - 1;
+            int gMaxC = Math.Max(maxC, mine.Count > 0 ? mine.Max(s => s.C) : maxC) + 1;
+            int gMinR = Math.Min(minR, mine.Count > 0 ? mine.Min(s => s.R) : minR) - 1;
+            int gMaxR = Math.Max(maxR, mine.Count > 0 ? mine.Max(s => s.R) : maxR) + 1;
+            int gw = gMaxC - gMinC + 1, gd = gMaxR - gMinR + 1;
+            var types = new NavCellType[gw * gd];
+            var seamSet = mine.ToHashSet();
+            for (int z = 0; z < gd; z++)
+                for (int x = 0; x < gw; x++)
+                {
+                    int c = gMinC + x, r = gMinR + z;
+                    char ch = At(c, r);
+                    types[z * gw + x] = RoomOf(c, r) == i ? Type(ch)
+                        : seamSet.Contains((c, r)) ? (ch == '=' ? NavCellType.Impassable : NavCellType.Clear)
+                        : NavCellType.Danger;
+                }
+            var grid = new NavGrid(gw, gd, cell, new Vector2(gMinC * cell, gMinR * cell), types);
+
+            var outgoing = new List<int>();
+            for (int k = 0; k < runs.Count; k++)
+            {
+                var run = runs[k];
+                if (run.A != i && run.B != i) continue;
+                outgoing.Add(connections.Count);
+                connections.Add(new NavConnection(i, run.A == i ? run.B : run.A, k, run.Kind, run.EdgeA, run.EdgeB));
+            }
+            navRooms[i] = new NavRoom(i, BnvFlags.Room, new Vector3(boxMinX, 0, boxMinZ), new Vector3(boxMaxX, RoomHeight, boxMaxZ),
+                grid, default, 0, outgoing.ToArray());
+        }
+        return new LevelNavigation(navRooms, connections);
+    }
+
+    private static NavCellType Type(char ch) => ch switch
+    {
+        '.' => NavCellType.Clear,
+        ',' => NavCellType.NearWall,
+        '#' => NavCellType.Impassable,
+        '~' => NavCellType.Danger,
+        's' => NavCellType.Stairs,
+        '1' => NavCellType.Border1,
+        '2' => NavCellType.Border2,
+        '3' => NavCellType.Border3,
+        '4' => NavCellType.Border4,
+        _ => throw new ArgumentException($"unknown map cell '{ch}'"),
+    };
+
+    /// <summary>
+    /// A flat floor (y 0) with a box from the floor to <paramref name="height"/> over every run (along x) of impassable
+    /// cells of the grids (a cell shared by two grids counts once).
+    /// </summary>
+    public static BoxCollisionWorld Walls(LevelNavigation nav, float height = 20)
+    {
+        var world = BoxCollisionWorld.Flat();
+        var cells = new SortedSet<(int Z, int X)>();
+        float size = 0;
+        foreach (var r in nav.Rooms)
+        {
+            if (r.Grid is not { } grid) continue;
+            size = grid.CellSize;
+            for (int z = 0; z < grid.Depth; z++)
+                for (int x = 0; x < grid.Width; x++)
+                    if (grid[x, z] == NavCellType.Impassable)
+                    {
+                        var centre = grid.CellCentre(x, z);
+                        cells.Add(((int)MathF.Round(centre.Y / size), (int)MathF.Round(centre.X / size)));
+                    }
+        }
+        (int Z, int X)? start = null, last = null;
+        void Flush()
+        {
+            if (start is not { } s || last is not { } l) return;
+            world.Add(new Vector3((s.X - 0.5f) * size, 0, (s.Z - 0.5f) * size), new Vector3((l.X + 0.5f) * size, height, (l.Z + 0.5f) * size));
+        }
+        foreach (var c in cells)
+        {
+            if (last is { } l && l.Z == c.Z && l.X + 1 == c.X)
+            {
+                last = c;
+                continue;
+            }
+            Flush();
+            start = last = c;
+        }
+        Flush();
+        return world;
+    }
+
+    /// <summary>The class animation of <see cref="Door"/>: 101 frames, open at 50, the panel slides 30 units along x and back.</summary>
+    public static readonly ObjectAnimation Slide = new(new ObanRecord("slide", ObanFlags.None, Matrix4x4.Identity,
+        Matrix4x4.Identity, 1, 101, 50, new[]
+        {
+            new ObanKey(Quaternion.Identity, Vector3.Zero, 0),
+            new ObanKey(Quaternion.Identity, new Vector3(30, 0, 0), 50),
+            new ObanKey(Quaternion.Identity, Vector3.Zero, 100),
+        }));
+
+    /// <summary>Door <paramref name="id"/> (object 7000 + id) at <paramref name="at"/> facing +Z, activation radius 30, its panel 15 above.</summary>
+    public static LevelDoor Door(int id, Vector3 at, DoorFlags flags = 0)
+    {
+        var obj = new DoorObject((uint)(7000 + id), at, Vector3.Zero, "test_door", id, 0, flags,
+            at + new Vector3(0, 16.5f, 0), 900, "", "", Array.Empty<ObjectEvent>());
+        var panel = new SceneryObject(id, $"object_door_{id}", SceneryFlags.InUse, 0, id, 0, 65535,
+            Matrix4x4.CreateTranslation(at + new Vector3(0, 15, 0)), Array.Empty<SceneryMesh>(), null, Array.Empty<EnvParticle>());
+        return new LevelDoor(obj, new DoorClass("test_door", Slide, "door2_shrt", "door2_shrt", 0.5f), panel, null);
+    }
+
+    /// <summary>The doors in play (a started level world holding only them; see <see cref="OniNextgen.Formats.Tests.Simulation.DoorTests.World"/>).</summary>
+    public static IReadOnlyList<DoorState> DoorStates(params LevelDoor[] doors) =>
+        OniNextgen.Formats.Tests.Simulation.DoorTests.World(null, doors).Doors.All;
+}

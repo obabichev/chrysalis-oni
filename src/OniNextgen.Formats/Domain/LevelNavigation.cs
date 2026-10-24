@@ -145,6 +145,67 @@ public sealed record NavRoom(int Index, BnvFlags Flags, Vector3 Min, Vector3 Max
     Vector4 StairPlane, float StairHeight, int[] Connections)
 {
     public bool IsStairs => (Flags & (BnvFlags.Stairs | BnvFlags.SpiralStairs)) != 0;
+
+    /// <summary>The root of the BNV's BSP in <see cref="LevelNavigation.Volumes"/> (−1: none; the box is the volume).</summary>
+    public int BspRoot { get; init; } = -1;
+}
+
+/// <summary>
+/// The BSP trees of the BNVs (AKBP over PLEA) [L]: a point lies in a BNV when the walk from its root ends on an inner
+/// side. Walking from a node, a point whose value a x + b y + c z + d for the node's plane (negated when the plane index
+/// has bit 31) is at most 0 goes to the inner child, else to the outer child; a missing inner child means inside, a
+/// missing outer child outside, and that plane is the one that rejects the point.
+/// </summary>
+public sealed class NavVolumes
+{
+    public static readonly NavVolumes Empty = new(Array.Empty<Vector4>(), Array.Empty<BnvBspNode>());
+
+    private readonly Vector4[] _planes;
+    private readonly BnvBspNode[] _nodes;
+
+    public NavVolumes(Vector4[] planes, BnvBspNode[] nodes)
+    {
+        _planes = planes;
+        _nodes = nodes;
+    }
+
+    public int NodeCount => _nodes.Length;
+
+    /// <summary>
+    /// Whether <paramref name="point"/> lies in the volume whose BSP starts at <paramref name="root"/>; when it does not,
+    /// <paramref name="outside"/> is its value for the rejecting plane (its distance outside it, for a unit normal) and
+    /// <paramref name="normal"/> that plane's normal. False with an infinite distance for a root or plane out of range.
+    /// </summary>
+    public bool Contains(int root, Vector3 point, out float outside, out Vector3 normal)
+    {
+        outside = float.PositiveInfinity;
+        normal = Vector3.Zero;
+        int at = root;
+        for (int steps = 0; (uint)at < (uint)_nodes.Length && steps <= _nodes.Length; steps++)
+        {
+            var node = _nodes[at];
+            uint index = node.Plane & 0x7FFFFFFF;
+            if (index >= (uint)_planes.Length) return false;
+            var plane = (node.Plane & 0x80000000) != 0 ? -_planes[index] : _planes[index];
+            float value = plane.X * point.X + plane.Y * point.Y + plane.Z * point.Z + plane.W;
+            if (value <= 0)
+            {
+                if (node.Inner < 0) return true;
+                at = node.Inner;
+            }
+            else
+            {
+                if (node.Outer < 0)
+                {
+                    outside = value;
+                    normal = new Vector3(plane.X, plane.Y, plane.Z);
+                    return false;
+                }
+                at = node.Outer;
+            }
+        }
+        return false;
+    }
 }
 
 /// <summary>A level's navigation data: its rooms (BNVs) with grids and the ghost-quad connections between them.</summary>
@@ -161,10 +222,13 @@ public sealed class LevelNavigation
     public IReadOnlyList<NavRoom> Rooms { get; }
     public IReadOnlyList<NavConnection> Connections { get; }
 
+    /// <summary>The rooms' BSP volumes (<see cref="NavRoom.BspRoot"/>); empty when the level has none.</summary>
+    public NavVolumes Volumes { get; init; } = NavVolumes.Empty;
+
     public int CellCount => Rooms.Sum(r => r.Grid?.Cells.Length ?? 0);
 }
 
-/// <summary>Reads AKVA/AKBA/AKAA and the grids in the level .raw (docs/formats/ai.md §5).</summary>
+/// <summary>Reads AKVA/AKBA/AKAA, the BNVs' BSP (AKBP over PLEA) and the grids in the level .raw (docs/formats/ai.md §5).</summary>
 public static class NavigationLoader
 {
     public static LevelNavigation Read(LevelFiles files, EnvironmentSource env, ICollection<string>? unresolved = null)
@@ -179,8 +243,12 @@ public static class NavigationLoader
             : Akaa.Read(Require(files.Resolve(from, akev.Adjacencies, unresolved), from, "adjacencies (AKAA)"));
         var raw = from.File.Raw;
         string fileName = from.File.FileName;
-        return Build(bnvs, sides, adjacencies, env.Data, (offset, size) =>
+        var nav = Build(bnvs, sides, adjacencies, env.Data, (offset, size) =>
             raw?.Read(offset, size) ?? throw new OniFormatException(fileName, "BNV grid needs the level .raw file"), fileName);
+        if (akev.BspNodes == 0 || akev.Planes == 0) return nav;
+        var nodes = Akbp.Read(Require(files.Resolve(from, akev.BspNodes, unresolved), from, "BNV BSP (AKBP)"));
+        var planes = Plea.Read(Require(files.Resolve(from, akev.Planes, unresolved), from, "planes (PLEA)"));
+        return new LevelNavigation(nav.Rooms, nav.Connections) { Volumes = new NavVolumes(planes, nodes) };
     }
 
     /// <summary>
@@ -221,7 +289,10 @@ public static class NavigationLoader
                     connections.Add(new NavConnection(i, adjacency.Bnv, adjacency.Quad, kind, lowA, lowB));
                 }
             }
-            rooms[i] = new NavRoom(i, bnv.Flags, bnv.Min, bnv.Max, grid, bnv.StairPlane, bnv.StairHeight, outgoing.ToArray());
+            rooms[i] = new NavRoom(i, bnv.Flags, bnv.Min, bnv.Max, grid, bnv.StairPlane, bnv.StairHeight, outgoing.ToArray())
+            {
+                BspRoot = bnv.BspRoot,
+            };
         }
         return new LevelNavigation(rooms, connections);
     }

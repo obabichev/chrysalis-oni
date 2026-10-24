@@ -79,6 +79,38 @@ public class LevelNavigationTests
     }
 
     [Fact]
+    public void Akbp_and_plea_are_read_and_a_bsp_walk_tells_inside_from_outside()
+    {
+        // The data's first BNV: a box x −502..−285, y 0..47, z −675..−450 as a chain of six planes (ai.md §5 "Volumes").
+        var dat = new DatFileBuilder();
+        var bsp = new PayloadWriter().At(0x1E).UInt16(6).At(0x20);
+        uint[] planeOf = { 0, 0x80000001, 0x80000002, 3, 4, 0x80000005 };
+        for (int i = 0; i < 6; i++) bsp.UInt32(planeOf[i]).Int32(i < 5 ? i + 1 : -1).Int32(-1);
+        dat.Add("AKBP", null, bsp.ToArray());
+        dat.Add("PLEA", null, new PayloadWriter().At(0x1C).Int32(6).At(0x20)
+            .Vector3(0, 0, 1).Single(450).Vector3(1, 0, 0).Single(502).Vector3(0, 0, 1).Single(675)
+            .Vector3(0, -1, 0).Single(0).Vector3(1, 0, 0).Single(285).Vector3(0, -1, 0).Single(47).ToArray());
+        var file = InstanceFile.Parse("bsp.dat", dat.Build());
+
+        var nodes = Akbp.Read(new InstanceRef(file, 0));
+        Assert.Equal(6, nodes.Length);
+        Assert.Equal(new BnvBspNode(0x80000001, 2, -1), nodes[1]);
+        Assert.Equal(new BnvBspNode(0x80000005, -1, -1), nodes[5]);
+        var planes = Plea.Read(new InstanceRef(file, 1));
+        Assert.Equal(new Vector4(1, 0, 0, 285), planes[4]);
+
+        var volumes = new NavVolumes(planes, nodes);
+        Assert.True(volumes.Contains(0, new Vector3(-400, 10, -500), out _, out _));
+        Assert.True(volumes.Contains(0, new Vector3(-502, 0, -675), out _, out _));    // on the faces: inside
+        Assert.False(volumes.Contains(0, new Vector3(-280, 10, -500), out float outside, out var normal));
+        Assert.Equal((5f, Vector3.UnitX), (outside, normal));
+        Assert.False(volumes.Contains(0, new Vector3(-400, 50, -500), out outside, out normal));
+        Assert.Equal((3f, Vector3.UnitY), (outside, normal));
+        Assert.False(volumes.Contains(6, Vector3.Zero, out outside, out _));            // no such node
+        Assert.Equal(float.PositiveInfinity, outside);
+    }
+
+    [Fact]
     public void Rooms_get_their_grid_origin_and_connections_by_quad_kind()
     {
         // Two BNVs side by side; BNV 0 connects to BNV 1 through a ghost, a door and a stair quad, BNV 1 back through the ghost.

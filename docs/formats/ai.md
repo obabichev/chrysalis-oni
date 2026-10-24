@@ -123,7 +123,9 @@ the facing. Looks are staggered by index × 13 over the period (59, or 4 / 15 / 
 A sound event has a type, a position, a radius ("volume": the distance at which acuity 1 hears it) and up to two
 characters (the cause and the victim). A non-passive, non-deaf AI hears it if within radius × acuity **and** either
 there is a clear line from the sound to its eye or a **path through the room graph** from the sound to it no longer
-than that radius. Through a **closed** door the path is allowed only for the sound types the door class allows and
+than that radius. The clear line is the sight test (the quads that stop AI vision: glass and invisible quads let it
+pass) plus the bounding spheres of physics objects; the path runs from the sound to the hearer's eye, starting from the
+hearer's current room, and may be at most radius × acuity long [L]. Through a **closed** door the path is allowed only for the sound types the door class allows and
 is lengthened by its muffling: every door class of levels 1–4 lets **only gunfire** through, at double path length
 (attenuation 0.5) [D]. A melee/gunshot sound within 40 units of the hearer makes the contact definite (you can be
 "heard" while cloaked if you fight next to someone), else strong.
@@ -539,6 +541,54 @@ heights only by stairs/ramps. Doors on the route are opened by walking into them
 counts a path error; repeated errors run the no-path script and (patrol) skip the point after 4 failures. The same
 graph measures sound paths (§2.2) and pursuit distances.
 
+**Volumes [D, L] (decoder `Akbp`/`Plea`, `NavVolumes`).** AKEV 0x38 links AKBP, the BSP nodes of the BNVs (a
+uint16 count at 0x1E; 12-byte nodes at 0x20: a PLEA plane index with bit 31 = reversed, then the inner and the outer
+child, 0xFFFFFFFF = none); AKEV 0x0C links PLEA (count at 0x1C; a, b, c, d floats from 0x20). A BNV's AKVA field 0x00 is
+its root. A point lies in the BNV when walking from the root ends on an inner side: at each node the point's plane value
+(a x + b y + c z + d, negated for a reversed index) at most 0 goes to the inner child, above 0 to the outer child; no
+inner child means inside, no outer child outside, rejected by that plane [L]. Every room of levels 1–4, 6, 8–14, 18 and
+19 has a root (BSP nodes: L1 1,440, L2 465, L3 1,732, L4 1,005). Level 1's first rooms are axis boxes written as a
+chain of six planes. Stair-room planes grow upwards (b > 0): 0 on the stair floor, the stair height at the top of the
+band; the walkable stair floor is the plane (levels 1–4: within 4.4 units).
+
+**Doors on connections [L, D] (`NavGraph`).** The original links each connection to the first door, in object order,
+whose position lies within half the connection's floor-edge width (measured flat) of the edge's midpoint (measured in
+3-D) and that still has room for it: a door keeps one connection per direction, two in all; a further connection
+replaces a kept one only when it is clearly (10 %) nearer, or about as near (within 10 %) and narrower, or about as near
+and as wide and the reverse of the door's other one, and a replaced connection keeps its door link. Any connection
+kind qualifies, so a door standing within half the width of a wide open ghost quad also guards it, one way only.
+Routing asks only "which door is on this connection": a door frame without a door is open, a door on no connection is
+ignored. Measured (both sets): L1 87 of 97 doors on connections (10 on none), 178 connections with a door (174 in door
+frames, 4 wide ghost quads, one way each: 140→209, 147→209, 154→208, 161→208), 87 of the 129 door-frame quads with
+a door; L2 25 of 27 doors, 53 connections (3 wide ghosts: 3→4 door 3, 4→5 and 5→4 door 2), 25 of 37 frames; L3 52 of
+56 doors, 107 connections (11→13 and 13→11 door 48), 53 of 102 frames (one frame one way, 170→174 door 5); L4 14 of
+14 doors, 30 connections (62→75 door 12, 65→72 door 13), 14 of 22 frames.
+
+**Room location [L, D] (`NavLocator`).** The original finds a character's room from its pathfinding location (the feet
+0.5 units up) [L]: among the BNVs near the point, one the point lies in (by its BSP) counts, and so does one it lies
+less than 5 units outside of through a wall-like plane (normal less than 0.5 vertical), never one it lies outside of
+through a floor or ceiling, never one whose box floor is more than 5 units above it, and a straight-stair BNV only
+while the point's stair-plane value lies between 0 and the stair height. An inside BNV beats an outside one, a stair
+BNV beats another, then the smaller sum of the outside distance and the height above the box floor; equal sums go to
+the smaller box. Ours on top: a point no BNV holds (grids draw some floor just outside their non-box volumes) goes to a
+room whose box (1-unit slack) holds it, whose floor is at most 8 above and 40 below it and whose grid cell there is
+neither danger nor impassable. Measured on every clear cell centre inside its room's box, at that room's floor (both
+sets): L1 99.33% locate to their own room, 100% to a room whose grid walks there (overlapping rooms: both grids draw
+that floor), none unlocated; L2 97.21% / 99.998% (1 cell); L3 99.37% / 99.97% (86 cells of room 16 fall into the stair
+band of room 283); L4 98.62% / 99.99%. Levels 1–2: every move point of the job and `ai2_dopath` paths (104 and 80),
+every console marker (21 and 17) and every placement locate, except level 1's griffin, shinatama and kerr, placed in
+no room 260 units below the level.
+
+**Manual doors and AIs [L].** An AI following a route opens the door on the connection it is about to cross by
+walking up to it: once within the door's activation radius it opens the door if it may (locks, jams and the OneWay
+side as for anyone), whether or not the door is Manual; no use key, no facing test. For routing, the graph refuses
+only doors the AI may not open. Only casual local movement (combat manoeuvring outside a route) treats a closed
+Manual door as an obstacle.
+
+**Other levels [D].** Levels 6, 8–14, 18 and 19 decode completely on both sets (318, 261, 314, 177, 151, 268, 28,
+149, 258 and 237 rooms; every room with a grid and a BSP; connections paired except 2 in level 12), so the 5a
+fallback for "no navigation" is needed only for levels whose data fails to load.
+
 **What 5a lacks.** Straight lines with wall sliding and a 120-tick unstick skip (37% of level 1's and 52% of
 level 2's path legs cross geometry, `scripted-characters.md` §14); no rooms, no grid, no doors in routing, no
 character avoidance, no path distance for hearing or pursuit limits. The playthrough's unstick set (level 1
@@ -622,6 +672,8 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   peripheral limit 106.3 → glimpse.
 - AI noise: footstep Run on Default 80, RunSprint Default 100 interesting, Walk Default 25; w1_tap 300, w10_sni 800,
   w11_ba1 400 / 800; every door class of levels 1–4 lets gunfire only, attenuation 0.5.
+- Navigation in play (5b-2 Task 1, `NavRealDataTests`): door links and room location as in §5 "Doors on
+  connections" and "Room location"; BSP nodes 1,440 / 465 / 1,732 / 1,005.
 - AKVA: BNV counts 240 / 70 / 286 / 167 (L1–4, both sets); every grid decodes to exactly X × Z cells; totals
   385,714 / 97,792 / 529,808 / 481,231; level 4 BNV with flags 0x14 has no grid; every grid's tile size is 4.
   Connections (AKAA) 528 / 138 / 691 / 440, all from ghost or stair quads, paired except one in level 3; level 1
