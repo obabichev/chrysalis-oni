@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using OniNextgen.Game.Menus;
 using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
 using OniNextgen.Simulation;
@@ -206,9 +207,9 @@ public sealed class HudDials
         if (player.Weapon is not { } weapon) return;
         bool right = f.Settings.HudMirror;   // the weapon dial is on the right: the number goes to its left
         float s = Scale;
-        var big = UiFonts.At(27, true, s);
-        var small = UiFonts.At(11, true, s);
-        var spareFont = UiFonts.At(13, true, s);
+        var big = UiSkin.Hud.Get(27, true, s);
+        var small = UiSkin.Hud.Get(11, true, s);
+        var spareFont = UiSkin.Hud.Get(13, true, s);
         float alpha = (player.Holstered ? 0.55f : 1) * Flash(f, "ammo");
         float edge = right ? WeaponCentre.X - (HudDial.Size / 2 + 6) * s : WeaponCentre.X + (HudDial.Size / 2 + 6) * s;
         float baseline = WeaponCentre.Y + 6 * s;
@@ -343,7 +344,7 @@ public sealed class HudDials
 
         c.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
         float s = Scale;
-        var font = UiFonts.At(7, true, s);
+        var font = UiSkin.Hud.Get(7, true, s);
         if (hypos > HudDial.HypoMarks)
         {
             var at = HealthCentre + Vector2.FromAngle(Mathf.DegToRad(135)) * (HudDial.PowerOuter + 7) * s;
@@ -355,7 +356,7 @@ public sealed class HudDials
         int? left = f.World.Flow.TimerTicksLeft;
         if (player.Inventory.Lsi)
         {
-            var lsi = UiFonts.At(10, true, s);
+            var lsi = UiSkin.Hud.Get(10, true, s);
             float a = (left is null ? 1 : 1 / 3f) * Flash(f, "lsi");
             c.DrawString(lsi.Font, HealthCentre + new Vector2(-lsi.Width("LSI") / 2, lsi.Ascent / 2 - (left is null ? 0 : 8 * s)), "LSI",
                 HorizontalAlignment.Left, -1, lsi.Size, new Color(0.6f, 0.9f, 1f, a));
@@ -363,7 +364,7 @@ public sealed class HudDials
         if (left is { } ticks && HudDial.TimerShown(ticks, tick))
         {
             string timer = HudDial.Timer(ticks);
-            var timerFont = UiFonts.At(9, true, s);
+            var timerFont = UiSkin.Hud.Get(9, true, s);
             var at = HealthCentre + new Vector2(-timerFont.Width(timer) / 2, timerFont.Ascent / 2 - 1 * s);
             var timerColour = ticks <= LevelFlow.CriticalTimerTicks ? new Color(1f, 0.35f, 0.25f) : Colors.White;
             c.DrawString(timerFont.Font, at + new Vector2(1, 1) * s / 1.35f, timer, HorizontalAlignment.Left, -1, timerFont.Size, new Color(0, 0, 0, 0.7f));
@@ -408,7 +409,7 @@ public sealed class HudDials
     {
         var help = f.Ui.Help;
         // The labels' size follows the HUD text (never smaller than the dials' scale), their places the help pictures.
-        var font = UiFonts.At(7, false, Mathf.Max(Scale, HudLayer.TextScaleOf(f.Size.Y)));
+        var font = UiSkin.Hud.Get(7, false, Mathf.Max(Scale, HudLayer.TextScaleOf(f.Size.Y)));
         for (int i = 0; i < help.Labels.Count; i++)
         {
             bool weaponSide = i < help.LeftCount;

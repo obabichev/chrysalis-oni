@@ -3,12 +3,13 @@ using System;
 namespace OniNextgen.Game.Menus;
 
 /// <summary>The menu screens (<c>--menu</c> names in <see cref="MenuScreenIds"/>).</summary>
-public enum MenuScreenId { Main, NewGame, Slots, Load, Movies, Training, Settings, Pause, Help, Confirm, Test }
+public enum MenuScreenId { Main, NewGame, Slots, Load, Movies, Training, Settings, Pause, Help, Confirm, Test, Loading }
 
 /// <summary>
 /// The <c>--menu=SCREEN</c> names (screenshots and debugging): <c>main</c>, <c>new-game</c>, <c>slots</c>, <c>load</c>,
 /// <c>movies</c>, <c>training</c>, <c>settings-controls</c> / <c>-audio</c> / <c>-gameplay</c> / <c>-video</c> (the
-/// tab), <c>pause</c>, <c>help</c>, <c>confirm-delete</c> and <c>test</c> (every widget). Pure C# (no Godot types).
+/// tab), <c>pause</c>, <c>help</c>, <c>confirm-delete</c>, <c>test</c> (every widget) and <c>loading</c> (the loading
+/// screen with a fixed line and bar; milestone 6 Task 12, for <c>scripts/menu-shots.sh</c>). Pure C# (no Godot types).
 /// </summary>
 public static class MenuScreenIds
 {
@@ -38,6 +39,7 @@ public static class MenuScreenIds
             "help" => (true, MenuScreenId.Help),
             "confirm-delete" => (true, MenuScreenId.Confirm),
             "test" => (true, MenuScreenId.Test),
+            "loading" => (true, MenuScreenId.Loading),
             _ => (false, MenuScreenId.Main),
         };
         return ok;
@@ -55,6 +57,7 @@ public static class MenuScreenIds
         MenuScreenId.Pause => "pause",
         MenuScreenId.Help => "help",
         MenuScreenId.Confirm => "confirm-delete",
+        MenuScreenId.Loading => "loading",
         _ => "test",
     };
 }

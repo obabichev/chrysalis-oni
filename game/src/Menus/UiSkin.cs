@@ -45,6 +45,13 @@ public static class UiSkin
     /// <summary>PT Sans Bold.</summary>
     public static Font Bold => _bold ??= LoadFont(BoldPath, bold: true);
 
+    /// <summary>
+    /// The HUD's fonts (the ruling "The HUD's skin seam"): the one place the HUD, its dials and marks, the text consoles
+    /// and their paragraph layout get a font from. The default, <see cref="OriginalHudFonts"/>, keeps today's
+    /// original-style Tahoma (<see cref="UiFonts"/>); the asset milestone swaps it for our own.
+    /// </summary>
+    public static IHudFonts Hud { get; set; } = new OriginalHudFonts();
+
     /// <summary>Window pixels per virtual pixel: the 1280 × 720 safe area fitted into the window, at least 0.5.</summary>
     public static float ScaleFor(Vector2 window) => Math.Max(0.5f, Math.Min(window.X / VirtualWidth, window.Y / VirtualHeight));
 
@@ -235,4 +242,16 @@ public static class UiSkin
         font.Fallbacks = new Godot.Collections.Array<Font> { bold ? UiFonts.Bold : UiFonts.Default };
         return font;
     }
+}
+
+/// <summary>Where the HUD gets its fonts (<see cref="UiSkin.Hud"/>): original point <paramref name="size"/> at <paramref name="scale"/> screen pixels per original pixel.</summary>
+public interface IHudFonts
+{
+    UiFont Get(int size, bool bold, float scale);
+}
+
+/// <summary>Today's HUD fonts: the original's Tahoma design, system or decoded bitmap (<see cref="UiFonts.At"/>), until the asset milestone.</summary>
+public sealed class OriginalHudFonts : IHudFonts
+{
+    public UiFont Get(int size, bool bold, float scale) => UiFonts.At(size, bold, scale);
 }

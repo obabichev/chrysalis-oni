@@ -234,7 +234,7 @@ controls.column.pad	Gamepad	Геймпад
 controls.capture.key	Press a key or a mouse button… (Esc cancels)	Нажмите клавишу или кнопку мыши… (Esc — отмена)
 controls.capture.pad	Press a gamepad button, or push a stick or a trigger… (Esc or Start cancels)	Нажмите кнопку геймпада или отклоните стик или курок… (Esc или Start — отмена)
 controls.mouse_sensitivity	Mouse sensitivity	Чувствительность мыши
-controls.pad_sensitivity	Gamepad camera speed	Скорость камеры с геймпада
+controls.pad_sensitivity	Gamepad camera speed	Камера с геймпада
 controls.invert_y	Invert vertical look	Инверсия по вертикали
 controls.reset_all	Reset all to defaults	Сбросить всё
 controls.reset_title	Reset the controls	Сброс управления

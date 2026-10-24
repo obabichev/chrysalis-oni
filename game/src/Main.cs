@@ -917,6 +917,12 @@ public partial class Main : Node3D
             case MenuScreenId.Pause:
                 GD.PushWarning("--menu=pause needs --level=N --play");
                 break;
+            case MenuScreenId.Loading:
+                // The loading screen as a level load shows it, with its bar part way (scripts/menu-shots.sh).
+                _loading.Begin(Strings.Format("loading.level", 1));
+                _loading.Report(0.6f);
+                _menu.CloseAll();
+                break;
             case not (MenuScreenId.Main or MenuScreenId.Test):
                 GD.PushWarning($"--menu={_args.Menu}: not built yet; showing the main menu");
                 break;
@@ -1418,6 +1424,14 @@ public partial class Main : Node3D
                     _play.Level is null ? "nothing is played" : "her input is on and no cutscene runs");
             case ExpectSlotStep expected:
                 return Expect(Slots[expected.Slot].State == expected.State, $"slot {expected.Slot} is {Slots[expected.Slot].State}");
+            case ExpectFpsStep expected:
+            {
+                // Judged at once (not retried): Godot's frame rate over the last second; a headless run has none.
+                if (DisplayServer.GetName() == "headless") return (true, null);
+                double fps = Engine.GetFramesPerSecond();
+                GD.Print($"menu run: {fps:0} FPS");
+                return fps >= expected.Minimum ? (true, null) : (false, $"fps {fps:0} below {expected.Minimum}");
+            }
             case PlayStep play:
                 return MenuRunPlay(play);
             case PauseStep:

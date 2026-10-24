@@ -100,4 +100,14 @@ public class MenuScriptTests
         var ex = Assert.Throws<FormatException>(() => MenuScript.Parse("expect continue 1 0 nightmare"));
         Assert.Contains("unknown difficulty 'nightmare'", ex.Message);
     }
+
+    [Fact]
+    public void Expect_fps_parses_its_minimum()
+    {
+        // Task 12: the frame rate judged where the step stands (with a window; a headless run has none to judge).
+        Assert.Equal(new ExpectFpsStep(1, 60), MenuScript.Parse("expect fps 60").Steps[0]);
+        Assert.Equal("line 2: expect fps 60", MenuScript.Parse("wait 300\nexpect fps 60   # level 1").Describe(new ExpectFpsStep(2, 60)));
+        Assert.Contains("bad number '0'", Assert.Throws<FormatException>(() => MenuScript.Parse("expect fps 0")).Message);
+        Assert.Contains("expected 'expect fps MINIMUM'", Assert.Throws<FormatException>(() => MenuScript.Parse("expect fps")).Message);
+    }
 }

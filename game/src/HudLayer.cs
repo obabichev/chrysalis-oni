@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Godot;
+using OniNextgen.Game.Menus;
 using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
 using TextParagraph = OniNextgen.Formats.Templates.TextParagraph;
@@ -239,7 +240,7 @@ public sealed partial class HudLayer : CanvasLayer
         var size = c.GetViewportRect().Size;
         var cutscene = world.Cutscene;
         int tick = world.Tick;
-        var text = UiFonts.At(MessageSize, false, TextScaleOf(size.Y));
+        var text = UiSkin.Hud.Get(MessageSize, false, TextScaleOf(size.Y));
         if (!cutscene.HudHidden)
         {
             DrawUsePrompt(c, world, size, text);
@@ -253,7 +254,7 @@ public sealed partial class HudLayer : CanvasLayer
             c.DrawRect(new Rect2(0, size.Y - bar, size.X, bar), Colors.Black);
         }
         // The subtitle size (milestone 6) scales the subtitles only; messages keep the original's size.
-        var subtitles = Settings.SubtitleSize == 1 ? text : UiFonts.At(MessageSize, false, TextScaleOf(size.Y) * Settings.SubtitleSize);
+        var subtitles = Settings.SubtitleSize == 1 ? text : UiSkin.Hud.Get(MessageSize, false, TextScaleOf(size.Y) * Settings.SubtitleSize);
         DrawSubtitle(c, world, size, tick, subtitles, bar, messagesTop);
         var fade = cutscene.Fade;
         if (fade.Alpha > 0)
@@ -282,7 +283,7 @@ public sealed partial class HudLayer : CanvasLayer
         {
             if (text.ObjectivePromptVisible && tick / 30 % 2 == 0)
             {
-                var font = UiFonts.At(10, true, TextScaleOf(size.Y));
+                var font = UiSkin.Hud.Get(10, true, TextScaleOf(size.Y));
                 c.DrawString(font.Font, new Vector2(24 * size.Y / 768, 40 * size.Y / 768), "[O]", HorizontalAlignment.Left, -1, font.Size,
                     new Color(1f, 0.85f, 0.2f));
             }

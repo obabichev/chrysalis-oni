@@ -39,6 +39,12 @@ public sealed record ExpectCutsceneStep(int Line) : MenuStep(Line);
 public sealed record ExpectSlotStep(int Line, int Slot, SlotState State) : MenuStep(Line);
 
 /// <summary>
+/// <c>expect fps MINIMUM</c>: the frame rate (Godot's, over the last second) is at least MINIMUM now; judged only with a
+/// window (a headless run has no frame rate to judge and passes it). Not retried. Milestone 6 Task 12.
+/// </summary>
+public sealed record ExpectFpsStep(int Line, int Minimum) : MenuStep(Line);
+
+/// <summary>
 /// <c>play FILE until saved K</c>: the playthrough FILE (path relative to the step file) drives the story game until its
 /// slot records save point K of the level it started in.
 /// </summary>
@@ -179,8 +185,11 @@ public sealed class MenuScript
                     "damaged" => SlotState.Damaged,
                     _ => throw new FormatException($"unknown slot state '{words[3]}' (empty, ready, damaged)"),
                 });
+            case "fps":
+                Count(words, 3, "expect fps MINIMUM");
+                return new ExpectFpsStep(n, Positive(words[2]));
             default:
-                throw new FormatException($"unknown expectation '{what}' (screen, focus, absent, continue, play, cutscene, slot)");
+                throw new FormatException($"unknown expectation '{what}' (screen, focus, absent, continue, play, cutscene, slot, fps)");
         }
     }
 

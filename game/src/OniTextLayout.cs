@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using OniNextgen.Game.Menus;
 using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
 using TextParagraph = OniNextgen.Formats.Templates.TextParagraph;
@@ -16,7 +17,7 @@ public sealed record TextLine(IReadOnlyList<(string Text, UiFont Font, Color Col
 /// item font is the base, the page's IGPG font fields and then each paragraph's IGSt fields override it only where their
 /// flags say (family, style, shade, size: headings are coloured, not bigger); paragraphs are left-aligned top-down,
 /// word-wrapped, each advancing by its own lines (an empty paragraph by one line); colour spans of R-TextMarkup tint
-/// parts of a paragraph. Sizes are the original point sizes at the canvas scale (<see cref="UiFonts.At"/>).
+/// parts of a paragraph. Sizes are the original point sizes at the canvas scale (<see cref="UiSkin.Hud"/>).
 /// </summary>
 public static class OniTextLayout
 {
@@ -44,7 +45,7 @@ public static class OniTextLayout
         foreach (var paragraph in paragraphs)
         {
             var info = pageFont.Apply(paragraph.Font);
-            var font = UiFonts.At(info.Size > 0 ? info.Size : 7, info.Style == 1, scale);
+            var font = UiSkin.Hud.Get(info.Size > 0 ? info.Size : 7, info.Style == 1, scale);
             var colour = info.Shade == 0 ? Colors.White : HudDials.Argb(info.Shade | (info.Shade >> 24 == 0 ? 0xFF000000 : 0));
             var wrapped = Wrap(TextMarkup.Parse(paragraph.Text), width, font, colour);
             if (wrapped.Count == 0) wrapped.Add(new List<(string, Color, float)>());

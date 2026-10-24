@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using OniNextgen.Game.Menus;
 
 namespace OniNextgen.Formats.Tests.Menus;
@@ -39,4 +41,28 @@ public class MenuScreenIdTests
     [InlineData("Main")]
     [InlineData("pause ")]
     public void Unknown_name_is_rejected(string name) => Assert.False(MenuScreenIds.TryParse(name, out _, out _));
+
+    [Fact]
+    public void Every_screen_id_has_a_menu_name_used_by_the_shots_script()
+    {
+        // scripts/menu-shots.sh photographs every --menu name (each settings tab) and the death screen; a new screen id
+        // without a picture fails here.
+        string script = File.ReadAllText(RepoPath("scripts", "menu-shots.sh"));
+        var match = Regex.Match(script, "^ALL_SCREENS=\"([a-z -]+)\"$", RegexOptions.Multiline);
+        Assert.True(match.Success, "menu-shots.sh has no ALL_SCREENS=\"…\" line");
+        var listed = match.Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
+        var names = new List<string> { "death" };
+        foreach (var id in Enum.GetValues<MenuScreenId>())
+            if (id == MenuScreenId.Settings)
+                names.AddRange(MenuScreenIds.SettingsTabs.Select((_, tab) => MenuScreenIds.Name(id, tab)));
+            else names.Add(MenuScreenIds.Name(id));
+        Assert.Equal(Array.Empty<string>(), names.Where(n => !listed.Contains(n)).ToArray());   // a screen without a picture
+        Assert.Equal(Array.Empty<string>(), listed.Where(n => !names.Contains(n)).ToArray());   // a picture of no screen
+        Assert.Equal("loading", MenuScreenIds.Name(MenuScreenId.Loading));
+    }
+
+    private static string RepoPath(params string[] parts) =>
+        Path.GetFullPath(Path.Combine(new[] { Here(), "..", "..", ".." }.Concat(parts).ToArray()));
+
+    private static string Here([CallerFilePath] string file = "") => Path.GetDirectoryName(file)!;
 }

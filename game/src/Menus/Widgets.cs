@@ -79,7 +79,10 @@ public abstract partial class MenuWidget : Control
             UiSkin.DrawMarker(this, new Vector2(-8 * S, Size.Y / 2), S, UiSkin.Text);
         }
         var color = !Enabled ? UiSkin.TextDisabled : focused ? UiSkin.TextFocused : UiSkin.Text;
-        UiSkin.DrawTextIn(this, rect, label, UiSkin.FontSize(18, S), color, HorizontalAlignment.Left, bold: true, pad: 16 * S);
+        // The label never runs into the value (milestone 6 Task 12: the four-shape screenshots): it shrinks to the space
+        // left of the value box.
+        int size = UiSkin.FitSize(label, UiSkin.FontSize(18, S), ValueBox.Position.X - 24 * S, bold: true);
+        UiSkin.DrawTextIn(this, rect, label, size, color, HorizontalAlignment.Left, bold: true, pad: 16 * S);
         return color;
     }
 
