@@ -504,7 +504,7 @@ Blocked segments that matter for finishing level 1 or starting level 2:
   closer to its waypoint in 60 ticks of walking. Path errors: a failed plan (goal in no room, no route, no grid path
   even across impassable marks) or a no-progress re-plan; it stands 60 ticks and tries again (a no-progress one at
   once); the fourth on one point skips it (`nopath <character> <path> #<point>`); a pursuit errand ends at its first
-  (as if arrived, logged the same way). The route's end counts as arrival (a goal in blocked cells ends at the nearest
+  (as if arrived, logged the same way), an alarm run too (given up, back to the job; 5b-2 Task 8). The route's end counts as arrival (a goal in blocked cells ends at the nearest
   free cell). Arrival distances, movement modes, crouch-first and ReturnToNearest keep their 5a meaning. The straight
   5a mover with its unstick rule remains only on a level without navigation (one printed warning) and for a character
   outside every room (it walks straight at the goal and tries to plan again every 20 ticks). Moving into a wall

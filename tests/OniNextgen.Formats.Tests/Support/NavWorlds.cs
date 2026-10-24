@@ -234,12 +234,14 @@ public static class NavWorlds
     /// 2 × <paramref name="doorHalfWidth"/> wide across its doorway, as a box piece and as collision triangles) and
     /// <paramref name="pieces"/> (script groups or glass panes, each a box: a piece of the collision world and its four
     /// sides as collision triangles), with <paramref name="flags"/> and <paramref name="characters"/>' paths, and
-    /// <paramref name="boxes"/> as further static geometry (steps, walls the grids do not know; added in Task 5).
+    /// <paramref name="boxes"/> as further static geometry (steps, walls the grids do not know; added in Task 5), and
+    /// <paramref name="consoles"/> (added in Task 8).
     /// </summary>
     public static LevelWorld World(LevelNavigation nav, Vector3 player, IReadOnlyList<CharacterPlacement>? others = null,
         IReadOnlyList<LevelDoor>? doors = null, IReadOnlyList<(LevelPiece Piece, Box Box)>? pieces = null,
         IReadOnlyList<FlagObject>? flags = null, LevelCharacterData? characters = null, string main = "",
-        LevelWorldOptions? options = null, float doorHalfWidth = 10, IReadOnlyList<Box>? boxes = null)
+        LevelWorldOptions? options = null, float doorHalfWidth = 10, IReadOnlyList<Box>? boxes = null,
+        IReadOnlyList<LevelConsole>? consoles = null)
     {
         var box = Walls(nav, RoomHeight);
         foreach (var b in boxes ?? Array.Empty<Box>()) box.Add(b.Min, b.Max, b.Texture, b.SeeThrough);
@@ -266,7 +268,7 @@ public static class NavWorlds
         string spawns = string.Concat((others ?? Array.Empty<CharacterPlacement>()).Select(o => $"ai2_spawn {o.Name}\n"));
         var data = LevelWorlds.Data(new[] { $"func void main(void)\n{{\n{spawns}{main}\n}}\n" },
             placements: new[] { LevelWorlds.Player() with { Position = player } }.Concat(others ?? Array.Empty<CharacterPlacement>()).ToList(),
-            objects: LevelWorlds.Objects(doors: doors, flags: flags), pieces: new LevelPieces(levelPieces),
+            objects: LevelWorlds.Objects(doors: doors, flags: flags, consoles: consoles), pieces: new LevelPieces(levelPieces),
             collision: new LevelCollision(Array.Empty<Vector3>(), 0) { Pieces = faces }, characters: characters, navigation: nav);
         var world = LevelWorlds.World(data, options, box);
         world.Start();

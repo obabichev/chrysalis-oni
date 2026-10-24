@@ -330,10 +330,10 @@ its alert starts decaying from where it is.
 |---|---|---|---|---|---|---|
 | `ai2_spawn`, `ai2_dopath`, `ai2_setjobstate`, `ai2_passive`, `ai2_allpassive`, `ai2_setmovementmode`, `ai2_makeignoreplayer`, `ai2_takecontrol` | ✓ | ✓ | ✓ | ✓ | `scripted-characters.md` | done (5a) |
 | `ai2_attack c t` | 4 | 4 | 8 | 1 | definite "forced target" contact on t: no startle, combat at once, t preferred over everyone | done (5b-1: `AiBrain.Force`) |
-| `ai2_doalarm c [id]` | 6 | 2 | 1 | 0 | alarm state (§4.4) | stand-in (run straight, use console) |
+| `ai2_doalarm c [id]` | 6 | 2 | 1 | 0 | alarm state (§4.4) | stand-in: a routed run, the console by path (5b-2, §4.4); the alarm state proper is 5b-4 |
 | `ai2_tripalarm group [c]` | 0 | 3 (2 valid) | 0 | 0 | every AI in that alarm group gets an alarm contact on c (default the player) | done (5b-1: `AiSystem.TripAlarm`) |
 | `ai2_setalert c level` | 0 | 0 | 3 | 0 | set alert (`high` in L3) | done (5b-1) |
-| `ai2_movetoflag c flag [setfacing]` | 0 | 0 | 2 | 1 | path to the flag (used on the player under `ai2_takecontrol`) | **stub** |
+| `ai2_movetoflag c flag [setfacing]` | 0 | 0 | 2 | 1 | path to the flag (used on the player under `ai2_takecontrol`) | done (5b-2: a routed one-point errand; the player under the takeover) |
 | `ai2_lookatchar c t` | 0 | 0 | 1 | 0 | turn head/aim to t | done (5b-1: the body turns while on its job) |
 | BSL variable `ai2_ignore_player` / `ai2_boss_battle` | — | — | — | — | global ignore; bosses prefer bosses | ignore read each perception (5b-1); boss flag kept, unread |
 
@@ -342,6 +342,16 @@ Level 2's `ai2_tripalarm 1 0` and `2 0` trip alarm groups 1 and 2 (placements wi
 ActivateAlarm 4, which alerts its two placements with mask 16 [D]. Stubs elsewhere in levels 1–4: none of the AI
 event scripts; `ai2_forget`, `ai2_makeaware`, `ai2_kill`, `ai2_makeblind/deaf`, `ai2_followme`, `ai2_idle`,
 `ai2_lookatme`, `ai2_neutralbehavior` are used only in later levels.
+
+`ai2_movetoflag` as built (5b-2) [L]: dump_docs gives `[ai_name:string | script_id:int] flag_id:int
+[setfacing:string{"setfacing"} | ]`; the original sets the character's path destination to the flag (stopping there,
+turning to the flag's facing with `setfacing`). For an AI ours replaces its current state with a one-point errand
+(`movetoflag <id>`: MoveToFlag, or MoveAndFaceFlag with `setfacing`) routed like `ai2_dopath`, after which it returns
+to its job (an idle AI stays at the flag, as in the original). For the player it needs `ai2_takecontrol 1` (else the
+original's console line and nothing): a route of her own drives her (`LevelWorld.PlayerErrand`, through
+`Fighter.Driver`) until she arrives; `ai2_takecontrol 0` or a new order ends it. A missing flag is a missing object
+(the original reports a script error). Levels 3 and 4 use it on the player in cutscenes (`ai2_movetoflag 0 <flag>`)
+and level 3 once on an AI.
 
 As built (5b-1, `AiBrain`, `AiSystem`) from [L]: `ai2_attack` posts a definite contact of the forced priority and fights
 at once whatever the state, IgnorePlayer lock-in or team, without a startle; the target is perceived whatever its
@@ -461,6 +471,13 @@ N, scripts run); give up after 3 failed re-paths; on the way it ignores enemies 
 tripped alarm gives every non-passive AI of that group a strong alarm contact on the cause (alert high → pursuit
 towards the cause) and runs its alarm script.
 
+As built (5b-2, `ScriptedBrains.NearestAlarm`, `ScriptedBrain.DoAlarm`) [L]: the console of `ai2_doalarm` without an id
+(every level's script gives one) and of the lost behaviour FindAlarm is the ready alarm console nearest by route length
+within the CMBT's alarm search distance (300; 1000 in CMBT 2); consoles without a route or beyond it are
+skipped, equal lengths go to the nearer by line. The run (run mode, then the console's marker) is routed like any
+errand; a path error gives it up (logged `nopath <character> alarm <id> #1`, back to the job, the console unused); the
+1,200-tick give-up stays. Re-paths, ignoring and fighting back on the way are 5b-4.
+
 ### 4.5 Difficulty [D: ONGS; L]
 
 | | Easy | Normal | Hard |
@@ -561,7 +578,9 @@ characters, objects and doors refreshed three times a second; then local steerin
 avoids other characters (a character may be walked through only by friends who are idle). Stairs are sloped BNVs.
 There are **no jumps, ladders or drops** in AI pathfinding (the class jump fields are unused); AIs reach other
 heights only by stairs/ramps. Doors on the route are opened by walking into them. A point that cannot be reached
-counts a path error; repeated errors run the no-path script and (patrol) skip the point after 4 failures. The same
+counts a path error; (patrol) four errors skip the point. The CHAR no-path script is never run: the engine has a
+runner for it (once per life, like the alarm and combat scripts) but nothing ever asks for it [L]; no character of
+levels 1–4 has one (level 9's `sniper1` names `hurt_sniper1`), and ours does not run it either. The same
 graph measures sound paths (§2.2) and pursuit distances.
 
 **Volumes [D, L] (decoder `Akbp`/`Plea`, `NavVolumes`).** AKEV 0x38 links AKBP, the BSP nodes of the BNVs (a
@@ -672,7 +691,7 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
 - Not read: MELE, AKVA grids/AKAA. Read but unused: the CMBT range bands and behaviours, the ONGS difficulty
   factors (5b-3, 5b-4).
 - Registered `ai2_*`: spawn, dopath, setjobstate, setmovementmode, makeignoreplayer, passive/allpassive, doalarm,
-  attack, takecontrol, active/inactive, tripalarm, setalert, lookatchar (5b-1). Stubs: movetoflag and the rest.
+  attack, takecontrol, active/inactive, tripalarm, setalert, lookatchar (5b-1), movetoflag (5b-2). Stubs: the rest.
 
 ## 7. Rules for implementation (proposed)
 

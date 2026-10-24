@@ -22,8 +22,8 @@ public class CommandStubTests
         Assert.Equal(new[]
             {
                 "ai2_allpassive", "ai2_attack", "ai2_doalarm", "ai2_dopath", "ai2_lookatchar", "ai2_makeignoreplayer",
-                "ai2_passive", "ai2_setalert", "ai2_setjobstate", "ai2_setmovementmode", "ai2_spawn", "ai2_takecontrol",
-                "ai2_tripalarm", "begin_cutscene",
+                "ai2_movetoflag", "ai2_passive", "ai2_setalert", "ai2_setjobstate", "ai2_setmovementmode", "ai2_spawn",
+                "ai2_takecontrol", "ai2_tripalarm", "begin_cutscene",
                 "chr_animate", "chr_animate_block", "chr_changeteam", "chr_create", "chr_death_lock", "chr_delete",
                 "chr_envanim", "chr_envanim_block", "chr_envanim_stop", "chr_focus", "chr_forceholster",
                 "chr_full_health", "chr_giveweapon", "chr_has_empty_weapon", "chr_has_lsi", "chr_inv_reset",
@@ -95,6 +95,16 @@ public class CommandStubTests
         }
         world.Scripts.Execute("ai2_tripalarm konoko 1");
         Assert.Equal(1, world.Log.Errors);
+    }
+
+    [Fact]
+    public void Ai2_movetoflag_is_no_longer_a_stub()
+    {
+        // Task 8 registers it with the original's signature (dump_docs [L]).
+        var world = LevelWorlds.Box();
+        var command = world.Commands.Find("ai2_movetoflag")!;
+        Assert.Equal((CommandKind.Implemented, "[ai_name:string | script_id:int] flag_id:int [setfacing:string{\"setfacing\"} | ]"),
+            (command.Kind, command.Signature.ToString()));
     }
 
     [Fact]
