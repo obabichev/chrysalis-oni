@@ -183,3 +183,31 @@ settings.video.fps_120	120 FPS	120 кадров/с
 settings.video.fps_144	144 FPS	144 кадра/с
 settings.video.fps_240	240 FPS	240 кадров/с
 settings.video.fov	Field of view	Угол обзора
+
+# The rebindable actions' names (milestone 6 Task 8; the Controls tab of Task 9 lists them).
+action.move_forward	Forward	Вперёд
+action.move_back	Back	Назад
+action.move_left	Step left	Шаг влево
+action.move_right	Step right	Шаг вправо
+action.walk	Walk	Шагом
+action.sprint	Sprint	Бег
+action.jump	Jump	Прыжок
+action.crouch	Crouch	Присесть
+action.punch	Punch	Удар рукой
+action.kick	Kick	Удар ногой
+action.fire	Fire	Огонь
+action.fire2	Alternate fire	Второй режим огня
+action.reload	Reload	Перезарядка
+action.swap	Pick up, holster	Подобрать, убрать оружие
+action.drop_weapon	Drop weapon	Бросить оружие
+action.use	Use	Использовать
+action.hypo	Hypo	Аптечка
+action.objective	Objective	Задание
+action.hud_help	HUD help	Подсказки интерфейса
+action.camera_zoom_in	Camera closer	Камера ближе
+action.camera_zoom_out	Camera farther	Камера дальше
+action.skip	Skip a cutscene	Пропустить сцену
+action.look_left	Look left	Обзор влево
+action.look_right	Look right	Обзор вправо
+action.look_up	Look up	Обзор вверх
+action.look_down	Look down	Обзор вниз
