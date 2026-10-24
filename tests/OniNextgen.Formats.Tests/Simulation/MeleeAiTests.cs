@@ -335,4 +335,58 @@ public class MeleeAiTests
         Assert.DoesNotContain("close in", activities);
         Assert.True(her.Health < her.MaxHealth);
     }
+
+    /// <summary>
+    /// Like <see cref="Fight(Vector3, float, int, MeleeTechnique[])"/>, but for its first <paramref name="ticks"/> ticks
+    /// the AI is driven by <paramref name="before"/> instead (to put it into a state before the melee AI takes over).
+    /// </summary>
+    private static (CombatDriver D, Fighter Ai, Fighter Target, MeleeAi Melee) FightAfter(int ticks, Func<Fighter, CombatIntent> before,
+        float distance, params MeleeTechnique[] actions)
+    {
+        var d = new CombatDriver();
+        var target = d.Add(Vector3.Zero, 0);
+        var melee = new MeleeAi(MeleeKit.Compile(Profile(actions), CombatDriver.Konoko.Moves), MeleeSettings.Normal, new Random(1));
+        var ai = d.World.Spawn(CombatDriver.Konoko, new Vector3(0, 0, distance), MathF.PI,
+            new DelegateBrain((w, self) => w.Tick < ticks ? before(self) : melee.Think(w, self, target)), Teams.Syndicate);
+        return (d, ai, target, melee);
+    }
+
+    [Fact]
+    public void A_standing_attack_waits_until_the_ai_has_stood_up()
+    {
+        // Crouched (after a low block, say) when its punch technique starts: it lets go of crouch and presses P only once
+        // it stands, so the standing punch launches, not the low punch from the crouch or the rising punch on the way up [L].
+        var (d, ai, _, melee) = FightAfter(20, _ => new CombatIntent(new MovementIntent(Vector2.Zero, Crouch: true)), 14,
+            Once("Punch", 10, Attack("P")));
+        d.Run(19);
+        Assert.Equal(CharacterController.StateGroup.Crouched, CharacterController.Group(ai.Controller.State));
+        MoveAnimation? first = null;
+        d.Run(60, _ => first ??= ai.Controller.Animation.IsAttack ? ai.Controller.Animation : null);
+        Assert.NotNull(first);
+        Assert.Equal(T.Punch, first!.Type);
+        Assert.EndsWith("KONCOMcomb_p", first.Name);   // the standing punch, not the heavy rising one
+    }
+
+    [Fact]
+    public void A_back_attack_waits_until_the_ai_has_turned_away()
+    {
+        // Facing her, already in reach, a back punch technique (CloseBack, PB, as the MELE profiles have it): it turns its
+        // back to her first and presses PB only within 15 degrees of that facing [L], rather than pressing at once and
+        // being snapped round by the attack (R-FaceSnap).
+        var (d, ai, target, melee) = Fight(9, 1, Once("Punch Back", 10, Close(0, 15, 5, "Back"), Attack("PB")));
+        float? off = null;
+        float before = ai.Facing;
+        d.Run(90, _ =>
+        {
+            if (off is null && ai.Controller.Animation.Type == T.PunchBack)
+            {
+                var away = Vector2.Normalize(ai.Ground - target.Ground);
+                var facing = new Vector2(MathF.Sin(before), MathF.Cos(before));
+                off = MathF.Acos(Math.Clamp(Vector2.Dot(facing, away), -1, 1)) * 180 / MathF.PI;
+            }
+            before = ai.Facing;
+        });
+        Assert.NotNull(off);
+        Assert.True(off <= 15, $"{off:0.0} degrees off the tick before it started");
+    }
 }

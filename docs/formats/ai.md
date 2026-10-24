@@ -599,7 +599,14 @@ move's direction, held relative to that facing, points at it (R-StanceInput, R-F
 - *Attacks and throws*: one press of the button with the move's direction, crouch, run or jump; a standing attack
   stops a run first (pressed running it would be the running attack), a throw stops walking (R-Throw throws standing or
   from the first run step) and needs the AI on the named side of the target (front: within 90° of its facing); a jump
-  attack is pressed in the air after a jump press, a running one while running. A combo step is pressed as soon as the
+  attack is pressed in the air after a jump press, once the jump attack can start from where the jump has got to, and
+  is given up unswung when the AI is back on the floor first [L]; a running one while running. A standing or crouched
+  attack (not a combo step, not while an attack of its own plays) is pressed only when the press launches the move
+  (final review I1, `MeleeAi.Ready`), as the original waits for the move's state and facing [L]: the AI stands or
+  walks for a standing attack (a crouched AI lets go of crouch and waits until it stands, so the press makes neither
+  the low punch nor the rising one), stands fully crouched for a crouched attack, lies for a get-up attack, faces
+  within 15° of the move's facing for a side or back attack (the original's 15° [L]), and R-AttackInput gives the
+  move's type from its state. Until then it stands and turns, up to the 90-tick press limit. A combo step is pressed as soon as the
   step before started (inside the combo window; the input buffer serves it at the link), a button still held from the
   last press is let go for a tick first. The move is done when its animation type starts (a throw: a throw animation
   of the named side's type).
@@ -701,7 +708,16 @@ forwards. *Groups:* four thugs round a Konoko who gets up when knocked down, 3,0
 tick, all four attack, the waiting ones 40.8 units away on average. *The connect test (spec §5 risk):* in the duel
 check's situation (Konoko coming in with the duel script, 20 seeds × 1,800 ticks), of the techniques whose first
 damaging move the AI started and played out, 83.4 % (thug, 136 of 163) and 84.1 % (striker, 122 of 145) landed or were
-blocked; the spec's 90 % is not reached. The misses are mostly a punch started against her as she ran in and then
+blocked; the spec's 90 % is not reached. *After the final review (I1):* only attacks that launched the move the connect
+test judged are counted (attacks of another type are listed apart; the AI being thrown counts as cut short), and the AI
+presses only when the press launches the move. Measured 84.9 % (thug, 90 of 106) and 89.2 % (striker, 116 of 130), both
+sets; over 100 seeds 85.7 % (457 of 533) and 89.4 % (600 of 671). Counted the new way before the fix: 80.0 % (92 of 115)
+and 86.7 % (117 of 135); the striker's eight crouched forward kicks pressed in the crouch start (KickLow), its back
+attacks pressed crouched or turning, and the thug's seven punches and kicks pressed crouched after a low block are gone.
+The thug's Two Fisted Smash opens with a forward punch that R-Throw turns into a throw when she is in throw range (40 of
+its 20-seed starts; the original's keys go through the same input [L]); the throw lands but is not the predicted move, so
+it is listed apart. The floor stays 80 %: neither class reaches 90 %. The rest are prediction misses (thug Punch_Cmbo
+against her running in and stopping). The misses are mostly a punch started against her as she ran in and then
 stopped (the prediction uses her speed of the moment), blows traded at close range, and a few jump and back kicks. Before
 the lying-target rule the striker reached 65.4 % (most misses were blows at her on the floor). Tried and not kept: the
 coverage without the target radius (ring reach alone, with the lying-target rule) — the thug 79.5 %, the striker 92.0 %,
@@ -1098,7 +1114,8 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   units within 4 σ of the weights' shares (thug Punch_Cmbo 44.1 %, Kick_Cmbo 33.1 %, Two Fisted Smash 16.5 %; striker
   Close_Punch_Cmbo 46.6 %); against her punch (damage 4) the dodge roll 13.3 % (thug) / 34 % (striker) of noticed
   attacks, the block roll 25 % / 50 %; dazed 132–167 / 96–137 ticks; at most 2 of 4 thugs attacking; a striker throws a
-  standing Konoko from at most 11.7 units; the connect test agrees with what lands 83.4 % / 84.1 %.
+  standing Konoko from at most 11.7 units; the connect test agrees with what lands 83.4 % / 84.1 % (counting only the
+  intended launches after the final review's press fix: 84.9 % / 89.2 %).
 - ONGS difficulty factors as §4.5. Melee chances of MELE 39 (thug) × the factors (5b-3 Task 9, `DifficultyTests`):
   notice / dodge at damage 30 / block alone Easy 70 / 28 / 15, Normal 100 / 35 / 25, Hard 100 / 52.5 / 32.5.
 - CHAR (levels 1–4, both sets): counts and distributions of §1.1; level 1 console 6 events = Script `alarm_trig` +

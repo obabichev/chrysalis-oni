@@ -373,14 +373,77 @@ public class MeleeScenarioTests(ITestOutputHelper output)
     });
 
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Every_attack_press_launches_the_intended_move()
+    {
+        // Final review I1: in the duel check's situation, the techniques whose presses depend on state and facing —
+        // striker_easy_1's Jump Kick (JumpUp, J_K), Punch Back and Kick_Back (CloseBack, PB/KB) and its Stagger Combos
+        // (Crouch, C_KF, Stand, …), thug_wh_1's punch and kick combos after its low blocks — 10 seeds × 1,800 ticks: every
+        // attack the AI launches for an attack move is that move's type, a jump attack starts in the air, and a direction
+        // attack starts within 15 degrees (+ 5 for her movement) of the facing that puts her on its side [L].
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var l = Load(data);
+            foreach (var (className, names) in new[]
+                     {
+                         ("striker_easy_1", new[] { "Jump Kick", "Punch Back", "Kick_Back", "Stagger Combo 1", "Stagger Combo 2" }),
+                         ("thug_wh_1", new[] { "Punch_Cmbo", "Kick_Cmbo", "Low Kick" }),
+                     })
+            {
+                var full = l.Profiles[className == "thug_wh_1" ? 39 : 2];
+                var profile = full with { Actions = full.Actions.Where(t => names.Contains(t.Name)).ToList() };
+                var kit = MeleeKit.Compile(profile, l.Setups[className].Moves);
+                Assert.Equal(names.Length, kit.Actions.Count);
+                int launched = 0;
+                var wrong = new List<string>();
+                for (int seed = 0; seed < 10; seed++)
+                {
+                    var world = new CombatWorld(BoxCollisionWorld.Flat());
+                    Fighter? enemy = null;
+                    var her = world.Spawn(l.Konoko, Vector3.Zero, 0, DuelKonoko(() => enemy), team: 0, health: Lasting);
+                    var melee = new MeleeAi(kit, MeleeSettings.Normal, new Random(seed));
+                    var ai = world.Spawn(l.Setups[className], new Vector3(0, 0, 30), MathF.PI, new DelegateBrain((w, self) => melee.Think(w, self, her)),
+                        Teams.Syndicate, health: Lasting);
+                    ai.BlockFilter = attacker => melee.BlockRoll(ai, attacker);
+                    enemy = ai;
+                    int transitions = ai.Controller.Transitions;
+                    for (int i = 0; i < 1800; i++)
+                    {
+                        world.Step();
+                        var c = ai.Controller;
+                        if (c.Transitions == transitions) continue;
+                        transitions = c.Transitions;
+                        if (!c.Animation.IsAttack || c.Animation.Has(AnimationFlags.ThrowTarget) || melee.Current is not { } t || t.Moves[melee.MoveIndex] is not { Source.Kind: MeleeMoveKind.Attack } move)
+                            continue;
+                        var input = move.Input!.Value;
+                        launched++;
+                        var to = Vector2.Normalize(her.Ground - ai.Ground);
+                        float want = MathF.Atan2(to.X, to.Y) - MeleeKit.DirectionDegrees(input.Direction) * MathF.PI / 180;
+                        float off = MathF.Abs(MathF.IEEERemainder(c.Facing - want, 2 * MathF.PI)) * 180 / MathF.PI;
+                        string? why = c.Animation.Type != input.Type ? $"{c.Animation.Type}"
+                            : input.Jump && c.OnFloor ? "on the floor"
+                            : input.Direction is MoveDirection.Back or MoveDirection.Left or MoveDirection.Right && off > 20 ? $"{off:0} degrees off"
+                            : null;
+                        if (why is not null) wrong.Add($"{t.Name} {move.Source.Name}: {why}");
+                    }
+                }
+                output.WriteLine($"{set} {className}: {launched} attacks launched; wrong: {string.Join(", ", wrong)}");
+                Assert.True(launched >= 50, $"{launched} launched");
+                Assert.Empty(wrong);
+            }
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
     public void The_connect_test_agrees_with_landed_hits()
     {
         // Spec §5 risk "Melee intersection test" (ruling "The connect test"): thug_wh_1 and striker_easy_1 in the duel
         // check's situation — Konoko coming at them with the duel script — 20 seeds × 1,800 ticks each: of the techniques
         // whose first damaging move they start and play out (not cut short by a blow of hers), at least 80 % land or are
         // blocked (a hit or block by that animation, or she is thrown): the move the connect test predicted to reach did.
-        // Measured 83.4 % (thug) and 84.1 % (striker), both sets; the spec's 90 % is not reached (ruling "The connect
-        // test", measured in Task 11: the rest are blows she walks out of after running in, or trades at close range).
+        // Only attacks that launched the move the connect test judged count (final review I1); others are listed apart.
+        // Measured 84.9 % (thug, 90 of 106) and 89.2 % (striker, 116 of 130), both sets; the spec's 90 % is not reached
+        // (ruling "The connect test": the rest are blows she walks out of after running in, or trades at close range).
         foreach (var (set, folder) in RealData.DataSets())
         {
             using var data = GameData.Open(folder);
@@ -389,6 +452,7 @@ public class MeleeScenarioTests(ITestOutputHelper output)
             {
                 int started = 0, connected = 0, cut = 0;
                 var misses = new SortedDictionary<string, int>(StringComparer.Ordinal);
+                var wrong = new SortedDictionary<string, int>(StringComparer.Ordinal);
                 for (int seed = 0; seed < 20; seed++)
                 {
                     Fighter? enemy = null;
@@ -411,9 +475,17 @@ public class MeleeScenarioTests(ITestOutputHelper output)
                         var c = ai.Controller;
                         if (watching >= 0 && c.Transitions != watching) Settle();
                         if (watching < 0 && melee.Current is { } t && melee.MoveIndex == t.FirstDamagingMove && MeleeAi.Attacking(ai)
-                            && c.Transitions != counted)
+                            && !c.Animation.Has(AnimationFlags.ThrowTarget) && c.Transitions != counted)
                         {
-                            counted = watching = c.Transitions;
+                            counted = c.Transitions;
+                            // Only an attack that launched the move the connect test judged counts; others are listed apart.
+                            if (c.Animation.Type != t.Moves[t.FirstDamagingMove].Input!.Value.Type)
+                            {
+                                string key = $"{t.Name}/{c.Animation.Type}";
+                                wrong[key] = wrong.GetValueOrDefault(key) + 1;
+                                continue;
+                            }
+                            watching = c.Transitions;
                             landed = false;
                             interrupted = true;
                             what = $"{t.Name}/{c.Animation.Type}";
@@ -427,7 +499,8 @@ public class MeleeScenarioTests(ITestOutputHelper output)
                     if (watching >= 0) Settle();
                 }
                 output.WriteLine($"{set} {className}: {connected} of {started} predicted attacks landed or were blocked ({100.0 * connected / started:0.0} %), " +
-                                 $"{cut} cut short by her blows; missed: {string.Join(", ", misses.Select(kv => $"{kv.Key} ×{kv.Value}"))}");
+                                 $"{cut} cut short by her blows; missed: {string.Join(", ", misses.Select(kv => $"{kv.Key} ×{kv.Value}"))}; " +
+                                 $"another move launched: {string.Join(", ", wrong.Select(kv => $"{kv.Key} ×{kv.Value}"))}");
                 Assert.True(started >= 100, $"{started} started");
                 Assert.True(connected >= 0.8 * started, $"{set} {className}: {connected} of {started}");
             }

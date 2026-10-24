@@ -627,6 +627,8 @@ public sealed class MeleeAi
     /// a jump attack, on the named side of the target for a throw) it presses the button once with the move's direction
     /// and crouch, then waits until the move's animation starts. Combo steps are pressed as soon as the previous step
     /// started (inside the combo window); others wait in the input buffer until the previous attack ends (R-Buffer).
+    /// A standing, crouched or get-up attack is pressed only when the press launches the move (<see cref="Ready"/>): it
+    /// stands up or turns first [L]; a jump attack only in the air once it can start, and never after landing.
     /// A press that starts something else, is dropped, or waits more than <see cref="PressTicks"/> aborts the technique.
     /// </summary>
     private CombatIntent? Press(Fighter self, Fighter target, CompiledTechnique t, CompiledMove move)
@@ -647,13 +649,26 @@ public sealed class MeleeAi
         bool inFront = target.BearingTo(self) * 180 / MathF.PI <= Throws.FrontDegrees;
         if (move.Source.Kind == MeleeMoveKind.Throw && move.Source.Name.Contains("_Behind", StringComparison.Ordinal) == inFront)
             return Fail();   // on the wrong side for this throw
-        if (input.Jump && c.OnFloor) return Move(target, direction, face: face, jump: (_tick - _moveStart) % 2 == 0);
+        if (input.Jump && c.OnFloor)
+        {
+            // Back on the floor after the technique's jump: too late for the jump attack, which is given up unswung [L].
+            if (MoveIndex > 0 && JumpPosition(t.Moves[MoveIndex - 1])) return Fail();
+            return Move(target, direction, face: face, jump: (_tick - _moveStart) % 2 == 0);
+        }
+        // In the air: pressed only once the jump attack can start from where the jump has got to.
+        if (input.Jump && c.Moves.Candidates(c.State, input.Type, c.Varient).Count == 0) return Move(target, direction, face: face);
         if (input.Run && !Running(c)) return Move(target, to, face: face);
         // A standing attack stops a run first (pressed running it would be the running attack); a throw stops walking too
         // (R-Throw throws standing or from the first run step).
         bool stop = move.Source.Kind == MeleeMoveKind.Throw && !input.Run ? c.State is not (AnimationState.Standing or AnimationState.RunStart)
             : !input.Run && !input.Jump && Running(c);
         if (stop) return Move(target, Vector2.Zero, face: face);
+        if (move.Source.Kind == MeleeMoveKind.Attack && !Ready(self, input, face))
+        {
+            // Not yet where the press makes this move: it stands up (or settles) and turns, then presses [L].
+            if (!input.Crouch && input.From != AnimationState.Crouch) _crouch = false;
+            return Move(target, Vector2.Zero, face: face);
+        }
         // A press is a change: a button still held from the last press is let go for a tick first.
         if (input.Kick ? self.Intent.Kick : self.Intent.Punch) return Move(target, input.Run ? to : Vector2.Zero, face: face);
         _pressTick = _tick;
@@ -792,6 +807,41 @@ public sealed class MeleeAi
         var c = self.Controller;
         return c.Animation.IsAttack || c.Animation.Has(AnimationFlags.ThrowSource) || !c.OnFloor
                || self.Attacks.LastAttack is not null || self.Attacks.Pending is not null;
+    }
+
+    /// <summary>Whether a move is a position move that jumps (JumpUp, JumpForward, RunJump*).</summary>
+    private static bool JumpPosition(CompiledMove m) =>
+        m.Source.Kind == MeleeMoveKind.Position && MeleeMoveTable.IsPosition(m.Source.Type, out _, out _, out _, out bool jump) && jump;
+
+    /// <summary>A direction attack starts only this close to the facing that puts the target on its side (degrees; the original's 15 [L]).</summary>
+    public const float StartAttackDegrees = 15;
+
+    /// <summary>
+    /// Whether pressing a standing or crouched attack now launches the intended move (final review I1): the AI stands
+    /// (or walks) for a standing attack, crouches fully for a crouched one, is in the crouch start for a rising one,
+    /// lies on the floor for a get-up attack; a
+    /// side or back attack waits until the AI faces within <see cref="StartAttackDegrees"/> of <paramref name="face"/>;
+    /// and R-AttackInput turns the press into the move's type. Not asked while an attack of its own plays (the press is
+    /// buffered, R-Buffer) or for combo steps and running and jump attacks, which have their own conditions.
+    /// </summary>
+    private static bool Ready(Fighter self, MeleeInput input, Vector2 face)
+    {
+        var c = self.Controller;
+        if (input.Combo || input.Run || input.Jump || c.Animation.IsAttack || self.Attacks.LastAttack is not null) return true;
+        bool state = input.From switch
+        {
+            AnimationState.Crouch => c.State == AnimationState.Crouch,
+            AnimationState.CrouchStart => c.State == AnimationState.CrouchStart,
+            AnimationState.Standing => CharacterController.Group(c.State) is G.Standing or G.Walking || (input.Crouch && c.State == AnimationState.Crouch),
+            var from => CharacterController.Group(c.State) == CharacterController.Group(from),   // the get-up attacks lying down
+        };
+        if (!state) return false;
+        if (input.Direction is MoveDirection.Back or MoveDirection.Left or MoveDirection.Right)
+        {
+            float off = MathF.Abs(MathF.IEEERemainder(c.Facing - MathF.Atan2(face.X, face.Y), 2 * MathF.PI)) * 180 / MathF.PI;
+            if (off > StartAttackDegrees) return false;
+        }
+        return AttackInput.Basic(c.State, new AttackPress(input.Kick, input.Direction, input.Crouch, 0)) == input.Type;
     }
 
     private static bool Running(CharacterController c) =>
