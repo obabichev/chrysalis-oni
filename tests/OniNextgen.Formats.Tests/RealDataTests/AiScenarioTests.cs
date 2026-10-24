@@ -111,25 +111,37 @@ public class AiScenarioTests(ITestOutputHelper output)
         }
     }
 
-    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
-    public void A_shot_in_the_next_room_draws_it_through_the_closed_door_but_running_and_fighting_do_not()
+    /// <summary>
+    /// The door scenario's world: a wall at z 100 with door 1 in its doorway (activation radius 30) and the matching
+    /// navigation (<see cref="AiWorlds.TwoRoomsWithDoor"/>); the guard at (0, 0, <paramref name="guardZ"/>) with its back
+    /// to the door; <paramref name="main"/> runs after the spawn.
+    /// </summary>
+    private static (LevelWorld World, ScriptedBrain Guard) DoorWorld(AiClasses classes, float guardZ, string main)
     {
-        // A locked door in a wall at z 100; the guard 30 units behind it, its back to the door; Konoko runs back and forth
-        // between z 50 and 90 (footsteps 80: within reach but for the door) and makes melee and danger noises; then a shot.
+        var door = DoorTests.Door(1, z: 100);
+        var (collision, pieces, faces, navigation) = AiWorlds.TwoRoomsWithDoor(door, 100);
+        var world = AiWorlds.World(classes, collision, new[] { AiWorlds.Guard(2, "guard", Striker, new Vector3(0, 0, guardZ), 0) },
+            main, new[] { door }, pieces, faces, navigation);
+        Assert.True(world.Nav.Available);
+        return (world, AiWorlds.Brain(world, "guard"));
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Running_and_fighting_behind_the_closed_door_are_still_not_heard()
+    {
+        // The guard 30 units behind the door, its back to it; Konoko runs back and forth between z 50 and 90 (footsteps
+        // 80: within reach but for the door) and makes melee and danger noises. Through the closed (locked) door no path
+        // passes them and the door blocks the line; with the door open the line is clear.
         foreach (var (set, classes) in Sets())
         foreach (bool open in new[] { false, true })
         {
-            var door = DoorTests.Door(1, z: 100);
-            var (collision, pieces, faces) = AiWorlds.TwoRoomsWithDoor(door, 100);
-            var world = AiWorlds.World(classes, collision, new[] { AiWorlds.Guard(2, "guard", Striker, new Vector3(0, 0, 130), 0) },
-                open ? "" : "door_lock 1", new[] { door }, pieces, faces);
+            var (world, guard) = DoorWorld(classes, 130, open ? "" : "door_lock 1");
             if (open)
             {
                 world.Scripts.Execute("door_open 1");
                 for (int i = 0; i < 120; i++) world.Step();
             }
             Assert.Equal(!open, world.Doors.All[0].Closed);
-            var guard = AiWorlds.Brain(world, "guard");
             int heardAt = -1;
             for (int i = 0; i < 600 && heardAt < 0; i++)
             {
@@ -139,21 +151,74 @@ public class AiScenarioTests(ITestOutputHelper output)
                 if (guard.Ai.Knowledge.Top is not null) heardAt = world.Tick;
             }
             output.WriteLine($"{set} door {(open ? "open" : "closed")}: heard at {heardAt}; {Trace(guard)}");
-            if (open)
-            {
-                Assert.True(heardAt > 0);
-                continue;
-            }
-            Assert.Equal(-1, heardAt);
-            Assert.Equal((AiState.Job, AiAwareness.Unaware), (guard.State, guard.Awareness));
+            if (open) Assert.True(heardAt > 0);
+            else Assert.Equal((-1, AiState.Job, AiAwareness.Unaware), (heardAt, guard.State, guard.Awareness));
+        }
+    }
 
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void A_shot_behind_a_locked_door_draws_a_glance_but_no_pursuit()
+    {
+        // Ruling "Pursuit distance by path" [L]: the shot passes the closed door (at double length beyond it) and is heard,
+        // but no route leads through the locked door: a glance, then the job; the guard never comes to the door.
+        foreach (var (set, classes) in Sets())
+        {
+            var (world, guard) = DoorWorld(classes, 130, "door_lock 1");
+            for (int i = 0; i < 60; i++) AiWorlds.StepToward(world, new Vector3(0, 0, 60));
             world.PlayerBrain.Input = AiWorlds.Move(Vector2.Zero);
             world.Scripts.Execute("ai2_debug_makesound gunshot 300");
             world.Step();
-            // Startled (Task 10): the animation plays before it runs to the door.
+            Assert.Equal((AiState.Glance, CharacterAlert.High, ContactKind.GunshotSound),
+                (guard.State, guard.Ai.Alert.Level, guard.Ai.Knowledge.Top!.Kind));
+            var body = guard.Character.Fighter;
+            int back = -1;
+            float nearest = float.MaxValue;
+            for (int i = 0; i < 600 && back < 0; i++)
+            {
+                world.Step();
+                Assert.NotEqual(AiState.Pursuit, guard.State);
+                nearest = MathF.Min(nearest, body.Position.Z);
+                if (guard.State == AiState.Job) back = i + 1;
+            }
+            output.WriteLine($"{set}: back on the job {back} ticks after the shot, nearest z {nearest:F1}; {Trace(guard)}");
+            Assert.InRange(back, AiBrain.GlanceTicks(ContactKind.GunshotSound), 300);
+            Assert.InRange(nearest, 125, 135);
+            Assert.Empty(world.Brains.PathErrors);
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void A_shot_in_the_next_room_draws_it_through_the_closed_unlocked_door()
+    {
+        // The door closed but unlocked; the guard 40 units behind it (outside its activation radius), Konoko 60 before it.
+        // The shot is heard through the door; a route exists, so the guard (startled first) runs to the door, it opens as
+        // the guard comes near, the guard comes through and fights her.
+        foreach (var (set, classes) in Sets())
+        {
+            var (world, guard) = DoorWorld(classes, 140, "chr_invincible 0 1");
+            for (int i = 0; i < 60; i++) AiWorlds.StepToward(world, new Vector3(0, 0, 40));
+            world.PlayerBrain.Input = AiWorlds.Move(Vector2.Zero);
+            var door = world.Doors.All[0];
+            Assert.True(door.Closed);
+            world.Scripts.Execute("ai2_debug_makesound gunshot 300");
+            world.Step();
             Assert.Equal((AiState.Pursuit, CharacterPursuit.GoTo, CharacterAlert.High, "startle"),
                 (guard.State, guard.Ai.Mode, guard.Ai.Alert.Level, guard.Activity));
-            Assert.Equal(ContactKind.GunshotSound, guard.Ai.Knowledge.Top!.Kind);
+            var body = guard.Character.Fighter;
+            int opened = -1, through = -1, fought = -1;
+            for (int i = 0; i < 900 && (through < 0 || fought < 0); i++)
+            {
+                world.Step();
+                if (opened < 0 && !door.Closed) opened = i + 1;
+                if (through < 0 && body.Position.Z < 100) through = i + 1;
+                if (guard.State == AiState.Combat) fought = i + 1;
+            }
+            output.WriteLine($"{set}: door open after {opened}, guard through after {through}, combat after {fought}; {Trace(guard)}");
+            Assert.True(opened > 0 && through > opened && fought > opened, $"{set}: opened {opened} through {through} fought {fought}");
+            Assert.Equal(AiState.Combat, guard.State);
+            Assert.Empty(world.Brains.PathErrors);
+            Assert.Empty(world.Brains.WallRuns);
+            Assert.Empty(world.Brains.Unsticks);
         }
     }
 

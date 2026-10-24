@@ -10,12 +10,17 @@ namespace OniNextgen.Simulation;
 public readonly record struct HeardNoise(AiNoise Noise, ContactKind Kind, ContactStrength Strength, Vector3 Where, Fighter? About);
 
 /// <summary>
-/// R-Hearing with the interim rule (ruling "Interim hearing", ai.md §2.2; 5b-2 swaps in the room-graph path distance).
-/// A noise reaches a hearer when the straight distance from the noise to its feet, multiplied by the distance factor of
-/// every closed door (<see cref="DoorState.Closed"/>) the segment from the noise to its eye crosses, is at most the
-/// noise's radius × the hearer's acuity; walls do not block. A closed door whose class does not let the noise's type
-/// through (every door class of levels 1–4: gunshots only, at double length) stops it. A heard noise posts up to two
-/// contacts [L]: on its cause at the cause's place (definite for a melee or gunshot noise within
+/// R-Hearing (ai.md §2.2 [L]; ruling "Hearing by path"). A noise reaches a hearer when the straight distance from the
+/// noise to its feet is at most the noise's radius × the hearer's acuity (the cheap reject) and either the sight line
+/// from the noise to its eye is clear (<see cref="ICollisionWorld.CastSight"/>: walls and closed door pieces stop it,
+/// glass does not; the line starts <see cref="LineLift"/> above the noise, ours) or the room-graph path from the noise to
+/// its eye (<see cref="NavSoundField"/>, one search per noise for every hearer, from the hearer's located room) is at
+/// most that long; a closed door on a connection passes only the types its class lets through and lengthens the path
+/// beyond it by the class's distance factor (every door class of levels 1–4: gunshots only, at double length), a door on
+/// no connection changes nothing. Without navigation (no field) the 5b-1 interim rule holds: the straight distance to
+/// the feet, multiplied by the distance factor of every closed door (<see cref="DoorState.Closed"/>) the segment from
+/// the noise to the eye crosses (a door that does not let the type through stops it), walls do not block. A heard noise
+/// posts up to two contacts [L]: on its cause at the cause's place (definite for a melee or gunshot noise within
 /// <see cref="AiKnowledge.DefiniteSoundDistance"/> of the hearer's eye, else strong; anonymous at the noise when it has no
 /// cause or the cause left the world), and a strong one on its second character (the victim) at the victim's place. The
 /// hearer never posts a contact on itself, and nobody on a dead character [L]. Which of these contacts the AI then
@@ -24,6 +29,12 @@ public readonly record struct HeardNoise(AiNoise Noise, ContactKind Kind, Contac
 /// </summary>
 public static class AiHearing
 {
+    /// <summary>
+    /// The clear-line test starts this far above the noise (Oni units; ours): most noises lie at a character's feet, on
+    /// the floor, which the line must not hit.
+    /// </summary>
+    public const float LineLift = 2f;
+
     /// <summary>The contact kind of a noise type.</summary>
     public static ContactKind KindOf(AiSoundType type) => type switch
     {
@@ -35,13 +46,22 @@ public static class AiHearing
     };
 
     /// <summary>
-    /// The noise's effective distance to <paramref name="hearer"/>: from the noise to its feet, times the distance factor
-    /// of each closed door between the noise and its eye; null when such a door stops the noise.
+    /// The noise's effective distance to <paramref name="hearer"/>, null when it does not reach it within
+    /// <paramref name="limit"/>: with a clear line the straight distance to its feet, else the path distance from
+    /// <paramref name="field"/> to its eye in <paramref name="room"/> (its located room). Without a field, the interim
+    /// rule: the straight distance times the factor of each closed door between the noise and its eye.
     /// </summary>
-    public static float? Reach(AiNoise noise, Fighter hearer, IReadOnlyList<DoorState> doors)
+    public static float? Reach(AiNoise noise, Fighter hearer, float limit, ICollisionWorld collision, NavSoundField? field, int room,
+        IReadOnlyList<DoorState> doors)
     {
         float distance = Vector3.Distance(noise.Position, hearer.Position);
+        if (distance > limit) return null;
         var eye = AiVision.Eye(hearer);
+        if (field is not null)
+        {
+            if (collision.CastSight(noise.Position + new Vector3(0, LineLift, 0), eye) is null) return distance;
+            return field.DistanceTo(eye, room) is { } path && path <= limit ? path : null;
+        }
         foreach (var door in doors)
         {
             if (!door.Closed || !door.Crosses(noise.Position, eye)) continue;
@@ -49,16 +69,20 @@ public static class AiHearing
             if (doorClass.AiSoundDistanceFactor is not { } factor) return null;
             distance *= factor;
         }
-        return distance;
+        return distance <= limit ? distance : null;
     }
 
-    /// <summary>The contacts <paramref name="hearer"/> (of acuity <paramref name="acuity"/>) gets from the noise, cause first; empty when unheard.</summary>
-    public static IReadOnlyList<HeardNoise> Hear(AiNoise noise, Fighter hearer, float acuity, IReadOnlyList<DoorState> doors)
+    /// <summary>
+    /// The contacts <paramref name="hearer"/> (of acuity <paramref name="acuity"/>, in <paramref name="room"/>) gets from
+    /// the noise, cause first; empty when unheard (<see cref="Reach"/> within radius × acuity).
+    /// </summary>
+    public static IReadOnlyList<HeardNoise> Hear(AiNoise noise, Fighter hearer, float acuity, ICollisionWorld collision, NavSoundField? field,
+        int room, IReadOnlyList<DoorState> doors)
     {
         bool cause = noise.Cause != hearer && noise.Cause is not { Alive: false };
         bool victim = noise.Victim is { Alive: true } v && v != hearer && v != noise.Cause;
         if (!cause && !victim) return Array.Empty<HeardNoise>();
-        if (Reach(noise, hearer, doors) is not { } reach || reach > noise.Radius * acuity) return Array.Empty<HeardNoise>();
+        if (Reach(noise, hearer, noise.Radius * acuity, collision, field, room, doors) is null) return Array.Empty<HeardNoise>();
 
         var kind = KindOf(noise.Type);
         var heard = new HeardNoise[(cause ? 1 : 0) + (victim ? 1 : 0)];

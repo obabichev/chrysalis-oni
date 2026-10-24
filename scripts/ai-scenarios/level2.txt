@@ -1,6 +1,6 @@
-# Level 2 (manplant) AI scenarios for scripts/ai-check.sh (milestone 5b-1, Task 13), run from the level's start. Our own
-# step file in the playthrough language (OniNextgen.Simulation.Playthrough): it names only the level's identifiers
-# (characters, flags, doors) and uses console lines as setup, as level1.txt does.
+# Level 2 (manplant) AI scenarios for scripts/ai-check.sh (milestone 5b-1, Task 13; the door stages amended in 5b-2,
+# Task 7), run from the level's start. Our own step file in the playthrough language (OniNextgen.Simulation.Playthrough):
+# it names only the level's identifiers (characters, flags, doors) and uses console lines as setup, as level1.txt does.
 
 stage opening
 skip within 900
@@ -16,27 +16,36 @@ console ai2_passive partner_cop_2 1
 
 stage door: fighting behind a closed door in the opening rooms
 console door_lock 2
-# the guard: east of door 2, its back to the door
-console ai2_spawn nookleft_thug_1
-console ai2_setmovementmode nookleft_thug_1 stop
-# the dummy: west of the door at flag 22, passive and invincible
+# the guard: west of door 2 at flag 22 (CMBT 0, pursuit distance 200; since 5b-2 the guard of 5b-1, nookleft_thug_1, is
+# the dummy: its CMBT 6 has pursuit distance 0, so it always pursues, and behind the locked door that ends in a path error)
 console ai2_spawn tech_thug_1
 console chr_teleport tech_thug_1 22
 console ai2_setmovementmode tech_thug_1 stop
-console ai2_passive tech_thug_1 1
-console chr_invincible tech_thug_1 1
-# the hits are about 103 units from the guard, the line crosses door 2
-goto character tech_thug_1
+# the dummy: east of the door at its placement, passive and invincible
+console ai2_spawn nookleft_thug_1
+console ai2_setmovementmode nookleft_thug_1 stop
+console ai2_passive nookleft_thug_1 1
+console chr_invincible nookleft_thug_1 1
+# the hits are about 100 units from the guard, the line crosses door 2
+goto character nookleft_thug_1
 wait ticks 30
-hold nookleft_thug_1 unaware for 600
+hold tech_thug_1 unaware for 600
 input forward:5t,punch:3t,wait:30t,punch:3t,wait:30t,kick:3t,wait:60t,punch:3t,wait:30t,kick:3t,wait:60t
 wait ticks 400
 
 stage gunshot behind the door
-# she draws her pistol (holstered at the start); gunfire passes the door at double length
+# she draws her pistol (holstered at the start); gunfire passes the closed door (double beyond it), but no route leads
+# through the locked door (milestone 5b-2, ruling "Pursuit distance by path"): a glance, then the job
 console chr_forceholster 0 0 1
 input wait:60t,fire:3t,wait:10t
-wait aware nookleft_thug_1 pursuit within 300
+wait aware tech_thug_1 glance within 300
+wait aware tech_thug_1 job within 600
+
+stage chase through the closed unlocked door
+console door_unlock 2
+input wait:30t,fire:3t,wait:10t
+wait aware tech_thug_1 pursuit within 300
+wait aware tech_thug_1 combat within 900   # it runs to door 2, the door opens as it comes, it fights her
 console chr_delete nookleft_thug_1
 console chr_delete tech_thug_1
 

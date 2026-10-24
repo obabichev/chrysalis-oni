@@ -25,8 +25,14 @@ public static class NavWorlds
     /// outer edges); its grid covers the box plus one cell all round: its own cells, its seams (<c>|</c>/<c>D</c> clear,
     /// <c>=</c> impassable), and danger elsewhere (no floor), like the original's grids.
     /// </summary>
-    public static LevelNavigation FromMap(float cell, params string[] rows)
+    public static LevelNavigation FromMap(float cell, params string[] rows) => FromMap(cell, Vector2.Zero, rows);
+
+    /// <summary>
+    /// <see cref="FromMap(float, string[])"/> with row 0, column 0 at (x, z) = <paramref name="origin"/> (added in Task 7).
+    /// </summary>
+    public static LevelNavigation FromMap(float cell, Vector2 origin, params string[] rows)
     {
+        float ox = origin.X, oz = origin.Y;
         int depth = rows.Length, width = rows.Max(r => r.Length);
         char At(int c, int r) => c >= 0 && r >= 0 && r < depth && c < rows[r].Length ? rows[r][c] : ' ';
         bool IsSeam(char ch) => ch is '|' or 'D' or '=';
@@ -89,8 +95,8 @@ public static class NavWorlds
             foreach (var x in cells) done.Add(x);
             var first = cells[0];
             var last = cells[^1];
-            Vector3 edgeA = s.AlongZ ? new(first.C * cell, 0, first.R * cell - half) : new(first.C * cell - half, 0, first.R * cell);
-            Vector3 edgeB = s.AlongZ ? new(last.C * cell, 0, last.R * cell + half) : new(last.C * cell + half, 0, last.R * cell);
+            Vector3 edgeA = s.AlongZ ? new(ox + first.C * cell, 0, oz + first.R * cell - half) : new(ox + first.C * cell - half, 0, oz + first.R * cell);
+            Vector3 edgeB = s.AlongZ ? new(ox + last.C * cell, 0, oz + last.R * cell + half) : new(ox + last.C * cell + half, 0, oz + last.R * cell);
             runs.Add((s.A, s.B, s.Kind == 'D' ? NavConnectionKind.Door : NavConnectionKind.Ghost, edgeA, edgeB));
         }
 
@@ -102,10 +108,10 @@ public static class NavWorlds
             for (int r = 0; r < depth; r++) for (int c = 0; c < width; c++) if (room[c, r] == i) own.Add((c, r));
             var mine = seams.Where(s => s.A == i || s.B == i).Select(s => (s.C, s.R)).Distinct().ToList();
             int minC = own.Min(o => o.C), maxC = own.Max(o => o.C), minR = own.Min(o => o.R), maxR = own.Max(o => o.R);
-            float boxMinX = mine.Any(s => s.C < minC) ? (minC - 1) * cell : minC * cell - half;
-            float boxMaxX = mine.Any(s => s.C > maxC) ? (maxC + 1) * cell : maxC * cell + half;
-            float boxMinZ = mine.Any(s => s.R < minR) ? (minR - 1) * cell : minR * cell - half;
-            float boxMaxZ = mine.Any(s => s.R > maxR) ? (maxR + 1) * cell : maxR * cell + half;
+            float boxMinX = ox + (mine.Any(s => s.C < minC) ? (minC - 1) * cell : minC * cell - half);
+            float boxMaxX = ox + (mine.Any(s => s.C > maxC) ? (maxC + 1) * cell : maxC * cell + half);
+            float boxMinZ = oz + (mine.Any(s => s.R < minR) ? (minR - 1) * cell : minR * cell - half);
+            float boxMaxZ = oz + (mine.Any(s => s.R > maxR) ? (maxR + 1) * cell : maxR * cell + half);
 
             int gMinC = Math.Min(minC, mine.Count > 0 ? mine.Min(s => s.C) : minC) - 1;
             int gMaxC = Math.Max(maxC, mine.Count > 0 ? mine.Max(s => s.C) : maxC) + 1;
@@ -123,7 +129,7 @@ public static class NavWorlds
                         : seamSet.Contains((c, r)) ? (ch == '=' ? NavCellType.Impassable : NavCellType.Clear)
                         : NavCellType.Danger;
                 }
-            var grid = new NavGrid(gw, gd, cell, new Vector2(gMinC * cell, gMinR * cell), types);
+            var grid = new NavGrid(gw, gd, cell, new Vector2(ox + gMinC * cell, oz + gMinR * cell), types);
 
             var outgoing = new List<int>();
             for (int k = 0; k < runs.Count; k++)

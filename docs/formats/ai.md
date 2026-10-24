@@ -157,7 +157,18 @@ impact entry (cause: the damage owner), doors from the class's AI sound; gunfire
 height), throws, the half-way noises, melee hits and blocks (150 × 1 / 1.5 / 2 by the part's damage: < 10, ≥ 10,
 ≥ 15) and the shout of an AI hurt by gunfire (not the player, not a passive AI) are made in the CharacterEvents phase.
 
-Hearing as built (5b-1, `AiHearing`, interim until 5b-2's path distance): a noise reaches an AI when the straight
+Hearing as built (5b-2, `AiHearing`, `AiSystem`, `NavSoundField`) [L]: a noise reaches an AI when the straight
+distance from the noise to its feet is at most radius × acuity and either the sight line from the noise (2 units above
+it, ours: most noises lie on the floor) to its eye is clear (`CastSight`: walls and closed door pieces stop it, glass
+does not) or the room-graph path from the noise to its eye, from the AI's located room, is at most that long. A closed
+door on a connection passes only the types its class lets through and multiplies the path beyond its connection's
+midpoint by its distance factor (2 for every class of levels 1–4, gunshots only); open doors, frames without a door
+and doors on no connection change nothing; walls block (a fight behind a solid wall is heard only around it within the
+radius). One bounded search per noise (limit: its radius × the largest acuity of the level's AIs), made when the first
+AI within its straight reach asks, answers every hearer of that tick. With a clear line the reach is the straight
+distance to the feet, else the path length (the original's two branches [L]).
+
+Hearing as built in 5b-1 (`AiHearing`'s interim rule, kept for levels without navigation): a noise reaches an AI when the straight
 distance from the noise to its feet, times the distance factor (1 / (1 − muffle), 2 for every door class of levels 1–4)
 of every closed door (shut, or moving while it still blocks) that the segment from the noise to the AI's eye crosses,
 is at most radius × acuity; a crossed closed door that does not let the type through stops it; walls do not block. As
@@ -210,9 +221,14 @@ clock and decays, the previous tick's hits and shots that hurt it (not by a frie
 hears (about characters hostile either way, the player unless ignored; noises without a cause only when danger, melee
 or gunshot; a run of six unimportant ones from one cause each within 240 ticks becomes interesting), and its look on
 the schedule of §2.1 (every 5 ticks in combat). Only knowledge about its most important contact moves the state
-machine. Glances and looks turn the body (no separate head, §9). The pursuit's checks use straight-line distances:
-before the glance and after it from where the AI stands to the contact, after the look-around and for new knowledge
-during a glance or pursuit from where it left its job (5b-2: path distances). New knowledge while glancing or pursuing
+machine. Glances and looks turn the body (no separate head, §9). The pursuit's checks (5b-2, `AiBrain.PathDistance`,
+route lengths over the room graph with the AI's own door rules [L]; straight lines on a level without navigation):
+before the glance and after it from where the AI stands to the contact, pursuing only if a route shorter than the
+pursuit distance exists (no route, e.g. behind a locked door: a glance and back to the job); after the look-around and
+for new knowledge during a glance or pursuit from where it stands back to where it left its job, pursuing if that route
+is shorter **or there is no route back** [L]. A pursuit distance of 0 and a forced target still always pursue; such a
+pursuit with no route ends where the AI stands (a path error, ruling "Path errors"), as does a second noise about the
+glanced-at contact (new knowledge: measured from the job, so it pursues) when the contact cannot be reached. New knowledge while glancing or pursuing
 follows the original [L]: the AI looks at its most important contact; if that is still the one it pursues, or a
 different hostile that now becomes its target, it goes to the contact's last known position at once, also in the
 middle of its first glance, provided its alert is at least its investigate level and it stands within the pursuit
@@ -230,7 +246,10 @@ pursuit Move / Forget / Hunt / Look, ReturnToJob, the built-in combat profile. N
 behind a guard is never heard (the walk's 25); walking to 20 units behind it, a lull guard hears 4 footsteps and does
 nothing, a low guard glances at the first and fights 18 ticks later; sprinting up behind a low guard draws a glance
 (sprint footsteps: interesting, 100) and combat 9 ticks later; a shot investigated 150 units away is reached after 207
-ticks and forgotten 4,500 ticks later (strong 900 + weak 3,600; the decay pauses on the way).
+ticks and forgotten 4,500 ticks later (strong 900 + weak 3,600; the decay pauses on the way). With navigation (5b-2,
+two rooms and a door): a shot behind the locked door draws a 120-tick glance and the job; with the door closed but
+unlocked the guard 40 units behind it runs to it, the door opens 103 ticks after the shot and the guard comes through
+and fights her 17 ticks later.
 
 A friendly or neutral contact only draws a lazy glance. Non-hostile characters become hostile if they hurt the AI
 by more than half its health, or hurt it while no threat is near (hostility wears off after 900 ticks), or if the
@@ -260,8 +279,8 @@ position, so a fight draws everyone within earshot.
   invisible force-field barriers never block sight, closed door pieces do, characters never do. The eye is the feet +
   the capsule's top − 2 (striker_easy_1 idle: 18.66; its head bone 17.74); the target points are the feet + 2, the
   pelvis and the top − 2, so crouching lowers them. The view axis is the aim while aiming, else the facing.
-- **Hearing** (5b-1 only): straight distance to the feet, closed doors on the segment to the eye per their class
-  (§2.2); 5b-2 swaps in path distance.
+- **Hearing** (5b-1; since 5b-2 only on levels without navigation): straight distance to the feet, closed doors on
+  the segment to the eye per their class (§2.2); 5b-2 hears by a clear line or the room-graph path (§2.2).
 - **Glances and looks turn the body** (no head aim, §9); `ai2_lookatchar` too.
 - **Passivity freezes** (`ai2_passive`, `ai2_allpassive`, a cutscene's AI passivity): no perception, the AI's clock and
   every timer counting on it stop, it stands; on release it goes on where it was.
@@ -278,7 +297,11 @@ position, so a fight draws everyone within earshot.
   heard (with the door open the guard comes at the first punch), a pistol shot there is, the guard pursues, cannot
   pass the door and is back on its job about 4,700 ticks later; console 6 runs the level's alarm cutscene. In level 2,
   fists behind closed door 2 are not heard and a shot is; group 1's ambusher ignores the alarm while locked into its
-  path; the level's own `backup_2` alerts `backup_thug_2`.
+  path; the level's own `backup_2` alerts `backup_thug_2`. Amended in 5b-2 (Task 7): the shot behind locked door 16
+  (level 1) or 2 (level 2) draws a glance and the guard is back on its job 120 ticks later (no route through the door);
+  unlocked but still closed, a second shot sends it to the door, the door opens as it comes and it fights Konoko. In
+  level 2 the guard is now `tech_thug_1` west of door 2 (CMBT 0, pursuit distance 200) and `nookleft_thug_1` the dummy:
+  its CMBT 6 has pursuit distance 0, so it always pursues and behind the locked door ends in a path error.
 
 ## 3. Jobs and states [L]
 

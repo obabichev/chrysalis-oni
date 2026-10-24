@@ -23,7 +23,8 @@ namespace OniNextgen.Simulation;
 /// <c>ai2_dopath</c>); on arrival it uses the console (<see cref="Consoles.Use"/>) and goes back to its job; after
 /// <see cref="AlarmGiveUpTicks"/> ticks it gives up. R-Nav (5b-2): every path leg is routed (<see cref="PathFollower"/>
 /// on <see cref="NavMover"/>); a pursuit's moving point keeps its errand and moves its goal; a pursuit errand with a
-/// path error ends where the AI stands as if arrived (logged as <c>nopath</c>); skipped points and wall runs are logged.
+/// path error ends where the AI stands as if arrived (logged as <c>nopath</c>); skipped points and wall runs are logged;
+/// the AI's pursuit checks measure route lengths (<see cref="AiBrain.PathDistance"/>).
 /// </summary>
 public sealed class ScriptedBrain : IBrain
 {
@@ -52,6 +53,8 @@ public sealed class ScriptedBrain : IBrain
         Ai = new AiBrain(AiProfile.For(character, world))
         {
             Body = character.Fighter, StartAlarm = StartAlarm, Speak = Say, CanPlay = CanPlay,
+            // Ruling "Pursuit distance by path": route lengths with its own door rules; straight lines without navigation.
+            PathDistance = world.Nav.Available ? (from, to, limit) => world.Nav.PathDistance(from, to, limit, character.Fighter) : null,
         };
         var moves = character.Fighter.Moves;
         _panicAnimations = moves.Candidates(AnimationState.Standing, AnimationType.Stand, AnimationVarient.Panic)

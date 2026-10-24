@@ -289,7 +289,9 @@ public class NavMoverTests
     [Fact]
     public void A_pursuit_errand_with_no_route_ends_as_arrived_where_it_stands()
     {
-        // Two rooms with door 1 locked between them; the guard in room 0 hears a gunshot of Konoko's in room 1.
+        // Two rooms with door 1 between them; the guard in room 0 hears a gunshot of Konoko's in room 1 and pursues (a
+        // route exists); then the door is locked before it moves (Task 7: with the door locked already, no route means
+        // no pursuit at all, ruling "Pursuit distance by path").
         var two = NavWorlds.FromMap(4,
             "............D............",
             "............D............",
@@ -298,12 +300,14 @@ public class NavMoverTests
             "............D............");
         var guard = SpawnTests.Placement(2, "guard") with { Position = new Vector3(8, 0, 8), Scripts = CharacterScripts.None };
         var world = NavWorlds.World(two, new Vector3(88, 0, 8), new[] { guard },
-            new[] { NavWorlds.Door(1, new Vector3(48, 0, 8), DoorFlags.InitialLocked, yaw: 90) });
+            new[] { NavWorlds.Door(1, new Vector3(48, 0, 8), yaw: 90) });
         world.Scripts.Execute("chr_invincible 0 1");
         world.Scripts.Execute("ai2_makeignoreplayer guard 1");
         var brain = AiWorlds.Brain(world, "guard");
         var at = brain.Character.Fighter.Position;
         brain.Ai.Hear(AiBrainTests.Heard(AiSoundType.Gunshot, world.Player!), true);
+        Assert.Equal((AiState.Pursuit, CharacterPursuit.GoTo), (brain.State, brain.Ai.Mode));
+        world.Scripts.Execute("door_lock 1");
         RunUntil(world, () => world.Brains.PathErrors.Count > 0, 120);
         Assert.Equal(new[] { "nopath guard pursuit #1" }, world.Brains.PathErrors);
         Run(world, 30);

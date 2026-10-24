@@ -1,3 +1,4 @@
+using System.Numerics;
 using OniNextgen.Formats.Templates;
 using OniNextgen.Scripting;
 
@@ -8,7 +9,8 @@ namespace OniNextgen.Simulation;
 /// each living scripted AI that is not passive (its own or the level's switch, or a cutscene's), in creation order: its
 /// clock and decay (<see cref="AiBrain.Tick"/>); the previous tick's hits and shots that hurt it (melee hits as definite,
 /// shots as strong threats on the attacker, unless a friend hurt it [L]); every noise of the previous tick it hears
-/// (<see cref="AiHearing.Hear"/> with its class's acuity and the level's doors), in emission order, about characters
+/// (<see cref="AiHearing.Hear"/> with its class's acuity: by a clear line or the noise's room-graph sound field, one per
+/// noise shared by every hearer; the interim door rule without navigation), in emission order, about characters
 /// hostile to it or it to them (the player not while it ignores her; noises without a cause only when they are danger,
 /// melee or gunshot noises [L]), where a run of unimportant noises from one cause is promoted to an interesting one
 /// (<see cref="UnimportantCounter"/>, the BSL variables <c>ai2_stopignoring_count</c> and <c>ai2_stopignoring_time</c>
@@ -37,6 +39,9 @@ public sealed class AiSystem : ILevelSystem
 
     private readonly LevelWorld _world;
     private readonly List<(ScriptCharacter Character, string Function, string Origin)> _scripts = new();
+    private readonly Dictionary<int, NavSoundField> _fields = new();
+    private int _fieldsTick = -1;
+    private float _acuity;
 
     public AiSystem(LevelWorld world)
     {
@@ -192,8 +197,43 @@ public sealed class AiSystem : ILevelSystem
     {
         var ai = brain.Ai;
         float acuity = ai.Profile.Class.EarshotRadius;
-        foreach (var noise in _world.Noise.Heard)
-        foreach (var heard in AiHearing.Hear(noise, self, acuity, _world.Doors.All))
+        var noises = _world.Noise.Heard;
+        int room = -1;
+        for (int i = 0; i < noises.Count; i++)
+        {
+            var noise = noises[i];
+            NavSoundField? field = null;
+            if (_world.Nav.Available)
+            {
+                // Within the cheap reject only: the noise's field (searched once for every hearer) and the hearer's room.
+                if (Vector3.Distance(noise.Position, self.Position) > noise.Radius * acuity) continue;
+                field = Field(i, noise);
+                if (room < 0) room = _world.Nav.RoomOf(self);
+            }
+            Hear(brain, self, AiHearing.Hear(noise, self, acuity, _world.Combat.Level, field, room, _world.Doors.All), count, ticks);
+        }
+    }
+
+    /// <summary>
+    /// The sound field of the tick's noise <paramref name="index"/> (ruling "Hearing by path"): one bounded search per
+    /// noise, limit = its radius × the largest acuity of the level's AIs, made the first time a hearer needs it.
+    /// </summary>
+    private NavSoundField Field(int index, AiNoise noise)
+    {
+        if (_fieldsTick != _world.Tick)
+        {
+            _fieldsTick = _world.Tick;
+            _fields.Clear();
+            _acuity = Ais.Select(a => a.Brain.Ai.Profile.Class.EarshotRadius).DefaultIfEmpty(1).Max();
+        }
+        if (!_fields.TryGetValue(index, out var field)) _fields[index] = field = _world.Nav.SoundField(noise, noise.Radius * _acuity);
+        return field;
+    }
+
+    private void Hear(ScriptedBrain brain, Fighter self, IReadOnlyList<HeardNoise> contacts, int count, int ticks)
+    {
+        var ai = brain.Ai;
+        foreach (var heard in contacts)
         {
             bool hostile = heard.About is { } about
                 ? Perceives(brain, self, about)

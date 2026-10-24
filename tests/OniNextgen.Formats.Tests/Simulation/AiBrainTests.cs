@@ -568,4 +568,92 @@ public class AiBrainTests
         twin.Think(guard2, true, false);   // locked in
         Assert.NotEqual(Hash(brain), Hash(twin));
     }
+
+    // Ruling "Pursuit distance by path" [L]: the checks ask the body's route lengths (AiBrain.PathDistance; a fake here).
+
+    [Fact]
+    public void A_gunshot_with_no_route_to_it_glances_and_returns_to_the_job()
+    {
+        // 100 units away by line, but no route (a locked door): a glance of 120 ticks, the check again, the job.
+        var (brain, guard, konoko, _) = Setup();
+        var asked = new List<(Vector3 From, Vector3 To, float Limit)>();
+        brain.PathDistance = (from, to, limit) =>
+        {
+            asked.Add((from, to, limit));
+            return null;
+        };
+        brain.Hear(Heard(AiSoundType.Gunshot, konoko), true);
+        Assert.Equal((AiState.Glance, 120, CharacterAlert.High), (brain.State, brain.Delay, brain.Alert.Level));
+        Assert.Equal((Vector3.Zero, konoko.Position, 200f), asked[0]);
+        Run(brain, guard, 120);
+        Assert.Equal((AiState.Job, CharacterAlert.High), (brain.State, brain.Alert.Level));
+        Assert.Equal(2, asked.Count);   // the initial check and the one after the glance
+    }
+
+    [Fact]
+    public void A_gunshot_within_the_pursuit_distance_by_path_goes_there_at_once()
+    {
+        // A route of 150 (straight 100) is within 200: at once.
+        var (brain, guard, konoko, _) = Setup();
+        brain.PathDistance = (from, to, limit) => Vector3.Distance(from, to) * 1.5f is var d && d <= limit ? d : null;
+        brain.Hear(Heard(AiSoundType.Gunshot, konoko), true);
+        Assert.Equal((AiState.Pursuit, CharacterPursuit.GoTo), (brain.State, brain.Mode));
+        Assert.Equal(konoko.Position, brain.Think(guard, false, false).MoveTo);
+    }
+
+    [Fact]
+    public void A_contact_close_by_line_but_far_by_path_is_not_pursued()
+    {
+        // 100 by line but 300 round the wall: a glance, then (still 300) the job; by line alone it would have gone.
+        var (brain, guard, konoko, _) = Setup();
+        brain.PathDistance = (from, to, limit) => Vector3.Distance(from, to) * 3 is var d && d <= limit ? d : null;
+        brain.Hear(Heard(AiSoundType.Gunshot, konoko), true);
+        Assert.Equal((AiState.Glance, CharacterPursuit.Glance), (brain.State, brain.Mode));
+        Run(brain, guard, 120);
+        Assert.Equal(AiState.Job, brain.State);
+
+        var (straight, guard2, konoko2, _) = Setup();
+        straight.Hear(Heard(AiSoundType.Gunshot, konoko2), true);
+        Assert.Equal((AiState.Pursuit, CharacterPursuit.GoTo), (straight.State, straight.Mode));
+    }
+
+    [Fact]
+    public void After_the_look_around_no_route_back_keeps_pursuing()
+    {
+        // [L]: after the look-around the leash is the route back to where it left its job: no route back pursues on (the
+        // CHAR's Look for a strong contact at high alert), a route back of 250 (beyond 200) forgets and returns.
+        foreach (float? back in new float?[] { null, 250 })
+        {
+            var (brain, guard, konoko, _) = Setup();
+            brain.PathDistance = (from, to, limit) => to == Vector3.Zero ? back : Vector3.Distance(from, to);
+            brain.Hear(Heard(AiSoundType.Gunshot, konoko), true);
+            Assert.Equal((AiState.Pursuit, CharacterPursuit.GoTo), (brain.State, brain.Mode));
+            guard.Controller.Teleport(konoko.Position);
+            Arrive(brain, guard);
+            Run(brain, guard, AiBrain.LookAroundTicks);
+            if (back is null) Assert.Equal((AiState.Pursuit, CharacterPursuit.Look), (brain.State, brain.Mode));
+            else Assert.Equal(AiState.Job, brain.State);
+        }
+    }
+
+    [Fact]
+    public void Pursuit_distance_0_and_forced_targets_still_always_pursue()
+    {
+        // No route anywhere: pursuit distance 0 still goes at once, and so does a forced target's pursuit once it is out
+        // of sight (D9).
+        var (always, _, konoko, _) = Setup(Profile(pursuitDistance: 0));
+        always.PathDistance = (_, _, _) => null;
+        always.Hear(Heard(AiSoundType.Gunshot, konoko), true);
+        Assert.Equal((AiState.Pursuit, CharacterPursuit.GoTo), (always.State, always.Mode));
+
+        var (brain, guard, target, _) = Setup();
+        brain.PathDistance = (_, _, _) => null;
+        brain.Force(target);
+        Run(brain, guard, 100);
+        var hiding = new Vector3(80, 0, -40);
+        target.Controller.Teleport(hiding);
+        Run(brain, guard, 180);
+        Assert.Equal((AiState.Pursuit, CharacterPursuit.GoTo), (brain.State, brain.Mode));
+        Assert.Equal(hiding, brain.Think(guard, false, false).MoveTo);
+    }
 }

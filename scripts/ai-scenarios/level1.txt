@@ -1,8 +1,9 @@
-# Level 1 (EnvWarehouse) AI scenarios for scripts/ai-check.sh (milestone 5b-1, Task 13), run from save point 4 (past the
-# training; nobody is spawned yet). Our own step file in the playthrough language (OniNextgen.Simulation.Playthrough): it
-# names only the level's identifiers (characters, flags, doors, consoles, functions) and points in Oni units. Console
-# lines set each scenario up: a guard is spawned at its placement (or moved to a flag) and kept standing on its job
-# with the movement mode "stop" (it still perceives, turns and pursues: its errands run); Konoko is invincible.
+# Level 1 (EnvWarehouse) AI scenarios for scripts/ai-check.sh (milestone 5b-1, Task 13; the door stages amended in
+# 5b-2, Task 7), run from save point 4 (past the training; nobody is spawned yet). Our own step file in the playthrough
+# language (OniNextgen.Simulation.Playthrough): it names only the level's identifiers (characters, flags, doors,
+# consoles, functions) and points in Oni units. Console lines set each scenario up: a guard is spawned at its placement
+# (or moved to a flag) and kept standing on its job with the movement mode "stop" (it still perceives, turns and
+# pursues: its errands run); Konoko is invincible.
 
 stage sneak: walking up behind a standing guard
 console chr_invincible 0 1
@@ -44,13 +45,20 @@ input forward:20t,punch:3t,wait:30t,punch:3t,wait:30t,kick:3t,wait:60t,punch:3t,
 wait ticks 400
 
 stage gunshot behind the door
-# gunfire (radius 300) passes the door at double length: heard from 150
+# gunfire (radius 300) passes the closed door, the path beyond it at double length: heard; but no route leads through
+# the locked door (milestone 5b-2, ruling "Pursuit distance by path"): a glance, no pursuit
 console chr_giveweapon 0 w1_tap
 input wait:30t,fire:3t,wait:10t
-wait aware Bay1_Thug_1 pursuit within 300
+wait aware Bay1_Thug_1 glance within 300
 
-stage the investigation ends
-wait aware Bay1_Thug_1 job within 6000   # it cannot reach her through the locked door; the contact is forgotten
+stage the glance ends
+wait aware Bay1_Thug_1 job within 600    # the 120-tick glance, then (still no route) back to its job
+
+stage chase through the closed unlocked door
+console door_unlock 16
+input wait:30t,fire:3t,wait:10t
+wait aware Bay1_Thug_1 pursuit within 300
+wait aware Bay1_Thug_1 combat within 900 # it runs to door 16, the door opens as it comes, it fights her
 console chr_delete Bay1_Thug_1
 console chr_delete Bay2_Thug_1
 
