@@ -447,6 +447,7 @@ public partial class PlayMode : Node3D
         _lastContinue = null;
         _labels.Sync(null, 1);
         _aiDebug.Sync(null, 1);
+        _built?.SyncNavigation(null, -1);
         _hudLayer.Sync(null, 1);
         foreach (var view in _views) view.Free();
         _views.Clear();
@@ -1052,6 +1053,7 @@ public partial class PlayMode : Node3D
         _hudLayer.Sync(_camera.Current ? world : null, alpha);
         _labels.Sync(_camera.Current ? world : null, alpha);
         _aiDebug.Sync(world, alpha);
+        _built?.SyncNavigation(world.Nav, world.Tick);   // the Shift+F9 view's live overlay (milestone 5b-2)
         RenderSkipFade(world);
     }
 

@@ -606,3 +606,19 @@ What you see → where to look:
   while eight to eleven foreign headless Godot processes of another project each used a full core; re-run, it passed,
   and the pre-5b-1 commit shows the same 12–19 FPS minima under the same load (not a 5b-1 regression). Re-run the range
   check on an idle machine.
+
+# Viewer checklist: milestone 5b-2 (navigation)
+
+Judgments made by Claude from windowed `--screenshot` runs and the checks, pending user review. Screenshots stay
+outside the repository. Rules: docs/formats/ai.md §5 (as built in 5b-2), §7 R-Nav.
+
+## Moments
+- Debug views (Task 9, level 1 from save point 4 with `--ai-debug --nav-grid --labels`; `Bay1_Thug_1` at flag 46
+  ignoring the player, sent by `ai2_movetoflag` to flag 47 beyond door 16): with the door unlocked, at tick 30 it
+  stands at the door's wait point, its route yellow, `wait door 16` under its feet and on its label; by tick 50 the
+  door slides open and the route turns cyan, `route 1/2`; at tick 100 it is through, `route 2/2`. With the door locked
+  (as the level has it there) the guard stands with `nopath NoRoute` (its red cross marks flag 47 behind the wall);
+  the Shift+F9 view shows door 16's connection post red beside the doorway and the characters' stamped cells as
+  magenta crosses round their feet.
+- Frame rate with both overlays on (level 1, save point 5, `--script-check=10 --settle=300`): 120 FPS, the same state
+  hash as without them (presentation only).

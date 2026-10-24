@@ -55,7 +55,10 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
   characters on/off, F5 class labels, F6 only the characters present at start, F7 character lighting, F9 the collision
   triangles (green edges; invisible blockers show up), Shift+F9 the AI pathfinding grids (cells coloured by type:
   green clear, yellow near wall, orange borders/semi-passable, red impassable, blue stair outlets, purple danger = no
-  floor) and the room connections (white ghost, cyan door frame, blue stairs; a post at each midpoint).
+  floor) and the room connections (white ghost, cyan door frame, blue stairs; a post at each midpoint). In Play the
+  view adds the live navigation overlay (milestone 5b-2): each door connection green (open), yellow (closed, a route
+  may open it) or red (no route crosses it: locked, jammed, a OneWay door's locked side), each direction drawn a unit
+  towards its own room, and magenta crosses on the cells the characters stamp for the AIs' route planning.
 - **Play** (button): control Konoko from the level's player start, with the
   camera behind her. The level's own scripts run (milestone 5a): characters spawn and walk their paths, doors,
   consoles, trigger volumes and cutscenes work, dialogue, music and sounds play with subtitles, and the level's end
@@ -88,8 +91,12 @@ The start screen lists the levels (with *Open level* and *Play*) and switches to
     (e.g. `chr_set_health 0 200`, `give_powerup hypo 2`, `win`); ok or the error shows above the line; Up and Down
     recall earlier lines; backquote or Esc close it. L: labels over every character (name, team, what it is doing:
     its path point, fight, film or animation, and the script waiting on it; for an AI also `ai: alert · state · top
-    contact`). F11: the AI debug overlay (each AI's vision cones, central green and peripheral blue; the rings of the
-    noises AIs could hear in the last second, coloured by type; under each AI its alert, state, top contact and clock).
+    contact`, and for anyone following a route `nav: route 2/5`, `plan`, `wait door 16`, `yield NAME`, `nopath
+    NoRoute` or `straight`). F11: the AI debug overlay (each AI's vision cones, central green and peripheral blue; the
+    rings of the noises AIs could hear in the last second, coloured by type; under each AI its alert, state, top
+    contact and clock, then its route line; milestone 5b-2: each AI's route from its feet through its grid waypoints
+    and the rooms' crossings to the goal, cyan while walking, yellow waiting for a door, orange yielding, grey queued
+    for the search budget, magenta walking straight, and a red cross at a goal it found no route to).
   - Space: jump (tap for a short jump, hold for higher; no steering in the air).
   - F8: free camera and back (Konoko waits). F9: collision view (green edges of the collision triangles) with the
     trigger-volume boxes.

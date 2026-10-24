@@ -118,6 +118,12 @@ public sealed class NavMover
     /// <summary>The character it yields to (null: none).</summary>
     public Fighter? YieldingTo { get; private set; }
 
+    /// <summary>The goal it last planned for (where a failed route was to end; for the debug views).</summary>
+    public Vector3 Goal => _goal;
+
+    /// <summary>The world tick of its last <see cref="Step"/> (a mover not stepped for a tick is not moving its character).</summary>
+    public int SteppedAt => _lastStep;
+
     /// <summary>Its combat or pursuit target: never avoided (the fight closes in) nor stamped for its searches.</summary>
     public Fighter? Ignore
     {
