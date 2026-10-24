@@ -53,6 +53,61 @@ public class AwarenessMarksTests
     }
 
     [Fact]
+    public void The_exclamation_mark_holds_two_seconds_then_fades_out_while_the_fight_goes_on()
+    {
+        const int Hold = AwarenessMarks<string>.HoldTicks;
+        Assert.Equal(120, Hold);   // 2 s at 60 ticks/s
+        var marks = new AwarenessMarks<string>();
+        for (int t = 0; t < Hold; t++) marks.Observe(t, "guard", AiAwareness.Alerted, true);
+        Assert.Equal(new AwarenessMark(G.Exclamation, 1f), marks.Mark("guard", Hold - 1));
+        marks.Observe(Hold, "guard", AiAwareness.Alerted, true);   // still fighting: the "!" is spent
+        Assert.Null(marks.Mark("guard", Hold));
+        Assert.Equal(new AwarenessMark(G.Exclamation, 1f), marks.Outgoing("guard", Hold));
+        Assert.Equal(new AwarenessMark(G.Exclamation, 0.5f), marks.Outgoing("guard", Hold + Fade / 2));
+        for (int t = Hold; t < 2000; t++) marks.Observe(t, "guard", AiAwareness.Alerted, true);
+        Assert.Null(marks.Mark("guard", 2000));
+        Assert.Null(marks.Outgoing("guard", 2000));
+    }
+
+    [Fact]
+    public void A_new_alert_after_losing_her_shows_the_exclamation_mark_again()
+    {
+        const int Hold = AwarenessMarks<string>.HoldTicks;
+        var marks = new AwarenessMarks<string>();
+        for (int t = 0; t <= 300; t++) marks.Observe(t, "guard", AiAwareness.Alerted, true);
+        Assert.Null(marks.Mark("guard", 300));
+        marks.Observe(301, "guard", AiAwareness.Suspicious, true);   // lost her: "?" as before
+        Assert.Equal(new AwarenessMark(G.Question, 1f), marks.Mark("guard", 301 + Fade));
+        marks.Observe(400, "guard", AiAwareness.Alerted, true);   // re-noticed: a new alert
+        Assert.Equal(new AwarenessMark(G.Exclamation, 1f), marks.Mark("guard", 400 + Fade));
+        for (int t = 400; t < 400 + Hold; t++) marks.Observe(t, "guard", AiAwareness.Alerted, true);
+        Assert.NotNull(marks.Mark("guard", 400 + Hold - 1));
+        marks.Observe(400 + Hold, "guard", AiAwareness.Alerted, true);
+        Assert.Null(marks.Mark("guard", 400 + Hold));
+
+        marks.Observe(600, "guard", AiAwareness.Unaware, true);   // back to its job, later alerted again
+        marks.Observe(700, "guard", AiAwareness.Alerted, true);
+        Assert.Equal(new AwarenessMark(G.Exclamation, 1f), marks.Mark("guard", 700 + Fade));
+    }
+
+    [Fact]
+    public void The_hold_starts_when_the_exclamation_mark_is_first_shown_and_a_cutscene_does_not_renew_it()
+    {
+        const int Hold = AwarenessMarks<string>.HoldTicks;
+        var marks = new AwarenessMarks<string>();
+        // Alerted during a cutscene: nothing; the hold starts when the cutscene ends.
+        for (int t = 0; t < 500; t++) marks.Observe(t, "guard", AiAwareness.Alerted, false);
+        Assert.Null(marks.Mark("guard", 500));
+        for (int t = 500; t < 500 + Hold; t++) marks.Observe(t, "guard", AiAwareness.Alerted, true);
+        Assert.Equal(new AwarenessMark(G.Exclamation, 1f), marks.Mark("guard", 500 + Hold - 1));
+        // Spent, then a cutscene while it stays alerted: no "!" after it.
+        for (int t = 500 + Hold; t < 1000; t++) marks.Observe(t, "guard", AiAwareness.Alerted, t < 800);
+        for (int t = 1000; t < 1100; t++) marks.Observe(t, "guard", AiAwareness.Alerted, true);
+        Assert.Null(marks.Mark("guard", 1100));
+        Assert.Null(marks.Outgoing("guard", 1100));
+    }
+
+    [Fact]
     public void Returning_to_the_job_fades_the_mark_out()
     {
         var marks = new AwarenessMarks<string>();

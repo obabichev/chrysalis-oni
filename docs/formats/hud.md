@@ -188,9 +188,9 @@ and row 52, stretched [D: read inclusively, column 89 adds stray decoration texe
 | Concern | Where | What |
 |---|---|---|
 | Formats | `Templates/Tsft.cs`, `Wmdd.cs`, `Ighh.cs`, `Pspc.cs`, `GameSettingsHealth.cs`; `Domain/OniFont.cs`, `InterfaceData.cs` | Decoders above; `LevelData.Interface` carries the level0 set (HUD art by exact name, font family, the two dialogs, help, skin parts, health ramp) |
-| Presentation models (no Godot) | `src/OniNextgen.Simulation/Presentation/` | `HudDial` (arc spans, compass, flashes, hit quadrants, low-health pulse, timer), `HealthMeter` (shadows), `MarkerModel` (R-Marker), `EngagementTracker` (R-EnemyBar) |
+| Presentation models (no Godot) | `src/OniNextgen.Simulation/Presentation/` | `HudDial` (arc spans, compass, flashes, hit quadrants, low-health pulse, timer), `HealthMeter` (shadows), `MarkerModel` (R-Marker), `EngagementTracker` (R-EnemyBar), `AwarenessMarks` (R-AwarenessMark) |
 | Dials + ammo number | `game/src/HudDials.cs` | Vector redraw (R-HudScale), weapon Empty/Fill as UV-mapped sectors on an additive pass, help pictures and labels (H) |
-| Marker, enemy bars | `game/src/HudMarks.cs` | R-Marker, R-EnemyBar (occlusion by a physics ray from the camera) |
+| Marker, enemy bars, awareness marks | `game/src/HudMarks.cs` | R-Marker, R-EnemyBar, R-AwarenessMark (occlusion by a physics ray from the camera) |
 | Layer | `game/src/HudLayer.cs` | Passes: marks, dials, additive art, then prompt / objective / messages / letterbox / subtitles / fade / inserts |
 | Fonts | `game/src/UiFonts.cs`, the seam `UiSkin.Hud` in `game/src/Menus/UiSkin.cs` | R-OniFont, R-HudSkinSeam |
 | Text screens | `game/src/OniTextLayout.cs`, `TextConsoleScreen.cs` | R-TextConsoleLayout, R-ObjectiveLayout |
@@ -277,6 +277,15 @@ and row 52, stretched [D: read inclusively, column 89 adds stray decoration texe
   screen size (0.09·H wide, 0.008·H high), fill = health/max in the §1.1 ramp, a white after-shadow draining max/180
   per tick, over-health beyond 1 as a second thin line. `[hud] enemy_bars` switches them. Engagement tracking lives in
   the presentation (no simulation state).
+- **R-AwarenessMark [R, modern] (5b-1; playtest 3).** Over an enemy AI (hostile to her, alive, no cutscene): "?"
+  while it is suspicious (glancing, investigating), for as long as it stays so. "!" announces an alert only: it shows
+  when the AI turns alerted (fighting, alarm, panic) for **120 ticks (2 s)** from the tick it is first shown, then
+  fades out and stays hidden while the fight goes on; a cutscene or being off screen does not renew it (an alert that
+  begins in a cutscene starts its 2 s when the cutscene ends). It shows again only after a new alert: the AI left the
+  alerted state (lost her and turned suspicious, or went back to its job) and is alerted again. Every glyph fades in
+  and out over 12 ticks; a change of glyph cross-fades. Drawn above the enemy bar's place, hidden off screen or behind
+  a wall like the bars. `[hud] awareness_indicator` switches it. Tracked in the presentation (`AwarenessMarks`, no
+  simulation state). The original has no such indicator.
 
 ## 6. Test oracles (exact data values)
 

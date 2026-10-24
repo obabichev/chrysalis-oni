@@ -15,7 +15,7 @@ namespace OniNextgen.Game;
 /// target; it fades out near the target and pulses when the target changes) and the enemy health bars (R-EnemyBar:
 /// over enemies she engaged or that hurt her, never over her or calm friends, fading 4 s after the last exchange,
 /// hidden when the head is off screen or behind a wall) and the awareness marks (5b-1, the user's decision: "?" over an
-/// enemy AI that is suspicious, "!" over one that is alerted, nothing while it is unaware; enemies only, not over the
+/// enemy AI that is suspicious, "!" for 2 s when one turns alerted, nothing while it is unaware; enemies only, not over the
 /// dead, faded out during any cutscene, hidden off screen or behind a wall like the bars; <see cref="AwarenessMarks{TKey}"/>).
 /// The caller hides all of them during cutscenes and modal screens.
 /// </summary>
