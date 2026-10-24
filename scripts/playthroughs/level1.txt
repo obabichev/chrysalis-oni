@@ -115,9 +115,8 @@ wait function train_block within 60
 goto volume trigger_volume_46
 wait function train_block2 within 60
 wait alive dum_train_shoot within 4000
-# Since 5b-3 the blocking dummy fights with its MELE profile (35) and may leave her lying when the lesson ends; the
-# firing range tests shooting: the dummy is made passive and she gets up (ruling "The playthrough stays green").
-console ai2_passive dum_train_block 1
+# The blocking dummy (MELE 35) fights her during the lesson and may leave her lying when it ends; its ai2_dopath then
+# takes it out of the fight [L], and she gets up.
 input forward:3t,wait:90t
 
 stage training: firing range

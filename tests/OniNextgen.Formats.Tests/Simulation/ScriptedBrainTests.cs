@@ -172,6 +172,35 @@ public class ScriptedBrainTests
     }
 
     [Fact]
+    public void Ai2_dopath_ends_a_fight_and_the_ai_walks_its_path()
+    {
+        // Final review I2 [L]: ai2_dopath leaves the AI's current state — combat included — for the path, keeping what it
+        // knows. The training's block lesson ends so: ignore the player, then a path. Here a Syndicate walker fights Konoko
+        // (in front of it, invincible); the order sends it on the errand at once, and it does not fight her again.
+        var (world, walker, brain) = Patroller(CharacterTeam.Syndicate);
+        world.Scripts.Execute("chr_invincible 0 1");
+        world.Scripts.Execute("chr_teleport 0 5");
+        RunUntil(world, () => brain.Fighting, AiVision.LookPeriod + 2);
+        Run(world, 60);
+        Assert.True(brain.Fighting);
+
+        world.Scripts.Execute("ai2_makeignoreplayer walker 1");
+        world.Scripts.Execute("ai2_dopath walker errand");
+        Assert.Equal(AiState.Job, brain.State);
+        Assert.Same(Errand, brain.Current!.Path);
+        Assert.NotNull(brain.Ai.Knowledge.Find(world.Player!));   // it still knows her
+        var at = walker.Fighter.Ground;
+        for (int i = 0; i < 120; i++)
+        {
+            world.Step();
+            Assert.False(brain.Fighting);
+            Assert.Null(brain.Melee.Target);
+        }
+        Assert.True(walker.Fighter.Ground.Y > at.Y + 30, $"{at} → {walker.Fighter.Ground} ({brain.Activity})");   // run towards flag 2
+        Assert.Equal(0, world.Log.Errors);
+    }
+
+    [Fact]
     public void Ai2_attack_forces_a_target_until_it_dies()
     {
         // The TCTF walker and a friendly Konoko-team "pal" 1000 units away: no fight, until ai2_attack forces one (a

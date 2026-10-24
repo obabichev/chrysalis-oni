@@ -153,11 +153,20 @@ public sealed class ScriptedBrain : IBrain
     /// </summary>
     public string Activity { get; private set; } = "idle";
 
-    /// <summary>R-Path: <c>ai2_dopath</c> replaces the current state with <paramref name="path"/> from its first point (not the job).</summary>
+    /// <summary>
+    /// R-Path: <c>ai2_dopath</c> replaces the current state with <paramref name="path"/> from its first point (not the
+    /// job). As in the original [L] this ends a fight or pursuit (<see cref="AiBrain.LeaveForPath"/>, knowledge kept):
+    /// the melee body leaves its fight and returns its token, and a pursuit errand is dropped.
+    /// </summary>
     public void DoPath(PatrolPath path)
     {
-        Alarm = null;
+        EndAlarm();
         Ai.LookAt = null;
+        Ai.LeaveForPath();
+        Melee.Leave();
+        Ai.InMelee = false;
+        _melee = false;
+        DropErrand();
         Follow(path);
         _currentIsJob = false;
     }

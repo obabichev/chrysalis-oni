@@ -436,6 +436,16 @@ public sealed class AiBrain
         if (State != AiState.Alarm) ReturnToJob();
     }
 
+    /// <summary>
+    /// <c>ai2_dopath</c> [L]: the current state — combat, a pursuit or glance, a panic — is left for the path (the job
+    /// state), keeping what it knows; leaving combat lets the alert fall as usual. Only new knowledge brings it back.
+    /// </summary>
+    public void LeaveForPath()
+    {
+        if (State == AiState.Combat) Alert.LeaveCombat(Clock);
+        if (State != AiState.Alarm) ReturnToJob();
+    }
+
     private Vector3 Here => Body?.Position ?? _position;
 
     private float Facing => Body?.Facing ?? _facing;

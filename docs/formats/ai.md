@@ -343,6 +343,15 @@ ActivateAlarm 4, which alerts its two placements with mask 16 [D]. Stubs elsewhe
 event scripts; `ai2_forget`, `ai2_makeaware`, `ai2_kill`, `ai2_makeblind/deaf`, `ai2_followme`, `ai2_idle`,
 `ai2_lookatme`, `ai2_neutralbehavior` are used only in later levels.
 
+`ai2_dopath` and fights (5b-3 final review I2) [L]: the original's `ai2_dopath` leaves the AI's current state —
+combat, a pursuit, an alarm run — for the path, keeping its knowledge (`ai2_makeignoreplayer` only filters new events
+about the player). Ours does the same (`ScriptedBrain.DoPath`, `AiBrain.LeaveForPath`): the AI goes to the job state on
+the path, its melee body leaves the fight and returns its token, a pursuit errand is dropped; only new knowledge brings
+it back into a fight. So the training's blocking dummy, ordered to ignore the player and walk its path when the lesson
+ends, disengages and walks back; level 1's playthrough no longer makes it passive (it still presses forward once, as
+she may lie there when the lesson ends; level 2 opening still at tick 38,894, both sets). `ai2_movetoflag` uses the
+same path (below).
+
 `ai2_movetoflag` as built (5b-2) [L]: dump_docs gives `[ai_name:string | script_id:int] flag_id:int
 [setfacing:string{"setfacing"} | ]`; the original sets the character's path destination to the flag (stopping there,
 turning to the flag's facing with `setfacing`). For an AI ours replaces its current state with a one-point errand
