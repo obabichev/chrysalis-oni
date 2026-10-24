@@ -217,14 +217,16 @@ public static class MeleeChooser
     /// target radius; throws the throw distance) is how far this AI must still run in. A Close/Run/RunJump positioning
     /// move before it allows a run-in within its min–max band: 1 inside, falling linearly to 0 over its tolerance
     /// outside, 0 beyond; without one the target must already be in reach (tolerance 2). 1 for techniques that neither
-    /// hit nor throw. A target lying on the floor is reached by none (measured in Task 11: the standing attacks pass over
-    /// it, and R-FallenOnce lets at most one blow land; the original's volume test misses it too [L]): 0.
+    /// hit nor throw. A target lying on the floor is reached by no technique whose first damaging move has no Low part,
+    /// and by no throw (measured in Task 11: the standing attacks pass over it): 0. The original's volume test rejects
+    /// attacks wholly above a lying body's height but lets low ones reach it [L], so Low-first techniques are judged as
+    /// against a standing target (R-FallenOnce then decides what their blow does).
     /// </summary>
     public static float Connects(CompiledTechnique t, MeleeSituation s)
     {
         int first = t.FirstDamagingMove;
         if (first < 0) return 1;
-        if (s.TargetFallen) return 0;
+        if (s.TargetFallen && !t.Has(TechniqueTraits.HitsLow)) return 0;
         float predicted = s.Distance - s.ClosingSpeed * t.FirstActiveFrame;
         float runIn = Math.Max(predicted - t.IdealRange, 0);
         return PositionBefore(t, first) is { } p ? Band(runIn, p.P0, p.P1, p.P2) : Band(runIn, 0, 0, NoPositionTolerance);

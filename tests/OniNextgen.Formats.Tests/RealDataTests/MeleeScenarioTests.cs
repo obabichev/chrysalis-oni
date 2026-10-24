@@ -442,7 +442,7 @@ public class MeleeScenarioTests(ITestOutputHelper output)
         // whose first damaging move they start and play out (not cut short by a blow of hers), at least 80 % land or are
         // blocked (a hit or block by that animation, or she is thrown): the move the connect test predicted to reach did.
         // Only attacks that launched the move the connect test judged count (final review I1); others are listed apart.
-        // Measured 84.9 % (thug, 90 of 106) and 89.2 % (striker, 116 of 130), both sets; the spec's 90 % is not reached
+        // Measured 82.6 % (thug, 90 of 109) and 88.1 % (striker, 119 of 135), both sets; the spec's 90 % is not reached
         // (ruling "The connect test": the rest are blows she walks out of after running in, or trades at close range).
         foreach (var (set, folder) in RealData.DataSets())
         {

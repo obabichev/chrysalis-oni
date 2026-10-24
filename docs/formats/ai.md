@@ -572,9 +572,12 @@ draw.
   within its min–max band: 1 inside, linear to 0 over its tolerance outside, 0 beyond; without one the run-in must be
   0 (tolerance 2). The root motion up to the active frame is not subtracted again (the ring includes it), and the
   High/Low flags do not change reach (combat.md §1: they concern blocking only), so the ruling's height band lives in
-  the guard multiplier. A target lying on the floor is connected by nothing (0; measured in 5b-3 Task 11: the AIs kept
-  punching and kicking at a knocked-down Konoko — the standing blows pass over her and R-FallenOnce lets at most one
-  land — so they wait, space or taunt until she is up; the original's volume test misses a lying body too [L]).
+  the guard multiplier. A target lying on the floor is connected by no throw and no technique whose first damaging
+  move has no Low part (0; measured in 5b-3 Task 11: the AIs kept punching and kicking at a knocked-down Konoko — the
+  standing blows pass over her and R-FallenOnce lets at most one land — so they wait, space or taunt until she is up).
+  Low-first techniques (the low kicks and punches) are judged as against a standing target, as in the original, whose
+  volume test rejects only attacks wholly above a lying body's height and lets low ones reach it [L] (narrowed by the
+  final review; R-FallenOnce decides what such a blow does).
   Measured: thug_wh_1 with MELE 39 against an open Konoko 10 units ahead, token held: Punch_Cmbo
   160, Kick_Cmbo 120, Two Fisted Smash 60, Uppercut Punch 20, Low Kick 2, Circle Left/Right and Taunt 1, Running Punch
   and Kick_Stagger 0 (no room for their run-ins of 10–25 and 6–15).
@@ -716,7 +719,9 @@ and 86.7 % (117 of 135); the striker's eight crouched forward kicks pressed in t
 attacks pressed crouched or turning, and the thug's seven punches and kicks pressed crouched after a low block are gone.
 The thug's Two Fisted Smash opens with a forward punch that R-Throw turns into a throw when she is in throw range (40 of
 its 20-seed starts; the original's keys go through the same input [L]); the throw lands but is not the predicted move, so
-it is listed apart. The floor stays 80 %: neither class reaches 90 %. The rest are prediction misses (thug Punch_Cmbo
+it is listed apart. With the lying-target rule narrowed to non-Low first blows (final review (a)): 82.6 % (thug, 90 of
+109) and 88.1 % (striker, 119 of 135), both sets — the low techniques now also start against her on the floor, where
+some miss. The floor stays 80 %: neither class reaches 90 %. The rest are prediction misses (thug Punch_Cmbo
 against her running in and stopping). The misses are mostly a punch started against her as she ran in and then
 stopped (the prediction uses her speed of the moment), blows traded at close range, and a few jump and back kicks. Before
 the lying-target rule the striker reached 65.4 % (most misses were blows at her on the floor). Tried and not kept: the

@@ -115,13 +115,19 @@ public class MeleeChooserTests
     }
 
     [Fact]
-    public void A_lying_target_is_reached_by_no_attack_or_throw()
+    public void A_lying_target_is_reached_only_by_techniques_whose_first_blow_is_low()
     {
-        // Task 11 (ruling "The connect test", measured): a target on the floor connects with nothing; techniques that
-        // neither hit nor throw keep 1.
+        // Task 11 (ruling "The connect test", measured), narrowed by the final review: a target on the floor connects
+        // with no standing or high first blow and no throw; a technique whose first blow is Low (the low kick) is judged
+        // as against a standing target, as the original's volume test lets low attacks reach a lying body [L];
+        // techniques that neither hit nor throw keep 1.
         Assert.Equal(1f, MeleeChooser.Connects(T("Combo"), At(10)));
         Assert.Equal(0f, MeleeChooser.Connects(T("Combo"), At(10) with { TargetFallen = true }));
+        Assert.Equal(0f, MeleeChooser.Connects(T("Jump kick"), At(10) with { TargetFallen = true }));
         Assert.Equal(0f, MeleeChooser.Connects(T("Throw"), At(10) with { TargetFallen = true }));
+        Assert.True(T("Low kick").Has(TechniqueTraits.HitsLow));
+        Assert.Equal(MeleeChooser.Connects(T("Low kick"), At(10)), MeleeChooser.Connects(T("Low kick"), At(10) with { TargetFallen = true }));
+        Assert.True(MeleeChooser.Connects(T("Low kick"), At(10) with { TargetFallen = true }) > 0);
         Assert.Equal(1f, MeleeChooser.Connects(T("Circle"), At(10) with { TargetFallen = true }));
     }
 

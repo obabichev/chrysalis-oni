@@ -819,6 +819,8 @@ What you see → where to look:
   (ai.md §4.2 "Measured (5b-3 Task 11)"): a known gap for the feel test to judge.
 - After the final review's press fix (I1: an attack is pressed only when its state and facing launch it; only
   intended launches counted): thug 84.9 % (90 of 106), striker 89.2 % (116 of 130), both sets; 100 seeds 85.7 % /
-  89.4 %. Before the fix, counted the same way: 80.0 % / 86.7 %. Still short of 90 %; the floor stays 80 %. In play:
+  89.4 %. Before the fix, counted the same way: 80.0 % / 86.7 %. With the lying-target rule narrowed (low-first
+  techniques may start against her on the floor, as in the original): 82.6 % / 88.1 %. Still short of 90 %; the floor
+  stays 80 %. In play:
   no more low punches from a thug that meant a standing one after blocking low, and strikers turn their back before a
   back punch or kick (`MeleeScenarioTests.Every_attack_press_launches_the_intended_move`).
