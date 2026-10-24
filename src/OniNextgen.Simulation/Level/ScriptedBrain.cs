@@ -666,6 +666,13 @@ public sealed class ScriptedBrains : ILevelSystem
         return best;
     }
 
+    /// <summary>
+    /// How many living scripted AIs attack <paramref name="target"/> hand to hand now: their melee body fights it and an
+    /// attack or throw of theirs plays (<see cref="MeleeAi.Attacking"/>; ruling D8: at most the target's tokens, 2).
+    /// </summary>
+    public int Attackers(Fighter target) => _world.Characters.All.Count(c =>
+        c.Fighter.Alive && c.Brain is ScriptedBrain brain && brain.Melee.Target == target && MeleeAi.Attacking(c.Fighter));
+
     /// <summary>The ruling "Routes": a skipped point is logged and kept.</summary>
     internal void ReportUnstuck(ScriptCharacter character, PatrolPath path, int index) =>
         Report(_unsticks, $"unstick {character.Name} {path.Name} #{index}");

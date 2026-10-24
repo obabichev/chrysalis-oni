@@ -61,14 +61,14 @@ public static class MeleeSamples
 
     /// <summary>
     /// A level (Konoko's synthetic set) with Konoko at the origin facing +Z and <paramref name="count"/> Syndicate guards
-    /// <c>g0</c>, <c>g1</c>, … 40 units ahead (x −30, −10, 10, 30) facing her, each with <see cref="Brawl"/> as MELE 39 and
-    /// the built-in CMBT 0. Its main spawns them, runs <paramref name="before"/>, makes Konoko invincible, sets every
-    /// guard on her (<c>ai2_attack</c>) and runs <paramref name="after"/>. <paramref name="difficultyColumns"/> and the
-    /// sound and text sources go to <see cref="LevelWorlds.Data"/> as given.
+    /// <c>g0</c>, <c>g1</c>, … 40 units ahead (x −30, −10, 10, 30) facing her, each with <paramref name="profile"/> (default
+    /// <see cref="Brawl"/>) as MELE 39 and the built-in CMBT 0. Its main spawns them, runs <paramref name="before"/>, makes
+    /// Konoko invincible, sets every guard on her (<c>ai2_attack</c>) and runs <paramref name="after"/>.
+    /// <paramref name="difficultyColumns"/> and the sound and text sources go to <see cref="LevelWorlds.Data"/> as given.
     /// </summary>
     public static LevelData Gang(int count, string before = "", string after = "",
         IReadOnlyDictionary<Difficulty, DifficultyFactors>? difficultyColumns = null, Armory? armory = null, SoundLibrary? sounds = null,
-        GameSoundSources? gameSounds = null, GameText? text = null)
+        GameSoundSources? gameSounds = null, GameText? text = null, MeleeProfile? profile = null)
     {
         var guards = Enumerable.Range(0, count).Select(i => new CharacterPlacement((uint)(2 + i), LevelWorlds.PlayerClass, $"g{i}", "",
             new Vector3(-30 + 20 * i, 0, 40), 180, CharacterFlags.NotInitiallyPresent, CharacterTeam.Syndicate)
@@ -80,6 +80,6 @@ public static class MeleeSamples
         return LevelWorlds.Data(new[] { $"func void main(void)\n{{\n{main}}}" },
             placements: new[] { LevelWorlds.Player() }.Concat(guards).ToList(), armory: armory, sounds: sounds, gameSounds: gameSounds,
             text: text, combatProfiles: new Dictionary<int, CombatProfile> { [0] = CombatProfile.BuiltIn },
-            meleeProfiles: new Dictionary<int, MeleeProfile> { [39] = Brawl }, difficultyColumns: difficultyColumns);
+            meleeProfiles: new Dictionary<int, MeleeProfile> { [39] = profile ?? Brawl }, difficultyColumns: difficultyColumns);
     }
 }

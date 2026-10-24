@@ -337,7 +337,9 @@ Caveats:
   closed door is not heard but a shot is (the guard investigates, then gives up), console 6's alarm in level 1 and the
   alarm groups of level 2; since milestone 5b-2 also the navigation stages (`wait route CHARACTER done|nopath`): a
   guard round a crate stack, one up a staircase, an alarm run to console 9 in level 1, the partner cops' path legs in
-  level 2, a chase through a closed unlocked door and none through a locked one. It and the playthrough check fail on
+  level 2, a chase through a closed unlocked door and none through a locked one; since milestone 5b-3 also two melee
+  stages in level 1 (three thugs on Konoko, never more than two attacking: `hold 0 attackers at most 2 for 1200`; a
+  striker that throws her: `wait thrown 0`). It and the playthrough check fail on
   any `unstick`, `nopath` or `wallrun` line outside the allow-list in the script (one line each, with its reason). One
   line per level and set (4: `ai level N SET: stages S/S finished at tick T …`); it fails on a stage that does not
   complete, any script error, a stub outside the allow-list and, windowed, under 60 FPS.

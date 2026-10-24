@@ -19,10 +19,11 @@ public enum TargetGuard { Open, MustChangeStance, Guarding }
 /// its guard and crouch, who holds a drawn gun, whether the target can be thrown now, whether this AI holds an attack
 /// token, whether it lies on the floor, and the clock tick. <see cref="Around"/> is where this AI stands around the
 /// target: degrees from the target's facing, −180..180, + on the target's right (the original's sign for the circles'
-/// angle bands [L]; added in Task 4).
+/// angle bands [L]; added in Task 4). <see cref="TargetFallen"/>: the target lies on the floor (added in Task 11).
 /// </summary>
 public readonly record struct MeleeSituation(float Distance, float Bearing, float BehindAngle, float ClosingSpeed, TargetGuard Guard,
-    bool TargetCrouched, bool TargetArmed, bool SelfArmed, bool TargetThrowable, bool HasToken, bool Fallen, int Tick, float Around = 0)
+    bool TargetCrouched, bool TargetArmed, bool SelfArmed, bool TargetThrowable, bool HasToken, bool Fallen, int Tick, float Around = 0,
+    bool TargetFallen = false)
 {
     /// <summary>The situation of <paramref name="self"/> against <paramref name="target"/> now.</summary>
     public static MeleeSituation Of(Fighter self, Fighter target, bool hasToken, int tick)
@@ -36,7 +37,8 @@ public readonly record struct MeleeSituation(float Distance, float Bearing, floa
         var c = target.Controller;
         var stance = Reactions.StanceOf(c);
         return new MeleeSituation(distance, bearing, behind, closing, GuardOf(target, self), stance == Stance.Crouching, target.Armed,
-            self.Armed, Throws.Throwable(target), hasToken, Reactions.StanceOf(self.Controller) == Stance.Fallen, tick, around);
+            self.Armed, Throws.Throwable(target), hasToken, Reactions.StanceOf(self.Controller) == Stance.Fallen, tick, around,
+            stance == Stance.Fallen);
     }
 
     /// <summary>
@@ -215,12 +217,14 @@ public static class MeleeChooser
     /// target radius; throws the throw distance) is how far this AI must still run in. A Close/Run/RunJump positioning
     /// move before it allows a run-in within its min–max band: 1 inside, falling linearly to 0 over its tolerance
     /// outside, 0 beyond; without one the target must already be in reach (tolerance 2). 1 for techniques that neither
-    /// hit nor throw.
+    /// hit nor throw. A target lying on the floor is reached by none (measured in Task 11: the standing attacks pass over
+    /// it, and R-FallenOnce lets at most one blow land; the original's volume test misses it too [L]): 0.
     /// </summary>
     public static float Connects(CompiledTechnique t, MeleeSituation s)
     {
         int first = t.FirstDamagingMove;
         if (first < 0) return 1;
+        if (s.TargetFallen) return 0;
         float predicted = s.Distance - s.ClosingSpeed * t.FirstActiveFrame;
         float runIn = Math.Max(predicted - t.IdealRange, 0);
         return PositionBefore(t, first) is { } p ? Band(runIn, p.P0, p.P1, p.P2) : Band(runIn, 0, 0, NoPositionTolerance);

@@ -572,7 +572,10 @@ draw.
   within its min–max band: 1 inside, linear to 0 over its tolerance outside, 0 beyond; without one the run-in must be
   0 (tolerance 2). The root motion up to the active frame is not subtracted again (the ring includes it), and the
   High/Low flags do not change reach (combat.md §1: they concern blocking only), so the ruling's height band lives in
-  the guard multiplier. Measured: thug_wh_1 with MELE 39 against an open Konoko 10 units ahead, token held: Punch_Cmbo
+  the guard multiplier. A target lying on the floor is connected by nothing (0; measured in 5b-3 Task 11: the AIs kept
+  punching and kicking at a knocked-down Konoko — the standing blows pass over her and R-FallenOnce lets at most one
+  land — so they wait, space or taunt until she is up; the original's volume test misses a lying body too [L]).
+  Measured: thug_wh_1 with MELE 39 against an open Konoko 10 units ahead, token held: Punch_Cmbo
   160, Kick_Cmbo 120, Two Fisted Smash 60, Uppercut Punch 20, Low Kick 2, Circle Left/Right and Taunt 1, Running Punch
   and Kick_Stagger 0 (no room for their run-ins of 10–25 and 6–15).
 - **Maneuvers** (actions only; added in 5b-3 Task 4 [L]): the factor of the technique's maneuver moves up to a
@@ -681,6 +684,39 @@ stops nearer than max(range − tolerance, 8), Retreat farther than min(range + 
 duration). Measured (synthetic, Konoko's set): four thugs round a standing Konoko for 3,000 ticks never have more
 than two attacks playing (each attacked and held a token); with no token a lone thug spaces at 25–45 units on average
 and never attacks.
+
+**Measured (5b-3 Task 11, `MeleeScenarioTests`: level 1's real classes and profiles on a flat floor, both sets
+alike).** *Choice:* the first technique of 400 seeds 10 units in front of a standing Konoko follows the weights —
+thug_wh_1 Punch_Cmbo 177 (predicted 44.1 %), Kick_Cmbo 132 (33.1 %), Two Fisted Smash 65 (16.5 %), Uppercut 22 (5.5 %),
+Low Kick 3, Taunt 1; striker_easy_1 Close_Punch_Cmbo 186 (46.6 %), Punch Back 59 and Kick_Back 58 (14.6 % each), four
+techniques at 5.8 %, Jump Kick 3, Taunt 1 — all within 4 σ. *Defence:* 500 punches of hers (damage 4): thug noticed 500
+of 500, dodge rolls 63 (13.3 % predicted), blocked by roll 105 of 500 (25 %), and it never dodges — its one evade rolls
+towards her; striker noticed 375 of 461 (80 %), dodge rolls 132 of 375 (34 %), all taken, blocked 160 of 312 (50 %). Easy
+and Hard (ONGS columns) scale the three rates within 4 σ; the blows' damage (4) and the techniques picked by the same
+seeds are the same at every difficulty; health: Konoko 260 / 200 / 200, a thug 25 / 25 / 31. *Throws:* a striker 12
+units in front of a standing Konoko throws her (Low_Kick/Throw, `ThrowForwardPunch`) in 28 of 60 seeds within 1,200
+ticks, never from farther than 11.7 units (throw distance 20). *Down and up:* 40 knockdowns per class lie 132–167 ticks
+(thug, class 132–168) and 96–137 (striker, class 96–138); strikers get up with Getup Kick Fwd ×20 / Back ×20, thugs
+forwards. *Groups:* four thugs round a Konoko who gets up when knocked down, 3,000 ticks: at most two attacking at any
+tick, all four attack, the waiting ones 40.8 units away on average. *The connect test (spec §5 risk):* in the duel
+check's situation (Konoko coming in with the duel script, 20 seeds × 1,800 ticks), of the techniques whose first
+damaging move the AI started and played out, 83.4 % (thug, 136 of 163) and 84.1 % (striker, 122 of 145) landed or were
+blocked; the spec's 90 % is not reached. The misses are mostly a punch started against her as she ran in and then
+stopped (the prediction uses her speed of the moment), blows traded at close range, and a few jump and back kicks. Before
+the lying-target rule the striker reached 65.4 % (most misses were blows at her on the floor). Tried and not kept: the
+coverage without the target radius (ring reach alone, with the lying-target rule) — the thug 79.5 %, the striker 92.0 %,
+but six earlier tests and behaviours shift (close-in distances, the four-thug fight). *Retry:* level 1 from save point 4
+with three thugs on Konoko, saved mid-fight: a retry and a fresh load stay hash-equal for 600 ticks.
+
+**The ai-check's melee stages (5b-3 Task 11).** Level 1 gains *gang* (Mid_Thug_1, Mid_Thug_2 and Top_Thug_5, MELE 39,
+teleported to flags 51, 52 and 54 and set on Konoko standing at flag 53: `hold 0 attackers at most 2 for 1200` — the
+new playthrough step counting the scripted AIs whose melee body fights her with an attack or throw playing — holds)
+and *throw* (Ambush_Striker_1 teleported to flag 52, Konoko in front of it: `wait thrown 0 within 1200`, a new wait
+condition). Konoko presses forward once a second through the gang stage, so she gets up when knocked down (nobody attacks
+a lying target). Both sets: level 1 `stages 12/12 finished at tick 7132` (was 10/10 at 5,318; the gang held
+for its 1,200 ticks, the striker threw her 519 ticks into its stage), level 2 unchanged (6/6 at 10,826); the level's
+script, running longer, now also names two characters that are not present (`missing=character Bay6_Neutral_2,
+character WH_Thug_A`), which is not an error.
 
 ### 4.3 Dodging fire
 
@@ -1058,6 +1094,11 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   385,714 / 97,792 / 529,808 / 481,231; level 4 BNV with flags 0x14 has no grid; every grid's tile size is 4.
   Connections (AKAA) 528 / 138 / 691 / 440, all from ghost or stair quads, paired except one in level 3; level 1
   BNV 0: 59 × 61 cells, box min (−502, 0, −675), grid origin (−510, −683) (`NavigationRealDataTests`).
+- Melee on level 1's real classes (5b-3 Task 11, `MeleeScenarioTests`, §4.2 "Measured"): first picks of 400 seeds at 10
+  units within 4 σ of the weights' shares (thug Punch_Cmbo 44.1 %, Kick_Cmbo 33.1 %, Two Fisted Smash 16.5 %; striker
+  Close_Punch_Cmbo 46.6 %); against her punch (damage 4) the dodge roll 13.3 % (thug) / 34 % (striker) of noticed
+  attacks, the block roll 25 % / 50 %; dazed 132–167 / 96–137 ticks; at most 2 of 4 thugs attacking; a striker throws a
+  standing Konoko from at most 11.7 units; the connect test agrees with what lands 83.4 % / 84.1 %.
 - ONGS difficulty factors as §4.5. Melee chances of MELE 39 (thug) × the factors (5b-3 Task 9, `DifficultyTests`):
   notice / dodge at damage 30 / block alone Easy 70 / 28 / 15, Normal 100 / 35 / 25, Hard 100 / 52.5 / 32.5.
 - CHAR (levels 1–4, both sets): counts and distributions of §1.1; level 1 console 6 events = Script `alarm_trig` +

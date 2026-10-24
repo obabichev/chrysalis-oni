@@ -780,8 +780,40 @@ repository. Rules: docs/formats/ai.md §4.2 (as built in 5b-3), §4.5, §7 R-Mel
   `melee: Punch_Cmbo #2 · token · none` (its technique and move, its attack token, its last reaction), `block · no
   token · blocked` while it guards against a noticed attack; none while it closes in by route, shoots or stands
   passive (`CharacterLabelTests.The_melee_line_names_technique_move_token_and_reaction`).
+- The gang fight (Task 11, level 1 from save point 4, `--ai-debug --labels`, three thugs set on Konoko at flag 53):
+  at 5 s two thugs hold her tokens (`melee recover · token · none` after a combo, `melee Kick_Cmbo #2 · token · none`)
+  and the third, which she had thrown, lies (`melee down · no token · none`); at 9 s she lies after a throw of theirs
+  and all three stand round her with `melee no technique · no token · none` — nobody attacks a lying target (they walk
+  in to 8 units and wait; in play she gets up at a key). 120 FPS in both.
+
+## Pending the user (needs a person at the keyboard)
+- The feel test of level 1 (spec §1 Done-when 5): fight the warehouse thugs and strikers hand to hand. They should
+  close in and use their profiles' combos (thugs: punch-punch-punch, kick-kick, the two-fisted smash; strikers also
+  low kicks, back kicks, a jump kick and the low kick into a forward throw), block about a quarter (thugs) or half
+  (strikers) of the blows their guard could take and dodge some (strikers roll away; thugs never dodge), lie dazed a
+  couple of seconds when knocked down (strikers get up with a kick), circle and wait while two others attack, and wait
+  for you to get up rather than punching you on the floor. F11 shows each one's melee line.
+
+What you see → where to look:
+
+| Seen in play | Owning task · file · test |
+|---|---|
+| An enemy that never attacks, or attacks from too far and whiffs | Task 3/4 · `MeleeChooser.Connects`, `MeleeAi.Position` · `MeleeScenarioTests.The_connect_test_agrees_with_landed_hits` |
+| Always the same move, or moves its class cannot do | Task 2/3 · `MeleeKit`, `MeleeChooser.Weight` · `MeleeScenarioTests.Technique_choice_follows_the_mele_weights` |
+| Blocks everything, or nothing; dodges too often | Task 5 · `MeleeAi.Defend`, `BlockRoll` · `MeleeScenarioTests.Notice_dodge_and_block_rates_match_the_profile` |
+| More than two enemies hitting at once | Task 7 · `MeleeTokens` · `MeleeScenarioTests.Group_fights_keep_at_most_two_attackers`, ai-check stage "gang" |
+| An enemy lying too long or too short, or kicked again and again on the floor | Task 6 · `MeleeAi.Down` · `MeleeScenarioTests.Dazed_and_get_up_follow_the_profile` |
+| Never thrown by a striker | Task 4 · `MeleeAi.Press` · `MeleeScenarioTests.An_enemy_throws_when_in_range`, ai-check stage "throw" |
+| Circling into walls or off ledges | Task 4 · `MeleeGround` · `MeleeAiTests.Circling_and_retreats_never_walk_into_walls_ledges_or_danger_cells` |
+| A gunman that punches, or a thug that never punches | Task 8 · `MeleeSwitch`, `ScriptedBrain.Fight` · `MeleeSwitchTests` |
+| A retry that plays differently | Task 9 · `LevelWorld.StateHash` · `CheckpointTests.Retry_while_ais_fight_hand_to_hand_resets_techniques_tokens_and_dazes` |
+| FPS < 60 in a fight | Task 9/11 · `MeleeAi`, `MeleeGround` · `AiRealDataTests.Melee_costs_little_per_tick`, windowed `--settle=300` runs |
 
 ## Findings
 - Frame rate, windowed `--play --level=N --script-check=10 --settle=300` (Task 9; scripts and AI running; level 1 from
   save point 5): AE 120 / 118 / 145 / 145, vanilla 145 / 145 / 118 / 120 FPS (levels 1–4), load average 11–15 with
   foreign Godot processes running.
+- Frame rate after Task 11, windowed `--script-check=10 --settle=300` (levels 1–4, level 1 from save point 5): AE
+  120 / 118 / 120 / 120, vanilla 120 / 120 / 120 / 120 FPS, load average 7–9 with the script check running headless.
+- The connect test (spec §5 risk) agrees with what lands in 83–84 % of the duel situations, not the spec's 90 %
+  (ai.md §4.2 "Measured (5b-3 Task 11)"): a known gap for the feel test to judge.

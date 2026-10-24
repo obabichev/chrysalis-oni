@@ -95,6 +95,12 @@ public sealed class MeleeAi
     /// <summary>Whom it fights hand to hand now (null: no fight since it left one, <see cref="Leave"/>).</summary>
     public Fighter? Target => _target;
 
+    /// <summary>
+    /// Whether <paramref name="f"/> is attacking now: an attack or a throw of its own plays (Task 11; what the checks count).
+    /// </summary>
+    public static bool Attacking(Fighter f) =>
+        f.Controller.Animation.IsAttack || f.Controller.Animation.Has(AnimationFlags.ThrowSource);
+
     /// <summary>The current move's index in <see cref="Current"/>.</summary>
     public int MoveIndex { get; private set; }
 
@@ -111,6 +117,12 @@ public sealed class MeleeAi
 
     /// <summary>How it met the opponent's last attack.</summary>
     public MeleeReaction LastReaction { get; private set; }
+
+    /// <summary>The opponent's attacks it rolled for (noticed or not; Task 11), for the checks.</summary>
+    public int Rolled { get; private set; }
+
+    /// <summary>Noticed attacks whose dodge roll came up, whether or not an evade could then be taken (Task 11).</summary>
+    public int DodgeRolls { get; private set; }
 
     /// <summary>Attacks noticed, dodged and blocked (reactions taken; the block roll is not counted), for the checks.</summary>
     public int Noticed { get; private set; }
@@ -266,6 +278,8 @@ public sealed class MeleeAi
         h.Add(_blocking);
         h.Add((_noticed ? 1 : 0) | (_dodge ? 2 : 0) | (_reacted ? 4 : 0) | (_blockLow ? 8 : 0));
         h.Add((int)LastReaction);
+        h.Add(Rolled);
+        h.Add(DodgeRolls);
         h.Add(Noticed);
         h.Add(Dodges);
         h.Add(Blocks);
@@ -442,6 +456,8 @@ public sealed class MeleeAi
             _reacted = false;
             _noticed = _random.NextDouble() * 100 < NoticeChance(profile, Settings.Difficulty);
             _dodge = _noticed && _random.NextDouble() * 100 < DodgeChance(profile, attack.Attacks.Max(p => (int)p.Damage), Settings.Difficulty);
+            Rolled++;
+            if (_dodge) DodgeRolls++;
             if (_noticed) Noticed++;
             else LastReaction = MeleeReaction.Unnoticed;
         }

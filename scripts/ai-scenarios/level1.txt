@@ -1,7 +1,8 @@
 # Level 1 (EnvWarehouse) AI scenarios for scripts/ai-check.sh (milestone 5b-1, Task 13; the door stages amended in
-# 5b-2, Task 7; the navigation stages added in 5b-2, Task 11), run from save point 4 (past the training; nobody is
-# spawned yet). Our own step file in the playthrough language (OniNextgen.Simulation.Playthrough): it names only the
-# level's identifiers (characters, flags, doors, consoles, functions) and points in Oni units. Console lines set each
+# 5b-2, Task 7; the navigation stages added in 5b-2, Task 11; the melee stages added in 5b-3, Task 11), run from save
+# point 4 (past the training; nobody is spawned yet). Our own step file in the playthrough language
+# (OniNextgen.Simulation.Playthrough): it names only the level's identifiers (characters, flags, doors, consoles,
+# functions) and points in Oni units. Console lines set each
 # scenario up: a guard is spawned at its placement (or moved to a flag) and kept standing on its job with the movement
 # mode "stop" (it still perceives, turns and pursues: its errands run); Konoko is invincible.
 
@@ -108,3 +109,37 @@ console ai2_makeignoreplayer Bay6_Striker_1b 1
 console ai2_doalarm Bay6_Striker_1b 9
 wait function open_warehouse within 2400
 wait route Bay6_Striker_1b done within 60
+
+stage gang: three thugs on Konoko
+# Milestone 5b-3 (ruling D8): three thugs (MELE 39) set on her in the crate room of flags 51-54 share her two attack
+# tokens: never more than two attack her at once, the third keeps its distance
+console ai2_spawn Mid_Thug_1
+console ai2_spawn Mid_Thug_2
+console ai2_spawn Top_Thug_5
+console chr_teleport Mid_Thug_1 51
+console chr_teleport Mid_Thug_2 52
+console chr_teleport Top_Thug_5 54
+goto flag 53
+console ai2_attack Mid_Thug_1 0
+console ai2_attack Mid_Thug_2 0
+console ai2_attack Top_Thug_5 0
+wait aware Mid_Thug_1 combat within 300
+hold 0 attackers at most 2 for 1200
+# knocked down, she gets up (forward) within a second: nobody attacks a lying target
+input forward:3t,wait:57t,forward:3t,wait:57t,forward:3t,wait:57t,forward:3t,wait:57t,forward:3t,wait:57t
+input forward:3t,wait:57t,forward:3t,wait:57t,forward:3t,wait:57t,forward:3t,wait:57t,forward:3t,wait:57t
+input forward:3t,wait:57t,forward:3t,wait:57t,forward:3t,wait:57t,forward:3t,wait:57t,forward:3t,wait:57t
+input forward:3t,wait:57t,forward:3t,wait:57t,forward:3t,wait:57t,forward:3t,wait:57t,forward:3t,wait:57t
+console chr_delete Mid_Thug_1
+console chr_delete Mid_Thug_2
+console chr_delete Top_Thug_5
+
+stage throw: a striker throws
+# a striker (MELE 2, whose Low_Kick/Throw ends in a forward throw) in front of her throws her
+input forward:3t,wait:90t                # she gets up if the gang left her lying
+console ai2_spawn Ambush_Striker_1
+console chr_teleport Ambush_Striker_1 52
+goto character Ambush_Striker_1
+console ai2_attack Ambush_Striker_1 0
+wait thrown 0 within 1200
+console chr_delete Ambush_Striker_1

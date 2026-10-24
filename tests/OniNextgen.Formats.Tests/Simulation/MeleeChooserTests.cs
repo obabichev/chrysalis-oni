@@ -115,6 +115,17 @@ public class MeleeChooserTests
     }
 
     [Fact]
+    public void A_lying_target_is_reached_by_no_attack_or_throw()
+    {
+        // Task 11 (ruling "The connect test", measured): a target on the floor connects with nothing; techniques that
+        // neither hit nor throw keep 1.
+        Assert.Equal(1f, MeleeChooser.Connects(T("Combo"), At(10)));
+        Assert.Equal(0f, MeleeChooser.Connects(T("Combo"), At(10) with { TargetFallen = true }));
+        Assert.Equal(0f, MeleeChooser.Connects(T("Throw"), At(10) with { TargetFallen = true }));
+        Assert.Equal(1f, MeleeChooser.Connects(T("Circle"), At(10) with { TargetFallen = true }));
+    }
+
+    [Fact]
     public void A_closing_target_is_reached_sooner()
     {
         // Kfw becomes active at frame 11: a target coming in at 0.3 units a tick is 3.3 nearer by then.

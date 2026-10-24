@@ -306,8 +306,10 @@ public class MeleeTokenTests
     [Fact]
     public void Four_thugs_on_one_target_never_have_more_than_two_attacking()
     {
-        // Review Focus 4: four AIs round a standing Konoko for 3,000 ticks.
+        // Review Focus 4: four AIs round a standing Konoko for 3,000 ticks. Knocked down, she gets up at once (forwards):
+        // nobody attacks a lying target (Task 11, ruling "The connect test").
         var (d, her, ais) = Surround(4, Gang());
+        d.Scripts[her.Id] = _ => new CombatIntent(new MovementIntent(Reactions.StanceOf(her.Controller) == Stance.Fallen ? new Vector2(0, 1) : Vector2.Zero));
         var tokens = d.World.MeleeTokens;
         var held = new HashSet<Fighter>();
         var attacked = new HashSet<Fighter>();
