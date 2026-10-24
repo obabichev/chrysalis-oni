@@ -204,6 +204,100 @@ public class NavRealDataTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>The first and the last clear cell centre of a grid (in cell order).</summary>
+    private static (Vector2 First, Vector2 Last) ClearEnds(NavGrid grid)
+    {
+        int first = Array.IndexOf(grid.Cells, NavCellType.Clear), last = Array.LastIndexOf(grid.Cells, NavCellType.Clear);
+        return (grid.CellCentre(first % grid.Width, first / grid.Width), grid.CellCentre(last % grid.Width, last / grid.Width));
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Level_1_bnv_0_corner_to_corner_has_a_path()
+    {
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var grid = Navigation(data, 1).Rooms[0].Grid!;
+            Assert.Equal((59, 61, new Vector2(-510, -683)), (grid.Width, grid.Depth, grid.Origin));
+            var (from, to) = ClearEnds(grid);
+            var search = new RoomGridSearch(grid.Cells.Length);
+            var waypoints = new List<Vector2>();
+            var status = search.Find(grid, from, to, null, false, waypoints);
+            float cost = RoomGridSearch.PathCost(grid, new[] { from }.Concat(waypoints).ToList());
+            output.WriteLine($"{set}: {from} -> {to}: {status}, {waypoints.Count} waypoints, cost {cost:0.0}, " +
+                             $"straight {Vector2.Distance(from, to) / 4:0.0} cells, {search.Expanded} of {grid.Cells.Length} cells expanded");
+            Assert.Equal(NavSearchStatus.Found, status);
+            Assert.Equal(to, waypoints[^1]);
+            // The grid's first clear cell lies in its margin row (the floor reaches past the box).
+            Assert.Equal((new Vector2(-482, -683), new Vector2(-298, -467)), (from, to));
+            Assert.Equal((3, 422), (waypoints.Count, search.Expanded));
+            Assert.Equal(71.2, cost, 1);
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Every_stair_room_of_levels_1_to_4_has_a_path_between_its_outlets()
+    {
+        var oracle = new Dictionary<int, (int Rooms, int NoClear, int Pairs, int Snapped)>
+        {
+            [1] = (41, 0, 41, 0), [2] = (9, 6, 9, 0), [3] = (32, 14, 34, 0), [4] = (14, 0, 14, 0),
+        };
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            foreach (int level in Levels)
+            {
+                var nav = Navigation(data, level);
+                var search = new RoomGridSearch(nav.Rooms.Max(r => r.Grid?.Cells.Length ?? 0));
+                var waypoints = new List<Vector2>();
+                int rooms = 0, noClear = 0, pairs = 0, snapped = 0, most = 0;
+                var failed = new List<string>();
+                foreach (var room in nav.Rooms.Where(r => r.IsStairs))
+                {
+                    var grid = room.Grid!;
+                    rooms++;
+                    if (!grid.Cells.Contains(NavCellType.Clear)) noClear++;
+                    var outlets = room.Connections.Select(c => nav.Connections[c].Midpoint).Select(m => new Vector2(m.X, m.Z))
+                        .Distinct().ToList();
+                    for (int i = 1; i < outlets.Count; i++)
+                    {
+                        pairs++;
+                        var status = search.Find(grid, outlets[0], outlets[i], null, false, waypoints);
+                        most = Math.Max(most, search.Expanded);
+                        if (status == NavSearchStatus.Snapped) snapped++;
+                        if (status == NavSearchStatus.NoPath) failed.Add($"room {room.Index} outlet 0 -> {i}");
+                    }
+                }
+                output.WriteLine($"{set} level {level}: {rooms} stair rooms ({noClear} without a clear cell), {pairs} outlet pairs, " +
+                                 $"{snapped} snapped, {failed.Count} without a path; at most {most} cells expanded");
+                foreach (var f in failed) output.WriteLine($"  {f}");
+                Assert.Empty(failed);
+                Assert.Equal(oracle[level], (rooms, noClear, pairs, snapped));
+            }
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Largest_grid_search_expands_at_most_its_cells()
+    {
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var room = Navigation(data, 3).Rooms.MaxBy(r => r.Grid?.Cells.Length ?? 0)!;
+            var grid = room.Grid!;
+            var (from, to) = ClearEnds(grid);
+            var search = new RoomGridSearch(grid.Cells.Length);
+            var waypoints = new List<Vector2>();
+            var status = search.Find(grid, from, to, null, false, waypoints);
+            output.WriteLine($"{set} level 3 room {room.Index} ({grid.Width} x {grid.Depth} = {grid.Cells.Length} cells): {status}, " +
+                             $"{waypoints.Count} waypoints, {search.Expanded} cells expanded");
+            Assert.Equal((47, 26_562), (room.Index, grid.Cells.Length));
+            Assert.Equal(NavSearchStatus.Found, status);
+            Assert.Equal(17_434, search.Expanded);
+            Assert.InRange(search.Expanded, 1, grid.Cells.Length);
+        }
+    }
+
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
     public void Every_other_level_builds_a_graph_or_reports_why()
     {
