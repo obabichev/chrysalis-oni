@@ -104,7 +104,7 @@ public static class Throws
         return thrower.Position + new Vector3(offset.X, 0, offset.Y);
     }
 
-    private static bool Throwable(Fighter f)
+    internal static bool Throwable(Fighter f)
     {
         var a = f.Controller.Animation;
         return f.Alive && f.Controller.OnFloor && !f.Controller.Invulnerable

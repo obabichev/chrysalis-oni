@@ -263,4 +263,30 @@ public class MeleeRealDataTests
             Assert.DoesNotContain(world.Log.Diagnostics, d => d.Message.Contains("melee profile"));
         }
     }
+
+    /// <summary>
+    /// MELE 39 compiled against thug_wh_1, an open Konoko 10 units straight ahead, token held, fresh memory (ai.md §4.2
+    /// "Choosing a technique"): the combos lead by their base weights; the running punch and the kick stagger need a
+    /// run-in (10–25, 6–15) they have no room for.
+    /// </summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Thug_wh_1_at_10_units_prefers_its_combos_by_weight()
+    {
+        foreach (var (_, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            using var level = LevelDataLoader.Load(data, 1, Armory.Load(data), new LevelDataOptions(Scripts: false));
+            var kit = MeleeKit.Compile(level.MeleeProfiles[39], level.Classes["thug_wh_1"].Moves);
+            var s = new MeleeSituation(10, 0, 0, 0, TargetGuard.Open, false, false, false, true, true, false, 0);
+            var weights = kit.Actions.Select(t => MeleeChooser.Weight(t, s, kit.Profile, new MeleeMemory(), null)).ToList();
+
+            Assert.Equal("Punch_Cmbo 160, Kick_Cmbo 120, Running Punch 0, Kick_Stagger 0, Two Fisted Smash 60, Uppercut Punch 20, " +
+                         "Low Kick 2, Circle Left 1, Circle Right 1, Taunt 1",
+                string.Join(", ", kit.Actions.Zip(weights, (t, w) => FormattableString.Invariant($"{t.Name} {w:0.##}"))));
+            var picks = Enumerable.Range(0, 400).Select(seed =>
+                MeleeChooser.Pick(kit.Actions, s, kit.Profile, new MeleeMemory(), null, new Random(seed))!.Name).ToList();
+            Assert.True(picks.Count(n => n == "Punch_Cmbo") > picks.Count(n => n == "Kick_Cmbo"));
+            Assert.DoesNotContain("Running Punch", picks);
+        }
+    }
 }

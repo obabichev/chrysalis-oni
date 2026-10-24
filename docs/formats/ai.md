@@ -517,6 +517,36 @@ part of its attacks or the throw's damage to the target. Kits are shared per (pr
 bdfem_3/4 with Security_Guard (0) 7 of 10 strikes; every pair keeps at least 3 actions. An AI's profile: its placement's
 melee id (−1 none; an id naming no profile warns once and is none), else (no placement) its class's default melee id.
 
+**Choosing a technique (as built 5b-3, `MeleeChooser`, `MeleeMemory`; ruling "Weights").** weight = base weight ×
+guard × direction × connect × (1 − repeat penalty), × 2 for the current technique while it is interruptible; 0 inside
+its repeat delay (counted from its start) or for 60 ticks after it was aborted, without an attack token for techniques
+that need one, for disarm throws unless the target holds a drawn gun and the AI none, for throws while the target
+cannot be thrown (not on the floor, invulnerable, in a throw), and for techniques that do not start from where the AI
+is (lying down only get-up techniques count, standing never). Each start adds 0.4 to the technique's penalty (at most
+0.8); every pick multiplies all penalties by 0.6. The pick is one draw of the AI's RNG over the weights laid out in
+list order (equal weights go by order); nothing viable: no pick, no draw.
+- **Guard** (the profile's multipliers): the target's guard against this AI is *open* (no block stance — no BlockHigh
+  / BlockLow animation nor the combat crouch idle — or not free to block: held, staggered, in its attack's active frames,
+  not standing or crouching), *must change stance* (a block stance, but this AI outside its 20° block angle) or
+  *guarding*. Open → NotBlocked; must change → MustChangeStance; guarding → MustChangeStance when the technique's first
+  damaging move hits only Low and the target stands, or only High and it crouches, else BlockedButUnblockable
+  (unblockable parts, throws), BlockedButHasStagger, BlockedButHasBlockstun or Blocked, in that order. Techniques that
+  neither hit nor throw: 1. ThrowDanger is read but not applied (no danger volumes in levels 1–4).
+- **Direction**: a front throw needs this AI within 60° of the target's facing (fading to 0 at 90°), a throw from
+  behind beyond 120° (to 0 at 90°). An attack is judged by the target's angle off the attack's own line (forward /
+  left / back / right of the facing): attacked at once, 1 within 45° fading to 0 at 60° (GenerousDirection 70°–110°);
+  after a Close/Run positioning move, during which the AI turns, 1 up to a 90° turn falling to 0.5 for an about-turn
+  (our reading of the ruling's turn factor).
+- **Connect (ours; spec §5 risk)**: the target's distance when the first damaging move becomes active (now − its
+  closing speed × the first active frame) less the move's coverage (ideal range: ring reach + 3; throws the throw
+  distance) is the run-in still needed (0 when already in reach). A Close/Run/RunJump move before it allows a run-in
+  within its min–max band: 1 inside, linear to 0 over its tolerance outside, 0 beyond; without one the run-in must be
+  0 (tolerance 2). The root motion up to the active frame is not subtracted again (the ring includes it), and the
+  High/Low flags do not change reach (combat.md §1: they concern blocking only), so the ruling's height band lives in
+  the guard multiplier. Measured: thug_wh_1 with MELE 39 against an open Konoko 10 units ahead, token held: Punch_Cmbo
+  160, Kick_Cmbo 120, Two Fisted Smash 60, Uppercut Punch 20, Low Kick 2, Circle Left/Right and Taunt 1, Running Punch
+  and Kick_Stagger 0 (no room for their run-ins of 10–25 and 6–15).
+
 ### 4.3 Dodging fire
 
 Live projectiles and firing spreads (a weapon's spread cone while it fires) are tracked; an AI in a spread's or a
@@ -821,8 +851,9 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
 - **R-Combat:** bands, behaviours, melee switch, no-gun chain (gun search 30–200 with GoForGunChance rolled once per
   combat; then melee / retreat / alarm), friend-safe LOS, target switching, lost-contact timing with the "current
   position" pursuit start, dead-target timers and taunt.
-- **R-MeleeAI:** MELE techniques compiled against the class's TRAC; weight = base × guard multiplier × direction ×
-  reach/intersection × repeat penalty; reactions by notice → dodge → block chances × difficulty; dazed time from
+- **R-MeleeAI:** MELE techniques compiled against the class's TRAC (as built: §4.2 "Compiling a profile"); weight =
+  base × guard multiplier × direction × connect × (1 − repeat penalty), skipping repeat delays, aborted techniques
+  (60 ticks) and token-less damaging ones (as built: §4.2 "Choosing a technique"); reactions by notice → dodge → block chances × difficulty; dazed time from
   the profile. 2 attack tokens per target (180 ticks, ±10/−6 per damage point); others space.
 - **R-Dodge:** projectile and firing-spread dodging after DodgeReactFrames by the class's dodge flags.
 - **R-Alarm:** IsAlarm consoles, alarm state with ignore / attack / damage-threshold / fight-timer rules, 3 re-path
