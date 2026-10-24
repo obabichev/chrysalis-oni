@@ -213,6 +213,13 @@ in Blocking for the stun length (looping `_id`), then `_end`; or Stagger for the
 Damage: 0 or half; knockback: half [R-BlockPush]. Out-of-combat characters (plain idles) do not block: the first hit
 "surprises" them and puts them in combat mode, after which their Combat idles block.
 
+**The AI's block roll (milestone 5b-3, `Fighter.BlockFilter`) [L].** When R-Block would block a landing part, a victim
+with a block filter is asked (with the attacker) whether it does: an AI with a MELE profile rolls its block chance
+(BlockSkill Single %, moving to Group % as up to 4 attackers share its fight, × the difficulty's block factor; ai.md
+§4.2 "Defence"); passive, non-combatant, panicking and profile-less AIs never block by roll. A refused block is an
+ordinary hit. The player and the sparring partners have no filter: their stance alone decides, as above. Unblockable
+parts, throws and hits from outside the block angle never reach the roll.
+
 ## 6. Pauses and timing
 
 - **Hard pause (0x150)**: no input at all, not even blocking, after the animation [W]. **0 in every TRAM** [D]:

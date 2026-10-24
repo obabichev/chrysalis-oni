@@ -592,6 +592,31 @@ move's direction, held relative to that facing, points at it (R-StanceInput, R-F
   a step that stops being walkable aborts it. The Fearless flag (the original lets such techniques ignore danger) is
   read but not applied: our danger cells are drops.
 
+**Defence (as built 5b-3, `MeleeAi`, `Fighter.BlockFilter`; ruling "Blocking is two layers").** Two layers, as in the
+original [L]:
+- *The reaction.* Each time its opponent starts an attack animation (not a throw), the AI rolls once — at the first tick
+  it can react: none of its own attacks or throws playing, on the floor, between moves or in a move that allows it (an
+  attack not yet pressed, a position, a maneuver; never an evade or a throw) [L]. Notice: Notice % × the difficulty's
+  notice factor; if noticed, dodge: (Dodge Base % + Extra % × min(damage / ExtraDamageThreshold, 1)) × the dodge factor,
+  damage being the attack's largest part (chances capped at 100). A noticed attack that would reach — a part still to
+  come and the AI within the attack ring's reach towards it (max reach for an empty ring) + 3 — draws one reaction.
+  Dodging: the reaction technique picked by its usual weight × how little its evade takes the AI nearer [L] (the
+  evade's root motion, the AI facing the target, split along the target's facing and across it: 1 + 2 × along /
+  |across|, clamped to 0–1, so straight towards the target is 0) × its ground (§ "Carrying out" above); none: it
+  blocks. Blocking: the technique in progress is dropped (not shunned) and the guard is held until the attack's last
+  active frame has played — crouched (the crouch, then the guard once crouched) when the attack has a Low part and no
+  High one, or when it already crouches and the attack is not High; standing otherwise [L]. Unnoticed attacks leave
+  only the block roll. An evade is carried out like any technique: from standing (it stops first) or running, one press
+  of crouch (rolls, slide) or jump with the direction relative to the target.
+- *The block roll* (`MeleeAi.BlockRoll`, the fighter's `BlockFilter`, combat.md §5): every landing part that R-Block
+  would block is rolled again: BlockSkill Single % alone, moving linearly to Group % at 4 attackers and beyond, × the
+  block factor. Passive, non-combatant, panicking (`NeverBlock`, set by the AI's owner) and profile-less AIs never
+  block by roll [L], whatever their stance. So an AI standing in its combat idle (a BlockHigh stance) no longer blocks
+  every frontal hit: a thug blocks a quarter of them.
+- Measured (synthetic, Konoko's set): thug chances notice 100, dodge 10 at damage 0 → 22.5 at 15 → 35 from 30, block
+  25 alone → 20 → 15 → 10 from 4 attackers; Easy (× 0.7 / 0.8 / 0.6) 70, 28, 15; Hard (× 1.4 / 1.5 / 1.3) 100 (capped),
+  52.5, 32.5. Until the attack tokens count a target's attackers (Task 7) the roll uses one attacker.
+
 ### 4.3 Dodging fire
 
 Live projectiles and firing spreads (a weapon's spread cone while it fires) are tracked; an AI in a spread's or a
@@ -899,7 +924,9 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
 - **R-MeleeAI:** MELE techniques compiled against the class's TRAC (as built: §4.2 "Compiling a profile"); weight =
   base × guard multiplier × direction × connect × (1 − repeat penalty), skipping repeat delays, aborted techniques
   (60 ticks) and token-less damaging ones (as built: §4.2 "Choosing a technique"); carried out move by move through
-  the player's inputs, local moves only on walkable ground (§4.2 "Carrying out a technique"); reactions by notice → dodge → block chances × difficulty; dazed time from
+  the player's inputs, local moves only on walkable ground (§4.2 "Carrying out a technique"); reactions by notice →
+  dodge → block chances × difficulty, once per opponent attack, plus a block roll on every blockable hit (§4.2
+  "Defence"); dazed time from
   the profile. 2 attack tokens per target (180 ticks, ±10/−6 per damage point); others space.
 - **R-Dodge:** projectile and firing-spread dodging after DodgeReactFrames by the class's dodge flags.
 - **R-Alarm:** IsAlarm consoles, alarm state with ignore / attack / damage-threshold / fight-timer rules, 3 re-path

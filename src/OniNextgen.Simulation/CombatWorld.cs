@@ -265,7 +265,10 @@ public sealed class CombatWorld
 
     internal void RecordEvent(CharacterEvent e) => (_acted ? _late : _events).Add(e);
 
-    /// <summary>A landed part: blocked (R-Block) or a hit with its damage, knockback and reaction (all apply, R-Trade).</summary>
+    /// <summary>
+    /// A landed part: blocked (R-Block, then the victim's block roll if it has one) or a hit with its damage, knockback and
+    /// reaction (all apply, R-Trade).
+    /// </summary>
     private void Apply(Fighter attacker, Fighter victim, MoveAnimation attack, TramAttack part, int frame)
     {
         if (!victim.Alive) return;   // a second hit on the same tick finds her dead
@@ -277,7 +280,7 @@ public sealed class CombatWorld
             _hits.Add(glance);
             return;
         }
-        bool blocked = Reactions.Blocks(victim, attacker, part, Settings.BlockAngle);
+        bool blocked = Reactions.Blocks(victim, attacker, part, Settings.BlockAngle) && victim.BlockFilter?.Invoke(attacker) != false;
         var (damage, reaction) = blocked ? victim.BlockHit(attacker, part) : victim.TakeHit(attacker, part);
         var hit = new HitEvent(Tick, attacker, victim, attack, part, frame, blocked ? HitOutcome.Blocked : HitOutcome.Hit, damage, reaction);
         attacker.LastHit = victim.LastHit = hit;

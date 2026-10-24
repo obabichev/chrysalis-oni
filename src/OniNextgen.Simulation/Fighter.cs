@@ -77,6 +77,13 @@ public sealed class Fighter
     /// </summary>
     public int Team { get; set; }
 
+    /// <summary>
+    /// The per-hit block roll (combat.md §5 "The AI's block roll"; the original's block function [L]): asked with the
+    /// attacker only when R-Block would block a landing part; false turns the block into a hit. Null (the player,
+    /// sparring partners): the stance alone decides.
+    /// </summary>
+    public Func<Fighter, bool>? BlockFilter { get; set; }
+
     /// <summary><c>chr_invincible</c>: hits, knockback and reactions as usual, but no damage and no hurt event (R-Hurt).</summary>
     public bool Invincible { get; set; }
 

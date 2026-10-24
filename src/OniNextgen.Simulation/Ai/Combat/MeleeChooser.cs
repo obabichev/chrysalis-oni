@@ -270,11 +270,23 @@ public static class MeleeChooser
     /// every weight is 0 (no draw then).
     /// </summary>
     public static CompiledTechnique? Pick(IReadOnlyList<CompiledTechnique> list, MeleeSituation s, MeleeProfile p, MeleeMemory m,
-        CompiledTechnique? current, Random random)
+        CompiledTechnique? current, Random random) => Pick(list, s, p, m, current, random, _ => 1);
+
+    /// <summary>
+    /// <see cref="Pick(IReadOnlyList{CompiledTechnique}, MeleeSituation, MeleeProfile, MeleeMemory, CompiledTechnique?, Random)"/>
+    /// with every non-zero weight multiplied by <paramref name="factor"/> (asked only for those; added in Task 5: an
+    /// evade's way out and its ground).
+    /// </summary>
+    public static CompiledTechnique? Pick(IReadOnlyList<CompiledTechnique> list, MeleeSituation s, MeleeProfile p, MeleeMemory m,
+        CompiledTechnique? current, Random random, Func<CompiledTechnique, float> factor)
     {
         var weights = new float[list.Count];
         double total = 0;
-        for (int i = 0; i < list.Count; i++) total += weights[i] = Weight(list[i], s, p, m, current);
+        for (int i = 0; i < list.Count; i++)
+        {
+            float w = Weight(list[i], s, p, m, current);
+            total += weights[i] = w > 0 ? w * Math.Max(factor(list[i]), 0) : 0;
+        }
         if (total <= 0) return null;
         double roll = random.NextDouble() * total;
         CompiledTechnique? last = null;

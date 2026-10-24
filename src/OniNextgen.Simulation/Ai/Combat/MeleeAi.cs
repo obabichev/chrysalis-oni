@@ -10,6 +10,9 @@ public sealed record MeleeSettings(DifficultyFactors Difficulty)
     public static readonly MeleeSettings Normal = new(DifficultyFactors.Normal);
 }
 
+/// <summary>How the AI met its opponent's last attack (ai.md §4.2 "Defence"): not seen, dodged, or a block taken up.</summary>
+public enum MeleeReaction { None, Unnoticed, Dodged, Blocked }
+
 /// <summary>
 /// One AI's hand-to-hand body (ai.md §4.2 "Carrying out a technique", R-MeleeAI): whenever it is free (no attack of its
 /// own playing, on the floor) it picks an action of its compiled kit by weight (<see cref="MeleeChooser"/>, among the
@@ -19,7 +22,11 @@ public sealed record MeleeSettings(DifficultyFactors Difficulty)
 /// running, jump attacks in the air), throws on the named side, evades, and the maneuvers (pause, random stop, advance,
 /// retreat, circle, taunt, crouch, jump). It faces its target throughout (side and back moves face away by their angle so
 /// the target lies on the move's side). With nothing viable it walks towards the target, as the original did [L]; a
-/// failed move aborts its technique (shunned for 60 ticks). Deterministic: its choices draw from the given generator.
+/// failed move aborts its technique (shunned for 60 ticks). Its defence (ai.md §4.2 "Defence"): once per attack its
+/// opponent starts it rolls to notice it, and if so to dodge it; a noticed attack that would reach it is dodged with the
+/// best evade that does not take it nearer, else met with a block stance held to the attack's last active frame; every
+/// part that R-Block would block is then rolled again by its block chance (<see cref="BlockRoll"/>, the fighter's
+/// block filter). Deterministic: its choices and rolls draw from the given generator.
 /// </summary>
 public sealed class MeleeAi
 {
@@ -41,10 +48,16 @@ public sealed class MeleeAi
     /// <summary>A retreat never goes farther than this (units; the original's 80 − 5 [L]).</summary>
     public const float MaxRetreat = 75;
 
+    /// <summary>From this many attackers on, the block chance is the profile's group value (the original's 4 [L]).</summary>
+    public const int GroupAttackers = 4;
+
     private readonly Random _random;
     private Fighter? _target;
     private int _tick, _moveStart, _pressTick = -1, _pressTransitions = -1, _maneuverEnd = -1;
     private bool _crouch;
+    // The defence: the opponent's attack last rolled for (its Transitions) and the outcome; the attack being blocked.
+    private int _considered = -1, _blocking = -1;
+    private bool _noticed, _dodge, _reacted, _blockLow;
 
     public MeleeAi(MeleeKit? kit, MeleeSettings settings, Random random)
     {
@@ -78,6 +91,62 @@ public sealed class MeleeAi
     /// </summary>
     public string Activity { get; private set; } = "no technique";
 
+    /// <summary>It holds a block stance against its opponent's attack (until the attack's last active frame).</summary>
+    public bool Blocking => _blocking >= 0;
+
+    /// <summary>How it met the opponent's last attack.</summary>
+    public MeleeReaction LastReaction { get; private set; }
+
+    /// <summary>Attacks noticed, dodged and blocked (reactions taken; the block roll is not counted), for the checks.</summary>
+    public int Noticed { get; private set; }
+
+    public int Dodges { get; private set; }
+
+    public int Blocks { get; private set; }
+
+    /// <summary>Passive (set by its owner): it stands facing its target, takes up no technique or guard and never blocks by roll.</summary>
+    public bool Passive { get; set; }
+
+    /// <summary>Never blocks by roll (set by its owner while it panics or is a non-combatant) [L].</summary>
+    public bool NeverBlock { get; set; }
+
+    /// <summary>The chance (percent) to notice an attack: Notice × the difficulty's factor, at most 100.</summary>
+    public static float NoticeChance(MeleeProfile p, DifficultyFactors d) => Math.Min(p.Notice * d.MeleeNotice, 100);
+
+    /// <summary>
+    /// The chance (percent) to dodge a noticed attack whose largest part does <paramref name="damage"/>: Dodge Base + Extra
+    /// × min(damage / threshold, 1), × the difficulty's factor, at most 100.
+    /// </summary>
+    public static float DodgeChance(MeleeProfile p, int damage, DifficultyFactors d)
+    {
+        float extra = p.DodgeDamageThreshold <= 0 || damage >= p.DodgeDamageThreshold
+            ? p.DodgeExtra
+            : p.DodgeExtra * damage / (float)p.DodgeDamageThreshold;
+        return Math.Min((p.DodgeBase + extra) * d.DodgeChance, 100);
+    }
+
+    /// <summary>
+    /// The block chance (percent) against <paramref name="attackers"/> attackers: BlockSkill Single alone, moving linearly to
+    /// Group at <see cref="GroupAttackers"/> and beyond, × the difficulty's factor, at most 100.
+    /// </summary>
+    public static float BlockChance(MeleeProfile p, int attackers, DifficultyFactors d)
+    {
+        int n = Math.Clamp(attackers, 1, GroupAttackers);
+        float chance = p.BlockSingle + (p.BlockGroup - p.BlockSingle) * (n - 1) / (float)(GroupAttackers - 1);
+        return Math.Min(chance * d.BlockChance, 100);
+    }
+
+    /// <summary>
+    /// The block roll (the fighter's <see cref="Fighter.BlockFilter"/>): asked only when R-Block would block a landing part
+    /// of <paramref name="attacker"/>'s; one draw against <see cref="BlockChance"/> (one attacker until the attack tokens
+    /// count them, Task 7). False without a profile, while passive or never blocking [L].
+    /// </summary>
+    public bool BlockRoll(Fighter self, Fighter attacker)
+    {
+        if (Kit is null || Passive || NeverBlock) return false;
+        return _random.NextDouble() * 100 < BlockChance(Kit.Profile, 1, Settings.Difficulty);
+    }
+
     /// <summary>
     /// This tick's input against <paramref name="target"/> (called once per tick by the AI's brain). A new target ends the
     /// technique in progress as an abort.
@@ -95,12 +164,21 @@ public sealed class MeleeAi
             Activity = "no technique";
             return Stand(target);
         }
+        if (Passive)
+        {
+            End();
+            _blocking = -1;
+            Activity = "passive";
+            return Stand(target);
+        }
         if (Reactions.StanceOf(self.Controller) is Stance.Fallen or Stance.Thrown && !self.Controller.Animation.Has(AnimationFlags.ThrowSource))
         {
             End();
+            _blocking = -1;
             Activity = "down";
             return Stand(target);
         }
+        if (Defend(self, target) is { } guard) return guard;
         // Every finished move hands on to the next in the same tick; a technique has at most this many.
         for (int step = 0; step < 32; step++)
         {
@@ -138,6 +216,14 @@ public sealed class MeleeAi
         h.Add(_pressTransitions);
         h.Add(_maneuverEnd);
         h.Add(_crouch ? 1 : 0);
+        h.Add(_considered);
+        h.Add(_blocking);
+        h.Add((_noticed ? 1 : 0) | (_dodge ? 2 : 0) | (_reacted ? 4 : 0) | (_blockLow ? 8 : 0));
+        h.Add((int)LastReaction);
+        h.Add(Noticed);
+        h.Add(Dodges);
+        h.Add(Blocks);
+        h.Add((Passive ? 1 : 0) | (NeverBlock ? 2 : 0));
         Memory.Hash(h);
     }
 
@@ -148,12 +234,131 @@ public sealed class MeleeAi
         var s = MeleeSituation.Of(self, target, hasToken: true, _tick);
         var viable = kit.Actions.Where(t => GroundAllows(t, self, target)).ToList();
         if (MeleeChooser.Pick(viable, s, kit.Profile, Memory, null, _random) is not { } picked) return false;
+        Start(picked);
+        return true;
+    }
+
+    /// <summary>The technique starts now: its repeat delay and penalty are recorded after every penalty fades.</summary>
+    private void Start(CompiledTechnique t)
+    {
         Memory.Decay();
-        Memory.Used(picked, _tick);
-        Current = picked;
+        Memory.Used(t, _tick);
+        Current = t;
         MoveIndex = 0;
         StartMove();
-        return true;
+    }
+
+    /// <summary>
+    /// The defence (ai.md §4.2 "Defence" [L]). A block stance taken up is held while the attack it meets plays up to its
+    /// last active frame. Otherwise, when its opponent plays an attack (not a throw) and the AI can react — none of its
+    /// own attacks or throws playing, on the floor, between moves or in one that allows it (an attack not yet pressed, a
+    /// position, a maneuver) — the attack is rolled for once: noticed by <see cref="NoticeChance"/>, then dodged by
+    /// <see cref="DodgeChance"/> for its largest part. A noticed attack that would reach (its ring towards the AI + the
+    /// target radius, a part still to come) draws one reaction: a dodge starts the best weighted reaction technique whose
+    /// evade does not take it nearer and has ground (none: it blocks); a block drops the technique in progress and holds
+    /// the guard — crouched against a Low attack (or when already crouched and the attack is not High). Returns the
+    /// block's input; null to carry on (a dodge is carried out as the current technique).
+    /// </summary>
+    private CombatIntent? Defend(Fighter self, Fighter target)
+    {
+        var tc = target.Controller;
+        var attack = tc.Animation;
+        if (_blocking >= 0)
+        {
+            if (tc.Transitions == _blocking && attack.IsAttack && tc.PoseFrame <= attack.Attacks.Max(p => p.End)) return Guard(self, target);
+            _blocking = -1;
+        }
+        if (!attack.IsAttack || attack.Has(AnimationFlags.ThrowSource) || !CanReact(self)) return null;
+        var profile = Kit!.Profile;
+        if (tc.Transitions != _considered)
+        {
+            _considered = tc.Transitions;
+            _reacted = false;
+            _noticed = _random.NextDouble() * 100 < NoticeChance(profile, Settings.Difficulty);
+            _dodge = _noticed && _random.NextDouble() * 100 < DodgeChance(profile, attack.Attacks.Max(p => (int)p.Damage), Settings.Difficulty);
+            if (_noticed) Noticed++;
+            else LastReaction = MeleeReaction.Unnoticed;
+        }
+        if (!_noticed || _reacted || !Reaches(target, self, attack, tc.PoseFrame)) return null;
+        _reacted = true;
+        if (_dodge && Evasion(self, target) is { } evade)
+        {
+            Start(evade);
+            Dodges++;
+            LastReaction = MeleeReaction.Dodged;
+            return null;
+        }
+        End();
+        _blocking = tc.Transitions;
+        _blockLow = !attack.Attacks.Any(p => (p.Flags & AttackFlags.High) != 0)
+                    && (attack.Attacks.Any(p => (p.Flags & AttackFlags.Low) != 0) || Reactions.StanceOf(self.Controller) == Stance.Crouching);
+        Blocks++;
+        LastReaction = MeleeReaction.Blocked;
+        return Guard(self, target);
+    }
+
+    /// <summary>The block stance: the guard held standing, or crouch held (the guard once crouched) against a low attack.</summary>
+    private CombatIntent Guard(Fighter self, Fighter target)
+    {
+        Activity = "block";
+        bool crouched = Reactions.StanceOf(self.Controller) == Stance.Crouching;
+        return new CombatIntent(new MovementIntent(Vector2.Zero, Crouch: _blockLow), Target: target, Guard: !_blockLow || crouched);
+    }
+
+    /// <summary>Whether it may react now: its own attack or throw is not playing, it stands on the floor, and its current move allows it [L].</summary>
+    private bool CanReact(Fighter self)
+    {
+        var c = self.Controller;
+        if (c.Animation.IsAttack || c.Animation.Has(AnimationFlags.ThrowSource) || !c.OnFloor) return false;
+        if (Current is null) return true;
+        return Current.Moves[MoveIndex].Source.Kind switch
+        {
+            MeleeMoveKind.Attack => _pressTransitions < 0,
+            MeleeMoveKind.Throw or MeleeMoveKind.Evade => false,
+            _ => true,
+        };
+    }
+
+    /// <summary>
+    /// Our reach test for an opponent's attack (ruling "The connect test", the defence's side): a part still to come and
+    /// the victim within the attack ring's reach towards it (the max reach when the ring is empty) + the target radius.
+    /// </summary>
+    internal static bool Reaches(Fighter attacker, Fighter victim, MoveAnimation attack, int frame)
+    {
+        if (!attack.Attacks.Any(p => p.End >= frame)) return false;
+        var to = victim.Ground - attacker.Ground;
+        float degrees = (MathF.Atan2(to.X, to.Y) - attacker.Facing) * 180 / MathF.PI;
+        degrees = (degrees % 360 + 360) % 360;
+        return to.Length() <= MeleeKit.RingReach(attack, degrees) + SparringBrain.TargetRadius;
+    }
+
+    /// <summary>The reaction technique to dodge with: weighted as usual × how little its evade takes it nearer × its ground.</summary>
+    private CompiledTechnique? Evasion(Fighter self, Fighter target)
+    {
+        var kit = Kit!;
+        var s = MeleeSituation.Of(self, target, hasToken: true, _tick);
+        return MeleeChooser.Pick(kit.Reactions, s, kit.Profile, Memory, null, _random,
+            t => GroundAllows(t, self, target) ? WayOut(t, self, target) : 0);
+    }
+
+    /// <summary>
+    /// How far an evade keeps clear of the target [L]: its root motion (the AI facing the target) split along the
+    /// target's facing (+: away from a target facing the AI) and across it; 1 + 2 × along / |across|, between 0 and 1
+    /// (straight along: 1 away, 0 towards). 1 for techniques without an evade.
+    /// </summary>
+    private static float WayOut(CompiledTechnique t, Fighter self, Fighter target)
+    {
+        var travel = Vector2.Zero;
+        foreach (var m in t.Moves)
+            if (m.Source.Kind == MeleeMoveKind.Evade && m.Animation is { } a)
+                travel = a.Velocities.Aggregate(travel, (sum, v) => sum + v);
+        if (travel == Vector2.Zero) return 1;
+        var forward = Direction(self, target);
+        var world = Rotate(forward, 90) * travel.X + forward * travel.Y;
+        var facing = target.Forward;
+        float along = Vector2.Dot(world, facing), across = MathF.Abs(facing.X * world.Y - facing.Y * world.X);
+        if (across < 1e-3f) return along >= 0 ? 1 : 0;
+        return Math.Clamp(1 + 2 * along / across, 0, 1);
     }
 
     /// <summary>Nothing viable: walk towards the target while it is farther than <see cref="MinRange"/> and the ground allows, else stand.</summary>
@@ -267,19 +472,25 @@ public sealed class MeleeAi
         return intent with { Punch = !input.Kick, Kick = input.Kick };
     }
 
-    /// <summary>An evade: the direction with crouch or jump (running for the running ones) until its animation starts.</summary>
+    /// <summary>
+    /// An evade: from where it starts (standing still for the rolls and jumps, running for the running ones) one press of
+    /// crouch or jump with the evade's direction (relative to the target), then it waits for the evade to start; a press
+    /// that does not take within <see cref="PressTicks"/> aborts the technique.
+    /// </summary>
     private CombatIntent? Evade(Fighter self, Fighter target, CompiledTechnique t, CompiledMove move)
     {
         var input = move.Input!.Value;
         var c = self.Controller;
-        if (_tick > _moveStart && c.Animation.Type == input.Type && c.Transitions != _pressTransitions) return Next();
+        if (_pressTransitions >= 0 && c.Transitions != _pressTransitions && c.Animation.Type == input.Type) return Next();
         if (_tick - _moveStart > PressTicks) return Fail();
-        if (_pressTransitions < 0) _pressTransitions = c.Transitions;
         Activity = $"{t.Name} #{MoveIndex + 1}";
         var to = Direction(self, target);
-        var world = Rotate(to, MeleeKit.DirectionDegrees(input.Direction));
-        if (input.Run && !Running(c)) return Move(target, to, face: to);
-        return Move(target, world, face: to, crouch: input.Crouch, jump: input.Jump);
+        if (input.Run ? !Running(c) : CharacterController.Group(c.State) != CharacterController.Group(input.From))
+            return Move(target, input.Run ? to : Vector2.Zero, face: to);   // run up, or stop first
+        if (input.Crouch && self.Intent.Move.Crouch || input.Jump && self.Intent.Move.Jump)
+            return Move(target, input.Run ? to : Vector2.Zero, face: to);   // a press is a change: let go for a tick
+        _pressTransitions = c.Transitions;
+        return Move(target, Rotate(to, MeleeKit.DirectionDegrees(input.Direction)), face: to, crouch: input.Crouch, jump: input.Jump);
     }
 
     /// <summary>
