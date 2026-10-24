@@ -4,7 +4,8 @@
 # lessons played with the keys, cheats for fights and travel, cutscenes skipped), then follows the level's win into
 # level 2 and runs its opening for 600 ticks. One line per set: "playthrough level 1 SET: stages S/S level 2 opening
 # reached at tick T errors=E stubs=… missing=…" (with a window also "fps=N"); then the skips, and every path point a
-# scripted character skipped as stuck, de-duplicated ("[SET]   unstick <character> <path> #<point>"). Pass: exit 0 (every
+# scripted character skipped as stuck, de-duplicated ("[SET]   unstick <character> <path> #<point>"), and its navigation path
+# errors and wall runs the same way ("[SET]   nopath <character> <path> #<point>", "[SET]   wallrun <character> <activity>"). Pass: exit 0 (every
 # stage done, no script error, only allow-listed stubs, 60+ FPS with a window) and no exception or ERROR line.
 # PLAYTHROUGH_HEADLESS=1 runs headless (about 70 s per set); otherwise windowed (about 4½ min per set), both at a fixed
 # 60 ticks per frame. A run that Godot aborts (exit 134) after printing its line is retried once (as script-check.sh
@@ -41,7 +42,7 @@ for set in AE VANILLA; do
   if [ "$code" -eq 0 ] && [ -n "$line" ] && [ -z "$errors" ]; then
     echo "[$set] $line$note"
     echo "$out" | grep -E '^playthrough skip ' | sed "s/^/[$set]   /" || true
-    echo "$out" | grep -E '^unstick ' | sort -u | sed "s/^/[$set]   /" || true
+    echo "$out" | grep -E '^(unstick|nopath|wallrun) ' | sort -u | sed "s/^/[$set]   /" || true
   else
     echo "[$set] playthrough FAILED (exit $code)$note $line"
     [ -n "$errors" ] && echo "$errors"

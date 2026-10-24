@@ -38,8 +38,8 @@ public sealed class StaticNavOverlay(NavGraph? graph = null) : INavOverlay
     public int Version => 0;
 }
 
-/// <summary>Why a plan failed.</summary>
-public enum NavFailure { None, NoNavigation, StartOutside, GoalOutside, NoRoute, NoGridPath }
+/// <summary>Why a plan failed (<see cref="NoProgress"/>: a walker made no progress on its route; added in Task 5).</summary>
+public enum NavFailure { None, NoNavigation, StartOutside, GoalOutside, NoRoute, NoGridPath, NoProgress }
 
 /// <summary>
 /// One room of a route: walk through <see cref="Room"/> to <see cref="Crossing"/> on connection <see cref="Exit"/>'s floor

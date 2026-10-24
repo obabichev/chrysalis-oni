@@ -226,14 +226,16 @@ public static class NavWorlds
     /// <c>main</c> before <paramref name="main"/> runs, <paramref name="doors"/> (each a panel 30 high and
     /// 2 × <paramref name="doorHalfWidth"/> wide across its doorway, as a box piece and as collision triangles) and
     /// <paramref name="pieces"/> (script groups or glass panes, each a box: a piece of the collision world and its four
-    /// sides as collision triangles), with <paramref name="flags"/> and <paramref name="characters"/>' paths.
+    /// sides as collision triangles), with <paramref name="flags"/> and <paramref name="characters"/>' paths, and
+    /// <paramref name="boxes"/> as further static geometry (steps, walls the grids do not know; added in Task 5).
     /// </summary>
     public static LevelWorld World(LevelNavigation nav, Vector3 player, IReadOnlyList<CharacterPlacement>? others = null,
         IReadOnlyList<LevelDoor>? doors = null, IReadOnlyList<(LevelPiece Piece, Box Box)>? pieces = null,
         IReadOnlyList<FlagObject>? flags = null, LevelCharacterData? characters = null, string main = "",
-        LevelWorldOptions? options = null, float doorHalfWidth = 10)
+        LevelWorldOptions? options = null, float doorHalfWidth = 10, IReadOnlyList<Box>? boxes = null)
     {
         var box = Walls(nav, RoomHeight);
+        foreach (var b in boxes ?? Array.Empty<Box>()) box.Add(b.Min, b.Max, b.Texture, b.SeeThrough);
         var faces = new Dictionary<PieceKey, PieceFaces>();
         var levelPieces = new List<LevelPiece>();
         int quad = 0;

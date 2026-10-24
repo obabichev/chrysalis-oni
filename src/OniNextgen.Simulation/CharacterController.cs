@@ -100,6 +100,9 @@ public sealed class CharacterController
 
     public CharacterShape Shape { get; private set; }
 
+    /// <summary>The feet's last collision move (on the ground or in the air) and what it hit (the ruling "Wall runs").</summary>
+    public CollisionMove LastMove { get; private set; }
+
     /// <summary>The last tick's horizontal move (world x, z per tick).</summary>
     public Vector2 Velocity { get; private set; }
 
@@ -778,6 +781,7 @@ public sealed class CharacterController
         _lastVelocity = v;
         var step = _carryMomentum && Animation.Type is T.Jump or T.JumpBackward ? Momentum : Rotate(v * Settings.BodyScale);
         var moved = world.Move(Position, new Vector3(step.X, 0, step.Y), Shape);
+        LastMove = moved;
         if (world.FindFloor(moved.Position, Settings.StepUp, Settings.StepDown) is { } floorY)
         {
             Position = moved.Position with { Y = floorY };
@@ -799,6 +803,7 @@ public sealed class CharacterController
         var step = Momentum + drift;
         float vy = VerticalVelocity, startY = Position.Y;
         var moved = world.Move(Position, new Vector3(step.X, vy, step.Y), Shape);
+        LastMove = moved;
         Position = moved.Position;
         _lastVelocity = Vector2.Zero;
         if (moved.HitCeiling && vy > 0) vy = 0;

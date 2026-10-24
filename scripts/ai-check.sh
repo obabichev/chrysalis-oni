@@ -5,7 +5,8 @@
 # with the levels' scripts and every AI running. Level 1 starts at save point 4 (past the training, nobody spawned
 # yet), level 2 at its start. One line per level and set: "ai level N SET: stages S/S finished at tick T errors=E
 # stubs=… missing=…" (with a window also "fps=N"), then every path point a scripted character skipped as stuck,
-# de-duplicated ("[SET]   unstick <character> <path> #<point>"). Pass: exit 0 (every stage of every run done, no script
+# de-duplicated ("[SET]   unstick <character> <path> #<point>"), and every navigation path error and wall run the same way
+# ("[SET]   nopath <character> <path> #<point>", "[SET]   wallrun <character> <activity>"). Pass: exit 0 (every stage of every run done, no script
 # error, only allow-listed stubs, 60+ FPS with a window) and no exception or ERROR line. AI_HEADLESS=1 runs headless;
 # otherwise windowed, both at a fixed 60 ticks per frame. A run that Godot aborts (exit 134) after printing its line is
 # retried once (as playthrough-check.sh does). Works with macOS's bash 3.2.
@@ -44,7 +45,7 @@ for level in 1 2; do
     errors="$(echo "$out" | grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)|Exception|^playthrough check failed' | head -5 || true)"
     if [ "$code" -eq 0 ] && [ -n "$line" ] && [ -z "$errors" ]; then
       echo "[$set] $shown$note"
-      echo "$out" | grep -E '^unstick ' | sort -u | sed "s/^/[$set]   /" || true
+      echo "$out" | grep -E '^(unstick|nopath|wallrun) ' | sort -u | sed "s/^/[$set]   /" || true
     else
       echo "[$set] ai level $level FAILED (exit $code)$note $shown"
       [ -n "$errors" ] && echo "$errors"

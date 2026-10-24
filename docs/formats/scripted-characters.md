@@ -494,6 +494,22 @@ Blocked segments that matter for finishing level 1 or starting level 2:
   sliding along walls. **Stuck rule:** no progress of 2 units in 120 ticks counts as a path-finding failure; after 4
   failures the point is skipped (the engine's own give-up count). A point whose flag is missing is skipped with a
   warning (level 1 flag 19).
+- **R-Move (5b-2, on Nav; `NavMover` under `PathFollower`):** every move between points (job paths, `ai2_dopath`,
+  pursuit errands, alarm runs) follows a route (ai.md §5): rooms and their crossings, each room's grid waypoints
+  searched when the walker enters it within the tick's search budget (it stands while its request waits), steered
+  straight at the next waypoint, which counts as reached within 2 units or once passed. It re-plans from where it
+  stands when a room of the rest of the route changed in the overlay (a lock, a jam, a hidden group), when it is more
+  than 12 units off its segment, when the goal moved (under 8 units within the goal's room only the route's end moves;
+  more at most every 20 ticks, at once when the goal leaves the planned room), and when it came less than 2 units
+  closer to its waypoint in 60 ticks of walking. Path errors: a failed plan (goal in no room, no route, no grid path
+  even across impassable marks) or a no-progress re-plan; it stands 60 ticks and tries again (a no-progress one at
+  once); the fourth on one point skips it (`nopath <character> <path> #<point>`); a pursuit errand ends at its first
+  (as if arrived, logged the same way). The route's end counts as arrival (a goal in blocked cells ends at the nearest
+  free cell). Arrival distances, movement modes, crouch-first and ReturnToNearest keep their 5a meaning. The straight
+  5a mover with its unstick rule remains only on a level without navigation (one printed warning) and for a character
+  outside every room (it walks straight at the goal and tries to plan again every 20 ticks). Moving into a wall
+  (`CharacterController.LastMove.HitWall`) for 60 consecutive ticks with less than 2 units of progress logs
+  `wallrun <character> <activity>` once per point. A pursuit whose point moves keeps its errand and moves its goal.
 - **R-Arrive:** MoveTo/MoveAndFace/Guard arrive within 4 units (then turn to the flag's facing for face/guard
   points, at the normal turn rate); MoveNear/MoveThrough within their distance (0 → 4). Our choice of 4: the
   engine's default arrival tolerance is not in the data.
