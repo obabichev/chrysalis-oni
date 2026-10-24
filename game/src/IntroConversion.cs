@@ -6,7 +6,8 @@ using System.IO;
 namespace OniNextgen.Game;
 
 /// <summary>
-/// The intro video's ffmpeg conversion, without Godot (R-VIDEO, spec §7.23; <c>IntroVideo</c> plays the result):
+/// The videos' ffmpeg conversion, without Godot (R-VIDEO, spec §7.23; <c>IntroVideo</c> plays the result; milestone 6:
+/// the intro and the outro, each into its own cached file, <see cref="CacheName"/>):
 /// ffmpeg writes a uniquely named temporary file next to the output, which is moved into place only when ffmpeg
 /// succeeded, so a failed, killed or concurrent run never leaves a corrupt cached video. Its output is drained as it
 /// comes (no pipe can fill up and stall it), and a run longer than <see cref="Timeout"/> is killed and given up (ours).
@@ -15,6 +16,12 @@ public static class IntroConversion
 {
     /// <summary>A conversion still running after this long is killed; the intro is skipped (ours; the file takes seconds).</summary>
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(120);
+
+    /// <summary>The cached file of a data video (<c>intro.bik</c> → <c>intro.ogv</c>, <c>outro.bik</c> → <c>outro.ogv</c>).</summary>
+    public static string CacheName(string binkName) => VideoName(binkName) + ".ogv";
+
+    /// <summary>The video's name in the log lines (<c>intro</c>, <c>outro</c>): its file name without the extension, in lower case.</summary>
+    public static string VideoName(string binkPath) => Path.GetFileNameWithoutExtension(binkPath).ToLowerInvariant();
 
     /// <summary>The ffmpeg arguments of the conversion (input, output).</summary>
     public static string[] Arguments(string input, string output) =>
@@ -50,13 +57,13 @@ public static class IntroConversion
             {
                 process.Kill(entireProcessTree: true);
                 process.WaitForExit();
-                log($"intro: not played (ffmpeg took longer than {(timeout ?? Timeout).TotalSeconds:0} s)");
+                log($"{VideoName(input)}: not played (ffmpeg took longer than {(timeout ?? Timeout).TotalSeconds:0} s)");
                 return false;
             }
             process.WaitForExit();   // the output handlers have run
             if (process.ExitCode != 0 || !File.Exists(partial))
             {
-                lock (errors) log($"intro: not played (ffmpeg exit {process.ExitCode}{(errors.Count > 0 ? ": " + errors[^1] : "")})");
+                lock (errors) log($"{VideoName(input)}: not played (ffmpeg exit {process.ExitCode}{(errors.Count > 0 ? ": " + errors[^1] : "")})");
                 return false;
             }
             File.Move(partial, output, overwrite: true);
@@ -65,7 +72,7 @@ public static class IntroConversion
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException
                                        or UnauthorizedAccessException)
         {
-            log($"intro: not played ({ex.Message})");
+            log($"{VideoName(input)}: not played ({ex.Message})");
             return false;
         }
         finally

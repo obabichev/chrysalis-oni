@@ -27,7 +27,9 @@ namespace OniNextgen.Game;
 /// <c>checkpoints-ae.json</c> / <c>checkpoints-vanilla.json</c> are only read once, into slot 1. Developer runs
 /// (<c>--level</c>, <c>--dev</c>) keep their continues in memory unless <c>--slot=K</c> names a slot; unattended runs
 /// never touch the user's slots. The death screen retries from the level's latest save point or restarts it; a won level
-/// loads the next one (<see cref="LevelOrder"/>) at save point 0 with nothing carried over.
+/// loads the next one (<see cref="LevelOrder"/>) at save point 0 with nothing carried over. Milestone 6 Task 10: Movies
+/// plays the data's videos and the openings of the levels reached, the Training Room a reached level without its scripts
+/// (both at Normal with a memory store, writing nothing), and each returns to its list.
 /// </summary>
 public partial class Main : Node3D
 {
@@ -67,6 +69,10 @@ public partial class Main : Node3D
     private CharacterMode _characters = null!;
     private PlayMode _play = null!;
     private SparringPanel _sparring = null!;
+    private TrainingHint _trainingHint = null!;
+    // The Movies entry and the training level last chosen (focused again when their list comes back).
+    private string? _lastMovie;
+    private int? _lastTraining;
     private bool _flying;
     private int _walkCountdown = -1;
     private readonly Stopwatch _batchClock = Stopwatch.StartNew();
@@ -150,6 +156,8 @@ public partial class Main : Node3D
         _play.DeathChosen += retry => _ = LoadLevelAsync(_levelNumber, play: true, retry ? ActiveCheckpoints.Latest(_levelNumber) ?? 0 : 0);
         _play.DeathQuitChosen += () => Callable.From(QuitToMainMenu).CallDeferred();
         _play.PauseRequested += OpenPauseMenu;
+        // A movie is over (its opening ended, or Esc): back to Movies, deferred out of Play's tick.
+        _play.CutsceneEnded += () => Callable.From(QuitToMainMenu).CallDeferred();
         _play.CheckpointSaved += OnCheckpointSaved;
         // Deferred: the level is replaced after Play's physics tick has finished with it.
         _play.LevelWon += () => Callable.From(OnLevelWon).CallDeferred();
@@ -169,6 +177,8 @@ public partial class Main : Node3D
         _sparring = new SparringPanel { Name = "Sparring" };
         ui.AddChild(_sparring);
         _sparring.Bind(_play);
+        _trainingHint = new TrainingHint { Name = "TrainingHint" };
+        ui.AddChild(_trainingHint);
         _loading = new LoadingScreen();
         ui.AddChild(_loading);
         _picker = new LevelPicker();
@@ -197,7 +207,7 @@ public partial class Main : Node3D
         if (_characters.Visible && key.Keycode != Key.F12) return;   // the Characters mode handles its own keys
         switch (key.Keycode)
         {
-            case Key.Escape when !_play.SkipInProgress && !_play.PauseMenuEnabled:
+            case Key.Escape when !_play.SkipInProgress && !_play.PauseMenuEnabled && !_menuGame:
                 if (_data is not null && !_loading.Visible)
                 {
                     _picker.Visible = !_picker.Visible;
@@ -207,7 +217,7 @@ public partial class Main : Node3D
             case Key.F8 when _play.Active && !_picker.Visible:
                 SetFlying(!_flying);
                 break;
-            case Key.F10 when _play.Active && !_picker.Visible:
+            case Key.F10 when _play.Active && !_picker.Visible && _play.SandboxKeys:
                 _sparring.Visible = !_sparring.Visible;
                 _sparring.Sync();
                 UpdatePlayFocus();
@@ -590,11 +600,14 @@ public partial class Main : Node3D
                 return;
             }
         }
+        // What Play is for (milestone 6): the Training Room plays without the scripts; a movie dismisses the modal screens
+        // itself (nobody is at the controls).
+        var kind = _session?.Kind ?? PlayModeKind.Developer;
         var options = new LevelWorldOptions
         {
-            SavePoint = savePoint, Scripts = !_args.NoScripts, Trace = _args.ScriptTrace, Checkpoints = ActiveCheckpoints,
+            SavePoint = savePoint, Scripts = !_args.NoScripts && kind != PlayModeKind.Training, Trace = _args.ScriptTrace, Checkpoints = ActiveCheckpoints,
             // Modal screens are shown and dismissed by the player; unattended runs dismiss them (unless --keep-modals).
-            AutoDismissModals = _args.Batch && !_args.KeepModals,
+            AutoDismissModals = _args.Batch && !_args.KeepModals || kind == PlayModeKind.Movie,
             Combat = new CombatSettings { DisableFade = !_args.WeaponFade }, FlipLift = _args.FlipLift,
             AutoReload = _settings.AutoReload,
             // R-Difficulty (milestone 6): the session's (a slot's), else --difficulty, else Normal.
@@ -604,6 +617,7 @@ public partial class Main : Node3D
                 : null,
         };
         _play.SetArmory(_weapons ?? new WeaponAssets(Armory.Empty), data.Placements);
+        _play.Kind = kind;
         _play.Start(data, options, _characterTextures, script, _args.Play && fromArgs ? _args.Orbit : null, _level);
         _play.SetClasses(data.Placements.Select(p => p.ClassName).Distinct(StringComparer.Ordinal)
             .Where(data.Classes.ContainsKey).Select(name => data.Classes[name]).ToList());
@@ -629,15 +643,18 @@ public partial class Main : Node3D
         _play.KeepConsolesOnly = _args.KeepConsolesOnly;
         if (fromArgs && _args.Labels) _play.LabelsVisible = true;
         if (fromArgs && _args.AiDebug) _play.AiDebugVisible = true;
-        // Play from the menus: Esc and the pad's Start open the pause menu, the death screen offers the main menu.
+        // Play from the menus: Esc and the pad's Start open the pause menu, the death screen offers the main menu (a movie
+        // has no pause menu: Esc leaves it).
         _play.PauseMenuEnabled = _play.OffersQuit = _menuGame;
+        if (kind == PlayModeKind.Movie) _play.PauseMenuEnabled = false;
         GD.Print($"play: level {data.Number} at save point {savePoint}, {options.Difficulty}" +
+                 (kind is PlayModeKind.Training or PlayModeKind.Movie ? $", {kind}" : "") +
                  (ActiveCheckpoints.Latest(data.Number) is { } latest ? $" (latest stored: {latest})" : ""));
         _play.SetLit(_charactersLit);
         _levelCharacters?.SetPlayerHidden(true);
         // With scripts the world spawns the level's characters: the viewer's static placements would stand beside them
-        // (F4 still shows them).
-        if (!_args.NoScripts) _levelCharacters?.SetEnabled(false);
+        // (F4 still shows them). The Training Room is an empty level: no statues either.
+        if (!_args.NoScripts || kind == PlayModeKind.Training) _levelCharacters?.SetEnabled(false);
         if (_levelCharacters is not null) _overlay.SetCharacters(_levelCharacters.Summary);
         _flying = false;
         _camera.Current = false;
@@ -814,6 +831,7 @@ public partial class Main : Node3D
         _levelData = null;
         if (!active) return;
         _sparring.Visible = false;
+        _trainingHint.Visible = false;
         _levelCharacters?.SetPlayerHidden(false);
         _levelCharacters?.SetEnabled(true);
         if (_levelCharacters is not null) _overlay.SetCharacters(_levelCharacters.Summary);
@@ -829,9 +847,9 @@ public partial class Main : Node3D
     /// The menu at start (no launch flag, or <c>--menu=SCREEN</c>; <see cref="MenuScreenIds"/>): <c>main</c> (the
     /// default); over it <c>help</c>, <c>new-game</c> (the difficulty for slot 1 over the slot list), <c>slots</c> (the
     /// Load slot list), <c>load</c> (the Continue slot's levels, else the first slot with a game) and
-    /// <c>confirm-delete</c> (deleting slot 1, over the slot list); <c>test</c> (every widget); <c>pause</c> needs a level
-    /// in Play (<c>--level=N --play</c>, opened by <see cref="OpenMenuOverPlay"/>). Screens of later tasks show the
-    /// main menu with a warning. A <c>--screenshot</c> is taken after <c>--settle</c> frames.
+    /// <c>confirm-delete</c> (deleting slot 1, over the slot list), <c>movies</c> and <c>training</c> (their lists);
+    /// <c>test</c> (every widget); <c>pause</c> needs a level in Play (<c>--level=N --play</c>, opened by
+    /// <see cref="OpenMenuOverPlay"/>). A <c>--screenshot</c> is taken after <c>--settle</c> frames.
     /// </summary>
     private void OpenMenuFromArgs()
     {
@@ -870,6 +888,12 @@ public partial class Main : Node3D
             case MenuScreenId.Settings:
                 _menu.Push(SettingsPage(tab, overPlay: false));
                 break;
+            case MenuScreenId.Movies:
+                _menu.Push(MoviesPage());
+                break;
+            case MenuScreenId.Training:
+                _menu.Push(TrainingPage());
+                break;
             case MenuScreenId.Pause:
                 GD.PushWarning("--menu=pause needs --level=N --play");
                 break;
@@ -895,7 +919,7 @@ public partial class Main : Node3D
         if (id == MenuScreenId.Settings) _menu.Push(SettingsPage(tab, overPlay: true));
     }
 
-    /// <summary>The main menu: New Game, Continue, Load, Settings and Quit work; Movies and Training Room come with their tasks.</summary>
+    /// <summary>The main menu: Continue, New Game, Load, Movies, Training Room, Settings and Quit.</summary>
     private void ShowMainMenu()
     {
         _picker.Hide();
@@ -904,6 +928,9 @@ public partial class Main : Node3D
         main.NewGameChosen += () => _menu.Push(SlotList(SlotPurpose.NewGame));
         main.ContinueChosen += ContinueGame;
         main.LoadChosen += () => _menu.Push(SlotList(SlotPurpose.Load));
+        main.MoviesChosen += () => _menu.Push(MoviesPage());
+        main.SetItemEnabled("training", true);
+        main.TrainingChosen += () => _menu.Push(TrainingPage());
         main.SetItemEnabled("settings", true);
         main.SettingsChosen += () => _menu.Push(SettingsPage(0, overPlay: false));
         main.QuitChosen += () => GetTree().Quit();
@@ -913,14 +940,77 @@ public partial class Main : Node3D
         _menu.Show(main);
     }
 
-    /// <summary>Continue and Load follow the slots: Continue names the slot it starts (Review Focus 4: only a slot whose last level the data has).</summary>
+    /// <summary>
+    /// Continue, Load and Movies follow the slots: Continue names the slot it starts (Review Focus 4: only a slot whose last
+    /// level the data has); Movies is enabled when it has something to show.
+    /// </summary>
     private void UpdateMainMenu()
     {
         if (_mainMenu is not { } main || _data is null) return;
         var levels = _data.LevelNumbers;
         var next = Slots.ContinueSlot(levels);
         bool canLoad = Slots.All.Any(s => s.State == SlotState.Ready && s.LoadList(levels, _args.UnlockAll).Count > 0);
-        main.SetAvailable(next is not null, next is null ? null : SlotText.Summary(next), canLoad, hasMovies: false);
+        main.SetAvailable(next is not null, next is null ? null : SlotText.Summary(next), canLoad, hasMovies: Movies().Count > 0);
+    }
+
+    /// <summary>The Movies list of the loaded data set (<see cref="MovieCatalog"/>): its videos and the openings of the levels reached in any slot.</summary>
+    private IReadOnlyList<MovieEntry> Movies()
+    {
+        if (_data is not { } data) return Array.Empty<MovieEntry>();
+        return MovieCatalog.Build(Slots.LevelsReached, data.LevelNumbers, name => File.Exists(Path.Combine(data.Folder, name)));
+    }
+
+    private MoviesScreen MoviesPage()
+    {
+        var screen = new MoviesScreen(Movies(), _lastMovie);
+        screen.Chosen += PlayMovie;
+        return screen;
+    }
+
+    private TrainingScreen TrainingPage()
+    {
+        var screen = new TrainingScreen(TrainingRooms.Levels(Slots.LevelsReached, _data?.LevelNumbers ?? Array.Empty<int>()), _lastTraining);
+        screen.Chosen += StartTraining;
+        return screen;
+    }
+
+    /// <summary>
+    /// A Movies entry: a video plays over the list (which stays, focused as it was); a level opening plays the level from
+    /// save point 0 with its scripts and nobody at the controls until its opening is over (<see cref="PlayMode.CutsceneEnded"/>).
+    /// </summary>
+    private void PlayMovie(MovieEntry movie)
+    {
+        if (_data is null) return;
+        _lastMovie = movie.Id;
+        GD.Print($"movies: {movie.Id}");
+        if (movie.Kind == MovieKind.Video)
+        {
+            IntroVideo.Play(this, _data.Folder, movie.Video!, () => GD.Print($"movies: {movie.Id} ended"));
+            return;
+        }
+        BeginMenuSession(PlayModeKind.Movie);
+        _ = LoadLevelAsync(movie.Level!.Value, play: true);
+    }
+
+    /// <summary>The Training Room in <paramref name="level"/>: no scripts, Normal, the sandbox keys; the pause menu's Quit returns to the list.</summary>
+    private void StartTraining(int level)
+    {
+        _lastTraining = level;
+        BeginMenuSession(PlayModeKind.Training);
+        _ = LoadLevelAsync(level, play: true);
+    }
+
+    /// <summary>
+    /// Play from the menus that is not a story game (the Training Room, a movie): Normal, no slot (a fresh memory store, so
+    /// <see cref="ActiveCheckpoints"/> writes nothing anywhere).
+    /// </summary>
+    private void BeginMenuSession(PlayModeKind kind)
+    {
+        _session = new PlaySession(kind, null, Difficulty.Normal);
+        _slotStore = null;
+        _memoryCheckpoints = new MemoryCheckpointStore();
+        _menuGame = true;
+        _menu.CloseAll();
     }
 
     /// <summary>
@@ -1070,12 +1160,15 @@ public partial class Main : Node3D
     }
 
     /// <summary>
-    /// Quit to main menu (the pause menu, the death screen, the end of the last level): Play stops (no sound, film, skip
-    /// or screen survives), the level is unloaded, the session is abandoned (nothing is written: the slot holds the game
-    /// up to its last save point), the main menu shows.
+    /// Quit to main menu (the pause menu, the death screen, the end of the last level, the end of a movie): Play stops (no
+    /// sound, film, skip or screen survives), the level is unloaded, the session is abandoned (nothing is written: the slot
+    /// holds the game up to its last save point), the main menu shows (with Movies or the Training Room over it when Play
+    /// came from there).
     /// </summary>
     private void QuitToMainMenu()
     {
+        // The Training Room and Movies return to their lists.
+        var from = _session?.Kind;
         _menu.CloseAll();
         StopPlay();
         UnloadLevel();
@@ -1085,6 +1178,8 @@ public partial class Main : Node3D
         _menuGame = false;
         _play.PauseMenuEnabled = _play.OffersQuit = false;
         ShowMainMenu();
+        if (from == PlayModeKind.Movie) _menu.Push(MoviesPage());
+        else if (from == PlayModeKind.Training) _menu.Push(TrainingPage());
     }
 
     /// <summary>Frees the shown level, its characters and their textures (the menu draws over nothing).</summary>
@@ -1133,6 +1228,7 @@ public partial class Main : Node3D
         playing &= !_play.ScreenOpen;
         // The sparring panel keeps the fight going but needs the mouse: a world click must not take it back.
         _play.MouseFree = _sparring.Visible;
+        _trainingHint.Visible = _play.Kind == PlayModeKind.Training && !_menu.Open && !_picker.Visible;
         if (!_args.Batch) Input.MouseMode = playing && !_sparring.Visible ? Input.MouseModeEnum.Captured : Input.MouseModeEnum.Visible;
     }
 

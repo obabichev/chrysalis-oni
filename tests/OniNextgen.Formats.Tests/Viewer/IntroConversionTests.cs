@@ -3,7 +3,7 @@ using OniNextgen.Game;
 
 namespace OniNextgen.Formats.Tests.Viewer;
 
-/// <summary>The intro video's conversion (R-VIDEO): its arguments, its temporary file, failures and the timeout.</summary>
+/// <summary>The videos' conversion (R-VIDEO; milestone 6: the intro and the outro): its arguments, its files, failures and the timeout.</summary>
 public class IntroConversionTests
 {
     [Fact]
@@ -23,6 +23,16 @@ public class IntroConversionTests
         Assert.NotEqual(a, b);
         Assert.StartsWith("/x/video/intro.ogv.", a);
         Assert.EndsWith(".ogv", a);
+    }
+
+    [Fact]
+    public void Every_video_has_its_own_cache_file_and_log_name()
+    {
+        Assert.Equal("intro.ogv", IntroConversion.CacheName("intro.bik"));
+        Assert.Equal("outro.ogv", IntroConversion.CacheName("outro.bik"));
+        Assert.Equal("outro.ogv", IntroConversion.CacheName("OUTRO.BIK"));
+        Assert.Equal("intro", IntroConversion.VideoName("/data/GameDataFolder/intro.bik"));
+        Assert.Equal("outro", IntroConversion.VideoName("outro.bik"));
     }
 
     /// <summary>A stand-in for ffmpeg: a shell script that runs <paramref name="body"/> with ffmpeg's arguments.</summary>

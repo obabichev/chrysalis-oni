@@ -247,3 +247,27 @@ controls.notice.pad_only	This column takes gamepad buttons, sticks and triggers.
 controls.notice.restored	Back to their defaults (they had no key): {0}.	Возвращены начальные клавиши (их не было): {0}.
 controls.notice.reset	Every control is back to its default.	Всё управление возвращено к начальному.
 controls.notice.pad_lost	The gamepad was disconnected: rebinding cancelled.	Геймпад отключён: назначение отменено.
+
+# Movies, the Training Room and the sparring panel (milestone 6 Task 10). Our own titles, never the data's.
+movies.title	Movies	Видеоролики
+movies.intro	Prologue	Пролог
+movies.outro	Epilogue	Эпилог
+movies.opening	{0}: the opening	{0}: вступление
+movies.video	Video	Видеоролик
+movies.scene	Level {0} · on the game engine	Уровень {0} · на движке игры
+movies.hint	Esc, Enter or the gamepad's Start or Back returns to this list	Esc, Enter, Start или Back на геймпаде — назад к списку
+movies.none	Start a story game: the openings of the levels you reach appear here	Начните игру: здесь появятся вступления пройденных уровней
+video.preparing	Preparing the video…	Подготовка видеоролика…
+training.title	Training room	Тренировочный зал
+training.note	Level 1 and every level reached in a slot · no scripts, no enemies	Уровень 1 и все уровни, пройденные в ячейках · без сценариев и врагов
+training.detail	Level {0}	Уровень {0}
+training.help_1	G: a sparring partner · X: clear them · [ ]: their class · P: passive · − =: aggression	G: спарринг-партнёр · X: убрать · [ ]: класс · P: пассивный · − =: агрессия
+training.help_2	B: weapon rack · F5: back to the start · F10: sparring panel · Esc: pause	B: стойка с оружием · F5: в начало · F10: панель спарринга · Esc: пауза
+sparring.title	Sparring partners	Спарринг-партнёры
+sparring.weapon	Weapon	Оружие
+sparring.own_weapon	its own weapon	своё оружие
+sparring.passive	Passive (stands and blocks, never attacks)	Пассивный (стоит и блокирует, не атакует)
+sparring.aggression	Aggression	Агрессия
+sparring.spawn	Spawn (G)	Вызвать (G)
+sparring.clear	Clear (X)	Убрать (X)
+sparring.close	F10 closes	F10 — закрыть

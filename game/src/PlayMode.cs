@@ -4,6 +4,8 @@ using System.Diagnostics;
 using System.Linq;
 using Godot;
 using OniNextgen.Formats.Domain;
+using OniNextgen.Game.Menus;
+using OniNextgen.Game.Saves;
 using OniNextgen.Simulation;
 using OniTexture = OniNextgen.Formats.Domain.Texture;
 
@@ -25,6 +27,10 @@ namespace OniNextgen.Game;
 /// R-SKIP-BUDGET: a fade to black over <see cref="SkipFadeTicks"/> ticks, then whole ticks for at most
 /// <see cref="SkipBudgetMs"/> of wall time per physics tick until the span ends, then a fade back in), and the events
 /// Main turns into checkpoint files and level transitions (<see cref="CheckpointSaved"/>, <see cref="LevelWon"/>).
+/// Milestone 6 Task 10: what Play is for (<see cref="Kind"/>): the sandbox keys (the sparring keys, B, F5) work only in
+/// the Training Room and developer runs; a level opening shown by Movies ignores the player's game input, ends when its
+/// opening is over (<see cref="OpeningWatch"/>) or on Esc, Enter or the pad's Start or Back, and raises
+/// <see cref="CutsceneEnded"/>.
 /// </summary>
 public partial class PlayMode : Node3D
 {
@@ -162,6 +168,25 @@ public partial class PlayMode : Node3D
     public bool PadInUse => _padDevice is not null;
 
     private int? _padDevice;
+
+    /// <summary>
+    /// What Play is for (milestone 6; set before <see cref="Start"/>): a story game, the Training Room, a movie (a level's
+    /// opening) or a developer run (the default: <c>--level</c>, <c>--dev</c> and every check).
+    /// </summary>
+    public PlayModeKind Kind { get; set; } = PlayModeKind.Developer;
+
+    /// <summary>The sandbox keys (the sparring keys, B's weapon rack, F5's respawn, F10's panel) work: the Training Room and developer runs.</summary>
+    public bool SandboxKeys => Kind is PlayModeKind.Training or PlayModeKind.Developer;
+
+    /// <summary>
+    /// A movie (<see cref="PlayModeKind.Movie"/>) is over, once: its opening ended (<see cref="OpeningWatch"/>: the
+    /// cutscene, the level's end, the time limit, or no opening at all) or the player left it (Esc, Enter, the pad's Start
+    /// or Back). Main returns to Movies.
+    /// </summary>
+    public event Action? CutsceneEnded;
+
+    private OpeningWatch? _opening;
+    private bool _movieEnded;
 
     /// <summary>The death screen offers "Quit to main menu" (<see cref="DeathQuitChosen"/>): Play started from the menus.</summary>
     public bool OffersQuit { get; set; }
@@ -373,6 +398,8 @@ public partial class PlayMode : Node3D
         _skip = SkipPhase.None;
         _skipRequested = _wonRaised = false;
         _lastContinue = null;
+        _opening = Kind == PlayModeKind.Movie ? new OpeningWatch() : null;
+        _movieEnded = false;
         var (at, facing) = options.PlayerStart ?? (_setup.Placement.Position, _setup.Facing);
         _startAt = at;
         _camera.Reset(Target(at), facing);
@@ -498,6 +525,7 @@ public partial class PlayMode : Node3D
         _skipRequested = false;
         _skipFade.Visible = false;
         _lastContinue = null;
+        _opening = null;
         _labels.Sync(null, 1);
         _aiDebug.Sync(null, 1);
         _built?.SyncNavigation(null, -1);
@@ -732,7 +760,7 @@ public partial class PlayMode : Node3D
             brain.Input = _script.Controls(_scriptTick, _camera.Yaw) with { Aim = aimRay };
             if (_script.Holds(_scriptTick, "objective")) _levelWorld.Text.ShowObjective();   // the O key
         }
-        else if (_console.Visible) brain.Input = new PlayerInput(0, 0, _camera.Yaw, Aim: aimRay);   // typing moves nobody
+        else if (_console.Visible || Kind == PlayModeKind.Movie) brain.Input = new PlayerInput(0, 0, _camera.Yaw, Aim: aimRay);   // typing (or a movie) moves nobody
         else
         {
             _swallowed.RemoveWhere(action => !Input.IsActionPressed(action));
@@ -858,6 +886,10 @@ public partial class PlayMode : Node3D
             _lastContinue = world.Flow.Continue;
             if (_lastContinue is { } saved) CheckpointSaved?.Invoke(saved);
         }
+        if (_opening is { } opening && opening.Update(new OpeningState(world.Tick, world.Cutscene.InCutscene, world.Cutscene.LetterboxOn,
+                world.InputLock.InputEnabled, world.Camera.Mode == CameraMode.Follow, world.Outcome == LevelOutcome.Playing)))
+            EndMovie($"its opening ended at tick {world.Tick} ({opening.EndedBy})");
+        if (Kind == PlayModeKind.Movie) return;   // a movie neither dies nor wins: it ends (above)
         if (world.Outcome == LevelOutcome.Lost && !_deathShown)
         {
             _deathShown = true;
@@ -869,6 +901,15 @@ public partial class PlayMode : Node3D
             _wonRaised = true;
             LevelWon?.Invoke();
         }
+    }
+
+    /// <summary>The movie is over (<see cref="CutsceneEnded"/>, once).</summary>
+    private void EndMovie(string why)
+    {
+        if (_movieEnded) return;
+        _movieEnded = true;
+        GD.Print($"movie: level {_levelWorld?.Data.Number}: {why}");
+        CutsceneEnded?.Invoke();
     }
 
     private void ChooseQuit()
@@ -932,7 +973,7 @@ public partial class PlayMode : Node3D
         _sound.Frozen = Paused || _modalShown;
         if (ScriptedLook is { } look && !Paused) _camera.Look(look);
         // The right stick (milestone 6, the ruling "Mouse and pad look"): the look_* actions' raw strength through PlayCamera's dead zone and speed.
-        if (!Paused && _script is null && _camera.Current && !ScreenOpen)
+        if (!Paused && _script is null && _camera.Current && !ScreenOpen && Kind != PlayModeKind.Movie)
             _camera.PadLook(new Vector2(Input.GetActionRawStrength(PlayInput.LookRight) - Input.GetActionRawStrength(PlayInput.LookLeft),
                 Input.GetActionRawStrength(PlayInput.LookDown) - Input.GetActionRawStrength(PlayInput.LookUp)), delta);
         if (Range is { } check && _world is not null && !Paused && DisplayServer.GetName() != "headless")
@@ -944,7 +985,8 @@ public partial class PlayMode : Node3D
     /// Mouse look and zoom while playing interactively; a click takes back a mouse released by focus loss, otherwise
     /// the left, middle and right buttons fire, fire the secondary mode and kick, and F punches (latched, so a press
     /// shorter than a tick still counts); F5 respawns; B lays out the weapon rack; O shows the objective, L the labels,
-    /// backquote the script console; Esc or Enter skip when a skip is offered (else Esc is left to Main).
+    /// backquote the script console; Esc or Enter skip when a skip is offered (else Esc is left to Main). Milestone 6
+    /// Task 10: F5, B and the sparring keys only where <see cref="SandboxKeys"/>; a movie takes only Esc, Enter, Start and Back.
     /// Milestone 6: the inputs are the player's bindings (the pad's Back skips too); Esc and the pad's Start are the fixed
     /// <see cref="PlayInput.Pause"/>: Esc skips when a skip is offered, otherwise both ask for the pause menu in Play from
     /// the menus (else Esc goes on to Main and Start does nothing).
@@ -952,6 +994,14 @@ public partial class PlayMode : Node3D
     public override void _UnhandledInput(InputEvent e)
     {
         if (_player is null || Paused || _script is not null || !_camera.Current || ScreenOpen) return;
+        if (Kind == PlayModeKind.Movie)
+        {
+            // A level opening as a movie (milestone 6): no game input; Esc, Enter or the pad's Start or Back leave it.
+            if (!e.IsActionPressed(PlayInput.Pause) && !e.IsActionPressed(PlayInput.Skip)) return;
+            EndMovie("left by the player");
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         bool captured = Input.MouseMode == Input.MouseModeEnum.Captured;
         if (e.IsActionPressed(PlayInput.Pause))
         {
@@ -968,8 +1018,8 @@ public partial class PlayMode : Node3D
         else if (e.IsActionPressed(PlayInput.AltFire)) _altFireClicked = true;
         else if (e.IsActionPressed(PlayInput.Punch)) _punchClicked = true;
         else if (e.IsActionPressed(PlayInput.Kick)) _kickClicked = true;
-        else if (e.IsActionPressed(PlayInput.Respawn)) RespawnPlayer();
-        else if (e.IsActionPressed(PlayInput.WeaponRack)) LayOutWeapons();
+        else if (e.IsActionPressed(PlayInput.Respawn) && SandboxKeys) RespawnPlayer();
+        else if (e.IsActionPressed(PlayInput.WeaponRack) && SandboxKeys) LayOutWeapons();
         else if (e.IsActionPressed(PlayInput.Objective)) _levelWorld?.Text.ShowObjective();
         else if (e.IsActionPressed(PlayInput.Labels)) LabelsVisible = !LabelsVisible;
         else if (e.IsActionPressed(PlayInput.ScriptConsoleKey)) _console.Open();
@@ -979,7 +1029,7 @@ public partial class PlayMode : Node3D
             if (_levelWorld is not { Cutscene.CanSkip: true } || SkipInProgress) return;
             _skipRequested = true;
         }
-        else if (!HandleSparringKey(e)) return;
+        else if (!SandboxKeys || !HandleSparringKey(e)) return;   // the sandbox keys: the Training Room and developer runs only
         GetViewport().SetInputAsHandled();
     }
 
