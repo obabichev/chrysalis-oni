@@ -28,8 +28,16 @@ public sealed record AiProfile(OnccAi Class, CombatProfile Combat, CharacterAler
     public float EnemyRange { get; init; } = DefaultEnemyRange;
 
     /// <summary>
+    /// R-Profiles: the MELE melee profile (ai.md §4.2): the placement's melee id (−1: none; an id that names no profile
+    /// warns and is none), else, without a placement, the class's default melee id (ruling "Profiles of characters
+    /// without a CHAR placement"; an id that names no profile is none).
+    /// </summary>
+    public MeleeProfile? Melee { get; init; }
+
+    /// <summary>
     /// The profile of <paramref name="character"/>: its class's AI block (<see cref="FighterSetup.Ai"/>) and, from its
-    /// CHAR placement, the combat profile (an unknown id warns once and uses <see cref="CombatProfile.BuiltIn"/>), alert,
+    /// CHAR placement, the combat profile (an unknown id warns once and uses <see cref="CombatProfile.BuiltIn"/>), the melee
+    /// profile (<see cref="Melee"/>), alert,
     /// pursuit, lost behaviour, alarm groups and flags. Characters without a placement (<c>chr_create</c>'s AISA
     /// setups) get the original's defaults [L]: <see cref="DefaultAlert"/>, <see cref="DefaultPursuit"/>, ReturnToJob,
     /// no alarm groups and the built-in combat profile (AISA setups name none). The enemy range is the placement's NEUT
@@ -43,13 +51,16 @@ public sealed record AiProfile(OnccAi Class, CombatProfile Combat, CharacterAler
         int seed = unchecked(world.Data.Number * 1_000_003 + id);
         if (character.Placement is not { } placement)
             return new AiProfile(ai, CombatProfile.BuiltIn, DefaultAlert[0], DefaultAlert[1], DefaultAlert[2], DefaultAlert[3],
-                DefaultPursuit, CharacterLostBehavior.ReturnToJob, 0, false, false, seed);
-        var combat = world.Data.CombatProfile(placement.CombatId,
-            m => world.Log.Report(new BslDiagnostic(BslSeverity.Warning, new SourcePos(character.Name, 0), m)));
+                DefaultPursuit, CharacterLostBehavior.ReturnToJob, 0, false, false, seed)
+            {
+                Melee = world.Data.MeleeProfiles.GetValueOrDefault(ai.DefaultMeleeId),
+            };
+        void Warn(string m) => world.Log.Report(new BslDiagnostic(BslSeverity.Warning, new SourcePos(character.Name, 0), m));
+        var combat = world.Data.CombatProfile(placement.CombatId, Warn);
         float range = world.Data.Characters.Neutrals.TryGetValue(placement.NeutralId, out var neutral) ? neutral.EnemyRange : DefaultEnemyRange;
         return new AiProfile(ai, combat, placement.InitialAlert, placement.MinimumAlert, placement.JobStartAlert,
             placement.InvestigateAlert, placement.Pursuit, placement.LostContact, placement.AlarmGroups, placement.NonCombatant,
-            placement.Omniscient, seed) { EnemyRange = range };
+            placement.Omniscient, seed) { EnemyRange = range, Melee = world.Data.MeleeProfile(placement.MeleeId, Warn) };
     }
 
     /// <summary>The pursuit mode for a contact of <paramref name="strength"/>; <paramref name="seen"/>: the AI is at least medium alert [L].</summary>

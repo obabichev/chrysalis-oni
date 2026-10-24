@@ -476,6 +476,47 @@ RunJumpForward, RollForward/Backward/Left/Right, SlideForward/Back/Left/Right; t
 K_Behind, RP_/RK_Front/Behind, P_FrontDisarm, P_BehindDisarm, P_FrontRifDisarm); a type the data does not use names
 itself `?<n>`. The level 1–4 placements use MELE ids −1, 0–6, 17, 18, 22, 23, 35, 36, 39, all present.
 
+**Move table (as built 5b-3, `MeleeMoveTable`; ruling "Moves in our inputs").** A move is carried out through our own
+input path, never by starting animations: attacks are punch/kick presses that `AttackInput` turns into the type, from
+a lookup state — standing P/K (Punch, Kick), PP/PPP/PPPP and KK/KKK/KKKF and PPK/PPKK/PPKKK/PPKKKKK as combo presses
+inside the combo window (Punch2–4, Kick2–3, Kick3Fw, PPK, PPKK, PPKKK, PPKKKK), PF/PL/PR/PB and KF/KL/KR/KB with the
+direction held, PD/KD with crouch held (PunchLow, KickLow); CS_P/CS_K rising from the crouch start (Punch, Kick from
+CrouchStart); C_P2, C_K1, C_K2 crouched (PunchLow, KickLow from Crouch: our crouched input makes only the low attacks),
+C_PF/C_KF crouched with forward; GETUP_KF (Kick) and GETUP_KB (GetupKickBack, back held) lying on the back (FallenFront
+when the class has none from FallenBack); R_P/R_K running (RunPunch, RunKick), RB_* running back, RL_*/RR_* sidestepping
+(the sidestep attacks), R_SLIDE crouch while running (CrouchForward: Konoko's slide, movement.md §6.3); J_P/J_K from
+Falling, JF_* from FallingForward, JB_K (KickBack) from FallingBack, JL_K/JR_K from FallingLeft/Right (the attack
+shortcuts start from the falling states). Throws are forward + punch/kick standing (running: the button while running);
+the type is the thrower's animation for the named side (ThrowForward*/ThrowBackward*, RunThrow*), disarms the plain
+throws of their side. Evades: rolls are crouch + direction standing (CrouchForward/Back/Left/Right), jumps jump +
+direction standing (Jump), RunJumpForward the jump while running, SlideForward crouch while running; our controller has
+no backward or side slide from a run, so SlideBack/Left/Right have no input. Positions are movement intents (Close*
+walk or run in, Run* and RunJump* run, Crouch and StartToCrouch crouch, JumpUp/JumpForward jump, Stand stands);
+maneuvers too (Advance, Retreat, circles, Pause, RandomStop), the Taunt plays the class's taunt, the GetUp* maneuvers
+are the plain get-ups from lying on the back (Run, RunBackwards, the standing turns).
+
+**Compiling a profile (as built 5b-3, `MeleeKit`, `MeleeKits`).** A profile is compiled against the AI's own class (the
+profile's class name is only what it was made for). For each move the class must be able to play what its input asks:
+the attack, throw or evade type from its lookup state (the first candidate of the class's lookup with the Combat
+varient), the crouch for crouching positions and the Crouch maneuver, the jump (from standing, or running for RunJump*)
+for jumping positions, the taunt, a get-up maneuver's get-up. A technique with a move the class lacks, a move type the
+table does not know, a SlideBack/Left/Right or BarabasWave (Barabas's own) is dropped; one warning per (profile,
+class) names every dropped technique with its first such move. Each kept technique gets its traits from its first
+damaging move (the first attack move with damage, or the first throw): damaging, throw (front/behind by the name),
+disarm, unblockable, staggers (stagger length > 0), block stun (stun ≥ 15), hits high/low (the parts' High/Low flags);
+dodge (an evade move), from fallen (its first move starts lying down), jumps; tokens are needed by damaging techniques
+and throws. Its figures: reach = the attack ring's largest sector within ±10° of the attack's direction (forward 0°,
+left 90°, back 180°, right 270°; the max reach when those sectors are empty; throws: the throw's distance), ideal range
+= reach + 3 (the target radius), first active frame, lead distance = the forward root motion up to that frame (already
+inside the ring's reach, which is measured from where the animation starts, combat.md §2), max damage = the largest
+part of its attacks or the throw's damage to the target. Kits are shared per (profile, class animation set). Levels 1–4
+(both sets, 49 (class, MELE id) pairs): thug_wh_* + 39 and thug_mfg_*/thug_air_* + 3 → 10 / 1 / 5, striker_easy_* + 2 →
+14 / 5 / 4, TCTF_lite_1 + 1 → 17 / 2 / 5, striker_med_* + 5 → 22 / 5 / 5, striker_hard_* + 6 → 26 / 5 / 5, ninjabot + 35
+→ 8 / 1 / 5, thug_wh_3/5 + 18 (NINJABOT_Train1) → 3 / 0 / 0, all usable; comguys + 4 drop their three slides (14 / 6 /
+3), mad_bomber + 17 its slide, barabus + 23 its Sonic Stomp (BarabasWave), the civilian classes SH_generic and
+bdfem_3/4 with Security_Guard (0) 7 of 10 strikes; every pair keeps at least 3 actions. An AI's profile: its placement's
+melee id (−1 none; an id naming no profile warns once and is none), else (no placement) its class's default melee id.
+
 ### 4.3 Dodging fire
 
 Live projectiles and firing spreads (a weapon's spread cone while it fires) are tracked; an AI in a spread's or a
@@ -752,7 +793,8 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
 - `Presentation/AwarenessMarks.cs` and the game's `HudMarks`/`AiDebugOverlay`: the "?"/"!" marks over enemies (setting
   `awareness_indicator`) and the F11 / `--ai-debug` overlay (cones, noise rings, alert · state · contact · clock).
 - `Level/Playthrough.cs`: the steps `wait aware` and `hold` of the ai-check (§2.4).
-- MELE decoded into `LevelData.MeleeProfiles` (5b-3 Task 1), not yet used. Read but unused: the CMBT range bands
+- MELE decoded into `LevelData.MeleeProfiles` (5b-3 Task 1), resolved per AI (`AiProfile.Melee`) and compiled per
+  class (`MeleeKit`, Task 2), not yet used in play. Read but unused: the CMBT range bands
   and behaviours, the ONGS difficulty factors (5b-3, 5b-4).
 - Registered `ai2_*`: spawn, dopath, setjobstate, setmovementmode, makeignoreplayer, passive/allpassive, doalarm,
   attack, takecontrol, active/inactive, tripalarm, setalert, lookatchar (5b-1), movetoflag (5b-2). Stubs: the rest.

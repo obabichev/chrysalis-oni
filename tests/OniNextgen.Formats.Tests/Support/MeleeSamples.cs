@@ -1,0 +1,53 @@
+using OniNextgen.Formats.Templates;
+
+namespace OniNextgen.Formats.Tests.Support;
+
+/// <summary>
+/// Synthetic MELE profiles, techniques and moves for the melee AI tests (ai.md §4.2). Moves are named as the OniSplit
+/// export names them; parameters as stored (positions min run-in, max run-in, tolerance; maneuvers their duration in
+/// seconds first). Compile them against <see cref="CombatAnimations.Konoko"/> or a set made from it.
+/// </summary>
+public static class MeleeSamples
+{
+    public static MeleeMove Move(MeleeMoveKind kind, string name, float p0 = 0, float p1 = 0, float p2 = 0) =>
+        MeleeMoveNames.TryParse(kind, name, out int type) ? new MeleeMove(kind, type, p0, p1, p2)
+            : throw new ArgumentException($"no {kind} move named {name}");
+
+    /// <summary>Position Close<paramref name="side"/>: walks or runs in until the run-in band.</summary>
+    public static MeleeMove Close(float min = 0, float max = 15, float tolerance = 5, string side = "Forward") =>
+        Move(MeleeMoveKind.Position, "Close" + side, min, max, tolerance);
+
+    /// <summary>Position Run<paramref name="side"/>: runs in until the run-in band (running attacks).</summary>
+    public static MeleeMove Run(float min, float max, float tolerance, string side = "Forward") =>
+        Move(MeleeMoveKind.Position, "Run" + side, min, max, tolerance);
+
+    /// <summary>A position without parameters: Crouch, Stand, StartToCrouch, JumpUp, JumpForward.</summary>
+    public static MeleeMove Position(string name) => Move(MeleeMoveKind.Position, name);
+
+    public static MeleeMove Attack(string name) => Move(MeleeMoveKind.Attack, name);
+
+    public static MeleeMove Throw(string name) => Move(MeleeMoveKind.Throw, name);
+
+    public static MeleeMove Evade(string name) => Move(MeleeMoveKind.Evade, name);
+
+    public static MeleeMove Pause(float seconds) => Move(MeleeMoveKind.Maneuver, "Pause", seconds);
+
+    public static MeleeMove RandomStop(float chance) => Move(MeleeMoveKind.Maneuver, "RandomStop", chance);
+
+    public static MeleeMove Taunt(float seconds) => Move(MeleeMoveKind.Maneuver, "Taunt", seconds);
+
+    public static MeleeMove Circle(bool left, float seconds, float minAngle, float maxAngle) =>
+        Move(MeleeMoveKind.Maneuver, left ? "CircleLeft" : "CircleRight", seconds, minAngle, maxAngle);
+
+    public static MeleeMove Retreat(float seconds, float maxRange, float threshold) => Move(MeleeMoveKind.Maneuver, "Retreat", seconds, maxRange, threshold);
+
+    public static MeleeMove Advance(float seconds, float minRange, float threshold) => Move(MeleeMoveKind.Maneuver, "Advance", seconds, minRange, threshold);
+
+    /// <summary>A technique of importance 10 without flags or repeat delay.</summary>
+    public static MeleeTechnique Technique(string name, int weight, params MeleeMove[] moves) =>
+        new(name, MeleeTechniqueFlags.None, weight, 10, 0, moves);
+
+    /// <summary>A profile with MELE 39's numbers (THUG_Wh: notice 100, dodge 10 + 25 up to 30, block 25 / 10, its guard multipliers, dazed 60–100), the given actions and no reactions or spacing.</summary>
+    public static MeleeProfile Profile(params MeleeTechnique[] actions) => new(39, "THUG_Wh", "thug_wh_1", 100, 10, 25, 30, 25, 10,
+        new MeleeWeights(2, 0.5f, 1.5f, 1.2f, 0.7f, 0.5f, 2), 60, 100, actions, Array.Empty<MeleeTechnique>(), Array.Empty<MeleeTechnique>());
+}

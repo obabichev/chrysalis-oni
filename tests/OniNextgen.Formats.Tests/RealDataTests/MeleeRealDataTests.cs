@@ -192,4 +192,75 @@ public class MeleeRealDataTests
             Assert.Equal("THUG_Wh", level.MeleeProfile(39, warnings.Add)!.Name);
         }
     }
+
+    /// <summary>
+    /// Every (class, MELE id) pair the level 1–4 placements use (melee id −1 aside), compiled against the class's own
+    /// animations (ai.md §4.2 "Compiling a profile"): usable actions / reactions / spacing and the dropped techniques.
+    /// </summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Every_level_1_to_4_class_compiles_its_profiles()
+    {
+        foreach (var (_, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var armory = Armory.Load(data);
+            var kits = new SortedDictionary<string, (MeleeKit Kit, List<string> Warnings)>(StringComparer.Ordinal);
+            foreach (int n in new[] { 1, 2, 3, 4 })
+            {
+                using var level = LevelDataLoader.Load(data, n, armory, new LevelDataOptions(Scripts: false));
+                foreach (var p in level.Placements.Where(p => !p.IsPlayer && p.MeleeId != -1))
+                {
+                    string key = $"{p.ClassName} {p.MeleeId}";
+                    if (kits.ContainsKey(key)) continue;
+                    var warnings = new List<string>();
+                    kits[key] = (MeleeKit.Compile(level.MeleeProfiles[p.MeleeId], level.Classes[p.ClassName].Moves, warnings.Add), warnings);
+                }
+            }
+            string Counts(string key) => kits[key] is var (k, _) ? $"{k.Actions.Count}/{k.Reactions.Count}/{k.Spacing.Count} -{k.Dropped}" : "";
+
+            Assert.Equal(49, kits.Count);
+            Assert.All(kits.Values, k => Assert.NotEmpty(k.Kit.Actions));
+            Assert.Equal("10/1/5 -0", Counts("thug_wh_1 39"));
+            Assert.Equal("3/0/0 -0", Counts("thug_wh_3 18"));
+            Assert.Equal("14/5/4 -0", Counts("striker_easy_1 2"));
+            Assert.Equal("10/1/5 -0", Counts("thug_mfg_1 3"));
+            Assert.Equal("17/2/5 -0", Counts("TCTF_lite_1 1"));
+            Assert.Equal("8/1/5 -0", Counts("ninjabot 35"));
+            Assert.Equal("22/5/5 -0", Counts("striker_med_1 5"));
+            Assert.Equal("26/5/5 -0", Counts("striker_hard_1 6"));
+            Assert.Equal("14/6/3 -3", Counts("comguy_1 4"));
+            Assert.Equal("melee profile 4 COMGUY: dropped 3 technique(s) the class cannot perform: 'Slide' (SlideForward), 'Slide Left' (SlideLeft), 'Slide Right' (SlideRight)",
+                Assert.Single(kits["comguy_1 4"].Warnings));
+            Assert.Equal("14/6/5 -1", Counts("mad_bomber 17"));
+            Assert.Equal("23/3/0 -1", Counts("barabus 23"));
+            Assert.Contains("'Sonic Stomp' (BarabasWave)", kits["barabus 23"].Warnings[0]);
+            Assert.Equal("3/1/4 -7", Counts("SH_generic 0"));   // a civilian class with the guard profile: none of its strikes
+            Assert.Equal("10/1/4 -0", Counts("bd_1 0"));
+            var dropping = kits.Where(k => k.Value.Kit.Dropped > 0).Select(k => k.Key).ToList();
+            Assert.Equal(new[] { "SH_generic 0", "barabus 23", "bdfem_3 0", "bdfem_4 0", "comguy_1 4", "comguy_2 4", "comguy_3 4", "mad_bomber 17" }, dropping);
+            Assert.All(kits.Values, k => Assert.True(k.Warnings.Count == (k.Kit.Dropped > 0 ? 1 : 0)));
+        }
+    }
+
+    /// <summary>The level 1 AIs' melee profiles by their placements' ids (ai.md §1.1): −1 is none, with no warnings.</summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Placements_resolve_their_melee_profile()
+    {
+        foreach (var (_, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            using var level = LevelDataLoader.Load(data, 1, Armory.Load(data), new LevelDataOptions(Scripts: false));
+            var collision = BoxCollisionWorld.Flat(level.Player!.Placement.Position.Y);
+            var world = new LevelWorld(level, collision, collision, new LevelWorldOptions { Scripts = false });
+            world.Start();
+            foreach (var p in level.Placements.Where(p => !p.IsPlayer)) world.Characters.Spawn(p.Name, force: true);
+            var ais = world.Ai.Ais.ToList();
+
+            Assert.All(ais, a => Assert.Equal(a.Character.Placement!.MeleeId, a.Brain.Ai.Profile.Melee?.Id ?? -1));
+            Assert.Equal("-1×5, 0×4, 1×6, 2×14, 4×1, 18×3, 22×1, 35×5, 39×18",
+                string.Join(", ", ais.GroupBy(a => a.Brain.Ai.Profile.Melee?.Id ?? -1).OrderBy(g => g.Key).Select(g => $"{g.Key}×{g.Count()}")));
+            Assert.Same(level.MeleeProfiles[39], ais.First(a => a.Character.Placement!.MeleeId == 39).Brain.Ai.Profile.Melee);
+            Assert.DoesNotContain(world.Log.Diagnostics, d => d.Message.Contains("melee profile"));
+        }
+    }
 }
