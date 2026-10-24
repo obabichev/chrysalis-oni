@@ -27,7 +27,7 @@ public partial class PlayCamera : Node3D
     public const float MinDistance = 1f, MaxDistance = 8f;
     public const float MouseSensitivity = 0.003f;
 
-    /// <summary>The gameplay camera's vertical field of view (degrees).</summary>
+    /// <summary>The gameplay camera's vertical field of view (degrees): the default of <see cref="FieldOfView"/>.</summary>
     public const float GameplayFieldOfView = 70f;
 
     /// <summary>How fast the orbit point catches up with the target, per second (horizontal, vertical).</summary>
@@ -65,6 +65,7 @@ public partial class PlayCamera : Node3D
     };
     private readonly Camera3D _camera = new() { Name = "Camera", Near = 0.05f, Far = 2000f, Fov = GameplayFieldOfView };
     private bool _placed;
+    private float _fieldOfView = GameplayFieldOfView;
     private float _aimBlend;
     // The applied side offset (smoothed) and the sideways sweep's free distance at the last arm update.
     private float _side, _sideFree = float.MaxValue;
@@ -214,7 +215,7 @@ public partial class PlayCamera : Node3D
             {
                 _directed = false;
                 _camera.Transform = Transform3D.Identity;
-                _camera.Fov = GameplayFieldOfView;
+                _camera.Fov = FieldOfView;
                 UpdateArm();
             }
             var at = _camera.GlobalPosition / OniSpace.Scale;
@@ -242,8 +243,22 @@ public partial class PlayCamera : Node3D
         var u = new Vector3(upward.X, upward.Y, upward.Z);
         if (f.LengthSquared() < 1e-8f || u.LengthSquared() < 1e-8f || f.Cross(u).LengthSquared() < 1e-8f) return false;
         _camera.GlobalTransform = new Transform3D(Basis.LookingAt(f.Normalized(), u.Normalized()), new Vector3(origin.X, origin.Y, origin.Z));
-        _camera.Fov = director.FieldOfView ?? GameplayFieldOfView;
+        _camera.Fov = director.FieldOfView ?? FieldOfView;
         return false;
+    }
+
+    /// <summary>
+    /// The gameplay camera's vertical field of view in degrees (milestone 6, <c>[video] fov</c>; set at once, also while a
+    /// cutscene camera shows, which keeps its own). A director pose without a field of view uses it too.
+    /// </summary>
+    public float FieldOfView
+    {
+        get => _fieldOfView;
+        set
+        {
+            _fieldOfView = value;
+            if (!_directed) _camera.Fov = value;
+        }
     }
 
     /// <summary>Excludes the character's own body from the arm's cast (replaces the body of an earlier Play).</summary>

@@ -1,4 +1,6 @@
+using System;
 using Godot;
+using OniNextgen.Game.Menus;
 
 namespace OniNextgen.Game;
 
@@ -11,7 +13,12 @@ namespace OniNextgen.Game;
 /// marks (5b-1) and the classic bitmap font (R-OniFont); play: the original's automatic reload on a press on an empty
 /// magazine (R-ManualReload).
 /// Milestone 6: the menus' language (<c>[text] language</c>: <c>en</c>, <c>ru</c>, or empty to follow the OS); whether the
-/// intro video has been seen (<c>[play] intro_seen</c>: it plays once).
+/// intro video has been seen (<c>[play] intro_seen</c>: it plays once); the subtitles' size (<c>[text] subtitle_size</c>,
+/// 0.75–1.5); the video settings (<c>[video]</c>: <c>mode</c> windowed / borderless / fullscreen, <c>width</c> and
+/// <c>height</c> of the window, 0 = the project's 1600 × 900, <c>vsync</c>, <c>max_fps</c>, 0 = no limit, and <c>fov</c>,
+/// the gameplay camera's vertical field of view, 50–100°), applied in interactive runs only (VideoApplier).
+/// <see cref="Save"/> raises <see cref="Changed"/>: the settings screen saves every change at once and Main applies it.
+/// A run with <c>--settings=FILE</c> keeps them in that file; a batch run without it never writes (<see cref="Persist"/>).
 /// </summary>
 public sealed class Settings
 {
@@ -52,6 +59,31 @@ public sealed class Settings
     /// <summary>The intro video has played or been skipped once (milestone 6, the ruling "Boot flow"): it does not play again.</summary>
     public bool IntroSeen { get; set; }
 
+    /// <summary>The subtitles' font size × this (the ruling "Subtitles": 0.75–1.5; messages and consoles keep theirs).</summary>
+    public float SubtitleSize { get; set; } = 1;
+
+    /// <summary>The ruling "Video": how the window is shown, its size (0 × 0 = the project default), vsync, the frame-rate limit (0 = none) and the gameplay FOV.</summary>
+    public WindowModeSetting WindowMode { get; set; }
+
+    public int WindowWidth { get; set; }
+
+    public int WindowHeight { get; set; }
+
+    public bool Vsync { get; set; } = true;
+
+    public int MaxFps { get; set; }
+
+    public float FieldOfView { get; set; } = VideoOptions.DefaultFov;
+
+    /// <summary>Raised by <see cref="Save"/> (also when nothing is written): whoever applies settings re-reads them.</summary>
+    public event Action? Changed;
+
+    /// <summary>The settings file (Godot path or absolute): <c>user://settings.cfg</c>, or <c>--settings=FILE</c>.</summary>
+    public string Path { get; private set; } = FilePath;
+
+    /// <summary><see cref="Save"/> writes the file (false: a batch run without <c>--settings</c>, which never touches the player's settings).</summary>
+    public bool Persist { get; private set; } = true;
+
     public const float DefaultHudScale = 0.6f, MinHudScale = 0.3f, MaxHudScale = 1.5f;
 
     private bool? _savedClassic, _savedMirror;
@@ -72,11 +104,14 @@ public sealed class Settings
     }
     public string? TextEncoding { get; set; }
 
-    public static Settings Load()
+    public static Settings Load() => Load(null, persist: true);
+
+    /// <summary>Reads <paramref name="path"/> (null: <c>user://settings.cfg</c>); <paramref name="persist"/> false makes <see cref="Save"/> write nothing.</summary>
+    public static Settings Load(string? path, bool persist)
     {
-        var settings = new Settings();
+        var settings = new Settings { Path = path ?? FilePath, Persist = persist };
         var config = new ConfigFile();
-        if (config.Load(FilePath) == Error.Ok)
+        if (config.Load(settings.Path) == Error.Ok)
         {
             var folder = config.GetValue("data", "folder", "").AsString();
             settings.DataFolder = folder.Length > 0 ? folder : null;
@@ -97,6 +132,14 @@ public sealed class Settings
             var language = config.GetValue("text", "language", "").AsString().Trim().ToLowerInvariant();
             settings.Language = Localization.StringTable.ParseSetting(language) is null ? "" : language;
             settings.IntroSeen = config.GetValue("play", "intro_seen", false).AsBool();
+            settings.SubtitleSize = VideoOptions.ClampSubtitleSize((float)config.GetValue("text", "subtitle_size", 1f).AsDouble());
+            settings.WindowMode = VideoOptions.ParseMode(config.GetValue("video", "mode", "windowed").AsString());
+            int width = config.GetValue("video", "width", 0).AsInt32(), height = config.GetValue("video", "height", 0).AsInt32();
+            bool sized = width >= 320 && height >= 200 && width <= 16384 && height <= 16384;
+            (settings.WindowWidth, settings.WindowHeight) = sized ? (width, height) : (0, 0);
+            settings.Vsync = config.GetValue("video", "vsync", true).AsBool();
+            settings.MaxFps = Math.Clamp(config.GetValue("video", "max_fps", 0).AsInt32(), 0, 1000);
+            settings.FieldOfView = VideoOptions.ClampFov((float)config.GetValue("video", "fov", VideoOptions.DefaultFov).AsDouble());
         }
         return settings;
     }
@@ -120,7 +163,15 @@ public sealed class Settings
         config.SetValue("play", "auto_reload", AutoReload);
         config.SetValue("text", "language", Language);
         config.SetValue("play", "intro_seen", IntroSeen);
-        config.Save(FilePath);
+        config.SetValue("text", "subtitle_size", SubtitleSize);
+        config.SetValue("video", "mode", VideoOptions.ModeName(WindowMode));
+        config.SetValue("video", "width", WindowWidth);
+        config.SetValue("video", "height", WindowHeight);
+        config.SetValue("video", "vsync", Vsync);
+        config.SetValue("video", "max_fps", MaxFps);
+        config.SetValue("video", "fov", FieldOfView);
+        if (Persist && config.Save(Path) is var error && error != Error.Ok) GD.PushWarning($"settings: {Path} not written: {error}");
+        Changed?.Invoke();
     }
 
     private static float Volume(ConfigFile config, string key) => Mathf.Clamp((float)config.GetValue("audio", key, 1f).AsDouble(), 0, 2);

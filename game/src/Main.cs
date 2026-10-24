@@ -36,7 +36,7 @@ public partial class Main : Node3D
     /// </summary>
     private const double BatchTimeoutSeconds = 180;
 
-    private readonly Settings _settings = Settings.Load();
+    private readonly Settings _settings;
     private readonly ViewerArgs _args = ViewerArgs.Parse(OS.GetCmdlineUserArgs());
     private readonly Bookmarks _bookmarks = new();
     private GameData? _data;
@@ -94,6 +94,12 @@ public partial class Main : Node3D
     // Uploads of the current level's characters; cleared and disposed when the level (or its characters) is unloaded.
     private Dictionary<OniTexture, ImageTexture> _characterTextures = new();
 
+    /// <summary>
+    /// The settings: <c>--settings=FILE</c>, else <c>user://settings.cfg</c>; a batch run without <c>--settings</c> reads
+    /// the player's file but never writes it (milestone 6: checks and screenshots leave the player's settings alone).
+    /// </summary>
+    public Main() => _settings = Settings.Load(_args.SettingsFile, persist: _args.SettingsFile is not null || !_args.Batch);
+
     public override void _Ready()
     {
         RenderingServer.SetDebugGenerateWireframes(true);
@@ -128,6 +134,10 @@ public partial class Main : Node3D
         // --classic-font and --hud-mirror override the settings for this run only (never saved).
         _settings.OverrideForRun(_args.ClassicFont, _args.HudMirror);
         UiFonts.Classic = _settings.ClassicBitmapFont;
+        // The video settings (milestone 6): at start and on every change, in interactive runs only (batch runs keep the
+        // project's window, vsync, no frame-rate limit and the 70° camera, so screenshots and FPS checks stay as they were).
+        _settings.Changed += ApplySettings;
+        ApplySettings();
         _play.Hud.HelpShown = _args.HudHelp;
         _play.ScreensChanged += UpdatePlayFocus;
         // The death screen: retry from the level's latest save point, or restart it (a new level world either way).
@@ -817,7 +827,8 @@ public partial class Main : Node3D
     {
         _picker.Hide();
         var id = MenuScreenId.Main;
-        if (_args.Menu is { } name && !MenuScreenIds.TryParse(name, out id, out _))
+        int tab = 0;
+        if (_args.Menu is { } name && !MenuScreenIds.TryParse(name, out id, out tab))
             GD.PushWarning($"--menu={name}: no such screen; showing the main menu");
         if (id == MenuScreenId.Test) _menu.Show(new WidgetTestScreen());
         else ShowMainMenu();
@@ -846,6 +857,9 @@ public partial class Main : Node3D
                 slots.AskDelete(1);
                 break;
             }
+            case MenuScreenId.Settings:
+                _menu.Push(SettingsPage(tab, overPlay: false));
+                break;
             case MenuScreenId.Pause:
                 GD.PushWarning("--menu=pause needs --level=N --play");
                 break;
@@ -861,16 +875,17 @@ public partial class Main : Node3D
     {
         if (_menuArgApplied || _args.Menu is not { } name || !_play.Active) return;
         _menuArgApplied = true;
-        if (!MenuScreenIds.TryParse(name, out var id, out _) || id is not (MenuScreenId.Pause or MenuScreenId.Help))
+        if (!MenuScreenIds.TryParse(name, out var id, out int tab) || id is not (MenuScreenId.Pause or MenuScreenId.Help or MenuScreenId.Settings))
         {
-            GD.PushWarning($"--menu={name}: only pause and help open over Play");
+            GD.PushWarning($"--menu={name}: only pause, help and settings open over Play");
             return;
         }
         ShowPauseMenu();
         if (id == MenuScreenId.Help) _menu.Push(new HelpScreen(overPlay: true));
+        if (id == MenuScreenId.Settings) _menu.Push(SettingsPage(tab, overPlay: true));
     }
 
-    /// <summary>The main menu: New Game, Continue, Load and Quit work; Movies, Training Room and Settings come with their tasks.</summary>
+    /// <summary>The main menu: New Game, Continue, Load, Settings and Quit work; Movies and Training Room come with their tasks.</summary>
     private void ShowMainMenu()
     {
         _picker.Hide();
@@ -879,6 +894,8 @@ public partial class Main : Node3D
         main.NewGameChosen += () => _menu.Push(SlotList(SlotPurpose.NewGame));
         main.ContinueChosen += ContinueGame;
         main.LoadChosen += () => _menu.Push(SlotList(SlotPurpose.Load));
+        main.SetItemEnabled("settings", true);
+        main.SettingsChosen += () => _menu.Push(SettingsPage(0, overPlay: false));
         main.QuitChosen += () => GetTree().Quit();
         // Continue and Load before the menu opens, so an enabled Continue takes the first focus.
         _mainMenu = main;
@@ -994,9 +1011,26 @@ public partial class Main : Node3D
             _play.Level?.Text.ShowObjective();   // as the O key: the level's own objective text
         };
         pause.Help += () => _menu.Push(new HelpScreen(overPlay: true));
+        pause.SetItemEnabled("settings", true);
+        pause.Settings += () => _menu.Push(SettingsPage(0, overPlay: true));
         pause.QuitToMenu += () => _menu.Push(Confirm.Ask("pause.quit_title", "pause.quit_body", QuitToMainMenu));
         _menu.Show(pause);
         UpdatePlayFocus();   // the world, its sound and films freeze; the mouse is freed
+    }
+
+    /// <summary>The settings screen on <paramref name="tab"/>; over a story game it shows that game's difficulty.</summary>
+    private SettingsScreen SettingsPage(int tab, bool overPlay) =>
+        new(_settings, _play.Active && _session is { Kind: PlayModeKind.Story, SlotNumber: not null } session ? session.Difficulty : null, overPlay, tab);
+
+    /// <summary>
+    /// A setting changed (or the settings were saved): the window, vsync, the frame-rate limit and the gameplay camera's
+    /// field of view follow at once in an interactive run (volumes, subtitles and the HUD read the settings themselves).
+    /// </summary>
+    private void ApplySettings()
+    {
+        if (_args.Batch) return;
+        VideoApplier.Apply(_settings);
+        _play.Camera.FieldOfView = _settings.FieldOfView;
     }
 
     /// <summary>

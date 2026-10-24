@@ -312,4 +312,14 @@ public class ViewerArgsTests
     {
         Assert.Null(ViewerArgs.Parse(new[] { arg }).Slot);
     }
+
+    [Fact]
+    public void Settings_file_flag_parses_and_is_not_a_batch_flag()
+    {
+        var args = ViewerArgs.Parse(new[] { "--settings=/tmp/oni check/settings.cfg", "--menu=settings-video" });
+        Assert.Equal("/tmp/oni check/settings.cfg", args.SettingsFile);
+        Assert.False(args.Batch);
+        Assert.Null(ViewerArgs.Parse(Array.Empty<string>()).SettingsFile);
+        Assert.Null(ViewerArgs.Parse(new[] { "--settings=" }).SettingsFile);
+    }
 }

@@ -143,3 +143,43 @@ level.13.title	Dreamscape	Мир снов
 level.14.title	Mind lab	Лаборатория разума
 level.18.title	Headquarters under siege	Штаб в осаде
 level.19.title	Fortress	Крепость
+
+# The settings screen (milestone 6 Task 7).
+settings.title	Settings	Настройки
+settings.tab.controls	Controls	Управление
+settings.tab.audio	Audio	Звук
+settings.tab.gameplay	Gameplay	Игра
+settings.tab.video	Video	Видео
+settings.hint	Tab, Shift+Tab or LB, RB: switch tabs · Changes apply and are saved at once	Tab, Shift+Tab или LB, RB: вкладки · Изменения применяются и сохраняются сразу
+settings.controls.note	Rebinding the keys and the gamepad will be here.\nThe pause menu's Controls page lists the current keys.	Здесь появится переназначение клавиш и геймпада.\nТекущие клавиши — на странице «Управление» в меню паузы.
+settings.audio.master	Master volume	Общая громкость
+settings.audio.music	Music	Музыка
+settings.audio.effects	Effects	Эффекты
+settings.audio.voice	Voices	Голоса
+settings.audio.subtitles	Subtitles	Субтитры
+settings.audio.subtitle_size	Subtitle size	Размер субтитров
+settings.gameplay.language	Language	Язык
+settings.language.auto	System language	Язык системы
+settings.language.en	English	English
+settings.language.ru	Русский	Русский
+settings.gameplay.difficulty	Difficulty of this game	Сложность этой игры
+settings.gameplay.no_slot	—	—
+settings.gameplay.auto_reload	Reload on an empty trigger	Перезарядка при пустом магазине
+settings.gameplay.awareness	Enemy awareness marks	Метки внимания врагов
+settings.gameplay.enemy_bars	Enemy health bars	Полоски здоровья врагов
+settings.gameplay.target_marker	Objective marker	Маркер цели
+settings.gameplay.hud_mirror	Mirror the HUD	Зеркальный интерфейс
+settings.gameplay.hud_scale	HUD size	Размер интерфейса
+settings.video.mode	Display	Режим экрана
+settings.video.windowed	Window	В окне
+settings.video.borderless	Borderless full screen	Полный экран без рамки
+settings.video.fullscreen	Exclusive full screen	Исключительный полный экран
+settings.video.resolution	Window size	Размер окна
+settings.video.vsync	Vertical sync	Вертикальная синхронизация
+settings.video.max_fps	Frame-rate limit	Ограничение частоты кадров
+settings.video.fps_none	No limit	Без ограничения
+settings.video.fps_60	60 FPS	60 кадров/с
+settings.video.fps_120	120 FPS	120 кадров/с
+settings.video.fps_144	144 FPS	144 кадра/с
+settings.video.fps_240	240 FPS	240 кадров/с
+settings.video.fov	Field of view	Угол обзора

@@ -65,6 +65,8 @@ namespace OniNextgen.Game;
 /// keeps the slots in memory and writes nothing); --slot=1..3 with --level plays from that slot's game (its continues, so
 /// --from-save starts from them, its difficulty, and the slot is written as in a game from the menus); --unlock-all lists
 /// the start of every level of the data set in Load (a debug aid).
+/// Settings (milestone 6): --settings=FILE reads and writes the settings in FILE instead of the game's user://settings.cfg
+/// (checks use a throw-away file); a batch run without it reads the user's settings but never writes them.
 /// Pure C# (no Godot types) so the tests can compile it.
 /// </summary>
 public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels, float[]? Camera = null, string? Screenshot = null,
@@ -77,7 +79,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     bool NoIntro = false, bool KeepModals = false, bool Labels = false, string? Playthrough = null, bool NoOverlay = false,
     bool HudHelp = false, bool KeepConsolesOnly = false, bool ClassicFont = false, bool HudMirror = false, bool AiDebug = false,
     bool ShowNavGrid = false, string? Language = null, string? Menu = null, bool Dev = false, Difficulty? Difficulty = null,
-    string? SaveRoot = null, int? Slot = null, bool UnlockAll = false)
+    string? SaveRoot = null, int? Slot = null, bool UnlockAll = false, string? SettingsFile = null)
 {
     /// <summary>--exec: BSL lines and the world tick before which each runs (never null after <see cref="Parse"/>).</summary>
     public IReadOnlyList<(int Tick, string Line)> Exec { get; init; } = Exec ?? Array.Empty<(int, string)>();
@@ -111,6 +113,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
         string? screenshot = null, character = null, animation = null, input = null, duel = null;
         string? range = null, weapon = null, partnerWeapon = null, playthrough = null, language = null, menu = null, saveRoot = null;
         Difficulty? difficulty = null;
+        string? settingsFile = null;
         float? aggression = null;
         var exec = new List<(int Tick, string Line)>();
         foreach (var arg in args)
@@ -225,13 +228,15 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 slot = slotNumber;
             else if (arg == "--unlock-all")
                 unlockAll = true;
+            else if (arg.StartsWith("--settings=", StringComparison.Ordinal) && arg.Length > "--settings=".Length)
+                settingsFile = arg["--settings=".Length..];
         }
         return new ViewerArgs(level, exitAfterLoad, printLevels, camera, screenshot, character, animation, frame, orbit, settle,
             collision, play || range is not null || scriptCheck is not null || playthrough is not null, input, spawn, look, flipLift,
             duel, aggression, passive,
             range, weapon, partnerWeapon, partners, freezeOrbit, weaponFade, layOutWeapons, noScripts, scriptTrace, fromSave, scriptCheck,
             exec.Count == 0 ? null : exec, mute, noIntro, keepModals, labels, playthrough, noOverlay, hudHelp, consolesOnly, classicFont, hudMirror,
-            aiDebug, navGrid, language, menu, dev, difficulty, saveRoot, slot, unlockAll);
+            aiDebug, navGrid, language, menu, dev, difficulty, saveRoot, slot, unlockAll, settingsFile);
     }
 
     private static float[]? ParseFloats(string text, int count)
