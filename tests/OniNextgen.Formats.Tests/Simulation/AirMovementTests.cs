@@ -225,6 +225,72 @@ public class AirMovementTests
         Assert.Equal(22 - 1.85f * 10.14f, peak, 2);   // the capsule top (1.85 × the Fly pelvis height) touches the ceiling
     }
 
+    /// <summary>
+    /// A crate 11 high (z 0..22) with a wall 5 units behind its south edge (z ≤ −5): the gap is narrower than her
+    /// capsule (7), as at the level 1 laser-room crate. Walking off the south edge into the gap must not leave her
+    /// hanging in the air on the crate's edge (playtest 3: "stuck in the corner").
+    /// </summary>
+    private static BoxCollisionWorld CrateByAWall() => BoxCollisionWorld.Flat()
+        .Add(new Vector3(-20, 0, 0), new Vector3(20, 11, 22))
+        .Add(new Vector3(-50, 0, -15), new Vector3(50, 60, -5));
+
+    [Fact]
+    public void Jumping_into_a_gap_narrower_than_her_lands_her_on_the_crate_edge()
+    {
+        var d = new ControllerDriver(MoveAnimations.Konoko(), CrateByAWall(), new Vector3(0, 11, 21), MathF.PI);
+        d.Run(Move(South), 24).Run(Move(South, jump: true), 1);
+        d.RunUntil(Move(South), c => !c.OnFloor, limit: 20);
+        float lowest = float.MaxValue;
+        int air = d.RunUntil(Move(South), c =>
+        {
+            if (c.Position.Z < 0) lowest = MathF.Min(lowest, c.Position.Y);
+            return c.OnFloor;
+        }, limit: 120);
+        Assert.True(lowest < 11, "never dropped into the gap");      // the case under test: below the crate top, past its edge
+        Assert.True(air <= 54, $"hung in the air for {air} ticks");   // no longer than a held jump
+        Assert.Equal(11, d.Controller.Position.Y);
+        Assert.InRange(d.Controller.Position.Z, -1.5f, 1.5f);         // on the crate's edge, in front of the wall
+    }
+
+    [Fact]
+    public void Wedged_in_the_corner_she_can_still_walk_away()
+    {
+        var d = Konoko(CrateByAWall(), new Vector3(0, 11, 10));
+        int falls = 0;
+        bool wasOnFloor = true;
+        for (int i = 0; i < 160; i++)   // keeps pushing into the corner, then stands
+        {
+            d.Run(i < 120 ? Move(South) : MovementIntent.None, 1);
+            if (wasOnFloor && !d.Controller.OnFloor) falls++;
+            wasOnFloor = d.Controller.OnFloor;
+        }
+        Assert.Equal(0, falls);   // the gap is treated like the wall: she stops at the crate's edge
+        Assert.Equal(11, d.Controller.Position.Y);
+        d.Run(Move(North), 60);
+        Assert.True(d.Controller.OnFloor);
+        Assert.True(d.Controller.Position.Z > 10, $"still at z {d.Controller.Position.Z}");
+    }
+
+    [Fact]
+    public void A_jump_onto_a_higher_ledge_never_rides_its_edge_in_the_air()
+    {
+        // Running jumps from many run-ups onto a ledge 11 high: whenever the falling body rests on the ledge (its
+        // capsule bottom on the edge, the feet below the top), she lands on it at once, with no slide in the air (the
+        // tick that reaches the edge may end before the fall is fully stopped).
+        for (float start = -40; start <= -20; start += 0.25f)
+        {
+            var ledge = BoxCollisionWorld.Flat().Add(new Vector3(-50, 0, 0), new Vector3(50, 11, 200));
+            var d = Konoko(ledge, new Vector3(0, 0, start)).Run(Move(North), 30).Run(Move(North, jump: true), 1);
+            int riding = 0;
+            d.RunUntil(Move(North), c =>
+            {
+                if (!c.OnFloor && c.LastMove.HitFloor && c.VerticalVelocity < 0) riding++;
+                return c.OnFloor && c.Animation.Type != AnimationType.Jump;
+            });
+            Assert.True(riding <= 1, $"run-up from z {start}: {riding} ticks resting on the edge in the air");
+        }
+    }
+
     [Fact]
     public void Facing_is_frozen_in_the_air()
     {

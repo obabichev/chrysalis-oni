@@ -787,12 +787,35 @@ public sealed class CharacterController
             Position = moved.Position with { Y = floorY };
             return;
         }
+        if (EdgeIntoGap(world, moved.Position)) return;
         // Walked off a ledge (movement.md §5.2.5): fall with the current speed; the Fly request interrupts anything.
         Position = moved.Position;
         Momentum = step;
         _carryMomentum = false;
         LeaveGround();
         _forced = T.Fly;
+    }
+
+    /// <summary>
+    /// R-EdgeGap: the floor ends, but there is no room below for the capsule to drop (the gap beside a crate pushed
+    /// against a wall is narrower than she is): no spot within the foot square's reach past the edge fits the capsule
+    /// lowered below the floor it leaves. She stays where she stood, as at a wall, instead of stepping off only to hang
+    /// on the edge (R-Perch).
+    /// </summary>
+    private bool EdgeIntoGap(ICollisionWorld world, Vector3 at)
+    {
+        const float probe = 0.5f, step = 0.5f;
+        var down = new Vector3(0, Shape.Bottom + probe, 0);
+        if (world.Fits(at - down, Shape)) return false;
+        float farthest = Shape.Radius - BoxCollisionWorld.FootHalfSize + step;
+        for (float distance = step; distance <= farthest + 1e-3f; distance += step)
+            for (int i = 0; i < 8; i++)
+            {
+                float angle = i * MathF.PI / 4;
+                if (world.Fits(at + new Vector3(MathF.Sin(angle) * distance, 0, MathF.Cos(angle) * distance) - down, Shape))
+                    return false;
+            }
+        return true;
     }
 
     private void MoveInAir(ICollisionWorld world, MovementIntent intent)
@@ -812,10 +835,41 @@ public sealed class CharacterController
         VerticalVelocity = MathF.Max(vy - air.Gravity + (jetpack ? air.JetpackAcceleration : 0), air.MaxFallSpeed);
         _airTicks++;
         if (vy > 0) return;
-        // Landing: a floor between where the feet were and where they are now; when the capsule came to rest on
-        // something (a ledge cleared with the feet tucked up, R-FlipPhysics), a floor up to its bottom.
-        float above = moved.HitFloor ? MathF.Max(startY - Position.Y, Shape.Bottom) : startY - Position.Y;
-        if (world.FindFloor(Position, above, 0) is { } floorY) Land(floorY, intent);
+        // Landing (R-LandReach): a floor under the foot square between where the feet were and where they are now, or
+        // up to the land reach above them [L]; when the capsule came to rest on something (a ledge cleared with the
+        // feet tucked up, R-FlipPhysics), a floor up to its bottom.
+        float above = MathF.Max(MathF.Max(startY - Position.Y, Settings.LandReach), moved.HitFloor ? Shape.Bottom : 0);
+        if (world.FindFloor(Position, above, 0) is { } floorY)
+        {
+            Land(floorY, intent);
+            return;
+        }
+        // R-Perch: the fall was stopped by a floor edge that the capsule rests on but the foot square misses (a crate's
+        // edge reached with the feet below its top; a gap beside a crate narrower than the capsule). She steps onto
+        // that floor and lands, rather than hang or ride the edge in the air.
+        if (moved.HitFloor && vy < 0 && Position.Y - startY > vy / 2 && FindSupport(world) is { } support)
+        {
+            Position = support;
+            Land(support.Y, intent);
+        }
+    }
+
+    /// <summary>
+    /// R-Perch: the nearest spot within the capsule's radius (half-unit steps, eight directions) where the foot square
+    /// finds a floor between the feet and the capsule's lowest point and the capsule fits; null when there is none.
+    /// </summary>
+    private Vector3? FindSupport(ICollisionWorld world)
+    {
+        const float step = 0.5f;
+        float reach = Shape.Bottom + Shape.Radius;
+        for (float distance = step; distance <= Shape.Radius + 1e-3f; distance += step)
+            for (int i = 0; i < 8; i++)
+            {
+                float angle = i * MathF.PI / 4;
+                var at = Position + new Vector3(MathF.Sin(angle) * distance, 0, MathF.Cos(angle) * distance);
+                if (world.FindFloor(at, reach, 0) is { } y && world.Fits(at with { Y = y }, Shape)) return at with { Y = y };
+            }
+        return null;
     }
 
     /// <summary>R-Land and R-Hard (movement.md §5.3–5.4).</summary>

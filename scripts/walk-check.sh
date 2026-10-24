@@ -2,11 +2,13 @@
 # Automated walk checks (milestone 3 spec §5). In every level of both data sets, Play spawns Konoko at the player start,
 # stands 1 s, runs forward 3 s, jumps (jump held 20 ticks), lands running and stops, then stands 300 frames before the
 # result is taken. Then, per data set, she runs up the level 1 warehouse stairs (32° ramp, 25 units high) from their
-# foot. One line per run. Pass: never inside level geometry, a floor under the feet on every grounded tick, ends on a
-# floor, no exception or ERROR line in the output, 60+ FPS, and the stairs climb at least 24 units. Windowed by default
-# (FPS is measured); WALK_HEADLESS=1 runs headless at a fixed 60 ticks per frame (fast, no FPS judgement). Godot
-# sometimes aborts (exit 134) while shutting down after the walk line was printed; such a run is retried once. The
-# level scripts are off (--no-scripts): the check measures movement, not level progress.
+# foot, and runs into the corner between the level 1 laser-room crate and the wall behind it (a gap narrower than she
+# is), jumps there and runs off (playtest 3: she hung on the crate's edge). One line per run. Pass: never inside level
+# geometry, a floor under the feet on every grounded tick, ends on a floor, no exception or ERROR line in the output,
+# 60+ FPS, and the stairs climb at least 24 units. Windowed by default (FPS is measured); WALK_HEADLESS=1 runs
+# headless at a fixed 60 ticks per frame (fast, no FPS judgement). Godot sometimes aborts (exit 134) while shutting
+# down after the walk line was printed; such a run is retried once. The level scripts are off (--no-scripts): the
+# check measures movement, not level progress.
 # Works with macOS's bash 3.2.
 set -euo pipefail
 GODOT="${GODOT:-$(command -v godot-mono || echo /Applications/Godot_mono.app/Contents/MacOS/Godot)}"
@@ -68,5 +70,7 @@ for set in AE VANILLA; do
   else
     status=1
   fi
+  run "$set" "$folder" "corner: " "corner level 1" --level=1 --spawn=-1034.6,-310,-538,180 \
+    --input=wait:20t,forward:40t,jump:20t,wait:1s,left:2s --settle=60 || status=1
 done
 exit $status
