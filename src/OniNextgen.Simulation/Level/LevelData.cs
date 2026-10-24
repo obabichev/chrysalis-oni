@@ -107,6 +107,20 @@ public sealed class LevelData : IDisposable
         return Formats.Templates.CombatProfile.BuiltIn;
     }
 
+    /// <summary>The MELE melee profiles of level0 by id (ai.md §4.2); empty without data.</summary>
+    public IReadOnlyDictionary<int, MeleeProfile> MeleeProfiles { get; init; } = new Dictionary<int, MeleeProfile>();
+
+    /// <summary>
+    /// The profile a CHAR melee id names (R-Profiles): −1 is no profile (null, silently); an id that names no profile
+    /// warns through <paramref name="warn"/> (the caller asks once per placement) and is no profile either.
+    /// </summary>
+    public MeleeProfile? MeleeProfile(int id, Action<string> warn)
+    {
+        if (MeleeProfiles.TryGetValue(id, out var profile)) return profile;
+        if (id != -1) warn($"melee profile {id} does not exist; no melee profile");
+        return null;
+    }
+
     public void Dispose() => Sounds.Dispose();
 }
 
@@ -142,6 +156,7 @@ public static class LevelDataLoader
         IReadOnlyDictionary<string, Texture> namedTextures;
         InterfaceData ui;
         IReadOnlyDictionary<int, CombatProfile> combatProfiles;
+        IReadOnlyDictionary<int, MeleeProfile> meleeProfiles;
         IReadOnlyDictionary<Difficulty, DifficultyFactors> difficulty;
         using (var files = data.OpenLevel(level))
         {
@@ -169,7 +184,7 @@ public static class LevelDataLoader
             namedTextures = Formats.Domain.NamedTextures.Load(files,
                 Consoles.ScreenNames(objects).Concat(PresentationTextures(scripts, text)));
             ui = InterfaceLoader.Load(files, load);
-            (combatProfiles, difficulty) = LoadAiSettings(files.Globals, load);
+            (combatProfiles, meleeProfiles, difficulty) = LoadAiSettings(files.Globals, load);
         }
 
         var sounds = SoundLibraryLoader.Load(data, level, load);
@@ -192,16 +207,18 @@ public static class LevelDataLoader
             GameDataFolder = data.Folder,
             Edition = data.Edition,
             CombatProfiles = combatProfiles,
+            MeleeProfiles = meleeProfiles,
             Difficulty = difficulty[Difficulty.Normal],
             DifficultyColumns = difficulty,
         };
     }
 
     /// <summary>
-    /// The CMBT profiles and the three difficulty columns of level0. Lenient unless strict: a list or settings block
-    /// that fails to decode leaves no profiles (every id then gets the built-in settings) or the Normal factors of 1 alone.
+    /// The CMBT and MELE profiles and the three difficulty columns of level0. Lenient unless strict: a list or settings
+    /// block that fails to decode leaves no profiles (every combat id then gets the built-in settings, every melee id no
+    /// profile) or the Normal factors of 1 alone.
     /// </summary>
-    private static (IReadOnlyDictionary<int, CombatProfile>, IReadOnlyDictionary<Difficulty, DifficultyFactors>) LoadAiSettings(
+    private static (IReadOnlyDictionary<int, CombatProfile>, IReadOnlyDictionary<int, MeleeProfile>, IReadOnlyDictionary<Difficulty, DifficultyFactors>) LoadAiSettings(
         InstanceFile level0, LoadOptions load)
     {
         IReadOnlyDictionary<int, CombatProfile> profiles;
@@ -212,6 +229,15 @@ public static class LevelDataLoader
         catch (OniFormatException) when (!load.Strict)
         {
             profiles = new Dictionary<int, CombatProfile>();
+        }
+        IReadOnlyDictionary<int, MeleeProfile> melee;
+        try
+        {
+            melee = Formats.Templates.MeleeProfiles.Read(level0);
+        }
+        catch (OniFormatException) when (!load.Strict)
+        {
+            melee = new Dictionary<int, MeleeProfile>();
         }
         IReadOnlyDictionary<Difficulty, DifficultyFactors> difficulty =
             new Dictionary<Difficulty, DifficultyFactors> { [Difficulty.Normal] = DifficultyFactors.Normal };
@@ -225,7 +251,7 @@ public static class LevelDataLoader
             {
             }
         }
-        return (profiles, difficulty);
+        return (profiles, melee, difficulty);
     }
     /// <summary>
     /// The TRAMs the scripts' <c>chr_animate</c>/<c>chr_animate_block</c> calls name (a literal second argument): a

@@ -453,6 +453,29 @@ holder may start a damaging technique; a token lasts 180 ticks, extended by 10 t
 shortened by 6 per point taken, then passes on. The others run spacing maneuvers (circle at a distance, look for an
 opening). So **at most two enemies hit you at once**; gunmen are not limited (but avoid shooting through friends).
 
+**MELE layout (measured 5b-3 against the OniSplit export, `MeleeProfiles`).** Level0's `BINACJBOMelee Profile` is an
+OBJC list of 45 MELE objects (ids 0–41, 55–57; AE = vanilla). Each object, from its type tag: 0x24 int32 id, 0x28
+char[64] name, 0x68 char[64] class name (the class it was made for), 0xA8 int32 notice %, dodge base %, dodge extra %,
+dodge damage threshold, block single %, block group %, 0xC0 float[7] guard multipliers NotBlocked, MustChangeStance,
+BlockedButUnblockable, BlockedButHasStagger, BlockedButHasBlockstun, Blocked, ThrowDanger, 0xDC uint16 dazed min and
+max (ticks), 0xE0 uint32 counts of actions (OniSplit's Attacks), reactions (Evades) and spacing techniques
+(Maneuvers), 0xEC uint32 move count, 0xF0 the techniques of the three lists in that order, 0x58 bytes each: char[64]
+name, uint32 flags (1 Interruptible, 2 GenerousDirection; 4 Fearless is never set), int32 weight, importance, repeat
+delay (ticks), uint32 move count and first move index; then the moves, 0x10 bytes each: uint32 kind << 28 | type and
+float[3] parameters. Kinds: 0 attack, 1 position, 2 maneuver, 3 evade, 4 throw. A move's parameters by its type:
+positions Close*/Run*/RunJump* min run-in distance, max run-in distance, tolerance; Advance duration (seconds), min
+range, threshold; Retreat duration, max range, threshold; CircleLeft/Right duration, min angle, max angle (degrees);
+Pause, Crouch, Taunt, GetUp* duration; RandomStop chance (%); BarabasWave max range. Unused slots keep leftovers (a
+Pause may hold 10, 4 after its duration). The 1,199 techniques use 2,667 of the 2,791 stored moves. Type names are
+OniSplit's (attacks P, PP, PPP, PPPP, PF, PL, PR, PB, PD, K … KD, PPK, PPKK, PPKKK, PPKKKKK, CS_P, CS_K, C_P2, C_PF,
+C_K1, C_K2, C_KF, GETUP_KF, GETUP_KB, R_P, R_K, RB_*, RL_*, RR_*, R_SLIDE, J_P, J_K, JF_P, JF_K, JB_K, JL_K, JR_K;
+positions RunForward/Left/Right/Back, JumpUp, JumpForward, StartToCrouch, Crouch, Stand, CloseForward/Left/Right/Back,
+RunJumpForward/Left/Right/Back; maneuvers Advance, Retreat, CircleLeft, CircleRight, Pause, Crouch, Taunt,
+RandomStop, GetUpForward/Backward/RollLeft/RollRight, BarabasWave; evades JumpForward/Back/Left/Right,
+RunJumpForward, RollForward/Backward/Left/Right, SlideForward/Back/Left/Right; throws P_Front, K_Front, P_Behind,
+K_Behind, RP_/RK_Front/Behind, P_FrontDisarm, P_BehindDisarm, P_FrontRifDisarm); a type the data does not use names
+itself `?<n>`. The level 1–4 placements use MELE ids −1, 0–6, 17, 18, 22, 23, 35, 36, 39, all present.
+
 ### 4.3 Dodging fire
 
 Live projectiles and firing spreads (a weapon's spread cone while it fires) are tracked; an AI in a spread's or a
@@ -729,8 +752,8 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
 - `Presentation/AwarenessMarks.cs` and the game's `HudMarks`/`AiDebugOverlay`: the "?"/"!" marks over enemies (setting
   `awareness_indicator`) and the F11 / `--ai-debug` overlay (cones, noise rings, alert · state · contact · clock).
 - `Level/Playthrough.cs`: the steps `wait aware` and `hold` of the ai-check (§2.4).
-- Not read: MELE. Read but unused: the CMBT range bands and behaviours, the ONGS difficulty
-  factors (5b-3, 5b-4).
+- MELE decoded into `LevelData.MeleeProfiles` (5b-3 Task 1), not yet used. Read but unused: the CMBT range bands
+  and behaviours, the ONGS difficulty factors (5b-3, 5b-4).
 - Registered `ai2_*`: spawn, dopath, setjobstate, setmovementmode, makeignoreplayer, passive/allpassive, doalarm,
   attack, takecontrol, active/inactive, tripalarm, setalert, lookatchar (5b-1), movetoflag (5b-2). Stubs: the rest.
 
@@ -783,6 +806,10 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   10 attacks, 1 evade, 5 maneuvers; MELE 2 `STRIKER_Easy`: 80, 30 + 30, 50 / 10, 14 / 5 / 4; MELE 9 `NINJA_Easy`
   technique 1 `Spinning Suplex`: weight 80, importance 10, repeat 600, moves Position CloseForward (run-in 0–10,
   tolerance 4.5), Throw P_Behind.
+  MELE 39 `Punch_Cmbo` (Interruptible): weight 80, repeat 0, moves Position CloseForward (0, 15, 5), Attack P, PP,
+  PPP, Maneuver Pause 0.7; weights 2 / 0.5 / 1.5 / 1.2 / 0.7 / 0.5 / 2. MELE 2 `Low_Kick/Throw` ends in Throw
+  P_Front; `Running_Punch` has GenerousDirection (RunForward 14–20, tolerance 3). All 45: 1,199 techniques, 2,667
+  moves, every field equal to the OniSplit export (5b-3 Task 1, `MeleeRealDataTests`).
 - ONCC striker_easy_1: vision 475 / 150, cos 0.766044438 / 0.819152057 / 0.57357645 / 0.1736482 / −0.42261824,
   memory 180 / 900 / 3600, alert decay 3600 / 18000 / 36000, earshot 1, dodge react 20, gun chances 30 / 40,
   default CMBT 0, MELE 2. TCTF_lite_1: central 250, central range/max cos for 55° / 75°.
