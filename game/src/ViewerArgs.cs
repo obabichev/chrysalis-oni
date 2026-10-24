@@ -60,6 +60,11 @@ namespace OniNextgen.Game;
 /// run did before milestone 6. A plain start shows the main menu; --level, --character, --print-levels and every batch
 /// flag start directly as before (BootFlow). --difficulty=easy|normal|hard plays a --level run (and every batch run) at
 /// that difficulty (default Normal; a game from the menus plays at its save slot's).
+/// Save slots (milestone 6): --save-root=DIR keeps the slots (DIR/saves-ae/, DIR/saves-vanilla/) and reads the 5a continue
+/// files from DIR instead of the game's user folder (checks and screenshots use a throw-away folder; a batch run without it
+/// keeps the slots in memory and writes nothing); --slot=1..3 with --level plays from that slot's game (its continues, so
+/// --from-save starts from them, its difficulty, and the slot is written as in a game from the menus); --unlock-all lists
+/// the start of every level of the data set in Load (a debug aid).
 /// Pure C# (no Godot types) so the tests can compile it.
 /// </summary>
 public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels, float[]? Camera = null, string? Screenshot = null,
@@ -71,7 +76,8 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     int? ScriptCheck = null, IReadOnlyList<(int Tick, string Line)>? Exec = null, bool Mute = false,
     bool NoIntro = false, bool KeepModals = false, bool Labels = false, string? Playthrough = null, bool NoOverlay = false,
     bool HudHelp = false, bool KeepConsolesOnly = false, bool ClassicFont = false, bool HudMirror = false, bool AiDebug = false,
-    bool ShowNavGrid = false, string? Language = null, string? Menu = null, bool Dev = false, Difficulty? Difficulty = null)
+    bool ShowNavGrid = false, string? Language = null, string? Menu = null, bool Dev = false, Difficulty? Difficulty = null,
+    string? SaveRoot = null, int? Slot = null, bool UnlockAll = false)
 {
     /// <summary>--exec: BSL lines and the world tick before which each runs (never null after <see cref="Parse"/>).</summary>
     public IReadOnlyList<(int Tick, string Line)> Exec { get; init; } = Exec ?? Array.Empty<(int, string)>();
@@ -99,11 +105,11 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
         bool exitAfterLoad = false, printLevels = false, collision = false, navGrid = false, play = false, flipLift = false, passive = false;
         bool weaponFade = false, layOutWeapons = false, noScripts = false, scriptTrace = false, mute = false;
         bool noIntro = false, keepModals = false, labels = false, noOverlay = false, hudHelp = false, consolesOnly = false, classicFont = false, hudMirror = false,
-            aiDebug = false, dev = false;
-        int? fromSave = null, scriptCheck = null;
+            aiDebug = false, dev = false, unlockAll = false;
+        int? fromSave = null, scriptCheck = null, slot = null;
         float[]? camera = null, orbit = null, spawn = null, look = null, freezeOrbit = null;
         string? screenshot = null, character = null, animation = null, input = null, duel = null;
-        string? range = null, weapon = null, partnerWeapon = null, playthrough = null, language = null, menu = null;
+        string? range = null, weapon = null, partnerWeapon = null, playthrough = null, language = null, menu = null, saveRoot = null;
         Difficulty? difficulty = null;
         float? aggression = null;
         var exec = new List<(int Tick, string Line)>();
@@ -212,13 +218,20 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                     "hard" => Formats.Templates.Difficulty.Hard,
                     _ => null,
                 };
+            else if (arg.StartsWith("--save-root=", StringComparison.Ordinal) && arg.Length > "--save-root=".Length)
+                saveRoot = arg["--save-root=".Length..];
+            else if (arg.StartsWith("--slot=", StringComparison.Ordinal) && int.TryParse(arg["--slot=".Length..], NumberStyles.None,
+                         CultureInfo.InvariantCulture, out int slotNumber) && slotNumber is >= 1 and <= 3)
+                slot = slotNumber;
+            else if (arg == "--unlock-all")
+                unlockAll = true;
         }
         return new ViewerArgs(level, exitAfterLoad, printLevels, camera, screenshot, character, animation, frame, orbit, settle,
             collision, play || range is not null || scriptCheck is not null || playthrough is not null, input, spawn, look, flipLift,
             duel, aggression, passive,
             range, weapon, partnerWeapon, partners, freezeOrbit, weaponFade, layOutWeapons, noScripts, scriptTrace, fromSave, scriptCheck,
             exec.Count == 0 ? null : exec, mute, noIntro, keepModals, labels, playthrough, noOverlay, hudHelp, consolesOnly, classicFont, hudMirror,
-            aiDebug, navGrid, language, menu, dev, difficulty);
+            aiDebug, navGrid, language, menu, dev, difficulty, saveRoot, slot, unlockAll);
     }
 
     private static float[]? ParseFloats(string text, int count)

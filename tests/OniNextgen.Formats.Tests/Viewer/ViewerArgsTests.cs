@@ -285,4 +285,31 @@ public class ViewerArgsTests
         Assert.False(args.Batch);
         Assert.Null(ViewerArgs.Parse(Array.Empty<string>()).Difficulty);
     }
+
+    [Fact]
+    public void Save_root_slot_and_unlock_all_parse()
+    {
+        var args = ViewerArgs.Parse(new[] { "--level=2", "--play", "--from-save=3", "--slot=2", "--save-root=/tmp/oni saves", "--unlock-all" });
+        Assert.Equal("/tmp/oni saves", args.SaveRoot);
+        Assert.Equal(2, args.Slot);
+        Assert.True(args.UnlockAll);
+        Assert.Equal(3, args.FromSave);
+        Assert.False(args.Batch);
+        var none = ViewerArgs.Parse(Array.Empty<string>());
+        Assert.Null(none.SaveRoot);
+        Assert.Null(none.Slot);
+        Assert.False(none.UnlockAll);
+        Assert.Null(ViewerArgs.Parse(new[] { "--save-root=" }).SaveRoot);
+    }
+
+    [Theory]
+    [InlineData("--slot=0")]
+    [InlineData("--slot=4")]
+    [InlineData("--slot=-1")]
+    [InlineData("--slot=two")]
+    [InlineData("--slot=")]
+    public void Slot_outside_1_to_3_is_ignored(string arg)
+    {
+        Assert.Null(ViewerArgs.Parse(new[] { arg }).Slot);
+    }
 }
