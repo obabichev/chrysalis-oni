@@ -115,6 +115,9 @@ wait function train_block within 60
 goto volume trigger_volume_46
 wait function train_block2 within 60
 wait alive dum_train_shoot within 4000
+# The blocking dummy (MELE 35) fights her during the lesson and may leave her lying when it ends; its ai2_dopath then
+# takes it out of the fight [L], and she gets up.
+input forward:3t,wait:90t
 
 stage training: firing range
 goto volume tv_train_shoot

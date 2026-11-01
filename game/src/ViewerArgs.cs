@@ -26,6 +26,8 @@ namespace OniNextgen.Game;
 /// Duels (milestone 4): --duel=CLASS with --play spawns a sparring partner of that placed class in front of Konoko at
 /// the start; with --input the run reports a duel check (like the walk check) instead; --aggression=0..1 sets the
 /// partners' aggression (default 0.5); --passive makes them passive (they face her and block, for screenshots).
+/// --duel-ai=CLASS (milestone 5b-3) is --duel with an AI partner instead: the class's MELE profile in that level fights
+/// her (techniques, reactions, block roll; docs/formats/ai.md §4.2), and the duel line counts its techniques.
 /// Ranges (milestone 4b): --range=CLASS plays the level and gives Konoko --weapon=NAME (one shot short of full, 3
 /// spares) against --partners=N (1–8, default 1) armed sparring partners of that placed class 40 units ahead, holding the
 /// same weapon or --partner-weapon=NAME; with --input the run reports a range check (like the duel check) instead, its
@@ -74,7 +76,7 @@ namespace OniNextgen.Game;
 public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels, float[]? Camera = null, string? Screenshot = null,
     string? Character = null, string? Animation = null, int? Frame = null, float[]? Orbit = null, int SettleFrames = 30,
     bool ShowCollision = false, bool Play = false, string? Input = null, float[]? Spawn = null, float[]? Look = null,
-    bool FlipLift = false, string? Duel = null, float? Aggression = null, bool Passive = false, string? Range = null,
+    bool FlipLift = false, string? Duel = null, string? DuelAi = null, float? Aggression = null, bool Passive = false, string? Range = null,
     string? Weapon = null, string? PartnerWeapon = null, int Partners = 1, float[]? FreezeOrbit = null,
     bool WeaponFade = false, bool LayOutWeapons = false, bool NoScripts = false, bool ScriptTrace = false, int? FromSave = null,
     int? ScriptCheck = null, IReadOnlyList<(int Tick, string Line)>? Exec = null, bool Mute = false,
@@ -112,7 +114,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
             aiDebug = false, dev = false, unlockAll = false;
         int? fromSave = null, scriptCheck = null, slot = null;
         float[]? camera = null, orbit = null, spawn = null, look = null, freezeOrbit = null;
-        string? screenshot = null, character = null, animation = null, input = null, duel = null;
+        string? screenshot = null, character = null, animation = null, input = null, duel = null, duelAi = null;
         string? range = null, weapon = null, partnerWeapon = null, playthrough = null, language = null, menu = null, saveRoot = null;
         Difficulty? difficulty = null;
         string? settingsFile = null, menuInput = null;
@@ -162,6 +164,8 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 passive = true;
             else if (arg.StartsWith("--duel=", StringComparison.Ordinal) && arg.Length > "--duel=".Length)
                 duel = arg["--duel=".Length..];
+            else if (arg.StartsWith("--duel-ai=", StringComparison.Ordinal) && arg.Length > "--duel-ai=".Length)
+                duelAi = arg["--duel-ai=".Length..];
             else if (arg.StartsWith("--aggression=", StringComparison.Ordinal) && ParseFloats(arg["--aggression=".Length..], 1) is [var a] && a is >= 0 and <= 1)
                 aggression = a;
             else if (arg.StartsWith("--range=", StringComparison.Ordinal) && arg.Length > "--range=".Length)
@@ -237,7 +241,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
         }
         return new ViewerArgs(level, exitAfterLoad, printLevels, camera, screenshot, character, animation, frame, orbit, settle,
             collision, play || range is not null || scriptCheck is not null || playthrough is not null, input, spawn, look, flipLift,
-            duel, aggression, passive,
+            duel, duelAi, aggression, passive,
             range, weapon, partnerWeapon, partners, freezeOrbit, weaponFade, layOutWeapons, noScripts, scriptTrace, fromSave, scriptCheck,
             exec.Count == 0 ? null : exec, mute, noIntro, keepModals, labels, playthrough, noOverlay, hudHelp, consolesOnly, classicFont, hudMirror,
             aiDebug, navGrid, language, menu, dev, difficulty, saveRoot, slot, unlockAll, settingsFile, menuInput);

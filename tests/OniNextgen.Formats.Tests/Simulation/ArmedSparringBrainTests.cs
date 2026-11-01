@@ -283,4 +283,44 @@ public class ArmedSparringBrainTests
         Assert.Equal(0, p.Weapon!.ShotsFired);
         Assert.Equal("guarding (passive)", brain.Activity);
     }
+
+    [Fact]
+    public void Think_armed_is_null_exactly_where_think_fights_hand_to_hand()
+    {
+        // The same partner in two identical worlds, one asked Think, the other ThinkArmed: where Think shoots, reloads
+        // or keeps its distance ThinkArmed does the same; where it would fight hand to hand ThinkArmed is null.
+        var armed = new[] { "aim", "fire", "reload", "keep distance", "close in", "guarding (passive)", "idle" };
+        var cases = new (string Name, WeaponClass? Weapon, float Distance, int? Magazine, int Spares, SparringSettings? Settings, bool Down)[]
+        {
+            ("in the band", WeaponClasses.Pistol(), 100, null, 0, null, false),
+            ("far", WeaponClasses.Pistol(), 1000, null, 0, new SparringSettings { SightRange = 2000, Seed = 3 }, false),
+            ("empty with a spare", WeaponClasses.Pistol(), 100, 0, 1, null, false),
+            ("empty without one", WeaponClasses.Pistol(), 100, 0, 0, null, false),
+            ("inside the minimum distance", WeaponClasses.Pistol(), 4, null, 0, null, false),
+            ("passive", WeaponClasses.Pistol(), 100, null, 0, new SparringSettings { Passive = true, Seed = 3 }, false),
+            ("lying down", WeaponClasses.Pistol(), 100, null, 0, null, true),
+            ("unarmed", null, 100, null, 0, null, false),
+        };
+        foreach (var c in cases)
+        {
+            CombatIntent? Ask(bool armedOnly, out string activity)
+            {
+                var (d, _, p, brain) = Spar(c.Weapon, c.Distance, c.Settings, magazine: c.Magazine, spares: c.Spares);
+                if (c.Down)
+                {
+                    p.Controller.TryStart(AnimationType.KnockdownHead, force: true);
+                    d.RunUntil(() => Reactions.StanceOf(p.Controller) == Stance.Fallen, 120);
+                }
+                var intent = armedOnly ? brain.ThinkArmed(d.World, p) : brain.Think(d.World, p);
+                activity = brain.Activity;
+                return intent;
+            }
+            var full = Ask(false, out string thought);
+            var shooting = Ask(true, out string shot);
+            bool handToHand = !armed.Contains(thought) || c.Down || c.Weapon is null;
+            Assert.True(handToHand == shooting is null, $"{c.Name}: Think '{thought}', ThinkArmed {(shooting is null ? "null" : $"'{shot}'")}");
+            // The same intent (each world has its own Konoko: compared without the target).
+            if (shooting is not null) Assert.Equal((full!.Value with { Target = null }, thought), (shooting.Value with { Target = null }, shot));
+        }
+    }
 }

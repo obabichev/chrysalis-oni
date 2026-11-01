@@ -77,7 +77,7 @@ vision distances and memory/alert timers except where noted, and hearing acuity 
 | EarshotRadius | 1 | hearing acuity: multiplies every sound's radius |
 | DeadMakeSureDelay / InvestigateBodyDelay / LostContactDelay | 90 / 240 / 180 | combat timers (§5) |
 | GoForGunChance / RunPickupChance | 30/40 thugs & easy strikers; 40/40 med; 50/35 hard & comguy; 45/40 TCTF | chance (rolled once per combat) to go for a gun when unarmed/empty; to grab a gun while running past |
-| DazedMin/Max (class) | 96/138 strikers… | overridden by the MELE profile's dazed frames when the AI has one |
+| DazedMin/Max (class) | 96/138 strikers, 132/168 thugs, 84/108 comguys and TCTF… | how long a knocked-down AI lies dazed; the MELE profile's dazed frames (60–100 mostly) are read but never used — the original's daze timer reads the class's (measured 5b-3 Task 6 [L]; the class header's comment says the profile overrides them, the code does not) |
 | Flags | thugs/strikers EnableMeleeFireDodge + RunAwayDodge; comguys, mad_bomber ShootDodge | how it dodges fire (§5.3) |
 
 The view axis is the aim direction when the character is aiming, else its body facing [L]. Head/eye position is
@@ -343,6 +343,15 @@ ActivateAlarm 4, which alerts its two placements with mask 16 [D]. Stubs elsewhe
 event scripts; `ai2_forget`, `ai2_makeaware`, `ai2_kill`, `ai2_makeblind/deaf`, `ai2_followme`, `ai2_idle`,
 `ai2_lookatme`, `ai2_neutralbehavior` are used only in later levels.
 
+`ai2_dopath` and fights (5b-3 final review I2) [L]: the original's `ai2_dopath` leaves the AI's current state —
+combat, a pursuit, an alarm run — for the path, keeping its knowledge (`ai2_makeignoreplayer` only filters new events
+about the player). Ours does the same (`ScriptedBrain.DoPath`, `AiBrain.LeaveForPath`): the AI goes to the job state on
+the path, its melee body leaves the fight and returns its token, a pursuit errand is dropped; only new knowledge brings
+it back into a fight. So the training's blocking dummy, ordered to ignore the player and walk its path when the lesson
+ends, disengages and walks back; level 1's playthrough no longer makes it passive (it still presses forward once, as
+she may lie there when the lesson ends; level 2 opening still at tick 38,894, both sets). `ai2_movetoflag` uses the
+same path (below).
+
 `ai2_movetoflag` as built (5b-2) [L]: dump_docs gives `[ai_name:string | script_id:int] flag_id:int
 [setfacing:string{"setfacing"} | ]`; the original sets the character's path destination to the flag (stopping there,
 turning to the flag's facing with `setfacing`). For an AI ours replaces its current state with a one-point errand
@@ -419,6 +428,34 @@ inaccuracy (easy 1.2, normal 1, hard 0.6) [D]. Reload when empty; the out-of-amm
 switching: a nearer, more threatening contact (closer than 0.8 × current, or the current one not hit for 150
 ticks) takes over; a gunman that is attacking it in melee is preferred for 90 ticks.
 
+**The combat body (as built 5b-3, `ScriptedBrain`, `MeleeSwitch`; ruling "Melee switch").** Every 5 ticks (and at
+once for a new target) the AI decides whether it fights hand to hand: the distance's band (short below the profile's
+short range, medium below its medium range, else long; the retreat variants are not told apart) is Melee (CMBT 14's
+short band); or the melee switch says so — always; if punched: its combat target landed a melee hit on it (damage > 0)
+within the last 240 ticks of its clock; at short range: in the short band; at medium range: in the short or medium
+band; never for "never" and the unused "if an attack opportunity" (its name in the original is "---") [L]; or it has
+no usable gun (none drawn, or empty without a spare to reload) and its no-gun behaviour is Melee. The original asks
+the switch of an armed AI only when it stands too close to shoot and of an unarmed one before it looks for a gun [L];
+until 5b-4 the switch is asked always, GoForGunChance is not rolled, and the no-gun behaviours Retreat and
+RunForAlarm also fight hand to hand, logged once per AI as `melee-interim <character> <behaviour>`. Not hand to hand,
+an armed AI keeps 4b's R-AIWeapon (`SparringBrain.ThinkArmed`); where that would fight hand to hand (inside the
+minimum distance within an attack's reach, empty without a spare, a switcher weapon's fight timer) the melee body
+takes over for the tick. Hand to hand, beyond 40 units or without a clear line (R-ClearLine) it closes in by a route
+(the pursuit errand, running, its target ignored by the avoidance; a route that ends without bringing it near — no
+route: a path error, logged — is tried again after 60 ticks, while it fights from where it is), else `MeleeAi` fights
+(§4.2) with the attack tokens of the target's fight; it leaves that fight (token returned) whenever it is not fighting hand to hand. The melee body's
+block roll is the fighter's block filter; it never blocks by roll while panicking, a non-combatant or passive.
+Passive (`ai2_passive`, `ai2_allpassive`, a cutscene's passivity) it drops its technique and guard, leaves the fight
+and stands. A new target aborts the technique in progress (shunned 60 ticks) and joins the new target's fight.
+
+**The dead target (as built 5b-3) [L].** An AI whose target dies and that knows no other definite enemy first makes
+sure — only if it holds a loaded gun and does not fight hand to hand: it faces the body for the class's
+DeadMakeSureDelay (90 ticks; the original kept shooting; we aim without firing until 5b-4), then walks to the body
+(§2.3). An AI that killed its target while fighting hand to hand taunts at the body, when it says its check-body line
+half way through InvestigateBodyDelay: the class's taunt animation with DeadTauntChance % (40), if it stands and its
+class has one; the roll is made either way. The MELE Taunt maneuver says the class's Taunt line by its chance when it
+starts (§9; the taunt animation's AI noise is 5b-1's).
+
 Losing the target: a definite target not seen again degrades after 180 ticks; the AI then waits LostContactDelay
 (180) and enters pursuit **at the target's actual current position** (the engine updates the contact to where the
 target is at that moment, so it does not lose you around a corner). A cloaked target is lost at once. When the
@@ -445,13 +482,274 @@ Defence: when the opponent starts an attack the AI notices it with the profile's
 1.4), then dodges with Dodge Base % plus Extra % scaled by the attack's damage up to the threshold (× 0.8 / 1 / 1.5);
 otherwise its block decision is BlockSkill Single % — moving towards Group % as up to 4 attackers gang up on it —
 (× 0.6 / 1 / 1.3). Levels 1–4: thugs notice 100, dodge 10+25, block 25/10; easy strikers notice 80, dodge 30+30,
-block 50/10; comguys 80, 45+15, 50/10; TCTF 100, 30+30, 60/10 [D]. After a knockdown it lies for the profile's
-dazed min–max (60–100 mostly).
+block 50/10; comguys 80, 45+15, 50/10; TCTF 100, 30+30, 60/10 [D]. After a knockdown it lies for its class's dazed
+min–max (§1.2; the profile's own dazed frames are never used [L]).
 
 **Group fights:** attackers on one target share **2 attack tokens** (BSL `ai2_spacing_cookies`): only a token
 holder may start a damaging technique; a token lasts 180 ticks, extended by 10 ticks per point of damage dealt and
 shortened by 6 per point taken, then passes on. The others run spacing maneuvers (circle at a distance, look for an
 opening). So **at most two enemies hit you at once**; gunmen are not limited (but avoid shooting through friends).
+
+**MELE layout (measured 5b-3 against the OniSplit export, `MeleeProfiles`).** Level0's `BINACJBOMelee Profile` is an
+OBJC list of 45 MELE objects (ids 0–41, 55–57; AE = vanilla). Each object, from its type tag: 0x24 int32 id, 0x28
+char[64] name, 0x68 char[64] class name (the class it was made for), 0xA8 int32 notice %, dodge base %, dodge extra %,
+dodge damage threshold, block single %, block group %, 0xC0 float[7] guard multipliers NotBlocked, MustChangeStance,
+BlockedButUnblockable, BlockedButHasStagger, BlockedButHasBlockstun, Blocked, ThrowDanger, 0xDC uint16 dazed min and
+max (ticks), 0xE0 uint32 counts of actions (OniSplit's Attacks), reactions (Evades) and spacing techniques
+(Maneuvers), 0xEC uint32 move count, 0xF0 the techniques of the three lists in that order, 0x58 bytes each: char[64]
+name, uint32 flags (1 Interruptible, 2 GenerousDirection; 4 Fearless is never set), int32 weight, importance, repeat
+delay (ticks), uint32 move count and first move index; then the moves, 0x10 bytes each: uint32 kind << 28 | type and
+float[3] parameters. Kinds: 0 attack, 1 position, 2 maneuver, 3 evade, 4 throw. A move's parameters by its type:
+positions Close*/Run*/RunJump* min run-in distance, max run-in distance, tolerance; Advance duration (seconds), min
+range, threshold; Retreat duration, max range, threshold; CircleLeft/Right duration, min angle, max angle (degrees);
+Pause, Crouch, Taunt, GetUp* duration; RandomStop chance (%); BarabasWave max range. Unused slots keep leftovers (a
+Pause may hold 10, 4 after its duration). The 1,199 techniques use 2,667 of the 2,791 stored moves. Type names are
+OniSplit's (attacks P, PP, PPP, PPPP, PF, PL, PR, PB, PD, K … KD, PPK, PPKK, PPKKK, PPKKKKK, CS_P, CS_K, C_P2, C_PF,
+C_K1, C_K2, C_KF, GETUP_KF, GETUP_KB, R_P, R_K, RB_*, RL_*, RR_*, R_SLIDE, J_P, J_K, JF_P, JF_K, JB_K, JL_K, JR_K;
+positions RunForward/Left/Right/Back, JumpUp, JumpForward, StartToCrouch, Crouch, Stand, CloseForward/Left/Right/Back,
+RunJumpForward/Left/Right/Back; maneuvers Advance, Retreat, CircleLeft, CircleRight, Pause, Crouch, Taunt,
+RandomStop, GetUpForward/Backward/RollLeft/RollRight, BarabasWave; evades JumpForward/Back/Left/Right,
+RunJumpForward, RollForward/Backward/Left/Right, SlideForward/Back/Left/Right; throws P_Front, K_Front, P_Behind,
+K_Behind, RP_/RK_Front/Behind, P_FrontDisarm, P_BehindDisarm, P_FrontRifDisarm); a type the data does not use names
+itself `?<n>`. The level 1–4 placements use MELE ids −1, 0–6, 17, 18, 22, 23, 35, 36, 39, all present.
+
+**Move table (as built 5b-3, `MeleeMoveTable`; ruling "Moves in our inputs").** A move is carried out through our own
+input path, never by starting animations: attacks are punch/kick presses that `AttackInput` turns into the type, from
+a lookup state — standing P/K (Punch, Kick), PP/PPP/PPPP and KK/KKK/KKKF and PPK/PPKK/PPKKK/PPKKKKK as combo presses
+inside the combo window (Punch2–4, Kick2–3, Kick3Fw, PPK, PPKK, PPKKK, PPKKKK), PF/PL/PR/PB and KF/KL/KR/KB with the
+direction held, PD/KD with crouch held (PunchLow, KickLow); CS_P/CS_K rising from the crouch start (Punch, Kick from
+CrouchStart); C_P2, C_K1, C_K2 crouched (PunchLow, KickLow from Crouch: our crouched input makes only the low attacks),
+C_PF/C_KF crouched with forward; GETUP_KF (Kick) and GETUP_KB (GetupKickBack, back held) lying on the back (FallenFront
+when the class has none from FallenBack); R_P/R_K running (RunPunch, RunKick), RB_* running back, RL_*/RR_* sidestepping
+(the sidestep attacks), R_SLIDE crouch while running (CrouchForward: Konoko's slide, movement.md §6.3); J_P/J_K from
+Falling, JF_* from FallingForward, JB_K (KickBack) from FallingBack, JL_K/JR_K from FallingLeft/Right (the attack
+shortcuts start from the falling states). Throws are forward + punch/kick standing (running: the button while running);
+the type is the thrower's animation for the named side (ThrowForward*/ThrowBackward*, RunThrow*), disarms the plain
+throws of their side. Evades: rolls are crouch + direction standing (CrouchForward/Back/Left/Right), jumps jump +
+direction standing (Jump), RunJumpForward the jump while running, SlideForward crouch while running; our controller has
+no backward or side slide from a run, so SlideBack/Left/Right have no input. Positions are movement intents (Close*
+walk or run in, Run* and RunJump* run, Crouch and StartToCrouch crouch, JumpUp/JumpForward jump, Stand stands);
+maneuvers too (Advance, Retreat, circles, Pause, RandomStop), the Taunt plays the class's taunt, the GetUp* maneuvers
+are the plain get-ups from lying on the back (Run, RunBackwards, the standing turns).
+
+**Compiling a profile (as built 5b-3, `MeleeKit`, `MeleeKits`).** A profile is compiled against the AI's own class (the
+profile's class name is only what it was made for). For each move the class must be able to play what its input asks:
+the attack, throw or evade type from its lookup state (the first candidate of the class's lookup with the Combat
+varient), the crouch for crouching positions and the Crouch maneuver, the jump (from standing, or running for RunJump*)
+for jumping positions, the taunt, a get-up maneuver's get-up. A technique with a move the class lacks, a move type the
+table does not know, a SlideBack/Left/Right or BarabasWave (Barabas's own) is dropped; one warning per (profile,
+class) names every dropped technique with its first such move. Each kept technique gets its traits from its first
+damaging move (the first attack move with damage, or the first throw): damaging, throw (front/behind by the name),
+disarm, unblockable, staggers (stagger length > 0), block stun (stun ≥ 15), hits high/low (the parts' High/Low flags);
+dodge (an evade move), from fallen (its first move starts lying down), jumps; tokens are needed by damaging techniques
+and throws. Its figures: reach = the attack ring's largest sector within ±10° of the attack's direction (forward 0°,
+left 90°, back 180°, right 270°; the max reach when those sectors are empty; throws: the throw's distance), ideal range
+= reach + 3 (the target radius), first active frame, lead distance = the forward root motion up to that frame (already
+inside the ring's reach, which is measured from where the animation starts, combat.md §2), max damage = the largest
+part of its attacks or the throw's damage to the target. Kits are shared per (profile, class animation set). Levels 1–4
+(both sets, 49 (class, MELE id) pairs): thug_wh_* + 39 and thug_mfg_*/thug_air_* + 3 → 10 / 1 / 5, striker_easy_* + 2 →
+14 / 5 / 4, TCTF_lite_1 + 1 → 17 / 2 / 5, striker_med_* + 5 → 22 / 5 / 5, striker_hard_* + 6 → 26 / 5 / 5, ninjabot + 35
+→ 8 / 1 / 5, thug_wh_3/5 + 18 (NINJABOT_Train1) → 3 / 0 / 0, all usable; comguys + 4 drop their three slides (14 / 6 /
+3), mad_bomber + 17 its slide, barabus + 23 its Sonic Stomp (BarabasWave), the civilian classes SH_generic and
+bdfem_3/4 with Security_Guard (0) 7 of 10 strikes; every pair keeps at least 3 actions. An AI's profile: its placement's
+melee id (−1 none; an id naming no profile warns once and is none), else (no placement) its class's default melee id.
+
+**Choosing a technique (as built 5b-3, `MeleeChooser`, `MeleeMemory`; ruling "Weights").** weight = base weight ×
+guard × direction × connect × (1 − repeat penalty), × 2 for the current technique while it is interruptible; 0 inside
+its repeat delay (counted from its start) or for 60 ticks after it was aborted, without an attack token for techniques
+that need one, for disarm throws unless the target holds a drawn gun and the AI none, for throws while the target
+cannot be thrown (not on the floor, invulnerable, in a throw), and for techniques that do not start from where the AI
+is (lying down only get-up techniques count, standing never). Each start of an action adds 0.4 to its penalty (at most
+0.8; reactions and spacing techniques carry none [L]); every pick multiplies all penalties by 0.6. The pick is one
+draw of the AI's RNG over the weights laid out in list order (equal weights go by order); nothing viable: no pick, no
+draw.
+- **Guard** (the profile's multipliers): the target's guard against this AI is *open* (no block stance — no BlockHigh
+  / BlockLow animation nor the combat crouch idle — or not free to block: held, staggered, in its attack's active frames,
+  not standing or crouching), *must change stance* (a block stance, but this AI outside its 20° block angle) or
+  *guarding*. Open → NotBlocked; must change → MustChangeStance; guarding → MustChangeStance when the technique's first
+  damaging move hits only Low and the target stands, or only High and it crouches, else BlockedButUnblockable
+  (unblockable parts, throws), BlockedButHasStagger, BlockedButHasBlockstun or Blocked, in that order. Techniques that
+  neither hit nor throw: 1. ThrowDanger is read but not applied (no danger volumes in levels 1–4).
+- **Direction**: a front throw needs this AI within 60° of the target's facing (fading to 0 at 90°), a throw from
+  behind beyond 120° (to 0 at 90°). An attack is judged by the target's angle off the attack's own line (forward /
+  left / back / right of the facing): attacked at once, 1 within 45° fading to 0 at 60° (GenerousDirection 70°–110°);
+  after a Close/Run positioning move, during which the AI turns, 1 up to a 90° turn falling to 0.5 for an about-turn
+  (our reading of the ruling's turn factor).
+- **Connect (ours; spec §5 risk)**: the target's distance when the first damaging move becomes active (now − its
+  closing speed × the first active frame) less the move's coverage (ideal range: ring reach + 3; throws the throw
+  distance) is the run-in still needed (0 when already in reach). A Close/Run/RunJump move before it allows a run-in
+  within its min–max band: 1 inside, linear to 0 over its tolerance outside, 0 beyond; without one the run-in must be
+  0 (tolerance 2). The root motion up to the active frame is not subtracted again (the ring includes it), and the
+  High/Low flags do not change reach (combat.md §1: they concern blocking only), so the ruling's height band lives in
+  the guard multiplier. A target lying on the floor is connected by no throw and no technique whose first damaging
+  move has no Low part (0; measured in 5b-3 Task 11: the AIs kept punching and kicking at a knocked-down Konoko — the
+  standing blows pass over her and R-FallenOnce lets at most one land — so they wait, space or taunt until she is up).
+  Low-first techniques (the low kicks and punches) are judged as against a standing target, as in the original, whose
+  volume test rejects only attacks wholly above a lying body's height and lets low ones reach it [L] (narrowed by the
+  final review; R-FallenOnce decides what such a blow does).
+  Measured: thug_wh_1 with MELE 39 against an open Konoko 10 units ahead, token held: Punch_Cmbo
+  160, Kick_Cmbo 120, Two Fisted Smash 60, Uppercut Punch 20, Low Kick 2, Circle Left/Right and Taunt 1, Running Punch
+  and Kick_Stagger 0 (no room for their run-ins of 10–25 and 6–15).
+- **Maneuvers** (actions only; added in 5b-3 Task 4 [L]): the factor of the technique's maneuver moves up to a
+  RandomStop. Advance (min range, threshold) 0 unless the target is farther than min range + threshold, fading in over
+  the threshold beyond; Retreat (max range, threshold) 0 unless nearer than max range + threshold, fading in over the
+  threshold below; a circle (two angles, either order) 0 unless the AI's angle round the target — degrees from the
+  target's facing, −180..180, + on the target's right (`MeleeSituation.Around`, the original's sign) — lies between
+  them, fading in over 10° from either edge. So MELE 39's circles (0–270°, 0–90°) weigh 0 straight in front of her.
+
+**Carrying out a technique (as built 5b-3, `MeleeAi`, `MeleeGround`; ruling "Movement in a fight").** When it is free —
+no attack or throw of its own playing or waiting in the input buffer, on the floor — the AI picks an action among those
+whose local moves have ground (below), records the start (`MeleeMemory.Decay`, then `Used`) and runs its moves in order,
+each through the inputs a player has; a finished move hands on to the next in the same tick. The target lies on each
+move's side: the AI faces it, or turns away by the move's direction (left 90°, back 180°, right 270°) while the
+move's direction, held relative to that facing, points at it (R-StanceInput, R-FaceSnap).
+- *Positions*: Crouch/StartToCrouch hold crouch until crouched (and keep holding it until a Stand or the technique's
+  end), Stand releases it; JumpUp/JumpForward press jump until airborne; Close* walk towards the target — running while
+  more than 20 units of run-in are left — and Run* run until the next damaging move's run-in (the connect test's
+  predicted distance less its ideal range) is ≤ 0 (Run*: and it is running; RunJump* then jump). Given up after 120
+  ticks (the original's limit [L]).
+- *Attacks and throws*: one press of the button with the move's direction, crouch, run or jump; a standing attack
+  stops a run first (pressed running it would be the running attack), a throw stops walking (R-Throw throws standing or
+  from the first run step) and needs the AI on the named side of the target (front: within 90° of its facing); a jump
+  attack is pressed in the air after a jump press, once the jump attack can start from where the jump has got to, and
+  is given up unswung when the AI is back on the floor first [L]; a running one while running. A standing or crouched
+  attack (not a combo step, not while an attack of its own plays) is pressed only when the press launches the move
+  (final review I1, `MeleeAi.Ready`), as the original waits for the move's state and facing [L]: the AI stands or
+  walks for a standing attack (a crouched AI lets go of crouch and waits until it stands, so the press makes neither
+  the low punch nor the rising one), stands fully crouched for a crouched attack, lies for a get-up attack, faces
+  within 15° of the move's facing for a side or back attack (the original's 15° [L]), and R-AttackInput gives the
+  move's type from its state. Until then it stands and turns, up to the 90-tick press limit. A combo step is pressed as soon as the
+  step before started (inside the combo window; the input buffer serves it at the link), a button still held from the
+  last press is let go for a tick first. The move is done when its animation type starts (a throw: a throw animation
+  of the named side's type).
+- *Evades*: the direction with crouch (rolls) or jump, running for the running ones, until the evade starts.
+- *Maneuvers*: RandomStop aborts the technique by its chance; the others last their duration (seconds × 60 ticks),
+  counted from when no attack of its own plays and it stands on the floor [L]. Pause stands; Taunt presses the taunt
+  (`CombatIntent.Taunt`: the class's Taunt from its state); Crouch and Jump hold their key; Advance runs in until nearer
+  than max(min range − threshold, 8); Retreat runs back until farther than min(max range + threshold, 75) — the original
+  never stopped before 75 (it took the larger of the two [L]), an obvious flaw fixed; circles sidestep round the target
+  until the duration ends or (actions only) its angle leaves the band. Get-up maneuvers come with the daze (§4.2 below).
+- *Giving up*: a press that starts something else or is dropped, a move that waits 90 ticks (positions 120), the wrong
+  side for a throw, ground that will not take a moving maneuver or closing step: the technique is aborted (shunned for
+  60 ticks); `Abort()` does the same from outside (a new target too). An attack already playing always finishes.
+- *Nothing viable*: it walks (running beyond 28 units) towards the target while farther than 8 units and the ground
+  allows, as the original did [L]; else it stands facing it. Without a profile it only faces its target.
+- *Ground* (`MeleeGround`, ours; the original looks 50 units around with its local path finder [L]): a local move is
+  the straight segment of its next 15 units (closing in: the run-in left, at least 1; circles: 15 units of arc as 3
+  straight steps; evades: their root motion) extended by the body's radius. It is walkable when a ray 6 units above
+  the feet hits no solid geometry (walls, closed doors, crates), a floor lies within a step (4) all along (no ledge),
+  and — where the level has navigation and the AI stands in a room — every point (2 units apart) lies in a room on a
+  cell that is neither impassable nor danger. Techniques with a local move that is not walkable weigh 0; while running,
+  a step that stops being walkable aborts it. The Fearless flag (the original lets such techniques ignore danger) is
+  read but not applied: our danger cells are drops.
+
+**Defence (as built 5b-3, `MeleeAi`, `Fighter.BlockFilter`; ruling "Blocking is two layers").** Two layers, as in the
+original [L]:
+- *The reaction.* Each time its opponent starts an attack animation (not a throw), the AI rolls once — at the first tick
+  it can react: none of its own attacks or throws playing, on the floor, between moves or in a move that allows it (an
+  attack not yet pressed, a position, a maneuver; never an evade or a throw) [L]. Notice: Notice % × the difficulty's
+  notice factor; if noticed, dodge: (Dodge Base % + Extra % × min(damage / ExtraDamageThreshold, 1)) × the dodge factor,
+  damage being the attack's largest part (chances capped at 100). A noticed attack that would reach — a part still to
+  come and the AI within the attack ring's reach towards it (max reach for an empty ring) + 3 — draws one reaction.
+  Dodging: the reaction technique picked by its usual weight × how little its evade takes the AI nearer [L] (the
+  evade's root motion, the AI facing the target, split along the target's facing and across it: 1 + 2 × along /
+  |across|, clamped to 0–1, so straight towards the target is 0) × its ground (§ "Carrying out" above); none: it
+  blocks. Blocking: the technique in progress is dropped (not shunned) and the guard is held until the attack's last
+  active frame has played — crouched (the crouch, then the guard once crouched) when the attack has a Low part and no
+  High one, or when it already crouches and the attack is not High; standing otherwise [L]. Unnoticed attacks leave
+  only the block roll. An evade is carried out like any technique: from standing (it stops first) or running, one press
+  of crouch (rolls, slide) or jump with the direction relative to the target.
+- *The block roll* (`MeleeAi.BlockRoll`, the fighter's `BlockFilter`, combat.md §5): every landing part that R-Block
+  would block is rolled again: BlockSkill Single % alone, moving linearly to Group % at 4 attackers and beyond, × the
+  block factor. Passive, non-combatant, panicking (`NeverBlock`, set by the AI's owner) and profile-less AIs never
+  block by roll [L], whatever their stance. So an AI standing in its combat idle (a BlockHigh stance) no longer blocks
+  every frontal hit: a thug blocks a quarter of them.
+- Measured (synthetic, Konoko's set): thug chances notice 100, dodge 10 at damage 0 → 22.5 at 15 → 35 from 30, block
+  25 alone → 20 → 15 → 10 from 4 attackers; Easy (× 0.7 / 0.8 / 0.6) 70, 28, 15; Hard (× 1.4 / 1.5 / 1.3) 100 (capped),
+  52.5, 32.5. The attackers counted are those of the fight the AI itself is in (its own target's hand-to-hand
+  attackers, itself included; 1 outside a fight) [L]: four thugs on Konoko each block her blows by Group %.
+
+**Down and up (as built 5b-3, `MeleeAi`; ruling "Daze and get-up").** A knockdown or a throw drops the technique in
+progress (not shunned) and any block stance. Once the AI lies still (the fallen idle), it is dazed for a time drawn
+uniformly from its class's [DazedMin, DazedMax) ticks (the original's draw; min alone when max ≤ min) [L] — the MELE
+profile's dazed frames are read but never used: the original's timer reads the class's fields only (striker_easy_1:
+class 96–138, MELE 2 60–100; measured in Task 6). Any hit or shot landing on it while dazed ends the daze at once [L],
+so it is not beaten again and again on the floor. Then it gets up with the best weighted action that starts lying
+down (its get-up kicks GETUP_KF/KB and the GetUp* maneuvers, which press their direction relative to its own facing;
+the usual weights, so a get-up kick needs the target in reach on its side), else forwards (the original's fallback
+[L]). Without a profile, or while passive, it gets up the R-Getup way (combat.md §4.2). striker_easy_1 with MELE 2
+uses both of its get-up kicks over 40 knockdowns with Konoko in front or behind (both sets).
+
+**Tokens and spacing (as built 5b-3, `MeleeTokens`, `CombatWorld.MeleeTokens`, `MeleeChooser.SpacingWeight`; ruling
+"Tokens").** Every melee AI that fights a target hand to hand joins that target's fight (one per target; another
+target moves it to that fight). Each fight has `ai2_spacing_cookies` tokens (2). Whenever the AI is about to choose a
+technique it asks for one [L]: a free token is taken and lasts 180 ticks; a holder keeps its token until it runs out
+and then gives it up if anyone in the fight waits (else it is renewed for 180); while it holds one, every point of
+melee damage it deals adds 10 ticks and every point it takes removes 6 (hits and throws, not shots) [L]. With a token
+it chooses among its actions; an action that needs none (circles, pauses, get-ups) gives the token up to anyone
+waiting, and so do finding nothing to do (it walks in), being knocked down or thrown, and standing passive [L].
+Without one it chooses among its spacing techniques; getting up it presses forwards. Leaving the fight — another
+target, out of melee, death, removal — returns the token at once; a dead or removed target ends its fight. Reactions
+ask for no token [L] (a damaging reaction, none in levels 1–4, needs one already held). `ai2_spacing_enable` 0 lets
+everyone attack; gunmen and the player never join. Spacing weights (`ai2_spacing_weights` 1) [L]: techniques with
+an attack, position or throw weigh 0; in the spacing list Advance and Retreat read (duration, target range,
+tolerance): Advance weighs (distance − range) / max(tolerance, 5) beyond the range, Retreat (range − distance) / the
+same within it — so a waiting thug (MELE 39: retreat to 30, advance to 25) drifts back to its band; a circle reads
+(duration, closeness angle) and weighs 1 + the pull of the fight's other attackers within the closeness angle round
+the target: one ahead in its direction takes 1 away within 30° (fading to 0 at the closeness angle), one behind adds
+the same; others at a distance more than 10 units different are ignored within 20° (nearly in line), and those more
+than 10 units farther that hold a token are ignored; ≤ 0 → 0. Carried out, spacing moves run as actions do (Advance
+stops nearer than max(range − tolerance, 8), Retreat farther than min(range + tolerance, 75), a circle lasts its
+duration). Measured (synthetic, Konoko's set): four thugs round a standing Konoko for 3,000 ticks never have more
+than two attacks playing (each attacked and held a token); with no token a lone thug spaces at 25–45 units on average
+and never attacks.
+
+**Measured (5b-3 Task 11, `MeleeScenarioTests`: level 1's real classes and profiles on a flat floor, both sets
+alike).** *Choice:* the first technique of 400 seeds 10 units in front of a standing Konoko follows the weights —
+thug_wh_1 Punch_Cmbo 177 (predicted 44.1 %), Kick_Cmbo 132 (33.1 %), Two Fisted Smash 65 (16.5 %), Uppercut 22 (5.5 %),
+Low Kick 3, Taunt 1; striker_easy_1 Close_Punch_Cmbo 186 (46.6 %), Punch Back 59 and Kick_Back 58 (14.6 % each), four
+techniques at 5.8 %, Jump Kick 3, Taunt 1 — all within 4 σ. *Defence:* 500 punches of hers (damage 4): thug noticed 500
+of 500, dodge rolls 63 (13.3 % predicted), blocked by roll 105 of 500 (25 %), and it never dodges — its one evade rolls
+towards her; striker noticed 375 of 461 (80 %), dodge rolls 132 of 375 (34 %), all taken, blocked 160 of 312 (50 %). Easy
+and Hard (ONGS columns) scale the three rates within 4 σ; the blows' damage (4) and the techniques picked by the same
+seeds are the same at every difficulty; health: Konoko 260 / 200 / 200, a thug 25 / 25 / 31. *Throws:* a striker 12
+units in front of a standing Konoko throws her (Low_Kick/Throw, `ThrowForwardPunch`) in 28 of 60 seeds within 1,200
+ticks, never from farther than 11.7 units (throw distance 20). *Down and up:* 40 knockdowns per class lie 132–167 ticks
+(thug, class 132–168) and 96–137 (striker, class 96–138); strikers get up with Getup Kick Fwd ×20 / Back ×20, thugs
+forwards. *Groups:* four thugs round a Konoko who gets up when knocked down, 3,000 ticks: at most two attacking at any
+tick, all four attack, the waiting ones 40.8 units away on average. *The connect test (spec §5 risk):* in the duel
+check's situation (Konoko coming in with the duel script, 20 seeds × 1,800 ticks), of the techniques whose first
+damaging move the AI started and played out, 83.4 % (thug, 136 of 163) and 84.1 % (striker, 122 of 145) landed or were
+blocked; the spec's 90 % is not reached. *After the final review (I1):* only attacks that launched the move the connect
+test judged are counted (attacks of another type are listed apart; the AI being thrown counts as cut short), and the AI
+presses only when the press launches the move. Measured 84.9 % (thug, 90 of 106) and 89.2 % (striker, 116 of 130), both
+sets; over 100 seeds 85.7 % (457 of 533) and 89.4 % (600 of 671). Counted the new way before the fix: 80.0 % (92 of 115)
+and 86.7 % (117 of 135); the striker's eight crouched forward kicks pressed in the crouch start (KickLow), its back
+attacks pressed crouched or turning, and the thug's seven punches and kicks pressed crouched after a low block are gone.
+The thug's Two Fisted Smash opens with a forward punch that R-Throw turns into a throw when she is in throw range (40 of
+its 20-seed starts; the original's keys go through the same input [L]); the throw lands but is not the predicted move, so
+it is listed apart. With the lying-target rule narrowed to non-Low first blows (final review (a)): 82.6 % (thug, 90 of
+109) and 88.1 % (striker, 119 of 135), both sets — the low techniques now also start against her on the floor, where
+some miss. The floor stays 80 %: neither class reaches 90 %. The rest are prediction misses (thug Punch_Cmbo
+against her running in and stopping). The misses are mostly a punch started against her as she ran in and then
+stopped (the prediction uses her speed of the moment), blows traded at close range, and a few jump and back kicks. Before
+the lying-target rule the striker reached 65.4 % (most misses were blows at her on the floor). Tried and not kept: the
+coverage without the target radius (ring reach alone, with the lying-target rule) — the thug 79.5 %, the striker 92.0 %,
+but six earlier tests and behaviours shift (close-in distances, the four-thug fight). *Retry:* level 1 from save point 4
+with three thugs on Konoko, saved mid-fight: a retry and a fresh load stay hash-equal for 600 ticks.
+
+**The ai-check's melee stages (5b-3 Task 11).** Level 1 gains *gang* (Mid_Thug_1, Mid_Thug_2 and Top_Thug_5, MELE 39,
+teleported to flags 51, 52 and 54 and set on Konoko standing at flag 53: `hold 0 attackers at most 2 for 1200` — the
+new playthrough step counting the scripted AIs whose melee body fights her with an attack or throw playing — holds)
+and *throw* (Ambush_Striker_1 teleported to flag 52, Konoko in front of it: `wait thrown 0 within 1200`, a new wait
+condition). Konoko presses forward once a second through the gang stage, so she gets up when knocked down (since the
+final review low-first techniques also reach a lying target); while `wait thrown` waits she faces the AI fighting her
+and presses forward for 3 ticks once a second when she lies (`Playthrough.GetUpTicks`), as a player would — the
+striker's low kicks otherwise keep her down, and its throw (P_Front) needs her facing it. After the final review: level
+1 `stages 12/12 finished at tick 7320`, both sets (level 2 unchanged). Both sets: level 1 `stages 12/12 finished at tick 7132` (was 10/10 at 5,318; the gang held
+for its 1,200 ticks, the striker threw her 519 ticks into its stage), level 2 unchanged (6/6 at 10,826); the level's
+script, running longer, now also names two characters that are not present (`missing=character Bay6_Neutral_2,
+character WH_Thug_A`), which is not an error.
 
 ### 4.3 Dodging fire
 
@@ -495,6 +793,16 @@ Nothing else (vision, hearing, timers, token count) depends on difficulty.
 **ONGS layout (measured 5b-1).** In `ONGSgame_settings` (0xF60 bytes, AE = vanilla) the six factors are float[3]
 columns (easy, normal, hard) from 0xAB8: notice 0xAB8, block 0xAC4, dodge 0xAD0, weapon inaccuracy 0xADC (OniSplit
 "WeaponAccuracyFactors"), enemy health 0xAE8, player health 0xAF4. Play keeps the Normal column (`LevelData.Difficulty`).
+
+**As built (5b-3 Task 9, on milestone 6's `LevelWorld.Difficulty`).** The world plays at one column (milestone 6: the
+save slot's, or `--difficulty`; Normal by default). Every melee body takes it when its AI is created
+(`MeleeSettings`): the notice chance × melee notice, the dodge chance × dodge, the block roll × block, each capped at
+100 (§4.2 "Defence"). The health factors are milestone 6's: the player × player health when she is created, a
+character hostile to her × enemy health when it is created, rounded half away from zero [L]. Nothing else in melee
+reads the difficulty — not damage, not the weights, not the tokens — so "harder" in the original means enemies that
+notice, dodge and block more and last longer, not ones that hit harder or attack more often. Measured (MELE 39, thug):
+notice / dodge at damage 30 / block alone Easy 70 / 28 / 15, Normal 100 / 35 / 25, Hard 100 / 52.5 / 32.5; a guard of
+200 health has 250 on Hard. The weapon inaccuracy factor waits for the gun AI (5b-4).
 
 ## 5. Navigation [L, D]
 
@@ -712,11 +1020,15 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   CMBT profile, CHAR alert, pursuit, lost behaviour, alarm groups, flags, seed), the state machine (`AiBrain.cs`: job,
   glance, pursuit, combat, alarm) and the Perception phase (`AiSystem.cs`).
 - `Level/ScriptedBrain.cs`: the body: job + current path, passive, ignore-player, forced target (`ai2_attack`: the AI's),
-  alarm run (5a stand-in); it carries out its `AiBrain`'s decisions (pursuit errands, turns, the sparring brain against
-  the AI's one target). The 5a nearest-hostile trigger (300 units, R-ClearLine) is gone.
+  alarm run (5a stand-in); it carries out its `AiBrain`'s decisions (pursuit errands, turns, combat against the AI's
+  one target). The 5a nearest-hostile trigger (300 units, R-ClearLine) is gone. Since 5b-3 its combat is the melee
+  switch (`Ai/Combat/MeleeSwitch.cs`), then the sparring brain's armed part or the melee body `Ai/Combat/MeleeAi.cs`
+  with the MELE profile, the attack tokens (`MeleeTokens`, `CombatWorld.MeleeTokens`) and the block roll (§4.1 "The
+  combat body").
 - `SparringBrain.cs`: melee picks single moves/combos of its class by reach, blocks by an aggression setting;
   armed: R-AIWeapon (prediction, skill error, bursts, reload, pickup when standing next to a gun). No MELE/CMBT
-  data, no tokens, no difficulty factors.
+  data, no tokens, no difficulty factors. The sandbox partners and the duel and range checks use all of it; scripted
+  AIs only its armed part (`ThinkArmed`, until 5b-4).
 - `Level/PathFollower.cs`: PATR semantics; since 5b-2 every move steps a `NavMover`; the straight 5a mover with its
   unstick rule only where there is no navigation (or the start lies outside every room).
 - `Nav/` (5b-2, §5): `NavGraph` (rooms, connections, door links), `NavLocator` (BSP room location), `RoomGridSearch`
@@ -729,8 +1041,12 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
 - `Presentation/AwarenessMarks.cs` and the game's `HudMarks`/`AiDebugOverlay`: the "?"/"!" marks over enemies (setting
   `awareness_indicator`) and the F11 / `--ai-debug` overlay (cones, noise rings, alert · state · contact · clock).
 - `Level/Playthrough.cs`: the steps `wait aware` and `hold` of the ai-check (§2.4).
-- Not read: MELE. Read but unused: the CMBT range bands and behaviours, the ONGS difficulty
-  factors (5b-3, 5b-4).
+- MELE decoded into `LevelData.MeleeProfiles`, resolved per AI (`AiProfile.Melee`), compiled per class (`MeleeKit`)
+  and fought with by every scripted AI's melee body (`Ai/Combat/`, 5b-3, §4.2); the melee bodies and the attack tokens
+  are in the state hash; the L labels and the F11 overlay show a melee line (`melee: Punch_Cmbo #2 · token · blocked`:
+  technique and move, token, last reaction) while an AI fights hand to hand. The ONGS difficulty factors are applied
+  (§4.5: melee chances, health). Read but unused: the CMBT range bands and behaviours other than the melee switch and
+  the weapon inaccuracy factor (5b-4).
 - Registered `ai2_*`: spawn, dopath, setjobstate, setmovementmode, makeignoreplayer, passive/allpassive, doalarm,
   attack, takecontrol, active/inactive, tripalarm, setalert, lookatchar (5b-1), movetoflag (5b-2). Stubs: the rest.
 
@@ -756,9 +1072,15 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
 - **R-Combat:** bands, behaviours, melee switch, no-gun chain (gun search 30–200 with GoForGunChance rolled once per
   combat; then melee / retreat / alarm), friend-safe LOS, target switching, lost-contact timing with the "current
   position" pursuit start, dead-target timers and taunt.
-- **R-MeleeAI:** MELE techniques compiled against the class's TRAC; weight = base × guard multiplier × direction ×
-  reach/intersection × repeat penalty; reactions by notice → dodge → block chances × difficulty; dazed time from
-  the profile. 2 attack tokens per target (180 ticks, ±10/−6 per damage point); others space.
+- **R-MeleeAI:** MELE techniques compiled against the class's TRAC (as built: §4.2 "Compiling a profile"); weight =
+  base × guard multiplier × direction × connect × (1 − repeat penalty), skipping repeat delays, aborted techniques
+  (60 ticks) and token-less damaging ones (as built: §4.2 "Choosing a technique"); carried out move by move through
+  the player's inputs, local moves only on walkable ground (§4.2 "Carrying out a technique"); reactions by notice →
+  dodge → block chances × difficulty, once per opponent attack, plus a block roll on every blockable hit (§4.2
+  "Defence"); dazed time from the class (the profile's is never used [L]), then a get-up technique or forwards (§4.2
+  "Down and up"). 2 attack tokens per target (180 ticks, ±10/−6 per damage point, passed on when they run out and
+  someone waits); the others choose spacing techniques weighed by distance and by the other attackers' angles (§4.2
+  "Tokens and spacing").
 - **R-Dodge:** projectile and firing-spread dodging after DodgeReactFrames by the class's dodge flags.
 - **R-Alarm:** IsAlarm consoles, alarm state with ignore / attack / damage-threshold / fight-timer rules, 3 re-path
   attempts; ActivateAlarm events and `ai2_tripalarm group [chr]` alert the group's AIs (strong alarm contact on the
@@ -772,7 +1094,9 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   four triggers; four path errors skip a point (`nopath`), a pursuit or alarm run ends at its first. Path distances
   serve hearing and pursuit limits and the alarm console choice. No jumps. The straight 5a mover with its unstick rule
   only without navigation or from outside every room, logged.
-- **R-Difficulty:** ONGS factors of §4.5; normal = ×1 (the default until a menu exists).
+- **R-Difficulty:** ONGS factors of §4.5; normal = ×1. As built (milestone 6 + 5b-3): the world's column scales every
+  melee AI's notice, dodge and block chances (capped at 100) and, at creation, the player's and her enemies' health;
+  nothing else (damage, weights, tokens) depends on it; the weapon inaccuracy factor comes with the gun AI (5b-4).
 
 ## 8. Test oracles [D]
 
@@ -783,6 +1107,10 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   10 attacks, 1 evade, 5 maneuvers; MELE 2 `STRIKER_Easy`: 80, 30 + 30, 50 / 10, 14 / 5 / 4; MELE 9 `NINJA_Easy`
   technique 1 `Spinning Suplex`: weight 80, importance 10, repeat 600, moves Position CloseForward (run-in 0–10,
   tolerance 4.5), Throw P_Behind.
+  MELE 39 `Punch_Cmbo` (Interruptible): weight 80, repeat 0, moves Position CloseForward (0, 15, 5), Attack P, PP,
+  PPP, Maneuver Pause 0.7; weights 2 / 0.5 / 1.5 / 1.2 / 0.7 / 0.5 / 2. MELE 2 `Low_Kick/Throw` ends in Throw
+  P_Front; `Running_Punch` has GenerousDirection (RunForward 14–20, tolerance 3). All 45: 1,199 techniques, 2,667
+  moves, every field equal to the OniSplit export (5b-3 Task 1, `MeleeRealDataTests`).
 - ONCC striker_easy_1: vision 475 / 150, cos 0.766044438 / 0.819152057 / 0.57357645 / 0.1736482 / −0.42261824,
   memory 180 / 900 / 3600, alert decay 3600 / 18000 / 36000, earshot 1, dodge react 20, gun chances 30 / 40,
   default CMBT 0, MELE 2. TCTF_lite_1: central 250, central range/max cos for 55° / 75°.
@@ -799,7 +1127,14 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   385,714 / 97,792 / 529,808 / 481,231; level 4 BNV with flags 0x14 has no grid; every grid's tile size is 4.
   Connections (AKAA) 528 / 138 / 691 / 440, all from ghost or stair quads, paired except one in level 3; level 1
   BNV 0: 59 × 61 cells, box min (−502, 0, −675), grid origin (−510, −683) (`NavigationRealDataTests`).
-- ONGS difficulty factors as §4.5.
+- Melee on level 1's real classes (5b-3 Task 11, `MeleeScenarioTests`, §4.2 "Measured"): first picks of 400 seeds at 10
+  units within 4 σ of the weights' shares (thug Punch_Cmbo 44.1 %, Kick_Cmbo 33.1 %, Two Fisted Smash 16.5 %; striker
+  Close_Punch_Cmbo 46.6 %); against her punch (damage 4) the dodge roll 13.3 % (thug) / 34 % (striker) of noticed
+  attacks, the block roll 25 % / 50 %; dazed 132–167 / 96–137 ticks; at most 2 of 4 thugs attacking; a striker throws a
+  standing Konoko from at most 11.7 units; the connect test agrees with what lands 83.4 % / 84.1 % (counting only the
+  intended launches after the final review's press fix: 84.9 % / 89.2 %).
+- ONGS difficulty factors as §4.5. Melee chances of MELE 39 (thug) × the factors (5b-3 Task 9, `DifficultyTests`):
+  notice / dodge at damage 30 / block alone Easy 70 / 28 / 15, Normal 100 / 35 / 25, Hard 100 / 52.5 / 32.5.
 - CHAR (levels 1–4, both sets): counts and distributions of §1.1; level 1 console 6 events = Script `alarm_trig` +
   ActivateAlarm 4, two level 1 placements with alarm mask 16.
 

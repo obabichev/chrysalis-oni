@@ -153,12 +153,15 @@ and *Play*) and switches to the Characters mode:
     (e.g. `chr_set_health 0 200`, `give_powerup hypo 2`, `win`); ok or the error shows above the line; Up and Down
     recall earlier lines; backquote or Esc close it. L: labels over every character (name, team, what it is doing:
     its path point, fight, film or animation, and the script waiting on it; for an AI also `ai: alert · state · top
-    contact`, and for anyone following a route `nav: route 2/5`, `plan`, `wait door 16`, `yield NAME`, `nopath
+    contact` and, while it fights hand to hand, `melee: Punch_Cmbo #2 · token · blocked` (milestone 5b-3: its MELE
+    technique and move, whether it holds one of its target's two attack tokens, its last reaction to an attack), and
+    for anyone following a route `nav: route 2/5`, `plan`, `wait door 16`, `yield NAME`, `nopath
     NoRoute` or `straight`). F11: the AI debug overlay (each AI's vision cones, central green and peripheral blue; the
     rings of the noises AIs could hear in the last second, coloured by type; under each AI its alert, state, top
     contact and clock, then its route line; milestone 5b-2: each AI's route from its feet through its grid waypoints
     and the rooms' crossings to the goal, cyan while walking, yellow waiting for a door, orange yielding, grey queued
-    for the search budget, magenta walking straight, and a red cross at a goal it found no route to).
+    for the search budget, magenta walking straight, and a red cross at a goal it found no route to; milestone 5b-3: the
+    melee line while it fights hand to hand).
   - Space: jump (tap for a short jump, hold for higher; no steering in the air).
   - F8: free camera and back (Konoko waits). F9: collision view (green edges of the collision triangles) with the
     trigger-volume boxes.
@@ -245,7 +248,9 @@ Konoko's facing, `--look=dx,dy` (turns the play camera by that much mouse motion
 after 80 s they fade over 10 s and are gone; by default they stay), `--armory` (lays out the weapon rack, as B, once
 Konoko stands on the floor). Duels: `--duel=CLASS` spawns a sparring partner of a class the level
 places in front of her; with `--input` (which also knows `punch` and `kick`) the run prints a duel-check line and exits
-0 or 6; `--aggression=0..1` and `--passive` set the partners. Ranges: `--range=CLASS --weapon=NAME` (implies `--play`)
+0 or 6; `--aggression=0..1` and `--passive` set the partners; `--duel-ai=CLASS` (milestone 5b-3) spawns instead an AI
+partner that fights with the class's MELE profile in that level (its duel-check line, `duel-ai level …`, also counts
+its techniques, blocks and dodges). Ranges: `--range=CLASS --weapon=NAME` (implies `--play`)
 gives Konoko the weapon (one shot short of full, 3 spares) and spawns an armed partner of CLASS 40 units ahead with
 the same weapon (`--partner-weapon=NAME` for another, `--partners=N` for up to 8); with `--input` (actions also `fire`,
 `fire2`, `reload`, `swap` = Q, `drop` = E; `punch` is F) the partners hold their fire until she has reloaded and fired,
@@ -301,7 +306,10 @@ Caveats:
 - `scripts/duel-check.sh`: in levels 1, 3, 8, 11, 13 and 19 of both data sets, Konoko duels a sparring partner of a class
   the level places (striker, comguy, tanker, ninja, red, elite) with a fixed 21-second script and checks that nobody
   enters level geometry or another fighter, both lose health, no error is printed, at 60+ FPS. One line per duel (12).
-  Windowed by default (about 5 min); `DUEL_HEADLESS=1 bash scripts/duel-check.sh` runs headless in about 25 s.
+  Then (milestone 5b-3) the AI duels: the same script against `thug_wh_1` and `striker_easy_1` (level 1), `thug_mfg_1`
+  (level 2) and `comguy_1` (level 3) driven by their MELE profiles (`--duel-ai`); each `duel-ai` line must also show at
+  least 3 distinct techniques of the profile and at least one block or dodge (8 more lines, 20 in all).
+  Windowed by default (about 8 min); `DUEL_HEADLESS=1 bash scripts/duel-check.sh` runs headless in about 40 s.
 - `scripts/range-check.sh`: in levels 1, 3, 8, 9, 11 and 19 of both data sets, Konoko reloads and fires each of the ten
   real weapons at an armed partner of a class the level places, who shoots back (plus one heavy-fire run per set: her
   w4_psm against three w2_sap partners), and checks that she fired, the ammo spent matches her shots, she reloaded, both
@@ -329,7 +337,9 @@ Caveats:
   closed door is not heard but a shot is (the guard investigates, then gives up), console 6's alarm in level 1 and the
   alarm groups of level 2; since milestone 5b-2 also the navigation stages (`wait route CHARACTER done|nopath`): a
   guard round a crate stack, one up a staircase, an alarm run to console 9 in level 1, the partner cops' path legs in
-  level 2, a chase through a closed unlocked door and none through a locked one. It and the playthrough check fail on
+  level 2, a chase through a closed unlocked door and none through a locked one; since milestone 5b-3 also two melee
+  stages in level 1 (three thugs on Konoko, never more than two attacking: `hold 0 attackers at most 2 for 1200`; a
+  striker that throws her: `wait thrown 0`). It and the playthrough check fail on
   any `unstick`, `nopath` or `wallrun` line outside the allow-list in the script (one line each, with its reason). One
   line per level and set (4: `ai level N SET: stages S/S finished at tick T …`); it fails on a stage that does not
   complete, any script error, a stub outside the allow-list and, windowed, under 60 FPS.

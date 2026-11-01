@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # AI check (milestone 5b-1 spec §4, Task 13). In each data set, Play runs the stealth, hearing, pursuit and alarm
-# scenarios of levels 1 and 2 (scripts/ai-scenarios/levelN.txt: our own step files in the playthrough language, naming
+# scenarios (since 5b-2 also navigation, since 5b-3 melee: three thugs on Konoko, a striker's throw) of levels 1 and 2
+# (scripts/ai-scenarios/levelN.txt: our own step files in the playthrough language, naming
 # only the levels' identifiers; console lines set each scenario up, `wait aware` and `hold` check what the AIs perceive)
 # with the levels' scripts and every AI running. Level 1 starts at save point 4 (past the training, nobody spawned
 # yet), level 2 at its start. One line per level and set: "ai level N SET: stages S/S finished at tick T errors=E

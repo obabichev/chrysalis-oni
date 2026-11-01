@@ -98,6 +98,30 @@ public sealed class SparringBrain : IBrain
         return intent;
     }
 
+    /// <summary>
+    /// R-AIWeapon alone (5b-3: a scripted AI's shooting until 5b-4's gun AI): with a drawn weapon, what
+    /// <see cref="Think"/> would do while it shoots, reloads, keeps or closes its distance, or waits without an opponent;
+    /// null where <see cref="Think"/> would fight hand to hand (the switcher's fight timer, empty without a spare, the
+    /// opponent inside the minimum distance within an attack's reach), lies on the floor or has no drawn weapon.
+    /// </summary>
+    public CombatIntent? ThinkArmed(CombatWorld world, Fighter self)
+    {
+        if (!self.Armed || Reactions.StanceOf(self.Controller) == Stance.Fallen) return null;
+        var target = Opponent(world, self);
+        if (target is null)
+        {
+            Activity = "idle";
+            EndGroup();
+            return CombatIntent.None;
+        }
+        if (Settings.Passive)
+        {
+            Activity = "guarding (passive)";
+            return Stand(target);
+        }
+        return Shoot(self, target, Vector2.Distance(self.Ground, target.Ground), world.Tick);
+    }
+
     private CombatIntent Decide(CombatWorld world, Fighter self)
     {
         int tick = world.Tick;

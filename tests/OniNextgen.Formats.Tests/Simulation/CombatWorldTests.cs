@@ -2,6 +2,7 @@ using System.Numerics;
 using OniNextgen.Formats.Tests.Support;
 using OniNextgen.Simulation;
 using static OniNextgen.Formats.Tests.Support.ControllerDriver;
+using T = OniNextgen.Formats.Templates.AnimationType;
 
 namespace OniNextgen.Formats.Tests.Simulation;
 
@@ -90,6 +91,44 @@ public class CombatWorldTests
         d.Run(12);
         Assert.Equal(MathF.PI, MathF.Abs(b.Facing), 4);
         Assert.Same(a, b.Target);
+    }
+
+    /// <summary>b 12 units ahead of a, locked on her for a second (in combat: its BlockHigh idle facing her), then a jabs.</summary>
+    private static HitEvent Jab(Func<Fighter, bool>? filter, List<Fighter> asked)
+    {
+        var (d, a, b) = CombatDriver.Duel(12);
+        d.Hold(b, new CombatIntent(MovementIntent.None, Target: a));
+        d.Run(60);
+        if (filter is not null)
+            b.BlockFilter = attacker =>
+            {
+                asked.Add(attacker);
+                return filter(attacker);
+            };
+        a.Controller.TryStart(T.Punch, force: true);
+        HitEvent? hit = null;
+        d.Run(30, w => hit ??= w.Hits.FirstOrDefault());
+        return hit!;
+    }
+
+    [Fact]
+    public void A_block_filter_that_refuses_turns_a_block_into_a_hit()
+    {
+        var asked = new List<Fighter>();
+        var hit = Jab(_ => false, asked);
+        Assert.Equal((HitOutcome.Hit, 4), (hit.Outcome, hit.Damage));
+        Assert.Equal(new[] { hit.Attacker }, asked);
+    }
+
+    [Fact]
+    public void Without_a_filter_blocks_are_unchanged()
+    {
+        var asked = new List<Fighter>();
+        var hit = Jab(null, asked);
+        Assert.Equal((HitOutcome.Blocked, 0, T.Block), (hit.Outcome, hit.Damage, hit.Reaction));
+        hit = Jab(_ => true, asked);
+        Assert.Equal((HitOutcome.Blocked, 0), (hit.Outcome, hit.Damage));
+        Assert.Single(asked);
     }
 
     [Fact]

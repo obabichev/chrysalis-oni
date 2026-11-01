@@ -527,7 +527,11 @@ start outside every room.
   gunshot noise within 40 units) or being hit, against the one target its `AiBrain` names; a pursuit or a fight
   suspends the path, which resumes from the nearest movement point (ReturnToNearest) when the AI is back on its job.
   `ai2_attack c t` gives c a forced definite contact on t (ai.md §3.1): it fights t at once until t dies or leaves.
-  `ai2_makeignoreplayer c 1` hides the player from its perception.
+  `ai2_makeignoreplayer c 1` hides the player from its perception. Since 5b-3 the fight is the combat body of ai.md
+  §4.1: the CMBT melee switch picks hand to hand (the MELE profile's techniques, attack tokens, closing in by a route
+  beyond 40 units or out of sight) or, for an armed AI, the sparring brain's R-AIWeapon; an AI without a MELE profile
+  that must fight hand to hand faces its target and keeps its ground; a scripted AI blocks only by its profile's
+  block roll.
 - **R-Alarm (5a stand-in):** `ai2_doalarm c id` makes c run (straight, R-Move) to console `id`'s position and use
   it (its console script runs as if pressed) on arrival; id 0 or missing: the nearest alarm console. Gives up
   after 1,200 ticks. `ai2_tripalarm` and a console's ActivateAlarm event alert the group (5b-1, ai.md §3.1).

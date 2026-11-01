@@ -171,6 +171,62 @@ public class CheckpointTests
     }
 
     /// <summary>
+    /// Three guards with a MELE profile (<see cref="MeleeSamples.Gang"/>) set on an invincible Konoko; main saves point 1
+    /// 275 ticks in (from point 0) or restores it before they are set on her.
+    /// </summary>
+    private static LevelWorld MeleeRetryLevel(ICheckpointStore store, int savePoint)
+    {
+        var world = LevelWorlds.World(MeleeSamples.Gang(3, before: "if (save_point eq 1)\n{\nrestore_game\n}\n",
+                after: "if (save_point eq 0)\n{\nsleep 275\nsave_game 1 autosave\n}\n", armory: Pistols, sounds: Sounds(),
+                gameSounds: GameSounds(), text: Text()),
+            new LevelWorldOptions { SavePoint = savePoint, Checkpoints = store });
+        world.Start();
+        return world;
+    }
+
+    [Fact]
+    public void Retry_while_ais_fight_hand_to_hand_resets_techniques_tokens_and_dazes()
+    {
+        // Review Focus 1 (5b-3): the level saves while two guards hold Konoko's attack tokens mid-technique and the third
+        // lies dazed; a retry from that save point and a fresh load from a copy of the store start with no technique, no
+        // token and no daze, and stay hash-equal tick for tick (the hash covers every melee body and the tokens).
+        var store = new JsonCheckpointStore();
+        var first = MeleeRetryLevel(store, 0);
+        var guards = Enumerable.Range(0, 3).Select(i => (ScriptedBrain)first.Characters.Find(BslValue.Of($"g{i}"))!.Brain).ToList();
+        bool knocked = false;
+        for (int i = 0; i < 300 && store.Latest(1) != 1; i++)
+        {
+            if (!knocked && first.Tick >= 180)   // the third guard is knocked down as soon as its state allows
+                knocked = guards[2].Character.Fighter.Controller.TryStart(AnimationType.KnockdownHead, force: true) is not null;
+            first.Step();
+        }
+        Assert.Equal(1, store.Latest(1));
+        Assert.Equal(2, first.Combat.MeleeTokens.Holders(first.Player!).Count);
+        Assert.Contains(guards, g => g.Melee.Current is not null);
+        Assert.True(guards[2].Melee.DazedUntil > first.Tick, "the third guard lies dazed");
+
+        var retry = MeleeRetryLevel(store, 1);
+        var fresh = MeleeRetryLevel(JsonCheckpointStore.Parse(store.ToJson()), 1);
+        Assert.Empty(retry.Combat.MeleeTokens.Members(retry.Player!));
+        Assert.All(retry.Ai.Ais, a =>
+        {
+            Assert.Null(a.Brain.Melee.Current);
+            Assert.Equal(-1, a.Brain.Melee.DazedUntil);
+            Assert.Null(CharacterLabel.Melee(a.Brain));
+        });
+        Assert.Equal(fresh.StateHash(), retry.StateHash());
+        for (int i = 0; i < 600; i++)
+        {
+            first.Step();   // the old fight goes on beside the retry: nothing of it reaches the new one
+            retry.Step();
+            fresh.Step();
+            Assert.Equal(fresh.StateHash(), retry.StateHash());
+        }
+        Assert.All(retry.Ai.Ais, a => Assert.True(a.Brain.Ai.InMelee));   // the retry's main set them on her again
+        Assert.Equal(0, retry.Log.Errors);
+    }
+
+    /// <summary>
     /// The comb (<see cref="NavOverlayTests.Comb"/>) with door 1 in its frame (activation radius 12): the porter at
     /// (216, 0, 6) and twelve walkers (w0–w11) below the wall, all TCTF, Konoko far outside every room. Main saves point 1
     /// (from point 0) with the porter sent through the door to flag 1 (276, 0, 6) at once and the walkers sent above the

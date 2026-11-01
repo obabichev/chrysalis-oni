@@ -236,6 +236,54 @@ public class PlaythroughTests
         Assert.Equal(21, ticks);
     }
 
+    /// <summary>A started <see cref="MeleeSamples.Gang"/> level (Konoko invincible, the guards set on her).</summary>
+    private static LevelWorld GangWorld(int count, MeleeProfile? profile = null)
+    {
+        var world = LevelWorlds.World(MeleeSamples.Gang(count, profile: profile));
+        world.Start();
+        return world;
+    }
+
+    [Fact]
+    public void Hold_attackers_counts_the_ais_attacking_the_character_and_wait_thrown_waits_for_a_throw()
+    {
+        // 5b-3 Task 11 (the ai-check's melee stages): three guards on Konoko share her two attack tokens, so a hold of at
+        // most two attackers holds; at most one breaks, naming the count. A guard whose profile throws throws her.
+        var two = Playthrough.Parse("stage gang\nhold 0 attackers at most 2 for 900\nwait ticks 10");
+        var world = GangWorld(3);
+        int ticks = Drive(two, world);
+        Assert.True(two.Finished, two.Status);
+        Assert.Equal(900, ticks);
+        Assert.Equal(0, world.Brains.Attackers(world.Characters.Find(BslValue.Of("g0"))!.Fighter));   // nobody attacks the guards
+
+        var one = Playthrough.Parse("stage gang\nhold 0 attackers at most 1 for 900\nwait ticks 10");
+        Drive(one, GangWorld(3));
+        Assert.True(one.Failed);
+        Assert.Matches(@"^line 2 \(gang\): hold 0 attackers at most 1 for 900: broke at level 1 tick \d+ \(2 attackers\)$", one.Status);
+
+        var thrower = MeleeSamples.Profile(MeleeSamples.Technique("Throw", 80, MeleeSamples.Close(0, 10, 4.5f), MeleeSamples.Throw("P_Front")));
+        var thrown = Playthrough.Parse("stage throw\nwait thrown 0 within 600");
+        Drive(thrown, GangWorld(1, thrower));
+        Assert.True(thrown.Finished, thrown.Status);
+        var never = Playthrough.Parse("stage throw\nwait thrown 0 within 300");
+        Drive(never, GangWorld(1));   // punches and kicks only
+        Assert.Equal("line 2 (throw): wait thrown 0: timed out after 300 ticks at level 1 tick 300", never.Status);
+    }
+
+    [Fact]
+    public void While_waiting_for_a_throw_she_gets_up_when_knocked_down()
+    {
+        // Final review (a): low-first techniques may now reach her lying, so a striker can keep her down. While `wait
+        // thrown` waits she faces the AI fighting her and presses forward when she lies on the floor, as a player would,
+        // so the throw can still come: knocked down at the start, a throwing guard throws her once she is up.
+        var thrower = MeleeSamples.Profile(MeleeSamples.Technique("Throw", 80, MeleeSamples.Close(0, 10, 4.5f), MeleeSamples.Throw("P_Front")));
+        var world = GangWorld(1, thrower);
+        world.Player!.Controller.TryStart(AnimationType.KnockdownHead, force: true);
+        var run = Playthrough.Parse("stage throw\nwait thrown 0 within 1200");
+        Drive(run, world);
+        Assert.True(run.Finished, run.Status);
+    }
+
     /// <summary>
     /// Two rooms, 4-unit cells: room 0 (x 0..44) and room 1 (x 52..96), z 0..16, a door frame at x 48 with door 1 in it;
     /// the guard (TCTF; Konoko is far outside every room) at (8, 0, 6), flag 1 at (88, 0, 6) beyond the door, flag 2 at
@@ -279,6 +327,8 @@ public class PlaythroughTests
     [InlineData("hold guard dozing for 60", "playthrough line 1: unknown awareness keyword 'dozing' (known: unaware, suspicious, alerted, lull, low, medium, high, combat, job, glance, pursuit, panic)")]
     [InlineData("hold guard job", "playthrough line 1: unknown step 'hold guard job'")]
     [InlineData("hold guard job for x", "playthrough line 1: unknown step 'hold guard job for x'")]
+    [InlineData("hold 0 attackers at most two for 60", "playthrough line 1: unknown step 'hold 0 attackers at most two for 60'")]
+    [InlineData("wait thrown", "playthrough line 1: wait thrown needs a value")]
     [InlineData("wait aware guard job within", "playthrough line 1: unexpected 'within' (only 'within TICKS' may follow)")]
     public void Unknown_keyword_is_a_parse_error(string text, string message)
     {

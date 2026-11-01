@@ -104,6 +104,7 @@ public partial class PlayMode : Node3D
     private bool _fireClicked, _altFireClicked, _punchClicked, _kickClicked;
     private WeaponHud? _hud;
     private string? _pendingDuel;
+    private bool _pendingDuelAi;
     private (string Class, string Weapon, string? PartnerWeapon, int Partners)? _pendingRange;
     // A scripted duel or range turns the camera to the nearest of these every tick (there is no target lock).
     private List<Fighter> _scriptTargets = new();
@@ -117,6 +118,12 @@ public partial class PlayMode : Node3D
 
     /// <summary>The duel check of a scripted duel (<c>--duel</c> with <c>--input</c>), once its partner stands.</summary>
     public DuelCheck? Duel { get; private set; }
+
+    /// <summary>
+    /// A <c>--duel-ai</c> partner's health (5b-3, Task 10): enough for the duel's 21-second script to meet its defence (the
+    /// classes' 25–40 end the duel within seconds).
+    /// </summary>
+    public const int DuelAiHealth = 400;
 
     /// <summary>Raised when a range cannot begin (unknown weapon or class, no room ahead of Konoko).</summary>
     public event Action<string>? RangeFailed;
@@ -490,9 +497,14 @@ public partial class PlayMode : Node3D
 
     /// <summary>
     /// <c>--duel</c>: a partner of <paramref name="className"/> is spawned in front of Konoko once she stands on the floor;
-    /// a scripted run then records a <see cref="DuelCheck"/>.
+    /// a scripted run then records a <see cref="DuelCheck"/>. <paramref name="ai"/> (<c>--duel-ai</c>, 5b-3): the partner
+    /// is a <see cref="MeleeBrain"/> with the class's MELE profile in this level (<see cref="MeleeBrain.ProfileFor"/>).
     /// </summary>
-    public void StartDuel(string className) => _pendingDuel = className;
+    public void StartDuel(string className, bool ai = false)
+    {
+        _pendingDuel = className;
+        _pendingDuelAi = ai;
+    }
 
     /// <summary>
     /// <c>--range</c>: once Konoko stands on the floor she is given <paramref name="weapon"/> (one shot short of full,
@@ -507,6 +519,7 @@ public partial class PlayMode : Node3D
     public void Stop()
     {
         _pendingDuel = null;
+        _pendingDuelAi = false;
         _pendingRange = null;
         _pendingRack = false;
         ScriptCheck = null;
@@ -716,12 +729,22 @@ public partial class PlayMode : Node3D
         {
             _pendingDuel = null;
             // The duel check is hand to hand: its partner is unarmed whatever the class carries in the level.
-            if (SpawnPartner(duel, SparringRoster.NoWeapon) is { } partner)
+            if (SpawnPartner(duel, SparringRoster.NoWeapon, health: _pendingDuelAi ? DuelAiHealth : null) is { } partner)
             {
+                var profile = _pendingDuelAi ? MeleeBrain.ProfileFor(_levelWorld.Data, duel) : null;
+                if (_pendingDuelAi)
+                {
+                    // 5b-3: an AI partner fights with its class's MELE profile (ruling "Duel check").
+                    var kit = profile is null ? null : MeleeKits.For(profile, partner.Moves, message => GD.Print($"duel-ai: {message}"));
+                    var ai = new MeleeBrain(kit, Roster.NextSettings().Seed, new MeleeSettings(_levelWorld.Difficulty));
+                    ai.Melee.Ground = new MeleeGround(_world.Level, _levelWorld.Nav.Available ? _levelWorld.Nav : null);
+                    partner.Brain = ai;
+                    GD.Print($"duel-ai: '{duel}' fights with MELE {(profile is null ? "none" : $"{profile.Id} {profile.Name}")}");
+                }
                 if (_script is not null)
                 {
                     LookAt(partner);
-                    Duel = new DuelCheck(_player, partner);
+                    Duel = new DuelCheck(_player, partner) { Profile = profile };
                 }
             }
             else

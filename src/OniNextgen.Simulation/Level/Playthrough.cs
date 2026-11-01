@@ -23,11 +23,13 @@ namespace OniNextgen.Simulation;
 /// active and not used), <c>aware CHARACTER KEYWORD</c> (the scripted AI's awareness, alert or state: see
 /// <see cref="AwareKeywords"/>; false while the character is gone, dead or not a scripted AI), <c>route CHARACTER
 /// done</c> (milestone 5b-2: the scripted AI walks no order any more: no path but its job, no pursuit errand, no alarm
-/// run, and no <c>nopath</c> line for it since the wait began) and <c>route CHARACTER nopath</c> (a <c>nopath</c> line for
-/// it since the wait began).</item>
+/// run, and no <c>nopath</c> line for it since the wait began), <c>route CHARACTER nopath</c> (a <c>nopath</c> line for
+/// it since the wait began) and <c>thrown CHARACTER</c> (milestone 5b-3: someone throws the character now).</item>
 /// <item><c>hold CHARACTER KEYWORD for TICKS</c>: a watch that starts now and lasts TICKS ticks while the steps after it
 /// run: the run fails, naming the hold's line, on the first tick the condition (as <c>wait aware</c>) does not hold, and
-/// it finishes only when every hold has run out.</item>
+/// it finishes only when every hold has run out. <c>hold CHARACTER attackers at most N for TICKS</c> (milestone 5b-3):
+/// the same watch over <see cref="ScriptedBrains.Attackers"/> (the scripted AIs attacking the character hand to hand
+/// now) being at most N.</item>
 /// <item><c>input SCRIPT</c>: an <see cref="InputScript"/> fragment, directions relative to her facing when it starts.</item>
 /// <item><c>turn DEGREES</c>: the mouse turns the camera (positive: left) until the next input step; while the scripts
 /// lock the movement keys this turns her (R-MouseTurn).</item>
@@ -54,6 +56,12 @@ public sealed class Playthrough
 
     /// <summary><c>shoot</c>: ticks between trigger pulls (a semi-automatic pistol fires once per pull).</summary>
     public const int ShotInterval = 20;
+
+    /// <summary>
+    /// While <c>wait thrown</c> waits and she lies on the floor she presses forward for 3 ticks once in this many, so she
+    /// gets up as a player would (<see cref="Defending"/>; low techniques may keep her down otherwise; final review (a)).
+    /// </summary>
+    public const int GetUpTicks = 60;
 
     /// <summary><c>shoot</c>: where she aims from, above her feet (units).</summary>
     public const float EyeHeight = 15;
@@ -88,7 +96,7 @@ public sealed class Playthrough
     private static readonly HashSet<string> Conditions = new(StringComparer.Ordinal)
     {
         "volume", "objective", "function", "dead", "alive", "level", "ticks", "modal", "nomodal", "input", "skippable", "stalled",
-        "enabled", "active", "aware", "route",
+        "enabled", "active", "aware", "route", "thrown",
     };
 
     /// <summary>The keywords of <c>wait route</c> (milestone 5b-2, the ai-check's navigation stages).</summary>
@@ -219,6 +227,10 @@ public sealed class Playthrough
                     case "hold" when words.Length == 5 && words[3] == "for" && Int(words[4]) > 0:
                         steps.Add(new Step(n, stage, Kind.Hold, new[] { words[1], Keyword(words[2]) }, Int(words[4])));
                         break;
+                    case "hold" when words.Length == 8 && words[2..5] is ["attackers", "at", "most"] && Int(words[5]) >= 0 && words[6] == "for"
+                                     && Int(words[7]) > 0:
+                        steps.Add(new Step(n, stage, Kind.Hold, new[] { words[1], words[2], words[5] }, Int(words[7])));
+                        break;
                     case "dismiss" when words.Length == 1:
                         steps.Add(new Step(n, stage, Kind.Dismiss, Array.Empty<string>(), 0));
                         break;
@@ -277,8 +289,7 @@ public sealed class Playthrough
         foreach (var (step, until) in _holds.ToList())
         {
             if (_ticks >= until) _holds.Remove((step, until));
-            else if (!Aware(world, step.Args[0], step.Args[1]))
-                return Fail(step, $"broke at level {world.Data.Number} tick {world.Tick} ({Awareness(world, step.Args[0])})");
+            else if (Broken(world, step) is { } why) return Fail(step, $"broke at level {world.Data.Number} tick {world.Tick} ({why})");
         }
         for (int guard = 0; guard < 1000 && _index < _steps.Count; guard++)
         {
@@ -288,6 +299,7 @@ public sealed class Playthrough
             {
                 case Kind.Wait:
                     if (Met(world, step)) Advance();
+                    else if (step.Args[0] == "thrown" && Tick(step, world) is { } still) return Defending(world, still);
                     else return Tick(step, world);
                     break;
                 case Kind.Skip:
@@ -344,8 +356,7 @@ public sealed class Playthrough
                     Advance();
                     break;
                 case Kind.Hold:
-                    if (!Aware(world, step.Args[0], step.Args[1]))
-                        return Fail(step, $"broke at level {world.Data.Number} tick {world.Tick} ({Awareness(world, step.Args[0])})");
+                    if (Broken(world, step) is { } why) return Fail(step, $"broke at level {world.Data.Number} tick {world.Tick} ({why})");
                     _holds.Add((step, _ticks + step.Timeout));
                     Advance();
                     break;
@@ -386,6 +397,27 @@ public sealed class Playthrough
         if (world.Player is { } p) _yaw = p.Facing + MathF.PI;
     }
 
+    /// <summary>
+    /// While <c>wait thrown</c> waits she behaves as a player would against the AI fighting her hand to hand (the
+    /// nearest, if any): she faces it, and when she lies on the floor she presses forward for 3 ticks once in
+    /// <see cref="GetUpTicks"/>, so she gets up (since the final review a striker's low kicks may otherwise keep her down,
+    /// and a throw needs her facing it).
+    /// </summary>
+    private static PlayerInput Defending(LevelWorld world, PlayerInput input)
+    {
+        if (world.Player is not { } her) return input;
+        var foe = world.Characters.All
+            .Where(c => c.Fighter.Alive && c.Brain is ScriptedBrain b && b.Melee.Target == her)
+            .OrderBy(c => Vector2.Distance(c.Fighter.Ground, her.Ground)).FirstOrDefault();
+        if (foe is not null)
+        {
+            var to = foe.Fighter.Ground - her.Ground;
+            input = input with { CameraYaw = MathF.Atan2(-to.X, -to.Y), FaceCamera = true };   // the camera's forward is (−sin, −cos)
+        }
+        bool lying = Reactions.StanceOf(her.Controller) == Stance.Fallen;
+        return lying && world.Tick % GetUpTicks < 3 ? input with { Forward = 1, FaceCamera = false } : input;
+    }
+
     private PlayerInput? Tick(Step step, LevelWorld world)
     {
         if (++_stepTicks > step.Timeout) return Fail(step, $"timed out after {step.Timeout} ticks at level {world.Data.Number} tick {world.Tick}");
@@ -414,6 +446,7 @@ public sealed class Playthrough
         Kind.Goto => "goto " + string.Join(' ', step.Args),
         Kind.Turn => "turn " + step.Args[0],
         Kind.Shoot => $"shoot glass {step.Args[0]} {step.Args[1]}",
+        Kind.Hold when step.Args[1] == "attackers" => $"hold {step.Args[0]} attackers at most {step.Args[2]} for {step.Timeout}",
         Kind.Hold => $"hold {step.Args[0]} {step.Args[1]} for {step.Timeout}",
         _ => step.Kind.ToString().ToLowerInvariant(),
     };
@@ -433,6 +466,8 @@ public sealed class Playthrough
                 return world.Characters.Find(BslValue.Of(value), includeDead: true) is not { Fighter.Alive: true };
             case "alive":
                 return world.Characters.Find(BslValue.Of(value)) is not null;
+            case "thrown":
+                return world.Characters.Find(BslValue.Of(value)) is { } thrown && thrown.Fighter.Controller.Animation.Has(AnimationFlags.ThrowTarget);
             case "level":
                 return world.Data.Number == Int(value);
             case "ticks":
@@ -495,6 +530,24 @@ public sealed class Playthrough
         if (keyword == "nopath") return failed;
         return !failed && Brain(world, name) is { Errand: null, Alarm: null } brain && (brain.Current is null || brain.OnJob);
     }
+
+    /// <summary>
+    /// Why a hold does not hold now (null: it holds): the awareness, state and alert it found (<see cref="Awareness"/>),
+    /// or for <c>attackers</c> their count.
+    /// </summary>
+    private static string? Broken(LevelWorld world, Step step)
+    {
+        if (step.Args[1] == "attackers")
+        {
+            int attackers = Attackers(world, step.Args[0]);
+            return attackers > Int(step.Args[2]) ? $"{attackers} attackers" : null;
+        }
+        return Aware(world, step.Args[0], step.Args[1]) ? null : Awareness(world, step.Args[0]);
+    }
+
+    /// <summary>The scripted AIs attacking the character hand to hand now (0 when it is gone).</summary>
+    private static int Attackers(LevelWorld world, string name) =>
+        world.Characters.Find(BslValue.Of(name)) is { } c ? world.Brains.Attackers(c.Fighter) : 0;
 
     /// <summary>What a broken hold reports: awareness, state and alert, or that the character is gone.</summary>
     private static string Awareness(LevelWorld world, string name) => Brain(world, name) is { } brain

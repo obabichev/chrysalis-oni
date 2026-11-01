@@ -44,7 +44,12 @@ public readonly record struct AiDecision(AiState State, Vector3? MoveTo, bool Ru
 /// [L]. In combat the target's last known position follows the target; when its contact is no longer definite the AI
 /// switches to another definite contact or pursues the target from where it actually is (D9), and its alert drops to
 /// high; a target that dies gives way to another strong contact, else the AI walks to the body, looks for the class's
-/// InvestigateBodyDelay and returns to its job (the original kept walking back to the body [L]: fixed).</para>
+/// InvestigateBodyDelay and returns to its job (the original kept walking back to the body [L]: fixed). 5b-3 [L]: an
+/// AI with a loaded gun that does not fight hand to hand (<see cref="InMelee"/>) first keeps facing the dead target for
+/// the class's DeadMakeSureDelay (<see cref="DeadTargetUntil"/>, "make sure"); one that killed its target hand to hand
+/// (<see cref="KilledInMelee"/>) taunts at the body by the class's DeadTauntChance when it says its check-body line,
+/// standing and if its class has a taunt. <see cref="PunchedAt"/> is the clock of the last melee hit by its combat
+/// target (the melee switch's IfPunched).</para>
 /// <para>R-Startle (Task 10): a rise of the alert to high or combat startles the AI (<see cref="AiDecision.Play"/>: the
 /// startle animation by the contact's bearing, <see cref="StartleFor"/>) unless its class never startles or lacks that
 /// animation, the contact is a forced target, it had already seen that character for certain, it was first alerted
@@ -97,6 +102,7 @@ public sealed class AiBrain
     private readonly AiTimers _timers;
     private bool _pursueDanger, _certain, _body, _lookAround, _turned = true, _saidAlert, _fought, _checkedBody, _alarmed;
     private int _scanUntil, _alertLineAt = -1, _startledAt = -1, _pursueSay, _cowerSay;
+    private bool _tauntBody;
     private float _scanBase, _scanOffset, _facing;
     private AnimationType? _play;
     private ContactStrength _known;
@@ -187,6 +193,21 @@ public sealed class AiBrain
     /// <summary><c>ai2_lookatchar</c>: the character it turns to while it stands on its job (null: none; leaving the job ends it).</summary>
     public Fighter? LookAt { get; set; }
 
+    /// <summary>Its body fights hand to hand now (set by the body every tick; 5b-3): no make-sure, and a kill lets it taunt.</summary>
+    public bool InMelee { get; set; }
+
+    /// <summary>The clock of the last melee hit its combat target landed on it (<see cref="int.MinValue"/>: never).</summary>
+    public int PunchedAt { get; private set; } = int.MinValue;
+
+    /// <summary>Ticks since <see cref="PunchedAt"/> (<see cref="int.MaxValue"/>: never punched).</summary>
+    public int SincePunched => PunchedAt == int.MinValue ? int.MaxValue : Clock - PunchedAt;
+
+    /// <summary>The clock until which it makes sure of its dead target (−1: not now) [L].</summary>
+    public int DeadTargetUntil { get; private set; } = -1;
+
+    /// <summary>The dead target it makes sure of, while <see cref="DeadTargetUntil"/> runs.</summary>
+    public Fighter? DeadTarget => DeadTargetUntil >= 0 ? Focus?.Character : null;
+
     public AiAwareness Awareness => State switch
     {
         AiState.Job => AiAwareness.Unaware,
@@ -238,6 +259,11 @@ public sealed class AiBrain
         if (State == AiState.Combat && CombatTarget is { Alive: true } target && focus is { Strength: ContactStrength.Definite })
             focus.LastKnown = target.Position;   // [L]: in combat it knows where the target is until it loses contact
         if (focus is not null && focus == Focus && focus.Strength < before) Degraded(focus);
+        if (DeadTargetUntil >= 0 && Clock >= DeadTargetUntil && State == AiState.Combat)
+        {
+            DeadTargetUntil = -1;
+            AfterDeath(Focus!);
+        }
         if (Delay > 0 && State is AiState.Glance or AiState.Pursuit && --Delay == 0) NextMode();
         Lines();
         if (State == AiState.Panic && Clock > PanicUntil) ReturnToJob();
@@ -267,6 +293,16 @@ public sealed class AiBrain
     {
         Before(attacker);
         Notify(Knowledge.Hurt(attacker, melee, Clock));
+        if (melee && attacker == CombatTarget) PunchedAt = Clock;   // [L] the melee switch's IfPunched
+    }
+
+    /// <summary>It killed its target while fighting hand to hand [L]: it may taunt at the body (once).</summary>
+    public void KilledInMelee() => _tauntBody = true;
+
+    /// <summary>Says <paramref name="v"/> by its chance (R-Callouts; 5b-3: the melee taunt technique's line).</summary>
+    public void Say(AiVocalisation v)
+    {
+        if (Callouts.Pick(v, Random) is { } line) Speak?.Invoke(line);
     }
 
     /// <summary>
@@ -349,6 +385,7 @@ public sealed class AiBrain
             AiState.Job when LookAt is { } look => new AiDecision(AiState.Job, null, false, Toward(look.Position), null, null, "look at"),
             AiState.Job => new AiDecision(AiState.Job, null, false, null, null, null, ""),
             AiState.Alarm => new AiDecision(AiState.Alarm, null, false, null, null, null, ""),
+            AiState.Combat when DeadTargetUntil >= 0 => new AiDecision(AiState.Combat, null, false, Toward(Focus!.LastKnown), null, null, "make sure"),
             AiState.Combat => new AiDecision(AiState.Combat, null, false, null, CombatTarget, null, "fight"),
             AiState.Panic => Cower(),
             _ => Pursue(),
@@ -399,6 +436,16 @@ public sealed class AiBrain
         if (State != AiState.Alarm) ReturnToJob();
     }
 
+    /// <summary>
+    /// <c>ai2_dopath</c> [L]: the current state — combat, a pursuit or glance, a panic — is left for the path (the job
+    /// state), keeping what it knows; leaving combat lets the alert fall as usual. Only new knowledge brings it back.
+    /// </summary>
+    public void LeaveForPath()
+    {
+        if (State == AiState.Combat) Alert.LeaveCombat(Clock);
+        if (State != AiState.Alarm) ReturnToJob();
+    }
+
     private Vector3 Here => Body?.Position ?? _position;
 
     private float Facing => Body?.Facing ?? _facing;
@@ -414,6 +461,8 @@ public sealed class AiBrain
         Forced = LookAt = null;
         _alertLineAt = _startledAt = -1;
         _play = null;
+        InMelee = _tauntBody = false;
+        PunchedAt = int.MinValue;
         ReturnToJob();
     }
 
@@ -440,6 +489,9 @@ public sealed class AiBrain
         hasher.Add(_cowerSay);
         hasher.Add(PanicUntil);
         hasher.Add((int?)_play ?? -1);
+        hasher.Add((InMelee ? 1 : 0) | (_tauntBody ? 2 : 0));
+        hasher.Add(PunchedAt);
+        hasher.Add(DeadTargetUntil);
         Knowledge.Hash(hasher);
         Alert.Hash(hasher);
         Unimportant.Hash(hasher);
@@ -547,6 +599,7 @@ public sealed class AiBrain
         State = AiState.Combat;
         Focus = contact;
         CombatTarget = contact.Character;
+        DeadTargetUntil = -1;
         Mode = CharacterPursuit.None;
         Delay = VisionDelay = 0;
         _body = _lookAround = false;
@@ -558,6 +611,7 @@ public sealed class AiBrain
         if (State == AiState.Job) _jobLocation = Here;
         Focus = contact;
         CombatTarget = null;
+        DeadTargetUntil = -1;
         _body = _lookAround = false;
         _certain = contact.Highest >= ContactStrength.Definite;
         _pursueDanger = Alert.Level >= CharacterAlert.Medium;
@@ -647,16 +701,37 @@ public sealed class AiBrain
         else if (State is AiState.Glance or AiState.Pursuit && ChangeMode()) BeginMode();
     }
 
-    /// <summary>The target died: another strong contact, else the body [L].</summary>
+    /// <summary>
+    /// The target died: another definite contact to fight; else, with a loaded gun and not hand to hand, it makes sure
+    /// for the class's DeadMakeSureDelay first [L]; then <see cref="AfterDeath"/>.
+    /// </summary>
     private void TargetDied()
     {
         var dead = Focus!;
+        if (Best(ContactStrength.Strong, dead) is { Strength: ContactStrength.Definite } next)
+        {
+            EnterCombat(next);
+            return;
+        }
+        if (!InMelee && Body is { Weapon: { Empty: false } } && Profile.Class.DeadMakeSureDelay > 0)
+        {
+            DeadTargetUntil = Clock + Profile.Class.DeadMakeSureDelay;
+            CombatTarget = null;
+            return;
+        }
+        AfterDeath(dead);
+    }
+
+    /// <summary>After its target died (and it made sure): another strong contact to pursue, else the body [L].</summary>
+    private void AfterDeath(AiContact dead)
+    {
         var next = Best(ContactStrength.Strong, dead);
         if (next is { Strength: ContactStrength.Definite })
         {
             EnterCombat(next);
             return;
         }
+        CombatTarget = null;
         Alert.LeaveCombat(Clock);
         if (next is not null)
         {
@@ -776,6 +851,7 @@ public sealed class AiBrain
         State = AiState.Job;
         Focus = null;
         CombatTarget = null;
+        DeadTargetUntil = -1;
         Mode = CharacterPursuit.None;
         Delay = VisionDelay = 0;
         _body = _lookAround = false;
@@ -845,6 +921,14 @@ public sealed class AiBrain
         if (State == AiState.Pursuit && _body && _lookAround && !_checkedBody && Delay < Profile.Class.InvestigateBodyDelay / 2)
         {
             _checkedBody = true;
+            if (_tauntBody)
+            {
+                // [L] the taunt over the body of a target it killed hand to hand: its chance, standing, a class with a taunt.
+                _tauntBody = false;
+                bool standing = Body is null || Reactions.StanceOf(Body.Controller) == Stance.Standing;
+                if (Random.Next(100) < Profile.Class.DeadTauntChance && standing && CanPlay?.Invoke(AnimationType.Taunt) != false)
+                    _play = AnimationType.Taunt;
+            }
             Say(AiVocalisation.CheckBody);
         }
         if (State == AiState.Panic && _cowerSay > 0 && --_cowerSay == 0)
@@ -852,12 +936,6 @@ public sealed class AiBrain
             Say(AiVocalisation.Cower);
             _cowerSay = Random.Next(CowerLineMin, CowerLineMax);
         }
-    }
-
-    /// <summary>A line with its chance, on its own random numbers; said through <see cref="Speak"/>.</summary>
-    private void Say(AiVocalisation v)
-    {
-        if (Callouts.Pick(v, Random) is { } line) Speak?.Invoke(line);
     }
 
     /// <summary>The decision while panicking: face away from its cause (stand where it is).</summary>

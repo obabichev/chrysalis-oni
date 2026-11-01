@@ -4,16 +4,18 @@ namespace OniNextgen.Simulation;
 
 /// <summary>
 /// The debug label above a character (spec §3.3 Debug; the ruling "Labels"): its script name and team (and
-/// <c>dead</c>), what drives it now, a scripted AI's alert, state and top contact (5b-1), its route (5b-2), and every
-/// script task stalled on it. Reading a label changes nothing in the world.
+/// <c>dead</c>), what drives it now, a scripted AI's alert, state and top contact (5b-1), its route (5b-2), its melee
+/// technique, token and last reaction (5b-3), and every script task stalled on it. Reading a label changes nothing in
+/// the world.
 /// </summary>
 public static class CharacterLabel
 {
     /// <summary>
-    /// Five kinds of line: <c>name · Team[ · dead]</c>; the activity (<see cref="Activity"/>); for a living scripted AI
-    /// <c>ai: </c><see cref="Ai"/>; for a living character whose route following is busy (<see cref="MoverOf"/>)
-    /// <c>nav: </c><see cref="Route"/>; one <c>waits: function (command name)</c> per stalled task whose command's first
-    /// argument names the character (by name or script id, R-Name), the function being the task's innermost.
+    /// Six kinds of line: <c>name · Team[ · dead]</c>; the activity (<see cref="Activity"/>); for a living scripted AI
+    /// <c>ai: </c><see cref="Ai"/>, and while it fights hand to hand <c>melee: </c><see cref="Melee"/>; for a living
+    /// character whose route following is busy (<see cref="MoverOf"/>) <c>nav: </c><see cref="Route"/>; one
+    /// <c>waits: function (command name)</c> per stalled task whose command's first argument names the character (by
+    /// name or script id, R-Name), the function being the task's innermost.
     /// </summary>
     public static string Text(LevelWorld world, Fighter fighter)
     {
@@ -24,7 +26,11 @@ public static class CharacterLabel
         };
         if (world.Characters.Of(fighter) is { } character)
         {
-            if (fighter.Alive && character.Brain is ScriptedBrain brain) lines.Add($"ai: {Ai(brain.Ai)}");
+            if (fighter.Alive && character.Brain is ScriptedBrain brain)
+            {
+                lines.Add($"ai: {Ai(brain.Ai)}");
+                if (Melee(brain) is { } melee) lines.Add($"melee: {melee}");
+            }
             if (fighter.Alive && Route(world, MoverOf(world, fighter)) is { } route) lines.Add($"nav: {route}");
             foreach (var task in world.Scripts.Tasks)
                 if (task.State == ScriptTaskState.Stalled && task.StalledOn is { } on && on.Split(' ', 2) is [_, var who]
@@ -38,6 +44,23 @@ public static class CharacterLabel
     public static string Ai(AiBrain ai) =>
         $"{AiSystem.AlertNames[(int)ai.Alert.Level]} · {ai.State.ToString().ToLowerInvariant()} · " +
         (ai.Knowledge.Top?.Strength.ToString().ToLowerInvariant() ?? "-");
+
+    /// <summary>
+    /// A scripted AI's melee line while its melee body fights someone (5b-3; null otherwise: closing in by route, shooting,
+    /// passive, dead): the technique and move it carries out (<c>Punch_Cmbo #2</c>) or, between techniques, the melee
+    /// activity (<c>block</c>, <c>dazed</c>, <c>no technique</c>, …); <c>token</c> or <c>no token</c> (an attack token
+    /// on its target, <see cref="MeleeTokens"/>); its last reaction to an attack (<c>none</c>, <c>unnoticed</c>,
+    /// <c>dodged</c>, <c>blocked</c>): <c>Punch_Cmbo #2 · token · blocked</c>.
+    /// </summary>
+    public static string? Melee(ScriptedBrain brain)
+    {
+        var melee = brain.Melee;
+        var self = brain.Character.Fighter;
+        if (!self.Alive || melee.Target is null) return null;
+        string doing = melee.Current is { } t ? $"{t.Name} #{melee.MoveIndex}" : melee.Activity;
+        string token = melee.Tokens?.Holds(self) == true ? "token" : "no token";
+        return $"{doing} · {token} · {melee.LastReaction.ToString().ToLowerInvariant()}";
+    }
 
     /// <summary>
     /// The route line of a character's route following (rulings "Debug views", "Following"; null: none, or it is idle):

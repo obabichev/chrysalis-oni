@@ -541,8 +541,9 @@ public sealed class LevelWorld
     public CharacterScripts ScriptsOf(Fighter fighter) => _characters.TryGetValue(fighter, out var c) ? c.Scripts : CharacterScripts.None;
 
     /// <summary>
-    /// The world's state: tick, outcome, modal, every fighter, item and live particle count, the script tasks, the engine
-    /// variables, the fog, every piece's hide reasons, then each system's own state.
+    /// The world's state: tick, outcome, modal, every fighter, item and live particle count, the attack tokens (5b-3), the
+    /// script tasks, the engine variables, the fog, every piece's hide reasons, then each system's own state (the scripted
+    /// brains' with their melee bodies).
     /// </summary>
     public ulong StateHash()
     {
@@ -567,6 +568,7 @@ public sealed class LevelWorld
             h.Add(item.Position);
         }
         h.Add(Combat.Particles.Particles.Count);
+        Combat.MeleeTokens.Hash(h);
         foreach (var task in Scripts.Tasks)
         {
             h.Add(task.Id);

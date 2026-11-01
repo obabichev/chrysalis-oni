@@ -180,6 +180,28 @@ public class DifficultyTests
         Assert.NotEqual(onNormal.Combat.Fighters.Select(f => f.MaxHealth), retry.Combat.Fighters.Select(f => f.MaxHealth));
     }
 
+    [Fact]
+    public void Melee_ais_play_at_the_world_s_difficulty()
+    {
+        // 5b-3 Task 9 (ruling "Difficulty"): every melee body takes the world's factors — notice, dodge and block chances
+        // scale by them (capped at 100) — while the health factors stay milestone 6's (applied at creation).
+        foreach (var (difficulty, notice, dodge, block, health) in new[]
+                 {
+                     (Difficulty.Easy, 70f, 28f, 15f, 200), (Difficulty.Normal, 100f, 35f, 25f, 200), (Difficulty.Hard, 100f, 52.5f, 32.5f, 250),
+                 })
+        {
+            var world = Started(MeleeSamples.Gang(1, difficultyColumns: Columns), new LevelWorldOptions { Difficulty = difficulty });
+            var guard = world.Characters.Find(BslValue.Of("g0"))!;
+            var melee = ((ScriptedBrain)guard.Brain).Melee;
+            Assert.Equal(Columns[difficulty], melee.Settings.Difficulty);
+            var profile = melee.Kit!.Profile;
+            Assert.Equal(notice, MeleeAi.NoticeChance(profile, melee.Settings.Difficulty), 3);
+            Assert.Equal(dodge, MeleeAi.DodgeChance(profile, 30, melee.Settings.Difficulty), 3);
+            Assert.Equal(block, MeleeAi.BlockChance(profile, 1, melee.Settings.Difficulty), 3);
+            Assert.Equal(health, guard.Fighter.MaxHealth);
+        }
+    }
+
     [Theory]
     [InlineData(200, 1.3f, 260)]
     [InlineData(200, 1.25f, 250)]
