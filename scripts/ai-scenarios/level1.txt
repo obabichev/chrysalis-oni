@@ -125,7 +125,7 @@ console ai2_attack Mid_Thug_2 0
 console ai2_attack Top_Thug_5 0
 wait aware Mid_Thug_1 combat within 300
 hold 0 attackers at most 2 for 1200
-# knocked down, she gets up (forward) within a second: nobody attacks a lying target
+# knocked down, she gets up (forward) within a second: only low-first techniques reach a lying target
 input forward:3t,wait:57t,forward:3t,wait:57t,forward:3t,wait:57t,forward:3t,wait:57t,forward:3t,wait:57t
 input forward:3t,wait:57t,forward:3t,wait:57t,forward:3t,wait:57t,forward:3t,wait:57t,forward:3t,wait:57t
 input forward:3t,wait:57t,forward:3t,wait:57t,forward:3t,wait:57t,forward:3t,wait:57t,forward:3t,wait:57t
@@ -141,5 +141,5 @@ console ai2_spawn Ambush_Striker_1
 console chr_teleport Ambush_Striker_1 52
 goto character Ambush_Striker_1
 console ai2_attack Ambush_Striker_1 0
-wait thrown 0 within 1200
+wait thrown 0 within 1200                # she faces it, and gets up when knocked down (a low kick)
 console chr_delete Ambush_Striker_1

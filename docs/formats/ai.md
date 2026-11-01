@@ -742,8 +742,11 @@ with three thugs on Konoko, saved mid-fight: a retry and a fresh load stay hash-
 teleported to flags 51, 52 and 54 and set on Konoko standing at flag 53: `hold 0 attackers at most 2 for 1200` — the
 new playthrough step counting the scripted AIs whose melee body fights her with an attack or throw playing — holds)
 and *throw* (Ambush_Striker_1 teleported to flag 52, Konoko in front of it: `wait thrown 0 within 1200`, a new wait
-condition). Konoko presses forward once a second through the gang stage, so she gets up when knocked down (nobody attacks
-a lying target). Both sets: level 1 `stages 12/12 finished at tick 7132` (was 10/10 at 5,318; the gang held
+condition). Konoko presses forward once a second through the gang stage, so she gets up when knocked down (since the
+final review low-first techniques also reach a lying target); while `wait thrown` waits she faces the AI fighting her
+and presses forward for 3 ticks once a second when she lies (`Playthrough.GetUpTicks`), as a player would — the
+striker's low kicks otherwise keep her down, and its throw (P_Front) needs her facing it. After the final review: level
+1 `stages 12/12 finished at tick 7320`, both sets (level 2 unchanged). Both sets: level 1 `stages 12/12 finished at tick 7132` (was 10/10 at 5,318; the gang held
 for its 1,200 ticks, the striker threw her 519 ticks into its stage), level 2 unchanged (6/6 at 10,826); the level's
 script, running longer, now also names two characters that are not present (`missing=character Bay6_Neutral_2,
 character WH_Thug_A`), which is not an error.

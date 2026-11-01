@@ -792,7 +792,8 @@ repository. Rules: docs/formats/ai.md §4.2 (as built in 5b-3), §4.5, §7 R-Mel
   low kicks, back kicks, a jump kick and the low kick into a forward throw), block about a quarter (thugs) or half
   (strikers) of the blows their guard could take and dodge some (strikers roll away; thugs never dodge), lie dazed a
   couple of seconds when knocked down (strikers get up with a kick), circle and wait while two others attack, and wait
-  for you to get up rather than punching you on the floor. F11 shows each one's melee line.
+  for you to get up rather than punching you on the floor (only their low kicks and punches may still come at you
+  lying, as in the original; the first lands, later ones glance off). F11 shows each one's melee line.
 
 What you see → where to look:
 

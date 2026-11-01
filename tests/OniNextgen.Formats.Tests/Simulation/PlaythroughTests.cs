@@ -270,6 +270,20 @@ public class PlaythroughTests
         Assert.Equal("line 2 (throw): wait thrown 0: timed out after 300 ticks at level 1 tick 300", never.Status);
     }
 
+    [Fact]
+    public void While_waiting_for_a_throw_she_gets_up_when_knocked_down()
+    {
+        // Final review (a): low-first techniques may now reach her lying, so a striker can keep her down. While `wait
+        // thrown` waits she faces the AI fighting her and presses forward when she lies on the floor, as a player would,
+        // so the throw can still come: knocked down at the start, a throwing guard throws her once she is up.
+        var thrower = MeleeSamples.Profile(MeleeSamples.Technique("Throw", 80, MeleeSamples.Close(0, 10, 4.5f), MeleeSamples.Throw("P_Front")));
+        var world = GangWorld(1, thrower);
+        world.Player!.Controller.TryStart(AnimationType.KnockdownHead, force: true);
+        var run = Playthrough.Parse("stage throw\nwait thrown 0 within 1200");
+        Drive(run, world);
+        Assert.True(run.Finished, run.Status);
+    }
+
     /// <summary>
     /// Two rooms, 4-unit cells: room 0 (x 0..44) and room 1 (x 52..96), z 0..16, a door frame at x 48 with door 1 in it;
     /// the guard (TCTF; Konoko is far outside every room) at (8, 0, 6), flag 1 at (88, 0, 6) beyond the door, flag 2 at

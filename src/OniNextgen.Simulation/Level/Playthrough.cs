@@ -57,6 +57,12 @@ public sealed class Playthrough
     /// <summary><c>shoot</c>: ticks between trigger pulls (a semi-automatic pistol fires once per pull).</summary>
     public const int ShotInterval = 20;
 
+    /// <summary>
+    /// While <c>wait thrown</c> waits and she lies on the floor she presses forward for 3 ticks once in this many, so she
+    /// gets up as a player would (<see cref="Defending"/>; low techniques may keep her down otherwise; final review (a)).
+    /// </summary>
+    public const int GetUpTicks = 60;
+
     /// <summary><c>shoot</c>: where she aims from, above her feet (units).</summary>
     public const float EyeHeight = 15;
 
@@ -293,6 +299,7 @@ public sealed class Playthrough
             {
                 case Kind.Wait:
                     if (Met(world, step)) Advance();
+                    else if (step.Args[0] == "thrown" && Tick(step, world) is { } still) return Defending(world, still);
                     else return Tick(step, world);
                     break;
                 case Kind.Skip:
@@ -388,6 +395,27 @@ public sealed class Playthrough
             foreach (string name in task.CallStack) _entered[name] = _index;
         world.Scripts.FunctionEntered += name => _entered[name] = _index;
         if (world.Player is { } p) _yaw = p.Facing + MathF.PI;
+    }
+
+    /// <summary>
+    /// While <c>wait thrown</c> waits she behaves as a player would against the AI fighting her hand to hand (the
+    /// nearest, if any): she faces it, and when she lies on the floor she presses forward for 3 ticks once in
+    /// <see cref="GetUpTicks"/>, so she gets up (since the final review a striker's low kicks may otherwise keep her down,
+    /// and a throw needs her facing it).
+    /// </summary>
+    private static PlayerInput Defending(LevelWorld world, PlayerInput input)
+    {
+        if (world.Player is not { } her) return input;
+        var foe = world.Characters.All
+            .Where(c => c.Fighter.Alive && c.Brain is ScriptedBrain b && b.Melee.Target == her)
+            .OrderBy(c => Vector2.Distance(c.Fighter.Ground, her.Ground)).FirstOrDefault();
+        if (foe is not null)
+        {
+            var to = foe.Fighter.Ground - her.Ground;
+            input = input with { CameraYaw = MathF.Atan2(-to.X, -to.Y), FaceCamera = true };   // the camera's forward is (−sin, −cos)
+        }
+        bool lying = Reactions.StanceOf(her.Controller) == Stance.Fallen;
+        return lying && world.Tick % GetUpTicks < 3 ? input with { Forward = 1, FaceCamera = false } : input;
     }
 
     private PlayerInput? Tick(Step step, LevelWorld world)
