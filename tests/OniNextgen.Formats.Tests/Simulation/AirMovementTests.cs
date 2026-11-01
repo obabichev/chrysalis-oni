@@ -271,6 +271,78 @@ public class AirMovementTests
         Assert.True(d.Controller.Position.Z > 10, $"still at z {d.Controller.Position.Z}");
     }
 
+    /// <summary>
+    /// A crate 11 high (z 0..22) with a wall 7.2 units behind its south edge and a pipe along the wall 3 units below the
+    /// crate top (z −7.2..−5.6): she fits into the top of the gap but not past the pipe, so a drop into it stops with
+    /// her body on the pipe and nothing under her feet (as at the level 1 desks, whose sloped sides narrow the gap).
+    /// </summary>
+    private static BoxCollisionWorld CrateByAWallWithAPipe() => BoxCollisionWorld.Flat()
+        .Add(new Vector3(-20, 0, 0), new Vector3(20, 11, 22))
+        .Add(new Vector3(-50, 6, -7.2f), new Vector3(50, 8, -5.6f))
+        .Add(new Vector3(-50, 0, -15), new Vector3(50, 60, -7.2f));
+
+    [Fact]
+    public void A_gap_she_fits_into_but_cannot_drop_through_is_refused_like_a_wall()
+    {
+        // Before: she walked off, the pipe stopped the fall, R-Perch put her back on the very edge, the landing's
+        // forward step walked her off again, and so on for good, whatever the keys said.
+        var d = Konoko(CrateByAWallWithAPipe(), new Vector3(0, 11, 10));
+        int falls = 0;
+        bool wasOnFloor = true;
+        for (int i = 0; i < 160; i++)
+        {
+            d.Run(i < 120 ? Move(South) : MovementIntent.None, 1);
+            if (wasOnFloor && !d.Controller.OnFloor) falls++;
+            wasOnFloor = d.Controller.OnFloor;
+        }
+        Assert.Equal(0, falls);
+        Assert.Equal(11, d.Controller.Position.Y);
+        d.Run(Move(North), 60);
+        Assert.True(d.Controller.OnFloor);
+        Assert.True(d.Controller.Position.Z > 10, $"still at z {d.Controller.Position.Z}");
+    }
+
+    [Fact]
+    public void Jumping_into_a_gap_she_cannot_drop_through_leaves_her_free_to_walk_away()
+    {
+        var d = new ControllerDriver(MoveAnimations.Konoko(), CrateByAWallWithAPipe(), new Vector3(0, 11, 21), MathF.PI);
+        d.Run(Move(South), 24).Run(Move(South, jump: true), 1);
+        d.RunUntil(Move(South), c => !c.OnFloor, limit: 20);
+        d.RunUntil(Move(South), c => c.OnFloor, limit: 120);
+        int falls = 0;
+        bool wasOnFloor = true;
+        for (int i = 0; i < 120; i++)   // the landing, then standing still
+        {
+            d.Run(MovementIntent.None, 1);
+            if (wasOnFloor && !d.Controller.OnFloor) falls++;
+            wasOnFloor = d.Controller.OnFloor;
+        }
+        Assert.Equal(0, falls);
+        Assert.Equal(11, d.Controller.Position.Y);
+        d.Run(Move(North), 60);
+        Assert.True(d.Controller.OnFloor);
+        Assert.True(d.Controller.Position.Z > 8, $"still at z {d.Controller.Position.Z}");
+    }
+
+    [Fact]
+    public void Wedged_in_a_narrowing_slot_with_no_floor_in_reach_she_is_moved_out_and_falls_on()
+    {
+        // A slot 7.4 wide and 6 long between a wall and a tall block, narrowed to 5 by two pipes 20 above the floor:
+        // dropped into it from the block top, her body comes to rest on the pipes with nothing under her feet and no
+        // floor within R-Perch's reach. Before R-Unwedge she hung there in the air for good.
+        var world = BoxCollisionWorld.Flat()
+            .Add(new Vector3(-3, 0, 0), new Vector3(3, 40, 10))
+            .Add(new Vector3(-3, 0, -17.4f), new Vector3(3, 60, -7.4f))
+            .Add(new Vector3(-3, 18, -1.2f), new Vector3(3, 20, 0))
+            .Add(new Vector3(-3, 18, -7.4f), new Vector3(3, 20, -6.2f));
+        var d = new ControllerDriver(MoveAnimations.Konoko(), world, new Vector3(0, 40, 4), MathF.PI);
+        d.Run(Move(South), 8).Run(Move(South, jump: true), 1);
+        d.RunUntil(Move(South), c => !c.OnFloor, limit: 30);
+        int air = d.RunUntil(MovementIntent.None, c => c.OnFloor, limit: 400);
+        Assert.True(air < 200, $"hung in the air for {air} ticks");
+        Assert.True(d.Controller.Position.Y < 1 || d.Controller.Position.Y > 39, $"landed at {d.Controller.Position}");
+    }
+
     [Fact]
     public void A_jump_onto_a_higher_ledge_never_rides_its_edge_in_the_air()
     {

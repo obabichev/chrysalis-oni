@@ -522,11 +522,24 @@ data showed where they needed to be more precise; these are our rules, tagged **
   before the room's back wall, or from the target marker); a tap does not. `--flip-lift` is not needed.
 - **R-Perch (playtest 3).** The original's body does not stand on floors, only its 3×3 foot square does [L]; our capsule
   can come to rest on a floor edge the foot square misses. When a fall is stopped that way (less than half the tick's
-  drop done, a floor contact, no floor under the foot square), she steps onto that floor (the nearest spot within the
-  capsule radius, half-unit steps, eight directions, where the foot square finds it and the capsule fits) and lands.
-- **R-EdgeGap (playtest 3).** Walking off a floor into a gap the capsule cannot drop into (no spot within 2.5 units past
-  the edge fits the capsule lowered 0.5 units below the floor it leaves: a crate pushed against a wall, level 1 laser
-  room) is refused like a wall. Before, she stepped off and hung on the crate's edge in the air with no way out.
+  drop done, a floor or wall contact, no floor under the foot square), she steps onto that floor (the nearest spot
+  within the capsule radius, half-unit steps, eight directions, where the foot square finds it and the capsule fits)
+  and lands. A wall contact counts too: wedged between a wall and an edge, the rounded capsule can touch the edge so
+  steeply (more than 60° from the vertical) that the contact is a wall, and she hung there.
+- **R-EdgeGap (playtest 3, revised).** Walking off a floor is refused like a wall when the fall would be caught: the
+  fall from there is followed tick by tick as the air rule makes it (the step's speed kept, gravity, the capsule
+  sliding off what it touches; at most 60 ticks or 60 units) and is caught when it comes to rest, as R-Perch sees it,
+  before any floor under the foot square (R-LandReach). That covers a crate pushed against a wall (level 1 laser room,
+  gap 5) and gaps she fits into at the top but not further down (level 1's desks and barrels, whose sloped sides narrow
+  the gap to a wall). The first version only asked whether the capsule fitted 0.5 units below the floor somewhere
+  within 2.5 units, in any direction: at such gaps she walked off, the fall stopped on the sloped side, R-Perch stepped
+  her back onto the very edge, the landing's forward step walked her off again, and so on whatever the keys said (the
+  "perch loop", found by the levels 1–4 gap sweep of playtest 3).
+- **R-Unwedge (playtest 3).** A fall stopped (as R-Perch sees it) with no floor within R-Perch's reach, for 5 ticks in a
+  row, moves her to the nearest spot (half-unit rings out to twice the capsule radius, sixteen directions, at her height
+  and up to one radius higher) where the capsule fits and a fall is not caught (R-EdgeGap's test); the fall goes on from
+  there. Before, a body wedged deep in a shaft that narrows below it (level 3, the sloped walls under the 54-high rims)
+  hung in the air for good.
 - **R-Capsule (made concrete).** The capsule floats with its bottom at the step-up height (4 units) and its top at
   max(4 + 2 × radius, 1.85 × pelvis height × body scale) (radius 3.5). Its top grows back (standing up) only where the
   bigger capsule fits.

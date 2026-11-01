@@ -295,7 +295,9 @@ Caveats:
   a floor under her on the ground, ends on a floor, actually ran (at least 30 units) and jumped (at least 20 ticks in
   the air), with no error in the output, at 60+ FPS; plus a climb of the level 1 stairs per data set (at least 24
   units up, no jump required) and a run into the corner between the level 1 laser-room crate and the wall behind it
-  (a gap narrower than she is: she jumps there and runs off, never hanging on the edge). One line per run (32). Windowed by default (about 6 min, FPS measured after 300 frames);
+  (a gap narrower than she is: she jumps there and runs off, never hanging on the edge) and a walk off a level 1 desk
+  toward the wall behind it and back (the gap narrows down the desk's sloped side: she must stop at the edge, then
+  get away). One line per run (34). Windowed by default (about 6 min, FPS measured after 300 frames);
   `WALK_HEADLESS=1 bash scripts/walk-check.sh` runs headless at a fixed 60 ticks per frame in about 30 s without the
   FPS check.
 - `scripts/duel-check.sh`: in levels 1, 3, 8, 11, 13 and 19 of both data sets, Konoko duels a sparring partner of a class
