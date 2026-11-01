@@ -729,6 +729,7 @@ public sealed class CharacterController
         ApexY = Position.Y;
         VerticalVelocity = 0;
         _airTicks = 0;
+        _wedgedTicks = 0;
         _jetpack = false;
     }
 
@@ -787,7 +788,7 @@ public sealed class CharacterController
             Position = moved.Position with { Y = floorY };
             return;
         }
-        if (EdgeIntoGap(world, moved.Position)) return;
+        if (FallIsCaught(world, moved.Position, step)) return;
         // Walked off a ledge (movement.md §5.2.5): fall with the current speed; the Fly request interrupts anything.
         Position = moved.Position;
         Momentum = step;
@@ -797,26 +798,36 @@ public sealed class CharacterController
     }
 
     /// <summary>
-    /// R-EdgeGap: the floor ends, but there is no room below for the capsule to drop (the gap beside a crate pushed
-    /// against a wall is narrower than she is): no spot within the foot square's reach past the edge fits the capsule
-    /// lowered below the floor it leaves. She stays where she stood, as at a wall, instead of stepping off only to hang
-    /// on the edge (R-Perch).
+    /// R-EdgeGap: the floor ends, but the fall from here would be caught on the way down before it reaches a floor
+    /// (the gap beside a crate pushed against a wall is narrower than she is, or narrows further down): the fall is
+    /// followed tick by tick as <see cref="MoveInAir"/> would make it (the step's speed kept, gravity, the capsule
+    /// sliding off whatever it touches), and it is caught when the capsule comes to rest with no floor under the foot
+    /// square, where R-Perch would step her back onto an edge. She stays where she stood, as at a wall, instead of
+    /// stepping off only to hang there or to be stepped back onto the edge and walk off again.
     /// </summary>
-    private bool EdgeIntoGap(ICollisionWorld world, Vector3 at)
+    private bool FallIsCaught(ICollisionWorld world, Vector3 from, Vector2 step)
     {
-        const float probe = 0.5f, step = 0.5f;
-        var down = new Vector3(0, Shape.Bottom + probe, 0);
-        if (world.Fits(at - down, Shape)) return false;
-        float farthest = Shape.Radius - BoxCollisionWorld.FootHalfSize + step;
-        for (float distance = step; distance <= farthest + 1e-3f; distance += step)
-            for (int i = 0; i < 8; i++)
-            {
-                float angle = i * MathF.PI / 4;
-                if (world.Fits(at + new Vector3(MathF.Sin(angle) * distance, 0, MathF.Cos(angle) * distance) - down, Shape))
-                    return false;
-            }
-        return true;
+        var air = Settings.Air;
+        var at = from;
+        float vy = 0;
+        for (int tick = 0; tick < GapFallTicks && from.Y - at.Y < GapDropProbe; tick++)
+        {
+            var moved = world.Move(at, new Vector3(step.X, vy, step.Y), Shape);
+            float startY = at.Y;
+            at = moved.Position;
+            float fallen = vy;
+            vy = MathF.Max(vy - air.Gravity, air.MaxFallSpeed);
+            if (fallen >= 0) continue;
+            float above = MathF.Max(MathF.Max(startY - at.Y, Settings.LandReach), moved.HitFloor ? Shape.Bottom : 0);
+            if (world.FindFloor(at, above, 0) is not null) return false;                   // lands
+            if ((moved.HitFloor || moved.HitWall) && at.Y - startY > fallen / 2) return true;   // caught (R-Perch)
+        }
+        return false;   // still falling: a fall, not a gap
     }
+
+    /// <summary>How far down and how many ticks R-EdgeGap follows a fall before calling it a fall, not a gap.</summary>
+    private const float GapDropProbe = 60;
+    private const int GapFallTicks = 60;
 
     private void MoveInAir(ICollisionWorld world, MovementIntent intent)
     {
@@ -844,14 +855,48 @@ public sealed class CharacterController
             Land(floorY, intent);
             return;
         }
-        // R-Perch: the fall was stopped by a floor edge that the capsule rests on but the foot square misses (a crate's
-        // edge reached with the feet below its top; a gap beside a crate narrower than the capsule). She steps onto
-        // that floor and lands, rather than hang or ride the edge in the air.
-        if (moved.HitFloor && vy < 0 && Position.Y - startY > vy / 2 && FindSupport(world) is { } support)
+        // R-Perch: the fall was stopped by an edge that the capsule rests on but the foot square misses (a crate's
+        // edge reached with the feet below its top; a gap beside a crate narrower than the capsule, the rounded body
+        // wedged in it so steeply that the contact counts as a wall). She steps onto the nearest floor and lands,
+        // rather than hang or ride the edge in the air.
+        bool stopped = (moved.HitFloor || moved.HitWall) && vy < 0 && Position.Y - startY > vy / 2;
+        if (stopped && FindSupport(world) is { } support)
         {
             Position = support;
             Land(support.Y, intent);
+            return;
         }
+        // R-Unwedge: stopped with no floor in reach (wedged deep in a shaft that narrows below her) for a few ticks,
+        // she is moved to the nearest spot from which the fall goes on to a floor (or keeps going), so she never hangs.
+        _wedgedTicks = stopped ? _wedgedTicks + 1 : 0;
+        if (_wedgedTicks >= WedgedTicks && FindWayOut(world) is { } free)
+        {
+            Position = free;
+            _wedgedTicks = 0;
+        }
+    }
+
+    private int _wedgedTicks;
+
+    /// <summary>R-Unwedge: ticks a stopped fall is left alone before she is moved out.</summary>
+    private const int WedgedTicks = 5;
+
+    /// <summary>
+    /// R-Unwedge: the nearest spot (rings of half a unit out to twice the capsule radius, sixteen directions, at her
+    /// height and up to the capsule radius higher) where the capsule fits and a fall from it is not caught (R-EdgeGap).
+    /// </summary>
+    private Vector3? FindWayOut(ICollisionWorld world)
+    {
+        const float step = 0.5f;
+        for (float distance = step; distance <= 2 * Shape.Radius + 1e-3f; distance += step)
+            for (float rise = 0; rise <= Shape.Radius + 1e-3f; rise += Shape.Radius / 2)
+                for (int i = 0; i < 16; i++)
+                {
+                    float angle = i * MathF.PI / 8;
+                    var at = Position + new Vector3(MathF.Sin(angle) * distance, rise, MathF.Cos(angle) * distance);
+                    if (world.Fits(at, Shape) && !FallIsCaught(world, at, Vector2.Zero)) return at;
+                }
+        return null;
     }
 
     /// <summary>

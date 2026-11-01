@@ -3,7 +3,9 @@
 # stands 1 s, runs forward 3 s, jumps (jump held 20 ticks), lands running and stops, then stands 300 frames before the
 # result is taken. Then, per data set, she runs up the level 1 warehouse stairs (32° ramp, 25 units high) from their
 # foot, and runs into the corner between the level 1 laser-room crate and the wall behind it (a gap narrower than she
-# is), jumps there and runs off (playtest 3: she hung on the crate's edge). One line per run. Pass: never inside level
+# is), jumps there and runs off (playtest 3: she hung on the crate's edge), and walks off a level 1 desk toward the
+# wall behind it (the gap narrows down its sloped side) and back (playtest 3: she fell in, was stepped back onto the
+# edge and walked off again for good). One line per run. Pass: never inside level
 # geometry, a floor under the feet on every grounded tick, ends on a floor, no exception or ERROR line in the output,
 # 60+ FPS, and the stairs climb at least 24 units. Windowed by default (FPS is measured); WALK_HEADLESS=1 runs
 # headless at a fixed 60 ticks per frame (fast, no FPS judgement). Godot sometimes aborts (exit 134) while shutting
@@ -72,5 +74,7 @@ for set in AE VANILLA; do
   fi
   run "$set" "$folder" "corner: " "corner level 1" --level=1 --spawn=-1034.6,-310,-538,180 \
     --input=wait:20t,forward:40t,jump:20t,wait:1s,left:2s --settle=60 || status=1
+  run "$set" "$folder" "desk: " "desk level 1" --level=1 --spawn=215.8,65.8,-603,0 \
+    --input=wait:20t,forward:60t,wait:30t,back:90t --settle=60 || status=1
 done
 exit $status
