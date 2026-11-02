@@ -40,6 +40,32 @@ public sealed class Weapon
     /// <summary>R-AimPoint: a shot slot turns toward the aim point only when it is ahead of the muzzle within this angle (radians).</summary>
     public const float MaxAimTurn = MathF.PI / 4;
 
+    /// <summary>
+    /// R-LaserSight: the laser takes out an aiming error of the pose up to <see cref="LaserFullTurn"/> (steady aims are
+    /// off by 3.5–7°) and lets go of the aim point linearly up to <see cref="LaserMaxTurn"/> (radians); beyond, it is the barrel.
+    /// </summary>
+    public const float LaserFullTurn = 8 * MathF.PI / 180, LaserMaxTurn = 16 * MathF.PI / 180;
+
+    /// <summary>
+    /// R-LaserSight: the laser's world direction from the drawn gun's laser origin <paramref name="origin"/> and its
+    /// barrel <paramref name="barrel"/> (the laser direction in world space): the barrel, turned toward
+    /// <paramref name="aimPoint"/> by all of a small aiming error, less of a larger one and none beyond
+    /// <see cref="LaserMaxTurn"/>, so a gun swung by a kick, punch, recoil or reload carries the laser with it.
+    /// </summary>
+    public static Vector3 LaserDirection(Vector3 origin, Vector3 barrel, Vector3 aimPoint)
+    {
+        barrel = Vector3.Normalize(barrel);
+        var to = aimPoint - origin;
+        if (to.LengthSquared() < 1e-6f) return barrel;
+        to = Vector3.Normalize(to);
+        float angle = MathF.Acos(Math.Clamp(Vector3.Dot(barrel, to), -1, 1));
+        if (angle >= LaserMaxTurn) return barrel;
+        if (angle <= LaserFullTurn) return to;
+        float turn = LaserFullTurn * (LaserMaxTurn - angle) / (LaserMaxTurn - LaserFullTurn);
+        var axis = Vector3.Normalize(Vector3.Cross(barrel, to));
+        return Vector3.Normalize(Vector3.Transform(barrel, Quaternion.CreateFromAxisAngle(axis, turn)));
+    }
+
     private readonly Particle?[] _slots;
     private readonly bool[] _started;
     private ParticleWorld? _particles;
