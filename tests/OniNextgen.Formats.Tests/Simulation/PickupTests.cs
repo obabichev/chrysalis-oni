@@ -88,6 +88,41 @@ public class PickupTests
         Assert.False(Pickups.InReach(k2, tooHigh));
     }
 
+    /// <summary>
+    /// Playtest 4: level 1's training counter (9 units high, 6.4 deep) holds the rifle with its handle point 3.0 units
+    /// from the near edge (flag 7045, w3_phr's world-axis handle offset); her 3.5-unit capsule keeps her feet 6.5 units
+    /// from it while she leans on the counter. She reaches it from the floor with the Mid pickup; a weapon on the floor
+    /// a step farther than the reach is not taken.
+    /// </summary>
+    [Fact]
+    public void A_weapon_in_the_middle_of_a_counter_is_reached_from_beside_it()
+    {
+        var level = BoxCollisionWorld.Flat().Add(new Vector3(-10, 0, 4), new Vector3(10, 9, 10.4f), "counter");
+        var (d, k) = Konoko(level: level);
+        var onCounter = WeaponClasses.Make("phr", 10, WeaponFlags.None, Array.Empty<OnwcParticleSlot>(), hoveringHeight: -0.7f,
+            handle: new Vector3(2.29f, 0, 0.46f));
+        var item = Lying(d, onCounter, new Vector3(-2.29f, 12, 6.54f));   // handle point at (0, 7.0)
+        Assert.Equal(8.3f, item.Position.Y, 4);
+        d.Hold(k, new CombatIntent(new MovementIntent(Vector2.UnitY)));   // walk into the counter
+        d.Run(40);
+        d.Hold(k, CombatIntent.None);
+        d.Run(20);
+        Assert.InRange(k.Position.Z, 0.3f, 0.6f);   // against its side
+        Assert.True(Pickups.InReach(k, item));
+        Assert.True(Pickups.IsMid(k, item));
+
+        Press(d, k, PickUp);
+        d.Run(1);
+        Assert.Equal("KONPISpickup_mid", k.Controller.Animation.ShortName);
+        d.Run(14);
+        Assert.Same(item.Weapon, k.Weapon);
+
+        var (d2, k2) = Konoko();
+        var far = Lying(d2, WeaponClasses.Pistol(), new Vector3(0, 0, Pickups.Radius + 0.5f));
+        Assert.False(Pickups.InReach(k2, far));
+        Assert.Null(Pickups.Nearest(d2.World, k2));
+    }
+
     [Fact]
     public void Swap_drops_the_held_weapon_and_takes_the_new_one()
     {

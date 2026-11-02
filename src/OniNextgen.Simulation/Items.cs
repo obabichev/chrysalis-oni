@@ -85,8 +85,13 @@ public sealed class WorldItem
 /// <summary>Who can pick up what (docs/formats/weapons.md §5.3, R-PickupRadius, R-Pickup).</summary>
 public static class Pickups
 {
-    /// <summary>R-PickupRadius: horizontal reach to the handle point.</summary>
-    public const float Radius = 6;
+    /// <summary>
+    /// R-PickupRadius: horizontal reach from the feet to the handle point. The original's value is unknown; 8 is her
+    /// 3.5-unit capsule plus 4.5, so what lies on furniture she leans on is in reach: level 1's training counter keeps
+    /// her feet 6.5–6.9 units from the rifle's handle point (flag 7045) and up to 7.9 from the pistol's (7042), and the
+    /// script waits for her Pickup_Rifle(_Mid) from the floor (playtest 4; 6 reached them only by climbing on).
+    /// </summary>
+    public const float Radius = 8;
 
     /// <summary>R-PickupRadius: how far below the feet an item can be reached.</summary>
     public const float Height = 4;
