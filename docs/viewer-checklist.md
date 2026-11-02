@@ -413,7 +413,7 @@ Final windowed checks (2026-10-19, on 25e4ff6 plus docs): `dotnet test` 692 pass
 - Aiming without assist: the crosshair is the screen centre, so with the default camera (behind her, pitch −0.25 rad)
   it sat on the back of her head and the target was hidden behind her at 4 m (hud.png). Done after the feel test:
   R-ShoulderCam (below).
-- The pickup reach (6 units around, Mid from 6 to 14 above the feet), the hit overlays, whether holstered weapons
+- The pickup reach (6 units around, 8 since playtest 4; Mid from 6 to 14 above the feet), the hit overlays, whether holstered weapons
   should show (they are hidden), self-damage from the SBG's fragments (blast radius 40: a ball exploding 4 m away blows
   the shooter up and she drops her gun).
 - Sparring with guns: the F10 panel's partner weapon, how often they shoot, their accuracy and reloads.

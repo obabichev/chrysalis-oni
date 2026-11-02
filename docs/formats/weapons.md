@@ -454,15 +454,24 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
   feel test says otherwise (w1: +0.042 per shot, −0.021 between shots → ≈ 0.2 rad at the end of a 10-shot burst).
   AI: multiply Base by (1 − RecoilCompensation).
 - **R-Inventory.** Spares per kind (clips, cells, hypos) capped at 7 [W]; a pickup beyond the cap is refused and the
-  item stays. Power-ups are picked up with the pickup key within the pickup radius (R-PickupRadius: 6 units around
+  item stays. Power-ups are picked up with the pickup key within the pickup radius (R-PickupRadius: 8 units around
   the item, or the weapon's handle point, horizontally; 4 vertically), also during CanPickup animations.
 - **R-Pickup.** Unarmed: PickupPistol/PickupRifle (Standing, Crouch; Mid when the item is 6–14 units above the feet);
   the weapon attaches at the action frame. Armed + item: PickupObject with the weapon varient. Armed + weapon (swap):
   drop the held one at the hand, then PickupPistol/Rifle; the new weapon attaches at the action frame.
-  Implemented (milestone 4b): reach = the handle point within 6 units horizontally and from 4 below to 14 above the
+  Implemented (milestone 4b): reach = the handle point within 8 units horizontally and from 4 below to 14 above the
   feet (Mid from 6 up), only once the item has landed; the item is taken when the animation's frame count reaches the
   action frame (`KONPISpickup_pis_stand` 15: the 15th tick of the animation), fighters served in id order (a later
   one finds nothing); during a CanPickup animation it is taken at once; a power-up over the carry limit starts nothing.
+  **Reach 8, not 6 (playtest 4).** The original's radius is unknown (§9); the first value, 6, left level 1's training
+  rifle out of reach from the floor. `weapon_spawn w3_phr 7045` puts it on a counter 9 units high and 6.4 deep (flag at
+  y −289.02, floor −298, both sets); w3_phr's handle point (offset 2.29, 0, 0.46 on world axes, HoveringHeight −0.7)
+  lies 3.0 and 3.4 units from the counter's two long edges, and her 3.5-unit capsule keeps her feet 6.5–6.9 units
+  from it, so only climbing on the counter (a jump) reached it, while the script waits for `Pickup_Rifle` or
+  `Pickup_Rifle_Mid` from her. The pistol on the other arm (7042) is 5.5 units away from one side, 7.9 from the other.
+  8 = capsule radius + 4.5 covers both from either side; 8.3 above the feet, the rifle takes the Mid pickup. The other
+  scripted spots in levels 1–4 (7043, 7044: power-ups on the same counter; levels 2–4 spawn nothing) lie within 5 of
+  a side; the placed items on crates (level 1's ammo 39.8 up, level 4's 33 up) stay out of reach from the floor.
 - **R-Holster.** Holster (Q): `Holster` overlay with the weapon varient; at its action frame the weapon leaves the hand.
   Draw: `DrawPistol`/`DrawRifle` (plain or Combat); attaches at the action frame. NoHolster weapons cannot be holstered.
   Holstered = unarmed varient and unarmed melee; speed: rifle armed runs 9% slower by its animations, nothing else.
@@ -666,7 +675,7 @@ are the choices running them made necessary, tagged **[R]** like the others. The
 - **Holster and draw.** Played as an overlay when the class has one, else as a full-body animation when the current one
   may be replaced (the striker family: `STRPISholster`, `STRRIFholster`, `STR*draw_*` have no Overlay flag), else at
   once; the weapon moves at the action frame. **Holstered weapons are not drawn** (R-HolsterView not implemented).
-- **Pickups.** Handle point within 6 units horizontally and from 4 below to 14 above the feet (Mid from 6); landed items
+- **Pickups.** Handle point within 8 units horizontally and from 4 below to 14 above the feet (Mid from 6); landed items
   only; fighters served in id order, so two reaching one weapon on one tick: the lower id gets it.
 - **R-Drop as built.** DropWeapon is per animation (Konoko's `KONCOMthrow_fw_p_tgt` and most running-throw targets lack
   it); a DropWeapon animation drops only a drawn weapon, on the tick it starts; death drops drawn or holstered, except
