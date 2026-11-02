@@ -465,7 +465,7 @@ Impact types reached: `w1_tap`(Light), `w2_sap`(Light), `w3_phr`(Any), `w4_psm`(
 | Contrail | 14 | ribbon from the particle to its link | line/ribbon strip between linked pairs |
 | OrientedContrail | 4 | ribbon in the particle's plane (`w8_mbo_p01` beam) | same |
 | Geometry | 11 | an `M3GM` model (grenade, darts, SBG balls, warhead, shells) | the M3GM if the existing mesh decoder loads it, else a small box |
-| Decal | 6 | projected onto the wall (`d__BULLETHOLE`, `d__GLASSCRACK`, `d__PHASEBURN`…) | small flat quad on the surface, or skip (milestone 7) |
+| Decal | 6 | projected onto the wall (`d__BULLETHOLE`, `d__GLASSCRACK`, `d__PHASEBURN`…) | environment decals projected onto the level (§13 R-Decal); impact decals not drawn yet (milestone 7) |
 | Vector | 0 | | not reached |
 
 Other appearance bits reached: Invisible 37 (emitter shells: never draw), LensFlare 25 (draw as plain sprite, flare
@@ -601,8 +601,8 @@ The rules of §10 are implemented as stated there; these are the ones running th
   which drops her gun (R-Drop). Kept as the data says; noted for the feel review.
 - **Placeholder drawing (R-BeamLength) [R].** Every quad-shaped display type (sprites, rotated sprites, flats, discs,
   beams, arrows, contrail segments) is a unit quad in its texture's `MultiMesh`, transforms computed on the CPU,
-  additive blending, tint × alpha; geometry is a `MultiMesh` of its M3GM (a small box when it does not load); decals,
-  the Invisible flag and lens flares' final look are not done. A ScaleToVelocity beam is Scale × speed (u/tick) ÷ 10
+  additive blending, tint × alpha; geometry is a `MultiMesh` of its M3GM (a small box when it does not load); impact
+  decals (environment decals: §13 R-Decal), the Invisible flag and lens flares' final look are not done. A ScaleToVelocity beam is Scale × speed (u/tick) ÷ 10
   long (w1's bolt 30 units, judged by eye), spans [XOffset, XOffset + 1] lengths along its axis, XShorten pulls the tail
   in. Measured: 1290 drawn quads hold 120 FPS; the heavy-fire screenshot draws 220 quads in 8 draw calls.
 - **R-SpriteTexture [L] (playtest 3).** A sprite drawn in its particle's own frame spans two of the particle's axes,
@@ -643,3 +643,21 @@ PART object, ONLV ENVP element and OBOA object particle, plus `glass_shard`; lev
   (`w8_mbo`). A broken pane emits `glass_shard` particles: cells of 15 units, 5 shards each at random points (the
   original at full detail), a random velocity up to 10 u/s, and a blast pushes them off the pane at 12 u/s away from its
   side. Level 1's 18 shooting targets (6 × 6 units) shed 5 shards each.
+- **Environment decals [R-Decal] (playtest 4).** A Decal-class environment particle (PART object, ENVP element, object
+  particle) is drawn as its texture projected onto the level (`DecalProjector`, `DecalSurfaces`; game `DecalView`), shown
+  while its particle lives, so `particle <tag> kill`/`create` hide and show it. The rectangle lies in the particle's X–Z
+  plane, 2 × DecalScale (PART 0x96 / ENVP) × the class's Scale units (every placed decal class has Scale 1 except
+  `d__PHASEBURN2`, 2..3); it is laid along the particle's −Y onto every drawn quad that is not NoDecals and faces its +Y
+  within DecalWrapAngle (60° or 120° in the data), clipped to the rectangle and to one larger half size in front of and
+  behind it, lifted 0.25 units off the quad. Texture: U along −X and V (image top → bottom) along −Z, i.e. upright and
+  readable seen from +Y with +Z up — the opposite of a Flat sprite; the wall decals checked (levels 1, 2, 10, 19) all have their +Z up, and level
+  1's room signs (`d_WH_DCTRCT1`–`7`, "6 БЛОКИ") read correctly only this way (screenshots `block-before`/`block-after`,
+  playtest 4). Colour: the texture × the baked vertex light under each corner (white with DecalFullBrightness) × Tint ×
+  Alpha; additive when the texture has AdditiveBlend, else alpha-blended. Measured, both sets: 560 decal placements in
+  levels 1, 2, 4, 6, 8, 10, 19 (none elsewhere); 26 find no surface (L2 8 light switches, L6 1, L10 4, L19 13): their +Y
+  points into the wall they sit on, so they draw nothing (whether the original projects both ways is unknown; one way
+  keeps every drawn decal unmirrored). Projection costs 2–12 ms per level after a 1–24 ms surface index.
+  **Level 1's training squares:** 24 `d_WH_DCTRBND` bands (13 × 2.5, additive red/yellow lines, three squares of eight)
+  mark the lesson zones on the floor; the block lesson's square frames `trigger_volume_46` (`train_block2` on entry,
+  `block_path` on exit), the zone where `dum_train_block` fights back (scripted-characters.md). Before this rule no decal
+  was drawn, so the squares and the room signs were missing (playtest 4).

@@ -341,7 +341,7 @@ exit 3. Example: L1 object 7383 `intro_enemies_tv`, id 4, box (−194.27, 0, −
 `particles.md`). Environment particles come from three places:
 
 1. **PART objects** (160 bytes): 0x24 `char[64]` class, 0x64 `char[48]` tag, 0x94 uint16 flags, 0x96 float[2] decal
-   scale. Only flag **0x2 = not created at level start** is persistent; the others (0x1, 0x4, 0x8) are runtime bits
+   scale (the rectangle of a Decal class: particles.md R-Decal). Only flag **0x2 = not created at level start** is persistent; the others (0x1, 0x4, 0x8) are runtime bits
    saved by the editor (values 12, 13, 4, 15 → created; 7 → not created) [L]. L1: 456 (86 tagged, 47 not initially
    created: the objective markers `obj_*`, the shooting-lesson lights `t1`–`t17`); L2 152 (19 tagged, 2 not created).
    L1's forcefields: `forcefield1` and `forcefield2`, 3 × `forcefield_e01` each, created at start; the training

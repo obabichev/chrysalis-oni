@@ -95,6 +95,15 @@ public sealed class WeaponAssets
         return _particles[key] = result;
     }
 
+    /// <summary>A particle's texture (<c>TXMP</c> + TexGeom) uploaded, with its decoded source (its flags); nulls when it
+    /// does not exist or did not decode.</summary>
+    public (Texture2D? Texture, OniTexture? Source) ParticleTexture(string texGeom)
+    {
+        string key = Txmp.Id + texGeom;
+        var source = _particleArt.TryGetValue(key, out var art) || _levelArt.TryGetValue(key, out art) ? art.Texture : null;
+        return (source is null ? null : Particle(texGeom, false).Texture, source);
+    }
+
     /// <summary>
     /// Decodes the TexGeom of every particle class in <paramref name="library"/> from level <paramref name="level"/>'s
     /// file, then level0 (0: level0 only), keyed by instance name (<c>TXMP</c>/<c>M3GM</c> + TexGeom), leaving out the
