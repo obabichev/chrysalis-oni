@@ -255,4 +255,28 @@ public class AiCommandTests
         Assert.NotEqual(AiState.Combat, guard.State);
         Assert.Equal(0, world.Log.Errors);
     }
+    [Fact]
+    public void A_hit_by_the_player_on_an_ai_that_ignores_her_posts_no_contact()
+    {
+        // Playtest 4: the level 1 hit-flash dummy (ai2_makeignoreplayer 1) fought back when Konoko hit it. The flag
+        // filters every new event about the player, being hurt by her included [L]; another attacker is still felt.
+        var (world, guard) = Level();
+        world.Scripts.Execute("ai2_makeignoreplayer guard 1");
+        var konoko = world.Player!;
+        var target = guard.Character.Fighter;
+        konoko.Controller.Teleport(new Vector3(-12, 0, 50));
+        konoko.Controller.SetFacing(target.Controller.Facing);
+        world.Scripts.Execute("chr_animate 0 KONCOMcomb_p_p_k");
+        int ticks = 0;
+        while (!world.Combat.Hits.Any(h => h.Attacker == konoko && h.Victim == target && h.Damage > 0))
+        {
+            Assert.True(++ticks < 60, "no hit");
+            world.Step();
+        }
+        Step(world, 120);
+        Assert.Null(guard.Ai.Knowledge.Find(konoko));
+        Assert.Equal(AiState.Job, guard.State);
+        Assert.False(guard.Fighting);
+        Assert.Equal(0, world.Log.Errors);
+    }
 }

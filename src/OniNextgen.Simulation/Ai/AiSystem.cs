@@ -147,13 +147,16 @@ public sealed class AiSystem : ILevelSystem
             if (!self.Alive || brain.Passive) continue;
             var ai = brain.Ai;
             ai.Tick();
-            // An attacker deleted since (a hurt or die script's chr_delete) has left the world: no contact on it.
+            // An attacker deleted since (a hurt or die script's chr_delete) has left the world: no contact on it. The
+            // player is not felt by an AI that ignores her [L] (the level 1 hit-flash dummy never fights back).
             var fighters = _world.Combat.Fighters;
             foreach (var hit in _world.Combat.Hits)
-                if (hit.Victim == self && hit.Damage > 0 && Hurts(self, hit.Attacker) && fighters.Contains(hit.Attacker))
+                if (hit.Victim == self && hit.Damage > 0 && Hurts(self, hit.Attacker) && fighters.Contains(hit.Attacker)
+                    && !IgnoresPlayer(brain, hit.Attacker))
                     ai.Hurt(hit.Attacker, melee: true);
             foreach (var shot in _world.Combat.Shots)
-                if (shot.Victim == self && shot.Damage > 0 && shot.Owner is { } owner && Hurts(self, owner) && fighters.Contains(owner))
+                if (shot.Victim == self && shot.Damage > 0 && shot.Owner is { } owner && Hurts(self, owner) && fighters.Contains(owner)
+                    && !IgnoresPlayer(brain, owner))
                     ai.Hurt(owner, melee: false);
             // [L] a kill while it fought hand to hand lets it taunt at the body (5b-3).
             foreach (var e in _world.Combat.CharacterEvents)
@@ -192,7 +195,12 @@ public sealed class AiSystem : ILevelSystem
         other != self && other.Alive
         && (other == brain.Ai.Forced
             || (Teams.Hostile(self.Team, other.Team) || Teams.Hostile(other.Team, self.Team))
-            && !(other == _world.Player && (brain.IgnorePlayer || _world.Variables[IgnorePlayerVariable].AsBool)));
+            && !IgnoresPlayer(brain, other));
+
+    /// <summary><paramref name="other"/> is the player and the AI ignores her (<c>ai2_makeignoreplayer</c>, <see cref="IgnorePlayerVariable"/>), unless she is its forced target.</summary>
+    private bool IgnoresPlayer(ScriptedBrain brain, Fighter other) =>
+        other == _world.Player && other != brain.Ai.Forced
+        && (brain.IgnorePlayer || _world.Variables[IgnorePlayerVariable].AsBool);
 
     /// <summary>The cause of an alarm a console's user trips: the player for her (or nobody); for an AI its most important living hostile contact, else the player.</summary>
     private Fighter? CauseOf(Fighter? user)

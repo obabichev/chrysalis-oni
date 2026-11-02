@@ -92,7 +92,8 @@ the looker's eye; the target counts as seen if a ray from the eye reaches its **
   After turning its head towards a sound it does not look again until the head has turned (or the glance time
   runs out). Characters that have gone inactive (off screen 90 ticks, in a casual state) only check the player.
 - Who is seen: every character that is not ignored. The player is always considered (unless `ai2_makeignoreplayer`
-  / the global ignore flag); other characters only if hostility is possible either way. A cloaked character is
+  / the global ignore flag); other characters only if hostility is possible either way. An ignored player is not felt either:
+  her hits and shots post no contact (playtest 4: the level 1 hit-flash dummy fought back). A cloaked character is
   unseen once it has been invisible for 90 ticks.
 - Cone test (new contact): farther than the central distance, or (beyond 20 units) more than 50° above or below the
   view axis's horizontal plane → unseen (the original compares the sine of the elevation with the stored cos 40°, so
