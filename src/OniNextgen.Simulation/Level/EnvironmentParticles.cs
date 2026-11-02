@@ -8,16 +8,18 @@ namespace OniNextgen.Simulation;
 /// <summary>
 /// One environment particle (level-objects.md §5.2): a PART object, an ONLV ENVP element or a particle of a created OBOA
 /// object, with its tag, class and level-space matrix (an object's particles: their matrix in the object's frame times
-/// the object's), whether it is created and the live particle (null when not created, its class is missing, or it died).
+/// the object's), its decal scale, whether it is created and the live particle (null when not created, its class is missing,
+/// or it died).
 /// </summary>
 public sealed class EnvironmentParticle
 {
-    internal EnvironmentParticle(string tag, string className, Matrix4x4 transform, bool createdAtStart, SceneryInstance? owner = null,
-        Matrix4x4? local = null)
+    internal EnvironmentParticle(string tag, string className, Matrix4x4 transform, Vector2 decalScale, bool createdAtStart,
+        SceneryInstance? owner = null, Matrix4x4? local = null)
     {
         Tag = tag;
         ClassName = className;
         Transform = transform;
+        DecalScale = decalScale;
         CreatedAtStart = createdAtStart;
         Owner = owner;
         Local = local ?? Matrix4x4.Identity;
@@ -26,6 +28,12 @@ public sealed class EnvironmentParticle
     public string Tag { get; }
     public string ClassName { get; }
     public Matrix4x4 Transform { get; internal set; }
+
+    /// <summary>
+    /// The placement's decal size (PART 0x96, ENVP): a decal class's rectangle is 2·X by 2·Y units times its Scale
+    /// (particles.md §13, R-Decal).
+    /// </summary>
+    public Vector2 DecalScale { get; }
 
     /// <summary>Created when the level starts (PART flag 0x2 clear; ENVP and object particles always).</summary>
     public bool CreatedAtStart { get; }
@@ -64,9 +72,9 @@ public sealed class EnvironmentParticles : ILevelSystem
     {
         _world = world;
         foreach (var p in world.Data.Objects.Records.Particles)
-            _all.Add(new EnvironmentParticle(p.Tag, p.ClassName, LevelObjects.Transform(p.Position, p.Rotation), p.CreatedAtStart));
+            _all.Add(new EnvironmentParticle(p.Tag, p.ClassName, LevelObjects.Transform(p.Position, p.Rotation), p.DecalScale, p.CreatedAtStart));
         foreach (var e in world.Data.Objects.EnvParticles)
-            _all.Add(new EnvironmentParticle(e.Tag, e.ClassName, e.Transform, (e.Flags & ParticleObject.NotCreatedAtStart) == 0));
+            _all.Add(new EnvironmentParticle(e.Tag, e.ClassName, e.Transform, e.DecalScale, (e.Flags & ParticleObject.NotCreatedAtStart) == 0));
         foreach (var p in _all)
             if (p.CreatedAtStart) Create(p);
     }
@@ -143,7 +151,7 @@ public sealed class EnvironmentParticles : ILevelSystem
     {
         foreach (var e in owner.Object.Particles)
         {
-            var p = new EnvironmentParticle(e.Tag, e.ClassName, e.Transform * owner.Transform, true, owner, e.Transform);
+            var p = new EnvironmentParticle(e.Tag, e.ClassName, e.Transform * owner.Transform, e.DecalScale, true, owner, e.Transform);
             _all.Add(p);
             Create(p);
         }

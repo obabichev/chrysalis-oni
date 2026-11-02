@@ -40,5 +40,8 @@ public sealed class Level
     /// <summary>The BNV rooms, their pathfinding grids and ghost-quad connections (docs/formats/ai.md §5).</summary>
     public LevelNavigation Navigation { get; init; } = LevelNavigation.Empty;
 
+    /// <summary>The raw environment arrays (decals are projected onto them: <see cref="DecalProjector"/>).</summary>
+    public EnvironmentData? Environment { get; init; }
+
     public Texture? TextureFor(int index) => (uint)index < (uint)Textures.Count ? Textures[index] : null;
 }

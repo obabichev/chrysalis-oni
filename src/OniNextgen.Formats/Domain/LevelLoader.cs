@@ -105,6 +105,7 @@ public static class LevelLoader
             StartScript = startScript,
             Pieces = pieces,
             Navigation = navigation,
+            Environment = env.Data,
         };
     }
 

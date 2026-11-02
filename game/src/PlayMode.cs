@@ -64,6 +64,7 @@ public partial class PlayMode : Node3D
     private IReadOnlyList<CharacterPlacement> _placements = Array.Empty<CharacterPlacement>();
     private WeaponAssets _weaponAssets = new(Armory.Empty);
     private ParticleView? _particles;
+    private DecalView? _decals;
     private LevelObjectsView? _objects;
     private Node3D? _corpses;
     private SoundPlayer _sound = null!;
@@ -390,6 +391,7 @@ public partial class PlayMode : Node3D
         // Every texture and mesh uploaded now, not on the first shot: the level's classes (the armory's and its
         // environment particles').
         _particles.Prewarm((data.Particles ?? Armory.Particles).Classes);
+        _decals = new DecalView(_levelWorld.EnvironmentParticles, _world.Particles, data.Level.Environment, _weaponAssets, this);
         _objects = new LevelObjectsView { Name = "LevelObjects" };
         AddChild(_objects);
         _objects.Build(_levelWorld, textures);
@@ -550,6 +552,8 @@ public partial class PlayMode : Node3D
         _items.Clear();
         _particles?.Free();
         _particles = null;
+        _decals?.Free();
+        _decals = null;
         _objects?.QueueFree();
         _objects = null;
         _corpses?.QueueFree();
@@ -1182,6 +1186,7 @@ public partial class PlayMode : Node3D
             view.Render(alpha, delta, camera, view.Fighter != p || directed || _camera.ArmLength >= HideWithin);
         RenderItems(alpha);
         if (camera is not null) _particles?.Render(alpha, camera);
+        _decals?.Sync();
         _objects?.Sync(alpha);
         _camera.Aiming = p.Armed && p.Alive;   // R-ShoulderCam: over the shoulder while a weapon is drawn
         // R-Focus: the camera follows the camera star (chr_focus), Konoko unless a script chose another.
