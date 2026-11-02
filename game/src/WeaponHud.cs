@@ -11,10 +11,10 @@ namespace OniNextgen.Game;
 /// The player's weapon HUD (milestone 4b spec §1, §3.4; weapons.md §6): the weapon's crosshair at the screen centre
 /// (where the shots go, R-AimPoint), its Locked texture while the aim ray is on a character, scaled with the aim
 /// distance for ScaleCrosshair weapons; the laser sight of HasLaserSight weapons (w1, w3) from the drawn gun's laser
-/// origin toward the aim point (along the barrel when the point is more than <see cref="Weapon.MaxAimTurn"/> off it) to
-/// the first hit, at most LaserMaxLength. The crosshair and the laser show while a weapon is drawn; the magazine, the
-/// spares and the ammo number are on the weapon dial (<see cref="HudDials"/>). The nodes are children of the parent
-/// and freed with it.
+/// origin along its barrel (R-LaserSight: toward the aim point only within a small aiming error, see
+/// <see cref="Weapon.LaserDirection"/>) to the first hit, at most LaserMaxLength. The crosshair and the laser show while
+/// a weapon is drawn; the magazine, the spares and the ammo number are on the weapon dial (<see cref="HudDials"/>). The
+/// nodes are children of the parent and freed with it.
 /// </summary>
 public sealed class WeaponHud
 {
@@ -89,7 +89,8 @@ public sealed class WeaponHud
             _crosshair.Modulate = Argb(crosshair.Color);
         }
 
-        // Laser: from the drawn gun's laser origin toward the aim point (the barrel within MaxAimTurn), to the first hit.
+        // Laser (R-LaserSight): from the drawn gun's laser origin along its barrel, a steady pose's small aiming error
+        // taken out so it meets the crosshair, to the first hit.
         LaserEnd = null;
         _laser.Visible = false;
         if (!player.Armed || (data.Flags & WeaponFlags.HasLaserSight) == 0 || gun is not { } g || player.World is not { } world)
@@ -98,10 +99,7 @@ public sealed class WeaponHud
         var barrel = Oni(g.Basis * Godot(data.LaserDirection));
         if (barrel.LengthSquared() < 1e-8f) return;
         barrel = NVector3.Normalize(barrel);
-        var toAim = aimPoint - origin;
-        var direction = toAim.LengthSquared() > 1e-6f && NVector3.Dot(NVector3.Normalize(toAim), barrel) >= MathF.Cos(Weapon.MaxAimTurn)
-            ? NVector3.Normalize(toAim)
-            : barrel;
+        var direction = Weapon.LaserDirection(origin, barrel, aimPoint);
         var (end, _) = world.Aim(new AimRay(origin, direction), player, data.LaserMaxLength > 0 ? data.LaserMaxLength : 5000);
         LaserEnd = end;
         var from = Godot(OniSpace.ToEngine(origin));

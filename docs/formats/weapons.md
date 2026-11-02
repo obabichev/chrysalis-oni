@@ -393,8 +393,8 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
 - **R-AimPoint (spec §3.3).** Konoko's facing follows the camera (combat stance); the aiming-screen yaw/pitch is the
   direction from the muzzle to the camera ray's first hit (or 5000 units along it), clamped to the screen's range
   (pistol ±90°/±60°, rifle ±90°/±60°, crouched rifle ±30° pitch); the shot direction is the barrel axis of the posed
-  weapon, then corrected to point exactly at that hit point (so posing errors never miss the crosshair). Laser and
-  crosshair use the same point. Auto-aim off (spec decision; the original's is on, §6.1). Milestone 4b: only shot
+  weapon, then corrected to point exactly at that hit point (so posing errors never miss the crosshair). The crosshair
+  uses the same point; the laser only within 8° of the barrel (R-LaserSight, §10). Auto-aim off (spec decision; the original's is on, §6.1). Milestone 4b: only shot
   slots are turned, and only when the point is ahead of the muzzle within 45° of the barrel (`Weapon.MaxAimTurn`);
   otherwise (a muzzle through a wall, an aim beyond the screen's range) the shot leaves along the barrel. The recoil
   pitches the corrected direction up.
@@ -629,10 +629,19 @@ are the choices running them made necessary, tagged **[R]** like the others. The
 - **R-AimPoint as built.** The camera's centre ray meets the level or a fighter's bone spheres (else 5000 units out);
   the fighter faces the camera (combat stance), the aiming screen bends her toward the point, and each shot slot turns
   to it only when it lies within `Weapon.MaxAimTurn` = 45° of the barrel (a muzzle through a wall shoots along the
-  barrel). The laser sight follows the barrel, not the aim point. With the camera straight behind her it ended a little
+  barrel). The laser sight follows the barrel (R-LaserSight below). With the camera straight behind her it ended a little
   off the crosshair (w1 at a standing partner: on his thighs while the shots went to the crosshair point); with
   R-ShoulderCam (below) it ends at the crosshair ring in the same set-up. During a reload it points where the reload
   pose holds the gun.
+- **R-LaserSight [R] (playtest 4).** The laser starts at the drawn gun's laser origin every frame (the mesh in the
+  rendered hand) and runs along its laser direction; only a pose's aiming error is taken out: up to
+  `Weapon.LaserFullTurn` (8°) between that barrel and the aim point the laser goes to the aim point, from there it lets
+  go linearly and from `Weapon.LaserMaxTurn` (16°) on it is the barrel (`Weapon.LaserDirection`). Measured off-barrel
+  angles (w1, level 1): steady stand 4.5–5°, crouch 3.5°, moving 6–11°, recoil ~14°, kicks and punches 20–45°. Before,
+  the laser turned to the aim point whenever it lay within `MaxAimTurn` (45°) like the shots, so a kick swung the gun
+  while the laser stayed on the crosshair, then snapped to the barrel past 45° (the playtest report). The original draws
+  it along the barrel only (its crosshair sits where the laser hits); the 8° correction keeps our screen-centre
+  crosshair and the laser in agreement while aiming. The shots still turn up to 45° (R-AimPoint).
 - **R-ShoulderCam [R] (after the M4b feel test).** With the camera straight behind her the centre ray (the crosshair)
   ran through her head and hid the target. While she has a weapon drawn (not holstered, not unarmed, alive) the play
   camera blends, eased over 0.25 s and independent of the frame rate, to an over-the-shoulder framing (like Genshin
