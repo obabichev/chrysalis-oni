@@ -212,6 +212,12 @@ public sealed class ScriptedBrain : IBrain
         }
     }
 
+    /// <summary>Alarm runs it has started in this world (for the scenario lines).</summary>
+    public int AlarmRuns { get; private set; }
+
+    /// <summary>Shots it has fired in this world, whichever gun (for the scenario lines).</summary>
+    public int ShotsFired { get; private set; }
+
     /// <summary>The path errors of the alarm run in progress.</summary>
     public int AlarmErrors { get; private set; }
 
@@ -312,6 +318,7 @@ public sealed class ScriptedBrain : IBrain
         _currentIsJob = false;
         Alarm = console;
         Ai.AlarmRunning = true;
+        AlarmRuns++;
         AlarmErrors = 0;
         _alarmUntil = _world.Tick + AlarmGiveUpTicks;
     }
@@ -364,6 +371,7 @@ public sealed class ScriptedBrain : IBrain
 
     public CombatIntent Think(CombatWorld world, Fighter self)
     {
+        ShotsFired += self.LastFire.Shots;
         if (_restart)
         {
             _restart = false;
@@ -1018,14 +1026,20 @@ public sealed class ScriptedBrains : ILevelSystem
         new[] { "by_alert_level", "stop", "crouch", "creep", "walk_noaim", "walk", "run_noaim", "run" };
 
     private readonly LevelWorld _world;
-    private readonly List<string> _unsticks = new(), _pathErrors = new(), _wallRuns = new(), _combatInterims = new();
+    private readonly List<string> _unsticks = new(), _pathErrors = new(), _wallRuns = new(), _combatInterims = new(), _friendlyFire = new();
     private readonly Dictionary<WorldItem, Fighter> _claims = new();
+    private readonly Dictionary<Fighter, (int Hits, int Damage)> _onPlayer = new();
+    private readonly List<string> _gunStats = new();
 
     public ScriptedBrains(LevelWorld world)
     {
         _world = world;
         world.Characters.Revived += c => (c.Brain as ScriptedBrain)?.Restart();
-        world.Characters.Removed += c => Release(c.Fighter);
+        world.Characters.Removed += c =>
+        {
+            Release(c.Fighter);
+            if (c.Brain is ScriptedBrain { Gun.Pulls: > 0 } or ScriptedBrain { AlarmRuns: > 0 }) Report(_gunStats, GunStat(c));
+        };
     }
 
     /// <summary>Every <c>unstick …</c> line so far.</summary>
@@ -1036,6 +1050,22 @@ public sealed class ScriptedBrains : ILevelSystem
 
     /// <summary>Every <c>wallrun …</c> line so far.</summary>
     public IReadOnlyList<string> WallRuns => _wallRuns;
+
+    /// <summary>Every <c>friendlyfire &lt;shooter&gt; &lt;victim&gt;</c> line so far: an AI's shot hurt a friend of it, once per pair.</summary>
+    public IReadOnlyList<string> FriendlyFire => _friendlyFire;
+
+    /// <summary>
+    /// What a scripted AI has done with its gun, for the scenario checks: <c>gunstat g0 pulls 4 shots 9 hits 2 damage 12 dodges 1
+    /// alarms 0 mode Shoot</c> (trigger pulls, its weapon's shots, shots that hit the player and their damage, dodges and shoot-backs,
+    /// alarm runs, its mode now). Reported when such an AI leaves the world.
+    /// </summary>
+    public string GunStat(ScriptCharacter c)
+    {
+        var brain = (ScriptedBrain)c.Brain;
+        var on = _onPlayer.GetValueOrDefault(c.Fighter);
+        return $"gunstat {c.Name} pulls {brain.Gun.Pulls} shots {brain.ShotsFired} hits {on.Hits} damage {on.Damage} " +
+               $"dodges {brain.Dodge.Dodges} alarms {brain.AlarmRuns} mode {brain.FightMode?.ToString() ?? "-"}";
+    }
 
     /// <summary>The guns AIs run for (ruling "The no-gun chain"): no other AI chases one.</summary>
     public IReadOnlyDictionary<WorldItem, Fighter> GunClaims => _claims;
@@ -1165,7 +1195,18 @@ public sealed class ScriptedBrains : ILevelSystem
 
     public void Step(LevelPhase phase)
     {
-        if (phase != LevelPhase.Perception || _claims.Count == 0) return;
+        if (phase != LevelPhase.Perception) return;
+        foreach (var shot in _world.Combat.Shots)
+            if (shot.Damage > 0 && shot.Owner is { } owner && owner != shot.Victim && _world.Characters.Of(owner) is { Brain: ScriptedBrain } c
+                && Teams.Friendly(owner.Team, shot.Victim.Team))
+                ReportFriendlyFire(c, shot.Victim);
+        foreach (var shot in _world.Combat.Shots)
+            if (shot.Victim == _world.Player && shot.Owner is { } shooter)   // an invincible player's hits count too
+            {
+                var on = _onPlayer.GetValueOrDefault(shooter);
+                _onPlayer[shooter] = (on.Hits + 1, on.Damage + shot.Damage);
+            }
+        if (_claims.Count == 0) return;
         foreach (var item in _claims.Where(c => !c.Value.Alive).Select(c => c.Key).ToList()) _claims.Remove(item);
     }
 
@@ -1250,6 +1291,13 @@ public sealed class ScriptedBrains : ILevelSystem
     /// <summary>The ruling "Wall runs": 60 ticks of moving into a wall without progress, once per point.</summary>
     internal void ReportWallRun(ScriptCharacter character, string activity) =>
         Report(_wallRuns, $"wallrun {character.Name} {activity}");
+
+    /// <summary>An AI's shot hurt a friend of it (splash included), once per pair.</summary>
+    internal void ReportFriendlyFire(ScriptCharacter shooter, Fighter victim)
+    {
+        string line = $"friendlyfire {shooter.Name} {_world.NameOf(victim)}";
+        if (!_friendlyFire.Contains(line)) Report(_friendlyFire, line);
+    }
 
     /// <summary>
     /// The error policy (spec §3): a CMBT boss behaviour we do not carry out, fought as HoldAndFire (armed) or Melee, once

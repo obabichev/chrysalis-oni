@@ -1197,4 +1197,23 @@ public class ScriptedBrainTests
         Assert.True(runner.Character.Fighter.Armed);
         Assert.False(other.Character.Fighter.Armed);
     }
+
+    [Fact]
+    public void A_gunman_reloading_stays_a_gunman()
+    {
+        // Measured on real data (Task 10): during its reload the gun counted as unusable, so it spent its one gun roll and
+        // walked in to fight hand to hand with the reload running.
+        var (world, guard, brain) = AiFights.Gunman(NoSwitch, new Vector3(0, 0, 100), infinite: false, spares: 1);
+        guard.Arm(new Weapon(WeaponClasses.Pistol(), 0));
+        guard.Inventory.Clips = 1;
+        bool reloaded = false;
+        for (int i = 0; i < 300 && !reloaded; i++)
+        {
+            world.Step();
+            Assert.Equal(CombatMode.Shoot, brain.FightMode);
+            Assert.Null(brain.Search.Rolled);
+            reloaded = guard.Weapon!.Magazine > 0;
+        }
+        Assert.True(reloaded);
+    }
 }

@@ -30,7 +30,7 @@ public static class MeleeSwitch
         _ => false,
     };
 
-    /// <summary>A drawn gun with ammunition, or one it can reload.</summary>
+    /// <summary>A drawn gun with ammunition, one it can reload, or one it is reloading.</summary>
     public static bool UsableGun(Fighter self) =>
-        self is { Armed: true, Weapon: { } weapon } && (!weapon.Empty || weapon.CanReload(self.Inventory.Spares(weapon.Class.UsesCells)));
+        self is { Armed: true, Weapon: { } weapon } && (!weapon.Empty || self.Reloading || weapon.CanReload(self.Inventory.Spares(weapon.Class.UsesCells)));
 }

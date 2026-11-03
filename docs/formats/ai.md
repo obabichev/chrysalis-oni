@@ -273,6 +273,11 @@ position, so a fight draws everyone within earshot.
 
 ### 2.4 As built: the whole of 5b-1 [L, D]
 
+(5b-4: the ai-check gains gun stages: level 1 `gunman`, `charger`, level 2 `charge`, with the playthrough's `wait gun CHARACTER
+KEYWORD` and `hold CHARACTER friendlyfire none for TICKS`, and `alarm` as an awareness keyword; each gunman leaving the world
+prints `gunstat <name> pulls P shots S hits H damage D dodges D alarms A mode M`, and any AI shot that hurts a friend
+`friendlyfire <shooter> <victim>`.)
+
 - **Order.** `LevelPhase.Perception` runs after the input filters (`InputLock`, `ai2_takecontrol`) and before the
   brains think: the noise channel hands over the noises made since the previous Perception phase, then `AiSystem` runs
   each AI as §2.3 says. A noise, hit or shot of tick T is perceived on tick T+1.

@@ -3475,6 +3475,8 @@ git commit -m "5b-4 Task 10: The ai-check's gun stages (levels 1-2)" -m "Co-Auth
 
 ---
 
+**Measured in Task 10 (both sets):** level 1 stages 14/14 at tick 8722, level 2 7/7 at 10908 (AE), 10906 (vanilla: two ticks from the opening). `WH_Striker_D` pulls 10, shots 10 (w3_phr's 10 cells), 16 hits on her, then hand to hand; `Alarm_Bay4_Striker_1` 3 rounds, a reload of its spare clip, a charge; `ambush_striker_1` 8 pulls, 15 shots (its whole 50 % magazine in the first 170 ticks of the charge), 2–3 hits from 230 units in, then hand to hand. No friendlyfire in the gun stages. Amended: stages set up as measured: she stands up first (lying behind a crate she is not seen); the charger is passive while she steps back; level 2's opening keeps the two strikers passive, the charge stage comes first; Recep (walks into a shot in flight, the gate measured holding while she was within 4 units) leaves first; the charge ends dry, not at its stop. `MeleeSwitch.UsableGun` now counts a gun being reloaded: during a reload it was spending the roll and walking in hand to hand, and `shoot` covers a charge at its stop.
+
 ### Task 11: The level 3 gunfight and the gun scenario tests on real data
 
 **Files:**

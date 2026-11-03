@@ -52,9 +52,9 @@ for level in 1 2; do
     errors="$(echo "$out" | grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)|Exception|^playthrough check failed' | head -5 || true)"
     if [ "$code" -eq 0 ] && [ -n "$line" ] && [ -z "$errors" ]; then
       echo "[$set] $shown$note"
-      nav="$(echo "$out" | grep -E '^(unstick|nopath|wallrun) ' | sort -u || true)"
+      nav="$(echo "$out" | grep -E '^(unstick|nopath|wallrun|friendlyfire|gunstat) ' | sort -u || true)"
       [ -n "$nav" ] && echo "$nav" | sed "s/^/[$set]   /"
-      stray="$(echo "$nav" | grep -vxF "$allowed" | grep . || true)"
+      stray="$(echo "$nav" | grep -vE '^(friendlyfire|gunstat) ' | grep -vxF "$allowed" | grep . || true)"   # friendlyfire is shown; a splash may reach a friend
       if [ -n "$stray" ]; then
         echo "[$set] ai level $level FAILED: navigation lines outside the allow-list"
         echo "$stray" | sed "s/^/[$set]   /"

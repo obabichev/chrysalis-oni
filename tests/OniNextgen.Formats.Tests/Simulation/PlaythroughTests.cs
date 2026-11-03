@@ -322,9 +322,9 @@ public class PlaythroughTests
     [Theory]
     [InlineData("wait route guard soon", "playthrough line 1: unknown route keyword 'soon' (known: done, nopath)")]
     [InlineData("wait route guard", "playthrough line 1: wait route needs a character and a keyword")]
-    [InlineData("wait aware guard sleepy", "playthrough line 1: unknown awareness keyword 'sleepy' (known: unaware, suspicious, alerted, lull, low, medium, high, combat, job, glance, pursuit, panic)")]
+    [InlineData("wait aware guard sleepy", "playthrough line 1: unknown awareness keyword 'sleepy' (known: unaware, suspicious, alerted, lull, low, medium, high, combat, job, glance, pursuit, panic, alarm)")]
     [InlineData("wait aware guard", "playthrough line 1: wait aware needs a character and a keyword")]
-    [InlineData("hold guard dozing for 60", "playthrough line 1: unknown awareness keyword 'dozing' (known: unaware, suspicious, alerted, lull, low, medium, high, combat, job, glance, pursuit, panic)")]
+    [InlineData("hold guard dozing for 60", "playthrough line 1: unknown awareness keyword 'dozing' (known: unaware, suspicious, alerted, lull, low, medium, high, combat, job, glance, pursuit, panic, alarm)")]
     [InlineData("hold guard job", "playthrough line 1: unknown step 'hold guard job'")]
     [InlineData("hold guard job for x", "playthrough line 1: unknown step 'hold guard job for x'")]
     [InlineData("hold 0 attackers at most two for 60", "playthrough line 1: unknown step 'hold 0 attackers at most two for 60'")]
@@ -353,5 +353,72 @@ public class PlaythroughTests
         Assert.Single(run.Skips);
         Assert.EndsWith("stopped by end_cutscene", run.Skips[0]);
         Assert.True(world.Tick >= 320);
+    }
+
+    private static LevelWorld ArmedGang(int count)
+    {
+        var world = LevelWorlds.World(MeleeSamples.Gang(count, armory: MeleeSamples.ArmedPistols, weapon: "pistol"));
+        world.Start();
+        return world;
+    }
+
+    [Fact]
+    public void Wait_gun_watches_the_gun_body_and_hold_friendlyfire_watches_its_shots()
+    {
+        // 5b-4 Task 10: an armed guard 40 units ahead of her shoots (fired), its mode is Shoot, it is armed.
+        var run = Playthrough.Parse("stage gun\nwait gun g0 armed within 10\nwait gun g0 shoot within 30\nwait gun g0 fired within 600\n" +
+                                    "hold g0 friendlyfire none for 300\nwait ticks 10");
+        Drive(run, ArmedGang(1));
+        Assert.True(run.Finished, run.Status);
+        var never = Playthrough.Parse("stage gun\nwait gun g0 charge within 120");
+        Drive(never, ArmedGang(1));
+        Assert.StartsWith("line 2 (gun): wait gun g0 charge: timed out after 120 ticks at level 1 tick 120 (fight konoko; ", never.Status);
+
+        // Three guards in a row on her: g1 stands between g0's muzzle and her only if placed so; put g1 in g0's line and
+        // the hold must still hold (the line of fire keeps g0's trigger), while a guard shot by g0 would break it.
+        var line = ArmedGang(2);
+        var g0 = line.Characters.Find(BslValue.Of("g0"))!.Fighter;
+        var g1 = line.Characters.Find(BslValue.Of("g1"))!.Fighter;
+        g1.Controller.Teleport(new Vector3(g0.Position.X / 2, 0, 20));
+        var safe = Playthrough.Parse("stage line\nhold g0 friendlyfire none for 600\nwait ticks 10");
+        Drive(safe, line);
+        Assert.True(safe.Finished, safe.Status);
+        Assert.Empty(line.Brains.FriendlyFire);
+    }
+
+    [Theory]
+    [InlineData("wait gun g0", "playthrough line 1: wait gun needs a character and a keyword")]
+    [InlineData("wait gun g0 sideways", "playthrough line 1: unknown gun keyword 'sideways' (known: fired, reloaded, dodged, armed, unarmed, shoot, charge, stare, melee, nogun, getgun)")]
+    [InlineData("hold g0 friendlyfire some for 10", "playthrough line 1: unknown step 'hold g0 friendlyfire some for 10'")]
+    public void Gun_steps_are_checked_when_parsed(string line, string message) =>
+        Assert.Equal(message, Assert.Throws<FormatException>(() => Playthrough.Parse(line)).Message);
+
+    [Fact]
+    public void A_gunman_leaving_the_world_reports_what_it_did()
+    {
+        // 5b-4 Task 10: the numbers of a scenario's gunman: the line when it leaves, or every line at the end of a test.
+        var world = ArmedGang(1);
+        for (int i = 0; i < 600; i++) world.Step();
+        var lines = new List<string>();
+        world.Log.Output = lines.Add;
+        var line = world.Brains.GunStat(world.Characters.Find(BslValue.Of("g0"))!);
+        Assert.Matches(@"^gunstat g0 pulls [1-9]\d* shots [1-9]\d* hits \d+ damage \d+ dodges \d+ alarms 0 mode \w+$", line);
+        world.Scripts.Execute("chr_delete g0");
+        Assert.Single(lines, l => l.StartsWith("gunstat g0 ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Wait_gun_reloaded_sees_the_magazine_rise_and_shoot_a_charge_at_its_stop()
+    {
+        var (world, guard, _) = AiFights.Gunman(CombatProfile.BuiltIn, new Vector3(0, 0, 100), infinite: false, spares: 1);
+        guard.Arm(new Weapon(WeaponClasses.Pistol(), 0));
+        guard.Inventory.Clips = 1;
+        var run = Playthrough.Parse("stage reload\nwait gun guard reloaded within 300");
+        Drive(run, world);
+        Assert.True(run.Finished, run.Status);
+        var (w2, _, _) = AiFights.Gunman(CombatChoiceTests.Pursuit, new Vector3(0, 0, 300));
+        var charge = Playthrough.Parse("stage charge\nwait gun guard charge within 30\nwait gun guard shoot within 900");
+        Drive(charge, w2);
+        Assert.True(charge.Finished, charge.Status);
     }
 }

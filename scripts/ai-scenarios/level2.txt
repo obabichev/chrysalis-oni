@@ -7,13 +7,32 @@ stage opening
 skip within 900
 wait input within 1200
 console chr_invincible 0 1
-# the intro's three ambush strikers would fight her: gone; the partner cops would join her fights (and their gunfire
+# the intro's three ambush strikers would fight her: one gone, two passive for the charge stage; the partner cops would join her fights (and their gunfire
 # passes doors): they stand by
-console chr_delete ambush_striker_1
-console chr_delete ambush_striker_2
+console ai2_passive ambush_striker_1 1
+console ai2_passive ambush_striker_2 1
 console chr_delete ambush_striker_3
 console ai2_passive partner_cop_1 1
 console ai2_passive partner_cop_2 1
+
+stage charge: an ambush striker charges down the hall
+# Milestone 5b-4. ambush_striker_1 (CMBT 6 Pursuit, w2_sap at 50 %) at its placement; Konoko where ambush_striker_2
+# stands (about 230 units along the same hall): the long band's FiringCharge brings it in firing
+goto character ambush_striker_2
+console chr_delete ambush_striker_2
+# Recep (SyndicateAccessory, a friend of its) walks across this hall and into a shot already in flight: measured, the line of
+# fire held while she was within 4 units of it; friends that cross a flying shot are hit. Gone, so the hold below judges the gate.
+console chr_delete Recep
+console ai2_passive ambush_striker_1 0
+console ai2_attack ambush_striker_1 0
+wait gun ambush_striker_1 charge within 300
+wait gun ambush_striker_1 fired within 900
+hold ambush_striker_1 friendlyfire none for 600
+# Measured: its 15 rounds (w2_sap at 50 %, no spare) last the charge's first 170 ticks, about 8 pulls: it arrives dry, and
+# fights hand to hand. A charge that reaches its stop is pinned on a full gun in the unit tests.
+wait gun ambush_striker_1 nogun within 1200
+wait gun ambush_striker_1 melee within 600
+console chr_delete ambush_striker_1
 
 stage door: fighting behind a closed door in the opening rooms
 console door_lock 2

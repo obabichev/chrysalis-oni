@@ -21,13 +21,13 @@ namespace OniNextgen.Simulation;
 /// waits in that command, e.g. <c>chr_wait_animtype</c>: the lesson is ready for the move; not the stall the last such
 /// wait saw), <c>enabled VOLUME</c> (the trigger volume is enabled), <c>active CONSOLE</c> (the console can be used:
 /// active and not used), <c>aware CHARACTER KEYWORD</c> (the scripted AI's awareness, alert or state: see
-/// <see cref="AwareKeywords"/>; false while the character is gone, dead or not a scripted AI), <c>route CHARACTER
+/// <see cref="AwareKeywords"/>; false while the character is gone, dead or not a scripted AI), <c>gun CHARACTER KEYWORD</c> (<see cref="GunKeywords"/>), <c>route CHARACTER
 /// done</c> (milestone 5b-2: the scripted AI walks no order any more: no path but its job, no pursuit errand, no alarm
 /// run, and no <c>nopath</c> line for it since the wait began), <c>route CHARACTER nopath</c> (a <c>nopath</c> line for
 /// it since the wait began) and <c>thrown CHARACTER</c> (milestone 5b-3: someone throws the character now).</item>
 /// <item><c>hold CHARACTER KEYWORD for TICKS</c>: a watch that starts now and lasts TICKS ticks while the steps after it
 /// run: the run fails, naming the hold's line, on the first tick the condition (as <c>wait aware</c>) does not hold, and
-/// it finishes only when every hold has run out. <c>hold CHARACTER attackers at most N for TICKS</c> (milestone 5b-3):
+/// it finishes only when every hold has run out. <c>hold CHARACTER friendlyfire none for TICKS</c> (5b-4): no shot of it hurts a friend of it. <c>hold CHARACTER attackers at most N for TICKS</c> (milestone 5b-3):
 /// the same watch over <see cref="ScriptedBrains.Attackers"/> (the scripted AIs attacking the character hand to hand
 /// now) being at most N.</item>
 /// <item><c>input SCRIPT</c>: an <see cref="InputScript"/> fragment, directions relative to her facing when it starts.</item>
@@ -90,7 +90,18 @@ public sealed class Playthrough
     /// </summary>
     public static readonly IReadOnlyList<string> AwareKeywords = new[]
     {
-        "unaware", "suspicious", "alerted", "lull", "low", "medium", "high", "combat", "job", "glance", "pursuit", "panic",
+        "unaware", "suspicious", "alerted", "lull", "low", "medium", "high", "combat", "job", "glance", "pursuit", "panic", "alarm",
+    };
+
+    /// <summary>
+    /// <c>wait gun CHARACTER KEYWORD</c> (5b-4): <c>fired</c>, <c>reloaded</c>, <c>dodged</c>: its gun body pulled, its magazine
+    /// was refilled, it dodged since the wait began; <c>armed</c>, <c>unarmed</c>: it holds a drawn weapon, none; <c>shoot</c>: it holds and
+    /// fires now (a charge at its stop too); <c>charge</c>, <c>stare</c>, <c>nogun</c>: its combat mode now; <c>melee</c>: it fights hand to hand; <c>getgun</c>: it
+    /// runs for a gun now. False while the character is gone, dead or not a scripted AI.
+    /// </summary>
+    public static readonly IReadOnlyList<string> GunKeywords = new[]
+    {
+        "fired", "reloaded", "dodged", "armed", "unarmed", "shoot", "charge", "stare", "melee", "nogun", "getgun",
     };
 
     private enum Kind { Wait, Input, Console, Goto, Use, Skip, Dismiss, Turn, Shoot, Hold, Drive }
@@ -103,7 +114,7 @@ public sealed class Playthrough
     private static readonly HashSet<string> Conditions = new(StringComparer.Ordinal)
     {
         "volume", "objective", "function", "dead", "alive", "level", "ticks", "modal", "nomodal", "input", "skippable", "stalled",
-        "enabled", "active", "aware", "route", "thrown",
+        "enabled", "active", "aware", "route", "thrown", "gun",
     };
 
     /// <summary>The keywords of <c>wait route</c> (milestone 5b-2, the ai-check's navigation stages).</summary>
@@ -113,7 +124,8 @@ public sealed class Playthrough
     // The functions entered, with the step running when they were (a function wait counts those from _since on: the
     // last wait on something else than a function, or skip).
     private readonly Dictionary<string, int> _entered = new(StringComparer.Ordinal);
-    private int _index, _stepTicks, _ticks, _errors, _since, _pathErrorsBefore;
+    private int _index, _stepTicks, _ticks, _errors, _since, _pathErrorsBefore, _gunPulls, _gunDodges, _gunMagazine;
+    private readonly HashSet<string> _friendlyBefore = new();
     private float _yaw;
     // shoot: the aim's turn off the line to the pane (yaw left, pitch up, radians), the player's mouse correction.
     private float _aimYaw, _aimPitch;
@@ -254,6 +266,9 @@ public sealed class Playthrough
                     case "hold" when words.Length == 5 && words[3] == "for" && Int(words[4]) > 0:
                         steps.Add(new Step(n, stage, Kind.Hold, new[] { words[1], Keyword(words[2]) }, Int(words[4])));
                         break;
+                    case "hold" when words.Length == 6 && words[2..5] is ["friendlyfire", "none", "for"] && Int(words[5]) > 0:
+                        steps.Add(new Step(n, stage, Kind.Hold, new[] { words[1], "friendlyfire" }, Int(words[5])));
+                        break;
                     case "hold" when words.Length == 8 && words[2..5] is ["attackers", "at", "most"] && Int(words[5]) >= 0 && words[6] == "for"
                                      && Int(words[7]) > 0:
                         steps.Add(new Step(n, stage, Kind.Hold, new[] { words[1], words[2], words[5] }, Int(words[7])));
@@ -280,10 +295,12 @@ public sealed class Playthrough
     private static Step Wait(int n, string stage, string[] words)
     {
         if (words.Length < 2 || !Conditions.Contains(words[1])) throw new FormatException($"unknown wait condition '{string.Join(' ', words.Skip(1))}'");
-        int argc = words[1] switch { "modal" or "nomodal" or "input" or "skippable" => 0, "aware" or "route" => 2, _ => 1 };
-        if (words[1] is "aware" or "route" && words.Length < 4) throw new FormatException($"wait {words[1]} needs a character and a keyword");
+        int argc = words[1] switch { "modal" or "nomodal" or "input" or "skippable" => 0, "aware" or "route" or "gun" => 2, _ => 1 };
+        if (words[1] is "aware" or "route" or "gun" && words.Length < 4) throw new FormatException($"wait {words[1]} needs a character and a keyword");
         if (words.Length < 2 + argc) throw new FormatException($"wait {words[1]} needs a value");
         if (words[1] == "aware") Keyword(words[3]);
+        if (words[1] == "gun" && !GunKeywords.Contains(words[3]))
+            throw new FormatException($"unknown gun keyword '{words[3]}' (known: {string.Join(", ", GunKeywords)})");
         if (words[1] == "route" && !RouteKeywords.Contains(words[3]))
             throw new FormatException($"unknown route keyword '{words[3]}' (known: {string.Join(", ", RouteKeywords)})");
         if (words[1] is "objective" or "level" or "ticks" or "active" && Int(words[2]) < 0) throw new FormatException($"bad number '{words[2]}'");
@@ -396,6 +413,7 @@ public sealed class Playthrough
                     break;
                 case Kind.Hold:
                     if (Broken(world, step) is { } why) return Fail(step, $"broke at level {world.Data.Number} tick {world.Tick} ({why})");
+                    if (step.Args[1] == "friendlyfire") _friendlyBefore.UnionWith(world.Brains.FriendlyFire);
                     _holds.Add((step, _ticks + step.Timeout));
                     Advance();
                     break;
@@ -459,7 +477,7 @@ public sealed class Playthrough
 
     private PlayerInput? Tick(Step step, LevelWorld world)
     {
-        if (++_stepTicks > step.Timeout) return Fail(step, $"timed out after {step.Timeout} ticks at level {world.Data.Number} tick {world.Tick}");
+        if (++_stepTicks > step.Timeout) return Fail(step, $"timed out after {step.Timeout} ticks at level {world.Data.Number} tick {world.Tick}{GunState(world, step)}");
         return new PlayerInput(0, 0, _yaw);
     }
 
@@ -485,6 +503,7 @@ public sealed class Playthrough
         Kind.Goto => "goto " + string.Join(' ', step.Args),
         Kind.Turn => "turn " + step.Args[0],
         Kind.Shoot => $"shoot glass {step.Args[0]} {step.Args[1]}",
+        Kind.Hold when step.Args[1] == "friendlyfire" => $"hold {step.Args[0]} friendlyfire none for {step.Timeout}",
         Kind.Hold when step.Args[1] == "attackers" => $"hold {step.Args[0]} attackers at most {step.Args[2]} for {step.Timeout}",
         Kind.Hold => $"hold {step.Args[0]} {step.Args[1]} for {step.Timeout}",
         _ => step.Kind.ToString().ToLowerInvariant(),
@@ -525,6 +544,8 @@ public sealed class Playthrough
                 return world.Consoles.WithId(Int(value)).Any(c => c.Ready);
             case "aware":
                 return Aware(world, value, step.Args[2]);
+            case "gun":
+                return Gun(world, value, step.Args[2]);
             case "route":
                 if (_stepTicks == 0) _pathErrorsBefore = world.Brains.PathErrors.Count;
                 return Route(world, value, step.Args[2]);
@@ -574,14 +595,58 @@ public sealed class Playthrough
     /// Why a hold does not hold now (null: it holds): the awareness, state and alert it found (<see cref="Awareness"/>),
     /// or for <c>attackers</c> their count.
     /// </summary>
-    private static string? Broken(LevelWorld world, Step step)
+    private string? Broken(LevelWorld world, Step step)
     {
+        if (step.Args[1] == "friendlyfire")
+        {
+            string prefix = $"friendlyfire {step.Args[0]} ";
+            return world.Brains.FriendlyFire.FirstOrDefault(l => l.StartsWith(prefix, StringComparison.Ordinal) && !_friendlyBefore.Contains(l));
+        }
         if (step.Args[1] == "attackers")
         {
             int attackers = Attackers(world, step.Args[0]);
             return attackers > Int(step.Args[2]) ? $"{attackers} attackers" : null;
         }
         return Aware(world, step.Args[0], step.Args[1]) ? null : Awareness(world, step.Args[0]);
+    }
+
+    /// <summary><c>wait gun</c> (5b-4): the scripted AI's gun body, combat mode and gun search (<see cref="GunKeywords"/>).</summary>
+    private bool Gun(LevelWorld world, string name, string keyword)
+    {
+        if (world.Characters.Find(BslValue.Of(name)) is not { Brain: ScriptedBrain brain } c || !c.Fighter.Alive) return false;
+        var self = c.Fighter;
+        if (_stepTicks == 0)
+        {
+            _gunPulls = brain.Gun.Pulls;
+            _gunDodges = brain.Dodge.Dodges;
+            _gunMagazine = int.MaxValue;
+        }
+        bool refilled = self.Weapon is { } w && w.Magazine > _gunMagazine;
+        if (self.Weapon is { } held) _gunMagazine = Math.Min(_gunMagazine, held.Magazine);   // "reloaded": up after going down
+        return keyword switch
+        {
+            "fired" => brain.Gun.Pulls > _gunPulls,
+            "dodged" => brain.Dodge.Dodges > _gunDodges,
+            "reloaded" => refilled,
+            "armed" => self.Armed,
+            "unarmed" => self.Weapon is null,
+            "shoot" => brain.FightMode == CombatMode.Shoot
+                       || brain.FightMode == CombatMode.Charge && brain.Ai.CombatTarget is { } t && Vector2.Distance(self.Ground, t.Ground) <= brain.Gun.ChargeStop,
+            "charge" => brain.FightMode == CombatMode.Charge,
+            "stare" => brain.FightMode == CombatMode.Stare,
+            "melee" => brain.HandToHand,
+            "nogun" => brain.FightMode == CombatMode.NoGun,
+            "getgun" => brain.Search.Item is not null,
+            _ => false,
+        };
+    }
+
+    /// <summary>A timed-out <c>wait gun</c>'s reason: what the AI was doing, where its target was.</summary>
+    private static string GunState(LevelWorld world, Step step)
+    {
+        if (step is not { Kind: Kind.Wait, Args: ["gun", var name, ..] } || world.Characters.Find(BslValue.Of(name)) is not { Brain: ScriptedBrain brain } c) return "";
+        string target = brain.Ai.CombatTarget is { } t ? $"{world.NameOf(t)} at {Vector2.Distance(c.Fighter.Ground, t.Ground):F0}" : "no target";
+        return $" ({brain.Activity}; {brain.State}; {target}; stop {brain.Gun.ChargeStop:F0}; {world.Brains.GunStat(c)})";
     }
 
     /// <summary>The scripted AIs attacking the character hand to hand now (0 when it is gone).</summary>
