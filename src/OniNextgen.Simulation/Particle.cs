@@ -1,4 +1,5 @@
 using System.Numerics;
+using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
 
 namespace OniNextgen.Simulation;
@@ -88,6 +89,27 @@ public sealed class Particle
 
     /// <summary>The particle this one is linked to (particles.md §5.3); null when none or after the link died.</summary>
     public Particle? Link { get; internal set; }
+
+    /// <summary>A decal an impact left (R-ImpactDecal), counted against its class's MaxDecals; fades instead of dying.</summary>
+    public bool IsImpactDecal { get; internal set; }
+
+    /// <summary>The switchable piece an impact decal lies on (a door): it goes when the piece is hidden. Null: the static level.</summary>
+    public PieceKey? DecalPiece { get; internal set; }
+
+    /// <summary>SetTextureTick's value: no particle texture animates yet, nothing reads it to draw.</summary>
+    public float TextureTick { get; internal set; }
+
+    /// <summary>What the lens-flare test has seen (R-Flare), kept by <see cref="Presentation.LensFlares"/>: 0 hidden .. 1 fully seen.</summary>
+    public float FlareVisibility { get; set; }
+
+    /// <summary>The flare test has run for this particle (R-Flare): a new one starts seen or hidden, without a fade in.</summary>
+    public bool FlareTested { get; set; }
+
+    /// <summary>The frame of <see cref="Presentation.LensFlares"/> from which this flare wants its next test.</summary>
+    public int FlareNextTest { get; set; }
+
+    /// <summary>The last flare test found the way clear.</summary>
+    public bool FlareSeen { get; set; }
 
     /// <summary>A weapon's persistent slot particle: never dropped by the cap.</summary>
     public bool IsSlot { get; }

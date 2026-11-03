@@ -19,7 +19,7 @@ public sealed class ParticleLibrary
 
     /// <summary>
     /// The action types the engine runs: the 49 the weapons reach (particles.md §9; sounds are accepted and do nothing)
-    /// and GlassCharge (milestone 5a, R-Glass).
+    /// and the ones only environment and effect classes use. The rest are used by no class of either set.
     /// </summary>
     public static IReadOnlySet<ParticleActionType> Implemented { get; } = new HashSet<ParticleActionType>
     {
@@ -41,6 +41,8 @@ public sealed class ParticleLibrary
         ParticleActionType.DamageChar, ParticleActionType.DamageBlast,
         ParticleActionType.FindAttractor, ParticleActionType.AttractHoming, ParticleActionType.AttractSpring,
         ParticleActionType.AvoidWalls, ParticleActionType.GlassCharge, ParticleActionType.SuperParticle,
+        ParticleActionType.RotateZ, ParticleActionType.MoveDrift, ParticleActionType.SetTextureTick,
+        ParticleActionType.AttractGravity, ParticleActionType.SpiralTangent, ParticleActionType.KillBeyondPoint,
     };
 
     private ParticleLibrary(Dictionary<string, ParticleClass> classes, IReadOnlyList<string> warnings, ImpactData impacts,
@@ -64,7 +66,7 @@ public sealed class ParticleLibrary
 
     public IReadOnlyCollection<ParticleClass> Classes => _classes.Values;
 
-    /// <summary>One line per missing class, then one per skipped action of an environment-only class.</summary>
+    /// <summary>One line per missing class, then one per action type skipped in environment-only classes.</summary>
     public IReadOnlyList<string> Warnings { get; }
 
     public ImpactData Impacts { get; }
@@ -93,14 +95,14 @@ public sealed class ParticleLibrary
         var strictRoots = roots.ToList();
         var strict = Reachable(records, strictRoots, impacts);
         var (found, missing) = environmentRoots is null ? strict : Reachable(records, strictRoots.Concat(environmentRoots), impacts);
-        var skipped = new List<string>();
+        var skipped = new SortedDictionary<ParticleActionType, List<string>>();
         foreach (var name in found.OrderBy(n => n, StringComparer.Ordinal))
             foreach (var action in records[name].Actions)
             {
                 if (Implemented.Contains(action.Type)) continue;
-                string problem = $"particle class {name}: action {action.Type} is not implemented";
-                if (strict.Found.Contains(name)) throw new NotSupportedException(problem);
-                if (!skipped.Contains(problem + "; skipped")) skipped.Add(problem + "; skipped");
+                if (strict.Found.Contains(name)) throw new NotSupportedException($"particle class {name}: action {action.Type} is not implemented");
+                if (!skipped.TryGetValue(action.Type, out var users)) skipped[action.Type] = users = new List<string>();
+                if (!users.Contains(name)) users.Add(name);
             }
 
         var classes = found.ToDictionary(n => n, n => new ParticleClass(records[n]), StringComparer.Ordinal);
@@ -114,7 +116,8 @@ public sealed class ParticleLibrary
                 if (a.Type == ParticleActionType.CollisionEffect && a.In(0).Name is { } effect)
                     a.Target = classes.GetValueOrDefault(effect);
         }
-        var warnings = missing.Select(m => $"particle class {m} does not exist: what emits it is inert").Concat(skipped).ToList();
+        var warnings = missing.Select(m => $"particle class {m} does not exist: what emits it is inert")
+            .Concat(skipped.Select(s => $"particle action {s.Key} is not implemented; skipped in {string.Join(", ", s.Value)}")).ToList();
         return new ParticleLibrary(classes, warnings, impacts, records, strictRoots);
     }
 

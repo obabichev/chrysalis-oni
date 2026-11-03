@@ -238,6 +238,9 @@ public sealed class TextState : ILevelSystem
             {
                 Target = flag.Position;
                 TargetMinDistance = c.Float(1);
+                // R-CompassSound (the moment is ours, like the item sounds): a new target, not in a cutscene or right after a restore.
+                if (!_world.Letterbox && !(_restoredAt >= 0 && _world.Tick < _restoredAt + QuietAfterRestoreTicks))
+                    _world.Sound.Event(GameSoundEvent.Compass);
             }
             return CommandResult.Done();
         });

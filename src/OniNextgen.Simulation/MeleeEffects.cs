@@ -134,6 +134,12 @@ public static class MeleeImpacts
             world.Create(cls, position, frame, Vector3.Zero, cls.HasDamageOwner ? hit.Attacker : null, null, slot: false, parent: null,
                 tint: tinted ? health : null);
         }
+        // The attacker's ONCP entry for a killing impact (`snap`, characters.md): at the contact, its Start event emits it (inferred).
+        if (!hit.Victim.Alive && hit.Outcome != HitOutcome.Blocked)
+            foreach (var entry in hit.Attacker.Setup.Effects.Particles.Values)
+                if (entry.BodyPart == Oncp.KillImpact && world.Library.Find(entry.ClassName) is { } snap
+                    && world.Create(snap, point, frame, Vector3.Zero, null) is { } created)
+                    world.Send(created, ParticleEvent.Start);
         // A named impact's own flash has fixed colours (h2h_konflash_e01): the health flash joins it (inferred).
         if (!shown && hit.Outcome != HitOutcome.Blocked && hit.Victim.Alive) HealthFlash.Spawn(world, hit.Victim, point, frame);
     }

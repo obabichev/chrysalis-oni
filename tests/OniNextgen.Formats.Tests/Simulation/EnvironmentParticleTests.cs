@@ -115,12 +115,14 @@ public class EnvironmentParticleTests
     [Fact]
     public void An_environment_only_class_with_an_unimplemented_action_loads_with_the_action_skipped()
     {
-        var spinner = New("spinner").Life(0).On(E.Update, A.RotateZ, I(0), F(90), I(0)).On(E.Update, A.MoveLine).Build();
+        var spinner = New("spinner").Life(0).On(E.Update, A.FloatAbovePlayer).On(E.Update, A.MoveLine).Build();
+        var other = New("spinner2").Life(0).On(E.Update, A.FloatAbovePlayer).Build();
         var gun = New("gun_shot").Life(1).On(E.Update, A.MoveLine).Build();
-        var records = new[] { spinner, gun }.ToDictionary(r => r.Name);
-        var library = ParticleLibrary.Load(records, new[] { "gun_shot" }, null, new[] { "spinner" });
+        var records = new[] { spinner, other, gun }.ToDictionary(r => r.Name);
+        var library = ParticleLibrary.Load(records, new[] { "gun_shot" }, null, new[] { "spinner", "spinner2" });
         Assert.NotNull(library.Find("spinner"));
-        Assert.Contains("particle class spinner: action RotateZ is not implemented; skipped", library.Warnings);
+        // One line per action, however many classes use it.
+        Assert.Contains("particle action FloatAbovePlayer is not implemented; skipped in spinner, spinner2", library.Warnings);
         Assert.Same(records, library.Records);
         Assert.Equal(new[] { "gun_shot" }, library.Roots);
 
