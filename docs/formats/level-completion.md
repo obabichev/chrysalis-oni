@@ -146,12 +146,8 @@ All three were fixed in D3 (each with a failing test first):
   `chr_weapon_immune`, `chr_facetoflag`, `killed_griffen`, `p3_removedangerous` and `did_kill_griffen`; their
   implementation changed no run's outcome (36 of 56 end, the same runs). `chr_neutral` (`ai2_passive`) and
   `ai2_followme` are implemented; the levels behind B1–B3 may call more of them.
-<<<<<<< HEAD
-- **Fights are hollow**: gunmen never shoot (D4), turrets do nothing (D5).
-=======
-- **Fights are hollow**: bosses die to one shot (no boss shield), gunmen never shoot (D4).
->>>>>>> d5-turrets
-  The harness kills by damage, so these do not show as stalls; they are for D4, D5 and D8.
+- **Fights**: since D4 and D5 gunmen shoot, turrets fire and bosses have their shields. The harness's player cannot be
+  hurt and kills by damage, so none of this shows as a stall; D8's play-through judges them.
 - **Locked doors**: `noroute` (0–37 per run) counts targets she reached only by being moved, mostly through doors the
   scripts had not opened yet or places the navigation grid does not cover. A player could not always take that way;
   D8's play-through checks them by hand.
