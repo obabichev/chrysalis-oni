@@ -21,7 +21,7 @@ SHOTS="${SHOTS:-$HOME/dev/oni-legal-data/screenshots/m6}"
 mkdir -p "$SHOTS"
 
 # Every screen this script photographs (MenuScreenIdTests reads this line: every screen id must be in it).
-ALL_SCREENS="main new-game slots load movies training settings-controls settings-audio settings-gameplay settings-video pause help confirm-delete test loading death"
+ALL_SCREENS="main new-game slots load movies training settings-controls settings-audio settings-gameplay settings-video pause pause-items pause-weapons pause-diary help confirm-delete test loading death"
 screens="${SCREENS:-$ALL_SCREENS}"
 shapes="${SHAPES:-1280x720 1920x1080 1024x768 2560x1080}"
 langs="${LANGS:-en ru}"
@@ -42,6 +42,7 @@ done
 args() {
   case "$1" in
     pause) echo "--level=1 --play --menu=pause --no-overlay --settle=120" ;;
+    pause-items|pause-weapons|pause-diary) echo "--level=2 --from-save=1 --play --menu=$1 --no-overlay --settle=120" ;;
     death) echo "--level=1 --play --exec=0:lose --no-overlay --settle=200" ;;
     *) echo "--menu=$1" ;;
   esac

@@ -198,7 +198,8 @@ public static class LevelDataLoader
             Weapons = weapons, PowerUps = powerUps, Armory = armory,
             // The classes' melee effects load leniently like the environment's (R-AnimParticles, R-MeleeImpact).
             Particles = ParticleLibrary.Load(armory.Particles.Records, armory.Particles.Roots, armory.Impacts,
-                EnvironmentParticles.ClassNames(objects).Concat(classes.Values.SelectMany(c => c.Effects.ClassNames(armory.Impacts)))),
+                EnvironmentParticles.ClassNames(objects).Concat(objects.Turrets.SelectMany(t => t.Class?.Slots.Select(c => c.ClassName) ?? Array.Empty<string>()))
+                    .Concat(classes.Values.SelectMany(c => c.Effects.ClassNames(armory.Impacts)))),
             Player = start is not null && classes.TryGetValue(start.ClassName, out var playerClass)
                 ? new PlayerSetup { Placement = start, Class = playerClass, Weapons = weapons, PowerUps = powerUps }
                 : null,

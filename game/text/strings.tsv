@@ -49,7 +49,24 @@ pause.title	Paused	Пауза
 pause.resume	Resume	Продолжить
 pause.restart	Restart from last save point	С последней точки сохранения
 pause.objectives	Objectives	Задание
-pause.help	Controls	Управление
+pause.items	Items	Предметы
+pause.weapons	Weapons	Оружие
+pause.diary	Diary	Дневник
+pause.help	Help	Справка
+pause.tabs.hint	Tab, Shift+Tab or LB, RB: switch pages · Left, Right or the wheel: scroll the text	Tab, Shift+Tab или LB, RB: страницы · Влево, вправо или колесо: прокрутка текста
+pause.tabs.hint_help	Tab, Shift+Tab or LB, RB: switch pages · Change the bindings in Settings, Controls	Tab, Shift+Tab или LB, RB: страницы · Клавиши меняются в Настройках, вкладка Управление
+pause.tabs.no_items	She carries no items.	У неё нет предметов.
+pause.tabs.no_weapon	She carries no weapon.	У неё нет оружия.
+pause.tabs.no_diary	Nothing in the diary yet.	В дневнике пока пусто.
+pause.tabs.ammo	{0}/{1} +{2}	{0}/{1} +{2}
+pause.tabs.diary_page	Level {0}, page {1}	Уровень {0}, страница {1}
+item.hypo	Hypo	Гипо
+item.clips	Ammo clips	Обоймы
+item.cells	Energy cells	Энергоячейки
+item.shield	Force shield	Силовой щит
+item.cloak	Phase cloak	Фазовый плащ
+item.lsi	Data chip (LSI)	Чип данных (LSI)
+item.lsi.body	A data chip she has to bring back. It does nothing by itself.	Чип с данными, который нужно доставить. Сам по себе ничего не делает.
 pause.settings	Settings	Настройки
 pause.quit	Quit to main menu	Выйти в главное меню
 pause.quit_title	Quit to the main menu?	Выйти в главное меню?
