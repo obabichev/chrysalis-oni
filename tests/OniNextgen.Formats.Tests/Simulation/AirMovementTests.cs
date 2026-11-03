@@ -57,7 +57,7 @@ public class AirMovementTests
     }
 
     [Fact]
-    public void Holding_jump_adds_the_jetpack_for_20_ticks_and_rises_18_64_units()
+    public void Holding_jump_adds_the_jetpack_for_18_ticks_and_rises_18_11_units()
     {
         var d = Konoko().Run(Jump, 7);
         float peak = 0;
@@ -66,8 +66,8 @@ public class AirMovementTests
             peak = MathF.Max(peak, c.Position.Y);
             return c.OnFloor;
         });
-        Assert.Equal(18.64f, peak, 2);
-        Assert.Equal(54, air);
+        Assert.Equal(18.11f, peak, 2);
+        Assert.Equal(53, air);
     }
 
     [Fact]

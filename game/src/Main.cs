@@ -671,6 +671,7 @@ public partial class Main : Node3D
                 ScriptCheck.IsModLevel(data.Edition, data.Number));
         if (_args.Aggression is { } aggression) _play.Roster.SetAggression(aggression);
         if (_args.Passive) _play.Roster.SetPassive(true);
+        _play.PartnerHealthPercent = fromArgs ? _args.PartnerHealth : null;
         if (fromArgs && _args.Duel is { } duel) _play.StartDuel(duel);
         if (fromArgs && _args.DuelAi is { } duelAi) _play.StartDuel(duelAi, ai: true);
         if (fromArgs && _args.LayOutWeapons) _play.LayOutWeaponsWhenPlaced();
@@ -775,6 +776,7 @@ public partial class Main : Node3D
     {
         BeginSlotSession(number);
         _menuGame = true;
+        _overlay.SetHelpVisible(false);
         ApplyDeveloperTools();
         _menu.CloseAll();
         _ = LoadLevelAsync(level, play: true, savePoint);
@@ -1087,6 +1089,7 @@ public partial class Main : Node3D
         _slotStore = null;
         _memoryCheckpoints = new MemoryCheckpointStore();
         _menuGame = true;
+        _overlay.SetHelpVisible(false);
         ApplyDeveloperTools();
         _menu.CloseAll();
     }
@@ -1338,6 +1341,7 @@ public partial class Main : Node3D
         _session = null;
         _slotStore = null;
         _menuGame = false;
+        _overlay.SetHelpVisible(true);
         _play.PauseMenuEnabled = _play.OffersQuit = false;
         ApplyDeveloperTools();
         ShowMainMenu();

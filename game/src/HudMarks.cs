@@ -12,44 +12,28 @@ namespace OniNextgen.Game;
 /// <summary>
 /// What the HUD marks in the 3-D view: the objective marker (R-Marker, Genshin-style: an icon over the
 /// <c>target_set</c> flag with its distance in metres; off screen it rides an inset ellipse with an arrow toward the
-/// target; it fades out near the target and pulses when the target changes) and the enemy health bars (R-EnemyBar:
-/// over enemies she engaged or that hurt her, never over her or calm friends, fading 4 s after the last exchange,
-/// hidden when the head is off screen or behind a wall) and the awareness marks (5b-1, the user's decision: "?" over an
-/// enemy AI that is suspicious, "!" for 2 s when one turns alerted, nothing while it is unaware; enemies only, not over the
-/// dead, faded out during any cutscene, hidden off screen or behind a wall like the bars; <see cref="AwarenessMarks{TKey}"/>).
+/// target; it fades out near the target and pulses when the target changes) and the awareness marks (5b-1, the user's decision: "?"
+/// over an enemy AI that is suspicious, "!" for 2 s when one turns alerted, nothing while it is unaware; enemies only, not
+/// over the dead, faded out during any cutscene, hidden off screen or behind a wall; <see cref="AwarenessMarks{TKey}"/>).
 /// The caller hides all of them during cutscenes and modal screens.
 /// </summary>
 public sealed class HudMarks
 {
     public static readonly Color MarkerColour = new(1f, 0.85f, 0.25f), MarkerEdge = new(0.1f, 0.07f, 0f, 0.85f);
 
-    /// <summary>The bar's size as fractions of the window height, and how far above the head bone it floats (metres).</summary>
-    public const float BarWidth = 0.09f, BarHeight = 0.008f, BarAbove = 0.25f;
+    /// <summary>How far above the head bone the awareness mark's anchor floats (metres), and its gap above that as a fraction of the window height.</summary>
+    public const float MarkAbove = 0.25f, MarkGap = 0.008f;
 
     /// <summary>The awareness glyph's original point size (scaled like the marker's distance by the height / 480 × 0.75).</summary>
     public const int AwarenessSize = 16;
 
-    private readonly EngagementTracker<Fighter> _engagement = new();
     private readonly AwarenessMarks<Fighter> _awareness = new();
     private readonly Vector2[] _diamond = new Vector2[4], _inner = new Vector2[4], _arrow = new Vector2[3], _arrowEdge = new Vector2[4];
 
     /// <summary>The head position of a fighter's view (engine space), null without a view.</summary>
     public Func<Fighter, Vector3?> HeadOf { get; set; } = _ => null;
 
-    public void Reset()
-    {
-        _engagement.Clear();
-        _awareness.Clear();
-    }
-
-    /// <summary>Feeds the engagement tracker every frame (also while the bars are not drawn, so no exchange is missed).</summary>
-    public void Update(LevelWorld world)
-    {
-        if (world.Player is not { } player) return;
-        var fighters = world.Combat.Fighters;
-        foreach (var fighter in fighters) _engagement.Observe(world.Tick, fighter, Engagement.Sample(fighter, player));
-        _engagement.Retain(fighters);
-    }
+    public void Reset() => _awareness.Clear();
 
     /// <summary>Feeds the awareness marks every frame (also in cutscenes, where they fade out, and while they are not drawn).</summary>
     public void UpdateAwareness(LevelWorld world)
@@ -63,20 +47,20 @@ public sealed class HudMarks
         _awareness.Retain(fighters);
     }
 
-    /// <summary>Draws the awareness marks: the glyph above the enemy bar's place, the outgoing one fading under it.</summary>
+    /// <summary>Draws the awareness marks: the glyph above the head, the outgoing one fading under it.</summary>
     public void DrawAwareness(CanvasItem c, HudFrame f)
     {
         if (f.Camera is not { } camera || f.Player is not { } player) return;
         var space = camera.GetWorld3D()?.DirectSpaceState;
         var font = UiSkin.Hud.Get(AwarenessSize, true, f.Size.Y / 480 * 0.75f);
-        float s = f.Size.Y / 1080f, lift = Mathf.Max(3, BarHeight * f.Size.Y) + 8 * s;
+        float s = f.Size.Y / 1080f, lift = Mathf.Max(3, MarkGap * f.Size.Y) + 8 * s;
         foreach (var fighter in f.World.Combat.Fighters)
         {
             if (fighter == player) continue;
             var mark = _awareness.Mark(fighter, f.World.Tick);
             var outgoing = _awareness.Outgoing(fighter, f.World.Tick);
             if (mark is null && outgoing is null || HeadOf(fighter) is not { } head) continue;
-            var point = head + new Vector3(0, BarAbove, 0);
+            var point = head + new Vector3(0, MarkAbove, 0);
             if (!OnScreen(camera, f, point, out var screen) || Occluded(space, camera, point)) continue;
             if (outgoing is { } o) DrawGlyph(c, font, screen - new Vector2(0, lift), o, s);
             if (mark is { } m) DrawGlyph(c, font, screen - new Vector2(0, lift), m, s);
@@ -110,43 +94,6 @@ public sealed class HudMarks
         if (length <= 0.5f) return false;
         using var query = PhysicsRayQueryParameters3D.Create(from, from + toward * ((length - 0.4f) / length));
         return space.IntersectRay(query).Count > 0;
-    }
-
-    public void DrawBars(CanvasItem c, HudFrame f)
-    {
-        if (f.Camera is not { } camera || f.Player is not { } player) return;
-        var space = camera.GetWorld3D()?.DirectSpaceState;
-        float width = BarWidth * f.Size.Y, height = Mathf.Max(3, BarHeight * f.Size.Y);
-        foreach (var fighter in f.World.Combat.Fighters)
-        {
-            if (fighter == player || _engagement.Bar(fighter, f.World.Tick) is not { } bar) continue;
-            if (HeadOf(fighter) is not { } head) continue;
-            var point = head + new Vector3(0, BarAbove, 0);
-            if (!OnScreen(camera, f, point, out var screen) || Occluded(space, camera, point)) continue;
-            DrawBar(c, f, new Rect2(screen.X - width / 2, screen.Y - height, width, height), bar);
-        }
-    }
-
-    private static void DrawBar(CanvasItem c, HudFrame f, Rect2 rect, EnemyBarState bar)
-    {
-        float a = bar.Alpha;
-        float border = Mathf.Max(1, rect.Size.Y * 0.25f);
-        c.DrawRect(rect.Grow(border), new Color(0, 0, 0, 0.65f * a));
-        c.DrawRect(rect, new Color(0.25f, 0.02f, 0.02f, 0.7f * a));
-        float health = Math.Min(bar.Health, 1), shadow = Math.Min(bar.Shadow, 1);
-        if (shadow > health)
-            c.DrawRect(new Rect2(rect.Position.X + rect.Size.X * health, rect.Position.Y, rect.Size.X * (shadow - health), rect.Size.Y),
-                new Color(1, 1, 1, 0.75f * a));
-        if (health > 0)
-            c.DrawRect(new Rect2(rect.Position, new Vector2(rect.Size.X * health, rect.Size.Y)),
-                HudDials.Argb(f.Ui.Health.ColourAt(bar.Health)) with { A = a });
-        if (bar.Health > 1)
-        {
-            // Over-health: a second, thin line above the bar.
-            float over = Math.Min(bar.Health - 1, 1);
-            c.DrawRect(new Rect2(rect.Position.X, rect.Position.Y - border * 2.5f, rect.Size.X * over, border * 1.5f),
-                HudDials.Argb(f.Ui.Health.ColourAt(1)) with { A = a });
-        }
     }
 
     /// <summary>Draws the objective marker; <paramref name="pulseSeconds"/> is the time since the target or objective changed.</summary>

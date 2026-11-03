@@ -350,9 +350,9 @@ air-control constant**.
 2. **Take-off** [R-Takeoff]: when the start animation ends (its to state is Flying*), set `vy = JumpStartVelocity` and
    ask for Fly (`jump_idle` / `jump_fw_idle`). This is the only point where the heights stop moving the pelvis
    upward (start ends at 8.57, Fly holds 10.14), so the body rises as the character leaves the ground.
-3. **Vertical** [W + R-Air]: each tick `y += vy`, then `vy += −gravity + (jump held && ticksSinceTakeoff ≤ JetpackTimer ? JetpackAcceleration : 0)`,
-   with `vy` clamped to ≥ MaxVelocity. Tap: peak 10.6 units (1.06 m), 38 ticks in the air. Full hold: peak 18.6 units
-   (1.9 m, about Konoko's own height of 17), 54 ticks. The tutorial says holding jump goes "much higher" [T].
+3. **Vertical** [W + L + R-Air]: each tick `y += vy`, then `vy += −gravity + (jump held && ticksSinceTakeoff + 2 < JetpackTimer ? JetpackAcceleration : 0)`,
+   with `vy` clamped to ≥ MaxVelocity (18 ticks of lift with JetpackTimer 20, "Jump height" below). Tap: peak 10.6 units (1.06 m), 38 ticks in the air. Full hold: peak 18.1 units
+   (1.8 m, about Konoko's own height of 17), 53 ticks. The tutorial says holding jump goes "much higher" [T].
 4. **Horizontal** [D + R-Momentum]: the Fly animations' velocities are under 0.1/tick, so they cannot carry a running
    jump. Momentum must come from the ground. `jump_fw_start` has the same velocities as the standing `jump_start`
    (−1.0 at frame 1), so using its root motion would stop a running Konoko dead. R-Momentum:
@@ -484,7 +484,7 @@ like standing turns.
 | (Running, CrouchForward), plain / Sprint | `KONCOMcrouch_fw` / `KONOKOrun_slide` (R-Varient) |
 | (Standing, Stand), plain | `KONOKOidle1` or `idle2`, never KONCOM/KONPAN |
 | (CrouchWalk, Crouch) | hole → R-Hole-Type → `KONOKOcrouch_idle` |
-| Jump physics, Konoko | tap: peak 10.64, 38 ticks; held: peak 18.64, 54 ticks (R-Air order of operations) |
+| Jump physics, Konoko | tap: peak 10.64, 38 ticks; held: peak 18.11, 53 ticks (R-Air order of operations) |
 | Free fall | `vy` reaches −4 after 67 ticks; 45 units take 38.7 ticks |
 | Distances | run cycle 16.8/19 ticks; `run_slide` 38.3; `crouch_fw` 30.8; `run1stepa + runstart` 13.5 units in 30 ticks |
 | AE vs vanilla | the movement lookup tables above are identical |
@@ -516,17 +516,18 @@ data showed where they needed to be more precise; these are our rules, tagged **
   only the drop of the tick (at least 4 units when the capsule rested on something) counted: arriving at a crate's edge
   with the feet 4.0–4.3 units below its top, the rounded capsule bottom carried her along the edge in the falling
   animation for a few ticks before she landed ("she slides on the higher ground").
-- **Jump height, original vs ours (playtest 3).** In the original the held-jump lift is checked before the tick's move
+- **Jump height (playtest 3; matched in playtest 6).** In the original the held-jump lift is checked before the tick's move
   and only while the air-frame counter (1 on the take-off tick, 2 after its move) is below JetpackTimer, so it works for
-  18 ticks, not 20 [L]: tap peak 10.64, held 18.11 (ours 10.64 / 18.64, 0.5 higher; left as is). A running jump has
-  the same vertical speed (the start's velocity estimate has no vertical part [L]); the flip changes no velocity [L].
+  18 ticks, not 20 [L]: tap peak 10.64, held 18.11, which ours now matches (it had 18.64 until playtest 6). A running jump has
+  the same vertical speed (the start's velocity estimate has no vertical part [L]), so the take-off carries only the
+  horizontal velocity, as R-Momentum already does; the flip changes no velocity [L].
   What the flip changes is the reach: the original looks for a floor up to half-way between the feet (the lowest body
   part, so the tucked feet) and the pelvis [L], as our R-LandReach with R-FlipPhysics does.
 - **The tutorial's ledge (level 1, laser room, playtest 3).** After the flip lesson the script asks for a dash and a
   jump-flip "up to the next level": the floor beyond x = −1026 is 23 units above the room's (−298 over −321). The
   script drops the forcefield along that edge (script group 2012, `env_show 2012 0`) only after the lesson's next
   lines, about 20 s after the flip; until then the edge blocks her at any height (as in the original), and so do
-  `--no-scripts` runs. Once it is down, a running jump with jump held gets up, with or without the flip (from 4 units
+  `--no-scripts` runs. Once it is down, a running jump with jump held gets up, with or without the flip (18.11 + the 6-unit land reach ≥ 23) (from 4 units
   before the room's back wall, or from the target marker); a tap does not. `--flip-lift` is not needed.
 - **R-Perch (playtest 3).** The original's body does not stand on floors, only its 3×3 foot square does [L]; our capsule
   can come to rest on a floor edge the foot square misses. When a fall is stopped that way (less than half the tick's

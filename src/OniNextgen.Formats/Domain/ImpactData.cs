@@ -26,6 +26,9 @@ public sealed class ImpactData
         new ImpactEffectTable(Array.Empty<string>(), Array.Empty<string>(), Array.Empty<ImpactEffect>()),
         new Dictionary<string, string?>(), new Dictionary<string, string?>(), new Dictionary<string, string>());
 
+    /// <summary>The game settings' health colour ramp (hud.md §1.1), which tints hit flashes too (R-HealthFlash).</summary>
+    public HealthSettings Health { get; init; } = HealthSettings.Default;
+
     public ImpactEffectTable Table { get; }
     public IReadOnlyDictionary<string, string?> ImpactParents { get; }
     public IReadOnlyDictionary<string, string?> MaterialParents { get; }
@@ -149,6 +152,9 @@ public static class ImpactDataLoader
         return new ImpactData(
             Onie.Read(Data(EffectsName), $"{level0.FileName} {EffectsName}"),
             Parents(Impt.Id, Impt.ReadParent), Parents(Mtrl.Id, Mtrl.ReadParent),
-            Tmbd.Read(Data(TextureMaterialsName), $"{level0.FileName} {TextureMaterialsName}"));
+            Tmbd.Read(Data(TextureMaterialsName), $"{level0.FileName} {TextureMaterialsName}"))
+        {
+            Health = level0.TryFind(GameSettingsSounds.InstanceName, out _) ? GameSettingsHealth.Read(level0) : HealthSettings.Default,
+        };
     }
 }

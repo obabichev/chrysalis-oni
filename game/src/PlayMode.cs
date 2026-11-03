@@ -124,6 +124,9 @@ public partial class PlayMode : Node3D
     /// <summary>The duel check of a scripted duel (<c>--duel</c> with <c>--input</c>), once its partner stands.</summary>
     public DuelCheck? Duel { get; private set; }
 
+    /// <summary>--partner-health: a duel or range partner starts at this percentage of its maximum (screenshots of R-HealthFlash).</summary>
+    public int? PartnerHealthPercent { get; set; }
+
     /// <summary>
     /// A <c>--duel-ai</c> partner's health (5b-3, Task 10): enough for the duel's 21-second script to meet its defence (the
     /// classes' 25–40 end the duel within seconds).
@@ -751,6 +754,7 @@ public partial class PlayMode : Node3D
             // The duel check is hand to hand: its partner is unarmed whatever the class carries in the level.
             if (SpawnPartner(duel, SparringRoster.NoWeapon, health: _pendingDuelAi ? DuelAiHealth : null) is { } partner)
             {
+                if (PartnerHealthPercent is { } percent) partner.SetHealth(Math.Max(1, partner.MaxHealth * percent / 100));
                 var profile = _pendingDuelAi ? MeleeBrain.ProfileFor(_levelWorld.Data, duel) : null;
                 if (_pendingDuelAi)
                 {
@@ -1119,7 +1123,10 @@ public partial class PlayMode : Node3D
         var partners = new List<Fighter>();
         for (int i = 0; i < count; i++)
             if (SpawnPartner(className, partnerWeapon ?? weapon, RangeDistance, RangePartnerHealth) is { } partner)
+            {
+                if (PartnerHealthPercent is { } percent) partner.SetHealth(Math.Max(1, partner.MaxHealth * percent / 100));
                 partners.Add(partner);
+            }
         if (partners.Count < count) return $"room for {partners.Count} of {count} '{className}' partners around the player start";
         if (_script is null) return null;
         LookAt(partners[0]);

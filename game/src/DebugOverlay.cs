@@ -64,6 +64,9 @@ public partial class DebugOverlay : MarginContainer
 
     public void ToggleHelp() => _help.Visible = !_help.Visible;
 
+    /// <summary>Shows or folds the key help (a game from the menus starts folded: F1 opens it, the tools being on by default).</summary>
+    public void SetHelpVisible(bool visible) => _help.Visible = visible;
+
     public override void _Process(double delta)
     {
         _sinceUpdate += delta;

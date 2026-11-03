@@ -99,6 +99,13 @@ public readonly struct ParticleInput
         _ => 0,
     };
 
+    /// <summary>Sets the colour variable this value reads (R-HealthFlash, InheritTint); a constant value keeps its colour.</summary>
+    internal void WriteColor(Particle particle, uint colour)
+    {
+        if (_kind == ParticleValueKind.Variable && _variable >= 0
+            && particle.Class.Data.Variables[_variable].Type == ParticleVariableType.Color) particle.Colors[_variable] = colour;
+    }
+
     public uint PeekColor(Particle particle) => _kind switch
     {
         ParticleValueKind.Color or ParticleValueKind.ColorBellCurve => _colorA,

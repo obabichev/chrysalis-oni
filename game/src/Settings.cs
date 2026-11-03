@@ -10,7 +10,7 @@ namespace OniNextgen.Game;
 /// volumes (0–2, multiplied into every voice's volume before R-SndVolume's conversion: master × the sound's bus);
 /// subtitles and the objective target marker (on by default, R-SubtitlesOn); a text encoding overriding R-TextEncoding
 /// (e.g. <c>windows-1252</c>; empty = detect); the HUD (docs/formats/hud.md): the dials' size (R-HudScale, 0.3–1.5 ×
-/// the height / 480), the dials' sides swapped (R-HudSides), the enemy health bars (R-EnemyBar), the enemies' awareness
+/// the height / 480), the dials' sides swapped (R-HudSides), the enemies' awareness
 /// marks (5b-1) and the classic bitmap font (R-OniFont); play: the original's automatic reload on a press on an empty
 /// magazine (R-ManualReload), and unlock all levels in Load (demo D1).
 /// Milestone 6: the menus' language (<c>[text] language</c>: <c>en</c>, <c>ru</c>, or empty to follow the OS); whether the
@@ -45,8 +45,6 @@ public sealed class Settings
     /// <summary>R-HudSides: health on the left, the weapon on the right (the original: weapon left, health right).</summary>
     public bool HudMirror { get; set; }
 
-    /// <summary>R-EnemyBar: health bars over engaged enemies.</summary>
-    public bool EnemyBars { get; set; } = true;
 
     /// <summary>The awareness indicator (5b-1, the user's decision): "?" over a suspicious enemy, "!" over an alerted one.</summary>
     public bool AwarenessIndicator { get; set; } = true;
@@ -61,11 +59,11 @@ public sealed class Settings
     public bool AutoReload { get; set; }
 
     /// <summary>
-    /// The Developer tools switch (<c>[dev] developer_tools</c>, the final review's ruling; off by default): in a game from
-    /// the menus, the debug overlay, Main's developer keys, F11's AI overlay and Shift+F9's grid. <c>--dev</c> and
-    /// <c>--level</c> runs have them regardless.
+    /// The Developer tools switch (<c>[dev] developer_tools</c>; on by default for now, the user's decision: testers keep
+    /// them, <see cref="BootFlow.DeveloperToolsDefault"/>): in a game from the menus, the debug overlay, Main's developer
+    /// keys, F11's AI overlay and Shift+F9's grid. <c>--dev</c> and <c>--level</c> runs have them regardless.
     /// </summary>
-    public bool DeveloperTools { get; set; }
+    public bool DeveloperTools { get; set; } = BootFlow.DeveloperToolsDefault;
 
     /// <summary>
     /// Unlock all levels (<c>[play] unlock_all_levels</c>, demo D1's safety valve for testers; off by default): Load lists
@@ -162,7 +160,6 @@ public sealed class Settings
             settings.TargetMarker = config.GetValue("hud", "target_marker", true).AsBool();
             settings.HudScale = Mathf.Clamp((float)config.GetValue("hud", "scale", DefaultHudScale).AsDouble(), MinHudScale, MaxHudScale);
             settings.HudMirror = config.GetValue("hud", "mirror", false).AsBool();
-            settings.EnemyBars = config.GetValue("hud", "enemy_bars", true).AsBool();
             settings.AwarenessIndicator = config.GetValue("hud", "awareness_indicator", true).AsBool();
             settings.ClassicBitmapFont = config.GetValue("text", "classic_bitmap_font", false).AsBool();
             settings.AutoReload = config.GetValue("play", "auto_reload", false).AsBool();
@@ -171,7 +168,7 @@ public sealed class Settings
             var language = config.GetValue("text", "language", "").AsString().Trim().ToLowerInvariant();
             settings.Language = Localization.StringTable.ParseSetting(language) is null ? "" : language;
             settings.IntroSeen = config.GetValue("play", "intro_seen", false).AsBool();
-            settings.DeveloperTools = config.GetValue("dev", "developer_tools", false).AsBool();
+            settings.DeveloperTools = config.GetValue("dev", "developer_tools", BootFlow.DeveloperToolsDefault).AsBool();
             settings.UnlockAllLevels = config.GetValue("play", "unlock_all_levels", false).AsBool();
             settings.SubtitleSize = VideoOptions.ClampSubtitleSize((float)config.GetValue("text", "subtitle_size", 1f).AsDouble());
             settings.WindowMode = VideoOptions.ParseMode(config.GetValue("video", "mode", "windowed").AsString());
@@ -211,7 +208,6 @@ public sealed class Settings
         config.SetValue("hud", "target_marker", TargetMarker);
         config.SetValue("hud", "scale", HudScale);
         config.SetValue("hud", "mirror", _savedMirror ?? HudMirror);
-        config.SetValue("hud", "enemy_bars", EnemyBars);
         config.SetValue("hud", "awareness_indicator", AwarenessIndicator);
         config.SetValue("play", "auto_reload", AutoReload);
         config.SetValue("text", "language", Language);
