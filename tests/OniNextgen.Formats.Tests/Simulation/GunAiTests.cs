@@ -1,0 +1,107 @@
+using System.Numerics;
+using OniNextgen.Formats.Domain;
+using OniNextgen.Formats.Templates;
+using OniNextgen.Formats.Tests.Support;
+using OniNextgen.Simulation;
+using T = OniNextgen.Formats.Templates.AnimationType;
+using W = OniNextgen.Formats.Templates.WeaponFlags;
+
+namespace OniNextgen.Formats.Tests.Simulation;
+
+/// <summary>
+/// The gun body (weapons.md §7 R-AIWeapon, moved from the sparring brain in 5b-4 Task 1; ai.md §4.1 gun handling):
+/// on Konoko's synthetic armed set.
+/// </summary>
+public class GunAiTests
+{
+    /// <summary>striker_easy_1's w1 skill without recoil compensation: error 0.4, decay 0.4, ×3, 30–45 ticks.</summary>
+    internal static readonly OnccWeaponSkill Striker = new(0, 0, 0.4f, 0.4f, 3, 30, 45);
+
+    /// <summary>A brain that is nothing but a gun body: the next-to pickup, then <see cref="GunAi.Hold"/> against the nearest hostile.</summary>
+    internal sealed class BareGun(GunAi gun) : IBrain
+    {
+        public GunAi Gun { get; } = gun;
+
+        public CombatIntent Think(CombatWorld world, Fighter self)
+        {
+            if (Gun.PickUpInReach(world, self) is { } pickUp) return pickUp;
+            var target = world.Fighters.Where(f => f != self && f.Alive && Teams.Hostile(self.Team, f.Team))
+                .OrderBy(f => Vector2.Distance(self.Ground, f.Ground)).ThenBy(f => f.Id).FirstOrDefault();
+            if (target is null) return CombatIntent.None;
+            return Gun.Hold(self, target, world.Tick) ?? CombatIntent.None;
+        }
+    }
+
+    /// <summary>
+    /// Konoko (unarmed, standing) at the origin facing +Z and a Syndicate shooter <paramref name="distance"/> ahead facing
+    /// her with <paramref name="weapon"/> (infinite ammo), the class skill <paramref name="skill"/> for its skill index,
+    /// driven by <paramref name="brain"/>.
+    /// </summary>
+    internal static (CombatDriver D, Fighter K, Fighter P) Range(WeaponClass weapon, float distance, IBrain brain,
+        OnccWeaponSkill? skill = null, bool infinite = true)
+    {
+        var d = new CombatDriver(null, null, WeaponClasses.Library());
+        var k = d.Add(Vector3.Zero, 0, setup: CombatDriver.KonokoArmed);
+        var skills = ShooterStats.Default.WeaponSkills.ToArray();
+        if (skill is not null) skills[weapon.Data.FiringModes[0].SkillIndex] = skill;
+        var setup = new FighterSetup
+        {
+            Name = "shooter", Moves = CombatAnimations.KonokoArmed(), Shape = StickHitShape.Instance,
+            Shooter = ShooterStats.Default with { WeaponSkills = skills },
+        };
+        var p = d.Add(new Vector3(0, 0, distance), MathF.PI, team: Teams.Syndicate, setup: setup);
+        p.Arm(new Weapon(weapon, weapon.Data.MaxShots, infinite));
+        p.Brain = brain;
+        return (d, k, p);
+    }
+
+    [Fact]
+    public void The_gun_body_pulls_on_the_same_ticks_with_the_same_aim_points_as_the_sparring_brain()
+    {
+        // The move is unchanged (ruling "R-AIWeapon moved into GunAi unchanged"): a sparring partner (seed 3) and a bare
+        // gun body on a generator seeded 3 do the same thing tick for tick, a w2-like SMG in bursts at 100 units.
+        var (d1, _, p1) = Range(WeaponClasses.Smg(), 100, new SparringBrain(new SparringSettings { Aggression = 1, Seed = 3 }), Striker);
+        var (d2, _, p2) = Range(WeaponClasses.Smg(), 100, new BareGun(new GunAi(GunSettings.Normal, new Random(3))), Striker);
+        int pulls = 0;
+        for (int i = 0; i < 900; i++)
+        {
+            d1.Run(1);
+            d2.Run(1);
+            Assert.Equal(p1.Intent.Fire, p2.Intent.Fire);
+            Assert.Equal(p1.Intent.AimPoint, p2.Intent.AimPoint);
+            Assert.Equal(p1.Intent.Move, p2.Intent.Move);
+            if (p1.Intent.Fire) pulls++;
+        }
+        Assert.True(pulls > 20, $"{pulls} firing ticks");
+        Assert.Equal(p1.Weapon!.ShotsFired, p2.Weapon!.ShotsFired);
+    }
+
+    [Fact]
+    public void Hold_is_null_where_the_sparring_brain_fought_hand_to_hand()
+    {
+        // Inside the minimum distance (pistol: 6) within an attack's reach; empty without a spare; the switcher's timer.
+        var gun = new GunAi(GunSettings.Normal, new Random(1));
+        var (d, k, p) = Range(WeaponClasses.Pistol(), 5, IdleBrain.Instance);   // not run: the bodies would push apart
+        Assert.True(GunAi.InAttackReach(p, 5));
+        Assert.Null(gun.Hold(p, k, d.World.Tick));
+        (d, k, p) = Range(WeaponClasses.Pistol(), 100, IdleBrain.Instance, infinite: false);
+        p.Arm(new Weapon(WeaponClasses.Pistol(), 0));
+        Assert.Null(gun.Hold(p, k, d.World.Tick));
+        p.Inventory.Clips = 1;
+        Assert.True(gun.Hold(p, k, d.World.Tick) is { Reload: true });
+        Assert.Equal("reload", gun.Activity);
+        Assert.False(GunAi.InAttackReach(p, 100));
+    }
+
+    [Fact]
+    public void Aim_point_forwards_unchanged()
+    {
+        var (d, k, p) = Range(WeaponClasses.Pistol(), 100, IdleBrain.Instance);
+        d.Run(5);
+        var skill = new OnccWeaponSkill(0, 0.02f, 0.4f, 0.4f, 1, 10, 20);
+        Assert.Equal(SparringBrain.AimPoint(p, k, p.Weapon!, skill, 0.05f, new Random(9)),
+            GunAi.AimPoint(p, k, p.Weapon!, skill, 0.05f, new Random(9)));
+        Assert.Equal(15, GunAi.BurstShotDelay);
+        Assert.Equal(3, GunAi.MaxBurst);
+    }
+}

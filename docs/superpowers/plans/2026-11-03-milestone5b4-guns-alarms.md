@@ -170,6 +170,10 @@ grep -c '' "$SCRATCH/range-before.txt"; grep -E 'ai level|playthrough level' "$S
 Expected: each exits 0; 22 range lines; the ai and playthrough lines' stages and ticks (write them into this plan's
 Task 1 notes as "Baseline": they are the numbers Task 3 re-measures).
 
+> **Baseline (measured in Task 1, main 71298e1, both sets alike):** range 22 lines; duel 12 sparring + 8 AI lines;
+> ai level 1 stages 12/12 finished at tick 7320, level 2 stages 6/6 at tick 10826; playthrough level 1 stages 16/16,
+> level 2 opening reached at tick 38921 (not 38,894: main moved since 5b-3), errors=0 everywhere.
+
 - [ ] **Step 2: Write the failing tests**
 
 Create `tests/OniNextgen.Formats.Tests/Simulation/GunAiTests.cs`:
