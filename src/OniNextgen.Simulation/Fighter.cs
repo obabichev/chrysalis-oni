@@ -134,6 +134,9 @@ public sealed class Fighter
     /// <summary>The last shot this fighter took or whose damage owner it was, for the overlay and the hit flash.</summary>
     public ShotEvent? LastShot { get; internal set; }
 
+    /// <summary>The tick of the last gunshot health flash on this fighter (R-HealthFlash).</summary>
+    internal int? LastShotFlashTick { get; set; }
+
     /// <summary>R-KDSum: MinorKnockdown shots' knockback, summed and decaying every tick.</summary>
     public float KnockdownSum { get; private set; }
 

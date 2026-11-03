@@ -1,5 +1,6 @@
 using System.Numerics;
 using OniNextgen.Formats.Container;
+using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
 using OniNextgen.Formats.Tests.Support;
 using OniNextgen.Simulation;
@@ -128,6 +129,140 @@ public class MeleeEffectsRealDataTests
         Assert.False(hit.Victim.Alive);
         Assert.EndsWith("_Killed", MeleeImpacts.Choose(hit)!.Value.Impact);
         Assert.Contains("h2h_ko_e01", classes);
+    }
+
+    /// <summary>The colours of the shards a hit's health flash threw (h2h_flash_p03, R-HealthFlash), a few ticks after it.</summary>
+    private const int JabDamage = 4, RoundDamage = 20;
+
+    /// <summary>A health that leaves <paramref name="fraction"/> of the maximum after <paramref name="damage"/> (at most the maximum).</summary>
+    private static int HealthBefore(Fighter f, float fraction, int damage) => Math.Min(f.MaxHealth, (int)(f.MaxHealth * fraction) + damage);
+
+    private static List<uint> ShardColours(CombatWorld world)
+    {
+        for (int i = 0; i < 3; i++) world.Step();
+        return world.Particles.Particles.Where(p => p.Alive && p.Class.Name == "h2h_flash_p03")
+            .Select(p => world.Particles.Look(p).Tint).Distinct().ToList();
+    }
+
+    [RealDataFact(RealData.AeVar)]
+    public void A_jabs_flash_shows_the_targets_health_after_the_hit()
+    {
+        foreach (float fraction in new[] { 1f, 0.5f, 0.1f })
+        {
+            var d = Duel();
+            d.Striker.Health = HealthBefore(d.Striker, fraction, JabDamage);
+            var (hit, classes, _) = Strike(d, T.Punch);
+            Assert.Contains("h2h_flash_e01", classes);
+            uint expected = HealthSettings.Default.ColourAt(hit.Victim.Health / (float)hit.Victim.MaxHealth);
+            Assert.Equal(new[] { expected }, ShardColours(d.World));
+        }
+    }
+
+    [RealDataFact(RealData.AeVar)]
+    public void Healthy_wounded_and_nearly_dead_targets_give_different_colours()
+    {
+        uint Shards(float fraction)
+        {
+            var d = Duel();
+            d.Striker.Health = HealthBefore(d.Striker, fraction, JabDamage);
+            Strike(d, T.Punch);
+            return Assert.Single(ShardColours(d.World));
+        }
+        uint healthy = Shards(1), wounded = Shards(0.5f), dying = Shards(0.1f);
+        (byte R, byte G, byte B) Rgb(uint c) => ((byte)(c >> 16), (byte)(c >> 8), (byte)c);
+        Assert.True(Rgb(healthy).G > Rgb(healthy).R);             // green dominates
+        Assert.True(Rgb(wounded).R == 255 && Rgb(wounded).G > 128);   // yellow to orange
+        Assert.True(Rgb(dying).R == 255 && Rgb(dying).G < 64);    // red
+    }
+
+    [RealDataFact(RealData.AeVar)]
+    public void A_block_keeps_its_blue_flash_and_a_kill_its_own()
+    {
+        var blocked = Duel(guard: true);
+        blocked.Striker.Health = HealthBefore(blocked.Striker, 0.1f, JabDamage);
+        Strike(blocked, T.Punch);
+        Assert.Empty(ShardColours(blocked.World));   // no health flash on a block
+        Assert.Contains(blocked.World.Particles.Particles, p => p.Alive && p.Class.Name == "h2h_block_p01");
+
+        var killed = Duel();
+        killed.Striker.Health = 1;
+        Strike(killed, T.Punch);
+        Assert.Empty(ShardColours(killed.World));
+    }
+
+    [RealDataFact(RealData.AeVar)]
+    public void A_named_impact_keeps_its_flash_and_adds_the_health_flash()
+    {
+        var d = Duel(20);
+        var (hit, classes, _) = Strike(d, T.Punch, S.CrouchStart);
+        Assert.Equal(HitOutcome.Hit, hit.Outcome);
+        Assert.Contains("h2h_konflash_e01", classes);
+        Assert.Contains("h2h_flash_e01", classes);
+        uint expected = HealthSettings.Default.ColourAt(hit.Victim.Health / (float)hit.Victim.MaxHealth);
+        Assert.Equal(new[] { expected }, ShardColours(d.World));
+    }
+
+    [RealDataFact(RealData.AeVar)]
+    public void A_throws_damage_shows_the_health_flash_at_the_pelvis()
+    {
+        var d = Duel();
+        d.Striker.Health = d.Striker.MaxHealth / 2;
+        var part = new TramAttack(BoneMask.None, 0, AttackFlags.Unblockable, 10, 0, 0, T.Punch, 0, 0, 0, 0, 0);
+        var hit = new HitEvent(0, d.Konoko, d.Striker, d.Konoko.Controller.Animation, part, 0, HitOutcome.Thrown, 10, null);
+        Assert.Equal("Self_Damage", MeleeImpacts.Choose(hit)!.Value.Impact);
+        MeleeImpacts.Apply(d.World.Particles, hit);
+        uint expected = HealthSettings.Default.ColourAt(0.5f);
+        Assert.Equal(new[] { expected }, ShardColours(d.World));
+    }
+
+    /// <summary>A pistol round from Konoko's chest toward the striker (the real class, its real DamageChar).</summary>
+    private static void Shoot((CombatWorld World, Fighter Konoko, Fighter Striker, Cues Cues) d)
+    {
+        var round = d.World.Particles.Library.Find("w1_tap_p01")!;
+        var from = new Vector3(0, 10, 2);
+        var velocity = Vector3.Normalize(d.Striker.Position + new Vector3(0, 10, 0) - from) * 4;
+        d.World.Particles.Create(round, from, ParticleMath.Frame(velocity, Vector3.UnitY), velocity, d.Konoko);
+    }
+
+    [RealDataFact(RealData.AeVar)]
+    public void A_gunshot_keeps_its_flash_and_adds_the_health_flash()
+    {
+        foreach (float fraction in new[] { 1f, 0.5f, 0.1f })
+        {
+            var d = Duel(30);
+            d.Striker.Health = HealthBefore(d.Striker, fraction, RoundDamage);
+            for (int i = 0; i < 40; i++) d.World.Step();
+            Shoot(d);
+            for (int i = 0; i < 40 && d.World.Shots.Count == 0; i++) d.World.Step();
+            Assert.NotEmpty(d.World.Shots);
+            Assert.True(d.Striker.Alive);
+            Assert.Contains(d.World.Particles.Particles, p => p.Alive && p.Class.Name is "hitfle_e01" or "hitarm_e01");
+            uint expected = HealthSettings.Default.ColourAt(d.Striker.Health / (float)d.Striker.MaxHealth);
+            Assert.Equal(new[] { expected }, ShardColours(d.World));
+        }
+    }
+
+    [RealDataFact(RealData.AeVar)]
+    public void A_killing_gunshot_flashes_ko()
+    {
+        var d = Duel(30);
+        d.Striker.Health = 1;
+        for (int i = 0; i < 40; i++) d.World.Step();
+        Shoot(d);
+        for (int i = 0; i < 40 && d.Striker.Alive; i++) d.World.Step();
+        Assert.False(d.Striker.Alive);
+        Assert.Contains(d.World.Particles.Particles, p => p.Alive && p.Class.Name == "h2h_ko_e01");
+        Assert.Empty(ShardColours(d.World));
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void The_impact_data_carries_the_settings_health_ramp()
+    {
+        foreach (var (_, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            Assert.Equal(HealthSettings.Default.Ramp, ImpactDataLoader.Load(data.Globals).Health.Ramp);
+        }
     }
 
     [RealDataFact(RealData.AeVar)]

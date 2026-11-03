@@ -112,13 +112,9 @@ public sealed partial class SettingsScreen : MenuScreen
         Place(2, new Toggle("unlock_all", "settings.gameplay.unlock_all", 2, s.UnlockAllLevels, column: 1),
             new Rect2(RowX + halfRow + 16, RowTop + 2 * RowStep, halfRow, RowHeight)).Changed += v => Save(() => s.UnlockAllLevels = v);
         Switch(2, "awareness", "settings.gameplay.awareness", 3, s.AwarenessIndicator, v => s.AwarenessIndicator = v);
-        Switch(2, "enemy_bars", "settings.gameplay.enemy_bars", 4, s.EnemyBars, v => s.EnemyBars = v);
-        Switch(2, "target_marker", "settings.gameplay.target_marker", 5, s.TargetMarker, v => s.TargetMarker = v);
-        // Row 6 holds two switches side by side (eight full rows would reach the Back button).
-        Place(2, new Toggle("hud_mirror", "settings.gameplay.hud_mirror", 6, s.HudMirror), new Rect2(RowX, RowTop + 6 * RowStep, halfRow, RowHeight))
-            .Changed += v => Save(() => s.HudMirror = v);
-        Place(2, new Toggle("developer_tools", "settings.gameplay.developer_tools", 6, s.DeveloperTools, column: 1),
-            new Rect2(RowX + halfRow + 16, RowTop + 6 * RowStep, halfRow, RowHeight)).Changed += v => Save(() => s.DeveloperTools = v);
+        Switch(2, "target_marker", "settings.gameplay.target_marker", 4, s.TargetMarker, v => s.TargetMarker = v);
+        Switch(2, "hud_mirror", "settings.gameplay.hud_mirror", 5, s.HudMirror, v => s.HudMirror = v);
+        Switch(2, "developer_tools", "settings.gameplay.developer_tools", 6, s.DeveloperTools, v => s.DeveloperTools = v);
         Row(2, new Slider("hud_scale", "settings.gameplay.hud_scale", 7, Settings.MinHudScale, Settings.MaxHudScale, 0.05f, s.HudScale,
             v => v.ToString("0.00", CultureInfo.InvariantCulture))).Changed += v => Save(() => s.HudScale = v);
 

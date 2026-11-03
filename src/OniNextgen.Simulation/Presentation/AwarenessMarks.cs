@@ -123,7 +123,7 @@ public static class Awareness
     {
         var awareness = world.Characters.Of(fighter)?.Brain is ScriptedBrain brain ? brain.Awareness : AiAwareness.Unaware;
         bool shown = world.Player is { } player && fighter != player && fighter.Alive && Teams.Hostile(fighter.Team, player.Team)
-                     && HudVisibility.TrackEngagement(world.Cutscene);
+                     && HudVisibility.OutsideCutscene(world.Cutscene);
         return (awareness, shown);
     }
 }

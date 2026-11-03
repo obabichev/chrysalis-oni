@@ -150,7 +150,8 @@ How they are used (R-MeleeImpact, R-AnimParticles; combat.md §11):
   into the **attacker's** ONIA, not a particle class. The impact types live in the impact-effect table (particles.md
   §7): `Kon_Super_Punch` (parent `Punch_Hit`) → `h2h_konflash_e01` on Character; `Punch_Hit`/`Kick_Hit`/`Head_Hit` →
   `h2h_flash_e01`; `*_Blocked` → `h2h_block_e01` + sound `blocks` (on `Super_Shield`: `h2h_supshi_e01` + `ap_hit_shld`);
-  `*_Killed` and `Self_Damage_Killed` → `h2h_ko_e01` (`Kick_Killed` Heavy: sound `killkick`). Sounds come from the parent
+  `*_Killed` and `Self_Damage_Killed` → `h2h_ko_e01` (`Kick_Killed` Heavy: sound `killkick`); `Self_Damage` → `h2h_flash_e01`
+  (no sound; a throw's damage that does not kill). `h2h_flash_e01` shows the victim's health by colour (combat.md R-HealthFlash). Sounds come from the parent
   impacts' Projectile entries by the **victim's** body-part material (CBPM): `Punch` on Character `punch_hvy`, on Flesh
   (head, neck) `face_lite/med/hvy` by modifier; `Kick` and `Head` on Character `bdy_lite/med/hvy`. `Melee` on Character
   carries the AI noise (Damage component, 150) and the `h2h_flash_e01` fallback.

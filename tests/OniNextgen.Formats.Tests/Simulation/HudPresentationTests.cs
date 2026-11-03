@@ -133,46 +133,4 @@ public class HudPresentationTests
         Assert.False(behind.OnScreen);
         Assert.True(behind.Position.X > 500 && behind.Position.Y > 250);
     }
-
-    [Fact]
-    public void An_enemy_bar_shows_after_engagement_and_fades()
-    {
-        var tracker = new EngagementTracker<string>();
-        for (int tick = 0; tick <= 100; tick++)
-            tracker.Observe(tick, "enemy", new EngagementSample(false, true, true, 80, 100, tick >= 100 ? 100 : null, null));
-        Assert.Equal(1, tracker.Bar("enemy", 100)!.Value.Alpha);
-        Assert.Equal(1, tracker.Bar("enemy", 340)!.Value.Alpha);
-        Assert.Equal(0.5f, tracker.Bar("enemy", 355)!.Value.Alpha, 3);
-        Assert.Null(tracker.Bar("enemy", 370));
-    }
-
-    [Fact]
-    public void No_bar_for_the_player_or_any_friend_or_neutral()
-    {
-        var tracker = new EngagementTracker<string>();
-        tracker.Observe(10, "konoko", new EngagementSample(true, true, false, 50, 100, 5, 5));
-        tracker.Observe(10, "friend", new EngagementSample(false, true, false, 50, 100, 5, null));
-        tracker.Observe(10, "turncoat", new EngagementSample(false, true, false, 50, 100, null, 8));
-        tracker.Observe(10, "calm enemy", new EngagementSample(false, true, true, 100, 100, null, null));
-        Assert.Null(tracker.Bar("konoko", 10));
-        Assert.Null(tracker.Bar("friend", 10));
-        Assert.Null(tracker.Bar("calm enemy", 10));
-        Assert.Null(tracker.Bar("turncoat", 10));   // a friend's stray shot that hurt her: still no bar
-        tracker.Observe(10, "enemy", new EngagementSample(false, true, true, 50, 100, null, 8));
-        Assert.NotNull(tracker.Bar("enemy", 10));   // an enemy that hurt her
-    }
-
-    [Fact]
-    public void A_dead_enemy_bar_drains_then_fades()
-    {
-        var tracker = new EngagementTracker<string>();
-        tracker.Observe(0, "enemy", new EngagementSample(false, true, true, 100, 100, null, null));
-        tracker.Observe(0, "enemy", new EngagementSample(false, false, true, 0, 100, 0, null));
-        var bar = tracker.Bar("enemy", 0)!.Value;
-        Assert.Equal((0f, 1f, 1f), (bar.Health, bar.Shadow, bar.Alpha));
-        tracker.Observe(45, "enemy", new EngagementSample(false, false, true, 0, 100, 0, null));
-        Assert.Equal(0.5f, tracker.Bar("enemy", 45)!.Value.Alpha, 3);
-        Assert.Equal(0.75f, tracker.Bar("enemy", 45)!.Value.Shadow, 3);
-        Assert.Null(tracker.Bar("enemy", 60));
-    }
 }

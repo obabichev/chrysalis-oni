@@ -1,7 +1,7 @@
 # HUD, fonts and text screens (dials, TSFF/TSFT, WMDD, IGHH, PSpc)
 
 The original's two round HUD dials, its bitmap font, the text console / objective / help layouts, and the modern
-additions on top of them (a large ammo number, a Genshin-style objective marker, enemy health bars). Text pages
+additions on top of them (a large ammo number, a Genshin-style objective marker, awareness marks). Text pages
 (TxtC, OPge, IGPA/IGPG/IGSA/IGSt) are decoded as in `sound.md` §5.5 (`TextRecords.cs`); weapon HUD links are in
 `weapons.md` §1 (0x054–0x05C).
 
@@ -66,7 +66,7 @@ first) must not be used for these four. `InstanceFile.TryFind` is case-sensitive
 0x1C point count (4), 0x20 float[16] values, 0x60 uint32[16] ARGB colours:
 **0.00 → #FF0000, 0.66 → #FFFF00, 0.98 → #13A12B, 1.00 → #00FF00** (identical in both sets; the stored fractions are
 the floats nearest below 0.66 and 0.98). The colour is linear between the bracketing points of health / max (clamped
-at the ends) [L]. The same ramp tints hit particles [L]. Reader: `Templates/GameSettingsHealth.cs`.
+at the ends) [L]. The same ramp tints hit particles [L] (R-HealthFlash, combat.md §11). Reader: `Templates/GameSettingsHealth.cs`.
 
 ### 1.2 Help labels (`IGHH`) [W, D]
 
@@ -190,7 +190,7 @@ and row 52, stretched [D: read inclusively, column 89 adds stray decoration texe
 | Formats | `Templates/Tsft.cs`, `Wmdd.cs`, `Ighh.cs`, `Pspc.cs`, `GameSettingsHealth.cs`; `Domain/OniFont.cs`, `InterfaceData.cs` | Decoders above; `LevelData.Interface` carries the level0 set (HUD art by exact name, font family, the two dialogs, help, skin parts, health ramp) |
 | Presentation models (no Godot) | `src/OniNextgen.Simulation/Presentation/` | `HudDial` (arc spans, compass, flashes, hit quadrants, low-health pulse, timer), `HealthMeter` (shadows), `MarkerModel` (R-Marker), `EngagementTracker` (R-EnemyBar), `AwarenessMarks` (R-AwarenessMark) |
 | Dials + ammo number | `game/src/HudDials.cs` | Vector redraw (R-HudScale), weapon Empty/Fill as UV-mapped sectors on an additive pass, help pictures and labels (H) |
-| Marker, enemy bars, awareness marks | `game/src/HudMarks.cs` | R-Marker, R-EnemyBar, R-AwarenessMark (occlusion by a physics ray from the camera) |
+| Marker, awareness marks | `game/src/HudMarks.cs` | R-Marker, R-AwarenessMark (occlusion by a physics ray from the camera) |
 | Layer | `game/src/HudLayer.cs` | Passes: marks, dials, additive art, then prompt / objective / messages / letterbox / subtitles / fade / inserts |
 | Fonts | `game/src/UiFonts.cs`, the seam `UiSkin.Hud` in `game/src/Menus/UiSkin.cs` | R-OniFont, R-HudSkinSeam |
 | Text screens | `game/src/OniTextLayout.cs`, `TextConsoleScreen.cs` | R-TextConsoleLayout, R-ObjectiveLayout |
@@ -266,25 +266,14 @@ and row 52, stretched [D: read inclusively, column 89 adds stray decoration texe
   (default 30 units). A projection that is not finite (a target in the camera plane) counts as straight behind.
   A new target or objective pulses the icon (scale 1→1.3→1 over 0.5 s, ×3). `[hud]
   target_marker` switches it.
-- **R-EnemyBar [R, modern].** **Enemies only**: a bar over a character F that is hostile to her
-  (`Teams.Hostile(F.Team, player.Team)`; never the player, never a friend or neutral, even one whose stray shot hurt
-  her) appears when F is *engaged*: she hurt F (`LastHit.Attacker` / `LastShot.Owner` = player, victim F) or F hurt
-  her (read from her records and from F's own, so a second exchange in the same tick does not hide it). It stays while
-  the last engagement is at most **240 ticks (4 s)** old, then fades over 30 ticks; after F dies it stays 30 ticks
-  (the shadow drains) and fades over 30. Never over the player, never during a cutscene (`begin_cutscene` …
-  `end_cutscene`, letterboxed or not; what happens in one engages nobody), a skip or a modal screen; hidden when the head is
-  behind the camera, off screen or occluded (a physics ray from the camera). Position: the head part + 0.25 m, fixed
-  screen size (0.09·H wide, 0.008·H high), fill = health/max in the §1.1 ramp, a white after-shadow draining max/180
-  per tick, over-health beyond 1 as a second thin line. `[hud] enemy_bars` switches them. Engagement tracking lives in
-  the presentation (no simulation state).
 - **R-AwarenessMark [R, modern] (5b-1; playtest 3).** Over an enemy AI (hostile to her, alive, no cutscene): "?"
   while it is suspicious (glancing, investigating), for as long as it stays so. "!" announces an alert only: it shows
   when the AI turns alerted (fighting, alarm, panic) for **120 ticks (2 s)** from the tick it is first shown, then
   fades out and stays hidden while the fight goes on; a cutscene or being off screen does not renew it (an alert that
   begins in a cutscene starts its 2 s when the cutscene ends). It shows again only after a new alert: the AI left the
   alerted state (lost her and turned suspicious, or went back to its job) and is alerted again. Every glyph fades in
-  and out over 12 ticks; a change of glyph cross-fades. Drawn above the enemy bar's place, hidden off screen or behind
-  a wall like the bars. `[hud] awareness_indicator` switches it. Tracked in the presentation (`AwarenessMarks`, no
+  and out over 12 ticks; a change of glyph cross-fades. Drawn above the head, hidden off screen or behind
+  a wall. `[hud] awareness_indicator` switches it. Tracked in the presentation (`AwarenessMarks`, no
   simulation state). The original has no such indicator.
 
 ## 6. Test oracles (exact data values)
@@ -317,8 +306,6 @@ and row 52, stretched [D: read inclusively, column 89 adds stray decoration texe
   d = d₀/2 is π/2·(1 − 1/4) = 67.5°, at d > d₀ 20°, at d < D 180°; flash alpha at t mod 60 = 30 → 255·e^−0.9 ≈ 104;
   hit fade 255 → 0 in 85 ticks.
 - Marker: target 120 units away → "12 m"; alpha 1 at 60+, 0.5 at 45, 0 at ≤ 30 (D = 30).
-- Enemy bar: hit at tick t → visible t…t+240, alpha 0.5 at t+255, 0 at t+270; never for the player, a friend or a
-  neutral (also after friendly fire); never engaged or shown inside a cutscene without a letterbox.
 
 ## 7. Implemented
 

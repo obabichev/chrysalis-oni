@@ -395,7 +395,7 @@ also an attack (High, KnockdownHead, 10 damage, active from frame 27 on the forw
 **What the user probably remembers.** Not a second jump, but one of these:
 1. The **jump flip**: a second button press in mid-air (crouch) that makes Konoko somersault, tuck her legs and clear
    higher ledges. It looks and feels like a double jump. This is the most likely answer.
-2. **Hold jump to go higher**: holding jump adds 0.03 units/tick² for 20 ticks, nearly doubling the peak (10.6 → 18.6 units)
+2. **Hold jump to go higher**: holding jump adds 0.03 units/tick² for 18 ticks (movement.md "Jump height"), nearly doubling the peak (10.6 → 18.1 units)
    [W, T; `movement.md` §5]. The ONCC page adds that jump can be pressed several times within that window [W]. Our
    R-Air (acceleration while held, within the timer) already covers this.
 
