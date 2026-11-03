@@ -382,6 +382,53 @@ public class CombatRealDataTests
         Assert.Equal(56 * RealData.DataSets().Count(), runs);   // 56 classes are placed armed in each set
     }
 
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void The_players_shots_during_a_punch_follow_the_swung_barrel()
+    {
+        static float Degrees(Vector3 a, Vector3 b) =>
+            MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(a), Vector3.Normalize(b)), -1, 1)) * 180 / MathF.PI;
+        // Playtest 4 (weapons.md R-AimPoint, R-FireGate): Konoko holds w2_sap's trigger through a punch; every shot in
+        // the move leaves along the barrel as the punch swings it, far off the aim.
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var armory = Armory.Load(data);
+            var konoko = CombatClassLoader.LoadPlaced(data, 1).First(k => k.Name == "konoko_generic");
+            var world = new CombatWorld(BoxCollisionWorld.Flat(), null, armory.Particles);
+            var brain = new PlayerBrain();
+            var k = world.Spawn(FighterSetup.From(konoko), Vector3.Zero, 0, brain, team: 0);
+            k.Arm(armory.Create("w2_sap", infiniteAmmo: true));
+            var eye = new Vector3(0, 18, -25);
+            var aim = new AimRay(eye, Vector3.Normalize(new Vector3(0, 14, 300) - eye));
+            brain.Input = new PlayerInput(0, 0, MathF.PI, Aim: aim);
+            for (int i = 0; i < 90; i++) world.Step();
+            var steady = k.Barrel()!.Value.Direction;
+            brain.Input = brain.Input with { Punch = true };
+            world.Step();
+            brain.Input = brain.Input with { Punch = false, Fire = true };
+            int shots = 0;
+            float swung = 0;
+            for (int i = 0; i < 40; i++)
+            {
+                world.Step();
+                if (!k.Controller.Animation.IsAttack || k.LastFire.Shots == 0) continue;
+                shots++;
+                var weapon = k.Weapon!;
+                var bolt = weapon.SlotParticles[weapon.BarrelSlot]!.Emitters[0].LastEmitted!;
+                var barrel = k.Barrel()!.Value.Direction;
+                swung = MathF.Max(swung, Degrees(barrel, steady));
+                // The shot's slot frame is the barrel ray (the laser's) of its tick: the barrel now differs by the recoil
+                // this shot added and the recoil overlay it started (< 1.5°), the bolt by w2's emitter spread too (< 6°),
+                // while the punch swings the barrel 40–90° off the aim.
+                var slot = weapon.SlotParticles[weapon.BarrelSlot]!;
+                Assert.True(Degrees(slot.Forward, barrel) < 1.5f, $"{set}: shot {shots} slot");
+                Assert.True(Degrees(bolt.Velocity, barrel) < 6, $"{set}: shot {shots} bolt");
+            }
+            Assert.True(shots >= 2, $"{set}: {shots} shots during the punch");
+            Assert.True(swung > 30, $"{set}: the punch swings the barrel {swung}°");
+        }
+    }
+
     [RealDataFact(RealData.AeVar)]
     public void Konokos_real_combos_and_special_moves_follow_the_survey_oracles()
     {

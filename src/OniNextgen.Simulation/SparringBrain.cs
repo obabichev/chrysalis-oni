@@ -345,8 +345,8 @@ public sealed class SparringBrain : IBrain
     }
 
     /// <summary>
-    /// R-AIWeapon's aim point for one pull (public for the tests): the predicted chest (<see cref="Predicted"/>), lowered
-    /// by the weapon's current recoil × RecoilCompensation, then missed by an angle of BestAimingAngle + <paramref name="error"/>
+    /// R-AIWeapon's aim point for one pull (public for the tests): the predicted chest (<see cref="Predicted"/>) (the
+    /// skill's RecoilCompensation scales the recoil itself, R-Recoil), then missed by an angle of BestAimingAngle + <paramref name="error"/>
     /// (radians; a uniform point of that cone's disc across the line of fire) and by the mode's fire-spread width
     /// (uniform sideways, units). <paramref name="random"/> is the brain's own generator (R-Draw).
     /// </summary>
@@ -358,7 +358,6 @@ public sealed class SparringBrain : IBrain
         var line = point - from;
         float range = line.Length();
         if (range < 1e-4f) return point;
-        point.Y -= range * MathF.Tan(weapon.Recoil * skill.RecoilCompensation);
         var forward = line / range;
         var side = Vector3.Cross(Vector3.UnitY, forward);
         side = side.LengthSquared() > 1e-8f ? Vector3.Normalize(side) : Vector3.UnitX;

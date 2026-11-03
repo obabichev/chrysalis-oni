@@ -103,7 +103,7 @@ figure. Reload = PauseBefore / reload overlay (Konoko) frames, action frame / Pa
 | Class | Name | Kind | Ammo | MaxShots | Delay (rate) | Release | Reload | Recoil base/max | Flags of note | Shot class (+ others) | AI min/max dist |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | w1_tap | Campbell Equalizer | pistol | clip | 10 | 12 (5/s ✓) | 4 | 10 / 70, 50 / 25 | 0.0419 / 0.2618 | Auto, laser, RecoilAffectsAiming | `w1_tap_e01` (+e02 flash, 2×e03 shells, e04, e05) | 12 / 900 |
-| w2_sap | Hughes Black Adder SMG | pistol | clip | 30 | 5 (12/s ✓) | 2 | 13 / 70, 50 / 25 | 0.0105 / 0.0349 | Auto | `w2_sap_e01` (+6×e02, e03, e04) | 12 / 450 |
+| w2_sap | Hughes Black Adder SMG | pistol | clip | 30 | 5 (12/s ✓) | 2 | 13 / 70, 50 / 25 | 0.0105 / 0.0349 | Auto, RecoilAffectsAiming | `w2_sap_e01` (+6×e02, e03, e04) | 12 / 450 |
 | w3_phr | SML3 Plasma Rifle | rifle | cell | 10 | 55 (1.09/s ✓) | 0 | 13 / 100, 75 / 30 | 0 | Auto, laser | `w3_phr_e01` (+e03–e06) | 16 / – |
 | w4_psm | Phase Stream Projector | pistol | cell | 300 | 3, active 30 | 0 | 10 / 70, 50 / 25 | 0 | DrainAmmo, KnockdownSwitcher | `w4_psm_e01` (+e02, e04, e03) | 20 / 180 |
 | w5_sbg | Superball Gun | rifle | clip | 4 | 120 (1 per 2 s ✓) | 0 | 25 / 96, 70 / 35 | 0 | Explosive, not Auto | `w5_sbg_e01` | 70 / – |
@@ -390,14 +390,20 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
 
 - **R-Grip.** The weapon's transform = the weapon-hand fist bone's world transform (identity grip, §2.1); body scale
   applies. A shot's start = that × the slot transform.
-- **R-AimPoint (spec §3.3).** Konoko's facing follows the camera (combat stance); the aiming-screen yaw/pitch is the
-  direction from the muzzle to the camera ray's first hit (or 5000 units along it), clamped to the screen's range
-  (pistol ±90°/±60°, rifle ±90°/±60°, crouched rifle ±30° pitch); the shot direction is the barrel axis of the posed
-  weapon, then corrected to point exactly at that hit point (so posing errors never miss the crosshair). The crosshair
-  uses the same point; the laser only within 8° of the barrel (R-LaserSight, §10). Auto-aim off (spec decision; the original's is on, §6.1). Milestone 4b: only shot
-  slots are turned, and only when the point is ahead of the muzzle within 45° of the barrel (`Weapon.MaxAimTurn`);
-  otherwise (a muzzle through a wall, an aim beyond the screen's range) the shot leaves along the barrel. The recoil
-  pitches the corrected direction up.
+- **R-AimPoint (spec §3.3; playtest 4, the user's ruling = original Oni).** Konoko's facing follows the camera (combat
+  stance); the aiming-screen yaw/pitch is the direction from the weapon hand to the mouse's aim ray's first hit (or
+  5000 units along it), clamped to the screen's range (pistol ±90°/±60°, rifle ±90°/±60°, crouched rifle ±30° pitch).
+  The player's shot leaves the muzzle **along the barrel as her pose holds it** (`Weapon.Barrel`: the barrel slot's
+  world position and +Y in the simulated grip, recoil included; the barrel slot = the first shot slot fire1 triggers),
+  never turned toward the aim point, at any time the trigger works (R-FireGate: also mid-punch or mid-kick, wherever
+  the move swings the gun). The laser (R-LaserSight) and the crosshair (R-Crosshair) use the same ray, so all three
+  agree. Everything comes from the simulated pose (aim angles + animation + overlays), never from the camera, so it
+  is deterministic; the view only draws it. The player is the fighter a `PlayerBrain` drives
+  (`Fighter.ShootsAlongBarrel`). Auto-aim off (spec decision; the original's is on, §6.1).
+- **R-AiAimTurn [R].** An AI holder's shot slot still turns to its brain's aim point when that lies ahead of the muzzle
+  within 45° of the barrel (`Weapon.MaxAimTurn`; else along the barrel), then the recoil pitches it up: the AI's skill
+  numbers (§6.2: BestAimingAngle, ShotGroupError, the lead) model its accuracy, and its aiming screens are off by 3.5–11°
+  (below), which would add a miss the data never meant. This is what the shots of every fighter did before playtest 4.
 - **R-Fire.** On fire1 down (or held, if Automatic): if not reloading, not in a pause and the slot's cooldown is 0
   and magazine ≥ UsedAmmo → spawn every slot with TriggeredBy 0 or −1 (fire1), subtract UsedAmmo of the ammo slots,
   start the cooldown = ShotDelay, play the recoil overlay (restart it each shot). Non-Automatic: one shot per press.
@@ -416,7 +422,7 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
   shot is under way (firing or its cooldown, `Weapon.TriggerBusy`) is buffered and fires on the first tick the weapon
   can fire again (a press 5 ticks after a shot fires 12 ticks after it), however long that takes. A press while the
   trigger cannot reach the weapon (`Fighter.CanPullTrigger` false: a draw, holster or pickup playing, R-FireGate's stun,
-  hit, throw or melee attack, or a reload phase including the pauses before and after it) stays buffered for at most
+  hit or throw, or a reload phase including the pauses before and after it) stays buffered for at most
   the controller's input buffer (`ControllerSettings.InputBufferTicks`, 8 ticks, counted while it is blocked): a press
   5 ticks before the trigger connects again fires on that tick, one 20 ticks before is dropped. A press emitted on a
   tick whose own world step then closes the gate (a hit landing that tick) is still lost. Holding the trigger through
@@ -426,8 +432,10 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
   weapon (w2 automatic pistol included) keep the data's behaviour.
 - **R-FireGate [R].** She fires and starts a reload only when alive and able to act: not thrown or lying down, not
   stunned or staggered (no controller hold except a block's), not in a knockdown, blow-up or dead landing, not in a hit
-  reaction before its hit stun ends, and not in a melee attack animation (punch, kick, throw); a pickup, holster or
-  draw also blocks it (R-Holster). The Normal shot's hit overlay does not (it changes no state). When she becomes
+  reaction before its hit stun ends; a pickup, holster or draw also blocks it (R-Holster). Her own melee attack
+  (punch, kick, throw) does **not** stop the trigger (playtest 4, the user's ruling: "in the original it was possible
+  to shoot at any time, even in the moment of fighting"; the shot follows the swung barrel, R-AimPoint), but a reload
+  does not start during one. The Normal shot's hit overlay does not (it changes no state). When she becomes
   unable, firing under way stops at once (Stop to the started slots: no release-delay tail, active-frame minimum or
   warm-up is left to run); the cooldown runs on. Why: the stun weapons (w4, w6, StunSwitcher/KnockdownSwitcher) make
   the victim helpless for melee; a stunned enemy shooting back defeats them. Firing in the air stays allowed.
@@ -448,11 +456,16 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
   w1 magazine is full on tick 60 and fires again on tick 85; one spare is spent at the action frame (none left: the
   reload is cancelled); a class without the overlay reloads at once. Cancelled before the action frame by any melee
   hit, a throw, a shot that plays a reaction (not a flinch), death, leaving the floor, or the overlay being replaced.
-- **R-Recoil.** Recoil angle r (pitch up, radians) per weapon: each shot r ← min(Max, r + Base); each tick
-  r ← max(0, r − (firing ? FiringReturnSpeed : ReturnSpeed)). With RecoilAffectsAiming the player's aim pitch is
-  raised by r permanently (the mouse must pull it down); without it r only offsets the shot. Factor unused until a
-  feel test says otherwise (w1: +0.042 per shot, −0.021 between shots → ≈ 0.2 rad at the end of a 10-shot burst).
-  AI: multiply Base by (1 − RecoilCompensation).
+- **R-Recoil (playtest 4).** Recoil angle r (pitch up, radians) per weapon: each shot r ← min(Max, r + Base × s);
+  each tick r ← max(0, r − (firing ? FiringReturnSpeed : ReturnSpeed)); s = 1 for the player, 1 − RecoilCompensation
+  for an AI (its class's skill for the weapon; `Weapon.RecoilScale`). Without RecoilAffectsAiming r pitches the barrel
+  itself (`Weapon.SlotWorld`, so `Weapon.Barrel`: the shots, the laser and the crosshair rise together and come back by
+  themselves). With RecoilAffectsAiming in the player's hands each shot's climb (the increase of r, so at most Max
+  above where r has returned to) goes into her aim for good instead (`Weapon.RecoilKick` → `Fighter.AimKick`; Play
+  turns the camera up by it after the tick, as if the mouse had moved, and the mouse must pull it down); the barrel is
+  then not pitched (no double count). An AI's turned shot (R-AiAimTurn) is pitched by r. Factor unused (no evidence).
+  Before playtest 4 r only pitched the shot, invisibly, and the AI lowered its aim point by r × RecoilCompensation.
+  By the numbers: see "Recoil by weapon" (§10).
 - **R-Inventory.** Spares per kind (clips, cells, hypos) capped at 7 [W]; a pickup beyond the cap is refused and the
   item stays. Power-ups are picked up with the pickup key within the pickup radius (R-PickupRadius: 8 units around
   the item, or the weapon's handle point, horizontally; 4 vertically), also during CanPickup animations.
@@ -536,7 +549,7 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
   sign-off): beyond the maximum it closes in (sprinting 60 units further out); inside the minimum it fights hand to
   hand when one of its standing attacks reaches, else backs away; in the band it stands, faces the opponent and aims
   at its chest where it will be after the flight time (ProjectileSpeed, else PredictionSpeed, u/s; × PredictAmount),
-  raised by ½ · 0.06 · ProjectileGravity · t² for falling shots, lowered by the weapon's recoil × RecoilCompensation.
+  raised by ½ · 0.06 · ProjectileGravity · t² for falling shots; RecoilCompensation scales its recoil instead (R-Recoil).
   Each pull misses by a uniform point of a cone of BestAimingAngle + the group error across the line of fire, plus
   ±SpreadWidth/2 units sideways; the group error starts at ShotGroupError × MaxInaccuracyAngle (degrees → radians;
   so only w1 and w2 have one) and is multiplied by 1 − ShotGroupDecay after each pull; a new group starts with a new
@@ -635,22 +648,42 @@ are the choices running them made necessary, tagged **[R]** like the others. The
 - **Aiming screens by aiming type.** A TRAS answers base animations whose aiming type (TRAM 0x164) equals its type,
   else the Anything screen; it is applied relative to its centre frame (pose · centre⁻¹ · aimed, bilinear between grid
   frames). Measured barrels follow the aim: pistol stand 54°/110° for 45°/90°, rifle 44°/84°, pitch ±60°.
-- **R-AimPoint as built.** The camera's centre ray meets the level or a fighter's bone spheres (else 5000 units out);
-  the fighter faces the camera (combat stance), the aiming screen bends her toward the point, and each shot slot turns
-  to it only when it lies within `Weapon.MaxAimTurn` = 45° of the barrel (a muzzle through a wall shoots along the
-  barrel). The laser sight follows the barrel (R-LaserSight below). With the camera straight behind her it ended a little
-  off the crosshair (w1 at a standing partner: on his thighs while the shots went to the crosshair point); with
-  R-ShoulderCam (below) it ends at the crosshair ring in the same set-up. During a reload it points where the reload
-  pose holds the gun.
-- **R-LaserSight [R] (playtest 4).** The laser starts at the drawn gun's laser origin every frame (the mesh in the
-  rendered hand) and runs along its laser direction; only a pose's aiming error is taken out: up to
-  `Weapon.LaserFullTurn` (8°) between that barrel and the aim point the laser goes to the aim point, from there it lets
-  go linearly and from `Weapon.LaserMaxTurn` (16°) on it is the barrel (`Weapon.LaserDirection`). Measured off-barrel
-  angles (w1, level 1): steady stand 4.5–5°, crouch 3.5°, moving 6–11°, recoil ~14°, kicks and punches 20–45°. Before,
-  the laser turned to the aim point whenever it lay within `MaxAimTurn` (45°) like the shots, so a kick swung the gun
-  while the laser stayed on the crosshair, then snapped to the barrel past 45° (the playtest report). The original draws
-  it along the barrel only (its crosshair sits where the laser hits); the 8° correction keeps our screen-centre
-  crosshair and the laser in agreement while aiming. The shots still turn up to 45° (R-AimPoint).
+- **R-AimPoint as built.** The mouse's aim ray (the orbit camera's centre ray, without R-BarrelFraming's turn) meets
+  the level or a fighter's bone spheres (else 5000 units out); the fighter faces the camera (combat stance) and the
+  aiming screen bends her toward the point; the player's shots leave along the barrel (`Weapon.Barrel`). Measured
+  barrel-to-aim-point angles (w1, level 1): steady stand 4.5–5°, crouch 3.5°, moving 6–11°, recoil overlay ~14°, kicks
+  and punches 20–45° (a punch with w2: 40–90°); konoko_generic standing, aim 40 units ahead: barrel off by 4–8° yaw (to
+  her right) and 1.4–6° low by weapon. A scripted range run (range-check) aims like a player watching the crosshair: each
+  tick it also turns the camera by 0.3 of the barrel's yaw/pitch error to the partner's chest (pulling R-Recoil's kick
+  down too); the playthrough's `shoot glass` does the same and pulls the trigger only once the barrel is within 2° of
+  the pane (before, its first shot left while she was still turning and the level-1 range ran out of rounds). Before playtest 4 every shot turned to the aim point within 45° of the
+  barrel, so a kick swung the gun while the shots and the laser stayed on the screen-centre crosshair.
+- **R-LaserSight [R] (playtest 4).** The laser is the barrel ray, every frame: from the barrel slot's position (the
+  muzzle) along its +Y, recoil included (`Weapon.Barrel` on the drawn gun's rendered grip, i.e. the simulated grip
+  interpolated between ticks; on a tick it is the ray that tick's shot leaves on), to the first hit, at most
+  `LaserMaxLength`. No bend toward the aim point (an earlier 8°/16° bend is gone). The data's laser origin and
+  direction (within 1° of the barrel, §1) are not used: the laser must be exactly the shots' line.
+- **R-Crosshair [R] (playtest 4, as in the original §6.1).** While a weapon is drawn the crosshair is drawn where the
+  barrel ray first meets the level or a character, projected with the view (hidden when that point is behind the
+  camera); Locked while that is a character; ScaleCrosshair by the camera's distance to it. No weapon: no crosshair.
+- **R-BarrelFraming [R] (playtest 4).** The view turns a little so the barrel's hit point tends to the screen centre:
+  the wanted turn is the yaw/pitch from the mouse's aim direction to that point, taken fully within 10°, let go
+  linearly to 0 at 15° (`BarrelFraming.FullWithin`, `ReleaseAt`); the applied turn follows it at 6/s (1 − e^(−6·dt) of
+  the gap per frame, ~0.4 s to settle). It is off (back to 0 at the same pace) during her melee attacks, reloads, death
+  and cutscene cameras; a reset or respawn clears it. Only the rendered view turns: the orbit's yaw/pitch and the
+  mouse's aim ray (her aim) never include it, so the barrel cannot chase its own framing (no feedback; the turn is
+  bounded by 15°). Steady aiming (4–5° off) thus shows the crosshair at the centre; a kick moves the crosshair, not
+  the camera. R-Recoil's aim kick moves the orbit pitch, i.e. the aim, and the framing simply follows the barrel.
+  Setting `[controls] barrel_camera` (on by default, no menu entry yet); off, the view stays on the mouse's aim and
+  only the crosshair moves. Code: `BarrelFraming` (game/src/Controls/Model), `PlayCamera.Steer`.
+- **Recoil by weapon (R-Recoil, playtest 4).** Only w1 and w2 recoil, both with RecoilAffectsAiming (both data
+  sets; every other weapon has Base = Max = 0). w1_tap: +2.4° per shot (Base 0.0419), r ≤ 15° (Max 0.2618), returning
+  0.22°/tick (0.10°/tick while firing): a shot's own r is gone in ~11 ticks (24 while firing), so in the player's
+  hands each press raises the aim 2.4° for good, ~24° over a 10-round magazine unless the mouse pulls down; the 15° cap
+  only binds when r has not come back. w2_sap: +0.6° per shot (Base 0.0105), r ≤ 2° (Max 0.0349), returning
+  1.05°/tick (firing or not), so r is back to 0 before the next shot (5 ticks): each shot raises the aim 0.6° for good,
+  7.2°/s held, ~18° over a 30-round magazine. Factor (w1 5, w2 2.5, others 1.05) is unused. AIs: Base × (1 −
+  RecoilCompensation), pitching only their shots.
 - **R-ShoulderCam [R] (after the M4b feel test).** With the camera straight behind her the centre ray (the crosshair)
   ran through her head and hid the target. While she has a weapon drawn (not holstered, not unarmed, alive) the play
   camera blends, eased over 0.25 s and independent of the frame rate, to an over-the-shoulder framing (like Genshin

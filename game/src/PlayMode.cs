@@ -109,6 +109,10 @@ public partial class PlayMode : Node3D
     private (string Class, string Weapon, string? PartnerWeapon, int Partners)? _pendingRange;
     // A scripted duel or range turns the camera to the nearest of these every tick (there is no target lock).
     private List<Fighter> _scriptTargets = new();
+
+    // A scripted range's mouse correction toward the barrel's error (radians of yaw kept; the share of the error per tick).
+    private float _scriptBarrelYaw;
+    private const float ScriptAimGain = 0.3f;
     private bool _rangeHoldsFire;
 
     /// <summary>Raised once, on the tick the input script ends.</summary>
@@ -778,7 +782,25 @@ public partial class PlayMode : Node3D
             // as a player aims with the mouse, so the combat stance and the shots face it.
             // With the shoulder offset (R-ShoulderCam) it turns so the centre ray, not the pivot's line, crosses him.
             var to = aim.Ground - _player.Ground;
-            if (to.LengthSquared() > 1e-6f) _camera.Orbit(_camera.YawToward(Target(aim.Position)), _camera.Pitch, _camera.Distance);
+            if (to.LengthSquared() > 1e-6f) _camera.Orbit(_camera.YawToward(Target(aim.Position)) + _scriptBarrelYaw, _camera.Pitch, _camera.Distance);
+            // A range run aims as a player watching the crosshair (R-Crosshair): the shots leave along the barrel
+            // (R-AimPoint), so the mouse is moved by part of the barrel's error to his chest each tick (this also pulls
+            // R-Recoil's aim kick down). Its yaw part is kept as an offset to the turn above.
+            if (Range is not null && player.Barrel() is { } barrel)
+            {
+                Span<Sphere> spheres = stackalloc Sphere[OniNextgen.Formats.Templates.Bones.Count];
+                aim.Shape.Spheres(aim.Controller, spheres);
+                var chest = spheres[(int)OniNextgen.Formats.Templates.Bone.Chest].Center - barrel.Origin;
+                if (chest.LengthSquared() > 1e-4f)
+                {
+                    var d = barrel.Direction;
+                    chest = System.Numerics.Vector3.Normalize(chest);
+                    float yaw = Mathf.Wrap(MathF.Atan2(-chest.X, -chest.Z) - MathF.Atan2(-d.X, -d.Z), -Mathf.Pi, Mathf.Pi);
+                    float pitch = MathF.Asin(Math.Clamp(chest.Y, -1, 1)) - MathF.Asin(Math.Clamp(d.Y, -1, 1));
+                    _scriptBarrelYaw = Mathf.Clamp(_scriptBarrelYaw + ScriptAimGain * yaw, -0.5f, 0.5f);
+                    _camera.Orbit(_camera.Yaw + ScriptAimGain * yaw, _camera.Pitch + ScriptAimGain * pitch, _camera.Distance);
+                }
+            }
         }
         // The weapon aims where the camera's centre ray first meets the level or a character (R-AimPoint).
         var aimRay = _camera.CentreRay();
@@ -831,6 +853,8 @@ public partial class PlayMode : Node3D
             return;
         }
         _levelWorld.Step();
+        // R-Recoil: a RecoilAffectsAiming weapon's shots raise her aim for good, as if the mouse had moved up.
+        if (_player.AimKick > 0) _camera.Turn(0, -_player.AimKick);
         AfterTicks();
         ScriptCheck?.Record();
         Check?.Record(_player.Controller, _collision);
@@ -1104,6 +1128,7 @@ public partial class PlayMode : Node3D
         var to = partner.Ground - _player!.Ground;
         _camera.Reset(Target(_player.Position), MathF.Atan2(to.X, to.Y));
         _scriptTargets = _world!.Fighters.Where(f => f != _player).ToList();
+        _scriptBarrelYaw = 0;
     }
 
     /// <summary>The sparring keys (G spawn, X clear, [ ] class, P passive, − = aggression); true when one was pressed.</summary>
@@ -1198,8 +1223,18 @@ public partial class PlayMode : Node3D
             _camera.Reset(Target(star.Position), star.Facing);
             _camera.ApplyDirector(world.Camera, world.Tick, alpha);
         }
+        var barrel = PlayerBarrel();
+        // R-BarrelFraming: the camera turns a little so the barrel's hit point tends to the centre while she aims (not in
+        // a melee move or a reload, which swing the gun; not while a cutscene camera shows).
+        Vector3? framed = null;
+        if (barrel is { } b && p.Alive && !directed && !p.Controller.Animation.IsAttack && !p.Reloading)
+        {
+            var h = OniSpace.ToEngine(b.Hit);
+            framed = new Vector3(h.X, h.Y, h.Z);
+        }
+        _camera.Steer(framed, delta);
         SyncListener(alpha);
-        RenderHud();
+        RenderHud(barrel);
         _hudLayer.Sync(_camera.Current ? world : null, alpha);
         _labels.Sync(_camera.Current ? world : null, alpha);
         _aiDebug.Sync(world, alpha);
@@ -1250,7 +1285,7 @@ public partial class PlayMode : Node3D
     /// The weapon HUD from the camera's centre ray as it is now (after the follow): the point it meets and whether that
     /// is a character; hidden while the free camera is the view.
     /// </summary>
-    private void RenderHud()
+    private void RenderHud((AimRay Ray, System.Numerics.Vector3 Hit, Fighter? Character)? barrel)
     {
         if (_hud is null) return;
         var cutscene = _levelWorld?.Cutscene;
@@ -1260,10 +1295,30 @@ public partial class PlayMode : Node3D
             _hud.Hide();
             return;
         }
-        var ray = _camera.CentreRay();
-        var (point, character) = _world.Aim(ray, _player);
-        var gun = _views.FirstOrDefault(v => v.Fighter == _player)?.Weapon.GunTransform;
-        _hud.Render(_player, ray, point, character is not null, _weaponAssets, gun, _camera.View);
+        _hud.Render(_player, barrel, _weaponAssets, _camera.View);
+    }
+
+    /// <summary>
+    /// R-AimPoint, R-Crosshair: the player's barrel ray as the view shows it (the drawn gun's transform, interpolated;
+    /// the simulated grip when no gun mesh is shown), where it first meets the level or a character and that character;
+    /// null when no weapon is drawn or it has no shot slot. The same ray (<see cref="Weapon.Barrel"/>) the shots leave on.
+    /// </summary>
+    private (AimRay Ray, System.Numerics.Vector3 Hit, Fighter? Character)? PlayerBarrel()
+    {
+        if (_player is not { Armed: true, Weapon: { } weapon } player || _world is null) return null;
+        AimRay? ray;
+        if (_views.FirstOrDefault(v => v.Fighter == player)?.Weapon.GunTransform is { } g)
+        {
+            // The gun mesh maps weapon space × 0.1 to the engine: in Oni units the grip is its basis and origin / 0.1.
+            var o = g.Origin / OniSpace.Scale;
+            var grip = new System.Numerics.Matrix4x4(g.Basis.X.X, g.Basis.X.Y, g.Basis.X.Z, 0, g.Basis.Y.X, g.Basis.Y.Y, g.Basis.Y.Z, 0,
+                g.Basis.Z.X, g.Basis.Z.Y, g.Basis.Z.Z, 0, o.X, o.Y, o.Z, 1);
+            ray = weapon.Barrel(grip);
+        }
+        else ray = player.Barrel();
+        if (ray is not { } r) return null;
+        var (hit, character) = _world.Aim(r, player);
+        return (r, hit, character);
     }
 
     /// <summary>The head of a fighter's view in engine space (its head part; above the pelvis for a short body), null without a view.</summary>

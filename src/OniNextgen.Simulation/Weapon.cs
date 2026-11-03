@@ -37,34 +37,11 @@ public enum WeaponPhase { Ready, Warmup, Firing, Cooldown, ReloadPause, Reloadin
 /// </summary>
 public sealed class Weapon
 {
-    /// <summary>R-AimPoint: a shot slot turns toward the aim point only when it is ahead of the muzzle within this angle (radians).</summary>
+    /// <summary>
+    /// R-AiAimTurn: an AI holder's shot slot turns toward its aim point only when it is ahead of the muzzle within this
+    /// angle (radians). The player's shots leave along the barrel (R-AimPoint).
+    /// </summary>
     public const float MaxAimTurn = MathF.PI / 4;
-
-    /// <summary>
-    /// R-LaserSight: the laser takes out an aiming error of the pose up to <see cref="LaserFullTurn"/> (steady aims are
-    /// off by 3.5–7°) and lets go of the aim point linearly up to <see cref="LaserMaxTurn"/> (radians); beyond, it is the barrel.
-    /// </summary>
-    public const float LaserFullTurn = 8 * MathF.PI / 180, LaserMaxTurn = 16 * MathF.PI / 180;
-
-    /// <summary>
-    /// R-LaserSight: the laser's world direction from the drawn gun's laser origin <paramref name="origin"/> and its
-    /// barrel <paramref name="barrel"/> (the laser direction in world space): the barrel, turned toward
-    /// <paramref name="aimPoint"/> by all of a small aiming error, less of a larger one and none beyond
-    /// <see cref="LaserMaxTurn"/>, so a gun swung by a kick, punch, recoil or reload carries the laser with it.
-    /// </summary>
-    public static Vector3 LaserDirection(Vector3 origin, Vector3 barrel, Vector3 aimPoint)
-    {
-        barrel = Vector3.Normalize(barrel);
-        var to = aimPoint - origin;
-        if (to.LengthSquared() < 1e-6f) return barrel;
-        to = Vector3.Normalize(to);
-        float angle = MathF.Acos(Math.Clamp(Vector3.Dot(barrel, to), -1, 1));
-        if (angle >= LaserMaxTurn) return barrel;
-        if (angle <= LaserFullTurn) return to;
-        float turn = LaserFullTurn * (LaserMaxTurn - angle) / (LaserMaxTurn - LaserFullTurn);
-        var axis = Vector3.Normalize(Vector3.Cross(barrel, to));
-        return Vector3.Normalize(Vector3.Transform(barrel, Quaternion.CreateFromAxisAngle(axis, turn)));
-    }
 
     private readonly Particle?[] _slots;
     private readonly bool[] _started;
@@ -91,8 +68,23 @@ public sealed class Weapon
     /// <summary>The magazine never decrements (CHAR flag InfiniteAmmo).</summary>
     public bool InfiniteAmmo { get; }
 
-    /// <summary>R-Recoil: the extra pitch of the shots (radians), climbing per shot and returning per tick.</summary>
+    /// <summary>
+    /// R-Recoil: the recoil angle (radians), climbing per shot and returning per tick; it pitches the barrel up (the shots,
+    /// the laser and the crosshair with it) unless <see cref="RecoilRaisesAim"/>.
+    /// </summary>
     public float Recoil { get; private set; }
+
+    /// <summary>R-Recoil: the holder's share of each shot's RecoilBase (1; an AI's 1 − RecoilCompensation).</summary>
+    public float RecoilScale { get; set; } = 1;
+
+    /// <summary>
+    /// R-Recoil with RecoilAffectsAiming in the player's hands: each shot's climb goes into her aim
+    /// (<see cref="RecoilKick"/>, the host raises the camera by it for good) instead of pitching the barrel.
+    /// </summary>
+    public bool RecoilRaisesAim { get; set; }
+
+    /// <summary>R-Recoil: how much the recoil angle climbed with the shots of the last <see cref="Step"/> (radians).</summary>
+    public float RecoilKick { get; private set; }
 
     public WeaponPhase Phase { get; private set; }
 
@@ -171,11 +163,11 @@ public sealed class Weapon
 
     /// <summary>
     /// A slot's world transform (row-vector: rows = the particle's X, Y, Z axes, then the position): the slot transform
-    /// in the grip (R-Grip); a shot slot is then turned so its +Y points at <paramref name="aimPoint"/> (R-AimPoint; not
-    /// when the point is behind the muzzle or more than <see cref="MaxAimTurn"/> off the barrel) and pitched up by the
-    /// recoil (R-Recoil).
+    /// in the grip (R-Grip); a shot slot leaves along the barrel (its +Y, R-AimPoint) or, given an AI's
+    /// <paramref name="aimPoint"/>, is turned so its +Y points there (R-AiAimTurn; not when the point is behind the
+    /// muzzle or more than <see cref="MaxAimTurn"/> off the barrel), then pitched up by the recoil (R-Recoil).
     /// </summary>
-    public Matrix4x4 SlotWorld(int slot, Matrix4x4 grip, Vector3? aimPoint)
+    public Matrix4x4 SlotWorld(int slot, Matrix4x4 grip, Vector3? aimPoint = null)
     {
         var s = Data.Slots[slot];
         var world = s.Transform * grip;
@@ -188,13 +180,44 @@ public sealed class Weapon
             var wanted = Vector3.Normalize(to);
             if (Vector3.Dot(wanted, y) >= MathF.Cos(MaxAimTurn)) direction = wanted;
         }
-        if (Recoil > 0)
+        if (Recoil > 0 && !RecoilRaisesAim)
         {
             var axis = Vector3.Cross(direction, Vector3.UnitY);
             if (axis.LengthSquared() > 1e-8f)
                 direction = Vector3.Transform(direction, Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), Recoil));
         }
         return Turned(world, y, direction);
+    }
+
+    /// <summary>
+    /// The slot whose ray is the weapon's barrel (R-AimPoint, R-LaserSight): the first shot slot fire1 triggers (else the
+    /// first shot slot); −1 when it has none.
+    /// </summary>
+    public int BarrelSlot
+    {
+        get
+        {
+            int first = -1;
+            for (int i = 0; i < Data.Slots.Count; i++)
+            {
+                if (!Data.Slots[i].IsShot) continue;
+                if (Data.Slots[i].TriggeredBy is 0 or -1) return i;
+                if (first < 0) first = i;
+            }
+            return first;
+        }
+    }
+
+    /// <summary>
+    /// R-AimPoint, R-LaserSight: the barrel ray in the grip <paramref name="grip"/>: the <see cref="BarrelSlot"/>'s world
+    /// position and its +Y, recoil included: exactly where the player's shot leaves and goes, and where the laser and the
+    /// crosshair are drawn. Null without a shot slot.
+    /// </summary>
+    public AimRay? Barrel(Matrix4x4 grip)
+    {
+        if (BarrelSlot is var slot && slot < 0) return null;
+        var m = SlotWorld(slot, grip);
+        return new AimRay(m.Translation, Vector3.Normalize(new Vector3(m.M21, m.M22, m.M23)));
     }
 
     /// <summary>
@@ -209,6 +232,7 @@ public sealed class Weapon
         _wasFire = fire;
         _wasAltFire = alt;
         Place(grip, aimPoint, inaccuracy);
+        RecoilKick = 0;
         Recoil = MathF.Max(0, Recoil - (Phase == WeaponPhase.Firing ? Data.RecoilFiringReturnSpeed : Data.RecoilReturnSpeed));
         if (_cooldown > 0 && --_cooldown == 0 && _delay && !InReload)
         {
@@ -350,7 +374,9 @@ public sealed class Weapon
         if (!InfiniteAmmo) Magazine = Math.Max(0, Magazine - used);
         ShotsFired++;
         _shotThisPull = true;
-        Recoil = MathF.Min(Data.RecoilMax, Recoil + Data.RecoilBase);
+        float before = Recoil;
+        Recoil = MathF.Min(Data.RecoilMax, Recoil + Data.RecoilBase * RecoilScale);
+        RecoilKick += MathF.Max(0, Recoil - before);
         for (int i = 0; i < _slots.Length; i++)
             if (InMode(i, mode)) Send(E.Pulse, i);
         _cooldown = ShotDelay(mode);
