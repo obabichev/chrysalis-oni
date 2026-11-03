@@ -440,6 +440,21 @@ reload) the AI first rolls GoForGunChance once per combat: on success it looks f
 and goes for it; otherwise its no-gun behaviour: melee (weight 0.8), retreat 100–1000 units, or run for an alarm.
 So an **unarmed thug** goes hand to hand, and might detour for a dropped gun.
 
+**As built (5b-4, `GunSearch`, `ScriptedBrain.NoGun`; rulings "The no-gun chain", "Retreat", "Scripts").** The roll is
+made once per combat on the AI's gun generator. A success takes the nearest usable weapon lying in the world: landed,
+not gone, not claimed by another AI, not a BarabbasWeapon, not empty unless it has a spare of the kind, within 200 units
+**by route** (straight without navigation; weapons nearer than the 30 above count too, a gun at its feet left unused
+being an obvious flaw). It claims the gun, runs to it (errand `getgun`, to within 6 units) and presses pickup in
+reach; an empty gun in hand is swapped (R-Pickup). The run ends when the gun is gone or no longer usable, on a path
+error (logged `nopath <character> getgun #1`) or after 600 ticks (ours), and the claim is released then, and whenever
+the AI leaves combat, dies or leaves the world. A knocked-down runner gets up by the melee body and runs on. Otherwise
+its no-gun behaviour: Melee; Retreat: legs of 100 units straight away from the target (else ±45°, else ±90°, walkable
+by `MeleeGround`; errand `retreat`) while the target is within the medium range, facing it beyond, at most 1000 units in
+all, and hand to hand at the end or when cornered [our reading]; RunForAlarm: an alarm run (§4.4), hand to hand when no
+console is ready. RunPickupChance: without a usable gun, running by an errand past a usable unclaimed weapon in reach,
+once per weapon item, it presses pickup (never in a NoAIPickup animation). The CHAR out-of-ammo script runs once per
+life the first time its drawn gun is empty without a spare to reload it.
+
 Gun handling beyond 4b's R-AIWeapon: before shooting it wants clear environment LOS and no friend in the line of
 fire (4-unit radius, 8 high); a startled first shot misses wide (StartleMissAngle/Distance); difficulty multiplies
 inaccuracy (easy 1.2, normal 1, hard 0.6) [D]. Reload when empty; the out-of-ammo script fires once. Target
@@ -471,8 +486,7 @@ the last 240 ticks of its clock; at short range: in the short band; at medium ra
 retreat variants included); never for "never" and the unused "if an attack opportunity" (its name in the original is
 "---") [L] — is asked as the original asks it [L]: of an armed AI only when it stands inside the weapon's minimum
 distance (MinShootingDistance/2), of one without a usable gun before anything else (then a boss behaviour fights hand
-to hand too). Without a usable gun and no switch, its no-gun behaviour follows; until the no-gun chain is built
-Retreat and RunForAlarm fight hand to hand, logged once per AI as `melee-interim <character> <behaviour>`. Where the
+to hand too). Without a usable gun and no switch, the no-gun chain follows (below). Where the
 gun body would fight hand to hand (inside the minimum distance within an attack's reach, empty without a spare, a
 switcher weapon's fight timer; disarmed or knocked down since the check) the melee body takes the tick. Its gun draws
 come from a generator of its own (`AiProfile.Seed ^ 0x5B4C`), so the AI's own sequence is untouched. Hand to hand, beyond 40 units or without a clear line (R-ClearLine) it closes in by a route
@@ -925,7 +939,7 @@ characters, objects and doors refreshed three times a second; then local steerin
 avoids other characters (a character may be walked through only by friends who are idle). Stairs are sloped BNVs.
 There are **no jumps, ladders or drops** in AI pathfinding (the class jump fields are unused); AIs reach other
 heights only by stairs/ramps. Doors on the route are opened by walking into them. A point that cannot be reached
-counts a path error; (patrol) four errors skip the point. The CHAR no-path script is never run: the engine has a
+counts a path error; (patrol) four errors skip the point. The CHAR no-path script is never run (5b-4: decided, original): the engine has a
 runner for it (once per life, like the alarm and combat scripts) but nothing ever asks for it [L]; no character of
 levels 1–4 has one (level 9's `sniper1` names `hurt_sniper1`), and ours does not run it either. The same
 graph measures sound paths (§2.2) and pursuit distances.

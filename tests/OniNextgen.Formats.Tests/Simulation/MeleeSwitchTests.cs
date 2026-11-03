@@ -32,7 +32,7 @@ public class MeleeSwitchTests
 
     /// <summary>
     /// Whether the combat body fights hand to hand (5b-4: <see cref="CombatChoice"/> on the plain band, an armed AI asked
-    /// as one standing too close to shoot; the no-gun chain is hand to hand until Task 5).
+    /// as one standing too close to shoot; the no-gun chain counts as not shooting).
     /// </summary>
     private static bool Melee(CombatProfile combat, (Fighter Self, Fighter Target) pair, int sincePunched = int.MaxValue)
     {
@@ -107,7 +107,7 @@ public class MeleeSwitchTests
     }
 
     [Fact]
-    public void Retreat_and_alarm_no_gun_behaviours_fight_hand_to_hand_until_5b4_and_say_so_once()
+    public void Retreat_and_alarm_no_gun_behaviours_are_the_no_gun_chain_s()
     {
         foreach (var behaviour in new[] { NoGunBehavior.Retreat, NoGunBehavior.RunForAlarm })
         {
@@ -115,20 +115,5 @@ public class MeleeSwitchTests
             Assert.True(Melee(Combat(MeleeOverride.AlwaysMelee, behaviour), Pair(100, armed: false)));
             Assert.False(Melee(Combat(noGun: behaviour), Pair(100)));
         }
-
-        // In a level: an unarmed guard with CMBT 0 = no-gun Retreat fights hand to hand and logs it once.
-        var guard = SpawnTests.Placement(2, "guard") with { Position = new Vector3(0, 0, 20), CombatId = 0, Scripts = CharacterScripts.None };
-        var data = LevelWorlds.Data(new[] { "func void main(void)\n{\nai2_spawn guard\nchr_invincible 0 1\nai2_attack guard 0\n}" },
-            placements: new[] { LevelWorlds.Player(), guard },
-            combatProfiles: new Dictionary<int, CombatProfile> { [0] = Combat(noGun: NoGunBehavior.Retreat) });
-        var world = LevelWorlds.World(data);
-        var lines = new List<string>();
-        world.Log.Output = lines.Add;
-        world.Start();
-        for (int i = 0; i < 100; i++) world.Step();
-        var brain = (ScriptedBrain)world.Characters.Find(OniNextgen.Scripting.BslValue.Of("guard"))!.Brain;
-        Assert.True(brain.HandToHand);
-        Assert.Equal(new[] { "melee-interim guard Retreat" }, world.Brains.MeleeInterims);
-        Assert.Equal(new[] { "melee-interim guard Retreat" }, lines.Where(l => l.StartsWith("melee-interim", StringComparison.Ordinal)));
     }
 }

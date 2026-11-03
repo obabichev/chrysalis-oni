@@ -289,6 +289,18 @@ public sealed class GunAi
     }
 
     /// <summary>
+    /// The no-gun chain's press at the gun it ran to (R-Pickup: a press, then a release; with an empty gun in hand the
+    /// pickup swaps it, which <see cref="PickUpInReach"/> never does): standing still while the pickup plays.
+    /// </summary>
+    public CombatIntent PressPickUp(Fighter self)
+    {
+        Activity = "get gun";
+        if (self.PickingUp) return CombatIntent.None;
+        _pickUpPressed = !_pickUpPressed;
+        return new CombatIntent(MovementIntent.None, PickUp: _pickUpPressed);
+    }
+
+    /// <summary>
     /// Where the AI aims before its error: the opponent's chest where it will be when the shot arrives (its last
     /// horizontal velocity × the flight time at the mode's ProjectileSpeed, else PredictionSpeed, u/s; × the class's
     /// PredictAmount), raised by the drop of a ProjectileGravity shot (½ · g · gravity · t², g = the particles' gravity).

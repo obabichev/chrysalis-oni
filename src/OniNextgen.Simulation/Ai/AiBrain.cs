@@ -229,6 +229,9 @@ public sealed class AiBrain
     /// <summary>The character that last hit it in melee, while that was within <see cref="MeleePreferTicks"/>.</summary>
     public Fighter? MeleeAttacker => _meleeBy is { Alive: true } && Clock - _meleeAt < MeleePreferTicks ? _meleeBy : null;
 
+    /// <summary>The CHAR out-of-ammo script has run in this life (the AI system runs it once, ai.md §4.1).</summary>
+    public bool OutOfAmmoRan { get; set; }
+
     /// <summary>The dead target it makes sure of, while <see cref="DeadTargetUntil"/> runs.</summary>
     public Fighter? DeadTarget => DeadTargetUntil >= 0 ? Focus?.Character : null;
 
@@ -327,6 +330,24 @@ public sealed class AiBrain
     public void Damaged(Fighter victim)
     {
         if (victim == CombatTarget) _hitTargetAt = Clock;
+    }
+
+    /// <summary>
+    /// The no-gun behaviour (and band behaviour) RunForAlarm (ai.md §4.1, §4.4): an alarm run to the nearest ready console
+    /// (<see cref="StartAlarm"/>); the fight is left for it, the target stays the focus. False: no console within reach.
+    /// </summary>
+    public bool RunForAlarm()
+    {
+        if (StartAlarm?.Invoke() != true) return false;
+        Alert.LeaveCombat(Clock);
+        State = AiState.Alarm;
+        Mode = CharacterPursuit.None;
+        Delay = VisionDelay = 0;
+        AlarmRunning = true;
+        CombatTarget = null;
+        WildShotDue = false;
+        LostSince = -1;
+        return true;
     }
 
     /// <summary>It killed its target while fighting hand to hand [L]: it may taunt at the body (once).</summary>
@@ -521,7 +542,7 @@ public sealed class AiBrain
         Forced = LookAt = null;
         _alertLineAt = _startledAt = -1;
         _play = null;
-        InMelee = _tauntBody = WildShotDue = false;
+        InMelee = _tauntBody = WildShotDue = OutOfAmmoRan = false;
         PunchedAt = int.MinValue;
         _meleeAt = _hitTargetAt = int.MinValue;
         _meleeBy = null;
@@ -543,7 +564,7 @@ public sealed class AiBrain
         hasher.Add(_scanOffset);
         hasher.Add(_jobLocation ?? new Vector3(float.NaN));
         hasher.Add((_saidAlert ? 1 : 0) | (_fought ? 2 : 0) | (_checkedBody ? 4 : 0) | (CombatScriptDue ? 8 : 0) | (_alarmed ? 16 : 0)
-                   | (AlarmScriptDue ? 32 : 0) | (WildShotDue ? 64 : 0));
+                   | (AlarmScriptDue ? 32 : 0) | (WildShotDue ? 64 : 0) | (OutOfAmmoRan ? 128 : 0));
         hasher.Add(Forced?.Id ?? -1);
         hasher.Add(LookAt?.Id ?? -1);
         hasher.Add(_alertLineAt);

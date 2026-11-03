@@ -172,6 +172,12 @@ public sealed class AiSystem : ILevelSystem
                 ai.CombatScriptDue = false;
                 QueueScript(character, _world.ScriptsOf(self).Combat, "combat");
             }
+            // ai.md §4.1: the out-of-ammo script, once per life, the first time its drawn gun is empty without a spare.
+            if (!ai.OutOfAmmoRan && self is { Armed: true, Weapon: { Empty: true } w } && !w.CanReload(self.Inventory.Spares(w.Class.UsesCells)))
+            {
+                ai.OutOfAmmoRan = true;
+                QueueScript(character, _world.ScriptsOf(self).OutOfAmmo, "outofammo");
+            }
         }
     }
 

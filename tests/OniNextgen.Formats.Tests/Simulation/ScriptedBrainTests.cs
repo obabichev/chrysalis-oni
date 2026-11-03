@@ -621,4 +621,146 @@ public class ScriptedBrainTests
         AiFights.RunUntil(world, () => brain.Activity != "make sure pal", OnccAi.Default.DeadMakeSureDelay + 5);
         Assert.InRange(brain.Gun.Pulls - pulls, 1, OnccAi.Default.DeadMakeSureDelay / GunAiTests.Striker.MinShotDelay + 1);
     }
+
+    /// <summary>
+    /// A pistol lying on the floor before the fight: the guard is passive until it has landed, since the one roll and
+    /// search of its combat would otherwise come while the gun still falls.
+    /// </summary>
+    private static WorldItem Lying(LevelWorld world, Vector3 at, int magazine = 10)
+    {
+        world.Scripts.Execute("ai2_passive guard 1");
+        var item = world.Combat.AddItem(new Weapon(WeaponClasses.Pistol(), magazine), at);
+        AiFights.RunUntil(world, () => item.Landed, 120);
+        world.Scripts.Execute("ai2_passive guard 0");
+        return item;
+    }
+
+    /// <summary>Konoko's armed set with the class AI's GoForGunChance and RunPickupChance set.</summary>
+    private static FighterSetup Chances(int goForGun, int runPickup = 0) =>
+        CombatDriver.KonokoArmed with { Ai = OnccAi.Default with { GoForGunChance = goForGun, RunPickupChance = runPickup } };
+
+    /// <summary>Never punched into melee; medium range 200 (the guard 100 units away is in the medium band).</summary>
+    private static readonly CombatProfile NoSwitch = CombatProfile.BuiltIn with { MeleeOverride = MeleeOverride.None };
+
+    [Fact]
+    public void An_unarmed_guard_that_wins_its_roll_runs_for_a_gun_picks_it_up_and_shoots()
+    {
+        var (world, guard, brain) = AiFights.Brawler(AiFights.Brawl, new Vector3(0, 0, 100), combat: NoSwitch,
+            setup: Chances(100), particles: WeaponClasses.Library());
+        var gun = Lying(world, new Vector3(40, 2, 100));
+        AiFights.Run(world, 10);
+        Assert.StartsWith("get gun pistol#", brain.Activity);
+        Assert.Same(guard, world.Brains.GunClaims[gun]);
+        AiFights.RunUntil(world, () => guard.Armed, 600);
+        Assert.True(gun.Gone);
+        AiFights.Run(world, AiBrain.CombatCheckPeriod);   // the next check sees a usable gun and ends the run
+        Assert.Empty(world.Brains.GunClaims);
+        AiFights.RunUntil(world, () => guard.Weapon!.ShotsFired > 0, 300);
+        Assert.Equal("fight konoko", brain.Activity);
+    }
+
+    [Fact]
+    public void A_guard_that_loses_its_roll_fights_hand_to_hand_and_does_not_roll_again_this_combat()
+    {
+        var (world, guard, brain) = AiFights.Brawler(AiFights.Brawl, new Vector3(0, 0, 100), combat: NoSwitch,
+            setup: Chances(0), particles: WeaponClasses.Library());
+        Lying(world, new Vector3(40, 2, 100));
+        AiFights.Run(world, 300);
+        Assert.False(brain.Search.Rolled!.Value);
+        Assert.False(guard.Armed);
+        Assert.Matches("^(close in|fight) konoko", brain.Activity);
+    }
+
+    [Fact]
+    public void A_vanished_gun_ends_the_run_and_a_claimed_gun_is_not_chased()
+    {
+        var (world, guard, brain) = AiFights.Brawler(AiFights.Brawl, new Vector3(0, 0, 100), combat: NoSwitch,
+            setup: Chances(100), particles: WeaponClasses.Library());
+        var gun = Lying(world, new Vector3(60, 2, 100));
+        AiFights.Run(world, 10);
+        Assert.Same(gun, brain.Search.Item);
+        world.Combat.RemoveItem(gun);                      // Konoko took it, or it faded
+        AiFights.Run(world, AiBrain.CombatCheckPeriod + 1);
+        Assert.Null(brain.Search.Item);
+        Assert.Empty(world.Brains.GunClaims);
+        Assert.Matches("^(close in|fight) konoko", brain.Activity);
+        // A gun claimed by someone else is not chased: the search finds nothing.
+        var other = world.Combat.AddItem(new Weapon(WeaponClasses.Pistol(), 10), new Vector3(60, 2, 100));
+        world.Brains.Claim(other, world.Player!);
+        Assert.Null(GunSearch.Find(world.Combat, guard, null, i => world.Brains.GunClaims.ContainsKey(i)));
+    }
+
+    [Fact]
+    public void An_empty_gun_without_spares_and_an_unreachable_gun_fall_back_to_the_no_gun_behaviour()
+    {
+        // Empty pistol, no spares, a gun 300 units away: it rolls (100), finds nothing within 200, fights hand to hand;
+        // its out-of-ammo script runs once.
+        var (world, guard, brain) = AiFights.Gunman(NoSwitch, new Vector3(0, 0, 100), infinite: false,
+            script: "func void out_of_ammo(string ai_name)\n{\ndprint(ai_name)\n}",
+            scripts: CharacterScripts.None with { OutOfAmmo = "out_of_ammo" }, setup: Chances(100));
+        guard.Arm(new Weapon(WeaponClasses.Pistol(), 0));
+        Lying(world, new Vector3(300, 2, 100));
+        int scripts = 0;
+        world.DebugPrinted += _ => scripts++;
+        AiFights.Run(world, 120);
+        Assert.True(brain.Search.Rolled!.Value);
+        Assert.Null(brain.Search.Item);
+        Assert.Matches("^(close in|fight) konoko", brain.Activity);
+        Assert.Equal(1, scripts);
+        AiFights.Run(world, 300);
+        Assert.Equal(1, scripts);
+    }
+
+    [Fact]
+    public void A_retreating_ai_runs_away_until_beyond_its_medium_range_and_fights_when_cornered()
+    {
+        var civilian = CombatChoiceTests.Profile(CombatBehavior.Stare, CombatBehavior.Stare, CombatBehavior.Stare,
+            CombatBehavior.Stare, CombatBehavior.Stare, noGun: NoGunBehavior.Retreat);
+        var (world, guard, brain) = AiFights.Brawler(AiFights.Brawl, new Vector3(0, 0, 30), combat: civilian,
+            setup: Chances(0), particles: WeaponClasses.Library());
+        AiFights.Run(world, 10);
+        Assert.Equal("retreat konoko", brain.Activity);
+        AiFights.RunUntil(world, () => Vector2.Distance(guard.Ground, world.Player!.Ground) >= 120, 900);
+        // It ran with its back to her and lost sight of her for a while: it turns, sees her again and stands staring.
+        AiFights.RunUntil(world, () => brain.Activity == "stare konoko", 400);
+        // Walled in on three sides behind it: no walkable leg, so it fights her.
+        var box = BoxCollisionWorld.Flat()
+            .Add(new Vector3(-20, 0, 40), new Vector3(20, 60, 42))
+            .Add(new Vector3(-20, 0, 10), new Vector3(-18, 60, 42))
+            .Add(new Vector3(18, 0, 10), new Vector3(20, 60, 42));
+        (world, guard, brain) = AiFights.Brawler(AiFights.Brawl, new Vector3(0, 0, 30), box, civilian,
+            Chances(0), WeaponClasses.Library());
+        AiFights.Run(world, 10);
+        Assert.Null(ScriptedBrain.RetreatGoal(new MeleeGround(world.Combat.Level, null), guard, world.Player!));
+        Assert.StartsWith("fight konoko", brain.Activity);
+    }
+
+    [Fact]
+    public void An_ai_with_an_empty_gun_swaps_it_for_the_gun_it_runs_to()
+    {
+        // The pickup is pressed with the empty gun still in hand (R-Pickup's swap); it does not stand at the gun doing nothing.
+        var (world, guard, brain) = AiFights.Gunman(NoSwitch, new Vector3(0, 0, 100), infinite: false, setup: Chances(100));
+        guard.Arm(new Weapon(WeaponClasses.Pistol(), 0));
+        var gun = Lying(world, new Vector3(40, 2, 100));
+        AiFights.RunUntil(world, () => gun.Gone, 600);
+        AiFights.RunUntil(world, () => brain.FightMode == CombatMode.Shoot, 2 * AiBrain.CombatCheckPeriod);
+        Assert.False(guard.Weapon!.Empty);
+    }
+
+    [Fact]
+    public void Knocked_down_on_its_run_for_a_gun_it_gets_up_and_runs_on()
+    {
+        var (world, guard, brain) = AiFights.Brawler(AiFights.Brawl, new Vector3(0, 0, 100), combat: NoSwitch,
+            setup: Chances(100), particles: WeaponClasses.Library());
+        var gun = Lying(world, new Vector3(60, 2, 100));
+        world.Step();   // the roll and the claim
+        Assert.NotNull(brain.Search.Item);
+        // The synthetic set has no knockdown from a run: it stops (passive for a moment), then goes down.
+        world.Scripts.Execute("ai2_passive guard 1");
+        AiFights.Run(world, 60);
+        world.Scripts.Execute("ai2_passive guard 0");
+        guard.Controller.TryStart(AnimationType.KnockdownHead, force: true);
+        AiFights.RunUntil(world, () => Reactions.StanceOf(guard.Controller) == Stance.Fallen, 120);
+        AiFights.RunUntil(world, () => gun.Gone, GunSearch.GiveUpTicks);
+    }
 }
