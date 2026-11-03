@@ -321,6 +321,9 @@ public sealed partial class MenuList : MenuWidget
 
     public int VisibleRows { get; }
 
+    /// <summary>Left/Right on a row go to the screen's <see cref="MenuScreen.Adjusted"/> (a page beside the list scrolls).</summary>
+    public bool RowsAdjustable { get; init; }
+
     /// <summary>The rows' text (shown as given), detail (dimmer, at the right) and whether each can be chosen.</summary>
     public IReadOnlyList<(string Text, string? Detail, bool Enabled)> Rows
     {
@@ -341,7 +344,7 @@ public sealed partial class MenuList : MenuWidget
 
     public event Action<int>? Chosen;
 
-    public override IEnumerable<MenuItem> Items => _rows.Select((r, i) => new MenuItem(IdOf(i), Row + i, 0, r.Enabled));
+    public override IEnumerable<MenuItem> Items => _rows.Select((r, i) => new MenuItem(IdOf(i), Row + i, 0, r.Enabled, RowsAdjustable));
 
     public override bool Owns(string itemId) => IndexOf(itemId) >= 0;
 

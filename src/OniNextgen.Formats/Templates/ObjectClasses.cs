@@ -44,10 +44,32 @@ public sealed record ConsoleClass(string Name, Vector3 ActionPosition, Vector3 A
 public sealed record LaserTriggerClass(string Name, string ActiveSound, string HitSound, Texture? Beam, SceneryMesh? Emitter,
     SceneryMesh? Base, Vector3 EmitterPosition, Vector3 EmitterDirection, ObjectAnimation? Animation);
 
+/// <summary>
+/// One particle slot of a TURR class (level-objects.md §7.2): the class name, the ticks between shots of a shot slot
+/// (garbage 0xDEAD elsewhere), the firing-mode owner (0 the shot slot, −1 flash, shell and smoke, which follow every
+/// shot) and the matrix in barrel space (rows = the particle's X, Y, Z axes and position, as an ONWC slot).
+/// </summary>
+public sealed record TurretSlot(string ClassName, int ShotDelay, int Owner, Matrix4x4 Transform);
+
+/// <summary>
+/// A TURR class (level0, level-objects.md §7.2). The base mesh is baked into the level, so only the arm (turns about Y)
+/// and the barrel (tilts) are drawn. Angles in radians, speeds in radians per tick, <see cref="Timeout"/> in ticks. The
+/// targeting block is the ONCC one and the skill block a single AIWeaponSkill (weapons.md §6.2). The class has no hit
+/// points or any other damage field.
+/// </summary>
+public sealed record TurretClass(string Name, SceneryMesh? Arm, SceneryMesh? Barrel, Vector3 ArmTranslation, Vector3 BarrelTranslation,
+    IReadOnlyList<TurretSlot> Slots, bool NoWildShots, float PredictionSpeed, float AimRadius, float AiSoundRadius,
+    float StartleMissAngle, float StartleMissDistance, float PredictAmount, int PredictDelayFrames, int PredictVelocityFrames,
+    float BestAimingAngle, int Timeout, float MinElevation, float MaxElevation, float MinAzimuth, float MaxAzimuth,
+    float VerticalSpeed, float HorizontalSpeed, string ActiveSound);
+
 public static class ObjectClasses
 {
     public static readonly Tag DoorTag = Tag.Parse("DOOR"), ConsoleTag = Tag.Parse("CONS"), TriggerTag = Tag.Parse("TRIG"),
-        EmitterTag = Tag.Parse("TRGE");
+        EmitterTag = Tag.Parse("TRGE"), TurretTag = Tag.Parse("TURR");
+
+    /// <summary>A TURR class holds room for this many particle slots (<see cref="TurretSlotSize"/> bytes each, from 0x94).</summary>
+    public const int TurretSlotCapacity = 16, TurretSlotSize = 0x4C;
 
     /// <summary>The texture laser beams are drawn with (a contrail between the emitter and the hit point).</summary>
     public const string BeamTexture = "TXMPlaser_contrail";
@@ -131,6 +153,31 @@ public static class ObjectClasses
         if (files.Globals.TryFind(BeamTexture, out int beamIndex)) beam = TextureLoader.Load(new InstanceRef(files.Globals, beamIndex));
         return new LaserTriggerClass(name, active, hit, beam, emitterMesh, baseGeometry, emitPosition, emitDirection,
             Animation(files, instance, animation));
+    }
+
+    /// <summary>The TURR class <c>TURR&lt;name&gt;</c> (level-objects.md §7.2); null when it does not exist.</summary>
+    public static TurretClass? Turret(LevelFiles files, string name)
+    {
+        if (Find(files, TurretTag, name) is not { } instance) return null;
+        var r = new InstanceReader(instance, TurretTag);
+        int count = Math.Min((int)r.ReadUInt16(0x56), TurretSlotCapacity);
+        var slots = new List<TurretSlot>(count);
+        for (int i = 0; i < count; i++)
+        {
+            int at = 0x94 + i * TurretSlotSize;
+            var m = new float[12];
+            for (int k = 0; k < 12; k++) m[k] = r.ReadSingle(at + 0x18 + k * 4);
+            slots.Add(new TurretSlot(r.ReadFixedString(at, 16), (short)r.ReadUInt16(at + 0x14), (short)r.ReadUInt16(at + 0x16), new Matrix4x4(
+                m[0], m[1], m[2], 0, m[3], m[4], m[5], 0, m[6], m[7], m[8], 0, m[9], m[10], m[11], 1)));
+        }
+        var textures = new Dictionary<(string, int), Texture?>();
+        var issues = new List<LoadIssue>();
+        SceneryMesh? Mesh(int link) => files.Resolve(instance, link) is { } m3gm ? Oboa.LoadMesh(files, m3gm, textures, issues) : null;
+        return new TurretClass(name, Mesh(r.ReadInt32(0x6C)), Mesh(r.ReadInt32(0x74)), r.ReadVector3(0x7C), r.ReadVector3(0x88), slots,
+            (r.ReadUInt32(0x554) & 1) != 0, r.ReadSingle(0x5A0), r.ReadSingle(0x5A8), r.ReadSingle(0x5AC),
+            r.ReadSingle(0x5D4), r.ReadSingle(0x5D8), r.ReadSingle(0x5DC), r.ReadInt32(0x5E4), r.ReadInt32(0x5E8),
+            r.ReadSingle(0x5F4), r.ReadInt32(0x608), r.ReadSingle(0x60C), r.ReadSingle(0x610), r.ReadSingle(0x614), r.ReadSingle(0x618),
+            r.ReadSingle(0x61C), r.ReadSingle(0x620), r.ReadFixedString(0x624, 32));
     }
 
     private static ObjectAnimation? Animation(LevelFiles files, InstanceRef from, int link) =>

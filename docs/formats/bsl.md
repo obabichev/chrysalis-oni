@@ -487,7 +487,7 @@ script_id:int]`. **Blk** = blocking (§7). **Needs** = data owned by another sur
 | `trig_activate` / `trig_deactivate` | 3 / 3 | 1 / 1 | `trigger_id:int` | laser trigger on/off | lasers (TRIG) | | trigger survey |
 | `trig_show` / `trig_hide` | 0 | 11 / 25 | `trigger_id:int` | laser trigger visible/hidden | lasers | | trigger survey |
 | `trig_speed` | 0 | 23 | `trigger_id:int volume:float` | laser sweep speed | lasers | | trigger survey |
-| `turret_deactivate` | 0 | 4 | `turret_id:int` | turret off (level 2 has turrets) | turrets (5b) | | — |
+| `turret_deactivate` | 0 | 4 | `turret_id:int` | turret off (also `turret_activate`, `turret_reset`, unused by these levels) | turrets | | level-objects.md §7.2 |
 | `env_show` | 30 | 6 (7) | `gq_ref:int on_off:{0\|1}` | show/hide environment geometry by group id | scenery | | environment.md (gunk ids) |
 | `env_anim` | 3 | 16 | `obj_id:int [obj_id:int]` | start scenery-object animation(s) for an id range | scenery | | object/OBAN survey |
 | `env_setanim` | 16 | 0 | `obj_id:int object_name:string` | attach an OBAN to a scenery object | scenery | | object/OBAN survey |
@@ -623,7 +623,8 @@ inferred from the name, the dump_docs signature and the level scripts' use [B].
 | `chr_neutral` | done (5a) | as `ai2_passive` |
 | `powerup_spawn`, `weapon_spawn` | done (5a) | an item at a flag |
 | `chr_boss_shield c [0/1]`, `chr_super c [amount]` | done (hud.md §8) | R-BossShield, R-Daodan |
-| `turret_deactivate` | stub | turrets: demo D5 |
+| `turret_activate`, `turret_deactivate`, `turret_reset` | done (level-objects.md §7.2) | turrets |
+| `ai2_barabbas_retrievegun` | done (ai.md §4.6) | nothing in the data calls it |
 | `chr_peace 0` | stub | levels 6 and 19 in cutscenes; meaning unknown |
 | `env_shade a b r g b`, `obj_shade a b r g b` | done (D6) | flat shades on quad groups / created objects, at once (level-objects.md R-Shade) |
 | `obj_force_draw`, `cm_jello`, `chr_shadow`, `slowmo`, `particle_temp_start/stop/kill` | stub | visual or debug only |

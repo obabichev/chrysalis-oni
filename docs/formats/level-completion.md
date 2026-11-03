@@ -94,7 +94,7 @@ level 1 from its start stalls, in the training lessons. *First*/*last* give the 
 | # | Level | End condition [A, B] | First | Last | Blocker | Fixed by |
 |---|---|---|---|---|---|---|
 | 1 | EnvWarehouse | the warehouse's last fight, `end_console` (console 8) → `outro` → `win` | stall (0) | end (5) | First: the training lessons wait for her moves (`chr_wait_animtype` in `train_movement_internal`, `train_fighting`, `train_shoot`); the harness does not play lessons. Covered end to end by `scripts/playthrough-check.sh`. | none needed |
-| 2 | manplant | the fourth brain round (`brain_round_4`) → `outro` → `win` | end (0) | end (4) | — (`turret_deactivate` stub called, not blocking) | — |
+| 2 | manplant | the fourth brain round (`brain_round_4`) → `outro` → `win` | end (0) | end (4) | — | — |
 | 3 | lab | volume `outro_volume_1` → `outro` → `win` | end (0) | end (3) | — (was **B2**: `outro` assigns to the command name `ai2_allpassive`) | D3 (fixed) |
 | 4 | Airport | volume → `you_win` → `win` | end (0) | end (3) | — | — |
 | 6 | Airport_III | `rappel_point` → `lsi_check_2` (needs the LSI) → `rappel` → `you_win` | end (0) | end (5) | — (needs the LSI picked up) | — |
@@ -105,7 +105,7 @@ level 1 from its start stalls, in the training lessons. *First*/*last* give the 
 | 12 | roof | vanilla: `OutroNinja`'s death → `outro`; AE: the mod's own end | end (0) | end (4) | — | — |
 | 13 | dream_lab | `evilkonoko`'s death → `you_win` | end (0) | end (2) | — (was **B1**: volume `room2_copy` admits only RogueKonoko; then `shinatama_1a`'s path script deleting her while her AI thought threw, fixed in `CombatWorld.Think`) | D3 (fixed) |
 | 14 | neuro | vanilla: `check_outro` (`trigvolume_count`) → `ending` enabled → `end`; AE: mod, `labstage_4` → `win` | end (0) | end (4 / AE 2) | — (was **B1** in both: vanilla's RogueKonoko-only volumes; AE's TCTF guard `Pod3_BOS_1` she must fight) | D3 (fixed) |
-| 18 | tctf_II | volume `you_win` → `outro` (Griffin choice) | end (0) | end (5) | — (`turret_deactivate` stub called) | — |
+| 18 | tctf_II | volume `you_win` → `outro` (Griffin choice) | end (0) | end (5) | — | — |
 | 19 | compound | Muro (`check_death2`) and Mutant Muro (`Outro`) → `win` → main menu | end (0) → menu | end (4) → menu | First: was **B3** (`C_Er79` passive at point 0 of `patrol_79`). Both: Muro takes a run of her shots through his boss shield (hud.md §8; the harness keeps firing); `did_kill_griffen` (level 18's choice, 0 when unset) picks the ending. | D3 (B3 fixed); D5 (boss) |
 
 ### 2.1 The blockers
@@ -140,14 +140,14 @@ All three were fixed in D3 (each with a failing test first):
 ### 2.2 What did not block, but matters
 
 - **Stubs called on the way** [H]: after D3 (the script commands of `bsl.md` §12.1) only these remain, none of them
-  stalling a chain the harness reached: `turret_deactivate` (2, 18) for D5; `chr_peace` (6, meaning unknown); the visual `cm_jello` (1, 4) and `chr_shadow` (18) (`env_shade` and `obj_shade`, called in 8, 10, 11, 12,
+  stalling a chain the harness reached: `chr_peace` (6, meaning unknown); the visual `cm_jello` (1, 4) and `chr_shadow` (18) (`env_shade` and `obj_shade`, called in 8, 10, 11, 12,
   18, 19 and AE 14, are done since D6, level-objects.md R-Shade). Before D3 the runs also called `chr_unstoppable`, `chr_poison`,
   `ai2_makeaware`, `ai2_kill`, `ai2_lookatme`, `ai2_neutralbehavior`, `ai2_makeblind`, `ai2_makedeaf`,
   `chr_weapon_immune`, `chr_facetoflag`, `killed_griffen`, `p3_removedangerous` and `did_kill_griffen`; their
   implementation changed no run's outcome (36 of 56 end, the same runs). `chr_neutral` (`ai2_passive`) and
   `ai2_followme` are implemented; the levels behind B1–B3 may call more of them.
-- **Fights are hollow**: gunmen never shoot (D4), turrets do nothing (D5).
-  The harness kills by damage, so these do not show as stalls; they are for D4, D5 and D8.
+- **Fights**: since D4 and D5 gunmen shoot, turrets fire and bosses have their shields. The harness's player cannot be
+  hurt and kills by damage, so none of this shows as a stall; D8's play-through judges them.
 - **Locked doors**: `noroute` (0–37 per run) counts targets she reached only by being moved, mostly through doors the
   scripts had not opened yet or places the navigation grid does not cover. A player could not always take that way;
   D8's play-through checks them by hand.

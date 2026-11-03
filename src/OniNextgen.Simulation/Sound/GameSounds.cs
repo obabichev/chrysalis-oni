@@ -56,6 +56,7 @@ public sealed class GameSounds : ILevelSystem
     private readonly Dictionary<string, SoundAnimationEntry> _assigned = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<Fighter, Tracks> _tracks = new();
     private readonly Dictionary<LaserTriggerState, bool> _humming = new();
+    private readonly Dictionary<TurretState, bool> _turretHum = new();
     private readonly bool[] _conditions = new bool[GameSettingsSounds.ConditionCount];
 
     /// <summary>The cue slot of condition ambient 0 (health low); the others follow.</summary>
@@ -127,6 +128,20 @@ public sealed class GameSounds : ILevelSystem
                     ? SoundCue.AmbientStart(name, laser.Transform.Translation, SoundCue.LaserSlotBase + index)
                     : SoundCue.AmbientStop(name, SoundCue.LaserSlotBase + index));
                 _humming[laser] = hum;
+            }
+            index++;
+        }
+        index = 0;
+        foreach (var turret in _world.Turrets.All)
+        {
+            bool hum = turret.Active && turret.Class is { ActiveSound.Length: > 0 };
+            if (hum != _turretHum.GetValueOrDefault(turret))
+            {
+                string name = turret.Class!.ActiveSound;
+                Sound.Cue(hum
+                    ? SoundCue.AmbientStart(name, turret.Transform.Translation, SoundCue.TurretSlotBase + index)
+                    : SoundCue.AmbientStop(name, SoundCue.TurretSlotBase + index));
+                _turretHum[turret] = hum;
             }
             index++;
         }

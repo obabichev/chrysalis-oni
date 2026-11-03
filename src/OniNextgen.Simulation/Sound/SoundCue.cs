@@ -28,6 +28,9 @@ public readonly record struct SoundCue(SoundCueKind Kind, string Name, Vector3? 
     public const int ScriptSlots = 16;
 
     public const int LaserSlotBase = 1000;
+
+    /// <summary>A turret's hum: this + its index.</summary>
+    public const int TurretSlotBase = 2000;
     public const int ParticleSlotBase = 1 << 20;
 
     /// <summary>An unpositioned or positioned one-shot on the effects bus.</summary>

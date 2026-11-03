@@ -93,7 +93,13 @@ public sealed record LaserTriggerObject(uint ObjectId, Vector3 Position, Vector3
     LaserTriggerFlags Flags, uint LaserColor, float StartPosition, float Speed, int EmitterCount, int TimeOn, int TimeOff,
     IReadOnlyList<ObjectEvent> Events);
 
-/// <summary>A TURR object (level-objects.md §7): id, flags (0x2 initially active) and the targeted team mask (5b).</summary>
+/// <summary>The flag bits of a TURR object.</summary>
+public static class TurretFlags
+{
+    public const ushort InitialActive = 0x2;
+}
+
+/// <summary>A TURR object (level-objects.md §7.2): id, flags (<see cref="TurretFlags"/>) and the targeted team mask (bit = team number).</summary>
 public sealed record TurretObject(uint ObjectId, Vector3 Position, Vector3 Rotation, string ClassName, int TurretId,
     ushort Flags, uint TeamMask);
 

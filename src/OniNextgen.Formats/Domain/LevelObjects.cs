@@ -16,6 +16,9 @@ public sealed record LevelConsole(ConsoleObject Object, ConsoleClass? Class, Mat
 /// <summary>A laser trigger with its class (level-objects.md §7).</summary>
 public sealed record LevelLaserTrigger(LaserTriggerObject Object, LaserTriggerClass? Class);
 
+/// <summary>A turret with its class (null: the class is missing) and its matrix (level-objects.md §7.2).</summary>
+public sealed record LevelTurret(TurretObject Object, TurretClass? Class, Matrix4x4 Transform);
+
 /// <summary>Everything scripts and the level systems need about a level's objects (milestone 5a).</summary>
 public sealed class LevelObjects
 {
@@ -23,6 +26,7 @@ public sealed class LevelObjects
     public required IReadOnlyList<LevelDoor> Doors { get; init; }
     public required IReadOnlyList<LevelConsole> Consoles { get; init; }
     public required IReadOnlyList<LevelLaserTrigger> LaserTriggers { get; init; }
+    public IReadOnlyList<LevelTurret> Turrets { get; init; } = Array.Empty<LevelTurret>();
 
     /// <summary>The animated scenery objects: OBOA slots in use with physics 3 (level-objects.md §5.1).</summary>
     public required IReadOnlyList<SceneryObject> Scenery { get; init; }
@@ -90,7 +94,7 @@ public static class LevelObjectsLoader
 {
     /// <summary>
     /// Reads the level's objects, the object array, environment particles, the object → quads map, the classes of its
-    /// doors, consoles and laser triggers, and every OBAN and FILM of the level file. Lenient unless
+    /// doors, consoles, laser triggers and turrets, and every OBAN and FILM of the level file. Lenient unless
     /// <see cref="LoadOptions.Strict"/>: whatever fails to load is an issue and is left out.
     /// </summary>
     public static LevelObjects Load(LevelFiles files, LoadOptions? options = null)
@@ -157,6 +161,14 @@ public static class LevelObjectsLoader
             return new LevelLaserTrigger(t, cls);
         }).ToList();
 
+        var turretClasses = new Dictionary<string, TurretClass?>(StringComparer.Ordinal);
+        var turrets = records.Turrets.Select(t =>
+        {
+            if (!turretClasses.TryGetValue(t.ClassName, out var cls))
+                turretClasses[t.ClassName] = cls = Lenient(() => ObjectClasses.Turret(files, t.ClassName), null, $"turret class {t.ClassName}");
+            return new LevelTurret(t, cls, LevelObjects.Transform(t.Position, t.Rotation));
+        }).ToList();
+
         var animations = new Dictionary<string, ObjectAnimation>(StringComparer.Ordinal);
         var films = new Dictionary<string, FilmRecord>(StringComparer.Ordinal);
         foreach (var d in files.Level.Instances.Where(d => !d.IsPlaceholder && d.Name is not null))
@@ -181,6 +193,7 @@ public static class LevelObjectsLoader
             Doors = doors,
             Consoles = consoles,
             LaserTriggers = lasers,
+            Turrets = turrets,
             Scenery = slots.Where(s => s.InUse && s.Physics == SceneryObject.AnimatedPhysics).ToList(),
             ObjectSlots = slots,
             EnvParticles = envParticles,

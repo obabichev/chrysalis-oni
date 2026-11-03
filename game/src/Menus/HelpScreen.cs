@@ -33,19 +33,19 @@ public sealed partial class HelpScreen : MenuScreen
     public override MenuPage BuildPage() => Page("help");
 
     /// <summary>The rows: the label, the keys and mouse buttons, the pad's inputs.</summary>
-    private List<(string Label, string Keys, string Pad)> Rows()
+    private static List<(string Label, string Keys, string Pad)> Rows(InputBindings bindings)
     {
         string Join(IEnumerable<InputBinding> inputs) => string.Join(", ", inputs.Where(b => !b.IsNone).Select(InputMapAdapter.Label));
         var rows = new List<(string, string, string)>();
         var look = ActionCatalog.Rebindable.Where(a => a.PadOnly).ToList();
-        bool lookIsDefault = look.All(a => _bindings.Get(a.Action, BindingColumn.Pad) == a.Pad);
+        bool lookIsDefault = look.All(a => bindings.Get(a.Action, BindingColumn.Pad) == a.Pad);
         rows.Add((Strings.Get("help.look"), Strings.Get("input.mouse"),
-            lookIsDefault ? Strings.Get("input.pad_right_stick") : Join(look.Select(a => _bindings.Get(a.Action, BindingColumn.Pad)))));
+            lookIsDefault ? Strings.Get("input.pad_right_stick") : Join(look.Select(a => bindings.Get(a.Action, BindingColumn.Pad)))));
         foreach (var action in ActionCatalog.Rebindable.Where(a => !a.PadOnly))
         {
-            string keys = Join(new[] { _bindings.Get(action.Action, BindingColumn.Primary), _bindings.Get(action.Action, BindingColumn.Secondary) });
+            string keys = Join(new[] { bindings.Get(action.Action, BindingColumn.Primary), bindings.Get(action.Action, BindingColumn.Secondary) });
             if (action.Action == PlayInput.Skip) keys = keys.Length > 0 ? keys + ", " + Strings.Get("input.esc") : Strings.Get("input.esc");
-            rows.Add((Strings.Get(action.LabelKey), keys, Join(new[] { _bindings.Get(action.Action, BindingColumn.Pad) })));
+            rows.Add((Strings.Get(action.LabelKey), keys, Join(new[] { bindings.Get(action.Action, BindingColumn.Pad) })));
         }
         rows.Add((Strings.Get("help.pause"), Strings.Get("input.esc"), Strings.Get("input.pad_start")));
         return rows;
@@ -59,22 +59,33 @@ public sealed partial class HelpScreen : MenuScreen
         UiSkin.DrawPanel(this, panel, s);
         UiSkin.DrawText(this, panel.Position + new Vector2(PanelRect.Size.X / 2, 22) * s, Strings.Get("help.title"), UiSkin.FontSize(32, s),
             UiSkin.Text, HorizontalAlignment.Center, bold: true);
-        var rows = Rows();
+        DrawRows(this, _bindings, Top - 32, PanelRect.End.Y - 70);
+    }
+
+    /// <summary>
+    /// The two columns of bindings between virtual heights <paramref name="top"/> (the column headers) and
+    /// <paramref name="bottom"/>, on any screen with the safe-area scale (this page and the pause screen's Help tab).
+    /// </summary>
+    public static void DrawRows(MenuScreen screen, InputBindings bindings, float top, float bottom)
+    {
+        float s = screen.UiScale;
+        var rows = Rows(bindings);
         int perColumn = (rows.Count + 1) / 2;
+        float first = top + 32, step = Mathf.Min(RowStep, (bottom - first) / perColumn);
         for (int column = 0; column < 2; column++)
         {
             float x = 130 + column * (ColumnWidth + 30);
-            UiSkin.DrawText(this, ToWindow(new Rect2(x + 200, Top - 32, 0, 0)).Position, Strings.Get("help.column.keys"), UiSkin.FontSize(14, s), UiSkin.TextDisabled);
-            UiSkin.DrawText(this, ToWindow(new Rect2(x + 380, Top - 32, 0, 0)).Position, Strings.Get("help.column.pad"), UiSkin.FontSize(14, s), UiSkin.TextDisabled);
+            UiSkin.DrawText(screen, screen.ToWindow(new Rect2(x + 200, top, 0, 0)).Position, Strings.Get("help.column.keys"), UiSkin.FontSize(14, s), UiSkin.TextDisabled);
+            UiSkin.DrawText(screen, screen.ToWindow(new Rect2(x + 380, top, 0, 0)).Position, Strings.Get("help.column.pad"), UiSkin.FontSize(14, s), UiSkin.TextDisabled);
         }
         for (int i = 0; i < rows.Count; i++)
         {
             var (label, keys, pad) = rows[i];
-            float x = 130 + (i / perColumn) * (ColumnWidth + 30), y = Top + (i % perColumn) * RowStep;
-            UiSkin.DrawText(this, ToWindow(new Rect2(x, y, 0, 0)).Position, label, UiSkin.FitSize(label, UiSkin.FontSize(16, s), 190 * s, bold: true),
+            float x = 130 + (i / perColumn) * (ColumnWidth + 30), y = first + (i % perColumn) * step;
+            UiSkin.DrawText(screen, screen.ToWindow(new Rect2(x, y, 0, 0)).Position, label, UiSkin.FitSize(label, UiSkin.FontSize(16, s), 190 * s, bold: true),
                 UiSkin.Text, bold: true);
-            UiSkin.DrawText(this, ToWindow(new Rect2(x + 200, y, 0, 0)).Position, keys, UiSkin.FitSize(keys, UiSkin.FontSize(16, s), 172 * s), UiSkin.Accent);
-            UiSkin.DrawText(this, ToWindow(new Rect2(x + 380, y, 0, 0)).Position, pad, UiSkin.FitSize(pad, UiSkin.FontSize(16, s), 120 * s), UiSkin.Accent);
+            UiSkin.DrawText(screen, screen.ToWindow(new Rect2(x + 200, y, 0, 0)).Position, keys, UiSkin.FitSize(keys, UiSkin.FontSize(16, s), 172 * s), UiSkin.Accent);
+            UiSkin.DrawText(screen, screen.ToWindow(new Rect2(x + 380, y, 0, 0)).Position, pad, UiSkin.FitSize(pad, UiSkin.FontSize(16, s), 120 * s), UiSkin.Accent);
         }
     }
 }

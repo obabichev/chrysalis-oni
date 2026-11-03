@@ -24,6 +24,8 @@ public class CompoundPatrolRealDataTests(ITestOutputHelper output)
             var floor = BoxCollisionWorld.Flat(45);
             var world = new LevelWorld(level, floor, floor, new LevelWorldOptions { AutoDismissModals = true });
             world.Start();
+            // On the flat floor no wall hides her from the level's turrets (id 1), whose gunfire would call the elite off his patrol.
+            world.Scripts.Execute("turret_deactivate 1");
             // The intro: its cutscene ends with ai2_allpassive 1 just before end_cutscene.
             for (int i = 0; i < 6000 && (world.Tick < 60 || world.Cutscene.InCutscene || !world.InputLock.InputEnabled); i++) world.Step();
             Assert.False(world.Cutscene.InCutscene);
