@@ -50,4 +50,20 @@ public class GunBrainTests
         d.RunUntil(() => p.Armed, 300);
         Assert.False(p.Weapon!.Empty);
     }
+
+    [Fact]
+    public void A_partner_closing_in_stops_at_a_ledge()
+    {
+        // Review M5: the range partner has no navigation: it stops where the ground does.
+        var d = new CombatDriver(new BoxCollisionWorld().Add(new Vector3(-400, -50, -400), new Vector3(400, -40, 400))
+            .Add(new Vector3(-400, -10, 40), new Vector3(400, 0, 400)), null, WeaponClasses.Library());
+        d.Add(new Vector3(0, -40, -30), 0, setup: CombatDriver.KonokoArmed);
+        var gun = WeaponClasses.Make("short", 30, OniNextgen.Formats.Templates.WeaponFlags.Automatic,
+            new[] { WeaponClasses.Slot("pistol_e01", 3.37f, usedAmmo: 1, shotDelay: 12, triggeredBy: 0) }, mode: WeaponClasses.Mode(maxDistance: 50));
+        var p = d.Add(new Vector3(0, 0, 60), MathF.PI, team: Teams.Syndicate, setup: CombatDriver.KonokoArmed);
+        p.Arm(new Weapon(gun, 30, true));
+        p.Brain = new GunBrain(CombatChoiceTests.StandAndFire, null, 3, DifficultyFactors.Normal);
+        d.Run(600);
+        Assert.True(p.Position.Y > -1, $"at {p.Position}");
+    }
 }

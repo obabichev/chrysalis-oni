@@ -561,9 +561,20 @@ public sealed class ScriptedBrain : IBrain
         if (!CanShoot(self)) return null;
         if (Gun.Hold(self, target, _world.Tick) is not { } shot) return null;
         LeaveMelee();
-        DropErrand();
         Activity = $"fight {name}";
-        return shot;
+        if (Gun.Activity == "close in")
+        {
+            // Beyond the weapon's range it comes by a route, never straight off a ledge; no route: it stands and aims.
+            var move = MovementIntent.None;
+            if (_world.Tick >= _routeAt)
+            {
+                move = GoTo(self, target.Position, run: true);
+                if (_errand is null) _routeAt = _world.Tick + RouteRetryTicks;
+            }
+            return shot with { Move = move };
+        }
+        DropErrand();
+        return Melee.Ground is { } ground ? GunAi.OnGround(self, shot, ground) : shot;
     }
 
     /// <summary>

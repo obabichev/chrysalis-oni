@@ -479,6 +479,11 @@ bodies 7 apart, outside the 6-unit minimum of w1, w2 and w8, so the literal rule
 be punched into melee. Measured on the synthetic set: a jab from up to 8 units leaves them at most 7.7 apart at the next
 check; a jab from 9 to 11 leaves 8.6 to 10.6, and that AI keeps shooting.
 
+**At a ledge (as built 5b-4; ours).** R-AIWeapon's close-in walked straight ahead (4b: sparring on flat floors only). A scripted AI
+beyond its weapon's maximum comes by a route, and without one stands and aims; keeping its distance, and the range partner's steps,
+stop where `MeleeGround` refuses the next 10 units. A straight charge (within 40 units) has no such check: only a profile charging in
+its short band reaches it, and none in the data does.
+
 **A friend beside the line (as built 5b-4; ours).** Measured (Task 11, `GunScenarioTests`): w2's shots leave in a cone of 4° + 1° ×
 the class's inaccuracy (3 for striker_easy_1), so a shot aimed outside the 4 units [L] still hit a friend walking back and forth at
 half the distance (3 hits in 143 pulls). A pull also keeps the cone's width at the friend's distance clear, up to 4 units more

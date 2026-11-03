@@ -143,6 +143,17 @@ public sealed class GunAi
         return reach > 0 && distance <= reach;
     }
 
+    /// <summary>How far ahead a straight step of the gun body must be walkable (units).</summary>
+    public const float StepProbe = 10;
+
+    /// <summary>The gun body's own steps (keeping or closing its distance) go straight: not off a ledge or into a wall.</summary>
+    public static CombatIntent OnGround(Fighter self, CombatIntent intent, IMeleeGround ground)
+    {
+        if (!intent.Move.Moving) return intent;
+        var step = intent.Move.Direction * StepProbe;
+        return ground.Walkable(self, self.Position, self.Position + new Vector3(step.X, 0, step.Y)) ? intent : intent with { Move = MovementIntent.None };
+    }
+
     /// <summary>
     /// Too close to shoot, when the melee switch is asked (ruling "tooClose uses contact distance"): inside the weapon's
     /// minimum distance (the original's whole rule [L]), or at body contact. Our 3.5-unit capsules keep bodies 7 apart, so

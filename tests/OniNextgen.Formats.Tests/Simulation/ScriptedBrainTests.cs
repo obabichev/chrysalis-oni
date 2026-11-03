@@ -1216,4 +1216,42 @@ public class ScriptedBrainTests
         }
         Assert.True(reloaded);
     }
+
+    // ---- Review M5: a gunman at a ledge ----
+
+    /// <summary>A platform (top at 0) for z above 40, a floor 40 below it elsewhere; navigation has no way down. Konoko below at the origin.</summary>
+    private static (BoxCollisionWorld Boxes, LevelNavigation Nav) Ledge()
+    {
+        var boxes = new BoxCollisionWorld().Add(new Vector3(-400, -50, -400), new Vector3(400, -40, 400))
+            .Add(new Vector3(-400, -10, 40), new Vector3(400, 0, 400));
+        var rows = Enumerable.Range(0, 60).Select(r => r == 19 ? new string('=', 41) : new string('.', 41)).ToArray();
+        return (boxes, NavWorlds.FromMap(4, new Vector2(-80, -40), rows));
+    }
+
+    /// <summary>A w4-like gun: at most 50 units (w6's AI maximum), so beyond it R-AIWeapon closes in.</summary>
+    private static WeaponClass ShortGun() => WeaponClasses.Make("short", 30, WeaponFlags.Automatic,
+        new[] { WeaponClasses.Slot("pistol_e01", 3.37f, usedAmmo: 1, shotDelay: 12, triggeredBy: 0) }, mode: WeaponClasses.Mode(maxDistance: 50));
+
+    [Fact]
+    public void A_gunman_closing_in_does_not_walk_off_a_ledge()
+    {
+        var (boxes, nav) = Ledge();
+        var (world, guard, _) = AiFights.Gunman(CombatProfile.BuiltIn, new Vector3(0, 0, 60), ShortGun(), collision: boxes, navigation: nav);
+        world.Player!.Controller.Teleport(new Vector3(0, -40, -30));   // 50 units in, it would stand 20 beyond the edge
+        AiFights.Run(world, 600);
+        Assert.True(guard.Position.Y > -1, $"at {guard.Position}");
+    }
+
+    [Fact]
+    public void A_gunman_backing_away_stops_at_a_ledge()
+    {
+        // Inside a long minimum distance it backs away; the ledge is behind it.
+        var (boxes, nav) = Ledge();
+        var gun = WeaponClasses.Make("long", 30, WeaponFlags.Automatic,
+            new[] { WeaponClasses.Slot("pistol_e01", 3.37f, usedAmmo: 1, shotDelay: 12, triggeredBy: 0) }, mode: WeaponClasses.Mode(minDistance: 200));
+        var (world, guard, brain) = AiFights.Gunman(CombatProfile.BuiltIn, new Vector3(0, 0, 50), gun, collision: boxes, navigation: nav);
+        world.Player!.Controller.Teleport(new Vector3(0, 0, 90));   // on the platform, out of its attacks' reach, the drop behind the guard
+        AiFights.Run(world, 300);
+        Assert.True(guard.Position.Y > -1 && guard.Position.Z < 46, $"at {guard.Position}, {brain.Activity}, {brain.Gun.Activity}");   // it went to the edge
+    }
 }

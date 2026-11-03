@@ -95,7 +95,7 @@ public sealed class GunBrain : IBrain
         {
             Melee.Leave();
             Activity = $"{_mode} · {Gun.Activity}";
-            return shooting;
+            return GunAi.OnGround(self, shooting, Melee.Ground);
         }
         Gun.EndGroup();
         Activity = $"melee · {Melee.Activity}";
