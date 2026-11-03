@@ -51,7 +51,15 @@ mkdir -p "$mac" "$win"
 
 echo "$commit" > "$game/build_stamp.txt"
 publish_tmp="$(mktemp -d)"
-trap 'rm -f "$game/build_stamp.txt"; rm -rf "$publish_tmp"' EXIT
+# Godot's exporter writes a .uid beside every script that has none: the ones it adds (untracked) are removed again.
+git -C "$root" ls-files --others --exclude-standard -- 'game/*.uid' > "$publish_tmp/uids-before"
+cleanup() {
+  rm -f "$game/build_stamp.txt"
+  git -C "$root" ls-files --others --exclude-standard -- 'game/*.uid' | grep -vxF -f "$publish_tmp/uids-before" |
+    while IFS= read -r f; do rm -f "$root/$f"; done || true
+  rm -rf "$publish_tmp"
+}
+trap cleanup EXIT
 
 # export PRESET PATH LOG: a Godot release export; fails on any error except Godot's own .NET publish step (done below).
 export_preset() {
