@@ -437,6 +437,31 @@ public sealed class AiBrain
     }
 
     /// <summary>
+    /// <c>ai2_forget</c> with no character (assumed: "forget everything"): every contact goes, a forced target too; a fight,
+    /// pursuit, glance or panic ends and the AI returns to its job (an alarm run goes on); leaving combat lets the alert
+    /// fall as usual. Only new knowledge brings it back.
+    /// </summary>
+    public void ForgetAll()
+    {
+        if (State == AiState.Combat) Alert.LeaveCombat(Clock);
+        Knowledge = new AiKnowledge(_timers, Profile.Omniscient);
+        Forced = LookAt = null;
+        InMelee = false;
+        if (State != AiState.Alarm) ReturnToJob();
+        else
+        {
+            Focus = null;
+            CombatTarget = null;
+        }
+    }
+
+    /// <summary>
+    /// <c>ai2_makeaware</c> (assumed: the AI learns where <paramref name="target"/> is, as a sighting): a definite contact,
+    /// as if it saw it, when the target is hostile to it either way; nothing for a friend.
+    /// </summary>
+    public void MakeAware(Fighter target, bool hostile) => See(target, Sighting.Sight, hostile);
+
+    /// <summary>
     /// <c>ai2_dopath</c> [L]: the current state — combat, a pursuit or glance, a panic — is left for the path (the job
     /// state), keeping what it knows; leaving combat lets the alert fall as usual. Only new knowledge brings it back.
     /// </summary>

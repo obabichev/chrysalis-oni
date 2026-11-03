@@ -340,9 +340,26 @@ its alert starts decaying from where it is.
 
 Level 2's `ai2_tripalarm 1 0` and `2 0` trip alarm groups 1 and 2 (placements with masks 2 and 4); its
 `ai2_tripalarm konoko 1` is not executed (argument mismatch, `bsl.md`). Level 1's console 6 has the event
-ActivateAlarm 4, which alerts its two placements with mask 16 [D]. Stubs elsewhere in levels 1–4: none of the AI
-event scripts; `ai2_forget`, `ai2_makeaware`, `ai2_kill`, `ai2_makeblind/deaf`, `ai2_followme`, `ai2_idle`,
-`ai2_lookatme`, `ai2_neutralbehavior` are used only in later levels.
+ActivateAlarm 4, which alerts its two placements with mask 16 [D]. `ai2_forget`, `ai2_makeaware`, `ai2_kill`,
+`ai2_makeblind/deaf`, `ai2_followme`, `ai2_idle`, `ai2_lookatme`, `ai2_neutralbehavior` are used only in later levels
+(§3.2).
+
+### 3.2 Script hooks of later levels (demo D3) [B, D; behaviour assumed where marked]
+
+The docs record no original behaviour for these; each is built from its name, its dump_docs signature and how the
+level scripts use it (**assumed** = inferred, to be checked against the original in play).
+
+| Command | Levels (vanilla) | Use in the data [B] | Ours |
+|---|---|---|---|
+| `ai2_kill [c]` | 8, 14, 18 | level 8 spawns TCTF bodies and kills them at once (`l4_f1–3`, `l4_c66`), and calls it with no argument before the kidnap, the elevator and the helicopter outro; 14 and 18 kill one cutscene character (`ScanKerr01`, `ZomShin`) | one AI by name or script id, or every AI with no argument; it dies as by `chr_set_health c 0` (die function, drops, death animation) whatever its flags; never the player (**assumed**) |
+| `ai2_followme c` | 8 | after the lobby fight (`z_40`) eight TCTF officers follow Konoko | the AI follows the player instead of a path (`ScriptedBrain.Leader`): farther than 50 units it goes to her by a route (running beyond 80), stopping within 25; a fight or pursuit returns to it; `ai2_dopath`, `ai2_movetoflag`, `ai2_doalarm`, `ai2_idle`, a revive or the leader's death end it; `ai2_setjobstate` makes it the job (**assumed**, distances ours) |
+| `ai2_lookatme c` | 8, 10, 13, 18 | paired with `ai2_followme`, and on guards before a talk | `ai2_lookatchar c 0` (§3.1) |
+| `ai2_makeblind c 0/1`, `ai2_makedeaf c 0/1` | 10 | Shinatama in the opening cutscene | the AI system skips its looks / its hearing; hurts still reach it |
+| `ai2_makeaware c t` | 6, 19 (AE 14) | a striker made aware of a friend of hers; Griffin's elites of Konoko (`char_0`, level 19's player name) when they are not ordered to attack | a definite sighting of t when t is hostile to it either way (`AiBrain.MakeAware`), with the usual reaction; nothing for a friend (**assumed**) |
+| `ai2_forget c [t]` | 12, 14 | one argument only: AIs told to forget after a fight or a teleport | forgets everything (`AiBrain.ForgetAll`: contacts and forced target go, back to the job, alert falls as usual); with t only t (**assumed**) |
+| `ai2_idle c` | AE 14 only (a mod) | a fix for fallen guards, before a `ai2_movetoflag` | the current state becomes standing idle (no path, no following); the job is kept (**assumed**) |
+| `ai2_neutralbehavior c name` | 9, 11 | always `none`, before sending the neutral on a run | `scripted-characters.md` §8.3 |
+| `ai2_barabbas_retrievegun` | 8 | Barabas picks up his gun | stub (D4/D5) |
 
 `ai2_dopath` and fights (5b-3 final review I2) [L]: the original's `ai2_dopath` leaves the AI's current state —
 combat, a pursuit, an alarm run — for the path, keeping its knowledge (`ai2_makeignoreplayer` only filters new events
@@ -1049,7 +1066,8 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   (§4.5: melee chances, health). Read but unused: the CMBT range bands and behaviours other than the melee switch and
   the weapon inaccuracy factor (5b-4).
 - Registered `ai2_*`: spawn, dopath, setjobstate, setmovementmode, makeignoreplayer, passive/allpassive, doalarm,
-  attack, takecontrol, active/inactive, tripalarm, setalert, lookatchar (5b-1), movetoflag (5b-2). Stubs: the rest.
+  attack, takecontrol, active/inactive, tripalarm, setalert, lookatchar (5b-1), movetoflag (5b-2); kill, followme,
+  lookatme, makeblind, makedeaf, makeaware, forget, idle, neutralbehavior (D3, §3.2). Stub: barabbas_retrievegun.
 
 ## 7. Rules for implementation (proposed)
 

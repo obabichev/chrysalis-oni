@@ -26,7 +26,7 @@ namespace OniNextgen.Simulation;
 /// hides the player from every AI [L]; <c>ai2_spacing_cookies</c>, <c>ai2_spacing_enable</c> and
 /// <c>ai2_spacing_weights</c> set the attack tokens (<see cref="CombatWorld.MeleeTokens"/>) [L]. A frozen AI
 /// (<see cref="Frozen"/>: passive, or every AI passive, or a cutscene's passivity) perceives nothing and ignores alarms
-/// (ruling "Passivity").</para>
+/// (ruling "Passivity"). <c>ai2_makeblind</c> stops its looks, <c>ai2_makedeaf</c> its hearing; hurts still reach it.</para>
 /// </summary>
 public sealed class AiSystem : ILevelSystem
 {
@@ -161,8 +161,8 @@ public sealed class AiSystem : ILevelSystem
             // [L] a kill while it fought hand to hand lets it taunt at the body (5b-3).
             foreach (var e in _world.Combat.CharacterEvents)
                 if (e.Kind == CharacterEventKind.Died && e.Cause == self && ai.InMelee) ai.KilledInMelee();
-            Hear(brain, self, count, ticks);
-            if (ai.WantsLook(character.Index)) Look(brain, self);
+            if (!brain.Deaf) Hear(brain, self, count, ticks);
+            if (ai.WantsLook(character.Index) && !brain.Blind) Look(brain, self);
             if (ai.CombatScriptDue)
             {
                 ai.CombatScriptDue = false;

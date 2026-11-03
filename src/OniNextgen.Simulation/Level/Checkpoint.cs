@@ -45,6 +45,14 @@ public interface ICheckpointStore
 
     /// <summary>Forgets every continue of the level.</summary>
     void Clear(int level);
+
+    /// <summary>
+    /// A story choice the scripts make in one level and read in a later one (<c>killed_griffen</c> in level 18,
+    /// <c>did_kill_griffen</c> in level 19): kept with the game's continues, not with a level's; 0 when never set.
+    /// </summary>
+    int StoryFlag(string name);
+
+    void SetStoryFlag(string name, int value);
 }
 
 /// <summary>Continues in memory (the default of <see cref="LevelWorldOptions.Checkpoints"/>; tests).</summary>
@@ -52,8 +60,16 @@ public sealed class MemoryCheckpointStore : ICheckpointStore
 {
     private readonly SortedDictionary<(int Level, int SavePoint), Checkpoint> _points = new();
     private readonly SortedDictionary<int, int> _latest = new();
+    private readonly SortedDictionary<string, int> _flags = new(StringComparer.Ordinal);
 
     public IEnumerable<Checkpoint> All => _points.Values;
+
+    /// <summary>Every story flag set, by name.</summary>
+    public IReadOnlyDictionary<string, int> StoryFlags => _flags;
+
+    public int StoryFlag(string name) => _flags.GetValueOrDefault(name);
+
+    public void SetStoryFlag(string name, int value) => _flags[name] = value;
 
     public IReadOnlyDictionary<int, int> LatestByLevel => _latest;
 
@@ -96,6 +112,11 @@ public sealed class JsonCheckpointStore : ICheckpointStore
     public int? Latest(int level) => _store.Latest(level);
 
     public void Clear(int level) => _store.Clear(level);
+
+    /// <summary>Story flags are kept in memory only: the continue file predates them (save slots store them).</summary>
+    public int StoryFlag(string name) => _store.StoryFlag(name);
+
+    public void SetStoryFlag(string name, int value) => _store.SetStoryFlag(name, value);
 
     /// <summary>Every stored continue, by level and save point (milestone 6: the migration into save slot 1).</summary>
     public IEnumerable<Checkpoint> All => _store.All;

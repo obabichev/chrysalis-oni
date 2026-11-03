@@ -46,6 +46,19 @@ public sealed class ScriptedBrain : IBrain
     /// <summary>Closing in by a route that ended (arrived, or no route: a path error) is tried again after this many ticks; meanwhile it fights from where it is.</summary>
     public const int RouteRetryTicks = 60;
 
+    /// <summary>
+    /// <c>ai2_followme</c> (assumed; the original's distances are not known): a follower farther than
+    /// <see cref="FollowStart"/> units from its leader goes to her by a route, running beyond <see cref="FollowRun"/>, and
+    /// stops within <see cref="FollowStop"/> (the neutral talk's closest distance).
+    /// </summary>
+    public const float FollowStart = 50, FollowStop = 25, FollowRun = 80;
+
+    /// <summary>A follower's route is moved to its leader's new position once she has moved this far from its goal.</summary>
+    public const float FollowRetarget = 10;
+
+    /// <summary>The name of a follower's route (the path error log names it).</summary>
+    public const string FollowPath = "follow";
+
     private readonly LevelWorld _world;
     private readonly SparringBrain _fight;
     private readonly bool _panicAnimations;
@@ -53,8 +66,11 @@ public sealed class ScriptedBrain : IBrain
     private int _alarmUntil, _switchAt, _routeAt;
     private Fighter? _switchTarget;
     private PathMovementMode _mode;
-    private PathFollower? _errand;
+    private PathFollower? _errand, _lead;
     private Vector3? _errandTo;
+    private Vector3 _leadTo;
+    private int _leadRetry;
+    private Fighter? _jobLeader;
     private AiState _last;
 
     public ScriptedBrain(LevelWorld world, ScriptCharacter character, SparringSettings fight)
@@ -123,6 +139,15 @@ public sealed class ScriptedBrain : IBrain
     /// <summary><c>ai2_makeignoreplayer</c>: the player is never its opponent.</summary>
     public bool IgnorePlayer { get; set; }
 
+    /// <summary><c>ai2_makeblind</c>: it sees nothing (hearing and being hurt still inform it).</summary>
+    public bool Blind { get; set; }
+
+    /// <summary><c>ai2_makedeaf</c>: it hears nothing (sight and being hurt still inform it).</summary>
+    public bool Deaf { get; set; }
+
+    /// <summary><c>ai2_followme</c>: the character it follows instead of a path (null: none).</summary>
+    public Fighter? Leader { get; private set; }
+
     /// <summary><c>ai2_attack</c>: the AI's living forced target (<see cref="AiBrain.Forced"/>), or null.</summary>
     public Fighter? ForcedTarget => Ai.Forced is { Alive: true } forced ? forced : null;
 
@@ -172,6 +197,39 @@ public sealed class ScriptedBrain : IBrain
     }
 
     /// <summary>
+    /// <c>ai2_followme</c> (assumed from level 8, where the lobby's TCTF officers follow Konoko after a fight): replaces the
+    /// current state with following <paramref name="leader"/>, ending a fight or pursuit as <see cref="DoPath"/> does.
+    /// Following is not the job (<c>ai2_setjobstate</c> makes it so): a fight or pursuit returns to it; <c>ai2_dopath</c>,
+    /// <c>ai2_movetoflag</c>, <c>ai2_doalarm</c> and <c>ai2_idle</c> end it, and so does the leader's death or removal.
+    /// </summary>
+    public void FollowMe(Fighter leader)
+    {
+        EndAlarm();
+        Ai.LookAt = null;
+        Ai.LeaveForPath();
+        Melee.Leave();
+        Ai.InMelee = false;
+        _melee = false;
+        DropErrand();
+        Current = null;
+        _currentIsJob = false;
+        Leader = leader;
+    }
+
+    /// <summary>
+    /// <c>ai2_idle</c> (AE's neuro only; assumed): the current state becomes standing idle where it is (no path, no
+    /// following, no alarm run); the job is kept for <c>ai2_setjobstate</c>-free returns such as a revive.
+    /// </summary>
+    public void Idle()
+    {
+        EndAlarm();
+        DropLead();
+        Leader = null;
+        Current = null;
+        _currentIsJob = false;
+    }
+
+    /// <summary>
     /// <c>ai2_movetoflag</c> [L]: replaces the current state with a route to <paramref name="flag"/> (path
     /// <c>movetoflag &lt;id&gt;</c>: one MoveToFlag point, or MoveAndFaceFlag with <paramref name="face"/>, turning to the
     /// flag's facing on arrival), as <see cref="DoPath"/> does: once there it returns to its job.
@@ -204,8 +262,17 @@ public sealed class ScriptedBrain : IBrain
     /// <summary>R-Path: <c>ai2_setjobstate</c> makes the current state the job, keeping its progress.</summary>
     public void SetJobState()
     {
+        if (Leader is not null && Current is null)
+        {
+            // Following becomes the job.
+            Job = null;
+            _jobLeader = Leader;
+            _currentIsJob = true;
+            return;
+        }
         if (Current is null) return;
         Job = Current.Path;
+        _jobLeader = null;
         _currentIsJob = true;
     }
 
@@ -220,7 +287,7 @@ public sealed class ScriptedBrain : IBrain
     {
         EndAlarm();
         if (Current is null) return;
-        if (!_currentIsJob && Job is not null) StartJob();
+        if (!_currentIsJob && (Job is not null || _jobLeader is not null)) StartJob();
         else Current = null;
     }
 
@@ -273,6 +340,7 @@ public sealed class ScriptedBrain : IBrain
         }
         if (decision.State == AiState.Job && _last != AiState.Job) Current?.Resume(self.Ground);   // back from a pursuit or fight
         _last = decision.State;
+        if (decision.State != AiState.Job) DropLead();   // a follower's route is planned afresh after a fight
         if (decision.MoveTo is null && decision.Fight is null) DropErrand();
 
         var target = decision.Fight;
@@ -359,9 +427,10 @@ public sealed class ScriptedBrain : IBrain
         return intent;
     }
 
-    /// <summary>The job or the alarm run: one tick of <see cref="Current"/>.</summary>
+    /// <summary>The job or the alarm run: one tick of <see cref="Current"/>; or following the leader.</summary>
     private CombatIntent Follow(Fighter self)
     {
+        if (Leader is not null) return Lead(self, Leader);
         if (Current is null)
         {
             Activity = "idle";
@@ -388,10 +457,11 @@ public sealed class ScriptedBrain : IBrain
         }
         if (Current.Finished)
         {
-            // R-Path: a finished path returns to the job; a finished job leaves it idle.
-            if (!_currentIsJob && Job is not null)
+            // R-Path: a finished path returns to the job (following, when that is the job); a finished job leaves it idle.
+            if (!_currentIsJob && (Job is not null || _jobLeader is not null))
             {
                 StartJob();
+                if (Leader is not null) return Lead(self, Leader);
                 move = Current!.Step(_world, self);
             }
             else Current = null;
@@ -443,6 +513,71 @@ public sealed class ScriptedBrain : IBrain
         return move;
     }
 
+    /// <summary>
+    /// <c>ai2_followme</c>: beyond <see cref="FollowStart"/> a route to the leader (path <see cref="FollowPath"/>, its goal
+    /// moved with her), ending within <see cref="FollowStop"/>; a path error ends the route where it stands (logged) and
+    /// is tried again after <see cref="RouteRetryTicks"/>. A leader that died or left the world ends the following: the
+    /// character stands idle.
+    /// </summary>
+    private CombatIntent Lead(Fighter self, Fighter leader)
+    {
+        if (!leader.Alive || !_world.Combat.Fighters.Contains(leader))
+        {
+            DropLead();
+            Leader = null;
+            if (_jobLeader == leader) _jobLeader = null;
+            Activity = "idle";
+            return CombatIntent.None;
+        }
+        string name = _world.NameOf(leader);
+        float distance = Vector2.Distance(self.Ground, leader.Ground);
+        var mode = distance > FollowRun ? PathMovementMode.Run : PathMovementMode.Walk;
+        if (_lead is null)
+        {
+            if (distance <= FollowStart || _world.Tick < _leadRetry)
+            {
+                Activity = $"follow {name}";
+                return CombatIntent.None;
+            }
+            var path = new PatrolPath(0, FollowPath, -1, false, new[]
+            {
+                new PathPoint(PathPointType.MovementMode, Value: (int)mode),
+                new PathPoint(PathPointType.MoveThroughPoint, Distance: FollowStop, Point: leader.Position),
+            });
+            _lead = new PathFollower(path, _world.Data.Objects.Flags);
+            Watch(_lead);
+            _leadTo = leader.Position;
+        }
+        else if (Vector3.Distance(_leadTo, leader.Position) > FollowRetarget)
+        {
+            _lead.Mode = mode;
+            _lead.Retarget(leader.Position);
+            _leadTo = leader.Position;
+        }
+        if (_lead.Nav is { } mover) mover.Ignore = leader;
+        var move = _lead.Step(_world, self);
+        Activity = $"follow {name}";
+        if (_lead.Nav is { State: NavMoveState.Failed } && !_lead.Finished)
+        {
+            _world.Brains.ReportPathError(Character, _lead.Path, _lead.Index);
+            DropLead();
+            _leadRetry = _world.Tick + RouteRetryTicks;
+            return CombatIntent.None;
+        }
+        if (_lead.Finished || distance <= FollowStop) DropLead();
+        return new CombatIntent(move);
+    }
+
+    private void DropLead()
+    {
+        if (_lead?.Nav is { } mover)
+        {
+            mover.Ignore = null;
+            mover.Reset();
+        }
+        _lead = null;
+    }
+
     private static bool IsStartle(AnimationType type) =>
         type is AnimationType.StartleFw or AnimationType.StartleLt or AnimationType.StartleBk or AnimationType.StartleRt;
 
@@ -489,11 +624,15 @@ public sealed class ScriptedBrain : IBrain
     {
         Current = null;
         if (Job is not null) Follow(Job);
+        DropLead();
+        Leader = _jobLeader;
         _currentIsJob = true;
     }
 
     private void Follow(PatrolPath path)
     {
+        DropLead();
+        Leader = null;
         Current = new PathFollower(path, _world.Data.Objects.Flags) { Mode = _mode };
         Watch(Current);
     }
@@ -511,7 +650,8 @@ public sealed class ScriptedBrain : IBrain
 /// The scripted brains' commands and bookkeeping (R-Path, R-Alarm): <c>ai2_dopath</c>, <c>ai2_doalarm</c>,
 /// <c>ai2_movetoflag</c>, <c>ai2_setjobstate</c>, <c>ai2_setmovementmode</c>, <c>ai2_makeignoreplayer</c>,
 /// <c>ai2_passive</c> (and its names <c>chr_neutral</c>, <c>chr_freeze</c>), <c>ai2_allpassive</c> and <c>ai2_attack</c>
-/// (<see cref="AiBrain.Force"/>). Commands on a character without a scripted brain (the player) do nothing, as most
+/// (<see cref="AiBrain.Force"/>); demo D3 (ai.md §3.2): <c>ai2_kill</c>, <c>ai2_followme</c>, <c>ai2_idle</c>,
+/// <c>ai2_lookatme</c>, <c>ai2_makeblind</c>, <c>ai2_makedeaf</c>, <c>ai2_makeaware</c> and <c>ai2_forget</c>. Commands on a character without a scripted brain (the player) do nothing, as most
 /// <c>ai2_*</c> commands ignore her [L]; <c>ai2_movetoflag</c> moves her under <c>ai2_takecontrol 1</c>
 /// (<see cref="LevelWorld.MovePlayerTo"/>). A revived character's brain restarts its job; every path point skipped walking straight is logged as
 /// <c>unstick &lt;character&gt; &lt;path&gt; #&lt;point&gt;</c> (the ruling "Routes": 5b's first path-finding test set),
@@ -614,6 +754,40 @@ public sealed class ScriptedBrains : ILevelSystem
             }
             return CommandResult.Done();
         });
+        // ai2_kill (assumed from levels 8, 14 and 18: one AI by name or script id, or with no argument every AI; corpses
+        // set dressing and cutscene deaths): it dies as by chr_set_health 0 (its die function runs, its weapon drops, the
+        // death animation plays), whatever its flags. The player is never killed by it.
+        commands.Register("ai2_kill", "[ai_name:string | script_id:int | ]", c =>
+        {
+            if (!c.Has(0))
+            {
+                foreach (var ch in _world.Characters.All.Where(ch => ch.Brain is ScriptedBrain && ch.Fighter.Alive).ToList())
+                    ch.Fighter.SetHealth(0);
+                return CommandResult.Done();
+            }
+            return With(c, (ch, _) => ch.Fighter.SetHealth(0));
+        });
+        commands.Register("ai2_followme", Who, c => With(c, (ch, brain) =>
+        {
+            if (brain.Passive) c.Warn($"{ch.Name} is passive, cannot use ai2_followme");
+            else if (_world.Player is { } player) brain.FollowMe(player);
+        }));
+        commands.Register("ai2_idle", Who, c => With(c, (_, brain) => brain.Idle()));
+        commands.Register("ai2_makeblind", $"{Who} on_off:int{{0 | 1}}", c => With(c, (_, brain) => brain.Blind = c.Int(1) != 0));
+        commands.Register("ai2_makedeaf", $"{Who} on_off:int{{0 | 1}}", c => With(c, (_, brain) => brain.Deaf = c.Int(1) != 0));
+        commands.Register("ai2_makeaware", $"{Who} {Who}", c => With(c, (ch, brain) =>
+        {
+            if (_world.Characters.Find(c.Arg(1)) is not { } target) c.Missing("character", c.Str(1));
+            else if (target.Fighter != ch.Fighter)
+                brain.Ai.MakeAware(target.Fighter, Teams.Hostile(ch.Fighter.Team, target.Fighter.Team) || Teams.Hostile(target.Fighter.Team, ch.Fighter.Team));
+        }));
+        // ai2_forget (assumed: the data only uses the one-argument form): the AI forgets everything it knows.
+        commands.Register("ai2_forget", $"{Who} [forget_name:string | forget_id:int | ]", c => With(c, (_, brain) =>
+        {
+            if (!c.Has(1)) brain.Ai.ForgetAll();
+            else if (_world.Characters.Find(c.Arg(1)) is { } other) brain.Ai.Forget(other.Fighter);
+        }));
+        commands.Register("ai2_lookatme", Who, c => With(c, (_, brain) => brain.Ai.LookAt = _world.Player));
         commands.Register("ai2_attack", $"{Who} [target_name:string | target_script_id:int]", c => With(c, (_, brain) =>
         {
             if (_world.Characters.Find(c.Arg(1)) is { } target) brain.Ai.Force(target.Fighter);
@@ -635,7 +809,9 @@ public sealed class ScriptedBrains : ILevelSystem
             hasher.Add(brain.Current?.Path.Name);
             hasher.Add(brain.Current?.Index ?? -1);
             hasher.Add((int)brain.Mode | (brain.Passive ? 1 << 8 : 0) | (brain.IgnorePlayer ? 1 << 9 : 0) | (brain.Fighting ? 1 << 10 : 0)
-                       | (brain.OnJob ? 1 << 11 : 0) | (brain.HandToHand ? 1 << 12 : 0));
+                       | (brain.OnJob ? 1 << 11 : 0) | (brain.HandToHand ? 1 << 12 : 0) | (brain.Blind ? 1 << 13 : 0)
+                       | (brain.Deaf ? 1 << 14 : 0));
+            hasher.Add(brain.Leader?.Id ?? -1);
             hasher.Add(brain.ForcedTarget?.Id ?? -1);
             hasher.Add(brain.Alarm?.Id ?? -1);
             hasher.Add(brain.Errand?.Index ?? -1);

@@ -37,6 +37,7 @@ public sealed class NeutralTalk : ILevelSystem
 
     private readonly LevelWorld _world;
     private readonly Dictionary<ScriptCharacter, Memory> _memory = new();
+    private readonly Dictionary<ScriptCharacter, NeutralBehavior?> _assigned = new();
     private Session? _session;
 
     public NeutralTalk(LevelWorld world) => _world = world;
@@ -47,9 +48,10 @@ public sealed class NeutralTalk : ILevelSystem
     /// <summary>The neutral of the running interaction (approaching or talking).</summary>
     public ScriptCharacter? Partner => _session?.Neutral;
 
-    /// <summary>The neutral's behaviour (its placement's NEUT id), or null.</summary>
+    /// <summary>The neutral's behaviour (the one <c>ai2_neutralbehavior</c> gave it, else its placement's NEUT id), or null.</summary>
     public NeutralBehavior? BehaviorOf(ScriptCharacter c) =>
-        c.Placement is { NeutralId: >= 0 } p && _world.Data.Characters.Neutrals.TryGetValue(p.NeutralId, out var b) ? b : null;
+        _assigned.TryGetValue(c, out var assigned) ? assigned
+        : c.Placement is { NeutralId: >= 0 } p && _world.Data.Characters.Neutrals.TryGetValue(p.NeutralId, out var b) ? b : null;
 
     /// <summary>
     /// Whether the use key would talk to <paramref name="neutral"/>: the neutral already approaching her, or one that may
@@ -82,8 +84,36 @@ public sealed class NeutralTalk : ILevelSystem
         return true;
     }
 
+    /// <summary>
+    /// <c>ai2_neutralbehavior c name</c>: the character's neutral behaviour becomes the level's NEUT of that name
+    /// (case-insensitive), or none with <c>none</c> (levels 9 and 11 use only that, before sending the neutral on a run).
+    /// An interaction it is in ends at once, without its AfterTalk (assumed); a new behaviour may talk again.
+    /// </summary>
     public void Register(CommandRegistry commands)
     {
+        commands.Register("ai2_neutralbehavior", "[ai_name:string | script_id:int] behavior:string", c =>
+        {
+            if (_world.Characters.Find(c.Arg(0)) is not { } who)
+            {
+                c.Missing("character", c.Str(0));
+                return CommandResult.Done();
+            }
+            string name = c.Str(1);
+            NeutralBehavior? behavior = null;
+            if (!string.Equals(name, "none", StringComparison.OrdinalIgnoreCase))
+            {
+                behavior = _world.Data.Characters.Neutrals.Values.FirstOrDefault(n => string.Equals(n.Name, name, StringComparison.OrdinalIgnoreCase));
+                if (behavior is null)
+                {
+                    c.Missing("neutral behavior", name);
+                    return CommandResult.Done();
+                }
+            }
+            if (_session?.Neutral == who) End(abort: false, hostile: false, completed: false);
+            _assigned[who] = behavior;
+            _memory.Remove(who);
+            return CommandResult.Done();
+        });
     }
 
     public void Step(LevelPhase phase)
@@ -100,6 +130,11 @@ public sealed class NeutralTalk : ILevelSystem
 
     public void Hash(StateHasher hasher)
     {
+        foreach (var (c, b) in _assigned)
+        {
+            hasher.Add(c.Index);
+            hasher.Add(b?.NeutralId ?? -1);
+        }
         foreach (var (c, m) in _memory)
         {
             hasher.Add(c.Index);

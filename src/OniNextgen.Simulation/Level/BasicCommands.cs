@@ -4,7 +4,7 @@ namespace OniNextgen.Simulation;
 
 /// <summary>
 /// The commands and engine variables no level system owns (bsl.md §9, R-BslDebug): <c>dprint</c> (the debug line; the
-/// text state's <c>dmsg</c> also prints there), the fog and far clip plane, <c>save_point</c>, and the flags scripts assign: <c>wp_disable_fade</c>
+/// text state's <c>dmsg</c> also prints there), the fog and far clip plane, <c>p3_removedangerous</c>, <c>save_point</c>, and the flags scripts assign: <c>wp_disable_fade</c>
 /// drives the fade of dropped weapons (R-Drop: set, they never fade; cleared, the configured setting holds), the
 /// others are kept for the systems that read them (<c>ui_suppress_prompt</c>, the cheats, …).
 /// </summary>
@@ -25,6 +25,14 @@ public static class BasicCommands
         commands.Register("gs_farclipplane_set", "plane:float", c =>
         {
             world.Fog = world.Fog with { FarClip = c.Float(0) };
+            return CommandResult.Done();
+        });
+        // p3_removedangerous (level 18, "kill all weapon particles" before its cutscenes): every particle fired from a
+        // weapon (it has a shooter) goes at once, without its die events.
+        commands.Register("p3_removedangerous", "", _ =>
+        {
+            var particles = world.Combat.Particles;
+            foreach (var p in particles.Particles.Where(p => p.Alive && p.Shooter is not null).ToList()) particles.Kill(p, raiseDie: false);
             return CommandResult.Done();
         });
         commands.Register("gl_fog_start_changeto", "start_val:float [frames:int]", c =>

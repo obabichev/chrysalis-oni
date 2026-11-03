@@ -26,6 +26,9 @@ namespace OniNextgen.Simulation;
 public sealed class LevelFlow : ILevelSystem
 {
     public const int MaxSavePoint = 9;
+
+    /// <summary>The story flag of <c>killed_griffen</c> / <c>did_kill_griffen</c>.</summary>
+    public const string GriffinFlag = "killed_griffen";
     public const string AutosaveMessage = "autosave";
     public const int AutosaveMessageTicks = 120;
 
@@ -126,6 +129,15 @@ public sealed class LevelFlow : ILevelSystem
             Lose();
             return CommandResult.Done();
         });
+        // The Griffin choice: level 18's two outros set it (grifdies 1, t35 0); level 19's restore and intro read it to pick
+        // the final enemy (Mutant Muro or Griffin). It outlives the level, so it lives with the continues; never set: 0.
+        commands.Register("killed_griffen", "killed:int{0 | 1}", c =>
+        {
+            _world.Options.Checkpoints.SetStoryFlag(GriffinFlag, c.Int(0) != 0 ? 1 : 0);
+            return CommandResult.Done();
+        });
+        commands.Register("did_kill_griffen", "", _ => CommandResult.Done(BslValue.Of(_world.Options.Checkpoints.StoryFlag(GriffinFlag))),
+            BslType.Int);
         commands.Register("timer_start", "duration:float script:string", c =>
         {
             _timer = TimerMode.On;

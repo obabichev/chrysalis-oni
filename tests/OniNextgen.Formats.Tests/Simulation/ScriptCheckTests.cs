@@ -92,14 +92,14 @@ public class ScriptCheckTests
     [Fact]
     public void Stubs_outside_the_allow_list_fail_levels_1_and_2_only_when_strict()
     {
-        const string script = "func void main(void) { cm_jello 1\nai2_forget konoko\n}";
+        const string script = "func void main(void) { cm_jello 1\nchr_shadow konoko\n}";
         var allowed = new HashSet<string> { "cm_jello" };
         var strict = Run(script, 1, allowed: allowed, strict: true).Check;
-        Assert.Equal(new[] { "stubs outside the allow-list: ai2_forget" }, strict.Failures);
-        Assert.Contains("stubs=ai2_forget,cm_jello", strict.Line);
+        Assert.Equal(new[] { "stubs outside the allow-list: chr_shadow" }, strict.Failures);
+        Assert.Contains("stubs=chr_shadow,cm_jello", strict.Line);
         Assert.True(Run(script, 1, allowed: allowed).Check.Passed);
         Assert.True(Run(script, 4, allowed: allowed, strict: true).Check.Passed);
-        Assert.True(Run(script, 2, allowed: new HashSet<string> { "cm_jello", "ai2_forget" }, strict: true).Check.Passed);
+        Assert.True(Run(script, 2, allowed: new HashSet<string> { "cm_jello", "chr_shadow" }, strict: true).Check.Passed);
     }
 
     [Fact]

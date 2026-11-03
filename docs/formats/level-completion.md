@@ -97,15 +97,15 @@ load the next level. *First*/*last* give the start save point.
 | 3 | lab | volume `outro_volume_1` → `outro` → `win` | stall (0) | stall (3) | **B2**: `outro` assigns to the command name `ai2_allpassive`; our interpreter ends the task at that error, so `win` is never reached. | D3 |
 | 4 | Airport | volume → `you_win` → `win` | end (0) | end (3) | — | — |
 | 6 | Airport_III | `rappel_point` → `lsi_check_2` (needs the LSI) → `rappel` → `you_win` | end (0) | end (5) | — (needs the LSI picked up) | — |
-| 8 | tctf | the last attackers die (`tsh_60`) → helicopter, Barabas → `final` → `win` | end (0) | end (4) | — (`ai2_kill`, `chr_boss_shield`, `ai2_lookatme` stubs called, not blocking; `ai2_followme` not called on the way the harness took) | — |
+| 8 | tctf | the last attackers die (`tsh_60`) → helicopter, Barabas → `final` → `win` | end (0) | end (4) | — (`chr_boss_shield` stub called, not blocking; `ai2_followme` not called on the way the harness took) | — |
 | 9 | power | the death counter (`check_death`) reaches 0 → `you_win` | end (0) | end (5) | — | — |
-| 10 | power_II | volume → `you_win` → `outro` | end (0) | end (3) | — (`ai2_makeblind/deaf`, `ai2_lookatme`, `chr_weapon_immune`, `chr_unstoppable` stubs called) | — |
+| 10 | power_II | volume → `you_win` → `outro` | end (0) | end (3) | — | — |
 | 11 | state | `check_outro`: nobody left in volume 24 → `Cut_outro` enabled → `outro` | stall (0) | stall (2) | **B1**: `Cut_outro` admits only team RogueKonoko (mask 0x20); she is placed as RogueKonoko but we spawn her as Konoko, so it never fires. | D3 |
-| 12 | roof | vanilla: `OutroNinja`'s death → `outro`; AE: the mod's own end | end (0) | end (4) | — (`chr_boss_shield`, `chr_facetoflag` stubs called) | — |
+| 12 | roof | vanilla: `OutroNinja`'s death → `outro`; AE: the mod's own end | end (0) | end (4) | — (`chr_boss_shield` stub called) | — |
 | 13 | dream_lab | `evilkonoko`'s death → `you_win` | stall (0) | stall (2) | **B1**: `room_2` (spawns `evilkonoko`) is set off by volume `room2_copy`, which admits only RogueKonoko. | D3 |
 | 14 | neuro | vanilla: `check_outro` (`trigvolume_count`) → `ending` enabled → `end`; AE: mod, `labstage_4` → `win` | stall (0) | stall (4 / AE 2) | Vanilla, **B1**: `Setup_Final` (volume `trigger_volume_08`) and `tv_check_outro` admit only RogueKonoko. AE: `Pod3_1_0` waits for TCTF guard `Pod3_BOS_1`'s health to drop (`chr_wait_health`); as RogueKonoko TCTF would be her enemy and she would fight it, so this is most likely **B1** too. | D3 (re-run after) |
-| 18 | tctf_II | volume `you_win` → `outro` (Griffin choice) | end (0) | end (5) | — (`ai2_kill`, `killed_griffen`, `chr_shadow`, `p3_removedangerous`, `turret_deactivate` stubs called) | — |
-| 19 | compound | Muro (`check_death2`) and Mutant Muro (`Outro`) → `win` → main menu | stall (0) | end (4) → menu | First, **B3**: `unlock44` turns her input off and spawns `C_Er79`; its patrol `patrol_79` should reach `patrolscript0080`, which turns input back on, but it never leaves its first point: a soft lock. Last: Muro dies at once (no boss shield, `chr_boss_shield` stub) and the level ends; `did_kill_griffen` (stub) picks the ending. | D3 (B3); D5 (boss) |
+| 18 | tctf_II | volume `you_win` → `outro` (Griffin choice: `killed_griffen`) | end (0) | end (5) | — (`turret_deactivate` stub called) | — |
+| 19 | compound | Muro (`check_death2`) and Mutant Muro (`Outro`) → `win` → main menu | stall (0) | end (4) → menu | First, **B3**: `unlock44` turns her input off and spawns `C_Er79`; its patrol `patrol_79` should reach `patrolscript0080`, which turns input back on, but it never leaves its first point: a soft lock. Last: Muro dies at once (no boss shield, `chr_boss_shield` stub) and the level ends; `did_kill_griffen` (level 18's choice, 0 when unset) picks the ending. | D3 (B3); D5 (boss) |
 
 ### 2.1 The blockers
 
@@ -127,12 +127,14 @@ load the next level. *First*/*last* give the start save point.
 
 ### 2.2 What did not block, but matters
 
-- **Stubs called on the way** [H]: `turret_deactivate` (2, 18), `chr_unstoppable` (3, 10, 12, 13, 18), `cm_jello` (1, 4),
-  `chr_poison` (4, 6, 8), `ai2_makeaware` (6, AE 14), `chr_peace` (6), `ai2_kill` (8, 18), `ai2_lookatme` (8, 10), `chr_boss_shield`
-  (8, 12, 19), `env_shade` and `obj_shade` (8, 10, 11, 12, 18, 19, AE 14), `ai2_neutralbehavior` (9), `ai2_makeblind`,
-  `ai2_makedeaf`, `chr_weapon_immune` (10), `chr_facetoflag` (12), `chr_shadow`, `killed_griffen`, `p3_removedangerous`
-  (18), `chr_super` (19 first), `did_kill_griffen` (19 last). None of them stalled a chain the harness reached; the
-  levels behind B1–B3 may still need some (`chr_neutral`, `ai2_followme` were not called in any run).
+- **Stubs called on the way** [H]: after D3 (the script commands of `bsl.md` §12.1) only these remain, none of them
+  stalling a chain the harness reached: `turret_deactivate` (2, 18) and `chr_boss_shield` (8, 12, 19), `chr_super`
+  (19 first) for D5; `chr_peace` (6, meaning unknown); the visual `cm_jello` (1, 4), `env_shade` and `obj_shade` (8, 10,
+  11, 12, 18, 19, AE 14) and `chr_shadow` (18). Before D3 the runs also called `chr_unstoppable`, `chr_poison`,
+  `ai2_makeaware`, `ai2_kill`, `ai2_lookatme`, `ai2_neutralbehavior`, `ai2_makeblind`, `ai2_makedeaf`,
+  `chr_weapon_immune`, `chr_facetoflag`, `killed_griffen`, `p3_removedangerous` and `did_kill_griffen`; their
+  implementation changed no run's outcome (36 of 56 end, the same runs). `chr_neutral` (`ai2_passive`) and
+  `ai2_followme` are implemented; the levels behind B1–B3 may call more of them.
 - **Fights are hollow**: bosses die to one shot (no boss shield), gunmen never shoot (D4), turrets do nothing (D5).
   The harness kills by damage, so these do not show as stalls; they are for D4, D5 and D8.
 - **Locked doors**: `noroute` (0–37 per run) counts targets she reached only by being moved, mostly through doors the
@@ -141,6 +143,8 @@ load the next level. *First*/*last* give the start save point.
 - **Deadly volumes** the harness avoids (vats in 3 and AE 14, falls in 12 and 19) behave as in the original: they kill
   through `chr_set_health … 0` and the die function's `lose`. Lethal falls without such a volume still do not kill
   (`LethalFallHeight` unused, D3).
+- **Fire and gas** (levels 4, 6, 8): `chr_poison` from a volume's inside function now hurts whoever stands in it (the
+  harness's player cannot be hurt).
 - **Level 19's skip**: one cutscene span after `unlock44` never ends, so a skip of it runs for ever (the harness caps it
   at 6,000 ticks; the game's own skip has no cap). Same cause as B3.
 

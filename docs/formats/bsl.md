@@ -605,6 +605,27 @@ Beyond levels 1–2 the frequent extras are laser triggers (`trig_*`, 6 levels),
 `chr_unstoppable`, `chr_boss_shield`, AI behaviour commands (`ai2_lookatme`, `ai2_forget`, `ai2_movetoflag`, …) and
 turrets.
 
+### 12.1 Status of the commands beyond levels 1–2 (demo D3)
+
+Every command of §12 is registered; these were stubs until D3. **Assumed** = the docs record no original behaviour;
+inferred from the name, the dump_docs signature and the level scripts' use [B].
+
+| Command | Status | Behaviour |
+|---|---|---|
+| `ai2_kill`, `ai2_followme`, `ai2_lookatme`, `ai2_makeblind`, `ai2_makedeaf`, `ai2_makeaware`, `ai2_forget`, `ai2_idle` | done (partly assumed) | `ai.md` §3.2 |
+| `ai2_neutralbehavior` | done (assumed for a name; data uses `none`) | `scripted-characters.md` §8.3 |
+| `chr_unstoppable c [0/1]` | done (assumed) | hits and shots still hurt and kill, but no knockback, no hit reaction (flinch, stagger, stun, knockdown, blow-up), no broken attack or reload; it cannot be thrown (`Fighter.Unstoppable`). Cutscene actors (levels 3, 10, 12, 13, 14, 18), the roof's super ninjas |
+| `chr_weapon_immune c` | done (assumed) | no effect at all from particles fired from a weapon (a particle with a shooter: `ShotDamage.FromWeapon`); melee, environment particles and scripts still hurt. Level 10's vat bots |
+| `chr_poison c damage interval [initial]` | done (assumed) | the data calls it from fire and gas volumes' inside functions, every tick she is inside: on consecutive ticks the first damage comes after `initial` ticks, then every `interval`; a tick without the call ends it; damage without reaction (`Fighter.Poison`). Levels 4, 6, 8 |
+| `chr_facetoflag c flag` | done | takes the flag's facing (level 12 teleports to the flag first) |
+| `p3_removedangerous` | done | every particle fired from a weapon goes at once, without its die events (level 18, "kill all weapon particles") |
+| `killed_griffen 0/1`, `did_kill_griffen()` | done | level 18's two outros set the Griffin choice (`grifdies` 1, `t35` 0); level 19's restore and intro read it to pick Mutant Muro (1) or Griffin's squad (0). A story flag kept with the continues (`ICheckpointStore.StoryFlag`; a save slot's file `"flags"`), written when set; never set: 0 (Griffin) |
+| `chr_neutral` | done (5a) | as `ai2_passive` |
+| `powerup_spawn`, `weapon_spawn` | done (5a) | an item at a flag |
+| `turret_deactivate`, `chr_boss_shield`, `chr_super`, `ai2_barabbas_retrievegun` | stub | turrets, bosses, Daodan, Barabas: demo D4/D5 |
+| `chr_peace 0` | stub | levels 6 and 19 in cutscenes; meaning unknown |
+| `env_shade`, `obj_shade`, `obj_force_draw`, `cm_jello`, `chr_shadow`, `slowmo`, `particle_temp_start/stop/kill` | stub | visual or debug only |
+
 ## 13. Rules for implementation
 
 - **R-BslFolder.** Folder = `IGMD/<ONLV name>` matched case-insensitively; load every `*.bsl` (case-insensitive
