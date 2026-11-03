@@ -60,6 +60,9 @@ public sealed class CombatClass
     /// <summary>The class's AI block: vision cone, memory and alert timers, hearing, vocalisations (ai.md §1.2).</summary>
     public OnccAi Ai { get; init; } = OnccAi.Default;
 
+    /// <summary>The class's melee impacts and particles (CBPI, ONIA, ONCP; R-MeleeImpact, R-AnimParticles).</summary>
+    public CharacterEffects Effects { get; init; } = CharacterEffects.None;
+
     /// <summary>The class name without the ONCC prefix.</summary>
     public string Name => Character.ClassName;
 
@@ -87,6 +90,7 @@ public static class CombatClassLoader
             Shooter = LoadShooter(files, oncc),
             Screens = new AimingScreens(AimingScreenLoader.Load(files, oncc)),
             Ai = Oncc.ReadAi(oncc),
+            Effects = CharacterEffects.Load(files, oncc),
         };
     }
 

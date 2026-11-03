@@ -8,6 +8,41 @@ vanilla `level1_Final.dat` and OniSplit's XML export (2026-10-12).
 |---|---|---|
 | 0x08 | char[64] | level name, e.g. `EnvWarehouse` |
 | 0x48 | link | AKEV |
+| 0x5C | link | ONSK sky box (0 = none; below) |
+
+## ONSK: sky box (256 bytes; demo D6)
+[D] against OniSplit's XML of the four level0 skies. Offsets include the 8-byte header.
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0x08 | link[6] | TXMP faces: top, left, right, front, back, bottom (bottom empty in all data) |
+| 0x20 | link[8] | TXMP planets (sun, moon) |
+| 0x40 | link | TXMP sun flare (empty in all data) |
+| 0x44 | link[5] | TXMP stars (`lensflare02` in slot 0 everywhere, but every star count is 0) |
+| 0x58 | int32 | planet count (only sunset: 1, its `sunset_sun`) |
+| 0x5C | int32 | no sun flare (−1 everywhere) |
+| 0x60 / 0x80 / 0xA0 / 0xC0 | float[8] | planet widths, heights, elevations, azimuths (unused slots: 0xDEADDEAD fill) |
+| 0xE0 / 0xE4 | float | sun flare size (4) and intensity (1) |
+| 0xE8 / 0xEC / 0xF0 | int32 | star count (0), random seed (69), unknown (1) |
+
+Skies per level (ONLV 0x5C, both sets unless noted): 1 `afternoon`; 2, 3 `sunset`; 4 `night` (vanilla; AE links
+`ONSKsky13`, a placeholder found in no file: no sky); 6, 8, 9, 11, 12, 14, 18 `night`; 19 `crapsky`; 10 and 13 none.
+All faces are 256 × 256; the side faces carry the sky in their upper half and a dark band below, the horizon on the
+middle row. The engine has the toggles `gs_show_sky`, `sky_show_sky`, `sky_show_skybox`, `sky_show_planet`,
+`sky_show_stars`, `sky_show_clouds` and a `sky_height` variable (its effect and default are unknown, not modelled).
+
+Drawn (game/src/SkyView.cs) as the world environment's background, so it is infinitely far and follows the camera in
+the viewer and Play:
+- **R-SkyFaces [R].** front +Z, right −X, back −Z, left +X, top +Y with its lower edge toward the front. The faces'
+  edges then join (left → front → right → back, and the top's edges continue all four) and the horizon sits at eye
+  level. Which world axis "front" is cannot be read from the data; this choice is the only one checked by eye (a 180°
+  turn would look equally right). Below the horizon the bottom face (empty) takes the mean colour of the front face's
+  bottom row.
+- **R-SkyPlanet [R].** A planet is an additive quad centred at its azimuth (0 = the back face, the side where
+  `sunset_back` paints its glow) and elevation (radians), half-size `0.06 ×` width (height) in tangent units: sunset's
+  1 × 1 sun spans ~7°, the size of that painted glow (the data's unit is unknown).
+- No fog: the level's BSL fog is not drawn (only its variables exist), so the sky is never fogged. Stars and the sun
+  flare are not drawn (no level has any).
 
 ## AKEV: environment (one per level file)
 | Offset | Type | Meaning |

@@ -28,10 +28,13 @@ public sealed record FighterSetup
     /// <summary>The bone spheres the hit test uses (R-HitTest).</summary>
     public required IHitShape Shape { get; init; }
 
+    /// <summary>The class's melee impacts and animation particles (R-MeleeImpact, R-AnimParticles).</summary>
+    public CharacterEffects Effects { get; init; } = CharacterEffects.None;
+
     public static FighterSetup From(CombatClass c) => new()
     {
         Name = c.Name, Moves = c.Moves, Stats = c.Stats, Settings = c.Settings, Shooter = c.Shooter, Screens = c.Screens,
-        Ai = c.Ai, Shape = new PosedHitShape(c.Character.Body, c.Character.BodyScale),
+        Ai = c.Ai, Shape = new PosedHitShape(c.Character.Body, c.Character.BodyScale), Effects = c.Effects,
     };
 }
 
@@ -349,7 +352,9 @@ public sealed class Fighter
         if (intent.Drop && !_dropHeld) Drop();   // R-Drop
         if (intent.Holster && !_holsterHeld) StartHolster();   // R-Holster
         if (intent.PickUp && !_pickUpHeld) StartPickUp();   // R-Pickup
-        if (intent.Hypo && !_hypoHeld) UseHypo();   // R-Hypo
+        if (intent.Hypo && !_hypoHeld && Alive)   // R-Hypo; R-ItemSounds
+            World.RecordItem(new ItemEvent(this, UseHypo() ? ItemEventKind.HypoUsed
+                : Inventory.Hypos <= 0 ? ItemEventKind.Refused : ItemEventKind.HealthFull));
         if (Alive) StepHypo();
         _hypoHeld = intent.Hypo;
         _reloadHeld = intent.Reload;
@@ -620,7 +625,11 @@ public sealed class Fighter
             Take(item);
             return;
         }
-        if (item.PowerUp is { } kind && !CanCarry(kind)) return;
+        if (item.PowerUp is { } kind && !CanCarry(kind))
+        {
+            World.RecordItem(new ItemEvent(this, ItemEventKind.Refused, kind));   // R-ItemSounds
+            return;
+        }
         bool mid = Pickups.IsMid(this, item);
         T type = item.Weapon is { } w
             ? (w.Class.IsRifle ? (mid ? T.PickupRifleMid : T.PickupRifle) : (mid ? T.PickupPistolMid : T.PickupPistol))
@@ -728,7 +737,12 @@ public sealed class Fighter
             World.RemoveItem(item);
             Arm(weapon);
         }
-        else if (item.PowerUp is { } kind && Inventory.TryAdd(kind)) World.RemoveItem(item);
+        else if (item.PowerUp is { } kind)
+        {
+            bool taken = Inventory.TryAdd(kind);
+            if (taken) World.RemoveItem(item);
+            World.RecordItem(new ItemEvent(this, taken ? ItemEventKind.Received : ItemEventKind.Refused, kind));   // R-ItemSounds
+        }
     }
 
     /// <summary>

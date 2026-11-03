@@ -320,5 +320,20 @@ Running the rules against the data made these choices necessary; they are our ru
 - **Classes without attacks.** `SH_dream_lab`, `SH_generic`, `Shinzom_generic`, `bdfem_1`–`4` (AE = vanilla) have no
   standing punch or kick; as sparring partners they move and block only. Every placed class has every reaction, get-up
   and death lookup of §4.
+- **R-HitPoint (D6a).** Of the touching pairs (attack-mask bone, victim bone) the deepest overlap is the contact (bone
+  order breaks ties); the contact point lies between the two sphere centres in proportion to their radii.
+- **R-MeleeImpact (D6a).** Every landed part (not an R-FallenOnce glance) spawns the impact table's particles at the
+  contact point (facing back toward the attacking bone) and cues its sounds there (3D, through the sound player's
+  falloff and volumes), looked up as characters.md "Melee effects" describes: the impact type from the **attacker's**
+  CBPI by the attacking bone — blocked → `_Blocked`, killing → `_Killed`, else `_Hit`; an attack with an ONIA impact
+  name uses that impact (and its modifier) for hits that land and do not kill, and for blocked HalfDamage hits (§1);
+  the material from the **victim's** CBPM by the touched bone; the modifier from the part's damage (< 10 Light, ≥ 10
+  Medium, ≥ 15 Heavy, the AI noise's split). A throw's killing damage plays `Self_Damage_Killed` at the victim's
+  pelvis. That a killing blow takes the killed impact over the attack's named one is ours: the data cannot say. The
+  0.15 s mesh tint of milestone 4 stays on top (ours).
+- **R-AnimParticles (D6a).** While the main animation's frame is inside a TRAM particle's range, the class's ONCP
+  particle of that name sits on the bone (placed every tick, oriented by the bone without the body scale); it is
+  created with its Start event at the range's first frame and sent Stop and removed when the range, the animation
+  or the fighter's life ends; what it emitted lives on (contrails fade by themselves). Overlays attach nothing.
 - **AI guard.** A sparring partner raises the block animation while it guards (`CombatIntent.Guard`), deciding once per
   opponent attack; the player blocks passively only.

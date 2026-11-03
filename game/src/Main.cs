@@ -122,6 +122,9 @@ public partial class Main : Node3D
     /// The settings: <c>--settings=FILE</c>, else <c>user://settings.cfg</c>; a batch run without <c>--settings</c> reads
     /// the player's file but never writes it (milestone 6: checks and screenshots leave the player's settings alone).
     /// </summary>
+    // The world environment: the background colour, or the level's sky (SkyView).
+    private Godot.Environment _environment = null!;
+
     public Main() => _settings = Settings.Load(_args.SettingsFile, persist: _args.SettingsFile is not null || !_args.Batch);
 
     public override void _Ready()
@@ -133,7 +136,7 @@ public partial class Main : Node3D
         Strings.Load(_args.Language ?? _settings.Language);
         AddChild(new WorldEnvironment
         {
-            Environment = new Godot.Environment
+            Environment = _environment = new Godot.Environment
             {
                 BackgroundMode = Godot.Environment.BGMode.Color,
                 BackgroundColor = new Color(0.08f, 0.09f, 0.11f),
@@ -168,6 +171,9 @@ public partial class Main : Node3D
         _settings.Changed += ApplyControls;
         ApplyControls();
         _settings.Changed += ApplyGameplay;
+        // Holstered weapons on the body (R-HolsterView): in every run, so a screenshot run's --settings can show them.
+        _settings.Changed += () => WeaponView.ShowHolstered = _settings.ShowHolsteredWeapons;
+        WeaponView.ShowHolstered = _settings.ShowHolsteredWeapons;
         _play.Hud.HelpShown = _args.HudHelp;
         _play.ScreensChanged += UpdatePlayFocus;
         // The death screen: retry from the level's latest save point, or restart it (a new level world either way).
@@ -577,6 +583,7 @@ public partial class Main : Node3D
         _characterTextures = textures;
         _level = builtLevel;
         _levelCharacters = layer;
+        SkyView.Apply(_environment, level.Sky);
         AddChild(_level.Root);
         AddChild(_levelCharacters.Root);
         _levelCharacters.SetStartOnly(_startOnly);
@@ -1343,6 +1350,7 @@ public partial class Main : Node3D
     {
         _level?.Root.QueueFree();
         _level = null;
+        SkyView.Apply(_environment, null);
         _levelCharacters?.Root.QueueFree();
         _levelCharacters = null;
         foreach (var texture in _characterTextures.Values) texture.Dispose();
@@ -1779,7 +1787,7 @@ public partial class Main : Node3D
             Fail($"Could not save screenshot to '{path}': {error}");
             return;
         }
-        GD.Print($"screenshot: {path}");
+        GD.Print($"screenshot: {path}" + (DisplayServer.GetName() == "headless" ? "" : $" fps={Engine.GetFramesPerSecond():0}"));
         GetTree().Quit(_playthroughFailures.Count == 0 ? 0 : 9);   // a playthrough's script errors still fail the run
     }
 

@@ -91,6 +91,12 @@ public sealed class MoveAnimation
     /// <summary>The TRAM's footstep frames (left, right or both feet; sound.md §7).</summary>
     public IReadOnlyList<TramFootstep> Footsteps { get; init; } = Array.Empty<TramFootstep>();
 
+    /// <summary>The attack's named impact (TRAM 0x140, e.g. <c>konflash1</c>; "" = none), looked up in the class's ONIA (R-MeleeImpact).</summary>
+    public string ImpactName { get; init; } = "";
+
+    /// <summary>The class particles the animation attaches to bones over frame ranges (TRAM particle list, R-AnimParticles).</summary>
+    public IReadOnlyList<TramParticle> Particles { get; init; } = Array.Empty<TramParticle>();
+
     public string ShortName => Name.StartsWith("TRAM", StringComparison.Ordinal) ? Name[4..] : Name;
 
     public bool IsAtomicAt(int frame) => frame >= AtomicStart && frame <= AtomicEnd;
@@ -153,6 +159,8 @@ public sealed class MoveAnimation
             ReplacedBones = h.ReplacedBones,
             Sounds = animation.Gameplay.Sounds,
             Footsteps = animation.Gameplay.Footsteps,
+            ImpactName = h.ImpactParticle,
+            Particles = animation.Gameplay.Particles,
         };
     }
 

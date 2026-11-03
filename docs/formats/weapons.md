@@ -491,8 +491,9 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
   Implemented (milestone 4b): the overlay when the class has one, else the full-body animation of the type (the
   striker family) when the current animation may be replaced, else (no such animation at all) at once; holstering
   cancels a reload before its action frame; no firing while a holster, draw or pickup plays.
-- **R-HolsterView.** Pistol at the right hip, rifle on the back, offsets chosen by eye (the data has none; ask the user
-  what the original showed; hiding it is the fallback).
+- **R-HolsterView.** Pistol at the right hip, rifle on the back, offsets chosen by eye (the data has none: neither ONWC
+  nor ONCC has a holster offset, re-checked in demo D6). Hidden by default (the user's milestone 4b choice); the
+  setting `[video] show_holstered_weapons` (no menu entry yet) draws them.
 - **R-Drop.** Drop key or a DropWeapon animation start (knockdowns, blown-ups, plain throw targets) or death: the
   weapon leaves the hand at its current transform, falls to the floor, then hovers at HoveringHeight; original: it lies
   4800 ticks, fades out over 600 and is gone, unless NoFade or `wp_disable_fade` [L] (§2.2).
@@ -673,9 +674,11 @@ are the choices running them made necessary, tagged **[R]** like the others. The
   camera); Locked while that is a character; ScaleCrosshair by the camera's distance to it. No weapon: no crosshair.
 - **R-BarrelFraming [R] (playtest 4).** The view turns a little so the barrel's hit point tends to the screen centre:
   the wanted turn is the yaw/pitch from the mouse's aim direction to that point, taken fully within 10°, let go
-  linearly to 0 at 15° (`BarrelFraming.FullWithin`, `ReleaseAt`); the applied turn follows it at 6/s (1 − e^(−6·dt) of
-  the gap per frame, ~0.4 s to settle). It is off (back to 0 at the same pace) during her melee attacks, reloads, death
-  and cutscene cameras; a reset or respawn clears it. Only the rendered view turns: the orbit's yaw/pitch and the
+  linearly to 0 at 15° (`BarrelFraming.FullWithin`, `ReleaseAt`). The applied turn follows it through two exponential
+  stages at 3/s each (playtest 5: one stage at 6/s darted about): it starts gently a moment late, peaks near 1.1 × the
+  step per second and settles in ~2 s, and a run's ±5° barrel sway moves the view under a degree. A melee move, a reload
+  or a barrel past 15° holds the wanted turn for 1 s (`HoldSeconds`), so a kick leaves the camera still; after that, and
+  at death or with no gun drawn, it goes back to 0 at the same pace; a reset, respawn or cutscene camera clears it. Only the rendered view turns: the orbit's yaw/pitch and the
   mouse's aim ray (her aim) never include it, so the barrel cannot chase its own framing (no feedback; the turn is
   bounded by 15°). Steady aiming (4–5° off) thus shows the crosshair at the centre; a kick moves the crosshair, not
   the camera. R-Recoil's aim kick moves the orbit pitch, i.e. the aim, and the framing simply follows the barrel.
@@ -712,7 +715,9 @@ are the choices running them made necessary, tagged **[R]** like the others. The
   airborne: such a victim takes the damage and knockback without it (`Fighter.ShotReaction`).
 - **Holster and draw.** Played as an overlay when the class has one, else as a full-body animation when the current one
   may be replaced (the striker family: `STRPISholster`, `STRRIFholster`, `STR*draw_*` have no Overlay flag), else at
-  once; the weapon moves at the action frame. **Holstered weapons are not drawn** (R-HolsterView not implemented).
+  once; the weapon moves at the action frame. **Holstered weapons are not drawn** by default (the user's choice);
+  `[video] show_holstered_weapons = true` draws them as R-HolsterView says (demo D6, `WeaponView`): the pistol on the
+  pelvis at the right hip, barrel down, the rifle on the chest diagonally across the back; offsets by eye on Konoko.
 - **Pickups.** Handle point within 8 units horizontally and from 4 below to 14 above the feet (Mid from 6); landed items
   only; fighters served in id order, so two reaching one weapon on one tick: the lower id gets it.
 - **R-Drop as built.** DropWeapon is per animation (Konoko's `KONCOMthrow_fw_p_tgt` and most running-throw targets lack

@@ -53,12 +53,12 @@ the rest as raw bytes.
 | 0x424 | int32 ×3 | alert decay: high → medium → low → lull after 3600 / 18000 / 36000 ticks (OniSplit FriendlyThreat…Timer, misleadingly named) | **5b** |
 | 0x430 | float | hearing acuity (OniSplit EarshotRadius): multiplies every AI noise's radius; 1 in every class | **5b** |
 | 0x434 | link | ONCV variant (always set; vanilla: placeholder → level0) | raw |
-| 0x438 | link | ONCP particles (unnamed, local) | raw |
-| 0x43C | link | ONIA impacts (unnamed; null in 36 AE / 211 vanilla classes) | raw |
+| 0x438 | link | ONCP particles (unnamed, local; "Melee effects") | **D6a** |
+| 0x43C | link | ONIA named impacts (unnamed; null in 36 AE / 211 vanilla classes; "Melee effects") | **D6a** |
 | 0xC3C | link | **TRBS** body set (always local, never null) | **now** |
 | 0xC40 | link | **TRMA** body textures (always local, never null) | **now** |
 | 0xC44 | link | CBPM body materials (unnamed; below) | **4b** |
-| 0xC48 | link | CBPI body impacts (unnamed) | raw |
+| 0xC48 | link | CBPI body-part impacts (unnamed; "Melee effects") | **D6a** |
 | 0xC4C | uint32 | fight-mode timer (frames, e.g. 300) | raw |
 | 0xC50 | uint32 | idle animation 1 delay (frames, e.g. 30000) | raw |
 | 0xC54 | uint32 | idle animation 2 delay | raw |
@@ -133,7 +133,35 @@ all 124 AE and 566 vanilla classes (`OniSplitCharacterTests.Armed_fields_match_O
 - **ONCV** (96 bytes): 0x08 link parent ONCV, 0x0C char[32] variant name, 0x2C char[32] variant name used on Hard.
   Only used for `CHAR` flags `RandomCostume`/`UpgradeDifficulty` (random class of the same variant, harder class).
   **Not needed for milestone 2**: we show the placement's own class.
-- **ONCP** (particles: trails, flashes, per-body-part attachments): not needed until milestone 4/7.
+- **ONCP** (particles): see "Melee effects" below.
+
+### Melee effects: ONCP particles, ONIA named impacts, CBPI body-part impacts (demo D6a) [D]
+Three unnamed local instances linked from the ONCC (0x438 ONCP, 0x43C ONIA, 0xC48 CBPI; null ONIA in 36 AE / 211
+vanilla classes). Layouts measured against OniSplit's inline XML; read by `Oncp`, `Onia`, `Cbpi` (`Impacts.cs`).
+
+| Instance | Layout | Konoko (`konoko_generic`) |
+|---|---|---|
+| **ONCP** | int32 count at 0x1C; entries of 0x58 bytes from 0x20: char[16] name, char[64] particle class, uint16 body part at +0x50 (0xFFFF none, 0x8000 `KillImpact`, else a bone index), 6 bytes run-time | `acid` env_splash_e01a, `dust` h2h_dust_e01, `trail` h2h_trail_e01, `snap` h2h_snap_e01 (KillImpact), `thud` h2h_thud_e01, `contrail` h2h_kontrail_e01, `glow` h2h_konglow_e01, `daodan`/`daodan2` h2h_powerup_e01/e01a, `super_glow` superglow_e01 (Pelvis), `super_l_hand`/`super_r_hand` super_e01 (fists), `death` death_e01 |
+| **ONIA** | int32 count at 0x1C; entries of 0xA4 bytes from 0x20: char[16] name, char[128] impact type (no `Impt`), char[16] modifier, int16 run-time (−1), 2 pad | `konflash1` → Kon_Super_Punch Heavy, `konflash2` → Kon_Super_Kick Heavy |
+| **CBPI** | 3 × 19 `Impt` links from 0x08 (hit, blocked, killed; bone order), 20 bytes padding (0x100 total) | per bone: pelvis, legs and mid `Kick_*`; chest, arms, wrists and fists `Punch_*`; neck, head and shoulders `Head_*` (×`_Hit`, `_Blocked`, `_Killed`) |
+
+How they are used (R-MeleeImpact, R-AnimParticles; combat.md §11):
+- A TRAM's impact name (0x140, e.g. `konflash1`; 49 AE animations name one, case varies: `Eliflash1`) is a key
+  into the **attacker's** ONIA, not a particle class. The impact types live in the impact-effect table (particles.md
+  §7): `Kon_Super_Punch` (parent `Punch_Hit`) → `h2h_konflash_e01` on Character; `Punch_Hit`/`Kick_Hit`/`Head_Hit` →
+  `h2h_flash_e01`; `*_Blocked` → `h2h_block_e01` + sound `blocks` (on `Super_Shield`: `h2h_supshi_e01` + `ap_hit_shld`);
+  `*_Killed` and `Self_Damage_Killed` → `h2h_ko_e01` (`Kick_Killed` Heavy: sound `killkick`). Sounds come from the parent
+  impacts' Projectile entries by the **victim's** body-part material (CBPM): `Punch` on Character `punch_hvy`, on Flesh
+  (head, neck) `face_lite/med/hvy` by modifier; `Kick` and `Head` on Character `bdy_lite/med/hvy`. `Melee` on Character
+  carries the AI noise (Damage component, 150) and the `h2h_flash_e01` fallback.
+- A TRAM's particle list (animations.md) names ONCP entries by name and gives the bone: 177 AE TRAMs; names `dust` 282,
+  `contrail` 90, `trail` 83, `glow` 74, `snap` 32, `thud` 11, `rocket` 6, `barabwave` 5, `teleport` 2, and one each of
+  `thunderbolt`, `powerup`, `murowave`, `fireball`, `death`, `daodan`, `daodan2`, `blanka`, `acid`. The trail and glow
+  emitters switch on with their Start event and off with Stop (`h2h_kontrail_e01`: EmitActivate/EmitDeactivate).
+- ONCP entries with a body part (the Daodan glows, `snap` on a killing impact) are attached by the engine itself, not
+  by animations: Daodan mode is D7; the kill `snap` is not reproduced.
+- Classes whose ONCP names a class that exists nowhere (AE: `h2h_comglow_e01`, `h2h_gri*`, `h2h_tcl*`, `h2h_thu*`)
+  attach nothing (R-MissingClass).
 
 ## TRMA: body textures (128 bytes)
 | Offset | Type | Meaning |

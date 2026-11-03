@@ -197,7 +197,8 @@ never below the CHAR's minimum. Movement follows it when the movement mode is "b
 without aiming, medium runs without aiming, high and combat run.
 
 What an idle/patrolling AI does with a new contact about a **hostile** character:
-1. If it is on a path point with IgnorePlayer lock-in: nothing.
+1. If it is on a path point with IgnorePlayer lock-in: nothing. (As built: also idle after a path that ended with the
+   flag set; **assumed** from the data, `scripted-characters.md` §6.1 "Lock-in after the path".)
 2. Raise alert as above; going to high or combat from a low state may play a **startle** animation (forward / left
    / back / right by where the contact is; not for classes with the no-startle flag, not on a forced attack, not
    if it has seen this character before, not if first alerted more than 60 ticks earlier) and the startle line.

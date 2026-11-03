@@ -115,7 +115,11 @@ public class SceneryRealDataTests(ITestOutputHelper output)
                 var library = data.Particles!;
                 foreach (var name in EnvironmentParticles.ClassNames(data.Objects))
                     Assert.True(library.Find(name) is not null || expected[number].Any(w => w.Contains(name + " does not exist")), name);
-                Assert.Equal(expected[number], library.Warnings.Except(data.Armory.Particles.Warnings));   // beyond the weapons' own
+                // Beyond the weapons' own and the characters' melee effects' (R-AnimParticles, R-MeleeImpact).
+                var armory = data.Armory.Particles;
+                var characters = ParticleLibrary.Load(armory.Records, armory.Roots, armory.Impacts,
+                    data.Classes.Values.SelectMany(c => c.Effects.ClassNames(armory.Impacts)));
+                Assert.Equal(expected[number], library.Warnings.Except(characters.Warnings));
                 output.WriteLine($"{set} level {number}: {library.Classes.Count} classes, {world.EnvironmentParticles.All.Count} environment particles");
             }
     }
@@ -127,5 +131,35 @@ public class SceneryRealDataTests(ITestOutputHelper output)
             Assert.Equal(new[] { 20 }, world.Scenery.Objects.Select(o => o.Object.ScriptId));
         foreach (var (_, world, _) in Worlds(2))
             Assert.Equal(Enumerable.Range(1201, 8), world.Scenery.Objects.Select(o => o.Object.ScriptId).Order());
+    }
+
+    /// <summary>R-Shade: every literal <c>env_shade</c> range has drawn pieces to shade, but level 11's.</summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void The_groups_env_shade_names_have_pieces()
+    {
+        var call = new System.Text.RegularExpressions.Regex(@"^\s*env_shade\s+(\d+)\s+(\d+)", System.Text.RegularExpressions.RegexOptions.Multiline);
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            int calls = 0;
+            foreach (int number in data.LevelNumbers)
+            {
+                var level = LevelLoader.Load(data, number);
+                if (OniNextgen.Scripting.ScriptFolder.Find(data.Folder, level.Name) is not { } scripts) continue;
+                foreach (var file in Directory.GetFiles(scripts, "*.bsl"))
+                foreach (System.Text.RegularExpressions.Match m in call.Matches(File.ReadAllText(file)))
+                {
+                    int a = int.Parse(m.Groups[1].Value), b = int.Parse(m.Groups[2].Value);
+                    var groups = Enumerable.Range(Math.Min(a, b), Math.Abs(a - b) + 1).ToList();
+                    var drawn = groups.Select(g => level.Pieces.InGroup(g).Count(k => level.Pieces.All.First(p => p.Key == k).Drawn)).ToList();
+                    output.WriteLine($"{set} L{number} {Path.GetFileName(file)}: env_shade {a} {b} → drawn pieces per group {string.Join(" ", drawn)}");
+                    // Level 11's save-point branch shades 271–272, groups the level does not have (a copy from neuro): nothing to shade.
+                    if (number == 11 && a == 271) Assert.All(drawn, n => Assert.Equal(0, n));
+                    else Assert.Contains(drawn, n => n > 0);   // level 18 copies level 8's 321–325 but has only 321–322
+                    calls++;
+                }
+            }
+            Assert.True(calls >= 7);
+        }
     }
 }

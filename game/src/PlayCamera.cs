@@ -209,9 +209,10 @@ public partial class PlayCamera : Node3D
     /// <summary>
     /// R-BarrelFraming, every rendered frame after <see cref="Follow"/> and <see cref="ApplyDirector"/>: the view turns
     /// toward <paramref name="barrelHit"/> (engine space; null: back to the mouse's aim) as <see cref="BarrelFraming"/>
-    /// says. Only the view turns: <see cref="Yaw"/>, <see cref="Pitch"/> and <see cref="CentreRay"/> (her aim) do not.
+    /// says; <paramref name="swinging"/>: a melee move or a reload swings the gun, the view holds. Only the view turns:
+    /// <see cref="Yaw"/>, <see cref="Pitch"/> and <see cref="CentreRay"/> (her aim) do not.
     /// </summary>
-    public void Steer(Vector3? barrelHit, double delta)
+    public void Steer(Vector3? barrelHit, bool swinging, double delta)
     {
         if (_directed) return;
         System.Numerics.Vector3? local = null;
@@ -220,7 +221,7 @@ public partial class PlayCamera : Node3D
             var d = GlobalBasis.Orthonormalized().Inverse() * (hit - _camera.GlobalPosition);
             local = new System.Numerics.Vector3(d.X, d.Y, d.Z);
         }
-        var turn = _framing.Update(local, (float)delta);
+        var turn = _framing.Update(local, (float)delta, swinging);
         _camera.Basis = Basis.FromEuler(new Vector3(turn.Y, turn.X, 0));
     }
 

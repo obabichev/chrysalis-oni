@@ -88,6 +88,18 @@ public static class LevelLoader
         {
             issues.Add(new LoadIssue(ex.Message));
         }
+        // The sky (environment.md, ONSK). Its placeholders stay out of the unresolved list: AE level 4's ONSKsky13 exists
+        // nowhere and means no sky, not a broken level.
+        SkyBox? sky = null;
+        try
+        {
+            var onlvRef = FindSingle(files.Level, Onlv.Id);
+            sky = SkyBoxLoader.Load(files, onlvRef, Onlv.Read(onlvRef).SkyBox);
+        }
+        catch (OniFormatException ex) when (!options.Strict)
+        {
+            issues.Add(new LoadIssue(ex.Message));
+        }
         options.Progress?.Invoke(1f);
 
         return new Level
@@ -106,6 +118,7 @@ public static class LevelLoader
             Pieces = pieces,
             Navigation = navigation,
             Environment = env.Data,
+            Sky = sky,
         };
     }
 

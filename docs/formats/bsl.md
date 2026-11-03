@@ -624,7 +624,8 @@ inferred from the name, the dump_docs signature and the level scripts' use [B].
 | `powerup_spawn`, `weapon_spawn` | done (5a) | an item at a flag |
 | `turret_deactivate`, `chr_boss_shield`, `chr_super`, `ai2_barabbas_retrievegun` | stub | turrets, bosses, Daodan, Barabas: demo D4/D5 |
 | `chr_peace 0` | stub | levels 6 and 19 in cutscenes; meaning unknown |
-| `env_shade`, `obj_shade`, `obj_force_draw`, `cm_jello`, `chr_shadow`, `slowmo`, `particle_temp_start/stop/kill` | stub | visual or debug only |
+| `env_shade a b r g b`, `obj_shade a b r g b` | done (D6) | flat shades on quad groups / created objects, at once (level-objects.md R-Shade) |
+| `obj_force_draw`, `cm_jello`, `chr_shadow`, `slowmo`, `particle_temp_start/stop/kill` | stub | visual or debug only |
 
 ## 13. Rules for implementation
 

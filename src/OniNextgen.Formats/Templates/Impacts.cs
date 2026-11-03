@@ -178,3 +178,105 @@ public static class Cbpm
         return names;
     }
 }
+
+/// <summary>
+/// A class's body-part impacts (CBPI, linked from ONCC 0xC48; characters.md "Melee effects"): per attacking bone, the
+/// impact type of a hit that lands, one that is blocked and one that kills. Names without the Impt prefix, "" for a
+/// null link.
+/// </summary>
+public sealed record BodyImpacts(IReadOnlyList<string> Hit, IReadOnlyList<string> Blocked, IReadOnlyList<string> Killed)
+{
+    public static readonly BodyImpacts None = new(Empty(), Empty(), Empty());
+
+    private static string[] Empty() => Enumerable.Repeat("", Bones.Count).ToArray();
+}
+
+public static class Cbpi
+{
+    public static readonly Tag Id = Tag.Parse("CBPI");
+
+    /// <summary>Three arrays of 19 Impt links in bone order at 0x08 (hit, blocked, killed); 20 bytes of padding follow.</summary>
+    public static BodyImpacts Read(LevelFiles files, InstanceRef cbpi)
+    {
+        var r = new InstanceReader(cbpi, Id);
+        if (r.Size < 0x08 + 12 * Bones.Count) throw r.Error(0, $"instance is {r.Size} bytes, expected {0x08 + 12 * Bones.Count}");
+        var tables = new string[3][];
+        for (int table = 0; table < 3; table++)
+        {
+            var names = tables[table] = new string[Bones.Count];
+            for (int i = 0; i < Bones.Count; i++)
+            {
+                string? name = files.LinkedDescriptor(cbpi, r.ReadInt32(0x08 + 4 * (table * Bones.Count + i)))?.Name;
+                names[i] = name is null ? "" : name.StartsWith("Impt", StringComparison.Ordinal) ? name[4..] : name;
+            }
+        }
+        return new BodyImpacts(tables[0], tables[1], tables[2]);
+    }
+}
+
+/// <summary>One named melee impact of a class (ONIA): an attack's impact name (TRAM 0x140) → impact type and modifier.</summary>
+public sealed record NamedImpact(string Name, string Impact, ImpactModifier Modifier);
+
+public static class Onia
+{
+    public static readonly Tag Id = Tag.Parse("ONIA");
+
+    /// <summary>Entries are 0xA4 bytes from 0x20.</summary>
+    public const int EntrySize = 0xA4;
+
+    /// <summary>
+    /// int32 count at 0x1C, then per entry char[16] name, char[128] impact type (without Impt), char[16] modifier name
+    /// (Any/Heavy/Medium/Light; unknown → Any), int16 run-time index (−1), 2 bytes padding.
+    /// </summary>
+    public static IReadOnlyList<NamedImpact> Read(InstanceRef instance)
+    {
+        var r = new InstanceReader(instance, Id);
+        int count = r.ReadInt32(0x1C);
+        if (count < 0 || 0x20 + count * EntrySize > r.Size) throw r.Error(0x1C, $"{count} entries do not fit in {r.Size} bytes");
+        var result = new NamedImpact[count];
+        for (int i = 0; i < count; i++)
+        {
+            int at = 0x20 + i * EntrySize;
+            result[i] = new NamedImpact(r.ReadFixedString(at, 16), r.ReadFixedString(at + 0x10, 128),
+                Enum.TryParse<ImpactModifier>(r.ReadFixedString(at + 0x90, 16), true, out var m) ? m : ImpactModifier.Any);
+        }
+        return result;
+    }
+}
+
+/// <summary>
+/// One particle of a class (ONCP): the name animations use (TRAM particle list), the particle class, and the body part
+/// the engine itself attaches it to: −1 none (an animation names the bone), <see cref="Oncp.KillImpact"/> the
+/// impact of a killing blow, else a bone index (the Daodan glows).
+/// </summary>
+public sealed record CharacterParticle(string Name, string ClassName, int BodyPart);
+
+public static class Oncp
+{
+    public static readonly Tag Id = Tag.Parse("ONCP");
+
+    /// <summary>Entries are 0x58 bytes from 0x20.</summary>
+    public const int EntrySize = 0x58;
+
+    /// <summary>The body-part value OniSplit calls KillImpact.</summary>
+    public const int KillImpact = 0x8000;
+
+    /// <summary>
+    /// int32 count at 0x1C, then per entry char[16] name, char[64] particle class, uint16 body part (0xFFFF none,
+    /// 0x8000 kill impact, else a bone), 6 bytes of run-time data.
+    /// </summary>
+    public static IReadOnlyList<CharacterParticle> Read(InstanceRef instance)
+    {
+        var r = new InstanceReader(instance, Id);
+        int count = r.ReadInt32(0x1C);
+        if (count < 0 || 0x20 + count * EntrySize > r.Size) throw r.Error(0x1C, $"{count} entries do not fit in {r.Size} bytes");
+        var result = new CharacterParticle[count];
+        for (int i = 0; i < count; i++)
+        {
+            int at = 0x20 + i * EntrySize;
+            int part = r.ReadUInt16(at + 0x50);
+            result[i] = new CharacterParticle(r.ReadFixedString(at, 16), r.ReadFixedString(at + 0x10, 64), part == 0xFFFF ? -1 : part);
+        }
+        return result;
+    }
+}

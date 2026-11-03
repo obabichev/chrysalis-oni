@@ -159,6 +159,49 @@ An AI has a **job** (from CHAR: idle, or patrol with a path) and a **current sta
 - A waypoint the path finder fails to reach 4 times in a row is skipped. A path that loops back to the point it
   started from within one tick (only instant points) is aborted as endless.
 
+**Lock-in after the path (playtest 5; our ruling).** What the original does with the IgnorePlayer flag when a path ends
+is **not recorded** (the sources of this document cover only "on a path point with lock-in: nothing", ai.md §2.3, and
+"a job path that ends leaves it idle"). **Assumed**, from the data: **a path that ends with the flag set and has no job
+to return to leaves the AI idle and still locked in**, until it gets another path (`ai2_dopath`, `ai2_movetoflag`, an
+alarm run, a restarted job), `ai2_followme`, `ai2_idle` or a revive; a forced target (`ai2_attack`) overrides it as it
+does on a path. An errand that ends locked in returns to its job as before, and the job's own points decide.
+
+Evidence [D] (both sets, the 14 playable levels, the same lists in each; 30 paths end with the flag set, no loop and
+no guard for ever):
+- 43 other paths **release it themselves** as their last act, with only instant points after: `IgnorePlayer(1) …
+  MoveAndFaceFlag IgnorePlayer(0)` (level 6 `hostage_panic_1–3`, level 14 `Pod1_Alarm_A/B`, level 12 `patrol_39/40`,
+  level 4 `Intro_2`, …). Were the flag gone with the path, that point would do nothing.
+- Same shape, with and without: level 6's panicking hostages release it, level 4's `civ_victim_2/3` do not.
+- 4 paths consist of nothing else: `IgnorePlayer(1) MovementMode` (level 2 `backup_striker_1/2`, level 10 `shin_crouch`)
+  and `IgnorePlayer(1) Scan` (level 18 `patrol_15`). They end in the tick they start; a flag dropped at the end would
+  make their lock-in pointless.
+- Level 1's training reads wrongly otherwise: see §12, `dum_hit_flash`.
+
+Who it changes: only an AI whose **job** ends so (of the 30 paths 12 are jobs, 2 become jobs by `ai2_setjobstate`, 10
+are errands and 6 are unused; `patrol_48` is used in vanilla only, AE's level 12 has the mod's scripts):
+
+| Level | AI (job path) | Team | What happens to it next | Change |
+|---|---|---|---|---|
+| 1 | `dum_hit_flash` (`patrol_dum_hit_flash`) | Syndicate | `ai2_makeignoreplayer 1` seconds later | the fix: no fight before the order |
+| 1 | `dum_train_throw` (`patrol_train_throw`, shooting lesson) | Syndicate | ignores the player since its spawn | none |
+| 2 | `extra_thug_1` (`backup_striker_2`) | Syndicate | no script spawns it | none |
+| 4 | `civ_victim_2/3` (`civ_victim_2/3`), `civ_victim_10/11` (`civ10s_flee1/2`) | Konoko / Neutral, non-combatant | Intro_Striker_3 is ordered at `civ_victim_2` | stand at their flag rather than panic once there |
+| 4 | `mad_bomber_1` (`bomber_fuse`) | Switzerland | `mad_bomber_bait` sends it on `bomber_flee` | stays at the fuse, not reacting, until the bait |
+| 6 | `Start_Friend_2` (`start_friend2`) | Neutral | deleted by `room1_cleanup` | no reactions at its last guard point |
+| 10 | `ShinShin` (`shin_crouch`) | Switzerland | passive, blind and deaf from the intro | none from the level's start; from save point 3, where the intro does not run, no reactions |
+| 12 | vanilla `A_Sr9` (`patrol_48`, by `t57`) | Syndicate | `t58` sends it on `patrol_49`, which releases (its commented-out `ai2_makeignoreplayer` lines show the same idea) | **the one enemy**: until `t58` it does not join in |
+| 13 | `shinatama_2`, `shinatama_3` (their flee paths) | Rogue Konoko | their last point's script deletes them | none |
+| 13 | `shin_striker_1–4` (`shinatama_3`) | Syndicate | deleted 400 ticks after `shinatama_3` arrives (`patrolscript0102`) | no fight in those 400 ticks |
+| 18 | `n5` (`patrol_15`) | Neutral, non-combatant | `outta_sight` sends it on `patrol_99` | no reactions until then |
+
+Measured with `levels-check.sh` before and after, with the state hash left without the new bit (repeat runs identical):
+all 56 runs end as before, same ticks and kills; the hash differs only in level 4 (last save point), 10 (last), 18 (start in
+both sets, last in AE). Levels 2, 6, 12 and 13 do not diverge on the harness's route, which does not prove the table's
+rows for them in normal play.
+
+Not chosen: dropping the flag at a path's end (the former rule) makes the first dummy fight; a rule for `dum_hit_flash`
+alone would leave the 43 + 4 paths' reading unexplained. If it proves wrong for an AI above, the table says where to look.
+
 ### 6.2 Moving
 
 Movement points use the engine's path finder over the level's room graph (AKEV BNV nodes, sides and adjacency) and
@@ -415,7 +458,7 @@ arguments) [D].
 
 | Character | Setup [D] | What the scripts make it do [D, L] |
 |---|---|---|
-| `dum_hit_flash` (8693) | team Syndicate, +10 health, job patrol 45 `patrol_dum_hit_flash` (lock-in, MoveAndFaceFlag 7023), hurt `hurt_dummy1`, die `regen1` | spawned + `chr_lock_active` + `chr_death_lock 1` after the combo lesson; `ai2_makeignoreplayer 1` (never attacks). The first hit runs `hurt_dummy1` once: four rounds of message + `ai2_dopath … patrol_dum_hit_flash` + `ai2_setjobstate` 300 ticks apart (walk back to flag 7023 after being knocked about), then opens the throw room. If killed, `regen1`: 360 ticks later `chr_set_health 50` (revive) and back to its flag |
+| `dum_hit_flash` (8693) | team Syndicate, +10 health, job patrol 45 `patrol_dum_hit_flash` (lock-in, MoveAndFaceFlag 7023), hurt `hurt_dummy1`, die `regen1` | spawned + `chr_lock_active` + `chr_death_lock 1` after the combo lesson; its job ends locked in and it stays so (§6.1), so it does not attack during the seconds until `train_hit_flash` (trigger volume, `sleep 60`, a blocking line) orders `ai2_makeignoreplayer 1`. The first hit runs `hurt_dummy1` once: four rounds of message + `ai2_dopath … patrol_dum_hit_flash` + `ai2_setjobstate` 300 ticks apart (walk back to flag 7023 after being knocked about), then opens the throw room. If killed, `regen1`: 360 ticks later `chr_set_health 50` (revive) and back to its flag |
 | `dum_train_throw` (8697) | Syndicate, job patrol 46 `patrol_train_throw2` (loop: guard 300 frames at flag 7024 ±30°, then MoveNearFlag 7024 within 20), hurt `lockthrow`, die `regen2` | spawned + lock_active + death_lock + ignore player. During the throw lesson the script re-issues `ai2_dopath … patrol_train_throw2` + `setjobstate` every 180 ticks (nine times) so it walks back to its spot between throws. First hurt locks the door behind the player. `regen2` revives it with 50 health — and, a script bug, sends **`dum_hit_flash`** down `patrol_train_throw2` |
 | `dum_train_block` (8691) | Syndicate, job patrol 56 (`patrol_56`: lock-in, guard forever at flag 7041), die `disable_tv46` | spawned with ignore player 1. `train_block2` sets ignore player **0** and `ai2_dopath … patrol_56b` (guard forever at 7041, no lock-in): it **attacks Konoko** with real melee AI while she practises blocking (she is `chr_invincible` from the end of the throw lesson until the shooting lesson). Trigger volume scripts (`block_path` on exit, `block_path2` on entry) set ignore player 1 and send it back to `patrol_56` (the volume's square is marked on the floor by eight `d_WH_DCTRBND` decals, particles.md R-Decal); `flash_path`/`throw_path` (on exit) return the other two dummies 90 ticks after the player leaves their rooms |
 | `dum_train_shoot` / `…shoot2` (8703, 8756) | team **Konoko**, no job, die `droid1_gone` / `droid2_gone` | spawned passive + invincible. After the 18 glass targets break (`env_broken(3001, 3018) eq 18`) the phase rifle appears; then shoot: invincible 0, passive 0, `ai2_dopath patrol_train_shoot` (lock-in, loop MoveThroughFlag 7009 ↔ 7010): a target running back and forth. Its death starts shoot2 on 7007 ↔ 7008; shoot2's death ends the training |
@@ -501,7 +544,8 @@ start outside every room.
   blocking points wait; guard with 0 frames waits forever; Loop/LoopFrom jump; ForkScript (21) waits for
   `patrolscriptNNNN`, CallScript (20) does not; IgnorePlayer (22) is the lock-in flag. `ai2_dopath` replaces the
   current state, `ai2_setjobstate` makes it the job; a finished non-job path returns to the job, a finished job
-  path leaves the character idle. Passive characters refuse `ai2_dopath`.
+  path leaves the character idle (still locked in if the flag was set: §6.1, assumed). Passive characters refuse
+  `ai2_dopath`.
 - **R-Move (5a):** between points the character walks (or runs, by the movement mode; by-alert-level = walk;
   creep = crouch walk; *_noaim = without weapon aim) straight at the target with the normal character controller,
   sliding along walls. **Stuck rule:** no progress of 2 units in 120 ticks counts as a path-finding failure; after 4
