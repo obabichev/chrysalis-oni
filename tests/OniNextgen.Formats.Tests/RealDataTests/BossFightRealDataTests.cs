@@ -84,22 +84,21 @@ public class BossFightRealDataTests(ITestOutputHelper output)
     }
 
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
-    public void Nothing_in_level_8_calls_his_jet_functions()
+    public void Level_8s_volumes_call_his_jet_functions()
     {
-        // ai.md §4.6: the four functions that call ai2_barabbas_retrievegun have no caller in scripts, volumes or placements.
+        // ai.md §4.6: the only callers of the four functions (and so of ai2_barabbas_retrievegun) are trigger volumes.
         string[] jets = { "BarabasNorth", "BarabasSouth", "BarabasEast", "BarabasWest" };
-        foreach (var (_, folder) in RealData.DataSets())
+        foreach (var (set, folder) in RealData.DataSets())
         {
             using var data = GameData.Open(folder);
             using var level = LevelDataLoader.Load(data, 8, Armory.Load(data));
             var functions = level.Scripts!.Files.SelectMany(f => f.Functions).ToList();
-            Assert.All(jets, j => Assert.Contains(functions, f => f.Name == j));
             var calls = functions.SelectMany(f => TriggerVolumeRealDataTests.Calls(f.Body)).Select(c => c.Name).ToHashSet(StringComparer.Ordinal);
             Assert.DoesNotContain(calls, jets.Contains);
-            foreach (var p in level.Placements)
-                Assert.DoesNotContain(new[] { p.Scripts.Spawn, p.Scripts.Die, p.Scripts.Combat, p.Scripts.Alarm, p.Scripts.Hurt, p.Scripts.Defeated, p.Scripts.OutOfAmmo, p.Scripts.NoPath }, jets.Contains);
-            foreach (var v in level.Objects.Records.TriggerVolumes)
-                Assert.DoesNotContain(new[] { v.Entry, v.Inside, v.Exit }, jets.Contains);
+            var volumes = level.Objects.Records.TriggerVolumes.Where(v => jets.Contains(v.Entry) || jets.Contains(v.Inside) || jets.Contains(v.Exit)).ToList();
+            foreach (var v in volumes)
+                output.WriteLine($"{set} {v.Name} id {v.VolumeId} parent {v.ParentId} corner {v.Corner} rot {v.Rotation} size {v.Size} entry {v.Entry} inside {v.Inside} exit {v.Exit} team {v.TeamMask:X} flags {v.Flags}");
+            Assert.All(jets, j => Assert.Contains(volumes, v => v.Entry == j));
         }
     }
 

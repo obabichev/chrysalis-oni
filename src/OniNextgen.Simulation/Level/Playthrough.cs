@@ -31,6 +31,7 @@ namespace OniNextgen.Simulation;
 /// the same watch over <see cref="ScriptedBrains.Attackers"/> (the scripted AIs attacking the character hand to hand
 /// now) being at most N.</item>
 /// <item><c>input SCRIPT</c>: an <see cref="InputScript"/> fragment, directions relative to her facing when it starts.</item>
+/// <item><c>place NAME X Y Z</c>: the character goes to that point at once (as a teleport).</item>
 /// <item><c>brawl character NAME for TICKS</c>: she fights it with blows only until it is dead, defeated or a cutscene begins; the time running out fails the run.</item>
 /// <item><c>shoot character NAME for TICKS</c>: she aims and fires at the character as long as she has rounds, as at a pane.</item>
 /// <item><c>turn DEGREES</c>: the mouse turns the camera (positive: left) until the next input step; while the scripts
@@ -113,7 +114,7 @@ public sealed class Playthrough
     /// <summary>She counts as having fallen off when this far below what she fights.</summary>
     private const float BrawlFall = 40;
 
-    private enum Kind { Wait, Input, Console, Goto, Use, Skip, Dismiss, Turn, Shoot, ShootAt, Hold, Drive, Brawl }
+    private enum Kind { Wait, Input, Console, Goto, Use, Skip, Dismiss, Turn, Shoot, ShootAt, Hold, Drive, Brawl, Place }
 
     private sealed record Step(int Line, string Stage, Kind Kind, string[] Args, int Timeout, InputScript? Input = null)
     {
@@ -265,6 +266,9 @@ public sealed class Playthrough
                         break;
                     case "turn" when words.Length == 2 && float.TryParse(words[1], NumberStyles.Float, CultureInfo.InvariantCulture, out _):
                         steps.Add(new Step(n, stage, Kind.Turn, new[] { words[1] }, 0));
+                        break;
+                    case "place" when words.Length == 5 && words[2..].All(w => float.TryParse(w, NumberStyles.Float, CultureInfo.InvariantCulture, out _)):
+                        steps.Add(new Step(n, stage, Kind.Place, words[1..], 0));
                         break;
                     case "brawl" when words.Length == 5 && words[1] == "character" && words[3] == "for" && Int(words[4]) > 0:
                         steps.Add(new Step(n, stage, Kind.Brawl, new[] { words[2] }, Int(words[4])));
@@ -426,6 +430,12 @@ public sealed class Playthrough
                     _yaw += float.Parse(step.Args[0], CultureInfo.InvariantCulture) * MathF.PI / 180;
                     Advance();
                     break;
+                case Kind.Place:
+                    if (world.Characters.Find(BslValue.Of(step.Args[0])) is not { } placed) return Fail(step, $"no character {step.Args[0]}");
+                    placed.Fighter.Controller.Teleport(new Vector3(float.Parse(step.Args[1], CultureInfo.InvariantCulture),
+                        float.Parse(step.Args[2], CultureInfo.InvariantCulture), float.Parse(step.Args[3], CultureInfo.InvariantCulture)));
+                    Advance();
+                    break;
                 case Kind.Brawl:
                     // Blows only, as a player with no gun would: she runs at it, punches and kicks in turn, getting up as she can.
                     // Done when it is dead or down to the 1 health an unkillable one keeps, or its cutscene has begun.
@@ -549,6 +559,7 @@ public sealed class Playthrough
         Kind.Goto => "goto " + string.Join(' ', step.Args),
         Kind.Turn => "turn " + step.Args[0],
         Kind.ShootAt => $"shoot character {step.Args[0]} for {step.Timeout}",
+        Kind.Place => $"place {string.Join(' ', step.Args)}",
         Kind.Brawl => $"brawl character {step.Args[0]} for {step.Timeout}",
         Kind.Shoot => $"shoot glass {step.Args[0]} {step.Args[1]}",
         Kind.Hold when step.Args[1] == "friendlyfire" => $"hold {step.Args[0]} friendlyfire none for {step.Timeout}",

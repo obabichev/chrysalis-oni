@@ -1,12 +1,19 @@
-# Level 8's jet functions for scripts/ai-check.sh (demo D5, ai.md §4.6): nothing in the level calls them, so this is the one
-# place they run, from save point 4. BarabasNorth flies him off (he stays where it leaves him, out of the fight) and its
-# ai2_barabbas_retrievegun leaves him armed.
+# Level 8's jet return for scripts/ai-check.sh (demo D5, ai.md §4.6), from save point 4: four sides of trigger volumes about
+# 115 units under the roof catch him when he falls off it; each runs its Barabas* function, which brings him back by film
+# and jet with his cannon (ai2_barabbas_retrievegun). He is put just above the south volume, as if he had just gone over.
 
 stage opening
 wait input within 1200
-console ai2_passive barabus 1
+console chr_set_health 0 90000
+console playback 0 HeliOutroKonoko01
+console playback barabus HeliOutroBoss01
+console ai2_attack barabus 0
 
-stage jet
-console BarabasNorth barabus
+stage he falls off and jets back
+place barabus 150 660 330
+wait function BarabasSouth within 300
 wait ticks 400
 wait gun barabus armed within 60
+
+stage he is back in the fight
+wait gun barabus fired within 1800

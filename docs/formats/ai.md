@@ -365,7 +365,7 @@ level scripts use it (**assumed** = inferred, to be checked against the original
 | `ai2_forget c [t]` | 12, 14 | one argument only: AIs told to forget after a fight or a teleport | forgets everything (`AiBrain.ForgetAll`: contacts and forced target go, back to the job, alert falls as usual); with t only t (**assumed**) |
 | `ai2_idle c` | AE 14 only (a mod) | a fix for fallen guards, before a `ai2_movetoflag` | the current state becomes standing idle (no path, no following); the job is kept (**assumed**) |
 | `ai2_neutralbehavior c name` | 9, 11 | always `none`, before sending the neutral on a run | `scripted-characters.md` §8.3 |
-| `ai2_barabbas_retrievegun` | 8 | Barabas picks up his gun | done (D5, §4.6; **inferred**): his cannon, wherever it lies, comes to his hands; nothing when he holds it or someone carries it. Only in the four functions no data calls |
+| `ai2_barabbas_retrievegun` | 8 | Barabas picks up his gun | done (D5, §4.6; **inferred**): his cannon, wherever it lies, comes to his hands; nothing when he holds it or someone carries it. Called by the jet functions of level 8's volumes |
 
 `ai2_dopath` and fights (5b-3 final review I2) [L]: the original's `ai2_dopath` leaves the AI's current state —
 combat, a pursuit, an alarm run — for the path, keeping its knowledge (`ai2_makeignoreplayer` only filters new events
@@ -949,8 +949,9 @@ Tags: [D] data, [S] the level scripts, **inferred** from names and uses, **ours*
 
 **Scripts [S].** Level 3: Barabus is Unkillable with Defeated `rocket` (no boss shield): at 1 health the jet scene runs (`BARABstunned`, `BARABrocket`, `BARABlev3_rocket`) and he is deleted, opening the floor volumes. Level 8: `chr_boss_shield`, Die `final`, which wins. Level 12: OutroNinja boss shield, Unkillable, Defeated `outro`. Level 19: Muro 500 health, boss shield, Die `check_death2` → `Outro`; or Mutant Muro, boss shield, Die `Outro`.
 
+**His jet return [D, S].** Level 8 has five trigger volumes (`BarabasNorth`, `BarabasSouth`, `BarabasEast`, `BarabasWest`, `BarabasSouth_copy`) in a ring about 115 units under the roof, team mask FFFFFF04, Y 623–654: the height at which a fall from the roof (756) has hurt but not killed (lethal from 135, R-FallDamage). Entering one runs its function: `playback` to its film, `ai2_barabbas_retrievegun`, `chr_envanim` and `BARABnorth` (or the side's: the jet, Invulnerable, in the rifle varient). So he comes back from going over the edge, cannon in hand; `boss8jet.txt` runs it. `ai2_barabbas_retrievegun` is called nowhere else. **Inferred**: the command brings his own cannon from wherever it lies (his dropped w11 never fades, NoFade); held already or carried off by someone: nothing. Level 3 has no such volumes: there his jet is the `rocket` scene only.
+
 **What the data has and nothing uses.**
-- `BarabasNorth`, `South`, `East`, `West` in level 8 (a film, `chr_envanim` box, `BARABnorth` and the like: he jets in with `ai2_barabbas_retrievegun`) have no caller in any script, volume or placement in the level data read through our loader. They are built and run if called (`boss8.txt` runs one), but in play his jet shows only in level 3's scene. Option: call one when he loses his cannon (modern; not built).
 - `BARABpowerup` and `BARABpowerup_start` (type Powerup, recharge sound): no script or placement sets them off; he has InfiniteAmmo. Not built.
 - `MUTCOMcrouch_bk` with `w14_muro_e01` (body lightning, no damage in its particles): no MELE move asks for it. `NinjaInvisible`: no animation. `CantTouchThis` (ONCC, `mutantmuro` alone): the name is all there is; read nowhere.
 - `ai2_boss_battle` stays unread (§3.2): the script's own comment says it sets target selection for the group battle, and no file says how.

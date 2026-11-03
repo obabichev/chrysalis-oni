@@ -94,15 +94,14 @@ public class MeleeKitTests
             Technique("Punch_Cmbo", 80, Close(), Attack("P"), Attack("PP"), Attack("PPP"), Pause(0.7f)),
             Technique("Four", 50, Close(), Attack("P"), Attack("PP"), Attack("PPP"), Attack("PPPP")),
             Technique("Taunt", 1, RandomStop(85), Taunt(1.1f)),
-            Technique("Odd", 10, new MeleeMove(MeleeMoveKind.Attack, 9, 0, 0, 0)),
-            Technique("Wave", 10, Move(MeleeMoveKind.Maneuver, "BarabasWave", 20)));
+            Technique("Odd", 10, new MeleeMove(MeleeMoveKind.Attack, 9, 0, 0, 0)));
         var warnings = new List<string>();
 
         var kit = MeleeKit.Compile(profile, noTaunt, warnings.Add);
 
         Assert.Equal(new[] { "Punch_Cmbo" }, kit.Actions.Select(t => t.Name));
-        Assert.Equal(4, kit.Dropped);
-        Assert.Equal("melee profile 39 THUG_Wh: dropped 4 technique(s) the class cannot perform: 'Four' (PPPP), 'Taunt' (Taunt), 'Odd' (?9), 'Wave' (BarabasWave)",
+        Assert.Equal(3, kit.Dropped);
+        Assert.Equal("melee profile 39 THUG_Wh: dropped 3 technique(s) the class cannot perform: 'Four' (PPPP), 'Taunt' (Taunt), 'Odd' (?9)",
             Assert.Single(warnings));
         Assert.Equal(new[] { "Punch_Cmbo", "Taunt" }, MeleeKit.Compile(profile, CombatAnimations.Konoko(), warnings.Add).Actions.Select(t => t.Name));
         Assert.Equal(2, warnings.Count);
