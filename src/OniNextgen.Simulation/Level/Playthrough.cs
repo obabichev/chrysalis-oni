@@ -46,6 +46,9 @@ namespace OniNextgen.Simulation;
 /// <see cref="ShotInterval"/> ticks until none is intact or the magazine is empty.</item>
 /// <item><c>use</c>: Ctrl for two ticks. <c>skip</c>: waits (as a wait) until a skip is offered, then skips the span
 /// (<see cref="Cutscene.RequestSkip"/>, <see cref="LevelWorld.RunSkip"/>). <c>dismiss</c>: closes a modal screen.</item>
+/// <item><c>drive [within TICKS]</c> (demo roadmap D2, the level completion harness): the <see cref="ObjectiveDriver"/>
+/// plays the level toward its end (default limit <see cref="DriveTimeout"/> ticks), then the next level's opening;
+/// a stall ends the step too (the run finishes; <see cref="Driver"/> says how it went).</item>
 /// </list>
 /// The host calls <see cref="Next"/> before every world step (a level reached by <c>win</c> is a new world; the run
 /// goes on in it) and uses the input it returns (null: none).
@@ -54,6 +57,9 @@ public sealed class Playthrough
 {
     /// <summary>How long a wait (or a skip waiting for its span) may take, in ticks, unless it says <c>within</c>.</summary>
     public const int DefaultTimeout = 3600;
+
+    /// <summary>How long a <c>drive</c> may play its level, in ticks, unless it says <c>within</c> (30 minutes of game time).</summary>
+    public const int DriveTimeout = 108000;
 
     /// <summary><c>shoot</c>: ticks between trigger pulls (a semi-automatic pistol fires once per pull).</summary>
     public const int ShotInterval = 20;
@@ -87,7 +93,7 @@ public sealed class Playthrough
         "unaware", "suspicious", "alerted", "lull", "low", "medium", "high", "combat", "job", "glance", "pursuit", "panic",
     };
 
-    private enum Kind { Wait, Input, Console, Goto, Use, Skip, Dismiss, Turn, Shoot, Hold }
+    private enum Kind { Wait, Input, Console, Goto, Use, Skip, Dismiss, Turn, Shoot, Hold, Drive }
 
     private sealed record Step(int Line, string Stage, Kind Kind, string[] Args, int Timeout, InputScript? Input = null)
     {
@@ -186,6 +192,12 @@ public sealed class Playthrough
         }
     }
 
+    /// <summary>The <c>drive</c> step's player (null until a drive step runs).</summary>
+    public ObjectiveDriver? Driver { get; private set; }
+
+    /// <summary>The last level was won and the game ended (the host has no next level): a running drive finishes.</summary>
+    public void GameEnded() => Driver?.GameEnded();
+
     /// <summary>The level the run started in.</summary>
     public int FirstLevel { get; private set; }
 
@@ -245,6 +257,9 @@ public sealed class Playthrough
                     case "hold" when words.Length == 8 && words[2..5] is ["attackers", "at", "most"] && Int(words[5]) >= 0 && words[6] == "for"
                                      && Int(words[7]) > 0:
                         steps.Add(new Step(n, stage, Kind.Hold, new[] { words[1], words[2], words[5] }, Int(words[7])));
+                        break;
+                    case "drive":
+                        steps.Add(new Step(n, stage, Kind.Drive, Array.Empty<string>(), words.Length == 1 ? DriveTimeout : TimeoutOf(words, 1)));
                         break;
                     case "dismiss" when words.Length == 1:
                         steps.Add(new Step(n, stage, Kind.Dismiss, Array.Empty<string>(), 0));
@@ -356,6 +371,15 @@ public sealed class Playthrough
                     break;
                 case Kind.Dismiss:
                     world.DismissModal();
+                    Advance();
+                    break;
+                case Kind.Drive:
+                    Driver ??= new ObjectiveDriver(step.Timeout) { DataSet = DataSet };
+                    int start = world.Tick;
+                    var driven = Driver.Next(world, _yaw);
+                    _ticks += Math.Max(0, world.Tick - start);   // a skip ran ticks
+                    Status = $"{step}: drive: {Driver.Activity}";
+                    if (!Driver.Done) return driven;
                     Advance();
                     break;
                 case Kind.Shoot:

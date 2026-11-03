@@ -434,7 +434,8 @@ Also related: `gl_fog_start_changeto 0.92 60` (level 2 command, smooth fog chang
 (both levels). Other levels also assign `marketing_line_off`, `chr_big_head`, `unstoppable`, `ai2_boss_battle`,
 `ai2_ignore_player`, `gl_fog_end`. Default values after a level load are on BSL:Variables [W]. Assigning to a name
 that is a command (`ai2_allpassive = 1`, compound and lab) or undeclared (`end_counter`, `final_count` in neuro) only
-prints an error [L, D].
+prints an error [L, D] Our interpreter still ends the task there, so lab's `outro` never reaches `win`
+(level-completion.md, blocker B2).
 
 ## 10. Oddities found in the data [D]
 
