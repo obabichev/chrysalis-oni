@@ -841,8 +841,8 @@ repository. Rules: docs/formats/ai.md §4.1, §4.3, §4.4, §4.5, §7, docs/form
   repository (`screenshots/m5b4/t12-charge-*`). The labels sit over the help text as in earlier milestones.
 
 ## Findings
-- Headless, both sets: 8 `range-ai` lines ok: striker level 1 CMBT 0: 47 pulls, 1 dodge, 58 shot damage on her; striker level 2 CMBT 6: 42 pulls, 1 dodge, 197; striker
-  level 3 CMBT 2: 47 pulls, 1 dodge, 88; comguy level 2 CMBT 0: 41 pulls, 2 dodges, 200 (she dies).
+- Headless, both sets: 8 `range-ai` lines ok, in 820 ticks with her firing back: striker level 1 CMBT 0: 47 pulls, 2 dodges, 158 shot damage on her; striker level 2 CMBT 6: 44 pulls, 1 dodge, 169; striker
+  level 3 CMBT 2: 46 pulls, 2 dodges, 177; comguy level 2 CMBT 0: 44 pulls, 2 dodges, 189.
 - ai-check: `WH_Striker_D` 10 shots, 16 hits; `Alarm_Bay4_Striker_1` 3 shots, a reload, a charge, its level alarm run; `ambush_striker_1` 15 shots, 2-3 hits in a 230-unit charge; level 3 `Floor1_Striker_10`
   60 shots, 47 hits, 2 dodges, no friendlyfire.
 - Standing still at Normal in level 3: 8.8 s under one w2_sap gunman from 33 units, 4.9 s under two. Her 200 health against the feel test: the first thing to judge.
