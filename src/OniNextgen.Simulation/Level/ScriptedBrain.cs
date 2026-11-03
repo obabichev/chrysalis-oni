@@ -1131,7 +1131,7 @@ public sealed class ScriptedBrains : ILevelSystem
         var brain = (ScriptedBrain)c.Brain;
         var on = _onPlayer.GetValueOrDefault(c.Fighter);
         return $"gunstat {c.Name} pulls {brain.Gun.Pulls} shots {brain.ShotsFired} hits {on.Hits} damage {on.Damage} " +
-               $"dodges {brain.Dodge.Dodges} alarms {brain.AlarmRuns} mode {brain.FightMode?.ToString() ?? "-"}";
+               $"dodges {brain.Dodge.Dodges} alarms {brain.AlarmRuns} mode {brain.FightMode?.ToString() ?? "-"} boss {brain.Boss.Thunderbolts}/{brain.Boss.Fireballs}/{brain.Boss.Teleports} ({brain.Boss.TeleportWhy})";
     }
 
     /// <summary>The guns AIs run for (ruling "The no-gun chain"): no other AI chases one.</summary>

@@ -455,7 +455,9 @@ public sealed class Playthrough
                     _yaw = MathF.Atan2(-toFoe.X, -toFoe.Y);
                     bool near = toFoe.Length() <= BrawlReach;
                     int beat = _stepTicks++ % 96;
-                    return new PlayerInput(!near || beat % 40 == 0 ? 1 : 0, 0, _yaw, Punch: near && beat % 16 < 2 && beat < 48,
+                    // Lying, a held key does nothing: the get-up takes a press.
+                    bool lying = Reactions.StanceOf(brawler.Controller) == Stance.Fallen;
+                    return new PlayerInput((lying ? beat % 20 < 4 : !near || beat % 40 == 0) ? 1 : 0, 0, _yaw, Punch: near && beat % 16 < 2 && beat < 48,
                         Kick: near && beat % 16 < 2 && beat >= 48, FaceCamera: true);
                 case Kind.ShootAt:
                     if (_stepTicks >= step.Timeout || world.Characters.Find(BslValue.Of(step.Args[0])) is not { Fighter.Alive: true } aimed || world.Player is not { } she

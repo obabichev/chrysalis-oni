@@ -34,7 +34,7 @@ public sealed class BossMoves(Random random)
     private enum Move { None, Thunderbolt, Fireball, TeleportIn, TeleportOut }
 
     private Move _move;
-    private int _readyAt, _moveAt, _waitingSince = -1;
+    private int _readyAt, _teleportAt, _moveAt, _waitingSince = -1;   // the thunderbolt or fireball, and the teleport, on clocks of their own
     private int _transitions;
 
     /// <summary>What it is doing, for the overlay.</summary>
@@ -44,6 +44,9 @@ public sealed class BossMoves(Random random)
     public int Thunderbolts { get; private set; }
     public int Fireballs { get; private set; }
     public int Teleports { get; private set; }
+
+    /// <summary>Why the last teleport did not start: blocked by its clock, the line, or having nowhere to land (the check's status line).</summary>
+    public string TeleportWhy { get; private set; } = "-";
 
     /// <summary>Whether a special attack is under way; its intent keeps it facing the target.</summary>
     public CombatIntent? Going(Fighter self, Fighter target, int tick)
@@ -84,8 +87,8 @@ public sealed class BossMoves(Random random)
     /// <summary>The thunderbolt when it is ready and the line to the target is clear; null: not now.</summary>
     public CombatIntent? Thunderbolt(CombatWorld world, Fighter self, Fighter target, int tick)
     {
-        if (!Ready(world, self, target, tick, T.MuroThunderbolt)) return Settle(self, target, tick);
-        if (self.Controller.TryStart(T.MuroThunderbolt) is null) return Settle(self, target, tick);
+        if (!Ready(world, self, target, tick, T.MuroThunderbolt, _readyAt)) return Settle(self, target, tick, _readyAt);
+        if (self.Controller.TryStart(T.MuroThunderbolt) is null) return Settle(self, target, tick, _readyAt);
         // The start plays out; then only the loop plays until the hold ends, and the stop follows as a stand from its state.
         self.Controller.Hold(self.Controller.Animation.FrameCount + ThunderboltHold, T.MuroThunderbolt);
         Begin(self, Move.Thunderbolt, tick, self.Controller.Animation.FrameCount + ThunderboltHold + ThunderboltRest);
@@ -97,8 +100,8 @@ public sealed class BossMoves(Random random)
     /// <summary>The fireball when it is ready and the line to the target is clear; null: not now.</summary>
     public CombatIntent? Fireball(CombatWorld world, Fighter self, Fighter target, int tick)
     {
-        if (!Ready(world, self, target, tick, T.NinjaFireball)) return Settle(self, target, tick);
-        if (self.Controller.TryStart(T.NinjaFireball) is null) return Settle(self, target, tick);
+        if (!Ready(world, self, target, tick, T.NinjaFireball, _readyAt)) return Settle(self, target, tick, _readyAt);
+        if (self.Controller.TryStart(T.NinjaFireball) is null) return Settle(self, target, tick, _readyAt);
         Begin(self, Move.Fireball, tick, FireballRest);
         Fireballs++;
         Activity = "fireball";
@@ -108,10 +111,19 @@ public sealed class BossMoves(Random random)
     /// <summary>The teleport when it is ready and has somewhere to land; null: not now.</summary>
     public CombatIntent? Teleport(CombatWorld world, Fighter self, Fighter target, int tick)
     {
-        if (!Ready(world, self, target, tick, T.TeleportIn) || Landing(self, target) is null || Standing(self, T.TeleportOut) is null)
-            return Settle(self, target, tick);
+        if (!Ready(world, self, target, tick, T.TeleportIn, _teleportAt))
+        {
+            TeleportWhy = $"not ready: clock {tick >= _teleportAt} floor {self.Controller.OnFloor} bearing {self.BearingTo(target):F2} line {LineOfSight.Clear(world.Level, self, target)}";
+            return Settle(self, target, tick, _teleportAt);
+        }
+        if (Landing(self, target) is null || Standing(self, T.TeleportOut) is null)
+        {
+            TeleportWhy = "nowhere to land";
+            return null;   // no use standing for it
+        }
         self.Controller.PlayScripted(Standing(self, T.TeleportIn)!, TeleportFrames + 1, -1);
-        Begin(self, Move.TeleportIn, tick, TeleportRest);
+        Begin(self, Move.TeleportIn, tick, 0);
+        _teleportAt = tick + TeleportRest;
         Teleports++;
         Activity = "teleport";
         return Stand(self, target);
@@ -121,23 +133,23 @@ public sealed class BossMoves(Random random)
     {
         _move = move;
         _moveAt = tick;
-        _readyAt = tick + rest;
+        if (rest > 0) _readyAt = tick + rest;
         _waitingSince = -1;
         _transitions = self.Controller.Transitions;
     }
 
     /// <summary>Ready by its clock, on the floor with the animation in its set, its target in clear view.</summary>
-    private bool Ready(CombatWorld world, Fighter self, Fighter target, int tick, T type) =>
-        tick >= _readyAt && self.Controller.OnFloor && Standing(self, type) is not null && self.BearingTo(target) <= Weapon.MaxAimTurn
+    private bool Ready(CombatWorld world, Fighter self, Fighter target, int tick, T type, int readyAt) =>
+        tick >= readyAt && self.Controller.OnFloor && Standing(self, type) is not null && self.BearingTo(target) <= Weapon.MaxAimTurn
         && LineOfSight.Clear(world.Level, self, target);
 
     /// <summary>
     /// Ready but moving or mid-animation, it stops and turns for a moment before the cast (not while the clock still runs
     /// or the way is blocked: then the melee body takes the tick and brings it closer).
     /// </summary>
-    private CombatIntent? Settle(Fighter self, Fighter target, int tick)
+    private CombatIntent? Settle(Fighter self, Fighter target, int tick, int readyAt)
     {
-        if (tick < _readyAt || !self.Controller.OnFloor)
+        if (tick < readyAt || !self.Controller.OnFloor)
         {
             _waitingSince = -1;
             return null;
@@ -186,6 +198,7 @@ public sealed class BossMoves(Random random)
     {
         h.Add((int)_move);
         h.Add(_readyAt);
+        h.Add(_teleportAt);
         h.Add(_moveAt);
         h.Add(_waitingSince);
         h.Add(Thunderbolts);
