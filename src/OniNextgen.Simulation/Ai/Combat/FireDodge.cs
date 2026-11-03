@@ -40,9 +40,9 @@ public sealed class FireDodge(OnccAi ai, Random random)
         var body = LineOfSight.Pelvis(self);
         FireThreat? best = null;
         float bestDistance = float.MaxValue;
-        foreach (var p in world.Particles.Particles)
+        foreach (var p in world.Particles.WithAiRadius)
         {
-            if (!p.Alive || p.IsSlot || p.Class.Data.AIDodgeRadius <= 0 || p.Owner is not { } owner || owner == self || !hostile(owner)) continue;
+            if (!p.Alive || p.Class.Data.AIDodgeRadius <= 0 || p.Owner is not { } owner || owner == self || !hostile(owner)) continue;
             var to = p.Position + p.Velocity * LookaheadTicks;
             if (Closest(p.Position, to, body) > p.Class.Data.AIDodgeRadius + BodyRadius) continue;
             float d = Vector3.Distance(p.Position, body);
@@ -51,8 +51,9 @@ public sealed class FireDodge(OnccAi ai, Random random)
         if (best is not null) return best;
         foreach (var f in world.Fighters)
         {
-            if (f == self || !f.Alive || !hostile(f) || f.Weapon is not { } w || w.Phase is not (WeaponPhase.Firing or WeaponPhase.Warmup)
-                || f.Barrel() is not { } barrel) continue;
+            // The weapon first: most fighters are not firing, and this runs for every AI every tick.
+            if (f == self || !f.Alive || f.Weapon is not { } w || w.Phase is not (WeaponPhase.Firing or WeaponPhase.Warmup)
+                || !hostile(f) || f.Barrel() is not { } barrel) continue;
             var mode = w.Class.Data.FiringModes[0];
             var rel = body - barrel.Origin;
             float along = Vector3.Dot(rel, barrel.Direction);
@@ -115,14 +116,14 @@ public sealed class FireDodge(OnccAi ai, Random random)
     public IReadOnlyList<Particle> NewAlerts(CombatWorld world, Fighter self, Func<Fighter, bool> perceives)
     {
         var body = LineOfSight.Pelvis(self);
-        var found = new List<Particle>();
-        foreach (var p in world.Particles.Particles)
+        List<Particle>? found = null;
+        foreach (var p in world.Particles.WithAiRadius)
         {
-            if (!p.Alive || p.IsSlot || p.Class.Data.AIAlertRadius <= 0 || p.Owner is not { } owner || owner == self || !perceives(owner)) continue;
-            if (Vector3.Distance(p.Position, body) <= p.Class.Data.AIAlertRadius && _alerted.Add(p.Id)) found.Add(p);
+            if (!p.Alive || p.Class.Data.AIAlertRadius <= 0 || p.Owner is not { } owner || owner == self || !perceives(owner)) continue;
+            if (Vector3.Distance(p.Position, body) <= p.Class.Data.AIAlertRadius && _alerted.Add(p.Id)) (found ??= new List<Particle>()).Add(p);
         }
-        if (_alerted.Count > 256) _alerted.IntersectWith(world.Particles.Particles.Where(p => p.Alive).Select(p => p.Id));
-        return found;
+        if (_alerted.Count > 256) _alerted.IntersectWith(world.Particles.WithAiRadius.Where(p => p.Alive).Select(p => p.Id));
+        return found ?? (IReadOnlyList<Particle>)Array.Empty<Particle>();
     }
 
     private static float Closest(Vector3 a, Vector3 b, Vector3 p)
