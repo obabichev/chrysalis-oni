@@ -498,7 +498,7 @@ public partial class Main : Node3D
             foreach (var issue in level.Issues.Concat(characters.Issues)) GD.PushWarning(issue.Message);
             _overlay.SetLevel(level, totalMs);
             if (_args.ExitAfterLoad) GetTree().Quit(issues == 0 ? 0 : 3);
-            else if (_args.ScriptedPlay || _args.Playthrough is not null) { }   // the screenshot or the check follows when the run ends
+            else if (_args.ScriptedPlay || _args.Playthrough is not null || _args.Drive is not null) { }   // the screenshot or the check follows when the run ends
             else if (_args.Screenshot is not null) _screenshotCountdown = _args.SettleFrames; // let rendering settle first
         }
         catch (Exception ex)
@@ -610,6 +610,17 @@ public partial class Main : Node3D
                 Fail($"Bad --playthrough: {ex.Message}");
                 return;
             }
+        }
+        if (fromArgs && _args.Drive is { } which)
+        {
+            // The level completion harness (demo roadmap D2): its start save point, a continue where the scripts save
+            // it when none is stored, and a one-step run whose drive plays the level.
+            savePoint = ObjectiveDriver.StartSavePoint(data, which);
+            if (savePoint > 0 && ActiveCheckpoints.Get(data.Number, savePoint) is null
+                && ObjectiveDriver.SaveContinue(data, savePoint) is { } saved)
+                ActiveCheckpoints.Put(saved);
+            _playthrough = Playthrough.Parse("stage drive\ndrive");
+            _playthrough.DataSet = data.Edition == DataEdition.AnniversaryEdition ? "ae" : "vanilla";
         }
         InputScript? script = null;
         if (_args.ScriptedPlay && fromArgs)
@@ -791,6 +802,15 @@ public partial class Main : Node3D
         if (_playthrough is null) return;   // a menu run's play step: it watches its playthrough itself
         var run = _playthrough;
         _playthrough = null;
+        if (run.Driver is { } driver)
+        {
+            // The harness's run: its line and what a stall found; the check script judges them (exit 0).
+            foreach (var detail in driver.Details) GD.Print($"levels detail {detail}");
+            _playthroughFailures = run.Failed ? new[] { run.Status } : Array.Empty<string>();
+            _playthroughLine = driver.Line;
+            _playthroughCountdown = DisplayServer.GetName() == "headless" ? 1 : _args.SettleFrames;
+            return;
+        }
         var failures = new List<string>();
         if (!run.Finished) failures.Add(run.Status);
         if (run.Errors > 0) failures.Add($"{run.Errors} script error(s)");
@@ -830,6 +850,13 @@ public partial class Main : Node3D
         if (!_play.Active || _data is null) return;
         int? next = LevelOrder.Next(_levelNumber);
         GD.Print($"level {_levelNumber} won at tick {_play.Level?.Tick ?? 0}; next: {(next is { } n ? $"level {n}" : "none")}");
+        if (next is null && _playthrough?.Driver is not null)
+        {
+            // The harness drove the last level to its end: the game is over (from the menus, the main menu would follow).
+            _playthrough.GameEnded();
+            OnPlaythroughEnded();
+            return;
+        }
         if (next is { } number && _data.LevelNumbers.Contains(number))
         {
             // The slot reaches the next level's start (its Continue), written now, as the next level starts.
@@ -1666,7 +1693,8 @@ public partial class Main : Node3D
     public override void _Process(double delta)
     {
         // Real time, not game time: with --fixed-fps a slow load would otherwise use up the budget in a few seconds.
-        double timeout = BatchTimeoutSeconds + (_args.ScriptCheck ?? 0) + (_args.Playthrough is null && _args.MenuInput is null ? 0 : PlaythroughTimeoutSeconds);
+        double timeout = BatchTimeoutSeconds + (_args.ScriptCheck ?? 0)
+                         + (_args.Playthrough is null && _args.MenuInput is null && _args.Drive is null ? 0 : PlaythroughTimeoutSeconds);
         if (_args.Batch && _batchClock.Elapsed.TotalSeconds > timeout)
         {
             GD.PushError($"batch run did not finish within {timeout} s");

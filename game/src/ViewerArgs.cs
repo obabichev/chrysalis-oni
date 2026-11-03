@@ -56,6 +56,10 @@ namespace OniNextgen.Game;
 /// through the level and on into the next one; the run prints the playthrough line and exits 0 (finished, no script
 /// error, only allow-listed stubs, 60+ FPS with a window) or 9; with --screenshot a finished run saves the picture of
 /// where it stopped instead (a route cut short is a way to picture a moment of the level).
+/// --drive=first|last (demo roadmap D2, implies --play, unattended; scripts/levels-check.sh): the level completion
+/// harness's player (ObjectiveDriver) plays the level from its start (first) or from its highest save_game point (last;
+/// without a stored continue she starts where the scripts save it) to its end and through the next level's opening; the
+/// run prints the "levels level" line and the stall details and exits 0 (the check script judges the line).
 /// Menus (milestone 6): --language=en|ru shows our own text in that language for this run (not saved); --menu=SCREEN
 /// opens that menu screen at start (MenuScreenIds: main, help, confirm-delete, test…; pause and help with --level=N --play
 /// open over Play), e.g. for --screenshot; --dev starts on the developer level picker (Esc in Play toggles it), as every
@@ -83,14 +87,15 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     bool NoIntro = false, bool KeepModals = false, bool Labels = false, string? Playthrough = null, bool NoOverlay = false,
     bool HudHelp = false, bool KeepConsolesOnly = false, bool ClassicFont = false, bool HudMirror = false, bool AiDebug = false,
     bool ShowNavGrid = false, string? Language = null, string? Menu = null, bool Dev = false, Difficulty? Difficulty = null,
-    string? SaveRoot = null, int? Slot = null, bool UnlockAll = false, string? SettingsFile = null, string? MenuInput = null)
+    string? SaveRoot = null, int? Slot = null, bool UnlockAll = false, string? SettingsFile = null, string? MenuInput = null,
+    string? Drive = null)
 {
     /// <summary>--exec: BSL lines and the world tick before which each runs (never null after <see cref="Parse"/>).</summary>
     public IReadOnlyList<(int Tick, string Line)> Exec { get; init; } = Exec ?? Array.Empty<(int, string)>();
 
     /// <summary>Running unattended: never open dialogs, quit with an exit code instead.</summary>
     public bool Batch => ExitAfterLoad || PrintLevels || Screenshot is not null || ScriptedPlay || ScriptCheck is not null
-                         || Playthrough is not null || MenuInput is not null;
+                         || Playthrough is not null || MenuInput is not null || Drive is not null;
 
     /// <summary>
     /// The menus show at start: <c>--menu</c> or <c>--menu-input</c> is given, or nothing else starts the run (no
@@ -117,7 +122,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
         string? screenshot = null, character = null, animation = null, input = null, duel = null, duelAi = null;
         string? range = null, weapon = null, partnerWeapon = null, playthrough = null, language = null, menu = null, saveRoot = null;
         Difficulty? difficulty = null;
-        string? settingsFile = null, menuInput = null;
+        string? settingsFile = null, menuInput = null, drive = null;
         float? aggression = null;
         var exec = new List<(int Tick, string Line)>();
         foreach (var arg in args)
@@ -238,13 +243,15 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 settingsFile = arg["--settings=".Length..];
             else if (arg.StartsWith("--menu-input=", StringComparison.Ordinal) && arg.Length > "--menu-input=".Length)
                 menuInput = arg["--menu-input=".Length..];
+            else if (arg is "--drive=first" or "--drive=last")
+                drive = arg["--drive=".Length..];
         }
         return new ViewerArgs(level, exitAfterLoad, printLevels, camera, screenshot, character, animation, frame, orbit, settle,
-            collision, play || range is not null || scriptCheck is not null || playthrough is not null, input, spawn, look, flipLift,
+            collision, play || range is not null || scriptCheck is not null || playthrough is not null || drive is not null, input, spawn, look, flipLift,
             duel, duelAi, aggression, passive,
             range, weapon, partnerWeapon, partners, freezeOrbit, weaponFade, layOutWeapons, noScripts, scriptTrace, fromSave, scriptCheck,
             exec.Count == 0 ? null : exec, mute, noIntro, keepModals, labels, playthrough, noOverlay, hudHelp, consolesOnly, classicFont, hudMirror,
-            aiDebug, navGrid, language, menu, dev, difficulty, saveRoot, slot, unlockAll, settingsFile, menuInput);
+            aiDebug, navGrid, language, menu, dev, difficulty, saveRoot, slot, unlockAll, settingsFile, menuInput, drive);
     }
 
     private static float[]? ParseFloats(string text, int count)

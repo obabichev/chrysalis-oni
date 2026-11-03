@@ -238,6 +238,17 @@ public class ViewerArgsTests
     }
 
     [Fact]
+    public void A_drive_plays_unattended_from_the_first_or_the_last_save_point()
+    {
+        var args = ViewerArgs.Parse(new[] { "--level=8", "--drive=last" });
+        Assert.Equal("last", args.Drive);
+        Assert.True(args.Play);
+        Assert.True(args.Batch);
+        Assert.Equal("first", ViewerArgs.Parse(new[] { "--level=8", "--drive=first" }).Drive);
+        Assert.Null(ViewerArgs.Parse(new[] { "--level=8", "--drive=middle" }).Drive);
+    }
+
+    [Fact]
     public void Character_all_is_the_smoke_run()
     {
         Assert.True(ViewerArgs.Parse(new[] { "--character=all", "--exit-after-load" }).AllCharacters);

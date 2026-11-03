@@ -47,6 +47,10 @@ public sealed class TriggerVolumeState
         return SegmentHitsBox(feet, top, Object.Size);
     }
 
+    /// <summary>Whether the segment <paramref name="from"/>→<paramref name="to"/> crosses the box (or lies in it).</summary>
+    public bool Crosses(Vector3 from, Vector3 to) =>
+        SegmentHitsBox(Vector3.Transform(from, _toLocal), Vector3.Transform(to, _toLocal), Object.Size);
+
     /// <summary>Whether bit <c>team</c> of the team mask (the parent's for a child, unless <paramref name="own"/>) admits the character.</summary>
     public bool Admits(Fighter fighter, bool own = false) =>
         fighter.Team is >= 0 and < 32 && ((own ? this : Parent ?? this).Object.TeamMask & (1u << fighter.Team)) != 0;
