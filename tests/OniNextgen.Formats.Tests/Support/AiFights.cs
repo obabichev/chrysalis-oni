@@ -55,9 +55,9 @@ internal static class AiFights
     /// </summary>
     internal static (LevelWorld World, Fighter Guard, ScriptedBrain Brain) Gunman(CombatProfile combat, Vector3 at,
         WeaponClass? weapon = null, bool infinite = true, int spares = 0, MeleeProfile? melee = null,
-        BoxCollisionWorld? collision = null, LevelNavigation? navigation = null, bool forced = true)
+        BoxCollisionWorld? collision = null, LevelNavigation? navigation = null, bool forced = true, FighterSetup? setup = null)
     {
-        var (world, guard, brain) = Brawler(melee ?? Brawl, at, collision, combat with { Id = 0 }, CombatDriver.KonokoArmed,
+        var (world, guard, brain) = Brawler(melee ?? Brawl, at, collision, combat with { Id = 0 }, setup ?? CombatDriver.KonokoArmed,
             WeaponClasses.Library(), navigation, forced);
         var w = weapon ?? WeaponClasses.Pistol();
         guard.Arm(new Weapon(w, w.Data.MaxShots, infinite));

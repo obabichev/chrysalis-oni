@@ -446,6 +446,14 @@ inaccuracy (easy 1.2, normal 1, hard 0.6) [D]. Reload when empty; the out-of-amm
 switching: a nearer, more threatening contact (closer than 0.8 × current, or the current one not hit for 150
 ticks) takes over; a gunman that is attacking it in melee is preferred for 90 ticks.
 
+**Target switching (as built 5b-4, `AiBrain.SwitchTarget`).** Every 5 ticks of its clock in combat, unless its target
+is forced, dead or being lost: an AI holding a usable gun turns to the character that hit it in melee within the last
+90 ticks, if it knows that one for certain (our reading of the sentence above: a gunman prefers its melee attacker);
+else a living definite hostile contact of at least its target's priority takes over when it is nearer than 0.8 × the
+target's distance, or merely nearer once this AI has not hurt its target for 150 ticks (our reading of "not hit": hit
+by this AI; hits and shots with damage > 0 count, from when it took this target); the nearest such, then the lower id.
+A switch is no new combat: no startle, no combat script.
+
 **The combat body (as built 5b-4, `ScriptedBrain`, `CombatBands`, `CombatChoice`, `GunAi`; rulings "Bands",
 "Behaviours of the bands", "The melee switch as the original asks it").** Every 5 ticks (and at once for a new target,
 which restarts the bands and the shot group) the AI takes the distance's band — short below the profile's short range,
@@ -475,9 +483,10 @@ block roll is the fighter's block filter; it never blocks by roll while panickin
 Passive (`ai2_passive`, `ai2_allpassive`, a cutscene's passivity) it drops its technique and guard, leaves the fight
 and stands. A new target aborts the technique in progress (shunned 60 ticks) and joins the new target's fight.
 
-**The dead target (as built 5b-3) [L].** An AI whose target dies and that knows no other definite enemy first makes
-sure — only if it holds a loaded gun and does not fight hand to hand: it faces the body for the class's
-DeadMakeSureDelay (90 ticks; the original kept shooting; we aim without firing until 5b-4), then walks to the body
+**The dead target (as built 5b-4) [L].** An AI whose target dies and that knows no other definite enemy first makes
+sure — only if it holds a loaded gun and does not fight hand to hand: for the class's DeadMakeSureDelay (90 ticks) it
+keeps shooting the body as the original did (`GunAi.Hold`, one shot group with its delays, the line of fire applied;
+it faces the body where the gun body has nothing to do), then walks to the body
 (§2.3). An AI that killed its target while fighting hand to hand taunts at the body, when it says its check-body line
 half way through InvestigateBodyDelay: the class's taunt animation with DeadTauntChance % (40), if it stands and its
 class has one; the roll is made either way. The MELE Taunt maneuver says the class's Taunt line by its chance when it
@@ -485,7 +494,10 @@ starts (§9; the taunt animation's AI noise is 5b-1's).
 
 Losing the target: a definite target not seen again degrades after 180 ticks; the AI then waits LostContactDelay
 (180) and enters pursuit **at the target's actual current position** (the engine updates the contact to where the
-target is at that moment, so it does not lose you around a corner). A cloaked target is lost at once. When the
+target is at that moment, so it does not lose you around a corner). **As built (5b-4, `AiBrain.LostSince`):** during
+the delay it stays in combat facing the last known position (activity `lost contact`, the trigger released); seen again
+it fights on, another definite contact is fought at once. "A cloaked target is lost at once" is not built: our fighters
+have no invisibility yet (cloaks are inventory counts only, R-Inventory) and no level 1–4 enemy faces a cloak. When the
 target dies: keep aiming DeadMakeSureDelay (90), taunt with DeadTauntChance (40%), then investigate/return.
 
 ### 4.2 Melee (MELE)

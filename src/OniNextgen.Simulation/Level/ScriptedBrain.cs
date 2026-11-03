@@ -371,8 +371,9 @@ public sealed class ScriptedBrain : IBrain
         Ai.InMelee = false;
         _band = null;
         _fightMode = null;
-        Gun.EndGroup();
+        _switchTarget = null;   // back in combat the body chooses at once
         Gun.WildShotDue = false;
+        if (decision.Activity != "make sure") Gun.EndGroup();   // at the body the shot group goes on: its delays hold
         if (Reactions.StanceOf(self.Controller) == Stance.Fallen)
         {
             _fight.Forced = null;
@@ -382,8 +383,9 @@ public sealed class ScriptedBrain : IBrain
         }
         if (decision.Activity == "make sure" && Ai.DeadTarget is { } dead)
         {
-            Activity = $"make sure {_world.NameOf(dead)}";   // [L] facing the body for the class's DeadMakeSureDelay
-            return new CombatIntent(new MovementIntent(Vector2.Zero, Face: decision.Face));
+            // [L] the original kept shooting the body for the class's DeadMakeSureDelay.
+            Activity = $"make sure {_world.NameOf(dead)}";
+            return (CanShoot(self) ? Gun.Hold(self, dead, _world.Tick) : null) ?? new CombatIntent(new MovementIntent(Vector2.Zero, Face: decision.Face));
         }
         if (decision.MoveTo is { } to)
         {

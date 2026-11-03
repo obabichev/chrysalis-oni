@@ -579,4 +579,46 @@ public class ScriptedBrainTests
         w2.Step();
         Assert.Equal(-1, b2.Gun.GroupTargetId);
     }
+
+    [Fact]
+    public void A_dead_target_is_made_sure_of_with_shots()
+    {
+        // ai.md §4.1 [L]: the original kept shooting the body for DeadMakeSureDelay (90); 5b-3 only aimed.
+        var (world, guard, brain) = AiFights.Gunman(CombatProfile.BuiltIn, new Vector3(30, 0, 60));
+        world.Scripts.Execute("ai2_attack guard pal");
+        // Konoko out of its mind, so the pal's death leaves no other enemy to turn to.
+        world.Scripts.Execute("ai2_makeignoreplayer guard 1");
+        world.Scripts.Execute("ai2_forget guard 0");
+        AiFights.RunUntil(world, () => guard.Weapon!.ShotsFired > 0, 300);
+        world.Scripts.Execute("chr_set_health pal 0");
+        int before = -1;
+        AiFights.RunUntil(world, () =>
+        {
+            if (brain.Activity == "make sure pal" && before < 0) before = guard.Weapon!.ShotsFired;
+            return before >= 0 && guard.Weapon!.ShotsFired > before;
+        }, OnccAi.Default.DeadMakeSureDelay + 30);
+        Assert.True(before >= 0, "it should make sure of the body");
+    }
+
+    [Fact]
+    public void The_make_sure_shots_keep_the_class_delays_between_pulls()
+    {
+        // One shot group at the body, not restarted every tick: a 30–45 tick wait between pulls holds, so at most
+        // 90 / 30 + 1 pulls in the make-sure's 90 ticks.
+        var slow = new FighterSetup
+        {
+            Name = "konoko", Moves = CombatDriver.KonokoArmed.Moves, Shape = StickHitShape.Instance,
+            Shooter = ShooterStats.Default with { WeaponSkills = Enumerable.Repeat(GunAiTests.Striker, Oncc.WeaponSkillCount).ToArray() },
+        };
+        var (world, guard, brain) = AiFights.Gunman(CombatProfile.BuiltIn, new Vector3(30, 0, 60), setup: slow);
+        world.Scripts.Execute("ai2_attack guard pal");
+        world.Scripts.Execute("ai2_makeignoreplayer guard 1");
+        world.Scripts.Execute("ai2_forget guard 0");
+        AiFights.RunUntil(world, () => guard.Weapon!.ShotsFired > 0, 300);
+        world.Scripts.Execute("chr_set_health pal 0");
+        AiFights.RunUntil(world, () => brain.Activity == "make sure pal", 30);
+        int pulls = brain.Gun.Pulls;
+        AiFights.RunUntil(world, () => brain.Activity != "make sure pal", OnccAi.Default.DeadMakeSureDelay + 5);
+        Assert.InRange(brain.Gun.Pulls - pulls, 1, OnccAi.Default.DeadMakeSureDelay / GunAiTests.Striker.MinShotDelay + 1);
+    }
 }
