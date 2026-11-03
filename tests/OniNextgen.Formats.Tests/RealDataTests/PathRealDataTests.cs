@@ -94,6 +94,66 @@ public class PathRealDataTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>
+    /// <paramref name="name"/> with Konoko standing 30 units in front of where it ends up, on a flat floor, and no order
+    /// to ignore her (the training's first dummy before <c>train_hit_flash</c> reaches its <c>ai2_makeignoreplayer</c>).
+    /// </summary>
+    private static (ScriptedBrain Brain, Fighter Konoko) FacingKonoko(LevelWorld world, BoxCollisionWorld floor, string name, int flagId)
+    {
+        var placement = world.Data.Placements.First(p => p.Name == name);
+        floor.Boxes.Clear();
+        floor.Add(new System.Numerics.Vector3(-10000, placement.Position.Y - 10, -10000), new System.Numerics.Vector3(10000, placement.Position.Y, 10000));
+        var flag = world.Data.Objects.Flags[flagId];
+        var konoko = world.Characters.Find(BslValue.Of("char_0"))!.Fighter;
+        konoko.Invincible = true;
+        konoko.Controller.Teleport(new System.Numerics.Vector3(flag.Position.X + 30 * MathF.Sin(flag.Facing), placement.Position.Y, flag.Position.Z + 30 * MathF.Cos(flag.Facing)));
+        return (Assert.IsType<ScriptedBrain>(world.Characters.Spawn(name)!.Brain), konoko);
+    }
+
+    /// <summary>
+    /// Playtest 5: "the first dummy tried to attack me, then stopped". Its job ends locked in, long before the script's
+    /// order to ignore her: it stays out of a fight all the same (scripted-characters.md §6.1 "Lock-in after the path").
+    /// </summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void The_first_training_dummy_never_turns_on_konoko_after_its_job_path()
+    {
+        foreach (var (set, world, floor) in Worlds(1))
+        {
+            var (brain, _) = FacingKonoko(world, floor, "dum_hit_flash", 7023);
+            Assert.False(brain.IgnorePlayer);
+            Assert.Equal("patrol_dum_hit_flash", brain.Job!.Name);
+            int finished = -1;
+            for (int i = 0; i < 1200; i++)
+            {
+                world.Step();
+                if (finished < 0 && brain.Current is null) finished = i;
+                Assert.Equal((AiState.Job, false), (brain.State, brain.Fighting));
+            }
+            Assert.True(finished >= 0, "its path never ended");
+            output.WriteLine($"{set}: path ended after {finished} ticks, stood locked in for the rest of 1200");
+        }
+    }
+
+    /// <summary>The block lesson's order (ignore 0, <c>patrol_56b</c>) makes the third dummy fight: its lock ends with its path.</summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void The_blocking_dummy_attacks_konoko_once_the_lesson_frees_it()
+    {
+        foreach (var (set, world, floor) in Worlds(1))
+        {
+            var (brain, _) = FacingKonoko(world, floor, "dum_train_block", 7041);
+            brain.IgnorePlayer = true;
+            for (int i = 0; i < 300; i++) world.Step();
+            Assert.Equal((AiState.Job, false, true), (brain.State, brain.Fighting, brain.LockedIn));
+            brain.IgnorePlayer = false;
+            brain.DoPath(world.Data.Characters.PathsByName["patrol_56b"]);
+            brain.SetJobState();
+            int tick = 0;
+            for (; tick < 600 && !brain.Fighting; tick++) world.Step();
+            Assert.True(brain.Fighting, $"{set}: {brain.State} '{brain.Activity}'");
+            output.WriteLine($"{set}: fights after {tick} ticks");
+        }
+    }
+
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
     public void Patrol_train_throw2_guards_300_ticks_then_loops_back_to_the_guard()
     {

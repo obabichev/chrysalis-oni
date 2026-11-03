@@ -62,7 +62,7 @@ public sealed class ScriptedBrain : IBrain
     private readonly LevelWorld _world;
     private readonly SparringBrain _fight;
     private readonly bool _panicAnimations;
-    private bool _currentIsJob, _restart, _arrived, _melee;
+    private bool _currentIsJob, _restart, _arrived, _melee, _lockKept;
     private int _alarmUntil, _switchAt, _routeAt;
     private Fighter? _switchTarget;
     private PathMovementMode _mode;
@@ -129,6 +129,12 @@ public sealed class ScriptedBrain : IBrain
 
     /// <summary>The path being followed (null: idle).</summary>
     public PathFollower? Current { get; private set; }
+
+    /// <summary>
+    /// The IgnorePlayer lock-in holds: the path being followed has it set, or the path that left the AI idle ended with
+    /// it set; another path, a following, a revive or <c>ai2_idle</c> ends that (scripted-characters.md §6.1).
+    /// </summary>
+    public bool LockedIn => Current?.LockedIn ?? _lockKept;
 
     /// <summary>Whether <see cref="Current"/> is the job.</summary>
     public bool OnJob => Current is not null && _currentIsJob;
@@ -212,6 +218,7 @@ public sealed class ScriptedBrain : IBrain
         _melee = false;
         DropErrand();
         Current = null;
+        _lockKept = false;
         _currentIsJob = false;
         Leader = leader;
     }
@@ -226,6 +233,7 @@ public sealed class ScriptedBrain : IBrain
         DropLead();
         Leader = null;
         Current = null;
+        _lockKept = false;
         _currentIsJob = false;
     }
 
@@ -288,7 +296,14 @@ public sealed class ScriptedBrain : IBrain
         EndAlarm();
         if (Current is null) return;
         if (!_currentIsJob && (Job is not null || _jobLeader is not null)) StartJob();
-        else Current = null;
+        else EndInIdle();
+    }
+
+    /// <summary>R-Path: no job to return to: it stands idle, an IgnorePlayer lock-in still set staying on (§6.1).</summary>
+    private void EndInIdle()
+    {
+        _lockKept = Current?.LockedIn == true;
+        Current = null;
     }
 
     /// <summary>R-FILM-PLAY [L]: knocked down during a path's film: back to the job from its first point (idle without one).</summary>
@@ -324,7 +339,7 @@ public sealed class ScriptedBrain : IBrain
         }
         Melee.Passive = false;
         Current?.RunInstant(_world, self);
-        bool lockedIn = Current?.LockedIn == true && ForcedTarget is null;
+        bool lockedIn = LockedIn && ForcedTarget is null;
         var decision = Ai.Think(self, lockedIn, _arrived);
         _arrived = false;
         self.Controller.PanicVarient = decision.State == AiState.Panic && _panicAnimations;
@@ -464,7 +479,7 @@ public sealed class ScriptedBrain : IBrain
                 if (Leader is not null) return Lead(self, Leader);
                 move = Current!.Step(_world, self);
             }
-            else Current = null;
+            else EndInIdle();
         }
         Activity = Current?.Activity ?? "idle";
         return new CombatIntent(move);
@@ -623,6 +638,7 @@ public sealed class ScriptedBrain : IBrain
     private void StartJob()
     {
         Current = null;
+        _lockKept = false;
         if (Job is not null) Follow(Job);
         DropLead();
         Leader = _jobLeader;
@@ -633,6 +649,7 @@ public sealed class ScriptedBrain : IBrain
     {
         DropLead();
         Leader = null;
+        _lockKept = false;
         Current = new PathFollower(path, _world.Data.Objects.Flags) { Mode = _mode };
         Watch(Current);
     }
@@ -810,7 +827,7 @@ public sealed class ScriptedBrains : ILevelSystem
             hasher.Add(brain.Current?.Index ?? -1);
             hasher.Add((int)brain.Mode | (brain.Passive ? 1 << 8 : 0) | (brain.IgnorePlayer ? 1 << 9 : 0) | (brain.Fighting ? 1 << 10 : 0)
                        | (brain.OnJob ? 1 << 11 : 0) | (brain.HandToHand ? 1 << 12 : 0) | (brain.Blind ? 1 << 13 : 0)
-                       | (brain.Deaf ? 1 << 14 : 0));
+                       | (brain.Deaf ? 1 << 14 : 0) | (brain.Current is null && brain.LockedIn ? 1 << 15 : 0));
             hasher.Add(brain.Leader?.Id ?? -1);
             hasher.Add(brain.ForcedTarget?.Id ?? -1);
             hasher.Add(brain.Alarm?.Id ?? -1);

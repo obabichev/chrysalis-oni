@@ -171,6 +171,79 @@ public class ScriptedBrainTests
         Assert.True(brain2.Current!.LockedIn);
     }
 
+    /// <summary>A Syndicate walker with Konoko (invincible) in front of it, where it sees her within a look.</summary>
+    private static (LevelWorld World, ScriptCharacter Walker, ScriptedBrain Brain) FacingKonoko(params PatrolPath[] extra)
+    {
+        var (world, walker, brain) = Patroller(CharacterTeam.Syndicate, extra: extra);
+        world.Scripts.Execute("chr_invincible 0 1");
+        world.Scripts.Execute("chr_teleport 0 5");
+        return (world, walker, brain);
+    }
+
+    private static readonly PatrolPath EndsLocked = Path("ends_locked", 7, new PathPoint(P.IgnorePlayer, Value: 1), new PathPoint(P.MoveAndFaceFlag, Flag: 1));
+
+    [Fact]
+    public void A_job_path_that_ends_locked_in_keeps_the_ai_locked_in_while_it_stands_idle()
+    {
+        // Level 1's dum_hit_flash: its job is IgnorePlayer(1) + MoveAndFaceFlag, and ai2_makeignoreplayer comes only later.
+        var (world, _, brain) = FacingKonoko(EndsLocked);
+        world.Scripts.Execute("ai2_dopath walker ends_locked");
+        world.Scripts.Execute("ai2_setjobstate walker");
+        RunUntil(world, () => brain.Current is null);
+        for (int i = 0; i < 4 * AiVision.LookPeriod; i++)
+        {
+            world.Step();
+            Assert.Equal((AiState.Job, false), (brain.State, brain.Fighting));
+        }
+        Assert.True(brain.LockedIn);
+        Assert.Equal("idle", brain.Activity);
+    }
+
+    [Fact]
+    public void Another_path_ends_a_kept_lock_in_and_so_does_a_forced_target()
+    {
+        var (world, _, brain) = FacingKonoko(EndsLocked, Path("free", 8, new PathPoint(P.Guard, Flag: 1, Frames: 0)));
+        world.Scripts.Execute("ai2_dopath walker ends_locked");
+        world.Scripts.Execute("ai2_setjobstate walker");
+        RunUntil(world, () => brain.Current is null);
+        Run(world, 30);
+        Assert.False(brain.Fighting);
+        world.Scripts.Execute("ai2_dopath walker free");
+        Assert.False(brain.LockedIn);
+        RunUntil(world, () => brain.Fighting, 2 * AiVision.LookPeriod + 2);
+
+        var (world2, _, brain2) = FacingKonoko(EndsLocked);
+        world2.Scripts.Execute("ai2_dopath walker ends_locked");
+        world2.Scripts.Execute("ai2_setjobstate walker");
+        RunUntil(world2, () => brain2.Current is null);
+        Run(world2, 30);
+        world2.Scripts.Execute("ai2_attack walker 0");
+        RunUntil(world2, () => brain2.Fighting, 5);
+    }
+
+    [Fact]
+    public void A_path_that_releases_its_lock_at_the_end_leaves_the_ai_free_to_fight()
+    {
+        // 43 paths of the shipped levels end so (hostage_panic_1, Pod1_Alarm_A, patrol_39 ...).
+        var released = Path("released", 7, new PathPoint(P.IgnorePlayer, Value: 1), new PathPoint(P.MoveAndFaceFlag, Flag: 1), new PathPoint(P.IgnorePlayer, Value: 0));
+        var (world, _, brain) = FacingKonoko(released);
+        world.Scripts.Execute("ai2_dopath walker released");
+        world.Scripts.Execute("ai2_setjobstate walker");
+        RunUntil(world, () => brain.Fighting, 400);
+        Assert.Null(brain.Current);
+    }
+
+    [Fact]
+    public void An_errand_that_ends_locked_in_returns_to_a_job_that_is_not()
+    {
+        // R-Path: the job replaces the errand, and with it its lock (level 13's mini_strike_flee_N, level 3's Lobby_Hurt_TCL_N).
+        var (world, _, brain) = FacingKonoko(EndsLocked);
+        world.Scripts.Execute("ai2_dopath walker ends_locked");
+        Assert.Same(EndsLocked, brain.Current!.Path);
+        RunUntil(world, () => brain.Fighting, 400);
+        Assert.Same(Job, brain.Current!.Path);
+    }
+
     [Fact]
     public void Ai2_dopath_ends_a_fight_and_the_ai_walks_its_path()
     {
