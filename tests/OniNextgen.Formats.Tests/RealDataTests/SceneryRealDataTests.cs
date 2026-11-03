@@ -115,7 +115,11 @@ public class SceneryRealDataTests(ITestOutputHelper output)
                 var library = data.Particles!;
                 foreach (var name in EnvironmentParticles.ClassNames(data.Objects))
                     Assert.True(library.Find(name) is not null || expected[number].Any(w => w.Contains(name + " does not exist")), name);
-                Assert.Equal(expected[number], library.Warnings.Except(data.Armory.Particles.Warnings));   // beyond the weapons' own
+                // Beyond the weapons' own and the characters' melee effects' (R-AnimParticles, R-MeleeImpact).
+                var armory = data.Armory.Particles;
+                var characters = ParticleLibrary.Load(armory.Records, armory.Roots, armory.Impacts,
+                    data.Classes.Values.SelectMany(c => c.Effects.ClassNames(armory.Impacts)));
+                Assert.Equal(expected[number], library.Warnings.Except(characters.Warnings));
                 output.WriteLine($"{set} level {number}: {library.Classes.Count} classes, {world.EnvironmentParticles.All.Count} environment particles");
             }
     }

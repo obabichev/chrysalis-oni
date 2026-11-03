@@ -30,6 +30,13 @@ namespace OniNextgen.Simulation;
 /// door-fail event sound (door success and unlock are empty slots in the data).</item>
 /// <item>Laser triggers: an active trigger hums its class's active ambient at the emitter; a broken beam plays the hit
 /// impulse there.</item>
+/// <item>Items (R-ItemSounds), the player's only, unpositioned: a used hypo plays the use-hypo event, a hypo key press
+/// at (over) full health the health-full event (an empty slot in both data sets: silent), one without a hypo and a
+/// power-up refused at the carry limit the inventory-fail event; a power-up taken its receive event (ammo, cell, hypo,
+/// LSI; shield and cloak have none).</item>
+/// <item>Conditions (R-HealthAmbient): while the living player's health is below <see cref="Presentation.HudDial.LowHealth"/>
+/// of the maximum the low-health condition ambient loops, while it is above the maximum (a hypo overdose) the
+/// over-health one, unpositioned, in slots <see cref="ConditionSlotBase"/> + condition.</item>
 /// </list>
 /// Particle sound actions and impact sounds come through <see cref="CombatWorld.Sounds"/>; script sounds are
 /// <see cref="SoundState"/>'s.
@@ -49,6 +56,13 @@ public sealed class GameSounds : ILevelSystem
     private readonly Dictionary<string, SoundAnimationEntry> _assigned = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<Fighter, Tracks> _tracks = new();
     private readonly Dictionary<LaserTriggerState, bool> _humming = new();
+    private readonly bool[] _conditions = new bool[GameSettingsSounds.ConditionCount];
+
+    /// <summary>The cue slot of condition ambient 0 (health low); the others follow.</summary>
+    public const int ConditionSlotBase = 900;
+
+    /// <summary>The condition ambients this system drives (sound.md §7: the game settings' condition slots).</summary>
+    public const int HealthLowCondition = 0, HealthOverCondition = 1;
 
     public GameSounds(LevelWorld world)
     {
@@ -92,6 +106,14 @@ public sealed class GameSounds : ILevelSystem
         foreach (var hit in combat.Hits) Hurt(hit.Victim, hit.Damage);
         foreach (var shot in combat.Shots) Hurt(shot.Victim, shot.Damage);
         foreach (var e in combat.CharacterEvents.Where(e => e.Kind == CharacterEventKind.Died)) Died(e.Fighter);
+        foreach (var e in combat.ItemEvents)
+            if (e.Fighter == _world.Player && ItemSound(e) is { } sound) Sound.Event(sound);
+        if (_world.Player is { } player)
+        {
+            bool alive = player.Alive && player.MaxHealth > 0;
+            Condition(HealthLowCondition, alive && player.Health < Presentation.HudDial.LowHealth * player.MaxHealth);
+            Condition(HealthOverCondition, alive && player.Health > player.MaxHealth);
+        }
         int index = 0;
         foreach (var laser in _world.System<LaserTriggers>().All)
         {
@@ -110,6 +132,34 @@ public sealed class GameSounds : ILevelSystem
 
     public void Hash(StateHasher hasher)
     {
+    }
+
+    /// <summary>The game-settings event an item event plays (R-ItemSounds); null: none.</summary>
+    public static GameSoundEvent? ItemSound(ItemEvent e) => e.Kind switch
+    {
+        ItemEventKind.HypoUsed => GameSoundEvent.UseHypo,
+        ItemEventKind.HealthFull => GameSoundEvent.HealthFull,
+        ItemEventKind.Refused => GameSoundEvent.InventoryFail,
+        ItemEventKind.Received => e.PowerUp switch
+        {
+            PowerUpKind.Ammo => GameSoundEvent.ReceiveAmmo,
+            PowerUpKind.EnergyCell => GameSoundEvent.ReceiveCell,
+            PowerUpKind.Hypo => GameSoundEvent.ReceiveHypo,
+            PowerUpKind.Lsi => GameSoundEvent.ReceiveLsi,
+            _ => null,
+        },
+        _ => null,
+    };
+
+    /// <summary>Starts or stops a condition ambient when its state changes (R-HealthAmbient).</summary>
+    private void Condition(int index, bool on)
+    {
+        if (_conditions[index] == on) return;
+        _conditions[index] = on;
+        var names = _world.Data.GameSounds.Events.Conditions;
+        string name = index < names.Count ? names[index] : "";
+        if (name.Length == 0) return;
+        Sound.Cue(on ? SoundCue.AmbientStart(name, null, ConditionSlotBase + index) : SoundCue.AmbientStop(name, ConditionSlotBase + index));
     }
 
     /// <summary>
