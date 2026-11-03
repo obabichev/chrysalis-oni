@@ -211,11 +211,8 @@ public sealed class GunAi
         if (_firing)
         {
             _burstFired += self.LastFire.Shots;
-            if (automatic && _burstFired < _burstShots && !weapon.Empty) return Trigger(self, target, weapon, skill, mode, aim, first: false);
-            _firing = false;
-            _error *= 1 - Math.Clamp(skill.ShotGroupDecay, 0, 1);
-            int wait = skill.MinShotDelay + _random.Next(Math.Max(1, skill.MaxShotDelay - skill.MinShotDelay + 1));
-            _nextPull = tick + Math.Max(1, wait);
+            if (automatic && _burstFired < _burstShots && !weapon.Empty) return Trigger(self, target, weapon, skill, mode, aim, tick, first: false);
+            EndPull(skill, tick);
             Activity = "aim";
             return aim;
         }
@@ -225,21 +222,31 @@ public sealed class GunAi
         _burstShots = automatic && delay <= BurstShotDelay ? 1 + _random.Next(MaxBurst) : 1;
         _burstFired = 0;
         _firing = true;
-        return Trigger(self, target, weapon, skill, mode, aim, first: true);
+        return Trigger(self, target, weapon, skill, mode, aim, tick, first: true);
     }
 
-    /// <summary>A pull's (or held shot's) intent: the aim point (wild once when due), or a release when the line of fire is not clear.</summary>
-    private CombatIntent Trigger(Fighter self, Fighter target, Weapon weapon, OnccWeaponSkill skill, OnwcFiringMode mode, CombatIntent aim, bool first)
+    /// <summary>The trigger is released: the group error shrinks by ShotGroupDecay and the next pull waits MinShotDelay…MaxShotDelay ticks.</summary>
+    private void EndPull(OnccWeaponSkill skill, int tick)
     {
+        _firing = false;
+        _error *= 1 - Math.Clamp(skill.ShotGroupDecay, 0, 1);
+        int wait = skill.MinShotDelay + _random.Next(Math.Max(1, skill.MaxShotDelay - skill.MinShotDelay + 1));
+        _nextPull = tick + Math.Max(1, wait);
+    }
+
+    /// <summary>
+    /// A pull's (or held shot's) intent: the aim point (wild once when due), or a release when the line of fire is not
+    /// clear. Both the error-free line (<paramref name="aim"/>'s point, the predicted chest) and the drawn one must be
+    /// clear: asked only about each tick's new draw, the gate would pass as soon as one draw missed the friend. A held
+    /// burst blocked ends its pull, with the wait; a new pull blocked just waits for a clear line.
+    /// </summary>
+    private CombatIntent Trigger(Fighter self, Fighter target, Weapon weapon, OnccWeaponSkill skill, OnwcFiringMode mode, CombatIntent aim, int tick, bool first)
+    {
+        if (LineOfFire is { } lineGate && World is { } lineWorld && !lineGate(lineWorld, self, target, aim.AimPoint!.Value))
+            return Blocks(skill, aim, tick, first);
         var point = AimPoint(self, target, weapon, skill, _error, _random, Settings.Difficulty.WeaponInaccuracy);
         if (first && WildShotDue && !mode.NoWildShots) point = WildPoint(self, point, self.Setup.Shooter.Targeting, _random);
-        if (LineOfFire is { } gate && World is { } world && !gate(world, self, target, point))
-        {
-            Blocked++;
-            _firing = false;   // a held burst is released; the next pull waits for a clear line
-            Activity = "aim";
-            return aim;
-        }
+        if (LineOfFire is { } gate && World is { } world && !gate(world, self, target, point)) return Blocks(skill, aim, tick, first);
         if (first)
         {
             Pulls++;
@@ -247,6 +254,15 @@ public sealed class GunAi
         }
         Activity = "fire";
         return aim with { Fire = true, AimPoint = point };
+    }
+
+    private CombatIntent Blocks(OnccWeaponSkill skill, CombatIntent aim, int tick, bool first)
+    {
+        Blocked++;
+        if (first) _firing = false;
+        else EndPull(skill, tick);
+        Activity = "aim";
+        return aim;
     }
 
     /// <summary>The shot group ends (another activity, a reload, a new opponent): the next pull starts a new one.</summary>

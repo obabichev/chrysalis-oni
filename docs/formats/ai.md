@@ -457,7 +457,7 @@ life the first time its drawn gun is empty without a spare to reload it.
 
 Gun handling beyond 4b's R-AIWeapon: before shooting it wants clear environment LOS and no friend in the line of
 fire (4-unit radius, 8 high); a startled first shot misses wide (StartleMissAngle/Distance); difficulty multiplies
-inaccuracy (easy 1.2, normal 1, hard 0.6) [D]. Reload when empty; the out-of-ammo script fires once. Target
+inaccuracy (easy 1.2, normal 1, hard 0.6) [D]. As built (5b-4, `GunSafety`, `GunAi`): the line to the predicted chest and the line to the pull's drawn aim point must both be clear; a blocked held burst ends its pull with the class's wait. Reload when empty; the out-of-ammo script fires once. Target
 switching: a nearer, more threatening contact (closer than 0.8 × current, or the current one not hit for 150
 ticks) takes over; a gunman that is attacking it in melee is preferred for 90 ticks.
 

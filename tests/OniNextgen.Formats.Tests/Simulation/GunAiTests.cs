@@ -108,16 +108,17 @@ public class GunAiTests
     [Fact]
     public void A_friend_in_the_line_holds_a_scripted_gun_and_it_fires_once_clear()
     {
+        // A real class's skill and a friend exactly mid-line at 200 units: the miss disc at the friend is wider than its
+        // 4 units, so a gate asked only about each tick's drawn point would pass within a few ticks (review I1).
         var gun = new GunAi(GunSettings.Normal, new Random(5)) { LineOfFire = GunSafety.ClearShot };
-        // A skill without aim error: the gate judges the pull's aim point, and a striker's miss could clear the friend by chance.
-        var (d, k, p) = Range(WeaponClasses.Pistol(), 100, new BareGun(gun), ShooterStats.NeutralSkill);
+        var (d, k, p) = Range(WeaponClasses.Pistol(), 200, new BareGun(gun), Striker);
         gun.World = d.World;
-        var friend = d.Add(new Vector3(0, 0, 50), 0, team: Teams.Syndicate, setup: CombatDriver.KonokoArmed);
+        var friend = d.Add(new Vector3(0, 0, 100), 0, team: Teams.Syndicate, setup: CombatDriver.KonokoArmed);
         d.Run(300);
         Assert.Equal(0, p.Weapon!.ShotsFired);
         Assert.True(gun.Blocked > 200, $"blocked {gun.Blocked}");
         Assert.Equal("aim", gun.Activity);
-        friend.Controller.Teleport(new Vector3(30, 0, 50));
+        friend.Controller.Teleport(new Vector3(60, 0, 100));
         d.Run(120);
         Assert.True(p.Weapon.ShotsFired > 0);
     }
@@ -198,5 +199,32 @@ public class GunAiTests
         var fire = gun.Fire(p, k, d.World.Tick)!.Value;                   // Fire: no movement, a pull
         Assert.False(fire.Move.Moving);
         Assert.True(fire.Fire);
+    }
+
+    /// <summary>A gate the test opens and closes.</summary>
+    private sealed class Gate
+    {
+        public bool Open = true;
+        public bool Ask(CombatWorld world, Fighter self, Fighter target, Vector3 to) => Open;
+    }
+
+    [Fact]
+    public void A_burst_released_by_the_line_of_fire_still_waits_the_class_delay()
+    {
+        // Review M3: a held shot blocked ends the pull as any burst's end does: the wait runs and the error shrinks.
+        for (int seed = 1; seed <= 12; seed++)
+        {
+            var gate = new Gate();
+            var gun = new GunAi(GunSettings.Normal, new Random(seed)) { LineOfFire = gate.Ask };
+            var (d, _, p) = Range(WeaponClasses.Smg(), 100, new BareGun(gun), Striker);
+            gun.World = d.World;
+            d.RunUntil(() => p.Intent.Fire, 300);
+            gate.Open = false;
+            d.Run(1);
+            gate.Open = true;
+            int released = d.World.Tick;
+            d.RunUntil(() => p.Intent.Fire, 300);
+            Assert.True(d.World.Tick - released >= Striker.MinShotDelay, $"seed {seed}: next pull after {d.World.Tick - released} ticks");
+        }
     }
 }
