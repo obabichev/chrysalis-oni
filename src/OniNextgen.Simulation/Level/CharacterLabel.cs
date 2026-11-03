@@ -74,7 +74,7 @@ public static class CharacterLabel
         if (!self.Alive || brain.FightMode is not { } mode || brain.HandToHand && (mode != CombatMode.NoGun || brain.Search.Item is null)) return null;
         string weapon = self.Weapon is { } w ? $"{w.Class.Name} {w.Magazine}/{w.Class.Data.MaxShots}" : "none";
         string doing = brain.Search.Item is { } item ? $"get gun {item}" : brain.Gun.Activity;
-        string blocked = brain.Gun.Blocked > 0 && brain.Gun.Activity == "aim" ? " · blocked" : "";
+        string blocked = brain.Gun.BlockedAt >= self.World.Tick - 1 ? " · blocked" : "";
         return $"{weapon} · {mode} · {doing} · pulls {brain.Gun.Pulls} · dodges {brain.Dodge.Dodges}{blocked}";
     }
 

@@ -231,6 +231,9 @@ public sealed class Fighter
     /// <summary>A pickup animation plays; the item is taken at its action frame (R-Pickup).</summary>
     public bool PickingUp => _pickup is not null;
 
+    /// <summary>The item the next pickup press means, if in reach, instead of the nearest (an AI's run for a gun; used once).</summary>
+    public WorldItem? WantedPickUp { get; set; }
+
     /// <summary>While her disarm throw plays: the victim whose weapon she takes at the throw's action frame (R-Disarm).</summary>
     public Fighter? Disarming { get; private set; }
 
@@ -619,7 +622,10 @@ public sealed class Fighter
     /// </summary>
     private void StartPickUp()
     {
-        if (!Alive || _pickup is not null || !Controller.OnFloor || Pickups.Nearest(World, this) is not { } item) return;
+        var wanted = WantedPickUp;
+        WantedPickUp = null;
+        if (!Alive || _pickup is not null || !Controller.OnFloor) return;
+        if ((wanted is not null && Pickups.InReach(this, wanted) ? wanted : Pickups.Nearest(World, this)) is not { } item) return;
         if (Controller.Animation.Has(AnimationFlags.CanPickup))
         {
             Take(item);

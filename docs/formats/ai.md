@@ -448,7 +448,8 @@ not gone, not claimed by another AI, not a BarabbasWeapon, not empty unless it h
 being an obvious flaw). It claims the gun, runs to it (errand `getgun`, to within 6 units) and presses pickup in
 reach; an empty gun in hand is swapped (R-Pickup). The run ends when the gun is gone or no longer usable, on a path
 error (logged `nopath <character> getgun #1`) or after 600 ticks (ours), and the claim is released then, and whenever
-the AI leaves combat, dies or leaves the world. A knocked-down runner gets up by the melee body and runs on. Otherwise
+the AI leaves combat, dies, turns passive or leaves the world; losing sight of its target does not end the run, and the roll
+stays made while it is still that combat. It takes the gun it ran to, not whatever lies nearer. A knocked-down runner gets up by the melee body and runs on. Otherwise
 its no-gun behaviour: Melee; Retreat: legs of 100 units straight away from the target (else ±45°, else ±90°, walkable
 by `MeleeGround`; errand `retreat`) while the target is within the medium range, facing it beyond, at most 1000 units in
 all, and hand to hand at the end or when cornered [our reading]; RunForAlarm: an alarm run (§4.4), hand to hand when no
@@ -826,12 +827,16 @@ firing. A projectile's alert radius also raises nearby AIs' alert.
 is not panicking. Threats: a live particle of a class with AIDodgeRadius > 0, owned by a character it perceives as
 hostile (never its own, never a friend's), whose straight path over the next 30 ticks passes within AIDodgeRadius + 3
 units of its pelvis; or a hostile weapon firing (`Firing`, `Warmup`) with the AI along the barrel within SpreadLength and
-across it within SpreadWidth/2 + along × SpreadSkew + 3 [our reading]. After DodgeReactFrames × DodgeTimeScale ticks of
-one threat (striker 20, thug 30, comguy 15) it reacts once to it: RunAwayDodge rolls sideways (crouch + side, if the
+across it within SpreadWidth/2 + along × SpreadSkew + 3 [our reading]. Ours (ruling "Cooldown counts as firing for
+dodging"): the Cooldown after a shot counts as firing, and a shooter's shots at most 30 ticks apart are one threat
+(`FireDodge.SpreadMemoryTicks`), so a tapped pistol draws a dodge from its second shot; the literal rule (Firing and Warmup,
+without a gap) reaches the react frames only with a held automatic, and our player's w1 is semi-automatic (R-SemiAuto).
+A particle's threat comes from its shooter (w11's shots have no damage owner); one at rest is none. After DodgeReactFrames × DodgeTimeScale ticks of
+one threat (striker 20, thug 30, comguy 15) it reacts once to it (a threat that ended and began again is a new one): RunAwayDodge rolls sideways (crouch + side, if the
 class has the side roll from its state) or runs sideways for 30 ticks, to the side away from the line whose ground
-`MeleeGround` allows, else the other, else not at all; ShootDodge with a usable gun shoots at the shooter for 90 ticks
-(`shoot back <name>`), without one as RunAwayDodge. Hand to hand it dodges only with EnableMeleeFireDodge. Never lying,
-attacking, reloading, startled or passive. DodgeWeightScale is read but not applied (no evidence how). A projectile
+`MeleeGround` allows, else the other, else not at all, probed as far as it would go (15 units, or its speed × the run's 30 ticks); ShootDodge with a usable gun shoots at the shooter for 90 ticks
+(`shoot back <name>`; only in combat, without a forced target, at one still in the world that it perceives), without one as RunAwayDodge. Hand to hand it dodges only with EnableMeleeFireDodge. Never lying,
+attacking, reloading, startled, passive or locked into an IgnorePlayer path point. DodgeWeightScale is read but not applied (no evidence how). A projectile
 within its AIAlertRadius of an AI that perceives its owner and is not deaf is a danger noise contact, once per particle.
 **Measured radii (dodge/alert, AE = vanilla) [D]:** w1 and w2 shots have none, so against the enemies' usual guns only
 the firing spread is a threat; w3 20/50, w4 20/50, w5 35/20, w6 0/40, w7 20/60, w8 0/50, w9 60/100 and 40/90, w10 40/60,
@@ -852,8 +857,7 @@ As built (5b-2, `ScriptedBrains.NearestAlarm`, `ScriptedBrain.DoAlarm`) [L]: the
 (every level's script gives one) and of the lost behaviour FindAlarm is the ready alarm console nearest by route length
 within the CMBT's alarm search distance (300; 1000 in CMBT 2); consoles without a route or beyond it are
 skipped, equal lengths go to the nearer by line. The run (run mode, then the console's marker) is routed like any
-errand; a path error gives it up (logged `nopath <character> alarm <id> #1`, back to the job, the console unused); the
-1,200-tick give-up stays.
+errand; the 1,200-tick give-up stays (5b-4 below for path errors).
 
 As built (5b-4, `AiBrain.TookDamage`, `ScriptedBrain`; ruling "The alarm state"): during a run new knowledge changes only
 the alert, whatever the distance (the original turns its head within the ignore distance: no head in ours); nearer than
@@ -862,7 +866,8 @@ and shots from anyone not friendly and not ignored, added up), it fights that at
 its clock). `Alarm`, the path and `AlarmRunning` survive the fight; when the time is up, or its target dies or is lost,
 it resumes from where it stands and the damage count restarts. The 1,200-tick give-up does not count the fight. Knocked
 down it gets up and runs on. A path error re-plans from where it stands, up to 3 times; the fourth gives up (`nopath
-<character> alarm <id> #<point>`). A console that stops being ready (used, deactivated) ends the run. No-gun and band
+<character> alarm <id> #<point>`), its re-plans 60 ticks apart (ours: a door shut for a moment does not end it). The
+give-up clock counts neither a fight-back nor passivity. A console that stops being ready (used, deactivated) ends the run. No-gun and band
 RunForAlarm do not start a run again while it fights back.
 
 ### 4.5 Difficulty [D: ONGS; L]

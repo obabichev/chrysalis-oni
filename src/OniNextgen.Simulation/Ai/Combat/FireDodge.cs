@@ -36,6 +36,10 @@ public sealed class FireDodge(OnccAi ai, Random random)
     public string Activity { get; private set; } = "";
     public int ReactTicks => Math.Max(0, (int)MathF.Round(ai.DodgeReactFrames * ai.DodgeTimeScale));
 
+    /// <summary>Starts a shoot-back at <paramref name="shooter"/> (a ShootDodge reaction; for the tests directly).</summary>
+    internal void StartShootBack(Fighter shooter, int tick) =>
+        (_shooter, _until, _roll, _direction, _shootBack) = (shooter, tick + ShootBackTicks, false, Vector2.Zero, true);
+
     public Fighter? ShootBackAt(int tick) => _shootBack && tick < _until ? _shooter : null;
 
     public static FireThreat? Threat(CombatWorld world, Fighter self, Func<Fighter, bool> hostile)
@@ -45,7 +49,9 @@ public sealed class FireDodge(OnccAi ai, Random random)
         float bestDistance = float.MaxValue;
         foreach (var p in world.Particles.WithAiRadius)
         {
-            if (!p.Alive || p.Class.Data.AIDodgeRadius <= 0 || p.Owner is not { } owner || owner == self || !hostile(owner)) continue;
+            // The shooter, not the damage owner (w11's shots have none); a particle at rest has no line to step out of.
+            if (!p.Alive || p.Class.Data.AIDodgeRadius <= 0 || (p.Shooter ?? p.Owner) is not { } owner || owner == self || !hostile(owner)
+                || new Vector2(p.Velocity.X, p.Velocity.Z).LengthSquared() < 1e-6f) continue;
             var to = p.Position + p.Velocity * LookaheadTicks;
             if (Closest(p.Position, to, body) > p.Class.Data.AIDodgeRadius + BodyRadius) continue;
             float d = Vector3.Distance(p.Position, body);
@@ -99,10 +105,13 @@ public sealed class FireDodge(OnccAi ai, Random random)
         var off = new Vector2(self.Position.X - threat.From.X, self.Position.Z - threat.From.Z);
         float cross = line.X * off.Y - line.Y * off.X;
         int first = cross > 0 ? 1 : cross < 0 ? -1 : random.Next(2) * 2 - 1;
+        if (line.LengthSquared() < 1e-6f) return null;   // straight up or down: no side to it
+        // As far as it would really go: already at a run it covers its speed × the run on top.
+        float probe = MathF.Max(RollProbe, self.Controller.Velocity.Length() * RunTicks);
         foreach (int side in new[] { first, -first })
         {
             var dir = Vector2.Normalize(new Vector2(-line.Y, line.X) * side);
-            var to = self.Position + new Vector3(dir.X, 0, dir.Y) * RollProbe;
+            var to = self.Position + new Vector3(dir.X, 0, dir.Y) * probe;
             if (!ground.Walkable(self, self.Position, to)) continue;
             bool canRoll = self.Moves.Candidates(self.Controller.State, side > 0 ? T.CrouchLeft : T.CrouchRight, self.Controller.Varient).Count > 0;
             Dodges++;
@@ -119,13 +128,23 @@ public sealed class FireDodge(OnccAi ai, Random random)
         return new CombatIntent(new MovementIntent(_direction, Crouch: _roll), Target: _shooter);
     }
 
+    /// <summary>A revive, or a new order (<c>ai2_dopath</c>, <c>ai2_followme</c>): no dodge or shoot-back in progress, and it may dodge the same shooter again.</summary>
+    public void Reset()
+    {
+        _threatKey = _dodgedKey = int.MinValue;
+        _threatSince = _threatLast = _until = -1;
+        _shootBack = _roll = false;
+        _shooter = null;
+        _direction = Vector2.Zero;
+    }
+
     public IReadOnlyList<Particle> NewAlerts(CombatWorld world, Fighter self, Func<Fighter, bool> perceives)
     {
         var body = LineOfSight.Pelvis(self);
         List<Particle>? found = null;
         foreach (var p in world.Particles.WithAiRadius)
         {
-            if (!p.Alive || p.Class.Data.AIAlertRadius <= 0 || p.Owner is not { } owner || owner == self || !perceives(owner)) continue;
+            if (!p.Alive || p.Class.Data.AIAlertRadius <= 0 || (p.Shooter ?? p.Owner) is not { } owner || owner == self || !perceives(owner)) continue;
             if (Vector3.Distance(p.Position, body) <= p.Class.Data.AIAlertRadius && _alerted.Add(p.Id)) (found ??= new List<Particle>()).Add(p);
         }
         if (_alerted.Count > 256) _alerted.IntersectWith(world.Particles.WithAiRadius.Where(p => p.Alive).Select(p => p.Id));

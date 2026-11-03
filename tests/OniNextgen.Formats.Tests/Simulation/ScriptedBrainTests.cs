@@ -829,10 +829,10 @@ public class ScriptedBrainTests
         var gun = Lying(world, new Vector3(60, 2, 100));
         world.Step();   // the roll and the claim
         Assert.NotNull(brain.Search.Item);
-        // The synthetic set has no knockdown from a run: it stops (passive for a moment), then goes down.
-        world.Scripts.Execute("ai2_passive guard 1");
+        // The synthetic set has no knockdown from a run: it stops (driven idle for a moment), then goes down.
+        guard.Driver = IdleBrain.Instance;
         AiFights.Run(world, 60);
-        world.Scripts.Execute("ai2_passive guard 0");
+        guard.Driver = null;
         guard.Controller.TryStart(AnimationType.KnockdownHead, force: true);
         AiFights.RunUntil(world, () => Reactions.StanceOf(guard.Controller) == Stance.Fallen, 120);
         AiFights.RunUntil(world, () => gun.Gone, GunSearch.GiveUpTicks);
@@ -1002,5 +1002,199 @@ public class ScriptedBrainTests
         world.Start();
         var brain = (ScriptedBrain)world.Characters.Find(BslValue.Of("guard"))!.Brain;
         Assert.Equal(factor, brain.Gun.Settings.Difficulty.WeaponInaccuracy);
+    }
+
+    // ---- Review of tasks 5-8 ----
+
+    private static (LevelWorld World, Fighter Guard, ScriptedBrain Brain, WorldItem Gun) Runner(float gunX = 40)
+    {
+        var (world, guard, brain) = AiFights.Brawler(AiFights.Brawl, new Vector3(0, 0, 100), combat: NoSwitch,
+            setup: Chances(100), particles: WeaponClasses.Library());
+        var gun = Lying(world, new Vector3(gunX, 2, 100));
+        world.Step();
+        Assert.Same(gun, brain.Search.Item);
+        return (world, guard, brain, gun);
+    }
+
+    [Fact]
+    public void A_claim_goes_with_a_dead_or_passive_claimant()
+    {
+        var (world, guard, brain, gun) = Runner();
+        Assert.Same(guard, world.Brains.GunClaims[gun]);
+        guard.SetHealth(0);
+        AiFights.Run(world, 2);
+        Assert.Empty(world.Brains.GunClaims);
+        (world, guard, brain, gun) = Runner();
+        world.Scripts.Execute("ai2_passive guard 1");
+        AiFights.Run(world, 2);
+        Assert.Empty(world.Brains.GunClaims);
+        Assert.Null(brain.Search.Item);
+    }
+
+    [Fact]
+    public void Losing_sight_on_its_run_keeps_the_run_and_the_one_roll()
+    {
+        // Review I5: 170 units at a run is longer than the 180 ticks of a definite contact; blind, it runs on.
+        var (world, _, brain, gun) = Runner(gunX: 170);
+        world.Scripts.Execute("ai2_makeblind guard 1");
+        AiFights.RunUntil(world, () => gun.Gone, GunSearch.GiveUpTicks);
+        Assert.NotNull(brain.Search.Rolled);
+    }
+
+    [Fact]
+    public void A_lost_contact_does_not_restart_the_roll_or_the_retreat()
+    {
+        // Review I5: the roll is once per combat; lost contact is still combat.
+        var (world, _, brain) = AiFights.Brawler(AiFights.Brawl, new Vector3(0, 0, 100), combat: NoSwitch,
+            setup: Chances(0), particles: WeaponClasses.Library());
+        AiFights.RunUntil(world, () => brain.Search.Rolled is not null, 30);
+        world.Scripts.Execute("ai2_makeblind guard 1");
+        AiFights.RunUntil(world, () => brain.Ai.LostSince >= 0, 300);
+        AiFights.Run(world, 3);
+        Assert.Equal(AiState.Combat, brain.State);
+        Assert.NotNull(brain.Search.Rolled);
+    }
+
+    /// <summary>A guard in combat with Konoko, armed, told to shoot back at her for the coming ticks.</summary>
+    private static (LevelWorld World, Fighter Guard, ScriptedBrain Brain) ShootingBack(bool forced = false)
+    {
+        var (world, guard, brain) = AiFights.Gunman(CombatProfile.BuiltIn, new Vector3(0, 0, 100), WeaponClasses.Smg(), forced: forced);
+        AiFights.RunUntil(world, () => brain.Fighting, 120);
+        brain.Dodge.StartShootBack(world.Player!, world.Tick);
+        return (world, guard, brain);
+    }
+
+    [Fact]
+    public void Shooting_back_stops_for_a_friend_a_path_a_deleted_shooter_and_a_forced_target()
+    {
+        // Review I4. The gate works: it shoots back while nothing stops it.
+        var (world, guard, brain) = ShootingBack();
+        world.Step();
+        Assert.Equal("shoot back konoko", brain.Activity);
+        // Turned friendly: the trigger is released this tick.
+        world.Scripts.Execute("chr_changeteam 0 Syndicate");
+        for (int i = 0; i < 60; i++)
+        {
+            world.Step();
+            Assert.False(guard.Intent.Fire && guard.Intent.Target == world.Player);
+            Assert.NotEqual("shoot back konoko", brain.Activity);
+        }
+        // ai2_dopath: it walks its path, and the shoot-back does not wait for it.
+        (world, guard, brain) = ShootingBack();
+        brain.DoPath(Path("errand", 6, Mode(PathMovementMode.Walk), new PathPoint(P.MoveToPoint, Point: new Vector3(0, 0, 200))));
+        world.Step();
+        Assert.Null(brain.Dodge.ShootBackAt(world.Tick));
+        Assert.NotEqual("shoot back konoko", brain.Activity);
+        // A shooter who left the world.
+        (world, guard, brain) = ShootingBack();
+        brain.Dodge.StartShootBack(world.Characters.Find(BslValue.Of("pal"))!.Fighter, world.Tick);
+        world.Scripts.Execute("chr_delete pal");
+        world.Step();
+        Assert.NotEqual("shoot back pal", brain.Activity);
+        // A forced target keeps its fire.
+        (world, guard, brain) = ShootingBack(forced: true);
+        world.Step();
+        Assert.Equal("fight konoko", brain.Activity);
+    }
+
+    [Fact]
+    public void A_retreat_leg_without_a_route_fights_on_and_tries_again_later()
+    {
+        // Review M1: the leg's ground is walkable to it but no route exists: not one path error every tick.
+        var civilian = CombatChoiceTests.Profile(CombatBehavior.Stare, CombatBehavior.Stare, CombatBehavior.Stare,
+            CombatBehavior.Stare, CombatBehavior.Stare, noGun: NoGunBehavior.Retreat);
+        var rows = Enumerable.Range(0, 30).Select(r => new string('.', 21)).ToArray();
+        var (world, _, brain) = AiFights.Brawler(AiFights.Brawl, new Vector3(0, 0, 30), combat: civilian, setup: Chances(0),
+            particles: WeaponClasses.Library(), navigation: NavWorlds.FromMap(4, new Vector2(-40, -40), rows));
+        brain.Melee.Ground = new Anywhere();
+        AiFights.Run(world, 200);
+        Assert.InRange(world.Brains.PathErrors.Count, 1, 200 / ScriptedBrain.RouteRetryTicks + 1);
+        Assert.StartsWith("fight konoko", brain.Activity);
+    }
+
+    private sealed class Anywhere : IMeleeGround
+    {
+        public bool Walkable(Fighter self, Vector3 from, Vector3 to) => true;
+    }
+
+    [Fact]
+    public void A_pickup_takes_the_claimed_gun_not_a_nearer_item()
+    {
+        // Review M8: an empty gun lies nearer at the claimed one: the claimed gun is taken.
+        var (world, guard, brain, gun) = Runner(gunX: 20);
+        var nearer = world.Combat.AddItem(new Weapon(WeaponClasses.Pistol(), 0), new Vector3(16, 2, 100));
+        AiFights.RunUntil(world, () => nearer.Landed, 60);
+        AiFights.RunUntil(world, () => guard.Weapon is not null, 300);
+        Assert.Same(gun.Weapon, guard.Weapon);
+        Assert.False(nearer.Gone);
+    }
+
+    [Fact]
+    public void A_run_with_a_route_failure_is_logged_and_ended()
+    {
+        // Review Focus 3: the search's route answer was right, the plan then fails.
+        var rows = Enumerable.Range(0, 30).Select(r => r == 15 ? new string('=', 21) : new string('.', 21)).ToArray();
+        var (world, _, brain) = AiFights.Brawler(AiFights.Brawl, new Vector3(0, 0, 70), combat: NoSwitch, setup: Chances(100),
+            particles: WeaponClasses.Library(), navigation: NavWorlds.FromMap(4, new Vector2(-40, -40), rows));
+        var gun = Lying(world, new Vector3(0, 2, 0));
+        brain.Ai.PathDistance = (_, _, _) => 50;
+        AiFights.RunUntil(world, () => world.Brains.PathErrors.Count > 0, 60);
+        Assert.Equal("nopath guard getgun #1", world.Brains.PathErrors[0]);
+        Assert.Null(brain.Search.Item);
+        Assert.Empty(world.Brains.GunClaims);
+        Assert.False(gun.Gone);
+    }
+
+    [Fact]
+    public void A_run_gives_up_after_600_ticks()
+    {
+        var (world, _, brain, gun) = Runner();
+        brain.Search.Take(gun, world.Tick - GunSearch.GiveUpTicks - 1);
+        world.Step();
+        Assert.Null(brain.Search.Item);
+        Assert.Empty(world.Brains.GunClaims);
+    }
+
+    [Fact]
+    public void A_retreat_stops_after_1000_units_and_fights()
+    {
+        var civilian = CombatChoiceTests.Profile(CombatBehavior.Stare, CombatBehavior.Stare, CombatBehavior.Stare,
+            CombatBehavior.Stare, CombatBehavior.Stare, noGun: NoGunBehavior.Retreat);
+        var (world, guard, brain) = AiFights.Brawler(AiFights.Brawl, new Vector3(0, 0, 30), combat: civilian,
+            setup: Chances(0), particles: WeaponClasses.Library());
+        var start = guard.Position;
+        var her = world.Player!;
+        for (int i = 0; i < 2400 && !brain.Activity.StartsWith("fight konoko", StringComparison.Ordinal); i++)
+        {
+            her.Controller.Teleport(guard.Position - new Vector3(0, 0, 30));   // she stays on its heels, known to it
+            if (i % 60 == 0) brain.Ai.Force(her);
+            world.Step();
+        }
+        Assert.StartsWith("fight konoko", brain.Activity);
+        Assert.InRange(Vector3.Distance(start, guard.Position), ScriptedBrain.RetreatMax, ScriptedBrain.RetreatMax + 2 * ScriptedBrain.RetreatStep);
+    }
+
+    [Fact]
+    public void Two_guards_and_one_gun_one_runs_for_it_and_the_other_fights()
+    {
+        var setup = Chances(100);
+        var data = MeleeSamples.Gang(2, armory: MeleeSamples.ArmedPistols, setups: new Dictionary<string, FighterSetup> { [LevelWorlds.PlayerClass] = setup });
+        var world = LevelWorlds.World(data);
+        world.Start();
+        world.Scripts.Execute("ai2_passive g0 1");
+        world.Scripts.Execute("ai2_passive g1 1");
+        var gun = world.Combat.AddItem(new Weapon(WeaponClasses.Pistol(), 10), new Vector3(0, 2, 60));
+        AiFights.RunUntil(world, () => gun.Landed, 120);
+        world.Scripts.Execute("ai2_passive g0 0");
+        world.Scripts.Execute("ai2_passive g1 0");
+        world.Step();
+        var brains = new[] { "g0", "g1" }.Select(n => (ScriptedBrain)world.Characters.Find(BslValue.Of(n))!.Brain).ToList();
+        Assert.Single(brains, b => b.Search.Item == gun);
+        Assert.Single(world.Brains.GunClaims);
+        var runner = brains.Single(b => b.Search.Item == gun);
+        var other = brains.Single(b => b != runner);
+        AiFights.RunUntil(world, () => gun.Gone, 300);
+        Assert.True(runner.Character.Fighter.Armed);
+        Assert.False(other.Character.Fighter.Armed);
     }
 }

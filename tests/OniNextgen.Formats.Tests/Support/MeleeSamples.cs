@@ -72,7 +72,8 @@ public static class MeleeSamples
     /// </summary>
     public static LevelData Gang(int count, string before = "", string after = "",
         IReadOnlyDictionary<Difficulty, DifficultyFactors>? difficultyColumns = null, Armory? armory = null, SoundLibrary? sounds = null,
-        GameSoundSources? gameSounds = null, GameText? text = null, MeleeProfile? profile = null, string weapon = "")
+        GameSoundSources? gameSounds = null, GameText? text = null, MeleeProfile? profile = null, string weapon = "",
+        IReadOnlyDictionary<string, FighterSetup>? setups = null)
     {
         var guards = Enumerable.Range(0, count).Select(i => new CharacterPlacement((uint)(2 + i), LevelWorlds.PlayerClass, $"g{i}", weapon,
             new Vector3(-30 + 20 * i, 0, 40), 180, CharacterFlags.NotInitiallyPresent, CharacterTeam.Syndicate)
@@ -85,6 +86,6 @@ public static class MeleeSamples
         return LevelWorlds.Data(new[] { $"func void main(void)\n{{\n{main}}}" },
             placements: new[] { LevelWorlds.Player() }.Concat(guards).ToList(), armory: armory, sounds: sounds, gameSounds: gameSounds,
             text: text, combatProfiles: new Dictionary<int, CombatProfile> { [0] = CombatProfile.BuiltIn },
-            meleeProfiles: new Dictionary<int, MeleeProfile> { [39] = profile ?? Brawl }, difficultyColumns: difficultyColumns);
+            meleeProfiles: new Dictionary<int, MeleeProfile> { [39] = profile ?? Brawl }, difficultyColumns: difficultyColumns, setups: setups);
     }
 }

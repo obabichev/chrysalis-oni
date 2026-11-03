@@ -231,7 +231,7 @@ public class AlarmTests
         world.Step();
         Assert.Equal(AiState.Alarm, runner.State);
         world.Scripts.Execute("door_lock 1");
-        for (int i = 0; i < 120 && runner.Alarm is not null; i++) world.Step();   // four failed plans
+        for (int i = 0; i < 4 * ScriptedBrain.RouteRetryTicks + 30 && runner.Alarm is not null; i++) world.Step();   // four failed plans, a while apart
         Assert.Equal(new[] { "nopath runner alarm 6 #1" }, world.Brains.PathErrors);
         Assert.Equal((null, false), (runner.Alarm, runner.Ai.AlarmRunning));
         world.Step();

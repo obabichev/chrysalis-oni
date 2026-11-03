@@ -220,4 +220,22 @@ public class CharacterLabelTests
         Run(world, AiBrain.CombatCheckPeriod + 1);
         Assert.Null(CharacterLabel.Gun(brain));
     }
+
+    [Fact]
+    public void Blocked_shows_only_while_the_line_is_blocked()
+    {
+        // Review M10.
+        var (w, guard, b) = AiFights.Gunman(CombatProfile.BuiltIn, new Vector3(0, 0, 100), forced: true);
+        b.Gun.LineOfFire = (_, _, _, _) => false;
+        Run(w, 60);
+        Assert.EndsWith(" · blocked", CharacterLabel.Gun(b));
+        b.Gun.LineOfFire = (_, _, _, _) => true;
+        b.Gun.EndGroup();
+        for (int i = 0; i < 300 && !guard.Intent.Fire; i++) w.Step();
+        for (int i = 0; i < 60; i++)
+        {
+            w.Step();
+            Assert.DoesNotContain("blocked", CharacterLabel.Gun(b));
+        }
+    }
 }

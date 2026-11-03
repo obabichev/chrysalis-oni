@@ -190,4 +190,80 @@ public class FireDodgeTests
         Assert.Equal(-1, UnderFire(1000, Striker));                                  // one shot alone
         Assert.Equal(-1, UnderFire(FireDodge.SpreadMemoryTicks + 30, Striker));     // far apart: each is a threat alone
     }
+
+    [Fact]
+    public void A_second_burst_after_a_pause_draws_a_second_dodge_and_one_burst_one()
+    {
+        // Review I2: "once per threat", not once per shooter for life.
+        var (d, k, target) = Line(particles: WeaponClasses.Library());
+        k.Arm(new Weapon(WeaponClasses.Smg(), 30, true));
+        var dodge = new FireDodge(Striker, new Random(1));
+        var ground = new MeleeGround(d.World.Level, null);
+        void Burst(int ticks, bool fire)
+        {
+            for (int t = 0; t < ticks; t++)
+            {
+                d.Hold(k, new CombatIntent(MovementIntent.None, Fire: fire, AimPoint: LineOfSight.Pelvis(target)));
+                d.Run(1);
+                target.Controller.Teleport(new Vector3(0, 0, 100));   // it stays in the line for the test
+                dodge.Think(d.World, target, f => Hostile(target, f), false, false, ground, d.World.Tick);
+            }
+        }
+        Burst(120, true);
+        Assert.Equal(1, dodge.Dodges);
+        Burst(FireDodge.SpreadMemoryTicks + 30, false);
+        Assert.Equal(1, dodge.Dodges);
+        Burst(120, true);
+        Assert.Equal(2, dodge.Dodges);
+    }
+
+    [Fact]
+    public void A_shot_without_a_damage_owner_is_still_a_threat_from_its_shooter()
+    {
+        // Review M3: w11's shots have no Owner but a Shooter.
+        var (d, k, ai) = Line();
+        var p = Shot(d, k, new Vector3(0, 12, 40));
+        p.Owner = null;
+        p.Shooter = k;
+        Assert.Equal(k, FireDodge.Threat(d.World, ai, f => Hostile(ai, f))!.Value.Shooter);
+    }
+
+    [Fact]
+    public void A_particle_at_rest_is_no_threat()
+    {
+        // Review M9: it has no line to step out of (a zero direction would be NaN).
+        var (d, k, ai) = Line();
+        d.World.Spawn("dodge", LineOfSight.Pelvis(ai), Vector3.Zero, owner: k);
+        Assert.Null(FireDodge.Threat(d.World, ai, f => Hostile(ai, f)));
+    }
+
+    [Fact]
+    public void A_running_ai_does_not_dodge_off_a_ledge_it_would_reach()
+    {
+        // Review M2: a narrow bridge along Z, 44 wide: a standing AI's 15 units stay on it; running it covers more.
+        var bridge = new BoxCollisionWorld().Add(new Vector3(-22, -10, -1000), new Vector3(22, 0, 1000));
+        var (d, k, ai) = Line(bridge);
+        var ground = new MeleeGround(d.World.Level, null);
+        var standing = new FireDodge(Striker, new Random(1));
+        Shot(d, k, new Vector3(0, 12, 40));
+        CombatIntent? intent = null;
+        for (int t = 0; t < 40 && intent is null; t++)
+        {
+            intent = standing.Think(d.World, ai, f => Hostile(ai, f), false, false, ground, d.World.Tick);
+            d.Run(1);
+        }
+        Assert.NotNull(intent);
+        (d, k, ai) = Line(bridge);
+        ground = new MeleeGround(d.World.Level, null);
+        d.Hold(ai, new CombatIntent(new MovementIntent(new Vector2(0, 1))));
+        d.Run(60);
+        Assert.True(ai.Controller.Velocity.Length() > 0.8f, $"speed {ai.Controller.Velocity.Length()}");
+        var running = new FireDodge(Striker, new Random(1));
+        Shot(d, k, ai.Position + new Vector3(0, 12, -60));
+        for (int t = 0; t < 40; t++)
+        {
+            Assert.Null(running.Think(d.World, ai, f => Hostile(ai, f), false, false, ground, d.World.Tick));
+            d.Run(1);
+        }
+    }
 }

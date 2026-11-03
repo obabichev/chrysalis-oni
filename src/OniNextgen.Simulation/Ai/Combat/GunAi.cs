@@ -72,6 +72,9 @@ public sealed class GunAi
     public int Pulls { get; private set; }
     public int Blocked { get; private set; }
 
+    /// <summary>The tick its line of fire last held a pull (−1: never).</summary>
+    public int BlockedAt { get; private set; } = -1;
+
     /// <summary>
     /// The wild shot (ai.md §4.1, weapons.md §6.2): <paramref name="aim"/> moved across the line of fire, left or right by
     /// one draw, by min(StartleMissAngle × distance, StartleMissDistance) units (distance: the shooter's ground distance to it).
@@ -276,6 +279,7 @@ public sealed class GunAi
     private CombatIntent Blocks(OnccWeaponSkill skill, CombatIntent aim, int tick, bool first)
     {
         Blocked++;
+        BlockedAt = tick;
         if (first) _firing = false;
         else EndPull(skill, tick);
         Activity = "aim";
@@ -323,12 +327,13 @@ public sealed class GunAi
 
     /// <summary>
     /// The no-gun chain's press at the gun it ran to (R-Pickup: a press, then a release; with an empty gun in hand the
-    /// pickup swaps it, which <see cref="PickUpInReach"/> never does): standing still while the pickup plays.
+    /// pickup swaps it, which <see cref="PickUpInReach"/> never does): that item, not the nearest (<see cref="Fighter.WantedPickUp"/>), standing still while the pickup plays.
     /// </summary>
-    public CombatIntent PressPickUp(Fighter self)
+    public CombatIntent PressPickUp(Fighter self, WorldItem item)
     {
         Activity = "get gun";
         if (self.PickingUp) return CombatIntent.None;
+        self.WantedPickUp = item;
         _pickUpPressed = !_pickUpPressed;
         return new CombatIntent(MovementIntent.None, PickUp: _pickUpPressed);
     }
@@ -388,6 +393,7 @@ public sealed class GunAi
         h.Add(_groupTarget?.Id ?? -1);
         h.Add(Pulls);
         h.Add(Blocked);
+        h.Add(BlockedAt);
         h.Add(WildShotDue ? 1 : 0);
         h.Add(ChargeStop);
     }
