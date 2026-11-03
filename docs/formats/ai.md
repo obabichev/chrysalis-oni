@@ -446,19 +446,28 @@ inaccuracy (easy 1.2, normal 1, hard 0.6) [D]. Reload when empty; the out-of-amm
 switching: a nearer, more threatening contact (closer than 0.8 × current, or the current one not hit for 150
 ticks) takes over; a gunman that is attacking it in melee is preferred for 90 ticks.
 
-**The combat body (as built 5b-3, `ScriptedBrain`, `MeleeSwitch`; ruling "Melee switch").** Every 5 ticks (and at
-once for a new target) the AI decides whether it fights hand to hand: the distance's band (short below the profile's
-short range, medium below its medium range, else long; the retreat variants are not told apart) is Melee (CMBT 14's
-short band); or the melee switch says so — always; if punched: its combat target landed a melee hit on it (damage > 0)
-within the last 240 ticks of its clock; at short range: in the short band; at medium range: in the short or medium
-band; never for "never" and the unused "if an attack opportunity" (its name in the original is "---") [L]; or it has
-no usable gun (none drawn, or empty without a spare to reload) and its no-gun behaviour is Melee. The original asks
-the switch of an armed AI only when it stands too close to shoot and of an unarmed one before it looks for a gun [L];
-until 5b-4 the switch is asked always, GoForGunChance is not rolled, and the no-gun behaviours Retreat and
-RunForAlarm also fight hand to hand, logged once per AI as `melee-interim <character> <behaviour>`. Not hand to hand,
-an armed AI keeps 4b's R-AIWeapon (`SparringBrain.ThinkArmed`); where that would fight hand to hand (inside the
-minimum distance within an attack's reach, empty without a spare, a switcher weapon's fight timer) the melee body
-takes over for the tick. Hand to hand, beyond 40 units or without a clear line (R-ClearLine) it closes in by a route
+**The combat body (as built 5b-4, `ScriptedBrain`, `CombatBands`, `CombatChoice`, `GunAi`; rulings "Bands",
+"Behaviours of the bands", "The melee switch as the original asks it").** Every 5 ticks (and at once for a new target,
+which restarts the bands and the shot group) the AI takes the distance's band — short below the profile's short range,
+medium below its medium range, else long; moving outwards from a nearer band gives the retreat variant (short →
+medium: MediumRetreat; short, medium or MediumRetreat → long: LongRetreat), which lasts while the band does not change
+and ends when the target comes nearer — and the band's behaviour picks the mode. Melee fights hand to hand. With a
+usable gun (drawn, loaded or reloadable): HoldAndFire shoots by R-AIWeapon (`GunAi.Hold`, 4b's aim model moved
+unchanged, with the line of fire, the wild first shot and the difficulty's aim factor); FiringCharge runs at the target
+firing (`GunAi.Fire`, by the pursuit errand's route beyond 40 units or without a clear line, else straight) until a
+stop drawn uniformly from 20–80 units per charge (at least half the weapon's MinShootingDistance), where it holds and
+fires; Stare and None face the target with the weapon aimed and never pull; RunForAlarm holds and fires until the alarm
+state is built; the boss behaviours (5–10, 12, 13) hold and fire, logged once per AI as `combat-interim <character>
+<behaviour>`. The melee switch — always; if punched: its combat target landed a melee hit on it (damage > 0) within
+the last 240 ticks of its clock; at short range: in the short band; at medium range: in the short or medium band (their
+retreat variants included); never for "never" and the unused "if an attack opportunity" (its name in the original is
+"---") [L] — is asked as the original asks it [L]: of an armed AI only when it stands inside the weapon's minimum
+distance (MinShootingDistance/2), of one without a usable gun before anything else (then a boss behaviour fights hand
+to hand too). Without a usable gun and no switch, its no-gun behaviour follows; until the no-gun chain is built
+Retreat and RunForAlarm fight hand to hand, logged once per AI as `melee-interim <character> <behaviour>`. Where the
+gun body would fight hand to hand (inside the minimum distance within an attack's reach, empty without a spare, a
+switcher weapon's fight timer; disarmed or knocked down since the check) the melee body takes the tick. Its gun draws
+come from a generator of its own (`AiProfile.Seed ^ 0x5B4C`), so the AI's own sequence is untouched. Hand to hand, beyond 40 units or without a clear line (R-ClearLine) it closes in by a route
 (the pursuit errand, running, its target ignored by the avoidance; a route that ends without bringing it near — no
 route: a path error, logged — is tried again after 60 ticks, while it fights from where it is), else `MeleeAi` fights
 (§4.2) with the attack tokens of the target's fight; it leaves that fight (token returned) whenever it is not fighting hand to hand. The melee body's

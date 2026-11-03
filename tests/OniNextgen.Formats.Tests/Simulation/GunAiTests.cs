@@ -165,4 +165,38 @@ public class GunAiTests
         Assert.InRange(Miss(0.6f) / normal, 0.59f, 0.61f);
         Assert.Equal(normal, Vector3.Distance(centre, SparringBrain.AimPoint(p, k, p.Weapon!, skill, 0, new Random(4))), 4);
     }
+
+    [Fact]
+    public void A_charge_stops_between_20_and_80_units_and_never_inside_the_weapon_minimum()
+    {
+        var (d, k, p) = Range(WeaponClasses.Pistol(), 200, IdleBrain.Instance);
+        var gun = new GunAi(GunSettings.Normal, new Random(11));
+        var stops = Enumerable.Range(0, 400).Select(_ => gun.BeginCharge(p)).ToList();
+        Assert.All(stops, s => Assert.InRange(s, GunAi.ChargeMin, GunAi.ChargeMax));
+        Assert.True(stops.Min() < 25 && stops.Max() > 75, $"{stops.Min()}–{stops.Max()}");
+        Assert.Equal(stops[^1], gun.ChargeStop);
+        // A weapon whose minimum (half its MinShootingDistance) is beyond the draw: the stop is the minimum.
+        var w9 = WeaponClasses.Make("cannon", 6, W.TwoHanded | W.Automatic,
+            new[] { WeaponClasses.Slot("cannon_e01", 3.37f, usedAmmo: 1, shotDelay: 60, triggeredBy: 0) },
+            mode: WeaponClasses.Mode(minDistance: 180));
+        p.Arm(new Weapon(w9, 6));
+        Assert.All(Enumerable.Range(0, 50).Select(_ => gun.BeginCharge(p)), s => Assert.InRange(s, 90, 90));
+    }
+
+    [Fact]
+    public void Stare_aims_and_never_pulls_and_fire_pulls_without_keeping_distance()
+    {
+        var gun = new GunAi(GunSettings.Normal, new Random(2));
+        var (d, k, p) = Range(WeaponClasses.Pistol(), 1000, IdleBrain.Instance);   // beyond w1's 900: Hold closes in
+        d.Run(1);
+        var stare = gun.Stare(p, k);
+        Assert.False(stare.Fire);
+        Assert.NotNull(stare.AimPoint);
+        Assert.Equal(Vector2.Zero, stare.Move.Direction);
+        Assert.Equal("stare", gun.Activity);
+        Assert.True(gun.Hold(p, k, d.World.Tick)!.Value.Move.Moving);   // R-AIWeapon: close in
+        var fire = gun.Fire(p, k, d.World.Tick)!.Value;                   // Fire: no movement, a pull
+        Assert.False(fire.Move.Moving);
+        Assert.True(fire.Fire);
+    }
 }

@@ -5,7 +5,10 @@ using OniNextgen.Simulation;
 
 namespace OniNextgen.Formats.Tests.Simulation;
 
-/// <summary>The CMBT melee switch (ai.md §4.1, ruling "Melee switch"): <see cref="MeleeSwitch"/> on Konoko's synthetic sets.</summary>
+/// <summary>
+/// The CMBT melee switch (ai.md §4.1, ruling "Melee switch"; 5b-4: asked by <see cref="CombatChoice"/>) on Konoko's
+/// synthetic sets.
+/// </summary>
 public class MeleeSwitchTests
 {
     /// <summary>Hold and fire in every band, short 40, medium 120, the given switch and no-gun behaviour.</summary>
@@ -27,17 +30,21 @@ public class MeleeSwitchTests
         return (self, target);
     }
 
-    private static bool Melee(CombatProfile combat, (Fighter Self, Fighter Target) pair, int sincePunched = int.MaxValue) =>
-        MeleeSwitch.Melee(combat, pair.Self, pair.Target, sincePunched, out _);
-
-    private static bool Melee(CombatProfile combat, (Fighter Self, Fighter Target) pair, out string? interim) =>
-        MeleeSwitch.Melee(combat, pair.Self, pair.Target, int.MaxValue, out interim);
+    /// <summary>
+    /// Whether the combat body fights hand to hand (5b-4: <see cref="CombatChoice"/> on the plain band, an armed AI asked
+    /// as one standing too close to shoot; the no-gun chain is hand to hand until Task 5).
+    /// </summary>
+    private static bool Melee(CombatProfile combat, (Fighter Self, Fighter Target) pair, int sincePunched = int.MaxValue)
+    {
+        var band = CombatBands.Plain(combat, Vector2.Distance(pair.Self.Ground, pair.Target.Ground));
+        var mode = CombatChoice.Choose(combat, band, MeleeSwitch.UsableGun(pair.Self), tooClose: true, sincePunched, out _);
+        return mode is CombatMode.Melee or CombatMode.NoGun;
+    }
 
     [Fact]
     public void Unarmed_with_no_gun_melee_fights_hand_to_hand()
     {
-        Assert.True(Melee(Combat(), Pair(500, armed: false), out var interim));
-        Assert.Null(interim);
+        Assert.True(Melee(Combat(), Pair(500, armed: false)));
         Assert.False(Melee(Combat(), Pair(500)));                          // a loaded gun: it shoots
         Assert.True(Melee(Combat(), Pair(500, magazine: 0)));              // empty without a spare: no usable gun
         Assert.False(Melee(Combat(), Pair(500, magazine: 0, spares: 1)));  // it can reload
@@ -104,13 +111,9 @@ public class MeleeSwitchTests
     {
         foreach (var behaviour in new[] { NoGunBehavior.Retreat, NoGunBehavior.RunForAlarm })
         {
-            Assert.True(Melee(Combat(noGun: behaviour), Pair(100, armed: false), out var interim));
-            Assert.Equal(behaviour.ToString(), interim);
-            // A switch that already says melee is no interim; a loaded gun neither.
-            Assert.True(Melee(Combat(MeleeOverride.AlwaysMelee, behaviour), Pair(100, armed: false), out interim));
-            Assert.Null(interim);
-            Assert.False(Melee(Combat(noGun: behaviour), Pair(100), out interim));
-            Assert.Null(interim);
+            Assert.True(Melee(Combat(noGun: behaviour), Pair(100, armed: false)));
+            Assert.True(Melee(Combat(MeleeOverride.AlwaysMelee, behaviour), Pair(100, armed: false)));
+            Assert.False(Melee(Combat(noGun: behaviour), Pair(100)));
         }
 
         // In a level: an unarmed guard with CMBT 0 = no-gun Retreat fights hand to hand and logs it once.

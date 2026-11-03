@@ -179,4 +179,21 @@ public class AiStartleTests
         Assert.Same(konoko, d.Fight);
         Assert.Equal(new[] { "startle 0" }, said);
     }
+
+    [Fact]
+    public void A_startle_into_combat_makes_the_first_shot_wild_and_a_forced_target_does_not()
+    {
+        var (brain, guard, konoko, _) = AiBrainTests.Setup(AiBrainTests.Profile(CharacterAlert.Low));
+        brain.CanPlay = _ => true;
+        brain.Body = guard;
+        brain.Tick();
+        brain.See(konoko, Sighting.Sight, true);
+        Assert.Equal(AiState.Combat, brain.State);
+        Assert.True(brain.WildShotDue);
+        var (forced, _, her, _) = AiBrainTests.Setup(AiBrainTests.Profile(CharacterAlert.Low));
+        forced.CanPlay = _ => true;
+        forced.Tick();
+        forced.Force(her);
+        Assert.False(forced.WildShotDue);
+    }
 }

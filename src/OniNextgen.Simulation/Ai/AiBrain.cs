@@ -205,6 +205,12 @@ public sealed class AiBrain
     /// <summary>The clock until which it makes sure of its dead target (−1: not now) [L].</summary>
     public int DeadTargetUntil { get; private set; } = -1;
 
+    /// <summary>
+    /// It went into combat within <see cref="StartledTicks"/> of a startle (not at a forced target): the body's first pull
+    /// is the wild shot (ai.md §4.1; the body takes it over); cleared when it leaves combat.
+    /// </summary>
+    public bool WildShotDue { get; set; }
+
     /// <summary>The dead target it makes sure of, while <see cref="DeadTargetUntil"/> runs.</summary>
     public Fighter? DeadTarget => DeadTargetUntil >= 0 ? Focus?.Character : null;
 
@@ -486,7 +492,7 @@ public sealed class AiBrain
         Forced = LookAt = null;
         _alertLineAt = _startledAt = -1;
         _play = null;
-        InMelee = _tauntBody = false;
+        InMelee = _tauntBody = WildShotDue = false;
         PunchedAt = int.MinValue;
         ReturnToJob();
     }
@@ -505,7 +511,7 @@ public sealed class AiBrain
         hasher.Add(_scanOffset);
         hasher.Add(_jobLocation ?? new Vector3(float.NaN));
         hasher.Add((_saidAlert ? 1 : 0) | (_fought ? 2 : 0) | (_checkedBody ? 4 : 0) | (CombatScriptDue ? 8 : 0) | (_alarmed ? 16 : 0)
-                   | (AlarmScriptDue ? 32 : 0));
+                   | (AlarmScriptDue ? 32 : 0) | (WildShotDue ? 64 : 0));
         hasher.Add(Forced?.Id ?? -1);
         hasher.Add(LookAt?.Id ?? -1);
         hasher.Add(_alertLineAt);
@@ -622,6 +628,7 @@ public sealed class AiBrain
             CombatScriptDue = true;   // the CHAR combat script, once per life
         }
         State = AiState.Combat;
+        WildShotDue = contact.Priority != ContactPriority.Forced && _startledAt >= 0 && Clock - _startledAt < StartledTicks;
         Focus = contact;
         CombatTarget = contact.Character;
         DeadTargetUntil = -1;
@@ -757,6 +764,7 @@ public sealed class AiBrain
             return;
         }
         CombatTarget = null;
+        WildShotDue = false;
         Alert.LeaveCombat(Clock);
         if (next is not null)
         {
@@ -783,6 +791,7 @@ public sealed class AiBrain
             EnterCombat(next);
             return;
         }
+        WildShotDue = false;
         Alert.LeaveCombat(Clock);
         State = AiState.Pursuit;
         EnterPursuit(target);
@@ -874,6 +883,7 @@ public sealed class AiBrain
     private void ReturnToJob()
     {
         State = AiState.Job;
+        WildShotDue = false;
         Focus = null;
         CombatTarget = null;
         DeadTargetUntil = -1;

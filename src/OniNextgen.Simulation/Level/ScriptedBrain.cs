@@ -13,10 +13,12 @@ namespace OniNextgen.Simulation;
 /// it out: on the job it walks its path (ReturnToNearest: from the nearest movement point when it comes back); a
 /// pursuit's <see cref="AiDecision.MoveTo"/> is an errand (path <c>pursuit</c>, run or walk, arriving within
 /// <see cref="AiBrain.ArriveDistance"/>; skipped points are logged as unsticks), a <see cref="AiDecision.Face"/> turns the
-/// body. Combat (5b-3, ruling "Combat body"; ai.md §4.1): every <see cref="AiBrain.CombatCheckPeriod"/> ticks (and at
-/// once for a new target) <see cref="MeleeSwitch"/> decides whether it fights its one target hand to hand; if not, the
-/// sparring brain's R-AIWeapon part shoots (<see cref="SparringBrain.ThinkArmed"/>; where that would fight hand to hand
-/// the melee body takes over). Hand to hand, beyond <see cref="MeleeSwitch.RouteBeyond"/> or without a clear line it
+/// body. Combat (5b-4; ai.md §4.1): every <see cref="AiBrain.CombatCheckPeriod"/> ticks (and at once for a new target)
+/// the CMBT band with its retreat variants (<see cref="CombatBands"/>) and <see cref="CombatChoice"/> pick the mode:
+/// Shoot holds and fires with its <see cref="Gun"/> (R-AIWeapon, the line of fire, the wild first shot), Charge runs in
+/// firing to a stop 20–80 units out, Stare aims without firing, Melee (the band's behaviour, or the melee switch asked
+/// when it stands too close to shoot or has no usable gun) fights hand to hand; where the gun body would fight hand to
+/// hand the melee body takes the tick. Hand to hand, beyond <see cref="MeleeSwitch.RouteBeyond"/> or without a clear line it
 /// closes in by a route (an errand to the target, running), else its <see cref="Melee"/> body fights with the AI's MELE
 /// profile; the token is returned whenever it is not fighting hand to hand. The melee body's block roll is the
 /// fighter's block filter (never while panicking or a non-combatant, never while passive). A
@@ -59,9 +61,15 @@ public sealed class ScriptedBrain : IBrain
     /// <summary>The name of a follower's route (the path error log names it).</summary>
     public const string FollowPath = "follow";
 
+    /// <summary>Ruling "Seeds": the gun body's generator is seeded with the AI's seed XOR this (no draw from the AI's own).</summary>
+    public const int GunSeedSalt = 0x5B4C;
+
     private readonly LevelWorld _world;
     private readonly SparringBrain _fight;
     private readonly bool _panicAnimations;
+    private readonly Random _gunRandom;
+    private CombatRange? _band;
+    private CombatMode? _fightMode;
     private bool _currentIsJob, _restart, _arrived, _melee;
     private int _alarmUntil, _switchAt, _routeAt;
     private Fighter? _switchTarget;
@@ -77,7 +85,7 @@ public sealed class ScriptedBrain : IBrain
     {
         _world = world;
         Character = character;
-        // Ruling "Combat body": the sparring brain fights only the target the AI names.
+        // Ruling "Seeds": the sparring brain is kept only for R-Getup's get-up while it lies out of a fight.
         _fight = new SparringBrain(fight) { Candidate = _ => false };
         Ai = new AiBrain(AiProfile.For(character, world))
         {
@@ -96,6 +104,9 @@ public sealed class ScriptedBrain : IBrain
             Taunted = () => Ai.Say(AiVocalisation.Taunt),
         };
         fighter.BlockFilter = attacker => Melee.BlockRoll(fighter, attacker);
+        // Ruling "Seeds": the gun body's generator, seeded without a draw from the AI's own.
+        _gunRandom = new Random(Ai.Profile.Seed ^ GunSeedSalt);
+        Gun = new GunAi(new GunSettings(world.Difficulty), _gunRandom) { LineOfFire = GunSafety.ClearShot, World = world.Combat };
         var moves = character.Fighter.Moves;
         _panicAnimations = moves.Candidates(AnimationState.Standing, AnimationType.Stand, AnimationVarient.Panic)
             .Any(c => (c.Animation.Varient & AnimationVarient.Panic) != 0);
@@ -117,6 +128,15 @@ public sealed class ScriptedBrain : IBrain
 
     /// <summary>The melee switch's last answer: it fights its target hand to hand.</summary>
     public bool HandToHand => _melee;
+
+    /// <summary>Its gun body (5b-4): R-AIWeapon with the line of fire, the wild shot and the difficulty's aim.</summary>
+    public GunAi Gun { get; }
+
+    /// <summary>The combat band of the last check (null outside combat).</summary>
+    public CombatRange? Band => _band;
+
+    /// <summary>What the combat body does since the last check (null outside combat).</summary>
+    public CombatMode? FightMode => _fightMode;
 
     /// <summary>What the AI is doing.</summary>
     public AiState State => Ai.State;
@@ -319,6 +339,8 @@ public sealed class ScriptedBrain : IBrain
             Melee.Leave();
             Melee.Passive = true;
             Ai.InMelee = false;
+            Gun.EndGroup();
+            Gun.WildShotDue = false;
             Activity = "passive";
             return CombatIntent.None;
         }
@@ -347,6 +369,10 @@ public sealed class ScriptedBrain : IBrain
         if (target is not null) return Fight(world, self, target);
         Melee.Leave();
         Ai.InMelee = false;
+        _band = null;
+        _fightMode = null;
+        Gun.EndGroup();
+        Gun.WildShotDue = false;
         if (Reactions.StanceOf(self.Controller) == Stance.Fallen)
         {
             _fight.Forced = null;
@@ -380,36 +406,119 @@ public sealed class ScriptedBrain : IBrain
     }
 
     /// <summary>
-    /// Combat with <paramref name="target"/> (ruling "Combat body"): the melee switch every
-    /// <see cref="AiBrain.CombatCheckPeriod"/> ticks (a new target at once; a no-gun behaviour fought as melee until 5b-4 is
-    /// logged once, <c>melee-interim</c>); shooting while it does not fight hand to hand and the sparring brain's armed part
-    /// has something to do; else hand to hand: by a route beyond <see cref="MeleeSwitch.RouteBeyond"/> or without a clear
-    /// line (standing up first if it lies), else its melee body. A route that ends without bringing it near (no route: a
-    /// path error, logged) is tried again after <see cref="RouteRetryTicks"/>; meanwhile the melee body fights from where
-    /// it is (walking in where the ground allows).
+    /// Combat with <paramref name="target"/> (ai.md §4.1; rulings "Bands", "Behaviours of the bands", "The melee switch as
+    /// the original asks it"): every <see cref="AiBrain.CombatCheckPeriod"/> ticks (a new target at once, restarting the
+    /// bands and the shot group) the band and <see cref="CombatChoice"/> pick the mode; Shoot is R-AIWeapon
+    /// (<see cref="GunAi.Hold"/>; where it would fight hand to hand, the melee body takes the tick), Charge runs in firing
+    /// to the charge's stop, Stare aims, Melee and (until Task 5) NoGun fight hand to hand as in 5b-3.
     /// </summary>
     private CombatIntent Fight(CombatWorld world, Fighter self, Fighter target)
     {
         string name = _world.NameOf(target);
+        float distance = Vector2.Distance(self.Ground, target.Ground);
+        if (Ai.WildShotDue)
+        {
+            Gun.WildShotDue = true;
+            Ai.WildShotDue = false;
+        }
         if (_world.Tick >= _switchAt || target != _switchTarget)
         {
+            if (target != _switchTarget)
+            {
+                _band = null;
+                Gun.EndGroup();
+            }
             _switchAt = _world.Tick + AiBrain.CombatCheckPeriod;
             _switchTarget = target;
-            _melee = MeleeSwitch.Melee(Ai.Profile.Combat, self, target, Ai.SincePunched, out string? interim);
-            if (interim is not null) _world.Brains.ReportMeleeInterim(Character, interim);
+            var combat = Ai.Profile.Combat;
+            var band = CombatBands.Next(combat, distance, _band);
+            bool usable = MeleeSwitch.UsableGun(self);
+            bool tooClose = usable && distance < self.Weapon!.Class.Data.FiringModes[0].MinShootingDistance / 2;
+            var mode = CombatChoice.Choose(combat, band, usable, tooClose, Ai.SincePunched, out string? interim);
+            if (interim is not null) _world.Brains.ReportCombatInterim(Character, interim);
+            if (mode == CombatMode.NoGun && combat.NoGun != NoGunBehavior.Melee)
+                _world.Brains.ReportMeleeInterim(Character, combat.NoGun.ToString());   // until Task 5
+            if (mode == CombatMode.Charge && (_fightMode != CombatMode.Charge || _band is null)) Gun.BeginCharge(self);
+            (_band, _fightMode) = (band, mode);
+            _melee = mode is CombatMode.Melee or CombatMode.NoGun;
         }
-        if (!_melee)
+        switch (_fightMode)
         {
-            _fight.Forced = target;
-            if (_fight.ThinkArmed(world, self) is { } shooting)
-            {
-                Melee.Leave();
+            case CombatMode.Shoot or CombatMode.RunForAlarm:   // RunForAlarm as a band: Task 7
+                if (Shoot(self, target, name) is { } shot) return shot;
+                break;
+            case CombatMode.Charge:
+                if (Charge(world, self, target, name, distance) is { } charge) return charge;
+                break;
+            case CombatMode.Stare when Reactions.StanceOf(self.Controller) != Stance.Fallen:   // lying: the melee body gets it up
+                LeaveMelee();
                 DropErrand();
-                Ai.InMelee = false;
-                Activity = $"fight {name}";
-                return shooting;
+                Activity = $"stare {name}";
+                return Gun.Stare(self, target);
+        }
+        return FightHandToHand(world, self, target, name);
+    }
+
+    /// <summary>HoldAndFire: R-AIWeapon; null where it fights hand to hand this tick.</summary>
+    private CombatIntent? Shoot(Fighter self, Fighter target, string name)
+    {
+        if (!CanShoot(self)) return null;
+        if (Gun.Hold(self, target, _world.Tick) is not { } shot) return null;
+        LeaveMelee();
+        DropErrand();
+        Activity = $"fight {name}";
+        return shot;
+    }
+
+    /// <summary>
+    /// FiringCharge: beyond the charge's stop it runs at the target firing (by a route beyond
+    /// <see cref="MeleeSwitch.RouteBeyond"/> or without a clear line, retried after <see cref="RouteRetryTicks"/> when the
+    /// route ends without bringing it near), within it it holds and fires; null where it fights hand to hand this tick.
+    /// </summary>
+    private CombatIntent? Charge(CombatWorld world, Fighter self, Fighter target, string name, float distance)
+    {
+        if (distance <= Gun.ChargeStop || !CanShoot(self)) return Shoot(self, target, name);
+        if (Gun.Fire(self, target, _world.Tick) is not { } fire) return null;
+        LeaveMelee();
+        MovementIntent move;
+        if (distance > MeleeSwitch.RouteBeyond || !LineOfSight.Clear(world.Level, self, target))
+        {
+            move = MovementIntent.None;
+            if (_world.Tick >= _routeAt)
+            {
+                move = GoTo(self, target.Position, run: true);
+                if (_errand is null) _routeAt = _world.Tick + RouteRetryTicks;   // arrived, or no route
             }
         }
+        else
+        {
+            DropErrand();
+            var to = target.Ground - self.Ground;
+            move = new MovementIntent(to.LengthSquared() > 1e-6f ? Vector2.Normalize(to) : Vector2.Zero);
+        }
+        Activity = $"charge {name}";
+        return fire with { Move = move };
+    }
+
+    /// <summary>A drawn gun and on its feet (disarmed or knocked down since the last check: the melee body has the tick).</summary>
+    private static bool CanShoot(Fighter self) => self.Armed && Reactions.StanceOf(self.Controller) != Stance.Fallen;
+
+    /// <summary>Not fighting hand to hand: the melee body leaves its fight (token returned).</summary>
+    private void LeaveMelee()
+    {
+        Melee.Leave();
+        Ai.InMelee = false;
+    }
+
+    /// <summary>
+    /// Hand to hand (5b-3): by a route beyond <see cref="MeleeSwitch.RouteBeyond"/> or without a clear line (standing up
+    /// first if it lies), else its melee body. A route that ends without bringing it near (no route: a path error, logged)
+    /// is tried again after <see cref="RouteRetryTicks"/>; meanwhile the melee body fights from where it is (walking in
+    /// where the ground allows).
+    /// </summary>
+    private CombatIntent FightHandToHand(CombatWorld world, Fighter self, Fighter target, string name)
+    {
+        Gun.EndGroup();
         Ai.InMelee = true;
         bool fallen = Reactions.StanceOf(self.Controller) == Stance.Fallen;
         if (!fallen && _world.Tick >= _routeAt
@@ -665,7 +774,7 @@ public sealed class ScriptedBrains : ILevelSystem
         new[] { "by_alert_level", "stop", "crouch", "creep", "walk_noaim", "walk", "run_noaim", "run" };
 
     private readonly LevelWorld _world;
-    private readonly List<string> _unsticks = new(), _pathErrors = new(), _wallRuns = new(), _meleeInterims = new();
+    private readonly List<string> _unsticks = new(), _pathErrors = new(), _wallRuns = new(), _meleeInterims = new(), _combatInterims = new();
 
     public ScriptedBrains(LevelWorld world)
     {
@@ -684,6 +793,9 @@ public sealed class ScriptedBrains : ILevelSystem
 
     /// <summary>Every <c>melee-interim …</c> line so far (once per character).</summary>
     public IReadOnlyList<string> MeleeInterims => _meleeInterims;
+
+    /// <summary>Every <c>combat-interim …</c> line so far (once per character).</summary>
+    public IReadOnlyList<string> CombatInterims => _combatInterims;
 
     public void Register(CommandRegistry commands)
     {
@@ -818,6 +930,9 @@ public sealed class ScriptedBrains : ILevelSystem
             Hash(hasher, brain.Current?.Nav);
             Hash(hasher, brain.Errand?.Nav);
             brain.Melee.Hash(hasher);
+            hasher.Add((int?)brain.Band ?? -1);
+            hasher.Add((int?)brain.FightMode ?? -1);
+            brain.Gun.Hash(hasher);
         }
     }
 
@@ -878,6 +993,16 @@ public sealed class ScriptedBrains : ILevelSystem
     {
         string prefix = $"melee-interim {character.Name} ";
         if (!_meleeInterims.Any(l => l.StartsWith(prefix, StringComparison.Ordinal))) Report(_meleeInterims, prefix + behaviour);
+    }
+
+    /// <summary>
+    /// The error policy (spec §3): a CMBT boss behaviour we do not carry out, fought as HoldAndFire (armed) or Melee, once
+    /// per character: <c>combat-interim &lt;character&gt; &lt;behaviour&gt;</c>.
+    /// </summary>
+    internal void ReportCombatInterim(ScriptCharacter character, string behaviour)
+    {
+        string prefix = $"combat-interim {character.Name} ";
+        if (!_combatInterims.Any(l => l.StartsWith(prefix, StringComparison.Ordinal))) Report(_combatInterims, prefix + behaviour);
     }
 
     private void Report(List<string> lines, string line)

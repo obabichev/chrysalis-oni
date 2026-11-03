@@ -28,6 +28,9 @@ public sealed class GunAi
 
     public const int MaxBurst = 3;
 
+    /// <summary>A FiringCharge stops this far from its target, drawn per charge (ruling "Behaviours of the bands").</summary>
+    public const float ChargeMin = 20, ChargeMax = 80;
+
     /// <summary>The first moves of the sparring plans: their reach is what "one of its standing attacks reaches" means.</summary>
     private static readonly T[] FirstMoves = { T.Punch, T.Kick, T.PunchForward, T.KickForward, T.KickLow };
 
@@ -84,6 +87,29 @@ public sealed class GunAi
     /// <summary>A switcher weapon's fight timer runs: the opponent is the melee body's.</summary>
     public bool Switching(int tick) => tick < _switchUntil;
 
+    /// <summary>Where the current charge stops (units from the target).</summary>
+    public float ChargeStop { get; private set; } = ChargeMax;
+
+    /// <summary>The target of the current shot group (−1: none).</summary>
+    public int GroupTargetId => _groupTarget?.Id ?? -1;
+
+    /// <summary>A new charge (ruling "Behaviours of the bands"): its stop drawn uniformly from [20, 80], at least half the weapon's MinShootingDistance.</summary>
+    public float BeginCharge(Fighter self)
+    {
+        float near = self.Weapon is { } w ? w.Class.Data.FiringModes[0].MinShootingDistance / 2 : 0;
+        ChargeStop = MathF.Max(ChargeMin + (float)_random.NextDouble() * (ChargeMax - ChargeMin), near);
+        return ChargeStop;
+    }
+
+    /// <summary>Stare (and None): it faces the target, weapon aimed at its predicted chest, and never pulls.</summary>
+    public CombatIntent Stare(Fighter self, Fighter target)
+    {
+        EndGroup();
+        Activity = "stare";
+        var point = self.Weapon is { } w ? Predicted(self, target, w) : LineOfSight.Pelvis(target);
+        return new CombatIntent(MovementIntent.None, Target: target, AimPoint: point);
+    }
+
     /// <summary>
     /// Whether one of the standing attacks of <paramref name="self"/>'s class reaches <paramref name="distance"/>: the
     /// largest max reach of Punch, Kick, PunchForward, KickForward and KickLow from standing (combat varient) +
@@ -113,7 +139,15 @@ public sealed class GunAi
     /// (the switcher's fight timer runs, the weapon is empty without a spare, or the opponent is inside the minimum
     /// distance within one of its attacks' reach).
     /// </summary>
-    public CombatIntent? Hold(Fighter self, Fighter target, int tick)
+    public CombatIntent? Hold(Fighter self, Fighter target, int tick) => Gun(self, target, tick, keepDistance: true);
+
+    /// <summary>
+    /// <see cref="Hold"/> without the distance keeping (FiringCharge's running fire: its body moves it): aims, pulls,
+    /// reloads; null where <see cref="Hold"/> would fight hand to hand for the switcher or an empty gun.
+    /// </summary>
+    public CombatIntent? Fire(Fighter self, Fighter target, int tick) => Gun(self, target, tick, keepDistance: false);
+
+    private CombatIntent? Gun(Fighter self, Fighter target, int tick, bool keepDistance)
     {
         float distance = Vector2.Distance(self.Ground, target.Ground);
         var weapon = self.Weapon!;
@@ -141,6 +175,7 @@ public sealed class GunAi
         }
         float near = mode.MinShootingDistance / 2;
         float far = mode.MaxShootingDistance > 0 ? mode.MaxShootingDistance : float.PositiveInfinity;
+        if (!keepDistance) return Pull(self, target, weapon, skill, mode, aim, tick);
         if (distance < near)
         {
             if (InAttackReach(self, distance)) return null;
@@ -309,5 +344,6 @@ public sealed class GunAi
         h.Add(Pulls);
         h.Add(Blocked);
         h.Add(WildShotDue ? 1 : 0);
+        h.Add(ChargeStop);
     }
 }
