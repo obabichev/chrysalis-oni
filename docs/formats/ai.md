@@ -811,6 +811,21 @@ projectile's path dodges after its DodgeReactFrames (20 strikers, 30 thugs, 15 c
 dodge time/weight: RunAwayDodge classes step/roll out of the line, ShootDodge classes face the shooter and keep
 firing. A projectile's alert radius also raises nearby AIs' alert.
 
+**As built (5b-4, `FireDodge`; ruling "Dodging fire").** Recomputed every tick for a living, non-passive scripted AI that
+is not panicking. Threats: a live particle of a class with AIDodgeRadius > 0, owned by a character it perceives as
+hostile (never its own, never a friend's), whose straight path over the next 30 ticks passes within AIDodgeRadius + 3
+units of its pelvis; or a hostile weapon firing (`Firing`, `Warmup`) with the AI along the barrel within SpreadLength and
+across it within SpreadWidth/2 + along × SpreadSkew + 3 [our reading]. After DodgeReactFrames × DodgeTimeScale ticks of
+one threat (striker 20, thug 30, comguy 15) it reacts once to it: RunAwayDodge rolls sideways (crouch + side, if the
+class has the side roll from its state) or runs sideways for 30 ticks, to the side away from the line whose ground
+`MeleeGround` allows, else the other, else not at all; ShootDodge with a usable gun shoots at the shooter for 90 ticks
+(`shoot back <name>`), without one as RunAwayDodge. Hand to hand it dodges only with EnableMeleeFireDodge. Never lying,
+attacking, reloading, startled or passive. DodgeWeightScale is read but not applied (no evidence how). A projectile
+within its AIAlertRadius of an AI that perceives its owner and is not deaf is a danger noise contact, once per particle.
+**Measured radii (dodge/alert, AE = vanilla) [D]:** w1 and w2 shots have none, so against the enemies' usual guns only
+the firing spread is a threat; w3 20/50, w4 20/50, w5 35/20, w6 0/40, w7 20/60, w8 0/50, w9 60/100 and 40/90, w10 40/60,
+w11 25/70.
+
 ### 4.4 Alarms
 
 An **alarm console** is a console with the IsAlarm flag (level 1: console 9 only; level 2: 15 of 17) [D]. The alarm
@@ -1154,6 +1169,8 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
 
 ## 8. Test oracles [D]
 
+- Shot particles' AI radii, dodge/alert: w1, w2 none; w3 20/50, w4 20/50, w5 35/20, w6 0/40, w7 20/60, w8 0/50,
+  w9 60/100 and 40/90, w10 40/60, w11 25/70 (§4.3).
 - CMBT: 19 profiles (ids 0–16, 207, 208); CMBT 0 `Stand_and_Fire`: HoldAndFire ×5, medium 120, short 40, melee
   IfPunched, no gun Melee, pursuit 200, panic hurt/gunfire/melee/sight 1200/900/600/600, alarm 300/80/0/30/360. CMBT 14 `Alarm Guard`:
   FiringCharge, HoldAndFire, Melee, HoldAndFire, FiringCharge, pursuit 1000.

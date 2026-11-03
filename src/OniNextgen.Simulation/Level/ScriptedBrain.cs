@@ -118,6 +118,7 @@ public sealed class ScriptedBrain : IBrain
         _gunRandom = new Random(Ai.Profile.Seed ^ GunSeedSalt);
         Gun = new GunAi(new GunSettings(world.Difficulty), _gunRandom) { LineOfFire = GunSafety.ClearShot, World = world.Combat };
         Search = new GunSearch(_gunRandom);
+        Dodge = new FireDodge(Ai.Profile.Class, _gunRandom);
         var moves = character.Fighter.Moves;
         _panicAnimations = moves.Candidates(AnimationState.Standing, AnimationType.Stand, AnimationVarient.Panic)
             .Any(c => (c.Animation.Varient & AnimationVarient.Panic) != 0);
@@ -145,6 +146,9 @@ public sealed class ScriptedBrain : IBrain
 
     /// <summary>Its no-gun chain's search (5b-4): GoForGunChance, the weapon it runs for, RunPickupChance.</summary>
     public GunSearch Search { get; }
+
+    /// <summary>Its dodging of fire (5b-4, R-Dodge).</summary>
+    public FireDodge Dodge { get; }
 
     /// <summary>The combat band of the last check (null outside combat).</summary>
     public CombatRange? Band => _band;
@@ -381,6 +385,24 @@ public sealed class ScriptedBrain : IBrain
         _last = decision.State;
         if (decision.State != AiState.Job) DropLead();   // a follower's route is planned afresh after a fight
         if (decision.MoveTo is null && decision.Fight is null) DropErrand();
+
+        // Ruling "Dodging fire": never while lying, attacking, reloading or panicking.
+        bool free = decision.State != AiState.Panic && Reactions.StanceOf(self.Controller) != Stance.Fallen
+                    && !MeleeAi.Attacking(self) && !self.Reloading;
+        if (free && Dodge.Think(world, self, f => _world.Ai.Perceives(this, self, f), _melee && decision.Fight is not null,
+                MeleeSwitch.UsableGun(self), Melee.Ground!, _world.Tick) is { } dodge)
+        {
+            LeaveMelee();
+            Activity = Dodge.Activity;
+            return dodge;
+        }
+        if (free && Dodge.ShootBackAt(_world.Tick) is { Alive: true } shooter && MeleeSwitch.UsableGun(self)
+            && Gun.Hold(self, shooter, _world.Tick) is { } back)
+        {
+            LeaveMelee();
+            Activity = $"shoot back {_world.NameOf(shooter)}";
+            return back;
+        }
 
         var target = decision.Fight;
         if (target is not null) return Fight(world, self, target);
@@ -1089,6 +1111,7 @@ public sealed class ScriptedBrains : ILevelSystem
             hasher.Add((int?)brain.FightMode ?? -1);
             brain.Gun.Hash(hasher);
             brain.Search.Hash(hasher);
+            brain.Dodge.Hash(hasher);
             brain.HashRetreat(hasher);
         }
         foreach (var (item, by) in _claims.OrderBy(c => c.Key.Id))

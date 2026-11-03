@@ -165,7 +165,14 @@ public sealed class AiSystem : ILevelSystem
             // [L] a kill while it fought hand to hand lets it taunt at the body (5b-3).
             foreach (var e in _world.Combat.CharacterEvents)
                 if (e.Kind == CharacterEventKind.Died && e.Cause == self && ai.InMelee) ai.KilledInMelee();
-            if (!brain.Deaf) Hear(brain, self, count, ticks);
+            if (!brain.Deaf)
+            {
+                Hear(brain, self, count, ticks);
+                // Ruling "Dodging fire": a hostile projectile within its AIAlertRadius is a danger noise, once per particle.
+                foreach (var p in brain.Dodge.NewAlerts(_world.Combat, self, f => Perceives(brain, self, f)))
+                    ai.Hear(new HeardNoise(new AiNoise(AiSoundType.Danger, p.Position, p.Class.Data.AIAlertRadius, p.Owner, null, _world.Tick,
+                        AiNoiseSource.Projectile), ContactKind.DangerSound, ContactStrength.Strong, p.Position, p.Owner), true);
+            }
             if (ai.WantsLook(character.Index) && !brain.Blind) Look(brain, self);
             if (ai.CombatScriptDue)
             {
