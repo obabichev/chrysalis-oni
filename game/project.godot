@@ -4,6 +4,7 @@ config_version=5
 [application]
 
 config/name="oni-nextgen"
+config/version="0.1.0"
 run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 
@@ -15,3 +16,7 @@ window/size/viewport_height=900
 [dotnet]
 
 project/assembly_name="OniNextgen.Game"
+
+[rendering]
+
+textures/vram_compression/import_etc2_astc=true

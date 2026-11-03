@@ -227,7 +227,8 @@ public static class UiSkin
 
     /// <summary>
     /// PT Sans from <paramref name="path"/> (<c>res://</c>, read through Godot's FileAccess: the project folder or an
-    /// exported .pck, whose export filter must include <c>fonts/*.ttf</c> and <c>fonts/OFL.txt</c>).
+    /// exported .pck, whose export filter must include <c>fonts/*.ttf</c> and <c>fonts/OFL.txt</c>; the fonts' .import
+    /// files say "keep", so the export ships the .ttf itself rather than an imported FontFile).
     /// </summary>
     private static Font LoadFont(string path, bool bold)
     {

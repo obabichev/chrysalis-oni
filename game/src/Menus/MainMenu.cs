@@ -7,7 +7,7 @@ namespace OniNextgen.Game.Menus;
 /// <summary>
 /// The main menu (milestone 6, spec §3.2): Continue (on top and focused when there is something to continue — the
 /// modern convention), New Game, Load, Movies, Training Room, Settings, Quit, in a panel at the left of the safe area
-/// under our title, with the data set named at the bottom right. Back never closes it. Continue, Load, Movies,
+/// under our title, with the data set named at the bottom right and the build's version label at the bottom left (demo D1). Back never closes it. Continue, Load, Movies,
 /// Training Room and Settings stay disabled until their tasks enable them (<see cref="SetAvailable"/>).
 /// </summary>
 public sealed partial class MainMenu : MenuScreen
@@ -15,13 +15,15 @@ public sealed partial class MainMenu : MenuScreen
     private static readonly Rect2 PanelRect = new(72, 168, 440, 470);
     private const float ButtonX = 102, ButtonTop = 196, ButtonStep = 58, ButtonWidth = 380, ButtonHeight = 46;
 
-    private readonly string _dataKey;
+    private readonly string _dataKey, _version;
     private string? _continueSummary;
 
     /// <param name="dataKey">The string key naming the data set (<c>menu.main.data_ae</c> or <c>menu.main.data_vanilla</c>).</param>
-    public MainMenu(string dataKey)
+    /// <param name="version">The build's version label (<see cref="VersionLabel"/>).</param>
+    public MainMenu(string dataKey, string version)
     {
         _dataKey = dataKey;
+        _version = version;
         Button("continue", "menu.main.continue", 0, () => ContinueChosen?.Invoke(), enabled: false);
         Button("new_game", "menu.main.new_game", 1, () => NewGameChosen?.Invoke());
         Button("load", "menu.main.load", 2, () => LoadChosen?.Invoke(), enabled: false);
@@ -54,6 +56,7 @@ public sealed partial class MainMenu : MenuScreen
             UiSkin.DrawText(this, ToWindow(new Rect2(ButtonX, PanelRect.End.Y + 14, 0, 0)).Position, _continueSummary, UiSkin.FontSize(16, s), UiSkin.Accent);
         UiSkin.DrawText(this, ToWindow(new Rect2(MenuLayout.Width - 48, MenuLayout.Height - 44, 0, 0)).Position, Strings.Get(_dataKey),
             UiSkin.FontSize(15, s), UiSkin.TextDisabled, HorizontalAlignment.Right);
+        UiSkin.DrawText(this, ToWindow(new Rect2(48, MenuLayout.Height - 44, 0, 0)).Position, _version, UiSkin.FontSize(15, s), UiSkin.TextDisabled);
     }
 
     private void Button(string id, string labelKey, int row, Action pressed, bool enabled = true)

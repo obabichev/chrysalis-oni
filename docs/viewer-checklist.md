@@ -825,3 +825,21 @@ What you see → where to look:
   stays 80 %. In play:
   no more low punches from a thug that meant a standing one after blocking low, and strikers turn their back before a
   back punch or kick (`MeleeScenarioTests.Every_attack_press_launches_the_intended_move`).
+
+# Viewer checklist: demo D1 (shareable build)
+
+`scripts/export-demo.sh` writes `~/dev/oni-builds/<version>/oni-nextgen-<version>-<commit>-{macos,windows}` and their
+zips (each with docs/TESTERS.md as README.txt and TESTERS.ru.md as README-ru.txt).
+
+## Checked by the agent
+- The exported app (no ONI_DATA, no DOTNET_ROOT, PATH without ffmpeg) reaches the main menu on the original release's
+  data with our strings and PT Sans, the version label bottom left; a fresh settings file opens the folder picker
+  (log line "data: no folder chosen yet"); a scripted New Game starts level 1.
+- The Windows zip holds OniNextgen.exe, OniNextgen.pck and data_OniNextgen.Game_windows_x86_64 (the .NET runtime).
+
+## Pending the user (needs a person, or a clean machine)
+1. Unzip the macOS zip, double-click the app from Finder: Gatekeeper blocks it; Privacy & Security → Open Anyway works.
+2. Choose the Oni folder in the picker; the main menu shows "v0.1.0 (commit)"; Settings → Gameplay → Open log folder
+   opens the folder holding godot.log, whose first game line names the same version.
+3. Unlock all levels on: Load lists every level's start (in a slot with a save).
+4. The Windows build on a Windows PC: SmartScreen → More info → Run anyway; the picker, the menu, level 1.
