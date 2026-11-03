@@ -13,8 +13,9 @@ namespace OniNextgen.Game.Menus;
 /// The settings screen (milestone 6, spec §3.5; the rulings "Video", "Subtitles", "Language default", "Rebindable
 /// actions", "Mouse and pad look"): four tabs — Controls (the bindings, <see cref="ControlsTab"/>; mouse sensitivity,
 /// the gamepad camera's speed, inverted vertical look, reset all with a confirmation), Audio (master, music, effects
-/// and voice volumes, subtitles and their size), Gameplay (language, the slot's difficulty read-only, automatic reload,
-/// awareness marks, enemy bars, objective marker, mirrored HUD beside the developer tools, HUD size) and Video (display mode, window size, vsync,
+/// and voice volumes, subtitles and their size), Gameplay (language, the slot's difficulty read-only beside Open log
+/// folder, automatic reload beside Unlock all levels (demo D1), awareness marks, enemy bars, objective marker, mirrored
+/// HUD beside the developer tools, HUD size) and Video (display mode, window size, vsync,
 /// frame-rate limit, field of view). Every change is written to <see cref="Settings"/> and saved at once
 /// (<see cref="Settings.Save"/> raises <see cref="Settings.Changed"/>, on which Main applies the video settings and the
 /// controls); volumes, subtitles and the HUD read the settings live, and a language change switches every open screen.
@@ -94,13 +95,26 @@ public sealed partial class SettingsScreen : MenuScreen
             Difficulty.Hard => "difficulty.hard",
             _ => "settings.gameplay.no_slot",
         };
-        Row(2, new Choice("difficulty", "settings.gameplay.difficulty", 1, new[] { difficultyKey }, 0)).SetEnabled("difficulty", false);
-        Switch(2, "auto_reload", "settings.gameplay.auto_reload", 2, s.AutoReload, v => s.AutoReload = v);
+        // Rows 1 and 2 hold two items each (demo D1): the difficulty beside Open log folder (which names the folder in the
+        // notice line), automatic reload beside Unlock all levels.
+        const float halfRow = (RowWidth - 16) / 2;
+        Place(2, new Choice("difficulty", "settings.gameplay.difficulty", 1, new[] { difficultyKey }, 0), new Rect2(RowX, RowTop + RowStep, halfRow, RowHeight))
+            .SetEnabled("difficulty", false);
+        Place(2, new MenuButton("log_folder", "settings.gameplay.log_folder", 1, 1), new Rect2(RowX + halfRow + 16, RowTop + RowStep, halfRow, RowHeight))
+            .Pressed += () =>
+        {
+            string folder = BuildInfo.LogFolder;
+            OS.ShellOpen(folder);
+            SetNotice(Strings.Format("settings.gameplay.log_folder_notice", folder), false);
+        };
+        Place(2, new Toggle("auto_reload", "settings.gameplay.auto_reload", 2, s.AutoReload), new Rect2(RowX, RowTop + 2 * RowStep, halfRow, RowHeight))
+            .Changed += v => Save(() => s.AutoReload = v);
+        Place(2, new Toggle("unlock_all", "settings.gameplay.unlock_all", 2, s.UnlockAllLevels, column: 1),
+            new Rect2(RowX + halfRow + 16, RowTop + 2 * RowStep, halfRow, RowHeight)).Changed += v => Save(() => s.UnlockAllLevels = v);
         Switch(2, "awareness", "settings.gameplay.awareness", 3, s.AwarenessIndicator, v => s.AwarenessIndicator = v);
         Switch(2, "enemy_bars", "settings.gameplay.enemy_bars", 4, s.EnemyBars, v => s.EnemyBars = v);
         Switch(2, "target_marker", "settings.gameplay.target_marker", 5, s.TargetMarker, v => s.TargetMarker = v);
         // Row 6 holds two switches side by side (eight full rows would reach the Back button).
-        const float halfRow = (RowWidth - 16) / 2;
         Place(2, new Toggle("hud_mirror", "settings.gameplay.hud_mirror", 6, s.HudMirror), new Rect2(RowX, RowTop + 6 * RowStep, halfRow, RowHeight))
             .Changed += v => Save(() => s.HudMirror = v);
         Place(2, new Toggle("developer_tools", "settings.gameplay.developer_tools", 6, s.DeveloperTools, column: 1),

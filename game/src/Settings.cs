@@ -12,7 +12,7 @@ namespace OniNextgen.Game;
 /// (e.g. <c>windows-1252</c>; empty = detect); the HUD (docs/formats/hud.md): the dials' size (R-HudScale, 0.3–1.5 ×
 /// the height / 480), the dials' sides swapped (R-HudSides), the enemy health bars (R-EnemyBar), the enemies' awareness
 /// marks (5b-1) and the classic bitmap font (R-OniFont); play: the original's automatic reload on a press on an empty
-/// magazine (R-ManualReload).
+/// magazine (R-ManualReload), and unlock all levels in Load (demo D1).
 /// Milestone 6: the menus' language (<c>[text] language</c>: <c>en</c>, <c>ru</c>, or empty to follow the OS); whether the
 /// intro video has been seen (<c>[play] intro_seen</c>: it plays once); the subtitles' size (<c>[text] subtitle_size</c>,
 /// 0.75–1.5); the video settings (<c>[video]</c>: <c>mode</c> windowed / borderless / fullscreen, <c>width</c> and
@@ -64,6 +64,12 @@ public sealed class Settings
     /// <c>--level</c> runs have them regardless.
     /// </summary>
     public bool DeveloperTools { get; set; }
+
+    /// <summary>
+    /// Unlock all levels (<c>[play] unlock_all_levels</c>, demo D1's safety valve for testers; off by default): Load lists
+    /// the start of every level of the data set in every slot, as the developer flag <c>--unlock-all</c> does.
+    /// </summary>
+    public bool UnlockAllLevels { get; set; }
 
     /// <summary>The menus' language (milestone 6, the ruling "Language default"): <c>en</c>, <c>ru</c>, or <c>""</c> to follow the OS.</summary>
     public string Language { get; set; } = "";
@@ -158,6 +164,7 @@ public sealed class Settings
             settings.Language = Localization.StringTable.ParseSetting(language) is null ? "" : language;
             settings.IntroSeen = config.GetValue("play", "intro_seen", false).AsBool();
             settings.DeveloperTools = config.GetValue("dev", "developer_tools", false).AsBool();
+            settings.UnlockAllLevels = config.GetValue("play", "unlock_all_levels", false).AsBool();
             settings.SubtitleSize = VideoOptions.ClampSubtitleSize((float)config.GetValue("text", "subtitle_size", 1f).AsDouble());
             settings.WindowMode = VideoOptions.ParseMode(config.GetValue("video", "mode", "windowed").AsString());
             int width = config.GetValue("video", "width", 0).AsInt32(), height = config.GetValue("video", "height", 0).AsInt32();
@@ -200,6 +207,7 @@ public sealed class Settings
         config.SetValue("text", "language", Language);
         config.SetValue("play", "intro_seen", IntroSeen);
         config.SetValue("dev", "developer_tools", DeveloperTools);
+        config.SetValue("play", "unlock_all_levels", UnlockAllLevels);
         config.SetValue("text", "subtitle_size", SubtitleSize);
         config.SetValue("video", "mode", VideoOptions.ModeName(WindowMode));
         config.SetValue("video", "width", WindowWidth);

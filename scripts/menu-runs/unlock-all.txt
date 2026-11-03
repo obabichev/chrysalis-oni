@@ -1,0 +1,28 @@
+# Unlock all levels (demo D1): a slot that reached only level 1 lists level 1 alone in Load; with the Gameplay setting
+# Unlock all levels on, Load lists the start of every level and starts level 2 from it.
+choose new_game
+choose slot0
+choose normal
+wait 60
+pause
+choose quit
+choose yes
+choose load
+choose slot0
+expect screen load
+expect absent entry1
+press back
+press back
+choose settings
+press next_tab
+press next_tab
+expect screen settings-gameplay
+choose unlock_all
+press back
+expect screen main
+choose load
+choose slot0
+expect screen load
+choose entry1                          # level 2, unlocked
+choose entry0                          # its start
+expect play 2 0 normal

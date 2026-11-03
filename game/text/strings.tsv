@@ -189,6 +189,9 @@ settings.gameplay.target_marker	Objective marker	Маркер цели
 settings.gameplay.hud_mirror	Mirror the HUD	Зеркальный интерфейс
 settings.gameplay.developer_tools	Developer tools	Инструменты разработчика
 settings.gameplay.hud_scale	HUD size	Размер интерфейса
+settings.gameplay.unlock_all	Unlock all levels	Открыть все уровни
+settings.gameplay.log_folder	Open log folder	Папка с логами
+settings.gameplay.log_folder_notice	Log folder: {0}	Папка с логами: {0}
 settings.video.mode	Display	Режим экрана
 settings.video.windowed	Window	В окне
 settings.video.borderless	Borderless full screen	Полный экран без рамки

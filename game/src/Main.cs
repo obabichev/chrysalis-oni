@@ -126,6 +126,8 @@ public partial class Main : Node3D
 
     public override void _Ready()
     {
+        // The build first (demo D1): a log sent with a bug report names the version and commit it came from.
+        GD.Print($"oni-nextgen {BuildInfo.Label}, Godot {Engine.GetVersionInfo()["string"]}, {OS.GetName()}; log folder: {BuildInfo.LogFolder}");
         RenderingServer.SetDebugGenerateWireframes(true);
         // Our own text (milestone 6): --language for this run, else the [text] language setting, else the OS language.
         Strings.Load(_args.Language ?? _settings.Language);
@@ -309,6 +311,7 @@ public partial class Main : Node3D
             Fail("No data folder: set ONI_DATA.");
             return;
         }
+        GD.Print("data: no folder chosen yet, asking for it (the system's folder picker)");
         var dialog = new FileDialog
         {
             Title = "Choose your Oni folder (or its GameDataFolder)",
@@ -958,7 +961,7 @@ public partial class Main : Node3D
     {
         _picker.Hide();
         var edition = _data?.Edition ?? DataEdition.AnniversaryEdition;
-        var main = new MainMenu(edition == DataEdition.AnniversaryEdition ? "menu.main.data_ae" : "menu.main.data_vanilla");
+        var main = new MainMenu(edition == DataEdition.AnniversaryEdition ? "menu.main.data_ae" : "menu.main.data_vanilla", BuildInfo.Label);
         main.NewGameChosen += () => _menu.Push(SlotList(SlotPurpose.NewGame));
         main.ContinueChosen += ContinueGame;
         main.LoadChosen += () => _menu.Push(SlotList(SlotPurpose.Load));
@@ -983,7 +986,7 @@ public partial class Main : Node3D
         if (_mainMenu is not { } main || _data is null) return;
         var levels = _data.LevelNumbers;
         var next = Slots.ContinueSlot(levels);
-        bool canLoad = Slots.CanLoad(levels, _args.UnlockAll);
+        bool canLoad = Slots.CanLoad(levels, UnlockAll);
         main.SetAvailable(next is not null, next is null ? null : SlotText.Summary(next), canLoad, hasMovies: Movies().Count > 0);
     }
 
@@ -1085,7 +1088,7 @@ public partial class Main : Node3D
     private LoadScreen LoadList(int number)
     {
         var slot = Slots[number];
-        var screen = new LoadScreen(slot, slot.LoadList(_data!.LevelNumbers, _args.UnlockAll));
+        var screen = new LoadScreen(slot, slot.LoadList(_data!.LevelNumbers, UnlockAll));
         screen.LoadChosen += (s, level, point) => StartStory(s, level, point);
         return screen;
     }
@@ -1185,7 +1188,11 @@ public partial class Main : Node3D
     private void ApplyGameplay()
     {
         if (_play.Level is { } world) world.AutoReload = _settings.AutoReload;
+        UpdateMainMenu();
     }
+
+    /// <summary>Load lists every level's start: the developer flag <c>--unlock-all</c> or the Unlock all levels setting (demo D1).</summary>
+    private bool UnlockAll => _args.UnlockAll || _settings.UnlockAllLevels;
 
     /// <summary>The developer tools are on (<see cref="BootFlow.DeveloperTools"/>): outside the menus, or with the Developer tools setting.</summary>
     private bool DeveloperToolsOn => BootFlow.DeveloperTools(_menuGame, _settings.DeveloperTools);
