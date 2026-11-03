@@ -106,7 +106,7 @@ public partial class PlayMode : Node3D
     private WeaponHud? _hud;
     private string? _pendingDuel;
     private bool _pendingDuelAi;
-    private (string Class, string Weapon, string? PartnerWeapon, int Partners)? _pendingRange;
+    private (string Class, string Weapon, string? PartnerWeapon, int Partners, int? AiCombat)? _pendingRange;
     // A scripted duel or range turns the camera to the nearest of these every tick (there is no target lock).
     private List<Fighter> _scriptTargets = new();
 
@@ -522,8 +522,11 @@ public partial class PlayMode : Node3D
     /// <paramref name="partnerWeapon"/> or the same weapon; a scripted run then records a <see cref="RangeCheck"/> (heavy
     /// fire with more than one partner), its partners holding their fire until she has reloaded and fired.
     /// </summary>
-    public void StartRange(string className, string weapon, string? partnerWeapon, int partners) =>
-        _pendingRange = (className, weapon, partnerWeapon, partners);
+    public void StartRange(string className, string weapon, string? partnerWeapon, int partners, int? aiCombat = null) =>
+        _pendingRange = (className, weapon, partnerWeapon, partners, aiCombat);
+
+    /// <summary>The weapon the range's gun-AI partners hold (5b-4; null: no such partner).</summary>
+    public string? RangePartnerWeapon { get; private set; }
 
     public void Stop()
     {
@@ -782,7 +785,7 @@ public partial class PlayMode : Node3D
         if (_pendingRange is { } range)
         {
             _pendingRange = null;
-            if (BeginRange(range.Class, range.Weapon, range.PartnerWeapon, range.Partners) is { } failure)
+            if (BeginRange(range.Class, range.Weapon, range.PartnerWeapon, range.Partners, range.AiCombat) is { } failure)
                 RangeFailed?.Invoke(failure);
         }
         var player = _player;
@@ -876,6 +879,8 @@ public partial class PlayMode : Node3D
         {
             _rangeHoldsFire = false;
             UpdatePartners();   // the roster's settings again: they fight
+            foreach (var f in _world!.Fighters)
+                if (f.Brain is GunBrain gun) gun.HoldFire = false;
         }
         if (_script is not null && ++_scriptTick == _script.TotalTicks) ScriptFinished?.Invoke();
     }
@@ -1100,7 +1105,7 @@ public partial class PlayMode : Node3D
     /// Arms Konoko and spawns the range's partners (<see cref="StartRange"/>); the reason when it cannot: an unknown
     /// weapon, a class the level does not place, or no room for every partner.
     /// </summary>
-    private string? BeginRange(string className, string weapon, string? partnerWeapon, int count)
+    private string? BeginRange(string className, string weapon, string? partnerWeapon, int count, int? aiCombat)
     {
         var player = _player!;
         foreach (var name in new[] { weapon, partnerWeapon })
@@ -1116,10 +1121,23 @@ public partial class PlayMode : Node3D
         player.Arm(held);
         if (held.Class.UsesCells) player.Inventory.Cells = RangeSpares;
         else player.Inventory.Clips = RangeSpares;
+        if (aiCombat is not null)
+            RangePartnerWeapon = partnerWeapon ??= _levelWorld!.Data.Placements.Where(p => p.ClassName == className && p.Weapon.Length > 0)
+                .GroupBy(p => p.Weapon).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).FirstOrDefault()?.Key;
         var partners = new List<Fighter>();
         for (int i = 0; i < count; i++)
             if (SpawnPartner(className, partnerWeapon ?? weapon, RangeDistance, RangePartnerHealth) is { } partner)
+            {
                 partners.Add(partner);
+                if (aiCombat is { } id)
+                {
+                    var combat = _levelWorld!.Data.CombatProfile(id, message => GD.Print($"range-ai: {message}"));
+                    var melee = MeleeBrain.ProfileFor(_levelWorld.Data, className);
+                    var kit = melee is null ? null : MeleeKits.For(melee, partner.Moves, message => GD.Print($"range-ai: {message}"));
+                    partner.Brain = new GunBrain(combat, kit, Roster.NextSettings().Seed, _levelWorld.Difficulty) { HoldFire = _script is not null };
+                    GD.Print($"range-ai: '{className}' fights with CMBT {combat.Id} {combat.Name}");
+                }
+            }
         if (partners.Count < count) return $"room for {partners.Count} of {count} '{className}' partners around the player start";
         if (_script is null) return null;
         LookAt(partners[0]);

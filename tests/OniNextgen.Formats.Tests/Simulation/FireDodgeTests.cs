@@ -163,4 +163,31 @@ public class FireDodgeTests
         d.Run(1);
         Assert.Empty(dodge.NewAlerts(d.World, ai, f => Hostile(ai, f)));
     }
+
+    /// <summary>Konoko with a pistol pulling for one tick every <paramref name="every"/> ticks at the AI 100 units ahead; ticks until the AI dodges (−1: none in the limit).</summary>
+    private static int UnderFire(int every, OnccAi ai, int limit = 200)
+    {
+        var (d, k, target) = Line(particles: WeaponClasses.Library());
+        k.Arm(new Weapon(WeaponClasses.Pistol(), 10, true));
+        var dodge = new FireDodge(ai, new Random(1));
+        var ground = new MeleeGround(d.World.Level, null);
+        for (int t = 0; t < limit; t++)
+        {
+            d.Hold(k, t % every == 0 ? new CombatIntent(MovementIntent.None, Fire: true, AimPoint: LineOfSight.Pelvis(target))
+                : new CombatIntent(MovementIntent.None, AimPoint: LineOfSight.Pelvis(target)));
+            d.Run(1);
+            if (dodge.Think(d.World, target, f => Hostile(target, f), false, false, ground, d.World.Tick) is not null) return t;
+        }
+        return -1;
+    }
+
+    [Fact]
+    public void Shots_a_moment_apart_are_one_threat_and_a_lone_shot_draws_no_dodge()
+    {
+        // Measured on real data (Task 9): w1 and w2 are in Firing for a tick per shot, and their shots have no dodge
+        // radius, so a spread judged only in Firing never lasted the react frames: nobody dodged the usual guns.
+        Assert.InRange(UnderFire(30, Striker), Striker.DodgeReactFrames, 40);       // the second shot, 30 ticks on
+        Assert.Equal(-1, UnderFire(1000, Striker));                                  // one shot alone
+        Assert.Equal(-1, UnderFire(FireDodge.SpreadMemoryTicks + 30, Striker));     // far apart: each is a threat alone
+    }
 }

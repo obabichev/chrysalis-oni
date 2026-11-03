@@ -170,4 +170,23 @@ public class RangeCheckTests
         Assert.Equal((4, 0, 10), (infinite.Shots, infinite.AmmoUsed, k2.Weapon!.Magazine));
         Assert.DoesNotContain(infinite.Failures(windowed: false), f => f.StartsWith("ammo", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void An_ai_partner_s_pulls_modes_and_dodges_are_counted_and_judged()
+    {
+        var brain = new GunBrain(CombatChoiceTests.StandAndFire, null, 3, DifficultyFactors.Normal);
+        var (d, k, p) = GunAiTests.Range(WeaponClasses.Smg(), 60, brain, GunAiTests.Striker);
+        k.Arm(new Weapon(WeaponClasses.Pistol(), 10, true));
+        var check = new RangeCheck(k, new[] { p });
+        d.Run(400, w => check.Record(w));
+        Assert.Equal(brain.Gun.Pulls, check.AiPulls);
+        Assert.True(check.AiModes[CombatMode.Shoot] > 0);
+        Assert.Contains(" · ai pulls ", check.Summary(false));
+        // Fewer than 3 pulls fails the run.
+        var idle = new GunBrain(CombatChoiceTests.StandAndFire, null, 3, DifficultyFactors.Normal) { HoldFire = true };
+        var (d2, k2, p2) = GunAiTests.Range(WeaponClasses.Smg(), 60, idle, GunAiTests.Striker);
+        var held = new RangeCheck(k2, new[] { p2 });
+        d2.Run(100, w => held.Record(w));
+        Assert.Contains(held.Failures(false), f => f.StartsWith("AI partner pulled 0", StringComparison.Ordinal));
+    }
 }

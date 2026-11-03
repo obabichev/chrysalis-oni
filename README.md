@@ -255,7 +255,9 @@ its techniques, blocks and dodges). Ranges: `--range=CLASS --weapon=NAME` (impli
 gives Konoko the weapon (one shot short of full, 3 spares) and spawns an armed partner of CLASS 40 units ahead with
 the same weapon (`--partner-weapon=NAME` for another, `--partners=N` for up to 8); with `--input` (actions also `fire`,
 `fire2`, `reload`, `swap` = Q, `drop` = E; `punch` is F) the partners hold their fire until she has reloaded and fired,
-the camera aims at the nearest partner, and the run prints a range-check line and exits 0 or 7.
+the camera aims at the nearest partner, and the run prints a range-check line and exits 0 or 7. `--range-ai=CLASS:CMBT`
+is that with one partner driven by the gun AI and that CMBT profile (`range-ai level …`, which also counts its pulls,
+dodges and ticks per combat mode); `scripts/range-check.sh` runs four per set.
 `--freeze-orbit=yaw,pitch,distance` moves the camera around Konoko when a scripted run freezes for its `--screenshot`
 (a side view of a range). Unattended runs give up after 180 s.
 Level scripts (milestone 5a): `--no-scripts` plays without the level's scripts (nobody spawns, triggers are inert,

@@ -12,7 +12,7 @@ public readonly record struct FireThreat(Fighter Shooter, Vector3 From, Vector3 
 /// AIDodgeRadius) whose straight path over the next <see cref="LookaheadTicks"/> passes within its dodge radius +
 /// <see cref="BodyRadius"/> of the AI's pelvis, or a hostile weapon firing with the AI inside its spread (along the
 /// barrel within SpreadLength, across within SpreadWidth/2 + along × SpreadSkew + <see cref="BodyRadius"/>), is a
-/// threat; once a threat has lasted the class's DodgeReactFrames × DodgeTimeScale it dodges once for it: RunAwayDodge
+/// threat, shots at most <see cref="SpreadMemoryTicks"/> apart being one threat; once a threat has lasted the class's DodgeReactFrames × DodgeTimeScale it dodges once for it: RunAwayDodge
 /// rolls (crouch + side) or, without the roll, runs sideways for <see cref="RunTicks"/>, away from the line first, never
 /// onto ground <see cref="IMeleeGround"/> refuses; ShootDodge with a usable gun turns on the shooter for
 /// <see cref="ShootBackTicks"/> (<see cref="ShootBackAt"/>), else dodges as RunAwayDodge. Hand to hand only with
@@ -23,8 +23,11 @@ public sealed class FireDodge(OnccAi ai, Random random)
     public const int LookaheadTicks = 30, RunTicks = 30, RollPressTicks = 10, ShootBackTicks = 90;
     public const float BodyRadius = 3, RollProbe = 15;
 
+    /// <summary>Ours: shots of one shooter at most this far apart (ticks) are one spread threat.</summary>
+    public const int SpreadMemoryTicks = 30;
+
     private readonly HashSet<int> _alerted = new();
-    private int _threatKey = int.MinValue, _threatSince = -1, _dodgedKey = int.MinValue, _until = -1, _side;
+    private int _threatKey = int.MinValue, _threatSince = -1, _threatLast = -1, _dodgedKey = int.MinValue, _until = -1, _side;
     private bool _roll, _shootBack;
     private Fighter? _shooter;
     private Vector2 _direction;
@@ -52,7 +55,7 @@ public sealed class FireDodge(OnccAi ai, Random random)
         foreach (var f in world.Fighters)
         {
             // The weapon first: most fighters are not firing, and this runs for every AI every tick.
-            if (f == self || !f.Alive || f.Weapon is not { } w || w.Phase is not (WeaponPhase.Firing or WeaponPhase.Warmup)
+            if (f == self || !f.Alive || f.Weapon is not { } w || w.Phase is not (WeaponPhase.Firing or WeaponPhase.Warmup or WeaponPhase.Cooldown)
                 || !hostile(f) || f.Barrel() is not { } barrel) continue;
             var mode = w.Class.Data.FiringModes[0];
             var rel = body - barrel.Origin;
@@ -73,10 +76,13 @@ public sealed class FireDodge(OnccAi ai, Random random)
         if (tick < _until && _direction != Vector2.Zero) return Carry(self, tick);
         if (Threat(world, self, hostile) is not { } threat)
         {
-            _threatKey = int.MinValue;
+            // Between a shooter's shots the spread is still the same threat (a projectile's end is the threat's).
+            if (_threatKey is < 0 and not int.MinValue && tick - _threatLast <= SpreadMemoryTicks) return null;
+            _threatKey = _dodgedKey = int.MinValue;
             _threatSince = -1;
             return null;
         }
+        _threatLast = tick;
         if (threat.Key != _threatKey) (_threatKey, _threatSince) = (threat.Key, tick);
         if (tick - _threatSince < ReactTicks || _dodgedKey == threat.Key) return null;
         _dodgedKey = threat.Key;
@@ -137,6 +143,7 @@ public sealed class FireDodge(OnccAi ai, Random random)
     {
         h.Add(_threatKey);
         h.Add(_threatSince);
+        h.Add(_threatLast);
         h.Add(_dodgedKey);
         h.Add(_until);
         h.Add(_side | (_roll ? 4 : 0) | (_shootBack ? 8 : 0));

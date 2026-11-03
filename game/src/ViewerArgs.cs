@@ -31,7 +31,9 @@ namespace OniNextgen.Game;
 /// Ranges (milestone 4b): --range=CLASS plays the level and gives Konoko --weapon=NAME (one shot short of full, 3
 /// spares) against --partners=N (1–8, default 1) armed sparring partners of that placed class 40 units ahead, holding the
 /// same weapon or --partner-weapon=NAME; with --input the run reports a range check (like the duel check) instead, its
-/// partners holding their fire until she has reloaded and fired. --freeze-orbit=yaw,pitch,distance: when a scripted run
+/// partners holding their fire until she has reloaded and fired. --range-ai=CLASS:CMBT (milestone 5b-4) is --range with one
+/// partner driven by the gun AI and that CMBT profile (its class's dodging and MELE profile, the weapon most of the
+/// class's armed placements hold unless --partner-weapon names one); the line is <c>range-ai level …</c>. --freeze-orbit=yaw,pitch,distance: when a scripted run
 /// freezes for its --screenshot, the play camera moves to that orbit around Konoko (as --orbit: degrees, degrees, metres,
 /// yaw 0 = behind her), e.g. a side view of a scripted range, whose camera otherwise looks past her at the partner.
 /// --weapon-fade turns the original fade of dropped weapons back on (R-Drop; by default they stay). --armory lays out the
@@ -88,7 +90,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     bool HudHelp = false, bool KeepConsolesOnly = false, bool ClassicFont = false, bool HudMirror = false, bool AiDebug = false,
     bool ShowNavGrid = false, string? Language = null, string? Menu = null, bool Dev = false, Difficulty? Difficulty = null,
     string? SaveRoot = null, int? Slot = null, bool UnlockAll = false, string? SettingsFile = null, string? MenuInput = null,
-    string? Drive = null)
+    string? Drive = null, int? RangeAiCombat = null)
 {
     /// <summary>--exec: BSL lines and the world tick before which each runs (never null after <see cref="Parse"/>).</summary>
     public IReadOnlyList<(int Tick, string Line)> Exec { get; init; } = Exec ?? Array.Empty<(int, string)>();
@@ -120,6 +122,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
         int? fromSave = null, scriptCheck = null, slot = null;
         float[]? camera = null, orbit = null, spawn = null, look = null, freezeOrbit = null;
         string? screenshot = null, character = null, animation = null, input = null, duel = null, duelAi = null;
+        int? rangeAiCombat = null;
         string? range = null, weapon = null, partnerWeapon = null, playthrough = null, language = null, menu = null, saveRoot = null;
         Difficulty? difficulty = null;
         string? settingsFile = null, menuInput = null, drive = null;
@@ -175,6 +178,9 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 aggression = a;
             else if (arg.StartsWith("--range=", StringComparison.Ordinal) && arg.Length > "--range=".Length)
                 range = arg["--range=".Length..];
+            else if (arg.StartsWith("--range-ai=", StringComparison.Ordinal) && arg["--range-ai=".Length..].Split(':') is [var aiClass, var aiCombat]
+                     && aiClass.Length > 0 && int.TryParse(aiCombat, CultureInfo.InvariantCulture, out int aiCombatId))
+                (range, rangeAiCombat) = (aiClass, aiCombatId);
             else if (arg.StartsWith("--weapon=", StringComparison.Ordinal) && arg.Length > "--weapon=".Length)
                 weapon = arg["--weapon=".Length..];
             else if (arg.StartsWith("--partner-weapon=", StringComparison.Ordinal) && arg.Length > "--partner-weapon=".Length)
@@ -251,7 +257,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
             duel, duelAi, aggression, passive,
             range, weapon, partnerWeapon, partners, freezeOrbit, weaponFade, layOutWeapons, noScripts, scriptTrace, fromSave, scriptCheck,
             exec.Count == 0 ? null : exec, mute, noIntro, keepModals, labels, playthrough, noOverlay, hudHelp, consolesOnly, classicFont, hudMirror,
-            aiDebug, navGrid, language, menu, dev, difficulty, saveRoot, slot, unlockAll, settingsFile, menuInput, drive);
+            aiDebug, navGrid, language, menu, dev, difficulty, saveRoot, slot, unlockAll, settingsFile, menuInput, drive, rangeAiCombat);
     }
 
     private static float[]? ParseFloats(string text, int count)
