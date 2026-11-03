@@ -1236,15 +1236,16 @@ public partial class PlayMode : Node3D
             _camera.ApplyDirector(world.Camera, world.Tick, alpha);
         }
         var barrel = PlayerBarrel();
-        // R-BarrelFraming: the camera turns a little so the barrel's hit point tends to the centre while she aims (not in
-        // a melee move or a reload, which swing the gun; not while a cutscene camera shows).
+        // R-BarrelFraming: the camera turns a little so the barrel's hit point tends to the centre while she aims; a melee
+        // move or a reload swings the gun and the view holds; not while a cutscene camera shows.
         Vector3? framed = null;
-        if (barrel is { } b && p.Alive && !directed && !p.Controller.Animation.IsAttack && !p.Reloading)
+        bool swinging = p.Controller.Animation.IsAttack || p.Reloading;
+        if (barrel is { } b && p.Alive && !directed && !swinging)
         {
             var h = OniSpace.ToEngine(b.Hit);
             framed = new Vector3(h.X, h.Y, h.Z);
         }
-        _camera.Steer(framed, delta);
+        _camera.Steer(framed, swinging && barrel is not null && p.Alive && !directed, delta);
         SyncListener(alpha);
         RenderHud(barrel);
         _hudLayer.Sync(_camera.Current ? world : null, alpha);

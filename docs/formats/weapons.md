@@ -674,9 +674,11 @@ are the choices running them made necessary, tagged **[R]** like the others. The
   camera); Locked while that is a character; ScaleCrosshair by the camera's distance to it. No weapon: no crosshair.
 - **R-BarrelFraming [R] (playtest 4).** The view turns a little so the barrel's hit point tends to the screen centre:
   the wanted turn is the yaw/pitch from the mouse's aim direction to that point, taken fully within 10°, let go
-  linearly to 0 at 15° (`BarrelFraming.FullWithin`, `ReleaseAt`); the applied turn follows it at 6/s (1 − e^(−6·dt) of
-  the gap per frame, ~0.4 s to settle). It is off (back to 0 at the same pace) during her melee attacks, reloads, death
-  and cutscene cameras; a reset or respawn clears it. Only the rendered view turns: the orbit's yaw/pitch and the
+  linearly to 0 at 15° (`BarrelFraming.FullWithin`, `ReleaseAt`). The applied turn follows it through two exponential
+  stages at 3/s each (playtest 5: one stage at 6/s darted about): it starts gently a moment late, peaks near 1.1 × the
+  step per second and settles in ~2 s, and a run's ±5° barrel sway moves the view under a degree. A melee move, a reload
+  or a barrel past 15° holds the wanted turn for 1 s (`HoldSeconds`), so a kick leaves the camera still; after that, and
+  at death or with no gun drawn, it goes back to 0 at the same pace; a reset, respawn or cutscene camera clears it. Only the rendered view turns: the orbit's yaw/pitch and the
   mouse's aim ray (her aim) never include it, so the barrel cannot chase its own framing (no feedback; the turn is
   bounded by 15°). Steady aiming (4–5° off) thus shows the crosshair at the centre; a kick moves the crosshair, not
   the camera. R-Recoil's aim kick moves the orbit pitch, i.e. the aim, and the framing simply follows the barrel.
