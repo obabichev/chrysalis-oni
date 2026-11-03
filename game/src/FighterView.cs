@@ -12,6 +12,7 @@ namespace OniNextgen.Game;
 public sealed class FighterView
 {
     private readonly PowerEffects _powers;
+    private readonly MotionBlurView _blur;
 
     public FighterView(Fighter fighter, CharacterAssets assets, WeaponAssets weapons, Node parent)
     {
@@ -22,6 +23,7 @@ public sealed class FighterView
         parent.AddChild(Built.Root);
         Weapon = new WeaponView(fighter, weapons, Built);
         _powers = new PowerEffects(fighter, Built, Weapon);
+        _blur = new MotionBlurView(fighter, Built, parent);
     }
 
     public Fighter Fighter { get; }
@@ -41,9 +43,15 @@ public sealed class FighterView
         Built.Root.Quaternion = new Quaternion(Vector3.Up, c.InterpolatedFacing(alpha));
         Built.Apply(Poser.Interpolated(alpha));
         Built.Root.Visible = visible;
+        _blur.Render((float)(delta * 60));
+        if (visible) _blur.AfterPose();
         Weapon.Render();
         _powers.Render(delta);
     }
 
-    public void Free() => Built.Root.QueueFree();
+    public void Free()
+    {
+        _blur.Free();
+        Built.Root.QueueFree();
+    }
 }

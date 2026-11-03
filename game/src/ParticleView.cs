@@ -14,7 +14,7 @@ namespace OniNextgen.Game;
 /// batched: one <see cref="MultiMesh"/> of unit quads per texture (sprites, rotated sprites, lens flares, flats, discs,
 /// beams, arrows and contrail segments, all additive, tint × alpha) and one per geometry (its M3GM, or a small box).
 /// Positions are interpolated between the last two ticks; the quads' transforms are computed on the CPU each frame
-/// (camera-facing ones from the camera's basis). Decals, Vector particles, the Invisible flag and hidden particles are
+/// (camera-facing ones from the camera's basis). Lens flares show only while seen (R-Flare). Decals, Vector particles, the Invisible flag and hidden particles are
 /// not drawn. Sizes (units): a sprite is 2·Scale wide and 2·YScale high; a beam or arrow is 2·YScale wide and
 /// <see cref="BeamLength"/> long; a contrail segment runs from the particle to its link, 2·Scale wide; a geometry is its
 /// mesh × Scale.
@@ -30,12 +30,15 @@ public sealed class ParticleView
     private readonly ParticleWorld _particles;
     private readonly WeaponAssets _assets;
     private readonly Node3D _root = new() { Name = "Particles" };
-    private readonly Dictionary<(bool Geometry, string TexGeom), Batch> _batches = new();
+    private readonly Dictionary<(bool Geometry, string TexGeom, bool Flare), Batch> _batches = new();
+    private readonly LensFlares? _flares;
 
-    public ParticleView(ParticleWorld particles, WeaponAssets assets, Node parent)
+    /// <param name="level">What a lens flare's sight test runs against (R-Flare); null: every flare is seen.</param>
+    public ParticleView(ParticleWorld particles, WeaponAssets assets, Node parent, ICollisionWorld? level = null)
     {
         _particles = particles;
         _assets = assets;
+        _flares = level is null ? null : new LensFlares(level);
         parent.AddChild(_root);
     }
 
@@ -49,7 +52,7 @@ public sealed class ParticleView
         foreach (var c in classes)
         {
             if (c.Data.TexGeom.Length == 0 || c.Display is ParticleDisplayType.Decal or ParticleDisplayType.Vector) continue;
-            BatchOf(c.Display == ParticleDisplayType.Geometry, c.Data.TexGeom);
+            BatchOf(c.Display == ParticleDisplayType.Geometry, c.Data.TexGeom, OverWalls(c));
         }
     }
 
@@ -58,6 +61,16 @@ public sealed class ParticleView
 
     /// <summary>Particles drawn in the last frame.</summary>
     public int Drawn { get; private set; }
+
+    /// <summary>Lens-flare sight rays cast in the last frame (R-Flare).</summary>
+    public int FlareTests => _flares?.Tests ?? 0;
+
+    /// <summary>
+    /// A camera-facing lens flare is not cut by the surfaces around it: its sight test decides (R-Flare, inferred). Flares
+    /// fixed in space (rotating light beams, 21 of 122 classes) keep the depth test, or they would show through walls.
+    /// </summary>
+    private static bool OverWalls(ParticleClass c) =>
+        c.IsLensFlare && c.Display is ParticleDisplayType.Sprite or ParticleDisplayType.RotatedSprite;
 
     /// <summary>
     /// A beam's or arrow's length in units (particles.md §8): with ScaleToVelocity, Scale × the speed in units per tick
@@ -71,13 +84,19 @@ public sealed class ParticleView
     public const float BeamSpeedDivisor = 10;
 
     /// <summary>Fills the batches with every visible particle between the previous tick (0) and the last one (1).</summary>
-    public void Render(float alpha, Camera3D camera)
+    /// <param name="delta">Seconds since the last frame (the lens flares' fades).</param>
+    public void Render(float alpha, Camera3D camera, double delta = 0)
     {
         foreach (var batch in _batches.Values) batch.Count = 0;
         alpha = Math.Clamp(alpha, 0, 1);
         var eye = camera.GlobalPosition;
         var camera3 = camera.GlobalBasis;
         int drawn = 0;
+        _flares?.BeginFrame();
+        var oniEye = new NVector3(eye.X, eye.Y, OniSpace.MirrorZ ? -eye.Z : eye.Z) / OniSpace.Scale;
+        float frameTicks = (float)(delta * 60);
+        var look3 = -camera3.Z;
+        var oniForward = new NVector3(look3.X, look3.Y, OniSpace.MirrorZ ? -look3.Z : look3.Z);
         foreach (var p in _particles.Particles)
         {
             var c = p.Class;
@@ -89,13 +108,18 @@ public sealed class ParticleView
             if (c.Display == ParticleDisplayType.Geometry)
             {
                 var basis = new Basis(ToGodot(look.Orientation)).Scaled(Vector3.One * look.Scale);
-                BatchOf(true, look.TexGeom).Add(basis, at, Colors.White);
+                BatchOf(true, look.TexGeom, false).Add(basis, at, Colors.White);
                 drawn++;
                 continue;
             }
             if (colour.A <= 0) continue;
+            if (c.IsLensFlare && _flares is not null)
+            {
+                colour.A *= _flares.Visibility(p, look.Position, oniEye, frameTicks, oniForward);
+                if (colour.A <= 0) continue;
+            }
             if (QuadOf(c, look, at, eye, camera3) is not { } quad) continue;
-            BatchOf(false, look.TexGeom).Add(quad.Basis, quad.Origin, colour);
+            BatchOf(false, look.TexGeom, OverWalls(c)).Add(quad.Basis, quad.Origin, colour);
             drawn++;
         }
         int calls = 0;
@@ -190,9 +214,9 @@ public sealed class ParticleView
         return new Transform3D(new Basis(axis * length, side * width, normal), centre);
     }
 
-    private Batch BatchOf(bool geometry, string texGeom)
+    private Batch BatchOf(bool geometry, string texGeom, bool overWalls)
     {
-        if (_batches.TryGetValue((geometry, texGeom), out var batch)) return batch;
+        if (_batches.TryGetValue((geometry, texGeom, overWalls), out var batch)) return batch;
         var (texture, mesh) = _assets.Particle(texGeom, geometry);
         Material material;
         if (geometry)
@@ -211,10 +235,11 @@ public sealed class ParticleView
                 CullMode = BaseMaterial3D.CullModeEnum.Disabled,
                 VertexColorUseAsAlbedo = true,
                 AlbedoTexture = texture,
+                NoDepthTest = overWalls,
             };
         }
         batch = new Batch(geometry ? mesh ?? Box : UnitQuad, material, _root, $"{(geometry ? "M3GM" : "TXMP")}{texGeom}");
-        _batches[(geometry, texGeom)] = batch;
+        _batches[(geometry, texGeom, overWalls)] = batch;
         return batch;
     }
 

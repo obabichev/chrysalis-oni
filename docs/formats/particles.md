@@ -262,7 +262,7 @@ Index = OniSplit's `EventActionType` value [O] (gaps 7, 19, 24, 25, 32, 36, 41�
 | 50 | MoveResistance | Resistance, MinimumVelocity | Drag. **[R-Drag]** `speed -= speed × Resistance × dt`, never below MinimumVelocity (u/s) | 23 / 111 |
 | 49 | MoveSpiral | Theta, Radius, RotateSpeed | Offset the drawn/collided position on a circle of Radius around the line of flight, Theta advancing RotateSpeed °/s (Theta is usually a variable) [R-Spiral] | 4 / 17 |
 | 52 | SetVelocity | Speed, Space (0 local / 1 world), NoSideways | Set speed along the current direction (`w3_phr_p01`: speed variable ramps 0→10000 at 3000/s: an accelerating bolt) [R] | 3 / 12 |
-| 33–35 | RotateX/Y/Z | Space, Rate (°/s), RotateVelocity | Spin the orientation; RotateVelocity 1 also turns the velocity | 11 / 83 |
+| 33–35 | RotateX/Y/Z | Space, Rate (°/s), RotateVelocity | Spin the orientation; RotateVelocity 1 also turns the velocity (RotateZ 0 reached, 10 in all; all three built) | 11 / 83 |
 | 57 | Bounce | ElasticDirect, ElasticGlancing | On HitWall/HitCharacter: reflect velocity about the hit normal, scaling the normal part by ElasticDirect and the tangential part by ElasticGlancing [R-Bounce] | 13 / 51 |
 | 56 | StickToWall | – | Velocity 0, attach to the hit surface (casings, SBG fragments) | 2 / 4 |
 | 82 | StopIfSlow | Speed | If speed < Speed: velocity 0 and stop moving [R] (SBG ball comes to rest) | 1 / 1 |
@@ -271,7 +271,11 @@ Index = OniSplit's `EventActionType` value [O] (gaps 7, 19, 24, 25, 32, 36, 41�
 | 40 | AttractSpring | AccelRate, MaxAccel, DesiredDistance | Spring acceleration toward the attractor, capped [R] (w9_scr warhead) | 1 / 5 |
 | 79 | AvoidWalls | AxisX/Y/Z, CurrentAngle (state vars), TimeUntilCheck, SenseDistance, TurningSpeed, TurningDecay | Steer away from walls sensed by a ray SenseDistance ahead [R-AvoidWalls: approximate] | 2 / 3 |
 | 80 | RandomSwirl | SwirlAngle, SwirlBaseRate, SwirlDeltaRate, SwirlSpeed | Random sideways wobble [R: approximate, visual] | 1 / 2 |
-| 81, 51, 53, 54 | FloatAbovePlayer, MoveDrift, SpiralTangent, KillBeyondPoint | | | **not reached** |
+| 51 | MoveDrift | Acceleration, MaxSpeed, SidewaysDecay, DirX/Y/Z, Space (0 local / 1 world) | "Accelerates the particle in the direction … with a max_speed of 0 it keeps accelerating; sideways_decay damps any motion across that direction" [W:Actions]. [R-Drift] the speed along Dir gains Acceleration ÷ 60 u/tick each tick up to MaxSpeed (a faster particle keeps its speed), the rest × (1 − SidewaysDecay ÷ 60) (inferred: steam, 0.6 and 12 u/s in a 1–1.5 s life, only reaches its MaxSpeed read per tick) | 0 / 23 |
+| 53 | SpiralTangent | Theta (a variable), Radius, Rotate_speed | "Pushes the particle sideways along a circle of the given radius around its direction of travel, at the point … theta" [W:Actions]. [R-SpiralTangent, approximate] Theta advances Rotate_speed °/s; the position moves Radius u/s along that point of the circle (`env_snow_p01`'s sway). Unlike MoveSpiral, the data stores Theta as an input | 0 / 1 |
+| 54 | KillBeyondPoint | Direction (0 +X, 1 −X, 2 +Y, 3 −Y, 4 +Z, 5 −Z), Value | Dies (Die) once its coordinate passes Value that way [W:Actions] | 0 / 1 |
+| 38 | AttractGravity | Gravity, MaxG, HorizontalOnly | "Pulls the particle's velocity toward its attractor, more strongly the closer it is; max_g caps it" [W:Actions]. [R-AttractGravity, approximate] velocity += Gravity ÷ distance² per tick toward the attractor's chest, at most |MaxG| when not 0; negative repels (`env_rat_p02`) | 0 / 3 |
+| 81 | FloatAbovePlayer | | | **unused** |
 
 ### 3.2 Lifetime, events, visibility, variables
 
@@ -295,7 +299,8 @@ Index = OniSplit's `EventActionType` value [O] (gaps 7, 19, 24, 25, 32, 36, 41�
 | 6 | ColorInterpolate | Target, Color0, Color1, Amount | Target = lerp(Color0, Color1, Amount) [W] | 5 / 44 |
 | 71 | RecalculateAll | – | Re-draw all variables' initial values [R] | 1 / 1 |
 | 20 / 21 / 23 | AmbientSound / EndAmbientSound / ImpulseSound | Sound | Kept as names, not played (4b out of scope) | 18 / 20 / 27 |
-| 1, 64, 65, 72, 73, 83–86, 22 | AnimateAccelerated, SetTextureTick, RandomTextureFrame, EnableAbove/Below, SuperParticle, StopLink, CheckLink, BreakLink, XXSoundVolume | | | **not reached** |
+| 64 | SetTextureTick | Tick | "Sets the particle's texture animation as if it had been running for tick game ticks" [W:Actions]. Kept on the particle (4 classes: unreached flashes, Tick 0); **no particle texture animates yet** (TXAN is not drawn for particles) | 0 / 4 |
+| 1, 65, 72, 73, 83–86, 22 | AnimateAccelerated, RandomTextureFrame, EnableAbove/Below, SuperParticle, StopLink, CheckLink, BreakLink, XXSoundVolume | | | **not reached** |
 
 ### 3.3 Emitter control
 
@@ -314,7 +319,7 @@ Index = OniSplit's `EventActionType` value [O] (gaps 7, 19, 24, 25, 32, 36, 41�
 | 26 | DamageChar | Damage, StunDamage, KnockBack, DamageType, SelfImmune, CanHitMultiple | Damage the character hit (§6) | 12 / 27 |
 | 27 | DamageBlast | Damage, StunDamage, KnockBack, Radius, FallOff, DamageType, SelfImmune, DamageEnvironment | Area damage around the particle (§6) | 7 / 19 |
 | 29 | DamageEnvironment | Damage | Damage the hit level object (glass, consoles): **milestone 5**; parse, no effect in 4b | 4 / 4 |
-| 30 | GlassCharge | BlastVelocity, Radius | Glass-shard push | **not reached** |
+| 30 | GlassCharge | BlastVelocity, Radius | Breaks every breakable surface within Radius; at BlastVelocity 0 they shatter as if shot, otherwise the pieces are blown away from the particle at that speed [W:Actions] | 0 / 12 |
 | 78 | StopIfBreakable | – | In HitWall: if the hit surface is breakable (glass), skip the rest of the list and keep flying [W]. 4b: nothing breaks, so always "not breakable" | 1 / 1 |
 | 60 | ImpactEffect | ImpactType, ImpactModifier | Spawn the impact table's effects for (type, hit material, modifier) (§7) | 25 / 32 |
 | 55 | CollisionEffect | Effect (class), WallOffset, Orientation, Attach | Create class Effect at the hit point, pushed WallOffset off the surface, oriented per Orientation (same codes as §7), attached to the surface/character when Attach = 1 [W + R] | 10 / 68 |
@@ -447,7 +452,7 @@ hit's impact before its parent impact); the first pair with an entry of that com
 Modifier is Any or equals the action's spawns every such entry; an entry without particles (a sound) still ends the
 walk. Per component because the data needs it: `w1_tap` on Metal has a sound-only Impact entry on Metal, and its
 bullet hole and wall flash (`d__BULLETHOLE`, `w1_tap_x01`) only as a Damage entry on Solid [D]. In the reachable set the impact-parent fallback adds **no** class (checked) [D]. Component Damage entries (decals, glass
-cracks) are spawned too but may be skipped by the renderer (decals are milestone 7).
+cracks) are spawned too; a Decal class lies on the hit surface (§13 R-ImpactDecal).
 
 Impact types reached: `w1_tap`(Light), `w2_sap`(Light), `w3_phr`(Any), `w4_psm`(Light), `w5_sbg`(Heavy),
 `w6_vdg`(Light), `w7_scc`(Any/Medium/Light), `w8_mbo`(Heavy/Medium), `w10_sni`(Any), `w11_ba1`(Heavy),
@@ -467,11 +472,19 @@ Impact types reached: `w1_tap`(Light), `w2_sap`(Light), `w3_phr`(Any), `w4_psm`(
 | Contrail | 14 | ribbon from the particle to its link | line/ribbon strip between linked pairs |
 | OrientedContrail | 4 | ribbon in the particle's plane (`w8_mbo_p01` beam) | same |
 | Geometry | 11 | an `M3GM` model (grenade, darts, SBG balls, warhead, shells) | the M3GM if the existing mesh decoder loads it, else a small box |
-| Decal | 6 | projected onto the wall (`d__BULLETHOLE`, `d__GLASSCRACK`, `d__PHASEBURN`…) | environment decals projected onto the level (§13 R-Decal); impact decals not drawn yet (milestone 7) |
+| Decal | 6 | projected onto the wall (`d__BULLETHOLE`, `d__GLASSCRACK`, `d__PHASEBURN`…) | projected onto the level: environment decals (§13 R-Decal), the ones impacts leave (§13 R-ImpactDecal) |
 | Vector | 0 | | not reached |
 
-Other appearance bits reached: Invisible 37 (emitter shells: never draw), LensFlare 25 (draw as plain sprite, flare
-logic milestone 7), UseSeparateYScale 17, IsContrailEmitter 11, FadeOutOnEdge 7, ScaleToVelocity 6 [D]. All
+**[R-Flare] Lens flares** (LensFlare 25 reached, 122 in all; `Presentation/LensFlares`). "A particle will fade out gradually
+when sight of it is lost, then fade in as it's seen again" [W:OBD]. A sight ray (`CastSight`: glass lets it pass) from the eye
+toward the particle, stopping LensFlareDistance units short (inferred: the wiki gives no meaning, the data is 0–10 units and
+this lets a flare sit inside its lamp). Visibility moves over LensFlareFadeIn/OutFrames, 0 at once; a new flare starts seen or
+hidden, without a fade in. Camera-facing flares (101 of 122) are drawn without the depth test, since the ray decides
+(inferred; the surfaces around a lamp no longer cut its glow); flares fixed in space (rotating beacon beams) keep it, or they
+would show through walls. Cost: one ray per flare every 4 frames, none behind the eye, at most 32 a frame, the leftovers first
+next frame. Level 1 has 234 `env_lensflare11d`.
+
+Other appearance bits reached: Invisible 37 (emitter shells: never draw), UseSeparateYScale 17, IsContrailEmitter 11, FadeOutOnEdge 7, ScaleToVelocity 6 [D]. All
 TexGeom names exist as `TXMP`/`M3GM` except `w4_psm_e02` ("case", missing; it is a shell anyway) and the
 `notfoundtex` placeholder texture used by 3 classes [D].
 
@@ -512,8 +525,10 @@ EnableNow 3, StickToWall 2, DisableNow 2, AvoidWalls 2, EnableAtTime 2, SuperBal
 RotateX 1, AnimatePingPong 1, StopIfBreakable 1, DisableAtTime 1, StopIfSlow 1, AnimateLoop 1, RandomSwirl 1,
 AnimateRandom 1, RecalculateAll 1. Only AnimateToValue, FadeOut, ImpactEffect and MoveLine occur in every weapon.
 
-SuperParticle 12 is built (hud.md §8 R-SuperParticle). **Used in the data but not reached (milestone 7):** RotateZ 10, MoveDrift 23, SetTextureTick 4,
-GlassCharge 12, AttractGravity 3, SpiralTangent 1, KillBeyondPoint 1. **Never used by any class:**
+SuperParticle 12 is built (hud.md §8 R-SuperParticle). **Used in the data, not reached by a weapon, built (D6):** RotateZ 10, MoveDrift 23,
+SetTextureTick 4 (kept, not drawn), GlassCharge 12, AttractGravity 3, SpiralTangent 1, KillBeyondPoint 1: no class of either set uses an
+action the engine does not run. A lenient class that one day does logs one line per action (`particle action X is not
+implemented; skipped in …`, once a run). **Never used by any class:**
 AnimateAccelerated, ChangeClass, ExplodeLastEmitted, XXSoundVolume, XXXCreateDecal, RandomTextureFrame,
 EnableAbove, EnableBelow, FloatAbovePlayer, StopLink, CheckLink, BreakLink. Not reached emitter kinds: Rate
 Attractor; Position Cylinder, BodySurface, BodyBones; display Vector; DamageType 6 Pickup.
@@ -603,8 +618,8 @@ The rules of §10 are implemented as stated there; these are the ones running th
   which drops her gun (R-Drop). Kept as the data says; noted for the feel review.
 - **Placeholder drawing (R-BeamLength) [R].** Every quad-shaped display type (sprites, rotated sprites, flats, discs,
   beams, arrows, contrail segments) is a unit quad in its texture's `MultiMesh`, transforms computed on the CPU,
-  additive blending, tint × alpha; geometry is a `MultiMesh` of its M3GM (a small box when it does not load); impact
-  decals (environment decals: §13 R-Decal), the Invisible flag and lens flares' final look are not done. A ScaleToVelocity beam is Scale × speed (u/tick) ÷ 10
+  additive blending, tint × alpha; geometry is a `MultiMesh` of its M3GM (a small box when it does not load); decals are
+  §13's, lens flares §8's R-Flare. A ScaleToVelocity beam is Scale × speed (u/tick) ÷ 10
   long (w1's bolt 30 units, judged by eye), spans [XOffset, XOffset + 1] lengths along its axis, XShorten pulls the tail
   in. Measured: 1290 drawn quads hold 120 FPS; the heavy-fire screenshot draws 220 quads in 8 draw calls.
 - **R-SpriteTexture [L] (playtest 3).** A sprite drawn in its particle's own frame spans two of the particle's axes,
@@ -633,11 +648,9 @@ The level adds its environment particle classes to the weapons' library (`LevelD
 PART object, ONLV ENVP element and OBOA object particle, plus `glass_shard`; level-objects.md §5.2, §6).
 
 - **Lenient environment classes [R].** A class only the environment reaches that uses an action the engine does not run
-  loads with a warning and that action skipped (a weapon class still fails the load, §9). GlassCharge (BlastVelocity,
-  Radius) is implemented for them: every breakable pane within Radius breaks. Measured warnings, both sets (beyond the
-  weapons' own missing classes): level 1 — `d_WH_DCTRBLUEMON`, `d_WH_DCTRFIBGLAS`, `d_WH_DCTRSIGN1` do not exist (PART
-  classes: those particles stay inert), `env_rat_p02` AttractGravity and `glass_shard` RotateZ skipped; level 2 —
-  `env_steam3_p01` MoveDrift and `glass_shard` RotateZ skipped. Level 1 reaches 202 classes (weapons 160) and has 514
+  loads with a warning and that action skipped (a weapon class still fails the load, §9); since D6 no class in the data
+  does. Measured warnings, both sets (beyond the weapons' own missing classes): level 1 — `d_WH_DCTRBLUEMON`,
+  `d_WH_DCTRFIBGLAS`, `d_WH_DCTRSIGN1` do not exist (PART classes: those particles stay inert). Level 1 reaches 202 classes (weapons 160) and has 514
   environment particles (456 PART, 58 ENVP; 47 PARTs wait for `particle <tag> create`); level 2 182 classes, 185.
 - **Environment damage [R-Glass].** DamageEnvironment breaks the wall piece the particle hit (any damage); a DamageBlast
   with its DamageEnvironment input set and GlassCharge break every pane their sphere touches; StopIfBreakable on a
@@ -663,3 +676,23 @@ PART object, ONLV ENVP element and OBOA object particle, plus `glass_shard`; lev
   mark the lesson zones on the floor; the block lesson's square frames `trigger_volume_46` (`train_block2` on entry,
   `block_path` on exit), the zone where `dum_train_block` fights back (scripted-characters.md). Before this rule no decal
   was drawn, so the squares and the room signs were missing (playtest 4).
+- **Impact decals [R-ImpactDecal] (D6).** What the impact table's Damage entries leave: `d__BULLETHOLE` (w1, w2 on Solid), `d__BULLETMBO`
+  (w8), `d__PHASEBURN` (w5, w11), `d__PHASEBURN2` (w7), and on Unbreak_Glass `d__GLASSCRACK` and `d__GLASSMBO`; breakable glass has none
+  (it breaks), characters neither, and a blast in mid-air finds Default, so no scorch. The decal lies on the hit surface, +Y along the
+  normal and upright as R-Decal reads it, whatever the entry's Orientation and Location (all 0 and 4 but one; Decal1/Decal2 are false/true
+  everywhere, unexplained). Its rectangle's half side is the class's Scale (0.38–0.45 units for a hole, 8–16 for a scorch), its alpha the
+  class's; each random range is fixed per decal from its id, so nothing is drawn from the world's generator. MaxDecals [W: "takes to
+  fade after it reaches the maximum"]: past 100 of a class (all six have 100) the oldest fades over DecalFadeFrames (600 a hole, 60
+  `d__BULLETMBO`, 6000 a scorch). Ours: a decal with a lifetime (only `d__BULLETMBO`, 0.8 s) fades the same way when it ends; at
+  `CombatSettings.MaxImpactDecals` (256, fading ones included) the oldest goes at once, since long fades would pile up under steady
+  fire; a decal on a switchable piece (a door) goes when the piece hides. Before this rule every hole was an immortal invisible particle,
+  and a long firefight would have filled the 4096-particle cap.
+  **Drawing (`Presentation/ImpactDecals`, `DecalView`).** One mesh per texture and brightness: at most 5 extra draw calls however many
+  decals. At most 8 projections a frame; the mesh is rebuilt only when a decal arrives or goes or a fade moves one of 64 steps.
+  Measured on level 19 (256 decals, 6548 triangles; AE, load average 25): a frame of 8 projections 0.72 ms (median), full rebuild 0.52 ms, a
+  frame with no change 0.04 ms (`DecalRealDataTests`). `--impact-storm=N` (N shots a second through the real path) prints particles,
+  decals and the worst decal sync each second. Run in level 1's first big room (`--impact-storm=30`, the fighter invincible; 30 shots a
+  second, mostly w2, for 25 s): 1173 live particles (234 of them lamps' flares, nothing dropped) with the full 256 decals (819 triangles), worst decal
+  sync under 1 ms but for single 8–16 ms frames, 76–120 FPS (windowed, machine load average 14–17, so only indicative). At 40 shots a second with
+  a grenade in every five, 2900 particles made the physics tick take 50 ms and the frame rate spiral down; paused, the same scene drew at
+  102 FPS, so the limit there is the particle step, not the decals.

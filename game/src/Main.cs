@@ -672,6 +672,7 @@ public partial class Main : Node3D
         if (_args.Aggression is { } aggression) _play.Roster.SetAggression(aggression);
         if (_args.Passive) _play.Roster.SetPassive(true);
         _play.PartnerHealthPercent = fromArgs ? _args.PartnerHealth : null;
+        _play.ImpactStormRate = fromArgs ? _args.ImpactStorm : 0;
         if (fromArgs && _args.Duel is { } duel) _play.StartDuel(duel);
         if (fromArgs && _args.DuelAi is { } duelAi) _play.StartDuel(duelAi, ai: true);
         if (fromArgs && _args.LayOutWeapons) _play.LayOutWeaponsWhenPlaced();

@@ -172,7 +172,7 @@ Precomputed for AI prediction. OniSplit writes only the first x/z (`PositionOffs
 |---|---|---|
 | Attack (0x14) | 32 | uint32 bone mask · float knockback · uint32 flags (`1` Unblockable, `2` High, `4` Low, `8` HalfDamage) · uint16 damage · uint16 start frame · uint16 end frame · uint16 hit type (TRAMType of the victim's animation) · uint16 hit (stun) length · uint16 stun length when blocked · uint16 stagger length · uint16 precedence · uint16 extent index · uint16 padding. The last two are junk in vanilla, 0 in AE |
 | Self-damage (0x18) | 4 | uint16 damage · uint16 frame (throw targets) |
-| Motion blur (0x1C) | 12 | uint32 bone mask · uint16 start · uint16 end · uint8 copies (OniSplit `Lifetime`) · uint8 alpha · uint8 interval · uint8 padding (junk) |
+| Motion blur (0x1C) | 12 | uint32 bone mask · uint16 start · uint16 end · uint8 lifetime (OniSplit `Lifetime`, ticks: R-MotionBlur) · uint8 alpha · uint8 interval · uint8 padding (junk). **[R-MotionBlur] (inferred; 37 TRAMs, heavy attacks):** while the frame is in [start, end), every interval frames each masked bone leaves a copy of its mesh where it is, its opacity falling from alpha / 255 to nothing over lifetime ticks (`MotionBlurTrail`, game `MotionBlurView`, at most 96 copies a character) |
 | Shortcut (0x20) | 8 | uint16 from state · uint16 blend length (frames) · uint32 replace-atomic (0/1) |
 | Throw (0x24) | 24 | float x, y, z target offset (character frame) · float angle (rad, target turned by it) · float max distance · uint16 target animation type · 2 B padding |
 | Footstep (0x28) | 4 | uint16 frame · uint16 type: 1 Left, 2 Right, 3 both (bit mask; 3 is common, e.g. landings) |

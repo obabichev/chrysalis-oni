@@ -4,6 +4,7 @@ using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
 using OniNextgen.Formats.Tests.Support;
 using OniNextgen.Simulation;
+using OniNextgen.Simulation.Presentation;
 using Xunit.Abstractions;
 
 namespace OniNextgen.Formats.Tests.RealDataTests;
@@ -95,5 +96,106 @@ public class DecalRealDataTests(ITestOutputHelper output)
             Assert.Equal(560, total);
             Assert.Equal(new Dictionary<int, int> { [2] = 8, [6] = 1, [10] = 4, [19] = 13 }, empty);
         }
+    }
+
+    /// <summary>Every action in the data runs now (particles.md §9): nothing is left to skip, in either set.</summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void No_class_of_either_set_uses_an_action_the_engine_does_not_run()
+    {
+        foreach (var (_, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var armory = Armory.Load(data);
+            var unknown = armory.Particles.Records.Values.SelectMany(r => r.Actions).Select(a => a.Type)
+                .Where(t => !ParticleLibrary.Implemented.Contains(t)).Distinct().ToList();
+            Assert.Empty(unknown);
+        }
+    }
+
+    /// <summary>The inputs and outputs the new actions read arrive as the data's XML names them (particles.md §3.1).</summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void The_new_actions_read_the_datas_parameters()
+    {
+        foreach (var (_, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var records = Armory.Load(data).Particles.Records;
+            var spiral = records["env_snow_p01"].Actions.Single(a => a.Type == ParticleActionType.SpiralTangent);
+            Assert.Empty(spiral.Outputs);
+            Assert.Equal(new[] { "theta", "radius", "rotate" }, spiral.Inputs.Where(v => !v.IsNone).Select(v => v.Name));
+            var kill = records["env_snow_p01"].Actions.Single(a => a.Type == ParticleActionType.KillBeyondPoint);
+            Assert.Equal((3f, 45f), (kill.Inputs[0].A, kill.Inputs[1].A));
+            var drift = records["env_steam3_p01"].Actions.Single(a => a.Type == ParticleActionType.MoveDrift);
+            Assert.Empty(drift.Outputs);
+            Assert.Equal(new[] { 0.6f, 12f, 0.9f, 0f, 10f, 0f, 1f }, drift.Inputs.Take(7).Select(v => v.A));
+            var attract = records["env_rat_p02"].Actions.Single(a => a.Type == ParticleActionType.AttractGravity);
+            Assert.Equal(new[] { -0.5f, -1f, 1f }, attract.Inputs.Take(3).Select(v => v.A));
+            var rotate = records["glass_shard"].Actions.Single(a => a.Type == ParticleActionType.RotateZ);
+            Assert.Equal("rotate_z", rotate.Inputs[1].Name);
+        }
+    }
+
+    /// <summary>
+    /// The budget: the cap's worth of impact decals (a mix as heavy as the data allows, scorches included) on level 19's
+    /// surfaces. Projection and the mesh rebuild stay small enough for a frame (best of 3; machines under load are slow).
+    /// </summary>
+    [RealDataFact(RealData.AeVar)]
+    public void A_full_cap_of_decals_costs_little_of_a_frame()
+    {
+        var (_, folder) = RealData.DataSets().First();
+        using var data = GameData.Open(folder);
+        var armory = Armory.Load(data);
+        using var level = LevelDataLoader.Load(data, 19, armory);
+        var collision = BoxCollisionWorld.Flat(level.Player!.Placement.Position.Y);
+        var world = new LevelWorld(level, collision, collision, new LevelWorldOptions { Scripts = false });
+        var surfaces = DecalSurfaces.Build(level.Level.Environment!);
+        var particles = world.Combat.Particles;
+        var env = level.Level.Environment!;
+        var classes = new[] { "d__BULLETHOLE", "d__PHASEBURN", "d__BULLETHOLE", "d__PHASEBURN2" }.Select(n => particles.Library.Find(n)!).ToArray();
+        var model = new ImpactDecals(particles, surfaces);
+        int placed = 0, cap = world.Combat.Settings.MaxImpactDecals;
+        for (int q = 0; q < env.Quads.Length && placed < cap; q += Math.Max(1, env.Quads.Length / (cap * 2)))
+        {
+            var normal = surfaces.Normals[q];
+            if (normal == Vector3.Zero) continue;
+            particles.CreateImpactDecal(classes[placed++ % classes.Length], env.Points[env.Quads[q].P0],
+                ParticleMath.Frame(normal, Vector3.UnitY), null, null);
+        }
+        Assert.Equal(cap, placed);
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var frames = new List<double>();
+        while (model.Shown < particles.ImpactDecals.Count(d => d.Alive) && frames.Count < cap)
+        {
+            int before = model.Shown;
+            clock.Restart();
+            model.Sync();
+            frames.Add(clock.Elapsed.TotalMilliseconds);
+            if (model.Shown == before && frames.Count > cap / ImpactDecals.MaxProjectionsPerSync + 1) break;   // the rest found no surface
+        }
+        // Every group rebuilt (the worst a fade can do), best of 3; then a frame where nothing changed.
+        double rebuild = double.MaxValue, idle = double.MaxValue;
+        for (int i = 0; i < 3; i++)
+        {
+            foreach (var d in particles.ImpactDecals)
+            {
+                d.Fading = true;
+                d.FadeTicks = 1000;
+                d.LifeLeft = 900 - i * 100;
+            }
+            clock.Restart();
+            model.Sync();
+            rebuild = Math.Min(rebuild, clock.Elapsed.TotalMilliseconds);
+            clock.Restart();
+            model.Sync();
+            idle = Math.Min(idle, clock.Elapsed.TotalMilliseconds);
+        }
+        frames.Sort();
+        output.WriteLine($"{model.Shown} decals, {model.Triangles} triangles; projection frame median {frames[frames.Count / 2]:0.00} ms, worst {frames[^1]:0.00} ms; " +
+                         $"full rebuild {rebuild:0.00} ms, idle {idle:0.000} ms");
+        Assert.True(model.Shown > cap / 2, $"{model.Shown} decals found a surface");
+        Assert.True(frames[frames.Count / 2] < 4, $"projection frame median {frames[frames.Count / 2]} ms");
+        Assert.True(idle < 1, $"idle {idle} ms");
+        Assert.True(rebuild < 8, $"rebuild {rebuild} ms");
     }
 }

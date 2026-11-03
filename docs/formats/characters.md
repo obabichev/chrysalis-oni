@@ -160,7 +160,7 @@ How they are used (R-MeleeImpact, R-AnimParticles; combat.md §11):
   `thunderbolt`, `powerup`, `murowave`, `fireball`, `death`, `daodan`, `daodan2`, `blanka`, `acid`. The trail and glow
   emitters switch on with their Start event and off with Stop (`h2h_kontrail_e01`: EmitActivate/EmitDeactivate).
 - ONCP entries with a body part (the Daodan glows, `snap` on a killing impact) are attached by the engine itself, not
-  by animations: Daodan mode attaches the glows (hud.md §8 R-Daodan); the kill `snap` is not reproduced.
+  by animations: Daodan mode attaches the glows (hud.md §8 R-Daodan); the attacker's `snap` plays at the contact of a killing melee hit (its Start event emits it; where it goes is inferred).
 - Classes whose ONCP names a class that exists nowhere (AE: `h2h_comglow_e01`, `h2h_gri*`, `h2h_tcl*`, `h2h_thu*`)
   attach nothing (R-MissingClass).
 

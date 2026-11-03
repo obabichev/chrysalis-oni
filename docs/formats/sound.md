@@ -536,7 +536,7 @@ Footsteps play only when the character is on the ground, at the foot (left/right
   `inventory_fail` when the hypo key finds none and when a power-up is refused at the carry limit;
   `receive_ammo/cell/hypo/lsi` when a power-up is taken (shield and cloak have no slot). A hypo key press at (over)
   full health raises the **health-full** event, whose ONGS slot (5) is empty in both sets: silent, as in the original,
-  although a `health_full` sound record exists (an option for later). `compass` is not cued yet.
+  although a `health_full` sound record exists (an option for later). `compass` (R-CompassSound; the moment is ours) plays when `target_set` points at a new target, not in a cutscene or within 300 ticks of a restore.
 - **Conditions** (R-HealthAmbient): ONGS condition ambient 0 `health_low` loops while the living player's health is
   below 30 % (the HUD's low-health pulse threshold; ours) and 1 `health_over` while it is above the maximum (a hypo
   overdose), unpositioned, cue slots 900 + condition. `shield` (2) loops while she has a force shield and `invis` (3) while she has a cloak (hud.md §8).
