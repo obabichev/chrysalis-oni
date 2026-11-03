@@ -332,7 +332,19 @@ exit 3. Example: L1 object 7383 `intro_enemies_tv`, id 4, box (−194.27, 0, −
   1101–1111 are not in L2's OBOA). `env_setanim id OBANname` swaps in another OBAN (the name without prefix) and starts
   it; `_block` variants wait until the running animation ends. Animations advance one frame per tick and stop at the
   end unless the OBAN loops / ping-pongs / autostarts.
-- `env_texswap` is obsolete in the engine (unused by L1/L2); `env_shade` sets a flat shade (unused).
+- `env_texswap` is obsolete in the engine (unused by L1/L2).
+- **R-Shade (demo D6).** `env_shade gq_ref gq_ref r g b` ("sets the shade of a block of objects", the engine's own help
+  text) gives every quad of the groups a…b (inclusive, either order) the flat shade r g b in place of its baked vertex
+  light, i.e. texture × (r, g, b); `obj_shade obj_id obj_id r g b` gives the created OBOA objects a…b that shade
+  (texture × shade). Both act at once: the signatures have no time and no call is followed by a fade. Not saved: the
+  scripts that set them run again on a restore. Calls (both sets): level 8 `env_shade 321 325 .3 .3 .3` after the
+  intro and on a restore (the five closed doors of the garage, whose baked light is black: without it they are black
+  slabs); level 10 `777` (.4, main) and `778` (.3, cutscene); level 12 `1500 1501 .9 .8 .9` (vanilla roof main, AE
+  spasm); level 19 `912 913 .4` (main); level 14 `271 272 .4 .4 .2` (vanilla neuro cutscene; AE's neuro uses
+  `obj_shade` on the same ids). Level 11 shades 271–272 and level 18 321–325, copies of those lines: level 11 has
+  neither group and level 18 only 321–322 (nothing to shade, no error). `obj_shade`: level 9 (801, 821), 12 vanilla
+  (31, 41), 18 (171–174), 19 (201–209), AE 14 (271–272). Code: `Scenery.ShadeGroups`, `SceneryInstance.Shade`,
+  `BuiltLevel.SetPieceShade`, `LevelObjectsView.Shade`.
 
 ### 5.2 Environment particles: PART objects and ENVP (ONLV 0x78) [O, D, L]
 

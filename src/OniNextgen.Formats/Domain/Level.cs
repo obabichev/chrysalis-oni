@@ -43,5 +43,8 @@ public sealed class Level
     /// <summary>The raw environment arrays (decals are projected onto them: <see cref="DecalProjector"/>).</summary>
     public EnvironmentData? Environment { get; init; }
 
+    /// <summary>The sky the level names (<see cref="SkyBoxLoader"/>); null for none.</summary>
+    public SkyBox? Sky { get; init; }
+
     public Texture? TextureFor(int index) => (uint)index < (uint)Textures.Count ? Textures[index] : null;
 }

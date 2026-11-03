@@ -129,8 +129,8 @@ load the next level. *First*/*last* give the start save point.
 
 - **Stubs called on the way** [H]: after D3 (the script commands of `bsl.md` §12.1) only these remain, none of them
   stalling a chain the harness reached: `turret_deactivate` (2, 18) and `chr_boss_shield` (8, 12, 19), `chr_super`
-  (19 first) for D5; `chr_peace` (6, meaning unknown); the visual `cm_jello` (1, 4), `env_shade` and `obj_shade` (8, 10,
-  11, 12, 18, 19, AE 14) and `chr_shadow` (18). Before D3 the runs also called `chr_unstoppable`, `chr_poison`,
+  (19 first) for D5; `chr_peace` (6, meaning unknown); the visual `cm_jello` (1, 4) and `chr_shadow` (18) (`env_shade` and `obj_shade`, called in 8, 10, 11, 12,
+  18, 19 and AE 14, are done since D6, level-objects.md R-Shade). Before D3 the runs also called `chr_unstoppable`, `chr_poison`,
   `ai2_makeaware`, `ai2_kill`, `ai2_lookatme`, `ai2_neutralbehavior`, `ai2_makeblind`, `ai2_makedeaf`,
   `chr_weapon_immune`, `chr_facetoflag`, `killed_griffen`, `p3_removedangerous` and `did_kill_griffen`; their
   implementation changed no run's outcome (36 of 56 end, the same runs). `chr_neutral` (`ai2_passive`) and

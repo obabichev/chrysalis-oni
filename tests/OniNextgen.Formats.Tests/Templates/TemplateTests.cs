@@ -92,6 +92,30 @@ public class TemplateTests
     }
 
     [Fact]
+    public void Onlv_reads_the_sky_box_link()
+    {
+        var payload = new PayloadWriter().At(0x08).FixedString("EnvSky", 64).Int32(Link.Encode(1)).At(0x5C).Int32(Link.Encode(7))
+            .At(0x300).Int32(0).ToArray();
+        Assert.Equal(Link.Encode(7), Onlv.Read(Instance("ONLV", payload)).SkyBox);
+    }
+
+    [Fact]
+    public void Onsk_reads_faces_the_used_planets_and_stars()
+    {
+        var w = new PayloadWriter().At(0x08);
+        for (int i = 0; i < 6; i++) w.Int32(i == 5 ? 0 : Link.Encode(10 + i));
+        w.At(0x20).Int32(Link.Encode(20)).At(0x44).Int32(Link.Encode(30)).At(0x58).Int32(1).Int32(-1)
+            .At(0x60).Single(1).At(0x64).Single(-6e18f).At(0x80).Single(2).At(0xA0).Single(0.25f).At(0xC0).Single(0.5f)
+            .At(0xE0).Single(4).Single(1).Int32(0).Int32(69).Int32(1);
+        var sky = Onsk.Read(Instance("ONSK", w.ToArray()));
+        Assert.Equal(new[] { Link.Encode(10), Link.Encode(11), Link.Encode(12), Link.Encode(13), Link.Encode(14), 0 }, sky.Faces);
+        Assert.Equal(new OnskPlanet(Link.Encode(20), 1, 2, 0.25f, 0.5f), Assert.Single(sky.Planets));
+        Assert.Equal(Link.Encode(30), sky.Stars[0]);
+        Assert.True(sky.NoSunFlare);
+        Assert.Equal((4f, 1f, 0, 69), (sky.SunFlareSize, sky.SunFlareIntensity, sky.StarCount, sky.RandomSeed));
+    }
+
+    [Fact]
     public void Array_count_beyond_instance_size_throws_with_context()
     {
         var r = Instance("PNTA", new PayloadWriter().At(0x3C).Int32(1000).ToArray());

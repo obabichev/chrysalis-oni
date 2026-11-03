@@ -491,8 +491,9 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
   Implemented (milestone 4b): the overlay when the class has one, else the full-body animation of the type (the
   striker family) when the current animation may be replaced, else (no such animation at all) at once; holstering
   cancels a reload before its action frame; no firing while a holster, draw or pickup plays.
-- **R-HolsterView.** Pistol at the right hip, rifle on the back, offsets chosen by eye (the data has none; ask the user
-  what the original showed; hiding it is the fallback).
+- **R-HolsterView.** Pistol at the right hip, rifle on the back, offsets chosen by eye (the data has none: neither ONWC
+  nor ONCC has a holster offset, re-checked in demo D6). Hidden by default (the user's milestone 4b choice); the
+  setting `[video] show_holstered_weapons` (no menu entry yet) draws them.
 - **R-Drop.** Drop key or a DropWeapon animation start (knockdowns, blown-ups, plain throw targets) or death: the
   weapon leaves the hand at its current transform, falls to the floor, then hovers at HoveringHeight; original: it lies
   4800 ticks, fades out over 600 and is gone, unless NoFade or `wp_disable_fade` [L] (§2.2).
@@ -712,7 +713,9 @@ are the choices running them made necessary, tagged **[R]** like the others. The
   airborne: such a victim takes the damage and knockback without it (`Fighter.ShotReaction`).
 - **Holster and draw.** Played as an overlay when the class has one, else as a full-body animation when the current one
   may be replaced (the striker family: `STRPISholster`, `STRRIFholster`, `STR*draw_*` have no Overlay flag), else at
-  once; the weapon moves at the action frame. **Holstered weapons are not drawn** (R-HolsterView not implemented).
+  once; the weapon moves at the action frame. **Holstered weapons are not drawn** by default (the user's choice);
+  `[video] show_holstered_weapons = true` draws them as R-HolsterView says (demo D6, `WeaponView`): the pistol on the
+  pelvis at the right hip, barrel down, the rifle on the chest diagonally across the back; offsets by eye on Konoko.
 - **Pickups.** Handle point within 8 units horizontally and from 4 below to 14 above the feet (Mid from 6); landed items
   only; fighters served in id order, so two reaching one weapon on one tick: the lower id gets it.
 - **R-Drop as built.** DropWeapon is per animation (Konoko's `KONCOMthrow_fw_p_tgt` and most running-throw targets lack

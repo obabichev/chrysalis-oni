@@ -140,6 +140,7 @@ public sealed partial class LevelObjectsView : Node3D
         {
             _scenery[gone].Node.QueueFree();
             _scenery.Remove(gone);
+            _shades.Remove(gone);
         }
         foreach (var instance in live)
         {
@@ -151,6 +152,29 @@ public sealed partial class LevelObjectsView : Node3D
             }
             node.Node.Visible = instance.Visible;
             if (instance.Visible) node.Render(alpha);
+            if (_shades.GetValueOrDefault(instance) != instance.Shade) Shade(instance, node.Node);
+        }
+    }
+
+    // The obj_shade colour each scenery object is drawn with (R-Shade); absent = unshaded.
+    private readonly Dictionary<SceneryInstance, NVector3?> _shades = new();
+
+    /// <summary>R-Shade (<c>obj_shade</c>): the object's meshes drawn with their texture × the shade, or as built for none.</summary>
+    private void Shade(SceneryInstance instance, Node3D node)
+    {
+        _shades[instance] = instance.Shade;
+        foreach (var child in node.GetChildren())
+        {
+            if (child is not MeshInstance3D mesh) continue;
+            if (instance.Shade is not { } shade || mesh.Mesh?.GetSurfaceCount() is not > 0
+                || mesh.Mesh.SurfaceGetMaterial(0) is not StandardMaterial3D own)
+            {
+                mesh.MaterialOverride = null;
+                continue;
+            }
+            var shaded = (StandardMaterial3D)own.Duplicate();
+            shaded.AlbedoColor = new Color(own.AlbedoColor.R * shade.X, own.AlbedoColor.G * shade.Y, own.AlbedoColor.B * shade.Z, own.AlbedoColor.A);
+            mesh.MaterialOverride = shaded;
         }
     }
 

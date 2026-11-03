@@ -384,6 +384,9 @@ public partial class PlayMode : Node3D
         _setup = data.Player ?? throw new ArgumentException($"level {data.Number} has no usable player start", nameof(data));
         _textures = textures;
         _built = level;
+        // A new world starts unshaded (R-Shade): drop a previous world's env_shade on the same built level.
+        _shadeVersion = 0;
+        if (level is not null) foreach (var key in level.PieceMeshes.Keys) level.SetPieceShade(key, null);
         _collision = new GodotCollisionWorld(this, level);
         _camera.IgnoreBody(_collision.Body);
         _levelWorld = new LevelWorld(data, _collision, _collision, options);
@@ -675,7 +678,16 @@ public partial class PlayMode : Node3D
         if (_levelWorld is null) return;
         var pieces = _levelWorld.Pieces;
         foreach (var key in pieces.DrainChanged()) _built?.SetPiece(key, pieces.Visible(key), pieces.Solid(key));
+        // R-Shade: env_shade's flat shades, re-applied after a change (they are few and rare: cutscenes and level starts).
+        var scenery = _levelWorld.Scenery;
+        if (_built is null || scenery.ShadeVersion == _shadeVersion) return;
+        _shadeVersion = scenery.ShadeVersion;
+        foreach (var (group, shade) in scenery.GroupShades)
+        foreach (var key in pieces.Pieces.InGroup(group))
+            _built.SetPieceShade(key, new Color(shade.X, shade.Y, shade.Z));
     }
+
+    private int _shadeVersion;
 
     /// <summary>A view for every fighter that has none (characters the scripts spawn), and none for those that left.</summary>
     private void SyncViews()

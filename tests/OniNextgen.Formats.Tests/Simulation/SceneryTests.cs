@@ -100,6 +100,29 @@ public class SceneryTests
     }
 
     [Fact]
+    public void Env_shade_and_obj_shade_set_flat_shades_on_group_and_object_ranges()
+    {
+        var objects = LevelWorlds.Objects(new[] { Object(0, 201), Object(1, 205), Object(2, 300) });
+        var world = World(objects, "func void main(void) { }");
+        world.Start();
+        Assert.Null(world.Scenery.GroupShade(321));
+
+        world.Scripts.Execute("env_shade 325 321 .3 .3 .3");
+        Assert.Equal(new[] { 321, 322, 323, 324, 325 }, world.Scenery.GroupShades.Keys.Order());
+        Assert.Equal(new Vector3(0.3f), world.Scenery.GroupShade(323));
+        Assert.Null(world.Scenery.GroupShade(326));
+        Assert.Equal(1, world.Scenery.ShadeVersion);
+
+        world.Scripts.Execute("obj_create 201 300");
+        world.Scripts.Execute("obj_shade 201 209 .5 .4 .3");
+        Assert.Equal(new Vector3?[] { new Vector3(0.5f, 0.4f, 0.3f), new Vector3(0.5f, 0.4f, 0.3f), null },
+            world.Scenery.Objects.Select(o => o.Shade));
+        Assert.Equal(2, world.Scenery.ShadeVersion);
+        Assert.Equal(0, world.Log.Errors);
+        Assert.Empty(world.Log.StubsUsed);
+    }
+
+    [Fact]
     public void Env_anim_starts_the_created_objects_of_its_range_and_1101_1_means_1_to_1101()
     {
         var objects = LevelWorlds.Objects(new[] { Object(0, 5, Slide("five", 30)), Object(1, 1200, Slide("blender", 30)) });
