@@ -13,7 +13,7 @@ public class SkipRealDataTests(ITestOutputHelper output)
     private static LevelWorld World(LevelData level, int savePoint)
     {
         var floor = BoxCollisionWorld.Flat(level.Player!.Placement.Position.Y);
-        var world = new LevelWorld(level, floor, floor, new LevelWorldOptions { SavePoint = savePoint, AutoDismissModals = true });
+        var world = new LevelWorld(level, floor, floor, new LevelWorldOptions { SavePoint = savePoint, AutoDismissModals = true, Combat = new CombatSettings { FallDamage = false } });
         world.Start();
         return world;
     }

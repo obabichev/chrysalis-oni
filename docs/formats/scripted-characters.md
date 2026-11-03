@@ -234,7 +234,7 @@ levels 1–2: `ai2_followme`, `ai2_movetoflag`, `chr_givepowerup`, `chr_wait_hea
 | `ai2_setjobstate c` | 35 | 0 | §6.1 | yes |
 | `ai2_makeignoreplayer c 0/1` | 21 | 0 | the AI no longer perceives the player at all | yes |
 | `ai2_passive c 0/1` | 8 | 0 | passive: the AI stops thinking and halts; 0 resumes its state. Scripts still animate, teleport and play films on it | yes |
-| `ai2_allpassive 0/1` | 0 | 7/7 | all AIs passive | yes |
+| `ai2_allpassive 0/1` | 0 | 7/7 | all AIs passive; the same switch `begin_cutscene` sets and `end_cutscene` clears (cutscenes.md §4.1) | yes |
 | `ai2_setmovementmode c mode` | 6 | 0 | §4 movement modes; on the player only after `ai2_takecontrol 1` | yes |
 | `ai2_attack c target` | 3 | 4/4 | make c aware of target as an enemy and attack it (skips the startle) | yes (5b-1, ai.md §3.1) |
 | `ai2_doalarm c [console]` | 6 | 2/2 | run to the given alarm console (0: nearest) and use it | stand-in (R-Alarm) |

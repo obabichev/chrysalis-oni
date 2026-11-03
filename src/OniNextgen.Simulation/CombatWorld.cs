@@ -35,6 +35,12 @@ public sealed record CombatSettings
     /// <summary>R-OwnerSkip: a particle does not collide with its shooter during its first this many ticks.</summary>
     public int OwnerSkipTicks { get; init; } = 3;
 
+    /// <summary>
+    /// R-FallDamage (movement.md §5.4): landings from high up hurt and kill. Off only for tests that stand a level's
+    /// characters on one flat stand-in floor, where everyone placed above it would fall to it.
+    /// </summary>
+    public bool FallDamage { get; init; } = true;
+
     /// <summary>R-KDSum: the MinorKnockdown sum is multiplied by this every tick.</summary>
     public float KnockdownSumDecay { get; init; } = 0.95f;
 
@@ -66,6 +72,7 @@ public sealed record CombatSettings
 public sealed class CombatWorld
 {
     private readonly List<Fighter> _fighters = new();
+    private readonly List<Fighter> _thinking = new();
     private readonly HitTest _hitTest = new();
     private readonly List<HitEvent> _hits = new();
     private readonly List<ShotEvent> _shots = new();
@@ -220,7 +227,8 @@ public sealed class CombatWorld
     /// <summary>
     /// The first half of a tick: the tick count advances, the last tick's character events are cleared (those raised
     /// after its <see cref="Act"/> become this tick's first) and every living
-    /// fighter's brain (its <see cref="Fighter.Driver"/> while it has one) decides on the world as the last tick left it.
+    /// fighter's brain (its <see cref="Fighter.Driver"/> while it has one) decides on the world as the last tick left it
+    /// (a fighter a brain spawns meanwhile thinks from the next tick).
     /// </summary>
     public void Think()
     {
@@ -230,7 +238,13 @@ public sealed class CombatWorld
         _late.Clear();
         _acted = false;
         _intents.Clear();
-        foreach (var f in _fighters) _intents[f] = f.Alive ? (f.Driver ?? f.Brain).Think(this, f) : CombatIntent.None;
+        // A brain may run scripts that delete fighters or spawn new ones (a path's script point, level 13's
+        // patrolscript0100 deleting the one who runs it): the fighters present at the start think, unless removed by then.
+        _thinking.Clear();
+        _thinking.AddRange(_fighters);
+        foreach (var f in _thinking)
+            if (_fighters.Contains(f)) _intents[f] = f.Alive ? (f.Driver ?? f.Brain).Think(this, f) : CombatIntent.None;
+        _thinking.Clear();
     }
 
     /// <summary>

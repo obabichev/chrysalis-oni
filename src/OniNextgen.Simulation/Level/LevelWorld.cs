@@ -314,11 +314,14 @@ public sealed class LevelWorld
     /// <summary>The AIs' perception: hits, noises and looks become knowledge in the Perception phase (R-Vision, R-Hearing).</summary>
     public AiSystem Ai { get; }
 
-    /// <summary><c>ai2_allpassive</c>: no scripted brain thinks (the scripts' switch; a cutscene has its own, <see cref="AiPassive"/>).</summary>
+    /// <summary>
+    /// <c>ai2_allpassive</c>: no scripted brain thinks. One switch with a cutscene's passivity: <c>begin_cutscene</c>
+    /// (without <c>ai</c>) turns it on, <c>end_cutscene</c> off (level-completion.md B3).
+    /// </summary>
     public bool AllPassive { get; set; }
 
-    /// <summary>No scripted brain thinks and no new neutral talk starts: <c>ai2_allpassive</c> or a cutscene's passivity.</summary>
-    public bool AiPassive => AllPassive || Cutscene.AiPassive;
+    /// <summary>No scripted brain thinks and no new neutral talk starts (<see cref="AllPassive"/>).</summary>
+    public bool AiPassive => AllPassive;
 
     /// <summary>Scripted animations, waits, environment animations, the camera's star and the takeover (R-Animate, R-WaitAnim, R-Focus).</summary>
     public CharacterOverrides Overrides { get; }
@@ -390,7 +393,7 @@ public sealed class LevelWorld
     }
 
     /// <summary>
-    /// Starts the level: the placed weapons and power-ups, the player at her start on team Konoko, then (with scripts)
+    /// Starts the level: the placed weapons and power-ups, the player at her start on her placement's team, then (with scripts)
     /// every initially present placement (R-Spawn; their spawn scripts run on the first tick), the script files are
     /// loaded (their load diagnostics logged) and <c>main</c> runs at game time 0.
     /// <c>save_point</c> already holds <see cref="LevelWorldOptions.SavePoint"/>.
@@ -644,7 +647,10 @@ public sealed class LevelWorld
         }
     }
 
-    /// <summary>The IsPlayer placement (or <see cref="LevelWorldOptions.PlayerStart"/>), armed as placed, on the floor below.</summary>
+    /// <summary>
+    /// The IsPlayer placement (or <see cref="LevelWorldOptions.PlayerStart"/>), armed as placed, on the floor below, on the
+    /// placement's team (RogueKonoko in levels 11, 13 and 14; level-completion.md B1).
+    /// </summary>
     private Fighter? SpawnPlayer()
     {
         var placement = Data.Placements.FirstOrDefault(p => p.IsPlayer);
@@ -652,7 +658,7 @@ public sealed class LevelWorld
         if (Options.FlipLift) setup = setup with { Settings = setup.Settings with { FlipLift = true } };
         var (position, facing) = Options.PlayerStart ?? (placement.Position, placement.FacingDegrees * MathF.PI / 180f);
         PlayerBrain.Reset();
-        var player = Combat.Spawn(setup, position, facing, PlayerBrain, (int)CharacterTeam.Konoko,
+        var player = Combat.Spawn(setup, position, facing, PlayerBrain, (int)placement.Team,
             DifficultyRules.ScaleHealth(setup.Stats.Health + placement.AdditionalHealth, Difficulty.PlayerHealth), SpawnSearch);
         player.ReloadRule = PlayerReloadRule;   // R-ManualReload
         Data.Armory.Equip(player, placement, player: true);

@@ -358,6 +358,7 @@ public sealed class Fighter
     internal void Move()
     {
         Controller.Step(_move, World.Level);
+        if (Controller.JustLanded && World.Settings.FallDamage) TakeFall(Controller.LastFallHeight);
         if (_slideTicks > 0)
         {
             _slideTicks--;
@@ -877,6 +878,31 @@ public sealed class Fighter
         PendingHypo = Alive ? Math.Max(0, PendingHypo - (int)MathF.Round(HurtHypoScale * damage)) : 0;
         if (!Alive) World.RecordEvent(new CharacterEvent(this, CharacterEventKind.Died, cause));
         return damage;
+    }
+
+    /// <summary>
+    /// R-FallDamage (movement.md §5.4): a touchdown from more than the class's MaxNoDamageFallingHeight above it takes
+    /// (h − safe) / (lethal − safe) of the class's base health, rounded; from more than MaxDamageFallingHeight all of it
+    /// [W]. Damage like any other (invincible: none; unkillable: down to 1; hurt, defeated and die events), with no cause;
+    /// it puts her in fight mode. A fall that kills lands dead (LandDead) and she stays down.
+    /// </summary>
+    private void TakeFall(float height)
+    {
+        var air = Controller.Settings.Air;
+        if (!Alive || height <= air.SafeFallHeight) return;
+        int damage = height > air.LethalFallHeight
+            ? Health
+            : (int)MathF.Round((height - air.SafeFallHeight) / (air.LethalFallHeight - air.SafeFallHeight) * Stats.Health);
+        if (ApplyDamage(damage, null) <= 0) return;
+        EnterCombat();
+        Controller.InCombat = true;   // the dead landing is a Combat varient animation
+        if (Alive) return;
+        Attacks.Break();
+        DropOnDeath();
+        InterruptReload();
+        Controller.ReplaceLanding(T.LandDead);
+        Controller.Hold(int.MaxValue);
+        _knocks.Clear();
     }
 
     /// <summary>

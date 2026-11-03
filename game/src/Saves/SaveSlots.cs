@@ -39,8 +39,19 @@ public sealed class SaveSlots
         .Where(s => s.State == SlotState.Ready && s.Last is { } last && levelsInData.Contains(last.Level))
         .OrderByDescending(s => s.Written).ThenBy(s => s.Number).FirstOrDefault();
 
-    /// <summary>The main menu's Load: some ready slot has a row the data can load (rows greyed out as "not in this data set" do not count).</summary>
-    public bool CanLoad(IReadOnlyCollection<int> levelsInData, bool unlockAll) => _slots.Any(s => s.State == SlotState.Ready && s.LoadList(levelsInData, unlockAll).Any(e => e.Available));
+    /// <summary>The main menu's Load: some slot is <see cref="Loadable"/> (rows greyed out as "not in this data set" do not count).</summary>
+    public bool CanLoad(IReadOnlyCollection<int> levelsInData, bool unlockAll) => _slots.Any(s => Loadable(s, levelsInData, unlockAll));
+
+    /// <summary>
+    /// Load can use <paramref name="slot"/>: a ready slot with a row the data can load, or, with Unlock all levels (demo D3:
+    /// it works from a fresh install), an empty one, where the chosen level starts a new game (New Game's difficulty first).
+    /// </summary>
+    public bool Loadable(SaveSlot slot, IReadOnlyCollection<int> levelsInData, bool unlockAll) => slot.State switch
+    {
+        SlotState.Ready => slot.LoadList(levelsInData, unlockAll).Any(e => e.Available),
+        SlotState.Empty => unlockAll && slot.LoadList(levelsInData, unlockAll).Any(e => e.Available),
+        _ => false,
+    };
 
     /// <summary>Every level reached in any ready slot, in the game's order (Movies and the Training Room list them).</summary>
     public IEnumerable<int> LevelsReached => _slots.Where(s => s.State == SlotState.Ready)

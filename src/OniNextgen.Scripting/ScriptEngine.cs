@@ -606,24 +606,40 @@ public sealed class ScriptEngine(CommandRegistry commands, EngineVariables varia
         return BslValue.Void;
     }
 
+    /// <summary>
+    /// An assignment. Its errors (an undeclared name or one of a function or command, as lab's and compound's
+    /// <c>ai2_allpassive = 1</c>; a read-only engine variable; a value that does not convert) only print, as in the
+    /// original (bsl.md §5.6): nothing is assigned, the expression gives the variable's value (the assigned one for a
+    /// name that is no variable) and the task goes on.
+    /// </summary>
     private BslValue AssignTo(Frame? frame, string name, BslValue value, SourcePos pos)
     {
         if (frame is not null && frame.Locals.TryGetValue(name, out var local))
-            return frame.Locals[name] = Convert(value, local.Type, pos, $"variable '{name}'");
+            return TryConvert(value, local.Type, out var converted)
+                ? frame.Locals[name] = converted
+                : AssignError(frame, pos, ConversionError(value, local.Type, $"variable '{name}'"), local);
         if (_globals.TryGetValue(name, out var global))
-            return _globals[name] = Convert(value, global.Type, pos, $"variable '{name}'");
+            return TryConvert(value, global.Type, out var converted)
+                ? _globals[name] = converted
+                : AssignError(frame, pos, ConversionError(value, global.Type, $"variable '{name}'"), global);
         if (Variables.Contains(name))
-        {
-            if (!Variables.TrySet(name, value, out var error)) throw new ScriptError(pos, error!);
-            return Variables[name];
-        }
-        throw new ScriptError(pos, $"'{name}' is not a variable");
+            return Variables.TrySet(name, value, out var error) ? Variables[name] : AssignError(frame, pos, error!, Variables[name]);
+        return AssignError(frame, pos, $"'{name}' is not a variable", value);
     }
+
+    private BslValue AssignError(Frame? frame, SourcePos pos, string message, BslValue result)
+    {
+        Log.Report(new BslDiagnostic(BslSeverity.Error, pos, message, frame?.Function.Name));
+        return result;
+    }
+
+    private static string ConversionError(BslValue value, BslType type, string what) =>
+        $"illegal type conversion: {Describe(value)} for the {Name(type)} {what}";
 
     private static BslValue Convert(BslValue value, BslType type, SourcePos pos, string what) =>
         TryConvert(value, type, out var result)
             ? result
-            : throw new ScriptError(pos, $"illegal type conversion: {Describe(value)} for the {Name(type)} {what}");
+            : throw new ScriptError(pos, ConversionError(value, type, what));
 
     private static bool Truth(BslValue value, SourcePos pos) =>
         value.Type is BslType.Void or BslType.String ? throw new ScriptError(pos, $"{Describe(value)} is not a condition") : value.AsBool;

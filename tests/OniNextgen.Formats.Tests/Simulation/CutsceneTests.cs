@@ -54,9 +54,8 @@ public class CutsceneTests
         Assert.False(world.InputLock.InputEnabled);
         Assert.True(player.Holstered);
         Assert.True(player.HolsterForced);
-        Assert.True(cutscene.AiPassive);
         Assert.True(world.AiPassive);
-        Assert.False(world.AllPassive);   // the scripts' ai2_allpassive is a separate switch
+        Assert.True(world.AllPassive);   // the same switch as the scripts' ai2_allpassive
         Run(world, 1);
         Assert.Equal("passive", Thug(world).Activity);
     }
@@ -85,13 +84,18 @@ public class CutsceneTests
     }
 
     [Fact]
-    public void The_scripts_allpassive_survives_a_cutscene()
+    public void Begin_and_end_cutscene_set_and_clear_the_scripts_allpassive_switch()
     {
-        var (world, _) = World("ai2_allpassive 1\nbegin_cutscene\nsleep 3\nend_cutscene");
-        Run(world, 5);
-        Assert.True(world.AllPassive);
+        // One switch (B3, level-completion.md): power's intro says begin_cutscene does a silent ai2_allpassive 1, and
+        // compound's intro turns it off inside the cutscene, on again before end_cutscene, and expects its AIs to fight.
+        var (world, _) = World("begin_cutscene\nai2_allpassive 0\nsleep 2\nai2_allpassive 1\nsleep 2\nend_cutscene");
+        Run(world, 1);
+        Assert.False(world.AiPassive);   // ai2_allpassive 0 inside the cutscene lets the AIs act
+        Run(world, 2);
         Assert.True(world.AiPassive);
-        Assert.False(world.Cutscene.AiPassive);
+        Run(world, 2);
+        Assert.False(world.AllPassive);   // end_cutscene ends it, whoever set it
+        Assert.False(world.AiPassive);
     }
 
     [Fact]

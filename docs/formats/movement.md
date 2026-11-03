@@ -386,8 +386,16 @@ the landing animation's root motion takes over.
 - **R-Hard**: track the highest y since leaving the ground. Ask for FallingFlail once `vy < 0` and
   `apex − y > MaxNoDamageFallingHeight` (45 units, 4.5 m; reached 39 ticks after the apex). On landing, ask for
   LandHard if `apex − floorY > 45`, else the normal landing. Both use the ONCC's own damage threshold, so "a fall that
-  hurts looks like it hurts". Falls over 135 units (lethal) would use LandDead in milestone 4+; in milestone 3 they are
-  hard landings.
+  hurts looks like it hurts".
+- **R-FallDamage** (demo D3; `Fighter.TakeFall`). On touchdown from `h = apex − floorY`: nothing up to
+  MaxNoDamageFallingHeight (45); above MaxDamageFallingHeight (135) all her health; in between
+  `round((h − 45) / (135 − 45) × the class's base health)` (ONCC Health, not the difficulty-scaled maximum). Original
+  [W]: the two thresholds and the linear damage between them (§5.1). Assumed (not in the data or the docs): the damage
+  is ordinary damage (invincible takes none, unkillable keeps 1, the hurt/defeated/die events run with no cause, she
+  enters fight mode), it applies to every character, not only the player, and a fall that kills lands with LandDead
+  (`KONCOMland_dead`, Combat varient; she stays down). A teleport (`chr_teleport`, a film's start, the harness's and the
+  playthrough's moves, a restored save) starts the fall again where she is put, so a move out of the air never counts
+  the height she had. The player's death by a fall is the usual death: the death screen and its retry.
 - How the original picks the moment to flail is not in the data. The threshold is a named constant to be tuned at the
   feel sign-off.
 

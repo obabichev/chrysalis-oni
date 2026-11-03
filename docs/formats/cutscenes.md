@@ -221,13 +221,17 @@ unknown flag prints a warning. Levels 1–2 use none, `weapon` (OutroLose) and `
 2. The player leaves fight mode; unless `animation`, is forced to stand with zero velocity; with `nojump`, horizontal
    air velocity is zeroed.
 3. Unless `weapon`: the player's weapon is holstered for the cutscene ("cinematic holster").
-4. Unless `invis`: invisibility ends. Unless `ai`: **all AI become passive**. Unless `jello`: jello off.
+4. Unless `invis`: invisibility ends. Unless `ai`: **all AI become passive**: the same switch as `ai2_allpassive 1`
+   [B: power's intro comments that begin_cutscene "does a silent ai2_allpassive 1", and turns it off with
+   `ai2_allpassive 0` to let AIs walk during the cutscene; compound's intro sets `ai2_allpassive 1` just before its
+   `end_cutscene` and its AIs act afterwards]. Unless `jello`: jello off.
    Unless `keepparticles`: dangerous projectiles are removed.
 5. **Player input disabled** (same switch as `input 0`); "in cutscene" set; sync on unless `nosync`; sound on.
 
 ### 4.2 `end_cutscene`
 
-Input enabled, jello on, AI no longer passive, **all portrait inserts deleted**, letterbox stops (and subtitles are
+Input enabled, jello on, AI no longer passive (the `ai2_allpassive` switch off, whoever set it; until D3 we kept two
+switches, which left level 19's AIs passive for good after its intro, blocker B3), **all portrait inserts deleted**, letterbox stops (and subtitles are
 cleared), "in cutscene" cleared, a running skip fades back in (§6), sound on, sync off; if the player's hand is empty
 the cinematic holster gives the weapon back.
 

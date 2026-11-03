@@ -73,8 +73,11 @@ public sealed class CharacterController
     /// <summary>The highest feet height since leaving the ground (R-Hard).</summary>
     public float ApexY { get; private set; }
 
-    /// <summary>Height of the last fall, apex to floor (for the hard-landing check and the walk checks).</summary>
+    /// <summary>Height of the last fall, apex to floor (for the hard-landing check, fall damage and the walk checks).</summary>
     public float LastFallHeight { get; private set; }
+
+    /// <summary>The last <see cref="Step"/> touched down (its fall is <see cref="LastFallHeight"/>; R-FallDamage).</summary>
+    public bool JustLanded { get; private set; }
 
     public int Tick { get; private set; }
 
@@ -197,6 +200,7 @@ public sealed class CharacterController
     public void Step(MovementIntent intent, ICollisionWorld world)
     {
         Tick++;
+        JustLanded = false;
         PreviousPosition = Position;
         PreviousFacing = Facing;
         if (ScriptLockLeft > 0 && --ScriptLockLeft == 0) EndScriptLock();
@@ -323,12 +327,22 @@ public sealed class CharacterController
 
     /// <summary>
     /// <c>chr_teleport</c>: the feet go to <paramref name="position"/> at once (no render interpolation, facing kept,
-    /// momentum stopped); the next step finds the floor as usual.
+    /// momentum stopped); the next step finds the floor as usual. A fall starts again there: a teleport out of the air
+    /// does not count the height it had (R-FallDamage).
     /// </summary>
     public void Teleport(Vector3 position)
     {
         Position = PreviousPosition = position;
         Momentum = Vector2.Zero;
+        ApexY = position.Y;
+    }
+
+    /// <summary>The touchdown of this step plays <paramref name="type"/> instead (a lethal fall's dead landing).</summary>
+    public void ReplaceLanding(AnimationType type)
+    {
+        if (!JustLanded) return;
+        _forced = type;
+        _forcedFrom = null;
     }
 
     /// <summary>A film's <c>interp</c> glide: the feet move by <paramref name="delta"/>, ignoring collision (R-FILM-PLAY).</summary>
@@ -921,6 +935,7 @@ public sealed class CharacterController
     private void Land(float floorY, MovementIntent intent)
     {
         LastFallHeight = ApexY - floorY;
+        JustLanded = true;
         Position = Position with { Y = floorY };
         OnFloor = true;
         VerticalVelocity = 0;
