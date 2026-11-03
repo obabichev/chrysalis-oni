@@ -12,7 +12,8 @@ namespace OniNextgen.Game.Saves;
 
 /// <summary>
 /// A slot file (the ruling "Slot file"): <c>{"version":1,"difficulty":"normal","created":ISO,"written":ISO,
-/// "playSeconds":n,"last":{"level":L,"savePoint":K},"reached":{"1":[0,1,2]},"latest":{"1":2},"checkpoints":[…]}</c>, the
+/// "playSeconds":n,"last":{"level":L,"savePoint":K},"reached":{"1":[0,1,2]},"latest":{"1":2},"checkpoints":[…],
+/// "flags":{"killed_griffen":1}}</c> ("flags" only when a story flag is set; optional when read), the
 /// continues in the 5a format (<see cref="CheckpointJson"/>), times in UTC ISO 8601. Reading checks everything: a level
 /// outside <see cref="LevelOrder.Numbers"/>, a save point outside 0–<see cref="LevelFlow.MaxSavePoint"/>, a last point
 /// never reached, an unknown version or difficulty make the file damaged (Review Focus 1). Pure C# (no Godot types) so
@@ -54,6 +55,12 @@ public static class SlotJson
             w.WriteStartArray("checkpoints");
             foreach (var c in slot.Checkpoints.All) CheckpointJson.Write(w, c);
             w.WriteEndArray();
+            if (slot.Checkpoints.StoryFlags.Count > 0)
+            {
+                w.WriteStartObject("flags");
+                foreach (var (name, value) in slot.Checkpoints.StoryFlags) w.WriteNumber(name, value);
+                w.WriteEndObject();
+            }
             w.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());
@@ -139,6 +146,9 @@ public static class SlotJson
             Check(level, point);
             slot.Checkpoints.SetLatest(level, point);
         }
+        // The story flags (killed_griffen) came later: a file without them has none set.
+        if (root.TryGetProperty("flags", out var flags))
+            foreach (var flag in flags.EnumerateObject()) slot.Checkpoints.SetStoryFlag(flag.Name, flag.Value.GetInt32());
         var last = Field(root, "last");
         if (last.ValueKind != JsonValueKind.Null)
         {

@@ -27,4 +27,14 @@ public sealed class SlotCheckpointStore(SaveSlot slot, Func<DateTimeOffset> cloc
     public int? Latest(int level) => Slot.Checkpoints.Latest(level);
 
     public void Clear(int level) => Slot.Checkpoints.Clear(level);
+
+    public int StoryFlag(string name) => Slot.Checkpoints.StoryFlag(name);
+
+    /// <summary>Records a story flag in the slot and raises <see cref="Changed"/> (the slot's file is written) when it changed.</summary>
+    public void SetStoryFlag(string name, int value)
+    {
+        if (Slot.Checkpoints.StoryFlags.TryGetValue(name, out int old) && old == value) return;
+        Slot.Checkpoints.SetStoryFlag(name, value);
+        Changed?.Invoke(Slot);
+    }
 }

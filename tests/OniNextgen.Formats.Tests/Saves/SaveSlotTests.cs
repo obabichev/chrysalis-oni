@@ -252,6 +252,27 @@ public class SaveSlotTests
     }
 
     [Fact]
+    public void The_griffin_choice_is_kept_in_the_slot_and_its_file()
+    {
+        // D3: killed_griffen (level 18) is read by did_kill_griffen (level 19); the slot keeps it, written at once; a file
+        // without "flags" (every slot before D3) has none set.
+        var slot = SaveSlot.New(1, Difficulty.Normal, T0);
+        var store = new SlotCheckpointStore(slot, () => T0);
+        var changed = new List<SaveSlot>();
+        store.Changed += changed.Add;
+        Assert.Equal(0, store.StoryFlag(LevelFlow.GriffinFlag));
+        Assert.DoesNotContain("flags", SlotJson.Write(slot));
+        store.SetStoryFlag(LevelFlow.GriffinFlag, 1);
+        store.SetStoryFlag(LevelFlow.GriffinFlag, 1);   // unchanged: nothing to write
+        Assert.Single(changed);
+        string json = SlotJson.Write(slot);
+        Assert.Contains("\"killed_griffen\": 1", json);
+        var back = SlotJson.Read(1, json);
+        Assert.Equal(1, back.Checkpoints.StoryFlag(LevelFlow.GriffinFlag));
+        Assert.Equal(json, SlotJson.Write(back));
+    }
+
+    [Fact]
     public void Slot_store_latest_matches_a_memory_store()
     {
         // The 5a contract (ICheckpointStore): Get, Put, Latest and Clear behave as MemoryCheckpointStore's.

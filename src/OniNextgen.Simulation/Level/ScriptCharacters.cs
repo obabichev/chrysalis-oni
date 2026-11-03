@@ -315,6 +315,16 @@ public sealed class ScriptCharacters : ILevelSystem
         commands.Register("chr_invincible", $"{Who} [on_off:int{{0 | 1}}]", c => With(c, ch => ch.Fighter.Invincible = !c.Has(1) || c.Int(1) != 0));
         commands.Register("chr_unkillable", $"{Who} [on_off:int{{0 | 1}}]", c => With(c, ch => ch.Fighter.Unkillable = !c.Has(1) || c.Int(1) != 0));
         commands.Register("chr_nocollision", $"{Who} on_off:int{{0 | 1}}", c => With(c, ch => ch.Fighter.NoCollision = c.Int(1) != 0));
+        commands.Register("chr_unstoppable", $"{Who} [on_off:int{{0 | 1}}]", c => With(c, ch => ch.Fighter.Unstoppable = !c.Has(1) || c.Int(1) != 0));
+        commands.Register("chr_weapon_immune", Who, c => With(c, ch => ch.Fighter.WeaponImmune = true));
+        commands.Register("chr_poison", $"{Who} damage:int interval:int [initial_interval:int | ]",
+            c => With(c, ch => ch.Fighter.Poison(c.Int(1), c.Int(2), c.Has(3) ? c.Int(3) : c.Int(2))));
+        commands.Register("chr_facetoflag", $"{Who} flag_id:int", c => With(c, ch =>
+        {
+            // Level 12 teleports a character to a flag and then calls this with the same flag: it takes the flag's facing.
+            if (_world.Data.Objects.Flags.TryGetValue(c.Int(1), out var flag)) ch.Fighter.Controller.SetFacing(flag.Facing);
+            else c.Missing("flag", c.Int(1).ToString(CultureInfo.InvariantCulture));
+        }));
         commands.Register("chr_death_lock", $"{Who} on_off:int{{0 | 1}}", c => With(c, ch => ch.Fighter.DeathLocked = c.Int(1) != 0, dead: true));
         foreach (var name in new[] { "chr_lock_active", "chr_unlock_active", "ai2_active", "ai2_inactive" })
             commands.Register(name, Who, _ => CommandResult.Done());   // R-Active: everyone is simulated every tick

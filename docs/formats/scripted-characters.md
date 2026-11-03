@@ -312,6 +312,14 @@ the talk starts on tick 7, `c07_02_06civmale` plays, `gotoconsole` activates con
 starts the run on tick 492, the neutral uses console 9 on tick 707 (standing on its marker) and `open_warehouse`
 unlocks doors 84–86 and sets objective 3.
 
+Later levels (demo D3) [D, B]: every level from 2 on has placed neutrals with talks (level 8's `LSI` hands over the LSI,
+NEUT 1 `conv_laser_torch`; level 9's `D1_neut02` runs `power_deactivate` after its talk; most of the rest give
+items), all served by the same `NeutralTalk`. `ai2_neutralbehavior c name` (levels 9 and 11, always with `none`)
+replaces the character's behaviour: the level's NEUT of that name (case-insensitive; an unknown name is a missing
+object) or none, so it no longer talks; an interaction it is in ends at once without its AfterTalk, and a new
+behaviour may talk again (**assumed**: the data never sets a name). `chr_neutral c 0/1` is `ai2_passive` (above;
+levels 2, 8, 11, 12, 18, 19 freeze cutscene actors with it), not a talk.
+
 ## 9. Player control by scripts
 
 ### 9.1 Keys and input [L]

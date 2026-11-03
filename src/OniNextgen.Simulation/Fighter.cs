@@ -91,6 +91,19 @@ public sealed class Fighter
     public bool Unkillable { get; set; }
 
     /// <summary>
+    /// <c>chr_unstoppable</c> (assumed from the name and its uses: cutscene actors, the roof's super ninjas): hits and shots
+    /// still hurt and can kill, but cause no knockback, no hit reaction (flinch, stagger, stun, knockdown, blow-up) and
+    /// break no attack or reload; she cannot be thrown.
+    /// </summary>
+    public bool Unstoppable { get; set; }
+
+    /// <summary>
+    /// <c>chr_weapon_immune</c>: shots from a weapon (a particle with a shooter, <see cref="ShotDamage.FromWeapon"/>) do
+    /// nothing to her; melee, environment particles and scripts still hurt.
+    /// </summary>
+    public bool WeaponImmune { get; set; }
+
+    /// <summary>
     /// <c>chr_death_lock</c> (R-Death): she still dies (die event, weapon drop, death animation) but her body never leaves
     /// the world (it never enters the corpse ring); <see cref="SetHealth"/> above 0 brings her back.
     /// </summary>
@@ -292,6 +305,7 @@ public sealed class Fighter
     private bool _spheresPosed;
     private int _combatUntil;
     private int _staggerUntil = -1;
+    private int _poisonedAt = int.MinValue, _poisonIn;
     private int _stunAfterStagger;
     private readonly List<(Vector2 Direction, float Distance, int Tick)> _knocks = new();
     private Fighter? _thrownBy;
@@ -880,6 +894,33 @@ public sealed class Fighter
     }
 
     /// <summary>
+    /// <c>chr_poison</c> (assumed from its uses: the inside functions of fire and gas volumes, which run every tick she is
+    /// in them): called on consecutive ticks, the first <paramref name="damage"/> comes after <paramref name="initial"/>
+    /// ticks and then one every <paramref name="interval"/> ticks; a tick without the call ends the poisoning, so the next
+    /// call starts with <paramref name="initial"/> again. A second call on the same tick does nothing.
+    /// </summary>
+    public void Poison(int damage, int interval, int initial)
+    {
+        if (!Alive || _poisonedAt == World.Tick) return;
+        if (_poisonedAt != World.Tick - 1) _poisonIn = Math.Max(1, initial);
+        _poisonedAt = World.Tick;
+        if (--_poisonIn > 0) return;
+        _poisonIn = Math.Max(1, interval);
+        TakeScriptDamage(damage);
+    }
+
+    /// <summary>
+    /// Damage from a script (<c>chr_poison</c>): health only, no reaction or knockback; the hurt, defeated and die events
+    /// as for any damage, and a lethal one kills her through the death path.
+    /// </summary>
+    public int TakeScriptDamage(int damage)
+    {
+        int taken = ApplyDamage(damage, null);
+        if (taken > 0 && !Alive) Die(T.KnockdownHead, false, Reactions.StanceOf(Controller));
+        return taken;
+    }
+
+    /// <summary>
     /// <c>chr_set_health</c> (R-Death): above 0 a living character gets that health and a dead one is revived with it
     /// (<see cref="Revive"/>); 0 or less kills a living one through the death path (Died event, weapon drop, the
     /// knockdown) whatever her flags.
@@ -948,7 +989,7 @@ public sealed class Fighter
     /// </summary>
     internal ShotEvent? TakeShot(in ShotDamage shot)
     {
-        if (!Alive) return null;
+        if (!Alive || WeaponImmune && shot.FromWeapon) return null;
         var factors = Setup.Shooter.DamageFactors;
         int type = (int)shot.Type;
         float resist = type < factors.Count ? 1 - factors[type] : 1;
@@ -962,7 +1003,8 @@ public sealed class Fighter
         shot.Owner?.EnterCombat();
         T? reaction = null;
         bool overlay = false;
-        if (stance != Stance.Thrown)   // R-ThrowHit: the throw goes on
+        // R-ThrowHit: the throw goes on. Unstoppable and still alive: no knockback, no reaction.
+        if (stance != Stance.Thrown && !(Unstoppable && Alive))
         {
             Knock(direction, knockback);
             if (!Alive) reaction = Die(shot.Type == ParticleDamageType.Blownup ? T.Blownup : T.KnockdownHead, behind, stance);
@@ -1052,6 +1094,7 @@ public sealed class Fighter
         int damage = ApplyDamage(part.Damage, attacker);
         EnterCombat();
         attacker.EnterCombat();
+        if (Unstoppable && Alive) return (damage, null);   // no knockback, no reaction, nothing broken
         InterruptReload();   // R-ReloadCancel
         if (stance == Stance.Thrown) return (damage, null);   // R-ThrowHit: the throw goes on
         Knock(attacker, part.Knockback);

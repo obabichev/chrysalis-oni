@@ -316,14 +316,14 @@ public sealed class ObjectiveDriver
             // She shoots from where she stands (moving her next to it got her knocked off roofs into deadly falls).
             var to = victim.Fighter.Position - her.Position;
             var shot = new ShotDamage(her, "harness", victim.Fighter.Health + 1, 0, 0, ParticleDamageType.Normal,
-                to.LengthSquared() > 1e-6f ? Vector3.Normalize(to) : Vector3.UnitZ);
+                to.LengthSquared() > 1e-6f ? Vector3.Normalize(to) : Vector3.UnitZ, FromWeapon: true);
             victim.Fighter.TakeShot(shot);
             Activity = $"kill {victim.Name}";
             if (victim.Fighter.Alive)
             {
-                // Unkillable (left at 1 health, its defeated function ran) or invincible: she leaves it be.
+                // Unkillable (left at 1 health, its defeated function ran), invincible or weapon-immune: she leaves it be.
                 _spent.Add(victim.Fighter);
-                if (victim.Fighter.Invincible) _unhurt.Add(victim.Name);
+                if (victim.Fighter.Invincible || victim.Fighter.WeaponImmune) _unhurt.Add(victim.Name);
             }
             else
             {
@@ -466,7 +466,7 @@ public sealed class ObjectiveDriver
         var candidates = world.Characters.All.Where(c =>
         {
             var f = c.Fighter;
-            if (c.Index == 0 || !f.Alive || f == her || _spent.Contains(f) || f.Invincible && _unhurt.Contains(c.Name)) return false;
+            if (c.Index == 0 || !f.Alive || f == her || _spent.Contains(f) || (f.Invincible || f.WeaponImmune) && _unhurt.Contains(c.Name)) return false;
             if (!_firstSeen.TryGetValue(f, out int seen) || world.Tick - seen < SettleTicks) return false;
             bool hostile = Teams.Hostile(f.Team, her.Team) || Teams.Hostile(her.Team, f.Team)
                            || c.Brain is ScriptedBrain b && (b.Melee.Target == her || b.ForcedTarget == her);

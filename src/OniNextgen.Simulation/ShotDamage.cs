@@ -10,9 +10,11 @@ public enum ParticleDamageType { Normal, MinorStun, MajorStun, MinorKnockdown, M
 /// One particle's damage to one character, as read from its DamageChar or DamageBlast action (after the blast falloff):
 /// hit points, stun ticks, knockback units, the type, and the direction of the shot (DamageChar: the particle's
 /// velocity; DamageBlast: blast centre → victim), whose horizontal part decides knockback and "behind" (R-KBDir).
+/// <see cref="FromWeapon"/>: the particle comes from a character's weapon (it has a shooter), which
+/// <c>chr_weapon_immune</c> ignores.
 /// </summary>
 public readonly record struct ShotDamage(Fighter? Owner, string ParticleClass, float Damage, float StunDamage, float Knockback,
-    ParticleDamageType Type, Vector3 Direction);
+    ParticleDamageType Type, Vector3 Direction, bool FromWeapon = false);
 
 /// <summary>
 /// A character was shot (spec §7.9): the tick, the damage owner (null when it has none or left the world), the victim,
@@ -46,7 +48,7 @@ internal static class ParticleDamage
         if (Read(w, p, a, 4) != 0 && victim == p.Shooter) return;
         float damage = Read(w, p, a, 0), stun = Read(w, p, a, 1), knockback = Read(w, p, a, 2);
         var direction = p.Velocity.LengthSquared() > 1e-12f ? p.Velocity : p.Forward;
-        victim.TakeShot(new ShotDamage(p.Owner, p.Class.Name, damage, stun, knockback, Type(w, p, a, 3), direction));
+        victim.TakeShot(new ShotDamage(p.Owner, p.Class.Name, damage, stun, knockback, Type(w, p, a, 3), direction, p.Shooter is not null));
     }
 
     /// <summary>
@@ -74,7 +76,7 @@ internal static class ParticleDamage
             var away = f.Position - centre;
             if (new Vector2(away.X, away.Z).LengthSquared() < 1e-8f) away = p.Velocity.LengthSquared() > 1e-12f ? p.Velocity : p.Forward;
             float damage = Read(w, p, a, 0) * scale, stun = Read(w, p, a, 1) * scale, knockback = Read(w, p, a, 2) * scale;
-            f.TakeShot(new ShotDamage(p.Owner, p.Class.Name, damage, stun, knockback, type, away));
+            f.TakeShot(new ShotDamage(p.Owner, p.Class.Name, damage, stun, knockback, type, away, p.Shooter is not null));
         }
         if (w.Environment is { } environment && Read(w, p, a, 7) != 0) environment.Blast(centre, radius);
     }

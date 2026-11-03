@@ -107,7 +107,7 @@ public static class Throws
     internal static bool Throwable(Fighter f)
     {
         var a = f.Controller.Animation;
-        return f.Alive && f.Controller.OnFloor && !f.Controller.Invulnerable
+        return f.Alive && !f.Unstoppable && f.Controller.OnFloor && !f.Controller.Invulnerable
                && !a.Has(AnimationFlags.ThrowSource) && !a.Has(AnimationFlags.ThrowTarget);
     }
 }
