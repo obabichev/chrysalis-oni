@@ -64,7 +64,7 @@ public class CheckpointTests
         var player = world.Player!;
         player.Arm(new Weapon(WeaponClasses.Pistol(), 7));
         (player.Inventory.Clips, player.Inventory.Cells, player.Inventory.Hypos, player.Inventory.Shields, player.Inventory.Cloaks, player.Inventory.Lsi) =
-            (2, 1, 4, 1, 1, true);
+            (2, 1, 4, 1, 100, true);
         player.SetHealth(player.MaxHealth / 2);
         player.Inventory.Hypos++;
         Assert.True(player.UseHypo());
@@ -77,8 +77,9 @@ public class CheckpointTests
         Run(world, 1);
         var saved = store.Get(1, 3)!;
         int healthNow = player.Health + player.PendingHypo;
-        Assert.Equal(new Checkpoint(1, 3, player.Position, facing, healthNow, player.MaxHealth, player.PendingHypo, 2, 1, 4, 1, 1, true, 0,
+        Assert.Equal(new Checkpoint(1, 3, player.Position, facing, healthNow, player.MaxHealth, player.PendingHypo, 2, 1, 4, 1, saved.Cloaks, true, 0,
             new[] { new WeaponSlot("pistol", 7) }, false), saved);
+        Assert.InRange(saved.Cloaks, 90, 99);   // the cloak's ticks run
         Assert.Equal(3, store.Latest(1));
         Assert.Equal(3, world.Variables["save_point"].Int);
         Assert.Equal(saved, world.Flow.Continue);

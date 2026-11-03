@@ -43,6 +43,13 @@ public static class HudDial
 
     public static readonly ArcSpan Shield = new(2, 89), Invisibility = new(-2, -89);
 
+    /// <summary>The shield's arc for shield / full: from just below 3 o'clock clockwise toward 6 o'clock.</summary>
+    public static ArcSpan ShieldArc(float fraction) => new(Shield.Start, Shield.Start + (Shield.End - Shield.Start) * Math.Clamp(fraction, 0, 1));
+
+    /// <summary>The cloak's arc for remaining / full: from just above 3 o'clock counter-clockwise toward 12 o'clock.</summary>
+    public static ArcSpan InvisibilityArc(float fraction) =>
+        new(Invisibility.Start, Invisibility.Start + (Invisibility.End - Invisibility.Start) * Math.Clamp(fraction, 0, 1));
+
     /// <summary>The hit quadrants around the dial's centre: right, below, left, above (index = <see cref="HitQuadrant"/>).</summary>
     public static readonly IReadOnlyList<ArcSpan> HitQuadrants = new ArcSpan[] { new(-45, 45), new(45, 135), new(135, 225), new(225, 315) };
 

@@ -217,6 +217,15 @@ public class MeleeEffectsRealDataTests
         Assert.Contains(over, c => c is { Kind: SoundCueKind.AmbientStart, Name: "health_over", Slot: GameSounds.ConditionSlotBase + 1 });
         konoko.SetHealth(konoko.MaxHealth);
         Assert.Contains(Run(CombatIntent.None), c => c is { Kind: SoundCueKind.AmbientStop, Name: "health_over" });
+        konoko.Inventory.Shields = Inventory.FullShield;
+        konoko.Inventory.Cloaks = Inventory.FullCloak;
+        var powers = Run(CombatIntent.None);
+        Assert.Contains(powers, c => c is { Kind: SoundCueKind.AmbientStart, Name: "shield", Slot: GameSounds.ConditionSlotBase + 2 });
+        Assert.Contains(powers, c => c is { Kind: SoundCueKind.AmbientStart, Name: "invis", Slot: GameSounds.ConditionSlotBase + 3 });
+        konoko.Inventory.Shields = konoko.Inventory.Cloaks = 0;
+        var gone = Run(CombatIntent.None);
+        Assert.Contains(gone, c => c is { Kind: SoundCueKind.AmbientStop, Name: "shield" });
+        Assert.Contains(gone, c => c is { Kind: SoundCueKind.AmbientStop, Name: "invis" });
 
         var item = world.Combat.AddItem(PowerUpKind.Hypo, konoko.Position);
         for (int i = 0; i < 30; i++) Run(CombatIntent.None);

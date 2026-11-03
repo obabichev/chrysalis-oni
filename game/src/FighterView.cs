@@ -21,6 +21,7 @@ public sealed class FighterView
     private HitEvent? _seen;
     private ShotEvent? _seenShot;
     private double _flash;
+    private readonly PowerEffects _powers;
 
     public FighterView(Fighter fighter, CharacterAssets assets, WeaponAssets weapons, Node parent)
     {
@@ -30,6 +31,7 @@ public sealed class FighterView
         Poser = new CharacterPoser(fighter.Controller, fighter.Setup.Screens);
         parent.AddChild(Built.Root);
         Weapon = new WeaponView(fighter, weapons, Built);
+        _powers = new PowerEffects(fighter, Built, Weapon);
     }
 
     public Fighter Fighter { get; }
@@ -67,6 +69,7 @@ public sealed class FighterView
         Built.Apply(Poser.Interpolated(alpha));
         Built.Root.Visible = visible;
         Weapon.Render();
+        _powers.Render(delta);
         if (_flash > 0 && (_flash -= delta) <= 0)
             foreach (var mesh in Built.Instances) mesh.MaterialOverlay = null;
     }

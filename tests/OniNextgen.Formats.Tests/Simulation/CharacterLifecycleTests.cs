@@ -283,7 +283,7 @@ public class CharacterLifecycleTests
         world.Start();
         var t = world.Characters.Find(BslValue.Of("thug"))!.Fighter;
         var k = world.Characters.Find(BslValue.Of("keeper"))!.Fighter;
-        (t.Inventory.Lsi, t.Inventory.Cloaks) = (true, 1);
+        (t.Inventory.Lsi, t.Inventory.Cloaks) = (true, Inventory.FullCloak);
         k.Inventory.Lsi = true;
         world.Player!.Inventory.Hypos = 3;
         for (int i = 0; i < 3; i++) world.Step();

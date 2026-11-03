@@ -203,7 +203,7 @@ public class PickupTests
             Assert.Equal(1, kind switch
             {
                 PowerUpKind.Ammo => inv.Clips, PowerUpKind.EnergyCell => inv.Cells, PowerUpKind.Hypo => inv.Hypos,
-                PowerUpKind.Shield => inv.Shields, PowerUpKind.Invisibility => inv.Cloaks, _ => inv.Lsi ? 1 : 0,
+                PowerUpKind.Shield => inv.Shields > 0 ? 1 : 0, PowerUpKind.Invisibility => inv.Cloaks > 0 ? 1 : 0, _ => inv.Lsi ? 1 : 0,
             });
         }
 

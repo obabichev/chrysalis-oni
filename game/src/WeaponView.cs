@@ -29,6 +29,9 @@ public sealed class WeaponView
 
     public Fighter Fighter { get; }
 
+    /// <summary>How far the weapon fades with its character (R-Cloak; 0 solid, 1 gone).</summary>
+    public float Fade { set => _mesh.Transparency = value; }
+
     /// <summary>R-HolsterView: draw holstered weapons on the body (off: hidden, as decided in milestone 4b).</summary>
     public static bool ShowHolstered { get; set; }
 

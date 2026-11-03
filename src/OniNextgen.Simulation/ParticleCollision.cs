@@ -75,7 +75,7 @@ public static class ParticleCollision
                 : Vector3.DistanceSquared(from, to) > 1e-10f ? Vector3.Normalize(from - to) : Vector3.UnitY;
             var materials = b.Victim.Setup.Shooter.BodyMaterials;
             p.Position = point - p.Offset;
-            p.LastHit = new ParticleHit(point, normal, b.Bone < materials.Count ? materials[b.Bone] : ImpactData.DefaultMaterial,
+            p.LastHit = new ParticleHit(point, normal, b.Victim.ImpactMaterial(b.Bone < materials.Count ? materials[b.Bone] : ImpactData.DefaultMaterial),
                 b.Victim, b.Bone);
             (p.Struck ??= new List<Fighter>()).Add(b.Victim);
             Raise(w, p, ParticleEvent.HitCharacter);

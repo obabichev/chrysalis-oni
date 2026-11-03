@@ -128,6 +128,9 @@ public sealed class CombatWorld
     /// <summary>The class particles the fighters' animations attach to bones (R-AnimParticles; stepped after the tick's hits).</summary>
     public AnimationParticles AnimationParticles { get; } = new();
 
+    /// <summary>The particles Daodan mode attaches to the body (R-Daodan).</summary>
+    public DaodanParticles DaodanParticles { get; } = new();
+
     /// <summary>The attack tokens of the fights hand to hand (ruling D8; stepped after the tick's hits).</summary>
     public MeleeTokens MeleeTokens { get; } = new();
 
@@ -280,6 +283,7 @@ public sealed class CombatWorld
             MeleeImpacts.Apply(Particles, hit);
         }
         AnimationParticles.Step(Particles, _fighters);
+        DaodanParticles.Step(Particles, _fighters);
         MeleeTokens.Step(this);
         foreach (var item in _items) item.Step(Level, Settings);
         _items.RemoveAll(i => i.Gone);
@@ -338,6 +342,8 @@ public sealed class CombatWorld
                 var a = _fighters[i];
                 var b = _fighters[j];
                 if (!a.Collides || !b.Collides || Overlap(a, b) is not { } overlap) continue;
+                a.TouchCloak();   // R-Cloak
+                b.TouchCloak();
                 var away = Away(a, b);
                 a.Controller.Push(-away * overlap / 2, Level);
                 b.Controller.Push(away * overlap / 2, Level);

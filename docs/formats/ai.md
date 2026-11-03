@@ -94,7 +94,7 @@ the looker's eye; the target counts as seen if a ray from the eye reaches its **
 - Who is seen: every character that is not ignored. The player is always considered (unless `ai2_makeignoreplayer`
   / the global ignore flag); other characters only if hostility is possible either way. An ignored player is not felt either:
   her hits and shots post no contact (playtest 4: the level 1 hit-flash dummy fought back). A cloaked character is
-  unseen once it has been invisible for 90 ticks.
+  unseen once it has been invisible for 90 ticks (built, R-Cloak in hud.md §8: `Fighter.Unseen`, `AiSystem.Look`).
 - Cone test (new contact): farther than the central distance, or (beyond 20 units) more than 50° above or below the
   view axis's horizontal plane → unseen (the original compares the sine of the elevation with the stored cos 40°, so
   the effective limit is 50°; measured in 5b-1). Otherwise with angle θ from the view axis:
@@ -476,7 +476,7 @@ starts (§9; the taunt animation's AI noise is 5b-1's).
 
 Losing the target: a definite target not seen again degrades after 180 ticks; the AI then waits LostContactDelay
 (180) and enters pursuit **at the target's actual current position** (the engine updates the contact to where the
-target is at that moment, so it does not lose you around a corner). A cloaked target is lost at once. When the
+target is at that moment, so it does not lose you around a corner). A cloaked target is lost at once (built: `AiBrain.Tick`). When the
 target dies: keep aiming DeadMakeSureDelay (90), taunt with DeadTauntChance (40%), then investigate/return.
 
 ### 4.2 Melee (MELE)
