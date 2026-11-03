@@ -68,6 +68,27 @@ public sealed class BuiltLevel : ILevelPieces
         SetSolid(key, solid);
     }
 
+    /// <summary>
+    /// R-Shade (<c>env_shade</c>): the piece's surfaces drawn with the flat <paramref name="shade"/> in place of their baked
+    /// vertex light (texture × shade), or with their own materials again for null.
+    /// </summary>
+    public void SetPieceShade(PieceKey key, Color? shade)
+    {
+        if (!PieceMeshes.TryGetValue(key, out var instance) || instance.Mesh is not ArrayMesh mesh) return;
+        for (int i = 0; i < mesh.GetSurfaceCount(); i++)
+        {
+            if (shade is not { } colour || mesh.SurfaceGetMaterial(i) is not StandardMaterial3D own)
+            {
+                instance.SetSurfaceOverrideMaterial(i, null);
+                continue;
+            }
+            var shaded = (StandardMaterial3D)own.Duplicate();
+            shaded.VertexColorUseAsAlbedo = false;
+            shaded.AlbedoColor = new Color(colour.R, colour.G, colour.B, own.AlbedoColor.A);
+            instance.SetSurfaceOverrideMaterial(i, shaded);
+        }
+    }
+
     /// <summary>Enables or disables a piece's collision shapes only (<see cref="GodotCollisionWorld"/>).</summary>
     public void SetSolid(PieceKey key, bool solid)
     {

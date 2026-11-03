@@ -17,7 +17,8 @@ namespace OniNextgen.Game;
 /// intro video has been seen (<c>[play] intro_seen</c>: it plays once); the subtitles' size (<c>[text] subtitle_size</c>,
 /// 0.75–1.5); the video settings (<c>[video]</c>: <c>mode</c> windowed / borderless / fullscreen, <c>width</c> and
 /// <c>height</c> of the window, 0 = the project's 1600 × 900, <c>vsync</c>, <c>max_fps</c>, 0 = no limit, and <c>fov</c>,
-/// the gameplay camera's vertical field of view, 50–100°), applied in interactive runs only (VideoApplier).
+/// the gameplay camera's vertical field of view, 50–100°), applied in interactive runs only (VideoApplier), and
+/// <c>show_holstered_weapons</c> (R-HolsterView, demo D6: off by default, the user's milestone 4b choice; no menu entry yet).
 /// The controls (<c>[controls]</c>): <c>mouse_sensitivity</c> (0.25–4 × the base mouse look), <c>invert_y</c>,
 /// <c>barrel_camera</c> (R-BarrelFraming, on by default; no menu entry yet),
 /// <c>pad_look_sensitivity</c> (the right stick's turn at full deflection, 0.5–6 rad/s) and the bindings
@@ -93,6 +94,9 @@ public sealed class Settings
     public int MaxFps { get; set; }
 
     public float FieldOfView { get; set; } = VideoOptions.DefaultFov;
+
+    /// <summary>R-HolsterView: draw a holstered weapon on the body (pistol at the right hip, rifle on the back); off = hidden.</summary>
+    public bool ShowHolsteredWeapons { get; set; }
 
     /// <summary>The ruling "Mouse and pad look": the mouse look × this, the vertical look inverted (mouse and stick), the stick's speed in rad/s.</summary>
     public float MouseSensitivity { get; set; } = 1;
@@ -177,6 +181,7 @@ public sealed class Settings
             settings.Vsync = config.GetValue("video", "vsync", true).AsBool();
             settings.MaxFps = Math.Clamp(config.GetValue("video", "max_fps", 0).AsInt32(), 0, 1000);
             settings.FieldOfView = VideoOptions.ClampFov((float)config.GetValue("video", "fov", VideoOptions.DefaultFov).AsDouble());
+            settings.ShowHolsteredWeapons = config.GetValue("video", "show_holstered_weapons", false).AsBool();
             settings.MouseSensitivity = Clamped(config.GetValue("controls", "mouse_sensitivity", 1f).AsDouble(), MinMouseSensitivity, MaxMouseSensitivity, 1);
             settings.InvertY = config.GetValue("controls", "invert_y", false).AsBool();
             settings.BarrelCamera = config.GetValue("controls", "barrel_camera", true).AsBool();
@@ -220,6 +225,7 @@ public sealed class Settings
         config.SetValue("video", "vsync", Vsync);
         config.SetValue("video", "max_fps", MaxFps);
         config.SetValue("video", "fov", FieldOfView);
+        config.SetValue("video", "show_holstered_weapons", ShowHolsteredWeapons);
         config.SetValue("controls", "mouse_sensitivity", MouseSensitivity);
         config.SetValue("controls", "invert_y", InvertY);
         config.SetValue("controls", "barrel_camera", BarrelCamera);

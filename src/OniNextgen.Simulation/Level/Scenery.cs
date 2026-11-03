@@ -83,6 +83,9 @@ public sealed class SceneryInstance
     /// <summary><c>obj_hide</c> / <c>obj_show</c>.</summary>
     public bool Visible { get; internal set; } = true;
 
+    /// <summary><c>obj_shade</c> (R-Shade): the colour the object is drawn with (multiplies its texture); null = unshaded (white).</summary>
+    public Vector3? Shade { get; internal set; }
+
     /// <summary>The object's matrix: its animation's pose at the current frame, else its OBOA transform.</summary>
     public Matrix4x4 Transform => Player?.Pose(Object.Transform) ?? Object.Transform;
 }
@@ -93,8 +96,9 @@ public sealed class SceneryInstance
 /// glass), breakable glass (R-Glass: any particle damage on a pane or a blast touching it breaks that one pane — hidden,
 /// passable, <c>glass_shard</c> particles over its area; <c>env_broken</c>), and the animated OBOA objects (R-Scenery:
 /// they exist only after <c>obj_create</c>, id ranges are inclusive in either order, an animation advances one frame
-/// per tick in the Objects phase; no collision in 5a). <c>obj_shade</c>, <c>obj_force_draw</c>, <c>env_shade</c> and
-/// <c>env_texswap</c> stay stubs.
+/// per tick in the Objects phase; no collision in 5a), and the scripted shades (R-Shade: <c>env_shade a b r g b</c> sets a
+/// flat shade on every quad of the groups a…b, <c>obj_shade a b r g b</c> on the created objects a…b; at once, no fade).
+/// <c>obj_force_draw</c> and <c>env_texswap</c> stay stubs.
 /// </summary>
 public sealed class Scenery : ILevelSystem, IEnvironmentDamage
 {
@@ -112,6 +116,7 @@ public sealed class Scenery : ILevelSystem, IEnvironmentDamage
     private readonly LevelWorld _world;
     private readonly PieceSwitch _pieces;
     private readonly HashSet<int> _hiddenGroups = new();
+    private readonly Dictionary<int, Vector3> _groupShades = new();
     private readonly List<SceneryInstance> _objects = new();
     private readonly List<(PieceKey, int)> _brokenThisTick = new();
     private readonly Dictionary<PieceKey, Vector3[]> _glass = new();   // each pane's triangles, in units
@@ -137,6 +142,22 @@ public sealed class Scenery : ILevelSystem, IEnvironmentDamage
     public IReadOnlyList<(PieceKey Piece, int Tick)> BrokenThisTick => _brokenThisTick;
 
     public bool GroupVisible(int group) => !_hiddenGroups.Contains(group);
+
+    /// <summary>R-Shade: the flat shade <c>env_shade</c> gave a quad group (replaces its quads' baked light); null = baked light.</summary>
+    public Vector3? GroupShade(int group) => _groupShades.TryGetValue(group, out var shade) ? shade : null;
+
+    /// <summary>The groups <c>env_shade</c> has shaded.</summary>
+    public IReadOnlyDictionary<int, Vector3> GroupShades => _groupShades;
+
+    /// <summary>Counts <c>env_shade</c> and <c>obj_shade</c> calls, so a view re-applies shades only after a change.</summary>
+    public int ShadeVersion { get; private set; }
+
+    /// <summary><c>env_shade a b r g b</c> (R-Shade): the groups a…b (inclusive, either order) get the flat shade.</summary>
+    public void ShadeGroups(int a, int b, Vector3 shade)
+    {
+        for (int group = Math.Min(a, b); group <= Math.Max(a, b); group++) _groupShades[group] = shade;
+        ShadeVersion++;
+    }
 
     /// <summary>R-EnvShow: the group's pieces and its glass panes hide (no drawing, no collision) or show; showing repairs glass.</summary>
     public void Show(int group, bool visible)
@@ -209,6 +230,18 @@ public sealed class Scenery : ILevelSystem, IEnvironmentDamage
         commands.Register("obj_kill", "obj_id:int [obj_id:int | ]", c => Each(c, Kill));
         commands.Register("obj_hide", "obj_id:int [obj_id:int | ]", c => Each(c, o => SetVisible(o, false)));
         commands.Register("obj_show", "obj_id:int [obj_id:int | ]", c => Each(c, o => SetVisible(o, true)));
+        commands.Register("env_shade", "gq_ref:int gq_ref:int r:float g:float b:float", c =>
+        {
+            ShadeGroups(c.Int(0), c.Int(1), new Vector3(c.Float(2), c.Float(3), c.Float(4)));
+            return CommandResult.Done();
+        });
+        commands.Register("obj_shade", "obj_id:int obj_id:int r:float g:float b:float", c =>
+        {
+            var shade = new Vector3(c.Float(2), c.Float(3), c.Float(4));
+            foreach (var o in InRange(c.Int(0), c.Int(1))) o.Shade = shade;
+            ShadeVersion++;
+            return CommandResult.Done();
+        });
         commands.Register("env_anim", "obj_id:int [obj_id:int | ]", c => Animate(c, block: false));
         commands.Register("env_anim_block", "obj_id:int [obj_id:int | ]", c => Animate(c, block: true));
         commands.Register("env_setanim", "obj_id:int object_name:string", c => SetAnimation(c, block: false));
