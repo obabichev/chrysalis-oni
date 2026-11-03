@@ -273,7 +273,7 @@ position, so a fight draws everyone within earshot.
 
 ### 2.4 As built: the whole of 5b-1 [L, D]
 
-(5b-4: the ai-check gains gun stages: level 1 `gunman`, `charger`, level 2 `charge`, with the playthrough's `wait gun CHARACTER
+(5b-4: the ai-check gains gun stages: level 1 `gunman`, `charger`, level 2 `charge`, level 3 from save point 2 `crossfire`, `dodge`, with the playthrough's `wait gun CHARACTER
 KEYWORD` and `hold CHARACTER friendlyfire none for TICKS`, and `alarm` as an awareness keyword; each gunman leaving the world
 prints `gunstat <name> pulls P shots S hits H damage D dodges D alarms A mode M`, and any AI shot that hurts a friend
 `friendlyfire <shooter> <victim>`.)
@@ -478,6 +478,17 @@ the target is forced or hurt the AI and is not friendly (a neutral it fights bac
 bodies 7 apart, outside the 6-unit minimum of w1, w2 and w8, so the literal rule would never let an AI with one of those
 be punched into melee. Measured on the synthetic set: a jab from up to 8 units leaves them at most 7.7 apart at the next
 check; a jab from 9 to 11 leaves 8.6 to 10.6, and that AI keeps shooting.
+
+**A friend beside the line (as built 5b-4; ours).** Measured (Task 11, `GunScenarioTests`): w2's shots leave in a cone of 4° + 1° ×
+the class's inaccuracy (3 for striker_easy_1), so a shot aimed outside the 4 units [L] still hit a friend walking back and forth at
+half the distance (3 hits in 143 pulls). A pull also keeps the cone's width at the friend's distance clear, up to 4 units more
+(`GunSafety.ConeMarginMax`): none in 128 pulls, held for 520 of 1800 ticks. Beyond the cap a far friend beside the target can still
+take a stray; a friend that walks into a shot in flight too (level 2's Recep, measured).
+
+**Measured (5b-4 Task 11, AE = vanilla).** Level 3's real classes on a flat floor: striker_easy_1's w2_sap aim miss at 150 units 4.23
+(easy) / 3.55 (normal) / 2.20 (hard) units; hits on her over 20 runs of 900 ticks 509 / 585 / 595. From 300 units a CMBT 6 Pursuit
+striker ends 63 units away, a CMBT 2 Shoot_and_Fight one 194. In level 3 itself a Konoko standing still at Normal dies in 8.8 s under
+one w2_sap gunman from 33 units, in 4.9 s under two.
 
 **Target switching (as built 5b-4, `AiBrain.SwitchTarget`).** Every 5 ticks of its clock in combat, unless its target
 is forced, dead or being lost: an AI holding a usable gun turns to the character that hit it in melee within the last
@@ -1204,6 +1215,9 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
 
 ## 8. Test oracles [D]
 
+- 5b-4: CMBT 2 and 6 medium range 200; GoForGunChance / RunPickupChance 30/40 thugs and easy strikers, 50/35 comguys; ONGS weapon
+  inaccuracy 1.2 / 1 / 0.6; striker_easy_1 w2_sap aim miss at 150 units 4.23 / 3.55 / 2.20; dodge react ticks striker 20, thug 30,
+  comguy 15, one dodge each per burst series at 60 units (`GunScenarioTests`).
 - Shot particles' AI radii, dodge/alert: w1, w2 none; w3 20/50, w4 20/50, w5 35/20, w6 0/40, w7 20/60, w8 0/50,
   w9 60/100 and 40/90, w10 40/60, w11 25/70 (§4.3).
 - CMBT: 19 profiles (ids 0–16, 207, 208); CMBT 0 `Stand_and_Fire`: HoldAndFire ×5, medium 120, short 40, melee

@@ -1,0 +1,34 @@
+# Level 3 (lab) gun AI scenarios for scripts/ai-check.sh (milestone 5b-4, Task 11), run from save point 2 (its restore
+# spawns the first floor's guards). Our own step file in the playthrough language (OniNextgen.Simulation.Playthrough):
+# it names only the level's identifiers (characters) and points in Oni units, as level1.txt does.
+
+stage opening
+wait input within 1200
+console chr_invincible 0 1
+
+stage crossfire: a gunman never shoots through its friend
+# Floor1_Striker_10 (striker_easy_1, CMBT 0, w2_sap) and Floor1_Striker_12 (comguy_2, unarmed, CMBT 0) are placed in a
+# row along x at z -335; Konoko stands where Floor1_Striker_11 is placed, 33 units west of the gunman, facing it (+X):
+# the comguy runs past the gunman at her, through its line of fire
+console ai2_spawn Floor1_Striker_10
+console ai2_spawn Floor1_Striker_12
+goto point 774.581 27 -335.881 90
+console ai2_attack Floor1_Striker_10 0
+console ai2_attack Floor1_Striker_12 0
+hold Floor1_Striker_10 friendlyfire none for 1500
+wait gun Floor1_Striker_10 fired within 600
+wait ticks 900
+
+stage dodge: the gunman rolls out of her fire
+# she has a gun here (she starts this level with none) and fires bursts at it (striker_easy_1: RunAwayDodge after 20 ticks in her spread)
+console chr_delete Floor1_Striker_12
+console chr_giveweapon 0 w1_tap
+# under its fire she lay flat (a burst knocks her down) and lost her gun: armed again, up again and back where she began,
+# 33 units west of it, facing it (nearer than 9 units her muzzle is past it)
+input forward:3t,wait:60t
+goto point 774.581 27 -335.881 90
+# it is made to last: a few of her shots kill a striker before its 20 ticks of reaction are over
+console chr_set_health Floor1_Striker_10 5000
+shoot character Floor1_Striker_10 for 300
+wait gun Floor1_Striker_10 dodged within 600
+console chr_delete Floor1_Striker_10

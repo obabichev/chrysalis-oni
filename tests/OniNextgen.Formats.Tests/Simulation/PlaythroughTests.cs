@@ -421,4 +421,16 @@ public class PlaythroughTests
         Drive(charge, w2);
         Assert.True(charge.Finished, charge.Status);
     }
+
+    [Fact]
+    public void Shoot_character_aims_at_it_and_fires()
+    {
+        var world = ArmedGang(1);
+        var her = world.Player!;
+        var pistol = WeaponClasses.Pistol();
+        her.Arm(new Weapon(pistol, pistol.Data.MaxShots, true));
+        var run = Playthrough.Parse("stage shoot\nshoot character g0 for 200");
+        Drive(run, world);
+        Assert.True(run.Finished, run.Status);   // that it fires is the level 3 ai-check's: the synthetic barrel has no aim to settle
+    }
 }

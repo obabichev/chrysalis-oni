@@ -3751,6 +3751,8 @@ git commit -m "5b-4 Task 11: The level 3 gunfight and the gun scenario tests on 
 
 ---
 
+**Measured in Task 11 (both sets):** the numbers are in ai.md §4.1. ai level 3 stages 3/3 at tick 1501: `Floor1_Striker_10` pulls 34, shots 60, 47 hits on her, 2 dodges, no friendlyfire. Amended: she has no pistol after the crossfire (a knockdown dropped it) and lies flat, and a script's input cannot aim up and down: `chr_giveweapon`, `goto point`, the new `shoot character NAME for TICKS` (a pane's aiming, at a character); the striker gets 5000 health, a few aimed shots kill it inside its 20 ticks of reaction. The windowed FPS run of Step 5 is deferred to Task 12's load rule.
+
 ### Task 12: Levels 1–2 to the end, every check, the frame rate, the checklist
 
 **Files:**

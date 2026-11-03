@@ -31,6 +31,7 @@ namespace OniNextgen.Simulation;
 /// the same watch over <see cref="ScriptedBrains.Attackers"/> (the scripted AIs attacking the character hand to hand
 /// now) being at most N.</item>
 /// <item><c>input SCRIPT</c>: an <see cref="InputScript"/> fragment, directions relative to her facing when it starts.</item>
+/// <item><c>shoot character NAME for TICKS</c>: she aims and fires at the character as long as she has rounds, as at a pane.</item>
 /// <item><c>turn DEGREES</c>: the mouse turns the camera (positive: left) until the next input step; while the scripts
 /// lock the movement keys this turns her (R-MouseTurn).</item>
 /// <item><c>console LINE</c>: one line of BSL run as a console line (a cheat); an error fails the run.</item>
@@ -94,8 +95,8 @@ public sealed class Playthrough
     };
 
     /// <summary>
-    /// <c>wait gun CHARACTER KEYWORD</c> (5b-4): <c>fired</c>, <c>reloaded</c>, <c>dodged</c>: its gun body pulled, its magazine
-    /// was refilled, it dodged since the wait began; <c>armed</c>, <c>unarmed</c>: it holds a drawn weapon, none; <c>shoot</c>: it holds and
+    /// <c>wait gun CHARACTER KEYWORD</c> (5b-4): <c>fired</c>, <c>reloaded</c>: its gun body pulled, its magazine
+    /// was refilled since the wait began; <c>dodged</c>: it has dodged (an input step comes before this wait); <c>armed</c>, <c>unarmed</c>: it holds a drawn weapon, none; <c>shoot</c>: it holds and
     /// fires now (a charge at its stop too); <c>charge</c>, <c>stare</c>, <c>nogun</c>: its combat mode now; <c>melee</c>: it fights hand to hand; <c>getgun</c>: it
     /// runs for a gun now. False while the character is gone, dead or not a scripted AI.
     /// </summary>
@@ -104,7 +105,7 @@ public sealed class Playthrough
         "fired", "reloaded", "dodged", "armed", "unarmed", "shoot", "charge", "stare", "melee", "nogun", "getgun",
     };
 
-    private enum Kind { Wait, Input, Console, Goto, Use, Skip, Dismiss, Turn, Shoot, Hold, Drive }
+    private enum Kind { Wait, Input, Console, Goto, Use, Skip, Dismiss, Turn, Shoot, ShootAt, Hold, Drive }
 
     private sealed record Step(int Line, string Stage, Kind Kind, string[] Args, int Timeout, InputScript? Input = null)
     {
@@ -124,7 +125,7 @@ public sealed class Playthrough
     // The functions entered, with the step running when they were (a function wait counts those from _since on: the
     // last wait on something else than a function, or skip).
     private readonly Dictionary<string, int> _entered = new(StringComparer.Ordinal);
-    private int _index, _stepTicks, _ticks, _errors, _since, _pathErrorsBefore, _gunPulls, _gunDodges, _gunMagazine;
+    private int _index, _stepTicks, _ticks, _errors, _since, _pathErrorsBefore, _gunPulls, _gunMagazine;
     private readonly HashSet<string> _friendlyBefore = new();
     private float _yaw;
     // shoot: the aim's turn off the line to the pane (yaw left, pitch up, radians), the player's mouse correction.
@@ -256,6 +257,9 @@ public sealed class Playthrough
                         break;
                     case "turn" when words.Length == 2 && float.TryParse(words[1], NumberStyles.Float, CultureInfo.InvariantCulture, out _):
                         steps.Add(new Step(n, stage, Kind.Turn, new[] { words[1] }, 0));
+                        break;
+                    case "shoot" when words.Length == 5 && words[1] == "character" && words[3] == "for" && Int(words[4]) > 0:
+                        steps.Add(new Step(n, stage, Kind.ShootAt, new[] { words[2] }, Int(words[4])));
                         break;
                     case "shoot" when words.Length >= 4 && words[1] == "glass" && Int(words[2]) >= 0 && Int(words[3]) >= 0:
                         steps.Add(new Step(n, stage, Kind.Shoot, words[2..4], TimeoutOf(words, 4)));
@@ -411,6 +415,16 @@ public sealed class Playthrough
                     _yaw += float.Parse(step.Args[0], CultureInfo.InvariantCulture) * MathF.PI / 180;
                     Advance();
                     break;
+                case Kind.ShootAt:
+                    if (_stepTicks >= step.Timeout || world.Characters.Find(BslValue.Of(step.Args[0])) is not { Fighter.Alive: true } aimed || world.Player is not { } she
+                        || she.Weapon is not { Magazine: > 0 })
+                    {
+                        Advance();
+                        break;
+                    }
+                    var shooting = Aim(she, LineOfSight.Pelvis(aimed.Fighter));
+                    _stepTicks++;
+                    return shooting;
                 case Kind.Hold:
                     if (Broken(world, step) is { } why) return Fail(step, $"broke at level {world.Data.Number} tick {world.Tick} ({why})");
                     if (step.Args[1] == "friendlyfire") _friendlyBefore.UnionWith(world.Brains.FriendlyFire);
@@ -502,6 +516,7 @@ public sealed class Playthrough
         Kind.Console => "console " + step.Args[0],
         Kind.Goto => "goto " + string.Join(' ', step.Args),
         Kind.Turn => "turn " + step.Args[0],
+        Kind.ShootAt => $"shoot character {step.Args[0]} for {step.Timeout}",
         Kind.Shoot => $"shoot glass {step.Args[0]} {step.Args[1]}",
         Kind.Hold when step.Args[1] == "friendlyfire" => $"hold {step.Args[0]} friendlyfire none for {step.Timeout}",
         Kind.Hold when step.Args[1] == "attackers" => $"hold {step.Args[0]} attackers at most {step.Args[2]} for {step.Timeout}",
@@ -618,7 +633,6 @@ public sealed class Playthrough
         if (_stepTicks == 0)
         {
             _gunPulls = brain.Gun.Pulls;
-            _gunDodges = brain.Dodge.Dodges;
             _gunMagazine = int.MaxValue;
         }
         bool refilled = self.Weapon is { } w && w.Magazine > _gunMagazine;
@@ -626,7 +640,7 @@ public sealed class Playthrough
         return keyword switch
         {
             "fired" => brain.Gun.Pulls > _gunPulls,
-            "dodged" => brain.Dodge.Dodges > _gunDodges,
+            "dodged" => brain.Dodge.Dodges > 0,
             "reloaded" => refilled,
             "armed" => self.Armed,
             "unarmed" => self.Weapon is null,
@@ -671,6 +685,12 @@ public sealed class Playthrough
         var scenery = world.System<Scenery>();
         var target = scenery.IntactPanes(from, to).Select(scenery.PaneCenter).OfType<Vector3>().FirstOrDefault(new Vector3(float.NaN));
         if (float.IsNaN(target.X)) return null;
+        return Aim(player, target);
+    }
+
+    /// <summary>One tick of a player aiming at <paramref name="target"/> and firing once steady on it.</summary>
+    private PlayerInput Aim(Fighter player, Vector3 target)
+    {
         var eye = player.Position + new Vector3(0, EyeHeight, 0);
         var line = target - eye;
         _yaw = MathF.Atan2(-line.X, -line.Z);

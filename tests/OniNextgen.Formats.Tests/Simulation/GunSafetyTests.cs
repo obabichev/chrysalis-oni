@@ -87,4 +87,34 @@ public class GunSafetyTests
         public void Damage(PieceKey piece, Vector3 point, Vector3 direction) { }
         public void Blast(Vector3 center, float radius) { }
     }
+
+    [Fact]
+    public void The_margin_grows_with_the_shot_s_cone_up_to_its_cap()
+    {
+        // Measured on real data (Task 11): w2's shots leave in a cone of 4° + 1° × the class's inaccuracy, so a shot aimed
+        // clear of a friend's 4 units still hit it. A cone of 7° at 50 units is 6 units across, capped at 4 more.
+        var emitter = ParticleClasses.New("s_e01").Life(1)
+            .Emit(ParticleClasses.Emitter(WeaponClasses.Shot, direction: EmitterDirection.Inaccurate, parameters: new[] { (5, ParticleClasses.F(4)), (6, ParticleClasses.F(1)) }))
+            .Build();
+        var particles = ParticleClasses.Library(emitter, ParticleClasses.Bolt(WeaponClasses.Shot));
+        var cone = WeaponClasses.Make("cone", 10, Formats.Templates.WeaponFlags.Automatic,
+            new[] { WeaponClasses.Slot("s_e01", 3.37f, usedAmmo: 1, shotDelay: 5, triggeredBy: 0) });
+        var d = new CombatDriver(null, null, particles);
+        var target = d.Add(Vector3.Zero, 0, team: Teams.Konoko, setup: CombatDriver.KonokoArmed);
+        var shooter = d.Add(new Vector3(0, 0, 100), MathF.PI, team: Teams.Syndicate, setup: CombatDriver.KonokoArmed);
+        shooter.Arm(new Weapon(cone, 10, true));
+        shooter.Inaccuracy = 3;
+        var friend = d.Add(new Vector3(6, 0, 50), 0, team: Teams.Syndicate, setup: CombatDriver.KonokoArmed);
+        d.Run(1);
+        Assert.InRange(GunSafety.ShotCone(d.World, shooter), MathF.Tan(6.9f * MathF.PI / 180), MathF.Tan(7.1f * MathF.PI / 180));
+        var from = shooter.Grip().Translation;
+        Assert.False(GunSafety.ClearShot(d.World, shooter, target, Chest(target)));                    // 6 < 4 + 4
+        Assert.True(GunSafety.ClearShot(d.World, shooter, target, from, Chest(target), out _));        // the rule alone: 6 > 4
+        friend.Controller.Teleport(new Vector3(11, 0, 50));   // the hand is a little to the side of the line
+        d.Run(1);
+        Assert.True(GunSafety.ClearShot(d.World, shooter, target, Chest(target)));                     // beyond the cap
+        // A weapon without an Inaccurate emitter (the synthetic pistol): no margin.
+        shooter.Arm(new Weapon(WeaponClasses.Pistol(), 10, true));
+        Assert.Equal(0, GunSafety.ShotCone(d.World, shooter));
+    }
 }

@@ -34,9 +34,10 @@ attempt() {
   line="$(echo "$out" | grep -E '^playthrough level ' | tail -1 || true)"
 }
 
-for level in 1 2; do
+for level in 1 2 3; do
   save=0
   [ "$level" = "1" ] && save=4
+  [ "$level" = "3" ] && save=2
   for set in AE VANILLA; do
     var="ONI_DATA_$set"
     folder="${!var}"
