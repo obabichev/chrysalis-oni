@@ -40,7 +40,7 @@ public sealed class ParticleLibrary
         ParticleActionType.CollisionEffect, ParticleActionType.ImpactEffect,
         ParticleActionType.DamageChar, ParticleActionType.DamageBlast,
         ParticleActionType.FindAttractor, ParticleActionType.AttractHoming, ParticleActionType.AttractSpring,
-        ParticleActionType.AvoidWalls, ParticleActionType.GlassCharge,
+        ParticleActionType.AvoidWalls, ParticleActionType.GlassCharge, ParticleActionType.SuperParticle,
     };
 
     private ParticleLibrary(Dictionary<string, ParticleClass> classes, IReadOnlyList<string> warnings, ImpactData impacts,

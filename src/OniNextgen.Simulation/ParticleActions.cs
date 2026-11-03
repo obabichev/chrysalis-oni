@@ -65,6 +65,12 @@ internal static class ParticleActions
                 if (p.Class.Data.Variables[a.Out(0)].Type == ParticleVariableType.Color) p.Colors[a.Out(0)] = a.In(0).ReadColor(p, w.Random);
                 else p.Floats[a.Out(0)] = Read(w, p, a, 0);
                 break;
+            case A.SuperParticle:
+                // R-SuperParticle: the variable follows the Daodan amount of the character it comes from.
+                if (a.Out(0) >= 0)
+                    SetFloat(p, a.Out(0), Math.Clamp(Read(w, p, a, 0) + Read(w, p, a, 1) * ((p.Shooter ?? p.Owner)?.SuperAmount ?? 0),
+                        Read(w, p, a, 2), Read(w, p, a, 3)));
+                break;
             case A.RecalculateAll:
                 w.InitialiseVariables(p);
                 break;

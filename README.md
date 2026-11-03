@@ -78,9 +78,9 @@ LB / RB between tabs), at any window size and shape (the menus fit a 1280 × 720
 and =, and 1–4 are fixed and cannot be bound (the notice says the key is reserved). *Reset all to
   defaults*, mouse sensitivity, gamepad camera speed, invert vertical look. *Audio*: master, music, effects and voice
   volumes (0–200 %), subtitles and their size. *Gameplay*: language, the current game's difficulty (shown), reload on
-  an empty trigger (applies at once), the enemies' awareness marks, enemy health bars, the objective marker, a
-  mirrored HUD and its size, and *Developer tools* (`[dev] developer_tools`, off by default): a game from the menus
-  hides the debug overlay and ignores the developer keys (F1–F9, F11, Shift+F9, 1–4) unless it is on; `--dev` and
+  an empty trigger (applies at once), the enemies' awareness marks, the objective marker, a
+  mirrored HUD and its size, and *Developer tools* (`[dev] developer_tools`, on by default for now): with it off, a game from the menus
+  hides the debug overlay and ignores the developer keys (F1–F9, F11, Shift+F9, 1–4); `--dev` and
   `--level` runs always have them. *Video*: window, borderless or fullscreen, window size, vsync, frame-rate limit, field of view.
 - **Quit**.
 
@@ -140,8 +140,8 @@ and *Play*) and switches to the Characters mode:
     magazine, /its size, and the spares below; a spinner while reloading), the health dial bottom right (health in the
     original's colour ramp, over-health, the hypo and damage shadows, hypos carried, the side a hit came from, the
     countdown). An objective marker floats over the target with its distance in metres (at the screen edge with an
-    arrow when the target is off screen; it fades out close to it). Enemies you fight, or that hurt you, show a health
-    bar for 4 s after the last exchange. A small "?" over an enemy means it is suspicious (it heard or glimpsed
+    arrow when the target is off screen; it fades out close to it). The flash of a hit shows the target's health, from
+    green through yellow to red; blue is a block. A small "?" over an enemy means it is suspicious (it heard or glimpsed
     something and looks or goes to check), a "!" that it is alerted (it fights or panics); nothing while it is unaware
     (never over friends, the dead or during cutscenes; the setting `awareness_indicator` turns it off). Text consoles
     and the objective use the original's frames and Tahoma font.
@@ -220,7 +220,7 @@ and *Play*) and switches to the Characters mode:
     `effects`, `dialogue`, `music`, each 0–2), `[text]` `subtitles` (true/false) and `text_encoding` (empty = detect;
     e.g. `windows-1252` for an English data set that is detected wrongly) and `classic_bitmap_font` (true: the data's
     own bitmap Tahoma even where the system has Tahoma; without Tahoma, as on Linux, it is used anyway), and `[hud]`
-    `target_marker` (true/false), `enemy_bars` (true/false), `awareness_indicator` (true/false, default true), `scale`
+    `target_marker` (true/false), `awareness_indicator` (true/false, default true), `scale`
     (the dials' size, 0.3–1.5, default 0.6) and
     `mirror` (true: health on the left, the weapon on the right), and `[play]` `auto_reload` (true: as in Oni, a click
     on an empty magazine reloads when she carries a spare; default false: only R reloads). Milestone 6 adds (all set

@@ -77,7 +77,7 @@ public class FlipTests
         }
         float plain = Apex(null), lifted = Apex(new ControllerSettings { FlipLift = true });
         Assert.False(new ControllerSettings().FlipLift);
-        Assert.Equal(18.64f, plain, 1);                                   // the held jump's peak (movement.md §5.2)
+        Assert.Equal(18.11f, plain, 1);                                   // the held jump's peak (movement.md §5.2)
         Assert.True(lifted > plain + 1.5f, $"apex {plain:0.0} without, {lifted:0.0} with the lift");
     }
 }

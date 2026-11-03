@@ -29,6 +29,9 @@ public sealed class CharacterController
     private bool _sprintLatched;
     private bool _carryMomentum;
     private bool _jetpack;
+
+    /// <summary>The original's air-frame counter on the first tick the hold-lift is checked (movement.md "Jump height").</summary>
+    private const int JetpackCounterStart = 2;
     private int _airTicks;
     private bool _flipLifted;
     private readonly OverlayPlayer[] _overlays = { new(), new() };
@@ -856,7 +859,9 @@ public sealed class CharacterController
         _lastVelocity = Vector2.Zero;
         if (moved.HitCeiling && vy > 0) vy = 0;
         ApexY = MathF.Max(ApexY, Position.Y);
-        bool jetpack = _jetpack && intent.Jump && _airTicks < air.JetpackTicks;
+        // The original's air-frame counter is already 2 when the first lift is due (1 on the take-off tick, 2 after its
+        // move), and must be below the timer [L]: JetpackTimer 20 gives 18 ticks of lift.
+        bool jetpack = _jetpack && intent.Jump && _airTicks + JetpackCounterStart < air.JetpackTicks;
         VerticalVelocity = MathF.Max(vy - air.Gravity + (jetpack ? air.JetpackAcceleration : 0), air.MaxFallSpeed);
         _airTicks++;
         if (vy > 0) return;

@@ -40,15 +40,17 @@ internal static class ParticleDamage
     /// <summary>
     /// DamageChar (Damage, StunDamage, KnockBack, DamageType, SelfImmune, CanHitMultiple): the character the particle
     /// hit this tick, along the particle's velocity; nothing without a character hit or when SelfImmune spares the shooter.
-    /// Random parameters draw per hit (R-Draw).
+    /// Random parameters draw per hit (R-Draw). What it takes off shows at the hit point (R-HealthFlash).
     /// </summary>
     public static void Char(ParticleWorld w, Particle p, CompiledAction a)
     {
-        if (p.LastHit is not { Victim: { } victim }) return;
+        if (p.LastHit is not { Victim: { } victim } hit) return;
         if (Read(w, p, a, 4) != 0 && victim == p.Shooter) return;
         float damage = Read(w, p, a, 0), stun = Read(w, p, a, 1), knockback = Read(w, p, a, 2);
         var direction = p.Velocity.LengthSquared() > 1e-12f ? p.Velocity : p.Forward;
+        int before = victim.Health;
         victim.TakeShot(new ShotDamage(p.Owner, p.Class.Name, damage, stun, knockback, Type(w, p, a, 3), direction, p.Shooter is not null));
+        HealthFlash.AfterShot(w, victim, before, hit.Point, hit.Normal);
     }
 
     /// <summary>
@@ -76,7 +78,9 @@ internal static class ParticleDamage
             var away = f.Position - centre;
             if (new Vector2(away.X, away.Z).LengthSquared() < 1e-8f) away = p.Velocity.LengthSquared() > 1e-12f ? p.Velocity : p.Forward;
             float damage = Read(w, p, a, 0) * scale, stun = Read(w, p, a, 1) * scale, knockback = Read(w, p, a, 2) * scale;
+            int before = f.Health;
             f.TakeShot(new ShotDamage(p.Owner, p.Class.Name, damage, stun, knockback, type, away, p.Shooter is not null));
+            HealthFlash.AfterShot(w, f, before, nearest, centre - nearest);
         }
         if (w.Environment is { } environment && Read(w, p, a, 7) != 0) environment.Blast(centre, radius);
     }

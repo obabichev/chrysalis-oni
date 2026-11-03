@@ -316,6 +316,8 @@ public sealed class ScriptCharacters : ILevelSystem
         commands.Register("chr_unkillable", $"{Who} [on_off:int{{0 | 1}}]", c => With(c, ch => ch.Fighter.Unkillable = !c.Has(1) || c.Int(1) != 0));
         commands.Register("chr_nocollision", $"{Who} on_off:int{{0 | 1}}", c => With(c, ch => ch.Fighter.NoCollision = c.Int(1) != 0));
         commands.Register("chr_unstoppable", $"{Who} [on_off:int{{0 | 1}}]", c => With(c, ch => ch.Fighter.Unstoppable = !c.Has(1) || c.Int(1) != 0));
+        commands.Register("chr_boss_shield", $"{Who} [on_off:int{{0 | 1}}]", c => With(c, ch => ch.Fighter.BossShield = !c.Has(1) || c.Int(1) != 0));
+        commands.Register("chr_super", $"{Who} [amount:float | ]", c => With(c, ch => ch.Fighter.ScriptedSuper = c.Has(1) ? c.Float(1) : 1));
         commands.Register("chr_weapon_immune", Who, c => With(c, ch => ch.Fighter.WeaponImmune = true));
         commands.Register("chr_poison", $"{Who} damage:int interval:int [initial_interval:int | ]",
             c => With(c, ch => ch.Fighter.Poison(c.Int(1), c.Int(2), c.Has(3) ? c.Int(3) : c.Int(2))));

@@ -2,7 +2,7 @@ using OniNextgen.Simulation.Presentation;
 
 namespace OniNextgen.Formats.Tests.Simulation;
 
-/// <summary>R-Marker / R-EnemyBar visibility against a real cutscene: hidden in a cutscene even without a letterbox.</summary>
+/// <summary>R-Marker / R-AwarenessMark visibility against a real cutscene: hidden in a cutscene even without a letterbox.</summary>
 public class HudVisibilityTests
 {
     [Fact]
@@ -12,16 +12,16 @@ public class HudVisibilityTests
         for (int i = 0; i < 3; i++) world.Step();
         Assert.True(HudVisibility.Marks(world.Cutscene, modalOpen: false));
         Assert.False(HudVisibility.Marks(world.Cutscene, modalOpen: true));
-        Assert.True(HudVisibility.TrackEngagement(world.Cutscene));
+        Assert.True(HudVisibility.OutsideCutscene(world.Cutscene));
         for (int i = 0; i < 80; i++) world.Step();
         Assert.True(world.Cutscene.InCutscene);
         Assert.False(world.Cutscene.LetterboxOn);
         Assert.True(HudVisibility.Dials(world.Cutscene));
         Assert.False(HudVisibility.Marks(world.Cutscene, modalOpen: false));
-        Assert.False(HudVisibility.TrackEngagement(world.Cutscene));
+        Assert.False(HudVisibility.OutsideCutscene(world.Cutscene));
         for (int i = 0; i < 120; i++) world.Step();
         Assert.False(world.Cutscene.InCutscene);
         Assert.True(HudVisibility.Marks(world.Cutscene, modalOpen: false));
-        Assert.True(HudVisibility.TrackEngagement(world.Cutscene));
+        Assert.True(HudVisibility.OutsideCutscene(world.Cutscene));
     }
 }

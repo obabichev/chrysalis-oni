@@ -14,7 +14,7 @@ namespace OniNextgen.Simulation;
 /// <item>the nearest living character hostile to her (either way, or fighting her) that has been in the world for
 /// <see cref="SettleTicks"/> ticks is killed: a shot of hers, from where she stands, takes all its health
 /// (damage, so its hurt, defeated and die functions run; an invincible character takes none, an unkillable one is left
-/// at 1 health once its defeated function ran);</item>
+/// at 1 health once its defeated function ran; a boss shield takes its share and a force shield absorbs, so these take a run of shots);</item>
 /// <item>the LSI lying in the level is picked up: she stands on it and presses the pickup key;</item>
 /// <item>the nearest console that is ready (not an alarm) is used: she is moved in front of it and presses the use key;</item>
 /// <item>the nearest enabled trigger volume that admits her and has an entry, inside or exit function she has not set off
@@ -308,6 +308,9 @@ public sealed class ObjectiveDriver
         return string.Join(", ", parts);
     }
 
+    /// <summary>The shot went through a boss shield (R-BossShield) and more of them will bring it down (an unkillable one to 1 health), as for a player.</summary>
+    private static bool WornDown(Fighter f) => f.BossShieldUp && !f.Invincible && !f.WeaponImmune && !(f.Unkillable && f.Health <= 1);
+
     /// <summary>One action, if there is one to take: a kill, a console, a volume (true: it was taken).</summary>
     private bool Act(LevelWorld world, Fighter her)
     {
@@ -315,11 +318,13 @@ public sealed class ObjectiveDriver
         {
             // She shoots from where she stands (moving her next to it got her knocked off roofs into deadly falls).
             var to = victim.Fighter.Position - her.Position;
+            bool shielded = victim.Fighter.Inventory.Shields > 0;
             var shot = new ShotDamage(her, "harness", victim.Fighter.Health + 1, 0, 0, ParticleDamageType.Normal,
                 to.LengthSquared() > 1e-6f ? Vector3.Normalize(to) : Vector3.UnitZ, FromWeapon: true);
             victim.Fighter.TakeShot(shot);
             Activity = $"kill {victim.Name}";
-            if (victim.Fighter.Alive)
+            if (victim.Fighter.Alive && (shielded || WornDown(victim.Fighter))) _progress++;   // a shield: she keeps shooting
+            else if (victim.Fighter.Alive)
             {
                 // Unkillable (left at 1 health, its defeated function ran), invincible or weapon-immune: she leaves it be.
                 _spent.Add(victim.Fighter);

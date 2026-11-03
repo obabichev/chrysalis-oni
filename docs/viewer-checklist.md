@@ -532,8 +532,7 @@ user review. Pictures are kept outside the repo (scratchpad `hud/shots/`). Rules
   ammo number "10 /10" dimmed (holstered) with "+1" below; the health dial bottom right full green with one hypo mark;
   the objective marker clamped to the right edge with its arrow and "41 m".
 - `marker_b` (1920×1080, same moment, camera turned toward the target): the marker over the target, no arrow.
-- `bar` (1920×1080, level 1 range vs striker_easy_1, w1_tap): the enemy bar over the striker after her hits (none
-  over the neutral guard or the droid); 7/10 rounds as the ring's arc, the weapon icon while drawn, the health dial
+- `bar` (1920×1080, level 1 range vs striker_easy_1, w1_tap; the enemy bars are gone since playtest 6): 7/10 rounds as the ring's arc, the weapon icon while drawn, the health dial
   yellow-green after his shots with the hit quadrant lit at the top (he is ahead).
 - `console` (1920×1080, level 1 `level_1a`): the text console in the skin's frame, the stretched picture, the heading
   and body in Tahoma 7 bold orange (Cyrillic correct), the data's own «Закрыть» button.
@@ -548,7 +547,7 @@ user review. Pictures are kept outside the repo (scratchpad `hud/shots/`). Rules
 ## Pending the user (needs a person at the keyboard)
 - Judge the dials' size (`[hud] scale`, default 0.6) and the ammo number's readability at your resolution; try
   `mirror`.
-- Fight a few enemies: the bars' 4 s and their occlusion; the marker's fade near a target and its pulse on a new one.
+- Fight a few enemies: the marker's fade near a target and its pulse on a new one.
 - Read a few text consoles (scrolling with the wheel when a page is long) and compare with your memory of the original.
 
 ## Findings

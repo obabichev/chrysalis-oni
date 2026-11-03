@@ -66,7 +66,7 @@ public static class InsertLayout
 /// stands still (not while a scripted animation holds her); unless <c>weapon</c> her drawn weapon goes into a cinematic
 /// holster; unless <c>ai</c> every AI is passive: the same switch as the scripts' <c>ai2_allpassive</c>
 /// (<see cref="LevelWorld.AllPassive"/>; power's intro notes that begin_cutscene does a silent <c>ai2_allpassive 1</c>, and
-/// compound's intro turns it on again before <c>end_cutscene</c> and expects its AIs to act afterwards); input is off. Jello, invisibility, particles and sync are not modelled.
+/// compound's intro turns it on again before <c>end_cutscene</c> and expects its AIs to act afterwards); input is off. Jello, particles and sync are not modelled; without the invis flag her phase cloak ends.
 /// <c>end_cutscene</c>: input on, AI active again (the switch off, whoever set it), every insert deleted, the letterbox stops (the subtitle is cleared),
 /// the cinematic holster draws her weapon again.</item>
 /// <item><c>letterbox 1|0</c>: the bars alone, 60 ticks in or out (<see cref="LetterboxHeight"/> of the screen each);
@@ -268,6 +268,7 @@ public sealed class Cutscene : ILevelSystem
         if (_world.Player is { } player)
         {
             player.ExitCombat();
+            if ((flags & CutsceneFlags.Invis) == 0) player.Inventory.Cloaks = 0;   // cutscenes.md: invisibility ends
             if ((flags & CutsceneFlags.Animation) == 0)
             {
                 player.Controller.ForceStand();

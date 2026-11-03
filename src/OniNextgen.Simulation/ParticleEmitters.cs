@@ -219,7 +219,8 @@ internal static class ParticleEmitters
         };
         if (link is { Alive: false }) link = null;
         var child = w.Create(cls, position, ParticleMath.Frame(forward, up), velocity, cls.HasDamageOwner ? p.Owner : null,
-            link, slot: false, parent: p, towards: target);
+            link, slot: false, parent: p, towards: target,
+            tint: (data.Flags & EmitterFlags.InheritTint) != 0 ? p.Class.Tint.PeekColor(p) : null);
         if (child is not null) s.LastEmitted = child;
         return child;
     }

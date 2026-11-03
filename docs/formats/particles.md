@@ -69,7 +69,7 @@ CollideWithWalls · `0x400` CollideWithChars · `0x800` ScaleToVelocity · from 
 HasOrientation, HasPositionOffset, HasAttachmentMatrix, HasUnknown, HasDecalState, HasTextureStartTick,
 HasTextureTick, HasDamageOwner, HasContrailData, HasLensFlareState, HasAttractor, HasCollisionCache (`0x1000000`).
 
-**flags2:** `0x1` UseSpecialTint · `0x2` DontAttractThroughWalls · `0x8` ExpireOnCutscene · `0x10` DieOnCutscene ·
+**flags2:** `0x1` UseSpecialTint (the engine sets the Tint variable; for hit flashes the health ramp, combat.md R-HealthFlash) · `0x2` DontAttractThroughWalls · `0x8` ExpireOnCutscene · `0x10` DieOnCutscene ·
 bits 5–6 DisableDetailLevel (Never 0, Medium 1, Low 3) · `0x100000` DrawAsSky · `0x200000` DecalFullBrightness ·
 `0x800000` Decal · `0x1000000` InitiallyHidden · `0x2000000` Invisible · `0x4000000` FadeOutOnEdge · `0x8000000`
 Vector · `0x10000000` LockPositionToLink · `0x20000000` IsContrailEmitter · `0x40000000` LensFlare · `0x80000000`
@@ -354,7 +354,7 @@ orientation, or the weapon slot's transform for a slot particle).
 | `0x10` EmitWithParentVelocity | Add the emitter's velocity to the child's | 3 |
 | `0x20` Unknown0020 | unknown; ignore [R] | 4 |
 | `0x40` OrientToVelocity | Child orientation follows its velocity | 22 |
-| `0x80` InheritTint, `0x100` OnePerAttractor, `0x200` AtLeastOne, `0x400` CycleAttractors | tint from parent; one child per attractor found (at least one even with none) | 0 / 1 / 1 / 0 |
+| `0x80` InheritTint (implemented: the child's Tint variable takes the parent's tint, R-HealthFlash), `0x100` OnePerAttractor, `0x200` AtLeastOne, `0x400` CycleAttractors | tint from parent; one child per attractor found (at least one even with none) | 0 / 1 / 1 / 0 |
 | Probability | chance per emission [W]; 1 everywhere in the reached set | |
 | Copies | identical children per emission (0 = none) [W]: `w7_scc_e01` 10 darts, `w5_sbg_e02` 6 fragments | |
 | LinkTo | none, `this` (child linked to the emitting particle), or `0..7` (child linked to the particle last emitted by emitter #n of the same parent: how contrails chain) [W] | none 89, this 11, 0 ×9, 1 ×3, 2 ×1 |
@@ -397,7 +397,7 @@ its children [R-Orphans].
   line-of-sight test (none in the data) [R-BlastLOS: setting, default off]. DamageEnvironment flag ignored in 4b.
 - Victim side: ONCC `DamageFactors[DamageType]` (7 floats) is a **resistance** to StunDamage and KnockBack of that
   type, `× (1 − factor)`; 1.0 cancels; Damage itself is never reduced [W]. Konoko: MajorStun 0.5, MinorKnockdown
-  0.25. `BossShieldProtectAmount` multiplies all incoming damage (boss shield on only; milestone 5).
+  0.25. `BossShieldProtectAmount`: the share of incoming damage a boss shield takes away (hud.md §8 R-BossShield, assumed).
 
 ### 6.2 DamageType → reaction [W "Particle damage types"; mapping to combat.md §4]
 
@@ -512,7 +512,7 @@ EnableNow 3, StickToWall 2, DisableNow 2, AvoidWalls 2, EnableAtTime 2, SuperBal
 RotateX 1, AnimatePingPong 1, StopIfBreakable 1, DisableAtTime 1, StopIfSlow 1, AnimateLoop 1, RandomSwirl 1,
 AnimateRandom 1, RecalculateAll 1. Only AnimateToValue, FadeOut, ImpactEffect and MoveLine occur in every weapon.
 
-**Used in the data but not reached (milestone 7):** RotateZ 10, MoveDrift 23, SuperParticle 12, SetTextureTick 4,
+SuperParticle 12 is built (hud.md §8 R-SuperParticle). **Used in the data but not reached (milestone 7):** RotateZ 10, MoveDrift 23, SetTextureTick 4,
 GlassCharge 12, AttractGravity 3, SpiralTangent 1, KillBeyondPoint 1. **Never used by any class:**
 AnimateAccelerated, ChangeClass, ExplodeLastEmitted, XXSoundVolume, XXXCreateDecal, RandomTextureFrame,
 EnableAbove, EnableBelow, FloatAbovePlayer, StopLink, CheckLink, BreakLink. Not reached emitter kinds: Rate

@@ -301,7 +301,7 @@ disarm a ninja: R-DisarmHand.
   weapons have rotation (0, 0, 0) and flags 0, except one w5_sbg in level 10 (flags 1 = locked, editor-only).
 - **PWRU** (40 bytes): header + 0x24 four ASCII bytes in reading order (unlike the reversed object tags):
   `AMMB` ballistic clip (OniSplit `Ammo`, red), `AMME` energy cell (`EnergyCell`, green), `HYPO`, `SHLD` force shield,
-  `INVI` phase cloak, `ALSI` LSI [W].
+  `INVI` phase cloak (both act when taken, hud.md §8), `ALSI` LSI [W].
 - **Power-up look** (playtest 1) [D, L]: the PWRU names no geometry; the game settings `ONGSgame_settings` (level0)
   hold, per kind in the order above plus one unused slot, the model (0xA0, 7 × char[128]: `powerup_ammo`, `_cell`,
   `_hypo`, `_shield`, `_invis`, `_lsi`; level0 has all but `M3GMpowerup_lsi`, which is in level 1's file; the original looks the names up among all loaded instances), a glow texture (0x420, 7 × char[128]:

@@ -184,7 +184,6 @@ settings.gameplay.difficulty	Difficulty of this game	Сложность этой
 settings.gameplay.no_slot	—	—
 settings.gameplay.auto_reload	Reload on an empty trigger	Перезарядка при пустом магазине
 settings.gameplay.awareness	Enemy awareness marks	Метки внимания врагов
-settings.gameplay.enemy_bars	Enemy health bars	Полоски здоровья врагов
 settings.gameplay.target_marker	Objective marker	Маркер цели
 settings.gameplay.hud_mirror	Mirror the HUD	Зеркальный интерфейс
 settings.gameplay.developer_tools	Developer tools	Инструменты разработчика

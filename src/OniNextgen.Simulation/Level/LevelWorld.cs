@@ -560,6 +560,8 @@ public sealed class LevelWorld
             h.Add(f.Team);
             h.Add(f.Health);
             h.Add(f.PendingHypo);
+            h.Add(f.Inventory.Shields);
+            h.Add(f.Inventory.Cloaks);
             h.Add(f.Position);
             h.Add(f.Facing);
             h.Add(f.Controller.Animation.Name);

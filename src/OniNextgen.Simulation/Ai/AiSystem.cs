@@ -303,7 +303,7 @@ public sealed class AiSystem : ILevelSystem
         var cone = ai.Profile.Class.Vision;
         foreach (var other in _world.Combat.Fighters)
         {
-            if (!Perceives(brain, self, other)) continue;
+            if (!Perceives(brain, self, other) || other.Unseen && other != ai.Forced) continue;   // R-Cloak
             bool definite = ai.Knowledge.Find(other)?.Strength == ContactStrength.Definite;
             var seen = AiVision.Look(_world.Combat.Level, self, cone, other, definite);
             if (seen != Sighting.None) ai.See(other, seen, true);

@@ -67,8 +67,9 @@ public class ParticleRealDataTests
             Assert.Equal(15, events.Count);
             Assert.DoesNotContain(E.NewAttractor, events);
             Assert.Equal(49, actions.Count);
-            // Every implemented action but GlassCharge (milestone 5a: environment classes only) is reached by the weapons.
-            var weaponActions = ParticleLibrary.Implemented.Where(a => a != ParticleActionType.GlassCharge).ToHashSet();
+            // Every implemented action but GlassCharge (milestone 5a: environment classes only) and SuperParticle (the Daodan
+            // particles of the classes' ONCP, not the weapons') is reached by the weapons.
+            var weaponActions = ParticleLibrary.Implemented.Where(a => a is not (ParticleActionType.GlassCharge or ParticleActionType.SuperParticle)).ToHashSet();
             Assert.True(weaponActions.SetEquals(actions),
                 $"implemented but not reached: {string.Join(", ", weaponActions.Except(actions))}; " +
                 $"reached but not implemented: {string.Join(", ", actions.Except(weaponActions))}");

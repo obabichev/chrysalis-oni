@@ -98,10 +98,12 @@ public sealed class ParticleWorld
 
     /// <summary>
     /// A creation by <paramref name="parent"/> (an emitter or an effect): the child knows it and inherits its inaccuracy
-    /// before its Create list runs; <paramref name="towards"/> is the character an Attractor-direction emitter aimed it at.
+    /// before its Create list runs; <paramref name="towards"/> is the character an Attractor-direction emitter aimed it at;
+    /// <paramref name="tint"/> goes into the colour variable of its Tint (the engine's tint of a UseSpecialTint class, a
+    /// parent's over an InheritTint emitter), a Tint without a variable keeping its own colour.
     /// </summary>
     internal Particle? Create(ParticleClass particleClass, Vector3 position, Quaternion orientation, Vector3 velocity,
-        Fighter? owner, Particle? link, bool slot, Particle? parent, Fighter? towards = null)
+        Fighter? owner, Particle? link, bool slot, Particle? parent, Fighter? towards = null, uint? tint = null)
     {
         if (!slot && _live >= Settings.MaxParticles)
         {
@@ -118,6 +120,7 @@ public sealed class ParticleWorld
         p.Shooter = parent is not null ? parent.Shooter : owner;
         if (parent is not null) p.Inaccuracy = parent.Inaccuracy;
         InitialiseVariables(p);
+        if (tint is { } colour) particleClass.Tint.WriteColor(p, colour);
         float life = particleClass.Lifetime.Read(p, Random);
         p.Immortal = life <= 0;
         p.LifeLeft = p.Immortal ? float.PositiveInfinity : life;
