@@ -96,12 +96,14 @@ input punch:3t,wait:10t,punch:3t,wait:40t
 wait stalled chr_wait_animtype within 1200          # punch, punch, kick
 input punch:3t,wait:10t,punch:3t,wait:10t,kick:3t,wait:60t
 wait alive dum_hit_flash within 1500
+hold dum_hit_flash job for 1700                     # playtest 5: locked in from its spawn on, whatever she does, the lesson through
 goto volume tv_train_hit_flash
 wait function train_hit_flash within 60
 goto character dum_hit_flash
 input punch:3t,wait:40t
 wait function hurt_dummy1 within 60
 wait alive dum_train_throw within 2400
+hold dum_train_throw job for 900
 goto volume tv_train_throw
 wait function train_throw within 60
 wait stalled chr_wait_animtype within 600           # a throw
@@ -114,6 +116,7 @@ goto volume tv_train_block
 wait function train_block within 60
 goto volume trigger_volume_46
 wait function train_block2 within 60
+wait aware dum_train_block combat within 900        # this one is freed by the lesson, and attacks
 wait alive dum_train_shoot within 4000
 # The blocking dummy (MELE 35) fights her during the lesson and may leave her lying when it ends; its ai2_dopath then
 # takes it out of the fight [L], and she gets up.
