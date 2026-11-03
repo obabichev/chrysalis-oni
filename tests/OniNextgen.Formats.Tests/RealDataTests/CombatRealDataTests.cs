@@ -430,6 +430,60 @@ public class CombatRealDataTests
     }
 
     [RealDataFact(RealData.AeVar)]
+    public void A_player_aiming_by_the_crosshair_hits_with_every_weapon_as_an_ai_turned_shot_does()
+    {
+        // Playtest 4 (R-AimPoint, R-AiAimTurn): Konoko fires one shot at a konoko 40 units ahead, as the player (the shot
+        // leaves along the barrel; the aim is moved by 0.3 of the barrel's error to the chest each tick, as a player
+        // brings the crosshair onto him) and as an AI (the shot turns to the chest). Every weapon hurts him as much
+        // (w9_scr's swarm a little more or less by where its pieces fly: within 25%).
+        var (_, folder) = RealData.DataSets().First();
+        using var data = GameData.Open(folder);
+        var armory = Armory.Load(data);
+        var konoko = CombatClassLoader.LoadPlaced(data, 1).First(k => k.Name == "konoko_generic");
+        foreach (var name in new[] { "w1_tap", "w2_sap", "w3_phr", "w4_psm", "w5_sbg", "w6_vdg", "w7_scc", "w8_mbo", "w9_scr", "w11_ba1" })
+        {
+            int Hurt(bool player)
+            {
+                var world = new CombatWorld(BoxCollisionWorld.Flat(), null, armory.Particles);
+                var target = world.Spawn(FighterSetup.From(konoko), new Vector3(0, 0, 40), MathF.PI, IdleBrain.Instance, team: 1, health: 100000);
+                Vector3 Chest()
+                {
+                    Span<Sphere> s = stackalloc Sphere[Bones.Count];
+                    target.Shape.Spheres(target.Controller, s);
+                    return s[(int)Bone.Chest].Center;
+                }
+                bool fire = false;
+                var brain = new PlayerBrain();
+                IBrain b = player ? brain : new DelegateBrain((_, _) => new CombatIntent(MovementIntent.None, Fire: fire, AimPoint: Chest()));
+                var k = world.Spawn(FighterSetup.From(konoko), Vector3.Zero, 0, b, team: 0, health: 100000);
+                k.Arm(armory.Create(name, infiniteAmmo: true));
+                var eye = new Vector3(3, 18, -20);
+                float yawOff = 0, pitchOff = 0;
+                int hurt = 0;
+                for (int t = 0; t < 400; t++)
+                {
+                    var line = Vector3.Normalize(Chest() - eye);
+                    float yaw = MathF.Atan2(-line.X, -line.Z) + yawOff, pitch = MathF.Asin(line.Y) + pitchOff;
+                    fire = t == 150;
+                    brain.Input = new PlayerInput(0, 0, MathF.PI, Fire: fire,
+                        Aim: new AimRay(eye, new Vector3(-MathF.Sin(yaw) * MathF.Cos(pitch), MathF.Sin(pitch), -MathF.Cos(yaw) * MathF.Cos(pitch))));
+                    world.Step();
+                    if (k.Barrel() is { } barrel)
+                    {
+                        var to = Vector3.Normalize(Chest() - barrel.Origin);
+                        yawOff += 0.3f * (MathF.Atan2(-to.X, -to.Z) - MathF.Atan2(-barrel.Direction.X, -barrel.Direction.Z));
+                        pitchOff += 0.3f * (MathF.Asin(to.Y) - MathF.Asin(barrel.Direction.Y));
+                    }
+                    hurt += world.Shots.Where(s => s.Victim == target).Sum(s => s.Damage);
+                }
+                return hurt;
+            }
+            int asPlayer = Hurt(player: true), asAi = Hurt(player: false);
+            Assert.True(asAi > 0 && asPlayer >= 0.75f * asAi, $"{name}: player {asPlayer}, AI-turned {asAi}");
+        }
+    }
+
+    [RealDataFact(RealData.AeVar)]
     public void Konokos_real_combos_and_special_moves_follow_the_survey_oracles()
     {
         List<string> Play(Func<int, CombatIntent> script, int ticks)

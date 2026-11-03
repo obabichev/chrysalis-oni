@@ -656,7 +656,12 @@ are the choices running them made necessary, tagged **[R]** like the others. The
   her right) and 1.4–6° low by weapon. A scripted range run (range-check) aims like a player watching the crosshair: each
   tick it also turns the camera by 0.3 of the barrel's yaw/pitch error to the partner's chest (pulling R-Recoil's kick
   down too); the playthrough's `shoot glass` does the same and pulls the trigger only once the barrel is within 2° of
-  the pane (before, its first shot left while she was still turning and the level-1 range ran out of rounds). Before playtest 4 every shot turned to the aim point within 45° of the
+  the pane (before, its first shot left while she was still turning and the level-1 range ran out of rounds).
+  Checked per weapon (one shot at a standing konoko 40 units ahead, aim brought onto his chest by the barrel's error):
+  the barrel shot hurts him as much as the old turned shot with all ten weapons (w9_scr 81 vs 70, the others equal).
+  In range-check w9's partner damage fell from 384 to 14 for another reason: both sides fire w9 at once and the two
+  slow screaming-cannon balls meet mid-way (both fighters are hit from tick 215 in both builds); where the burst
+  lands depends on the exact paths, so it is not an aim measure. Before playtest 4 every shot turned to the aim point within 45° of the
   barrel, so a kick swung the gun while the shots and the laser stayed on the screen-centre crosshair.
 - **R-LaserSight [R] (playtest 4).** The laser is the barrel ray, every frame: from the barrel slot's position (the
   muzzle) along its +Y, recoil included (`Weapon.Barrel` on the drawn gun's rendered grip, i.e. the simulated grip
