@@ -80,8 +80,8 @@ public sealed class Armory
         inventory.Clips = player ? Math.Min(placement.SpareClips, Inventory.Cap) : placement.SpareClips;
         inventory.Cells = player ? Math.Min(placement.SpareCells, Inventory.Cap) : placement.SpareCells;
         inventory.Hypos = player ? Math.Min(placement.SpareHypos, Inventory.Cap) : placement.SpareHypos;
-        inventory.Shields = placement.Shield;
-        inventory.Cloaks = placement.Cloak;
+        if (placement.Shield > 0) inventory.Give(PowerUpKind.Shield, placement.Shield);
+        if (placement.Cloak > 0) inventory.Give(PowerUpKind.Invisibility, placement.Cloak);
         inventory.Lsi = placement.HasLsi;
         if (!placement.HasWeapon || Find(placement.Weapon) is null) return;
         fighter.Arm(Create(placement.Weapon, placement.AmmoPercentage, placement.InfiniteAmmo));

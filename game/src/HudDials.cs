@@ -22,8 +22,8 @@ namespace OniNextgen.Game;
 /// colour ramp (pulsing below 30 %), over-health from 12 o'clock, the hypo fore-shadow and the damage after-shadow, up to
 /// six hypos, the hit quadrants (the attacker's side, ahead at the top), the LSI and the countdown. Elements flash with
 /// <c>ui_flash_element</c>; <c>ui_show_element left/right</c> hides the weapon/health dial. H shows the original help
-/// pictures and labels. Shields and cloaks have no runtime amount in the simulation yet, so their
-/// arcs stay empty. Bearings (compass, hits) are relative to the camera's heading, which is what the player steers by.
+/// pictures and labels. The force shield (with an after-shadow like health's) and the phase cloak fill their arcs on the
+/// outer ring. Bearings (compass, hits) are relative to the camera's heading, which is what the player steers by.
 /// </summary>
 public sealed class HudDials
 {
@@ -34,12 +34,14 @@ public sealed class HudDials
     public static readonly Color HealthTrack = new(0.25f, 0.02f, 0.02f, 0.75f);
     public static readonly Color Ammo = new(0xF0 / 255f, 0, 0), Cells = new(0x50 / 255f, 0xE0 / 255f, 0), Compass = new(0xF0 / 255f, 0xF0 / 255f, 0);
     public static readonly Color Hypo = new(0xF0 / 255f, 0x50 / 255f, 0x20 / 255f), Hit = new(0xF0 / 255f, 0xA0 / 255f, 0);
+    public static readonly Color ShieldColour = new(0xF0 / 255f, 0x80 / 255f, 0xF0 / 255f), InvisColour = new(0, 0xB0 / 255f, 0xE0 / 255f);
     public static readonly Color HelpText = new(0.3f, 1f, 0.3f), HelpShadow = new(0.45f, 0.45f, 0.45f, 0.9f);
 
     /// <summary>The magazine size the data uses for "infinite" (w10_sni, w12_ba2).</summary>
     public const int InfiniteShots = 9999;
 
     private readonly HealthMeter _health = new();
+    private readonly HealthMeter _shield = new();
     private readonly int[] _hitAt = { int.MinValue, int.MinValue, int.MinValue, int.MinValue };
     /// <summary>The hit and shot events already lit (reference identity), pruned when large.</summary>
     private readonly HashSet<object> _seen = new(ReferenceEqualityComparer.Instance);
@@ -60,6 +62,7 @@ public sealed class HudDials
     public void Reset()
     {
         _health.Update(int.MinValue, 1, 1, 0);
+        _shield.Update(int.MinValue, 0, Inventory.FullShield, 0, 1);
         Array.Fill(_hitAt, int.MinValue);
         _seen.Clear();
     }
@@ -75,6 +78,7 @@ public sealed class HudDials
         (WeaponCentre, HealthCentre) = f.Settings.HudMirror ? (right, left) : (left, right);
         if (f.Player is not { } player) return;
         _health.Update(f.World.Tick, player.Health, player.MaxHealth, player.PendingHypo, f.Ui.Health.BoostedHealth);
+        _shield.Update(f.World.Tick, player.Inventory.Shields, Inventory.FullShield, 0, 1);
         // Her own records and every attacker's: a record is overwritten by the next exchange of either participant, so
         // a blow on her in the same tick as one of hers on someone else is still in the attacker's record.
         if (_seen.Count > 512) _seen.Clear();
@@ -334,6 +338,16 @@ public sealed class HudDials
         int hypos = player.Inventory.Hypos;
         for (int i = 0; i < Math.Min(HudDial.HypoMarks, hypos); i++)
             Sector(c, HudDial.PowerInner + 1, HudDial.PowerOuter - 1, Inset(HudDial.HypoSegments[i], 1), Hypo with { A = hypoFlash });
+        // The force shield (and what it just lost) and the phase cloak, on the outer ring.
+        float shieldFlash = Flash(f, "shield"), invisFlash = Flash(f, "invis");
+        if (_shield.Shadow > _shield.Value)
+            Sector(c, HudDial.PowerInner + 1, HudDial.PowerOuter - 1, new ArcSpan(HudDial.ShieldArc(_shield.Value).End, HudDial.ShieldArc(_shield.Shadow).End),
+                ShieldColour with { A = 127 / 255f * shieldFlash });
+        if (_shield.Value > 0)
+            Sector(c, HudDial.PowerInner + 1, HudDial.PowerOuter - 1, HudDial.ShieldArc(_shield.Value), ShieldColour with { A = shieldFlash });
+        if (player.Inventory.Cloaks > 0)
+            Sector(c, HudDial.PowerInner + 1, HudDial.PowerOuter - 1, HudDial.InvisibilityArc(player.Inventory.Cloaks / (float)Inventory.FullCloak),
+                InvisColour with { A = invisFlash });
         float damageFlash = Flash(f, "damage");
         for (int q = 0; q < 4; q++)
         {

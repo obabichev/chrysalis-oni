@@ -256,6 +256,11 @@ public sealed class AiBrain
         Knowledge.Step(Clock);
         if (Forced is { } forced && (!forced.Alive || Knowledge.Find(forced) is not { Strength: > ContactStrength.Forgotten })) Unforce();
         Alert.Step(Clock, State == AiState.Job && !LockedIn);
+        if (focus is { Strength: ContactStrength.Definite, Character.Unseen: true } && focus.Character != Forced)
+        {
+            focus.Strength = ContactStrength.Strong;   // R-Cloak (ai.md §4.1): a cloaked target is lost at once
+            focus.ChangedAt = Clock;
+        }
         if (State == AiState.Combat && CombatTarget is { Alive: true } target && focus is { Strength: ContactStrength.Definite })
             focus.LastKnown = target.Position;   // [L]: in combat it knows where the target is until it loses contact
         if (focus is not null && focus == Focus && focus.Strength < before) Degraded(focus);

@@ -539,7 +539,7 @@ Footsteps play only when the character is on the ground, at the foot (left/right
   although a `health_full` sound record exists (an option for later). `compass` is not cued yet.
 - **Conditions** (R-HealthAmbient): ONGS condition ambient 0 `health_low` loops while the living player's health is
   below 30 % (the HUD's low-health pulse threshold; ours) and 1 `health_over` while it is above the maximum (a hypo
-  overdose), unpositioned, cue slots 900 + condition. `shield` and `invis` (2, 3) wait for D7.
+  overdose), unpositioned, cue slots 900 + condition. `shield` (2) loops while she has a force shield and `invis` (3) while she has a cloak (hud.md §8).
 
 ## 11. What levels 1–2 need [D]
 

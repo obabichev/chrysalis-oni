@@ -67,14 +67,14 @@ the rest as raw bytes.
 | 0xC60 | float | **min body size factor** | **now** |
 | 0xC64 | float | **max body size factor** | **now** |
 | 0xC68 | float[7] | damage-type factors: resistance to a particle's stun and knockback by damage type 0–6 (Konoko 0, 0, 0.5, 0.25, 0, 0, 0) | **4b** |
-| 0xC84 | float | boss shield protect amount (read; used from milestone 5) | **4b** |
+| 0xC84 | float | boss shield protect amount (0.5; `muro_generic` 0.75, `mutantmuro` 0.85; hud.md §8 R-BossShield) | **now** |
 | 0xC88 | link | **TRAC** animation collection | **now** |
 | 0xC8C | link | TRSC aiming screens (see below) | **now** (link only) |
 | 0xC90 | uint16 | AI rate of fire | raw |
 | 0xC92 | uint16 | death delete delay (frames) | raw |
 | 0xC94 | uint8 | weapon hand: 1 = left (only the `ninja*`, `super_ninja` and `ninjabot` classes), 0 = right | **4b** |
-| 0xC95 | uint8 | has Daodan powers | raw |
-| 0xC96 | uint8 | has supershield | raw |
+| 0xC95 | uint8 | has Daodan powers (Konoko's classes, `muro_generic`; R-Daodan) | **now** |
+| 0xC96 | uint8 | has supershield (`mutantmuro` only; R-BossShield) | **now** |
 | 0xC97 | uint8 | can't-touch-this (knockdown resistance) | raw |
 
 The AI block (0x128–0x433) was verified field by field against OniSplit's `AIConstants` of all 124 AE and 566
@@ -160,7 +160,7 @@ How they are used (R-MeleeImpact, R-AnimParticles; combat.md §11):
   `thunderbolt`, `powerup`, `murowave`, `fireball`, `death`, `daodan`, `daodan2`, `blanka`, `acid`. The trail and glow
   emitters switch on with their Start event and off with Stop (`h2h_kontrail_e01`: EmitActivate/EmitDeactivate).
 - ONCP entries with a body part (the Daodan glows, `snap` on a killing impact) are attached by the engine itself, not
-  by animations: Daodan mode is D7; the kill `snap` is not reproduced.
+  by animations: Daodan mode attaches the glows (hud.md §8 R-Daodan); the kill `snap` is not reproduced.
 - Classes whose ONCP names a class that exists nowhere (AE: `h2h_comglow_e01`, `h2h_gri*`, `h2h_tcl*`, `h2h_thu*`)
   attach nothing (R-MissingClass).
 

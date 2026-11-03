@@ -11,6 +11,8 @@ namespace OniNextgen.Game;
 /// </summary>
 public sealed class FighterView
 {
+    private readonly PowerEffects _powers;
+
     public FighterView(Fighter fighter, CharacterAssets assets, WeaponAssets weapons, Node parent)
     {
         Fighter = fighter;
@@ -19,6 +21,7 @@ public sealed class FighterView
         Poser = new CharacterPoser(fighter.Controller, fighter.Setup.Screens);
         parent.AddChild(Built.Root);
         Weapon = new WeaponView(fighter, weapons, Built);
+        _powers = new PowerEffects(fighter, Built, Weapon);
     }
 
     public Fighter Fighter { get; }
@@ -39,6 +42,7 @@ public sealed class FighterView
         Built.Apply(Poser.Interpolated(alpha));
         Built.Root.Visible = visible;
         Weapon.Render();
+        _powers.Render(delta);
     }
 
     public void Free() => Built.Root.QueueFree();

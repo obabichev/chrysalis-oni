@@ -115,6 +115,7 @@ public static class MeleeImpacts
             material = materials.Count > 0 ? materials[(int)Bone.Pelvis] : ImpactData.DefaultMaterial;
             facing = Vector3.UnitY;
         }
+        material = hit.Victim.ImpactMaterial(material);   // R-Shield, R-BossShield
         if (facing.LengthSquared() < 1e-8f) facing = new Vector3(hit.Attacker.Position.X - hit.Victim.Position.X, 0,
             hit.Attacker.Position.Z - hit.Victim.Position.Z);
         var normal = facing.LengthSquared() > 1e-8f ? Vector3.Normalize(facing) : Vector3.UnitY;
@@ -281,7 +282,7 @@ public sealed class AnimationParticles
     }
 
     /// <summary>The bone's rotation without its scale (body scale).</summary>
-    private static Quaternion Rotation(Matrix4x4 m)
+    internal static Quaternion Rotation(Matrix4x4 m)
     {
         var x = Vector3.Normalize(new Vector3(m.M11, m.M12, m.M13));
         var y = Vector3.Normalize(new Vector3(m.M21, m.M22, m.M23));
@@ -295,5 +296,63 @@ public sealed class AnimationParticles
         public int Transitions = -1;
         public readonly Dictionary<int, Particle> Live = new();
         public readonly HashSet<int> Tried = new();
+    }
+}
+
+/// <summary>
+/// R-Daodan (characters.md "Melee effects"): while a fighter's <see cref="Fighter.SuperAmount"/> is above 0 (or a super
+/// shield class has its boss shield on: Mutant Muro's <c>super_glow</c>, <c>super_attractor</c>, assumed), the ONCP particles that name a bone (Konoko's <c>super_glow</c> on the pelvis, <c>super_l_hand</c> and <c>super_r_hand</c> on the
+/// fists; Muro's own) are attached to their bones: created with Start, placed every tick, sent Stop and removed when the
+/// amount reaches 0 or she dies. What they emit lives on, and how much they emit follows the amount (R-SuperParticle).
+/// </summary>
+public sealed class DaodanParticles
+{
+    private readonly Dictionary<Fighter, List<(int Bone, Particle Particle)>> _live = new();
+
+    /// <summary>Particles attached now (for tests).</summary>
+    public int Attached => _live.Values.Sum(l => l.Count);
+
+    internal void Step(ParticleWorld world, IReadOnlyList<Fighter> fighters)
+    {
+        foreach (var gone in _live.Keys.Where(f => !fighters.Contains(f)).ToList()) Release(world, gone);
+        foreach (var f in fighters)
+        {
+            if (f.SuperAmount <= 0 && !(f.Alive && f.BossShield && f.Stats.SuperShield))
+            {
+                if (_live.ContainsKey(f)) Release(world, f);
+                continue;
+            }
+            var pose = CharacterPoser.Frame(f.Controller);
+            if (!_live.TryGetValue(f, out var live))
+            {
+                _live[f] = live = new List<(int, Particle)>();
+                foreach (var entry in f.Setup.Effects.Particles.Values)
+                {
+                    if (entry.BodyPart < 0 || entry.BodyPart >= Bones.Count || world.Library.Find(entry.ClassName) is not { } cls) continue;
+                    var at = f.Shape.BoneTransform(f.Controller, pose, entry.BodyPart);
+                    if (world.Create(cls, at.Translation, AnimationParticles.Rotation(at), Vector3.Zero, f) is not { } created) continue;
+                    world.Send(created, ParticleEvent.Start);
+                    if (created.Alive) live.Add((entry.BodyPart, created));
+                }
+                continue;
+            }
+            foreach (var (bone, p) in live)
+            {
+                if (!p.Alive) continue;
+                var m = f.Shape.BoneTransform(f.Controller, pose, bone);
+                world.Place(p, m.Translation, AnimationParticles.Rotation(m));
+            }
+        }
+    }
+
+    private void Release(ParticleWorld world, Fighter f)
+    {
+        foreach (var (_, p) in _live[f])
+        {
+            if (!p.Alive) continue;
+            world.Send(p, ParticleEvent.Stop);
+            world.Kill(p, raiseDie: false);
+        }
+        _live.Remove(f);
     }
 }

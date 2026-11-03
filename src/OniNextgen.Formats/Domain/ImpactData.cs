@@ -11,6 +11,9 @@ public sealed class ImpactData
 {
     public const string DefaultMaterial = "Default";
 
+    /// <summary>The materials a blow meets at a force or boss shield and at a super shield (Mtrl; Super_Shield → Shield → Character).</summary>
+    public const string ShieldMaterial = "Shield", SuperShieldMaterial = "Super_Shield";
+
     private const int MaxChain = 32;
 
     public ImpactData(ImpactEffectTable table, IReadOnlyDictionary<string, string?> impactParents,

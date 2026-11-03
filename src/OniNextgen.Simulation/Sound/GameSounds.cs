@@ -36,7 +36,7 @@ namespace OniNextgen.Simulation;
 /// LSI; shield and cloak have none).</item>
 /// <item>Conditions (R-HealthAmbient): while the living player's health is below <see cref="Presentation.HudDial.LowHealth"/>
 /// of the maximum the low-health condition ambient loops, while it is above the maximum (a hypo overdose) the
-/// over-health one, unpositioned, in slots <see cref="ConditionSlotBase"/> + condition.</item>
+/// over-health one, while she has a force shield or a phase cloak theirs, unpositioned, in slots <see cref="ConditionSlotBase"/> + condition.</item>
 /// </list>
 /// Particle sound actions and impact sounds come through <see cref="CombatWorld.Sounds"/>; script sounds are
 /// <see cref="SoundState"/>'s.
@@ -62,7 +62,7 @@ public sealed class GameSounds : ILevelSystem
     public const int ConditionSlotBase = 900;
 
     /// <summary>The condition ambients this system drives (sound.md §7: the game settings' condition slots).</summary>
-    public const int HealthLowCondition = 0, HealthOverCondition = 1;
+    public const int HealthLowCondition = 0, HealthOverCondition = 1, ShieldCondition = 2, InvisCondition = 3;
 
     public GameSounds(LevelWorld world)
     {
@@ -113,6 +113,8 @@ public sealed class GameSounds : ILevelSystem
             bool alive = player.Alive && player.MaxHealth > 0;
             Condition(HealthLowCondition, alive && player.Health < Presentation.HudDial.LowHealth * player.MaxHealth);
             Condition(HealthOverCondition, alive && player.Health > player.MaxHealth);
+            Condition(ShieldCondition, alive && player.Inventory.Shields > 0);
+            Condition(InvisCondition, alive && player.Inventory.Cloaks > 0);
         }
         int index = 0;
         foreach (var laser in _world.System<LaserTriggers>().All)

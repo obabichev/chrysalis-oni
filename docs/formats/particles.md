@@ -397,7 +397,7 @@ its children [R-Orphans].
   line-of-sight test (none in the data) [R-BlastLOS: setting, default off]. DamageEnvironment flag ignored in 4b.
 - Victim side: ONCC `DamageFactors[DamageType]` (7 floats) is a **resistance** to StunDamage and KnockBack of that
   type, `× (1 − factor)`; 1.0 cancels; Damage itself is never reduced [W]. Konoko: MajorStun 0.5, MinorKnockdown
-  0.25. `BossShieldProtectAmount` multiplies all incoming damage (boss shield on only; milestone 5).
+  0.25. `BossShieldProtectAmount`: the share of incoming damage a boss shield takes away (hud.md §8 R-BossShield, assumed).
 
 ### 6.2 DamageType → reaction [W "Particle damage types"; mapping to combat.md §4]
 
@@ -512,7 +512,7 @@ EnableNow 3, StickToWall 2, DisableNow 2, AvoidWalls 2, EnableAtTime 2, SuperBal
 RotateX 1, AnimatePingPong 1, StopIfBreakable 1, DisableAtTime 1, StopIfSlow 1, AnimateLoop 1, RandomSwirl 1,
 AnimateRandom 1, RecalculateAll 1. Only AnimateToValue, FadeOut, ImpactEffect and MoveLine occur in every weapon.
 
-**Used in the data but not reached (milestone 7):** RotateZ 10, MoveDrift 23, SuperParticle 12, SetTextureTick 4,
+SuperParticle 12 is built (hud.md §8 R-SuperParticle). **Used in the data but not reached (milestone 7):** RotateZ 10, MoveDrift 23, SetTextureTick 4,
 GlassCharge 12, AttractGravity 3, SpiralTangent 1, KillBeyondPoint 1. **Never used by any class:**
 AnimateAccelerated, ChangeClass, ExplodeLastEmitted, XXSoundVolume, XXXCreateDecal, RandomTextureFrame,
 EnableAbove, EnableBelow, FloatAbovePlayer, StopLink, CheckLink, BreakLink. Not reached emitter kinds: Rate
