@@ -333,4 +333,28 @@ public class AiDataRealDataTests
             Assert.True(new Vector2(head.X, head.Z).Length() <= 3, $"{set}: head bone {head} off the feet axis");
         }
     }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Shot_particles_carry_their_ai_dodge_and_alert_radii()
+    {
+        // Every class in each weapon's shot slots' emitter trees with an AI radius, dodge/alert. w1 and w2, what the
+        // enemies of levels 1–3 mostly carry, have none: against them only the firing spread is a threat.
+        var sets = new List<string>();
+        foreach (var (_, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var armory = Armory.Load(data);
+            string Tree(string name, int depth, HashSet<string> seen)
+            {
+                if (depth > 5 || !seen.Add(name) || armory.Particles.Find(name) is not { } c) return "";
+                string here = c.Data.AIDodgeRadius > 0 || c.Data.AIAlertRadius > 0 ? $"{name} {c.Data.AIDodgeRadius:0.##}/{c.Data.AIAlertRadius:0.##}; " : "";
+                return here + string.Concat(c.Data.Emitters.Select(em => Tree(em.ClassName, depth + 1, seen)));
+            }
+            sets.Add(string.Join(", ", new[] { "w1_tap", "w2_sap", "w3_phr", "w4_psm", "w5_sbg", "w6_vdg", "w7_scc", "w8_mbo", "w9_scr", "w10_sni", "w11_ba1" }.Where(n => armory.Find(n) is not null).Select(name =>
+                name + ": " + string.Concat(armory.Find(name)!.Data.Slots.Where(sl => sl.IsShot).Select(sl => Tree(sl.ClassName, 0, new HashSet<string>()))))));
+        }
+        Assert.Equal(sets[0], sets[^1]);   // AE = vanilla
+        Assert.Equal("w1_tap: , w2_sap: , w3_phr: w3_phr_p01 20/50; , w4_psm: w4_psm_p01a 20/50; , w5_sbg: w5_sbg_p01 35/20; , w6_vdg: w6_vdg_p01 0/40; , "
+            + "w7_scc: w7_scc_p01 20/60; , w8_mbo: w8_mbo_p01 0/50; , w9_scr: w9_scr_e02 40/90; w9_scr_p01 60/100; , w10_sni: w10_sni_p01 40/60; , w11_ba1: w11_ba1_p01 25/70; ", sets[0]);
+    }
 }

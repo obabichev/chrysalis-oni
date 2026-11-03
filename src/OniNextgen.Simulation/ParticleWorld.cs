@@ -36,7 +36,7 @@ public sealed class ParticleWorld
     /// <summary>Lifetimes converted from seconds are not exact (0.1 s = 6.0000001 ticks): this little left counts as none.</summary>
     private const float LifeEpsilon = 1e-3f;
 
-    private readonly List<Particle> _particles = new();
+    private readonly List<Particle> _particles = new(), _withAiRadius = new();
     private readonly List<string> _warnings;
     private int _live, _depth, _nextId = 1;
     private bool _stepping, _stopList;
@@ -55,6 +55,12 @@ public sealed class ParticleWorld
 
     /// <summary>Every particle in creation order (during a step also the ones killed in it).</summary>
     public IReadOnlyList<Particle> Particles => _particles;
+
+    /// <summary>
+    /// The live non-slot particles whose class has an AIDodgeRadius or AIAlertRadius, in creation order: what every AI
+    /// asks about every tick (R-Dodge), among the far more numerous effects.
+    /// </summary>
+    public IReadOnlyList<Particle> WithAiRadius => _withAiRadius;
 
     /// <summary>Creations refused by the particle cap (R-ParticleCap).</summary>
     public int Dropped { get; private set; }
@@ -108,6 +114,7 @@ public sealed class ParticleWorld
         Created++;
         _live++;
         _particles.Add(p);
+        if (!slot && (p.Class.Data.AIDodgeRadius > 0 || p.Class.Data.AIAlertRadius > 0)) _withAiRadius.Add(p);
         p.Parent = parent;
         p.StartSweepAt = parent?.SweepOrigin;   // R-MuzzleSweep: a slot's shot sweeps its first tick from the grip
         p.Shooter = parent is not null ? parent.Shooter : owner;
@@ -178,7 +185,11 @@ public sealed class ParticleWorld
         StopAmbient(particle);
         particle.Alive = false;
         _live--;
-        if (!_stepping) _particles.Remove(particle);
+        if (!_stepping)
+        {
+            _particles.Remove(particle);
+            _withAiRadius.Remove(particle);
+        }
     }
 
     /// <summary>The particle's ambient sound stops (EndAmbientSound, a new AmbientSound, its death).</summary>
@@ -219,6 +230,7 @@ public sealed class ParticleWorld
     {
         foreach (var p in _particles) p.Alive = false;
         _particles.Clear();
+        _withAiRadius.Clear();
         _live = 0;
     }
 
@@ -242,6 +254,7 @@ public sealed class ParticleWorld
             if (_particles[i].Alive) StepParticle(_particles[i]);
         _stepping = false;
         _particles.RemoveAll(p => !p.Alive);
+        _withAiRadius.RemoveAll(p => !p.Alive);
     }
 
     private void StepParticle(Particle p)

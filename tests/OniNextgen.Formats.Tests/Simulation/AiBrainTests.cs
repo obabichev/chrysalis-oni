@@ -398,11 +398,11 @@ public class AiBrainTests
         Run(heard, guard, 900 + 3600 + AiBrain.LookAroundTicks);
         Assert.Equal((AiState.Job, 0), (heard.State, runs));
 
-        // Seen: the fight is lost after 180 ticks unseen, the pursuit forgets her, and it runs for the alarm.
+        // Seen: the fight is lost after 180 ticks unseen and the class's LostContactDelay [L], the pursuit forgets her, and it runs for the alarm.
         var (seen, guard2, konoko2, _) = Setup(Profile(lost: CharacterLostBehavior.FindAlarm));
         seen.StartAlarm = () => ++runs > 0;
         seen.See(konoko2, Sighting.Sight, true);
-        Run(seen, guard2, 181);
+        Run(seen, guard2, 181 + OnccAi.Default.LostContactDelay);
         Assert.Equal((AiState.Pursuit, CharacterPursuit.GoTo), (seen.State, seen.Mode));
         Arrive(seen, guard2);
         Run(seen, guard2, 900 + 3600 + AiBrain.LookAroundTicks);
@@ -427,8 +427,8 @@ public class AiBrainTests
     [Fact]
     public void Combat_ends_180_ticks_unseen_and_pursues_the_targets_actual_position()
     {
-        // D9 [L]: in combat the target's position is tracked; 180 ticks unseen the contact is no longer definite, the
-        // alert drops to high and the pursuit goes to where she actually is.
+        // D9 [L]: in combat the target's position is tracked; 180 ticks unseen the contact is no longer definite; after the
+        // class's LostContactDelay the alert drops to high and the pursuit goes to where she actually is.
         var (brain, guard, konoko, _) = Setup();
         brain.See(konoko, Sighting.Sight, true);
         Run(brain, guard, 100);
@@ -436,6 +436,7 @@ public class AiBrainTests
         konoko.Controller.Teleport(hiding);
         Run(brain, guard, 79);
         Assert.Equal(AiState.Combat, brain.State);
+        Assert.Equal("lost contact", Run(brain, guard, OnccAi.Default.LostContactDelay).Activity);
         var d = Run(brain, guard, 1);
         Assert.Equal((AiState.Pursuit, CharacterPursuit.GoTo, CharacterAlert.High), (brain.State, brain.Mode, brain.Alert.Level));
         Assert.Equal(hiding, d.MoveTo);
@@ -509,7 +510,7 @@ public class AiBrainTests
         Assert.Equal(AiAwareness.Suspicious, brain.Awareness);
         brain.See(konoko, Sighting.Sight, true);
         Assert.Equal(AiAwareness.Alerted, brain.Awareness);
-        Run(brain, guard, 180);
+        Run(brain, guard, 180 + OnccAi.Default.LostContactDelay);   // the original's delay [L]
         Assert.Equal((AiState.Pursuit, AiAwareness.Suspicious), (brain.State, brain.Awareness));
     }
 
@@ -652,7 +653,7 @@ public class AiBrainTests
         Run(brain, guard, 100);
         var hiding = new Vector3(80, 0, -40);
         target.Controller.Teleport(hiding);
-        Run(brain, guard, 180);
+        Run(brain, guard, 180 + OnccAi.Default.LostContactDelay);   // the original's delay [L]
         Assert.Equal((AiState.Pursuit, CharacterPursuit.GoTo), (brain.State, brain.Mode));
         Assert.Equal(hiding, brain.Think(guard, false, false).MoveTo);
     }

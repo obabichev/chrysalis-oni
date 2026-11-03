@@ -143,3 +143,34 @@ goto character Ambush_Striker_1
 console ai2_attack Ambush_Striker_1 0
 wait thrown 0 within 1200                # she faces it, and gets up when knocked down (a low kick)
 console chr_delete Ambush_Striker_1
+
+stage gunman: a striker shoots, runs dry and goes on without a gun
+# Milestone 5b-4. WH_Striker_D (striker_easy_1, CMBT 0 Stand_and_Fire, a plasma rifle w3_phr with 10 cells and no
+# spare): it holds and fires until the rifle is empty, then the no-gun chain (its 30 % gun roll, else hand to hand)
+input wait:180t,forward:3t,wait:120t     # the throw plays out and she gets up (lying behind a crate she is not seen)
+console ai2_spawn WH_Striker_D
+goto character WH_Striker_D
+input back:90t
+console ai2_attack WH_Striker_D 0
+wait gun WH_Striker_D armed within 10
+wait gun WH_Striker_D shoot within 30
+wait gun WH_Striker_D fired within 600
+wait gun WH_Striker_D nogun within 3000
+console chr_delete WH_Striker_D
+
+stage charger: a Pursuit striker charges and reloads
+# Alarm_Bay4_Striker_1 (striker_easy_1, CMBT 6 Pursuit: FiringCharge outside the short band; w2_sap at 10 %: 3
+# rounds, and one spare clip): it empties the magazine and reloads, and charges where she stands beyond its short band
+input wait:180t,forward:3t,wait:120t
+console ai2_spawn Alarm_Bay4_Striker_1
+# passive while she steps back: it would see and shoot her at once
+console ai2_passive Alarm_Bay4_Striker_1 1
+goto character Alarm_Bay4_Striker_1
+input back:150t
+console ai2_passive Alarm_Bay4_Striker_1 0
+console ai2_attack Alarm_Bay4_Striker_1 0
+wait gun Alarm_Bay4_Striker_1 fired within 600
+wait gun Alarm_Bay4_Striker_1 reloaded within 1800
+wait gun Alarm_Bay4_Striker_1 charge within 300
+wait gun Alarm_Bay4_Striker_1 fired within 300
+console chr_delete Alarm_Bay4_Striker_1

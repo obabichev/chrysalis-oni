@@ -35,7 +35,7 @@ public sealed record SparringSettings
 /// (R-AIWeapon, docs/formats/weapons.md §6.2): it keeps the weapon's shooting band, aims with lead and its class's skill
 /// error, pulls the trigger in bursts with the skill's delays, reloads, and fights hand to hand up close, without ammo,
 /// or for the switcher weapons' fight timer; unarmed it picks up a gun it stands next to. Deterministic: its choices
-/// come from a seeded random generator.
+/// come from a seeded random generator; its armed part is a <see cref="GunAi"/> on the same generator (5b-4).
 /// </summary>
 public sealed class SparringBrain : IBrain
 {
@@ -47,23 +47,21 @@ public sealed class SparringBrain : IBrain
         new[] { T.Run, T.StandingTurnLeft, T.StandingTurnRight, T.RunBackwards, T.Kick, T.GetupKickBack, T.Punch };
 
     /// <summary>Automatic weapons whose shot delay is at most this (w1, w2, w4) fire bursts of 1 to <see cref="MaxBurst"/> shots per pull.</summary>
-    public const int BurstShotDelay = 15;
+    public const int BurstShotDelay = GunAi.BurstShotDelay;
 
-    public const int MaxBurst = 3;
+    public const int MaxBurst = GunAi.MaxBurst;
 
     private readonly Random _random;
     private readonly Queue<(int Tick, bool Kick, MoveDirection Direction, bool Crouch)> _presses = new();
     private int _nextAttack, _guardUntil, _getUpAt = -1, _stepUntil, _judged = -1;
     private MoveDirection _step;
-    private int _nextPull, _burstShots, _burstFired, _switchUntil;
-    private bool _firing, _reloadPressed, _pickUpPressed;
-    private float _error;
-    private Fighter? _groupTarget;
+    private readonly GunAi _gun;
 
     public SparringBrain(SparringSettings? settings = null)
     {
         Settings = settings ?? new SparringSettings();
         _random = new Random(Settings.Seed);
+        _gun = new GunAi(GunSettings.Normal, _random);
     }
 
     public SparringSettings Settings { get; set; }
@@ -94,7 +92,7 @@ public sealed class SparringBrain : IBrain
     public CombatIntent Think(CombatWorld world, Fighter self)
     {
         var intent = Decide(world, self);
-        if (self.Armed && world.Tick < _switchUntil) Activity = "melee (switcher)";
+        if (self.Armed && _gun.Switching(world.Tick)) Activity = "melee (switcher)";
         return intent;
     }
 
@@ -111,7 +109,7 @@ public sealed class SparringBrain : IBrain
         if (target is null)
         {
             Activity = "idle";
-            EndGroup();
+            _gun.EndGroup();
             return CombatIntent.None;
         }
         if (Settings.Passive)
@@ -119,7 +117,9 @@ public sealed class SparringBrain : IBrain
             Activity = "guarding (passive)";
             return Stand(target);
         }
-        return Shoot(self, target, Vector2.Distance(self.Ground, target.Ground), world.Tick);
+        var shot = _gun.Hold(self, target, world.Tick);
+        if (shot is not null) Activity = _gun.Activity;
+        return shot;
     }
 
     private CombatIntent Decide(CombatWorld world, Fighter self)
@@ -128,15 +128,19 @@ public sealed class SparringBrain : IBrain
         var target = Opponent(world, self);
         if (Reactions.StanceOf(self.Controller) == Stance.Fallen)
         {
-            EndGroup();
+            _gun.EndGroup();
             return GetUp(world, self, target);
         }
         _getUpAt = -1;
-        if (!Settings.Passive && GetGun(world, self) is { } pickUp) return pickUp;
+        if (!Settings.Passive && _gun.PickUpInReach(world, self) is { } pickUp)
+        {
+            Activity = _gun.Activity;
+            return pickUp;
+        }
         if (target is null)
         {
             Activity = "idle";
-            EndGroup();
+            _gun.EndGroup();
             return CombatIntent.None;
         }
         float distance = Vector2.Distance(self.Ground, target.Ground);
@@ -151,8 +155,12 @@ public sealed class SparringBrain : IBrain
             var (_, kick, direction, crouch) = _presses.Dequeue();
             return new CombatIntent(new MovementIntent(Toward(self, direction), Crouch: crouch), !kick, kick, target);
         }
-        if (self.Armed && Shoot(self, target, distance, tick) is { } shot) return shot;
-        EndGroup();
+        if (self.Armed && _gun.Hold(self, target, tick) is { } shot)
+        {
+            Activity = _gun.Activity;
+            return shot;
+        }
+        _gun.EndGroup();
         if (tick < _guardUntil) return Guard(target);
         // Each of the opponent's attacks gets one decision: guard against it, or carry on.
         if (Threatened(self, target, distance) && _judged != target.Controller.Transitions)
@@ -199,175 +207,9 @@ public sealed class SparringBrain : IBrain
         return new CombatIntent(new MovementIntent(Toward(self, _step)), Target: target);
     }
 
-    /// <summary>
-    /// R-AIWeapon with a drawn weapon (firing mode 0, the class's skill for it). Null: fight hand to hand this tick
-    /// (the switcher's fight timer runs, the weapon is empty without a spare, or the opponent is inside the minimum
-    /// distance within one of its attacks' reach).
-    /// </summary>
-    private CombatIntent? Shoot(Fighter self, Fighter target, float distance, int tick)
-    {
-        var weapon = self.Weapon!;
-        var data = weapon.Class.Data;
-        var mode = data.FiringModes[0];
-        var skill = self.Setup.Shooter.SkillFor(mode);
-        self.Inaccuracy = skill.ShootingInaccuracyMultiplier;
-        // Stun/KnockdownSwitcher: on a stunned or knocked-down opponent it fights hand to hand for the fight timer.
-        if (tick >= _switchUntil && mode.FightTimer > 0 && Switches(data.Flags, target)) _switchUntil = tick + (int)mode.FightTimer;
-        if (tick < _switchUntil) return null;
-        var aim = new CombatIntent(MovementIntent.None, Target: target, AimPoint: Predicted(self, target, weapon));
-        if (self.Reloading)
-        {
-            Activity = "reload";
-            EndGroup();
-            return aim;
-        }
-        if (weapon.Empty)
-        {
-            if (!weapon.CanReload(self.Inventory.Spares(weapon.Class.UsesCells))) return null;
-            Activity = "reload";
-            EndGroup();
-            _reloadPressed = !_reloadPressed;   // a press, then a release, until the reload begins
-            return aim with { Reload = _reloadPressed };
-        }
-        float near = mode.MinShootingDistance / 2;
-        float far = mode.MaxShootingDistance > 0 ? mode.MaxShootingDistance : float.PositiveInfinity;
-        if (distance < near)
-        {
-            if (Options(self).Any(o => o.Reach > 0 && distance <= o.Reach)) return null;
-            Activity = "keep distance";
-            EndGroup();
-            return aim with { Move = new MovementIntent(Toward(self, MoveDirection.Back)) };
-        }
-        if (distance > far)
-        {
-            Activity = "close in";
-            EndGroup();
-            return aim with { Move = new MovementIntent(Toward(self, MoveDirection.Forward), Sprint: distance > far + 60) };
-        }
-        return Pull(self, target, weapon, skill, mode, aim, tick);
-    }
-
-    /// <summary>
-    /// In the band: a pull starts when the wait is over, the weapon is ready and she faces the opponent; an automatic
-    /// weapon with a short shot delay holds the trigger for a burst of 1–3 shots, any other is pressed for one tick.
-    /// After each pull the group error shrinks by ShotGroupDecay and the next pull waits MinShotDelay…MaxShotDelay ticks.
-    /// </summary>
-    private CombatIntent Pull(Fighter self, Fighter target, Weapon weapon, OnccWeaponSkill skill, OnwcFiringMode mode, CombatIntent aim, int tick)
-    {
-        var data = weapon.Class.Data;
-        if (target != _groupTarget)
-        {
-            // A new shot group: the error starts at ShotGroupError, a fraction of the mode's MaxInaccuracyAngle.
-            _groupTarget = target;
-            _error = skill.ShotGroupError * mode.MaxInaccuracyAngle * MathF.PI / 180;
-            _firing = false;
-        }
-        bool automatic = (data.Flags & WeaponFlags.Automatic) != 0;
-        if (_firing)
-        {
-            _burstFired += self.LastFire.Shots;
-            if (automatic && _burstFired < _burstShots && !weapon.Empty)
-            {
-                Activity = "fire";
-                return aim with { Fire = true, AimPoint = AimPoint(self, target, weapon, skill, _error, _random) };
-            }
-            _firing = false;
-            _error *= 1 - Math.Clamp(skill.ShotGroupDecay, 0, 1);
-            int wait = skill.MinShotDelay + _random.Next(Math.Max(1, skill.MaxShotDelay - skill.MinShotDelay + 1));
-            _nextPull = tick + Math.Max(1, wait);
-            Activity = "aim";
-            return aim;
-        }
-        Activity = "aim";
-        if (tick < _nextPull || weapon.Phase != WeaponPhase.Ready || self.BearingTo(target) > Weapon.MaxAimTurn) return aim;
-        int delay = data.Slots.Where(s => s.IsShot && s.TriggeredBy != 1).Select(s => (int)s.ShotDelay).DefaultIfEmpty(0).Min();
-        _burstShots = automatic && delay <= BurstShotDelay ? 1 + _random.Next(MaxBurst) : 1;
-        _burstFired = 0;
-        _firing = true;
-        Activity = "fire";
-        return aim with { Fire = true, AimPoint = AimPoint(self, target, weapon, skill, _error, _random) };
-    }
-
-    /// <summary>The shot group ends (another activity, a reload, a new opponent): the next pull starts a new one.</summary>
-    private void EndGroup()
-    {
-        _groupTarget = null;
-        _firing = false;
-    }
-
-    /// <summary>StunSwitcher on a stunned opponent, KnockdownSwitcher on one lying down.</summary>
-    private static bool Switches(WeaponFlags flags, Fighter target)
-    {
-        var c = target.Controller;
-        bool stunned = c.Animation.Type == T.Stun || c.State == S.Stunned;
-        return (flags & WeaponFlags.StunSwitcher) != 0 && stunned
-               || (flags & WeaponFlags.KnockdownSwitcher) != 0 && Reactions.StanceOf(c) == Stance.Fallen;
-    }
-
-    /// <summary>
-    /// Unarmed next to a weapon lying in reach (its own dropped gun or another), and it is the nearest item: it picks it
-    /// up (a press, then a release; never during a NoAIPickup animation such as the run slides). It does not walk to guns.
-    /// </summary>
-    private CombatIntent? GetGun(CombatWorld world, Fighter self)
-    {
-        if (self.PickingUp)
-        {
-            Activity = "get gun";
-            return CombatIntent.None;
-        }
-        if (self.Weapon is not null || self.Controller.Animation.Has(AnimationFlags.NoAIPickup)
-            || Pickups.Nearest(world, self) is not { Weapon: not null })
-        {
-            _pickUpPressed = false;
-            return null;
-        }
-        Activity = "get gun";
-        _pickUpPressed = !_pickUpPressed;
-        return new CombatIntent(MovementIntent.None, PickUp: _pickUpPressed);
-    }
-
-    /// <summary>
-    /// Where the AI aims before its error: the opponent's chest where it will be when the shot arrives (its last
-    /// horizontal velocity × the flight time at the mode's ProjectileSpeed, else PredictionSpeed, u/s; × the class's
-    /// PredictAmount), raised by the drop of a ProjectileGravity shot (½ · g · gravity · t², g = the particles' gravity).
-    /// </summary>
-    private static Vector3 Predicted(Fighter self, Fighter target, Weapon weapon)
-    {
-        var mode = weapon.Class.Data.FiringModes[0];
-        var from = self.Grip().Translation;
-        var chest = target.HitSpheres()[(int)Bone.Chest].Center;
-        float speed = (mode.ProjectileSpeed > 0 ? mode.ProjectileSpeed : mode.PredictionSpeed) / 60f;
-        float ticks = speed > 0 ? Vector3.Distance(from, chest) / speed : 0;
-        var v = target.Controller.Velocity * self.Setup.Shooter.Targeting.PredictAmount;
-        var point = chest + new Vector3(v.X, 0, v.Y) * ticks;
-        if (mode.ProjectileGravity > 0) point.Y += 0.5f * self.World.Settings.ParticleGravity * mode.ProjectileGravity * ticks * ticks;
-        return point;
-    }
-
-    /// <summary>
-    /// R-AIWeapon's aim point for one pull (public for the tests): the predicted chest (<see cref="Predicted"/>) (the
-    /// skill's RecoilCompensation scales the recoil itself, R-Recoil), then missed by an angle of BestAimingAngle + <paramref name="error"/>
-    /// (radians; a uniform point of that cone's disc across the line of fire) and by the mode's fire-spread width
-    /// (uniform sideways, units). <paramref name="random"/> is the brain's own generator (R-Draw).
-    /// </summary>
-    public static Vector3 AimPoint(Fighter self, Fighter target, Weapon weapon, OnccWeaponSkill skill, float error, Random random)
-    {
-        var mode = weapon.Class.Data.FiringModes[0];
-        var from = self.Grip().Translation;
-        var point = Predicted(self, target, weapon);
-        var line = point - from;
-        float range = line.Length();
-        if (range < 1e-4f) return point;
-        var forward = line / range;
-        var side = Vector3.Cross(Vector3.UnitY, forward);
-        side = side.LengthSquared() > 1e-8f ? Vector3.Normalize(side) : Vector3.UnitX;
-        var up = Vector3.Cross(forward, side);
-        float miss = range * MathF.Tan(Math.Clamp(skill.BestAimingAngle + error, 0, 1.5f));
-        float r = miss * MathF.Sqrt((float)random.NextDouble()), a = 2 * MathF.PI * (float)random.NextDouble();
-        point += side * (r * MathF.Cos(a)) + up * (r * MathF.Sin(a));
-        point += side * (((float)random.NextDouble() - 0.5f) * mode.SpreadWidth);
-        return point;
-    }
+    /// <summary>R-AIWeapon's aim point for one pull (public for the tests): forwards to <see cref="GunAi.AimPoint"/>.</summary>
+    public static Vector3 AimPoint(Fighter self, Fighter target, Weapon weapon, OnccWeaponSkill skill, float error, Random random) =>
+        GunAi.AimPoint(self, target, weapon, skill, error, random);
 
     private float BlockChance => 0.25f + 0.5f * (1 - Math.Clamp(Settings.Aggression, 0, 1));
 
@@ -393,7 +235,7 @@ public sealed class SparringBrain : IBrain
     }
 
     /// <summary>A world direction for a facing-relative one.</summary>
-    private static Vector2 Toward(Fighter self, MoveDirection direction)
+    internal static Vector2 Toward(Fighter self, MoveDirection direction)
     {
         float angle = self.Facing + direction switch
         {

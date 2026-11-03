@@ -161,7 +161,8 @@ and *Play*) and switches to the Characters mode:
     contact and clock, then its route line; milestone 5b-2: each AI's route from its feet through its grid waypoints
     and the rooms' crossings to the goal, cyan while walking, yellow waiting for a door, orange yielding, grey queued
     for the search budget, magenta walking straight, and a red cross at a goal it found no route to; milestone 5b-3: the
-    melee line while it fights hand to hand).
+    melee line while it fights hand to hand; milestone 5b-4: the gun line, `gun pistol 7/10 · Shoot · aim · pulls 3 ·
+    dodges 0`).
   - Space: jump (tap for a short jump, hold for higher; no steering in the air).
   - F8: free camera and back (Konoko waits). F9: collision view (green edges of the collision triangles) with the
     trigger-volume boxes.
@@ -254,7 +255,9 @@ its techniques, blocks and dodges). Ranges: `--range=CLASS --weapon=NAME` (impli
 gives Konoko the weapon (one shot short of full, 3 spares) and spawns an armed partner of CLASS 40 units ahead with
 the same weapon (`--partner-weapon=NAME` for another, `--partners=N` for up to 8); with `--input` (actions also `fire`,
 `fire2`, `reload`, `swap` = Q, `drop` = E; `punch` is F) the partners hold their fire until she has reloaded and fired,
-the camera aims at the nearest partner, and the run prints a range-check line and exits 0 or 7.
+the camera aims at the nearest partner, and the run prints a range-check line and exits 0 or 7. `--range-ai=CLASS:CMBT`
+is that with one partner driven by the gun AI and that CMBT profile (`range-ai level …`, which also counts its pulls,
+dodges and ticks per combat mode); `scripts/range-check.sh` runs four per set.
 `--freeze-orbit=yaw,pitch,distance` moves the camera around Konoko when a scripted run freezes for its `--screenshot`
 (a side view of a range). Unattended runs give up after 180 s.
 Level scripts (milestone 5a): `--no-scripts` plays without the level's scripts (nobody spawns, triggers are inert,

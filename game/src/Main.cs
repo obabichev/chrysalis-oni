@@ -682,7 +682,7 @@ public partial class Main : Node3D
                 Fail("--range needs --weapon=NAME");
                 return;
             }
-            _play.StartRange(range, weapon, _args.PartnerWeapon, _args.Partners);
+            _play.StartRange(range, weapon, _args.PartnerWeapon, _args.Partners, _args.RangeAiCombat);
         }
         _play.Playthrough = _playthrough;
         _play.ScriptedLook = fromArgs && _args.Look is [var lookX, var lookY] ? new Vector2(lookX, lookY) : null;
@@ -1429,8 +1429,9 @@ public partial class Main : Node3D
         if (_play.Range is { } range)
         {
             bool windowed = fps is not null;
-            GD.Print($"range level {_levelNumber} '{_play.Setup?.Character.ClassName}' {_args.Weapon} vs {_args.Partners} × " +
-                     $"'{_args.Range}' {_args.PartnerWeapon ?? _args.Weapon}: {range.Summary(windowed)}");
+            string kind = _args.RangeAiCombat is null ? "range" : "range-ai";
+            GD.Print($"{kind} level {_levelNumber} '{_play.Setup?.Character.ClassName}' {_args.Weapon} vs {_args.Partners} × " +
+                     $"'{_args.Range}' {_play.RangePartnerWeapon ?? _args.PartnerWeapon ?? _args.Weapon}{range.AiCombatName}: {range.Summary(windowed)}");
             GetTree().Quit(range.Failures(windowed).Count == 0 ? 0 : 7);
             return;
         }

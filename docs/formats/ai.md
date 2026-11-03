@@ -273,6 +273,11 @@ position, so a fight draws everyone within earshot.
 
 ### 2.4 As built: the whole of 5b-1 [L, D]
 
+(5b-4: the ai-check gains gun stages: level 1 `gunman`, `charger`, level 2 `charge`, level 3 from save point 2 `crossfire`, `dodge`, with the playthrough's `wait gun CHARACTER
+KEYWORD` and `hold CHARACTER friendlyfire none for TICKS`, and `alarm` as an awareness keyword; each gunman leaving the world
+prints `gunstat <name> pulls P shots S hits H damage D dodges D alarms A mode M`, and any AI shot that hurts a friend
+`friendlyfire <shooter> <victim>`.)
+
 - **Order.** `LevelPhase.Perception` runs after the input filters (`InputLock`, `ai2_takecontrol`) and before the
   brains think: the noise channel hands over the noises made since the previous Perception phase, then `AiSystem` runs
   each AI as §2.3 says. A noise, hit or shot of tick T is perceived on tick T+1.
@@ -332,7 +337,7 @@ its alert starts decaying from where it is.
 |---|---|---|---|---|---|---|
 | `ai2_spawn`, `ai2_dopath`, `ai2_setjobstate`, `ai2_passive`, `ai2_allpassive`, `ai2_setmovementmode`, `ai2_makeignoreplayer`, `ai2_takecontrol` | ✓ | ✓ | ✓ | ✓ | `scripted-characters.md` | done (5a) |
 | `ai2_attack c t` | 4 | 4 | 8 | 1 | definite "forced target" contact on t: no startle, combat at once, t preferred over everyone | done (5b-1: `AiBrain.Force`) |
-| `ai2_doalarm c [id]` | 6 | 2 | 1 | 0 | alarm state (§4.4) | stand-in: a routed run, the console by path (5b-2, §4.4); the alarm state proper is 5b-4 |
+| `ai2_doalarm c [id]` | 6 | 2 | 1 | 0 | alarm state (§4.4) | done (5b-4, §4.4): a routed run, the console by path, the alarm state |
 | `ai2_tripalarm group [c]` | 0 | 3 (2 valid) | 0 | 0 | every AI in that alarm group gets an alarm contact on c (default the player) | done (5b-1: `AiSystem.TripAlarm`) |
 | `ai2_setalert c level` | 0 | 0 | 3 | 0 | set alert (`high` in L3) | done (5b-1) |
 | `ai2_movetoflag c flag [setfacing]` | 0 | 0 | 2 | 1 | path to the flag (used on the player under `ai2_takecontrol`) | done (5b-2: a routed one-point errand; the player under the takeover) |
@@ -441,25 +446,84 @@ reload) the AI first rolls GoForGunChance once per combat: on success it looks f
 and goes for it; otherwise its no-gun behaviour: melee (weight 0.8), retreat 100–1000 units, or run for an alarm.
 So an **unarmed thug** goes hand to hand, and might detour for a dropped gun.
 
+**As built (5b-4, `GunSearch`, `ScriptedBrain.NoGun`; rulings "The no-gun chain", "Retreat", "Scripts").** The roll is
+made once per combat on the AI's gun generator. A success takes the nearest usable weapon lying in the world: landed,
+not gone, not claimed by another AI, not a BarabbasWeapon, not empty unless it has a spare of the kind, within 200 units
+**by route** (straight without navigation; weapons nearer than the 30 above count too, a gun at its feet left unused
+being an obvious flaw). It claims the gun, runs to it (errand `getgun`, to within 6 units) and presses pickup in
+reach; an empty gun in hand is swapped (R-Pickup). The run ends when the gun is gone or no longer usable, on a path
+error (logged `nopath <character> getgun #1`) or after 600 ticks (ours), and the claim is released then, and whenever
+the AI leaves combat, dies, turns passive or leaves the world; losing sight of its target does not end the run, and the roll
+stays made while it is still that combat. It takes the gun it ran to, not whatever lies nearer. A knocked-down runner gets up by the melee body and runs on. Otherwise
+its no-gun behaviour: Melee; Retreat: legs of 100 units straight away from the target (else ±45°, else ±90°, walkable
+by `MeleeGround`; errand `retreat`) while the target is within the medium range, facing it beyond, at most 1000 units in
+all, and hand to hand at the end or when cornered [our reading]; RunForAlarm: an alarm run (§4.4), hand to hand when no
+console is ready. RunPickupChance: without a usable gun, running by an errand past a usable unclaimed weapon in reach,
+once per weapon item, it presses pickup (never in a NoAIPickup animation). The CHAR out-of-ammo script runs once per
+life the first time its drawn gun is empty without a spare to reload it.
+
 Gun handling beyond 4b's R-AIWeapon: before shooting it wants clear environment LOS and no friend in the line of
 fire (4-unit radius, 8 high); a startled first shot misses wide (StartleMissAngle/Distance); difficulty multiplies
-inaccuracy (easy 1.2, normal 1, hard 0.6) [D]. Reload when empty; the out-of-ammo script fires once. Target
+inaccuracy (easy 1.2, normal 1, hard 0.6) [D]. As built (5b-4, `GunSafety`, `GunAi`): the line to the predicted chest and the line to the pull's drawn aim point must both be clear; a blocked held burst ends its pull with the class's wait. Reload when empty; the out-of-ammo script fires once. Target
 switching: a nearer, more threatening contact (closer than 0.8 × current, or the current one not hit for 150
 ticks) takes over; a gunman that is attacking it in melee is preferred for 90 ticks.
 
-**The combat body (as built 5b-3, `ScriptedBrain`, `MeleeSwitch`; ruling "Melee switch").** Every 5 ticks (and at
-once for a new target) the AI decides whether it fights hand to hand: the distance's band (short below the profile's
-short range, medium below its medium range, else long; the retreat variants are not told apart) is Melee (CMBT 14's
-short band); or the melee switch says so — always; if punched: its combat target landed a melee hit on it (damage > 0)
-within the last 240 ticks of its clock; at short range: in the short band; at medium range: in the short or medium
-band; never for "never" and the unused "if an attack opportunity" (its name in the original is "---") [L]; or it has
-no usable gun (none drawn, or empty without a spare to reload) and its no-gun behaviour is Melee. The original asks
-the switch of an armed AI only when it stands too close to shoot and of an unarmed one before it looks for a gun [L];
-until 5b-4 the switch is asked always, GoForGunChance is not rolled, and the no-gun behaviours Retreat and
-RunForAlarm also fight hand to hand, logged once per AI as `melee-interim <character> <behaviour>`. Not hand to hand,
-an armed AI keeps 4b's R-AIWeapon (`SparringBrain.ThinkArmed`); where that would fight hand to hand (inside the
-minimum distance within an attack's reach, empty without a spare, a switcher weapon's fight timer) the melee body
-takes over for the tick. Hand to hand, beyond 40 units or without a clear line (R-ClearLine) it closes in by a route
+**A target that turns friendly (as built 5b-4, `ScriptedBrain.DropFriendlyTarget`; ours).** A `chr_changeteam` that leaves
+its target no longer hostile either way drops it the same tick (the contact is forgotten, the trigger released), unless
+the target is forced or hurt the AI and is not friendly (a neutral it fights back).
+
+**Too close to shoot.** The original's rule [L]: inside the weapon's minimum distance (MinShootingDistance/2). Ours
+(`GunAi.TooClose`, ruling "tooClose uses contact distance"): inside that, or within body contact + 1 unit
+(`GunAi.ContactMargin`; contact is the two capsule radii, 7 units). Our 3.5-unit radius is not from the data and keeps
+bodies 7 apart, outside the 6-unit minimum of w1, w2 and w8, so the literal rule would never let an AI with one of those
+be punched into melee. Measured on the synthetic set: a jab from up to 8 units leaves them at most 7.7 apart at the next
+check; a jab from 9 to 11 leaves 8.6 to 10.6, and that AI keeps shooting.
+
+**At a ledge (as built 5b-4; ours).** R-AIWeapon's close-in walked straight ahead (4b: sparring on flat floors only). A scripted AI
+beyond its weapon's maximum comes by a route, and without one stands and aims; keeping its distance (shooting back and making sure too),
+and the range partner's steps, stop where `MeleeGround` refuses the next 10 units. A straight charge (within 40 units) has no such check: only a profile charging in
+its short band reaches it, and none in the data does.
+
+**A friend beside the line (as built 5b-4; ours).** Measured (Task 11, `GunScenarioTests`): w2's shots leave in a cone of 4° + 1° ×
+the class's inaccuracy (3 for striker_easy_1), so a shot aimed outside the 4 units [L] still hit a friend walking back and forth at
+half the distance (3 hits in 143 pulls). A pull also keeps the cone's width at the friend's distance clear, up to 4 units more
+(`GunSafety.ConeMarginMax`): none in 128 pulls, held for 520 of 1800 ticks. Beyond the cap a far friend beside the target can still
+take a stray; a friend that walks into a shot in flight too (level 2's Recep, measured).
+
+**Measured (5b-4 Task 11, AE = vanilla).** Level 3's real classes on a flat floor: striker_easy_1's w2_sap aim miss at 150 units 4.23
+(easy) / 3.55 (normal) / 2.20 (hard) units; hits on her over 20 runs of 900 ticks 509 / 585 / 595. From 300 units a CMBT 6 Pursuit
+striker ends 63 units away, a CMBT 2 Shoot_and_Fight one 194. In level 3 itself a Konoko standing still at Normal dies in 8.8 s under
+one w2_sap gunman from 33 units, in 4.9 s under two.
+
+**Target switching (as built 5b-4, `AiBrain.SwitchTarget`).** Every 5 ticks of its clock in combat, unless its target
+is forced, dead or being lost: an AI holding a usable gun turns to the character that hit it in melee within the last
+90 ticks, if it knows that one for certain (our reading of the sentence above: a gunman prefers its melee attacker);
+else a living definite hostile contact of at least its target's priority takes over when it is nearer than 0.8 × the
+target's distance, or merely nearer once this AI has not hurt its target for 150 ticks (our reading of "not hit": hit
+by this AI; hits and shots with damage > 0 count, from when it took this target); the nearest such, then the lower id.
+A switch is no new combat: no startle, no combat script.
+
+**The combat body (as built 5b-4, `ScriptedBrain`, `CombatBands`, `CombatChoice`, `GunAi`; rulings "Bands",
+"Behaviours of the bands", "The melee switch as the original asks it").** Every 5 ticks (and at once for a new target,
+which restarts the bands and the shot group) the AI takes the distance's band — short below the profile's short range,
+medium below its medium range, else long; moving outwards from a nearer band gives the retreat variant (short →
+medium: MediumRetreat; short, medium or MediumRetreat → long: LongRetreat), which lasts while the band does not change
+and ends when the target comes nearer — and the band's behaviour picks the mode. Melee fights hand to hand. With a
+usable gun (drawn, loaded or reloadable): HoldAndFire shoots by R-AIWeapon (`GunAi.Hold`, 4b's aim model moved
+unchanged, with the line of fire, the wild first shot and the difficulty's aim factor); FiringCharge runs at the target
+firing (`GunAi.Fire`, by the pursuit errand's route beyond 40 units or without a clear line, else straight) until a
+stop drawn uniformly from 20–80 units per charge (at least half the weapon's MinShootingDistance), where it holds and
+fires; Stare and None face the target with the weapon aimed and never pull; RunForAlarm holds and fires until the alarm
+state is built; the boss behaviours (5–10, 12, 13) hold and fire, logged once per AI as `combat-interim <character>
+<behaviour>`, except BarabasMelee, hand to hand with the cannon in hand as before 5b-4, until D5 builds his fight (ours: CMBT 9's short
+band is 30 units, w11's minimum 10). The melee switch — always; if punched: its combat target landed a melee hit on it (damage > 0) within
+the last 240 ticks of its clock; at short range: in the short band; at medium range: in the short or medium band (their
+retreat variants included); never for "never" and the unused "if an attack opportunity" (its name in the original is
+"---") [L] — is asked as the original asks it [L]: of an armed AI only when it stands too close to shoot, of one without a usable gun before anything else (then a boss behaviour fights hand
+to hand too). Without a usable gun and no switch, the no-gun chain follows (below). Where the
+gun body would fight hand to hand (inside the minimum distance within an attack's reach, empty without a spare, a
+switcher weapon's fight timer; disarmed or knocked down since the check) the melee body takes the tick. Its gun draws
+come from a generator of its own (`AiProfile.Seed ^ 0x5B4C`), so the AI's own sequence is untouched. Hand to hand, beyond 40 units or without a clear line (R-ClearLine) it closes in by a route
 (the pursuit errand, running, its target ignored by the avoidance; a route that ends without bringing it near — no
 route: a path error, logged — is tried again after 60 ticks, while it fights from where it is), else `MeleeAi` fights
 (§4.2) with the attack tokens of the target's fight; it leaves that fight (token returned) whenever it is not fighting hand to hand. The melee body's
@@ -467,9 +531,10 @@ block roll is the fighter's block filter; it never blocks by roll while panickin
 Passive (`ai2_passive`, `ai2_allpassive`, a cutscene's passivity) it drops its technique and guard, leaves the fight
 and stands. A new target aborts the technique in progress (shunned 60 ticks) and joins the new target's fight.
 
-**The dead target (as built 5b-3) [L].** An AI whose target dies and that knows no other definite enemy first makes
-sure — only if it holds a loaded gun and does not fight hand to hand: it faces the body for the class's
-DeadMakeSureDelay (90 ticks; the original kept shooting; we aim without firing until 5b-4), then walks to the body
+**The dead target (as built 5b-4) [L].** An AI whose target dies and that knows no other definite enemy first makes
+sure — only if it holds a loaded gun and does not fight hand to hand: for the class's DeadMakeSureDelay (90 ticks) it
+keeps shooting the body as the original did (`GunAi.Hold`, one shot group with its delays, the line of fire applied;
+it faces the body where the gun body has nothing to do), then walks to the body
 (§2.3). An AI that killed its target while fighting hand to hand taunts at the body, when it says its check-body line
 half way through InvestigateBodyDelay: the class's taunt animation with DeadTauntChance % (40), if it stands and its
 class has one; the roll is made either way. The MELE Taunt maneuver says the class's Taunt line by its chance when it
@@ -477,7 +542,10 @@ starts (§9; the taunt animation's AI noise is 5b-1's).
 
 Losing the target: a definite target not seen again degrades after 180 ticks; the AI then waits LostContactDelay
 (180) and enters pursuit **at the target's actual current position** (the engine updates the contact to where the
-target is at that moment, so it does not lose you around a corner). A cloaked target is lost at once (built: `AiBrain.Tick`). When the
+target is at that moment, so it does not lose you around a corner). **As built (5b-4, `AiBrain.LostSince`):** during
+the delay it stays in combat facing the last known position (activity `lost contact`, the trigger released); seen again
+it fights on, another definite contact is fought at once. A cloaked target is lost at once (built: `AiBrain.Tick`); ours: the pursuit that follows goes to where it last saw her, not to her true position, or a cloak
+would not shake it (ai.md's D9 has no cloak exception; what the original does here is not verified). When the
 target dies: keep aiming DeadMakeSureDelay (90), taunt with DeadTauntChance (40%), then investigate/return.
 
 ### 4.2 Melee (MELE)
@@ -777,6 +845,25 @@ projectile's path dodges after its DodgeReactFrames (20 strikers, 30 thugs, 15 c
 dodge time/weight: RunAwayDodge classes step/roll out of the line, ShootDodge classes face the shooter and keep
 firing. A projectile's alert radius also raises nearby AIs' alert.
 
+**As built (5b-4, `FireDodge`; ruling "Dodging fire").** Recomputed every tick for a living, non-passive scripted AI that
+is not panicking. Threats: a live particle of a class with AIDodgeRadius > 0, owned by a character it perceives as
+hostile (never its own, never a friend's), whose straight path over the next 30 ticks passes within AIDodgeRadius + 3
+units of its pelvis; or a hostile weapon firing (`Firing`, `Warmup`) with the AI along the barrel within SpreadLength and
+across it within SpreadWidth/2 + along × SpreadSkew + 3 [our reading]. Ours (ruling "Cooldown counts as firing for
+dodging"): the Cooldown after a shot counts as firing, and a shooter's shots at most 30 ticks apart are one threat
+(`FireDodge.SpreadMemoryTicks`), so a tapped pistol draws a dodge from its second shot; the literal rule (Firing and Warmup,
+without a gap) reaches the react frames only with a held automatic, and our player's w1 is semi-automatic (R-SemiAuto).
+A particle's threat comes from its shooter (w11's shots have no damage owner); one at rest is none. After DodgeReactFrames × DodgeTimeScale ticks of
+one threat (striker 20, thug 30, comguy 15) it reacts once to it (a threat that ended and began again is a new one): RunAwayDodge rolls sideways (crouch + side, if the
+class has the side roll from its state) or runs sideways for 30 ticks, to the side away from the line whose ground
+`MeleeGround` allows, else the other, else not at all, probed as far as it would go: a roll only with 30 units of ground (measured: 29–30 on real classes), else the sideways run, probed 15 units or its speed × the run's 30 ticks; ShootDodge with a usable gun shoots at the shooter for 90 ticks
+(`shoot back <name>`; only in combat, without a forced target, at one still in the world that it perceives), without one as RunAwayDodge. Hand to hand it dodges only with EnableMeleeFireDodge. Never lying,
+attacking, reloading, startled, passive or locked into an IgnorePlayer path point. DodgeWeightScale is read but not applied (no evidence how). A projectile
+within its AIAlertRadius of an AI that perceives its owner and is not deaf is a danger noise contact, once per particle.
+**Measured radii (dodge/alert, AE = vanilla) [D]:** w1 and w2 shots have none, so against the enemies' usual guns only
+the firing spread is a threat; w3 20/50, w4 20/50, w5 35/20, w6 0/40, w7 20/60, w8 0/50, w9 60/100 and 40/90, w10 40/60,
+w11 25/70.
+
 ### 4.4 Alarms
 
 An **alarm console** is a console with the IsAlarm flag (level 1: console 9 only; level 2: 15 of 17) [D]. The alarm
@@ -792,8 +879,18 @@ As built (5b-2, `ScriptedBrains.NearestAlarm`, `ScriptedBrain.DoAlarm`) [L]: the
 (every level's script gives one) and of the lost behaviour FindAlarm is the ready alarm console nearest by route length
 within the CMBT's alarm search distance (300; 1000 in CMBT 2); consoles without a route or beyond it are
 skipped, equal lengths go to the nearer by line. The run (run mode, then the console's marker) is routed like any
-errand; a path error gives it up (logged `nopath <character> alarm <id> #1`, back to the job, the console unused); the
-1,200-tick give-up stays. Re-paths, ignoring and fighting back on the way are 5b-4.
+errand; the 1,200-tick give-up stays (5b-4 below for path errors).
+
+As built (5b-4, `AiBrain.TookDamage`, `ScriptedBrain`; ruling "The alarm state"): during a run new knowledge changes only
+the alert, whatever the distance (the original turns its head within the ignore distance: no head in ours); nearer than
+the attack distance (0 in every profile: never), or once the damage taken on this run reaches the threshold (30; hits
+and shots from anyone not friendly and not ignored, added up), it fights that attacker for the fight timer (360 ticks of
+its clock). `Alarm`, the path and `AlarmRunning` survive the fight; when the time is up, or its target dies or is lost,
+it resumes from where it stands and the damage count restarts. The 1,200-tick give-up does not count the fight. Knocked
+down it gets up and runs on. A path error re-plans from where it stands, up to 3 times; the fourth gives up (`nopath
+<character> alarm <id> #<point>`), its re-plans 60 ticks apart (ours: a door shut for a moment does not end it). The
+give-up clock counts neither a fight-back nor passivity. A console that stops being ready (used, deactivated) ends the run. No-gun and band
+RunForAlarm do not start a run again while it fights back.
 
 ### 4.5 Difficulty [D: ONGS; L]
 
@@ -802,12 +899,19 @@ errand; a path error gives it up (logged `nopath <character> alarm <id> #1`, bac
 | melee notice × | 0.7 | 1 | 1.4 |
 | block chance × | 0.6 | 1 | 1.3 |
 | dodge chance × | 0.8 | 1 | 1.5 |
-| AI weapon inaccuracy × | 1.2 | 1 | 0.6 |
+| AI weapon inaccuracy × (the aim cone only; barely felt, below) | 1.2 | 1 | 0.6 |
 | enemy health × | 1 | 1 | 1.25 |
 | player health × | 1.3 | 1 | 1 |
 | UpgradeDifficulty placements | — | — | class swapped to its variant's harder upgrade (e.g. easy → medium striker); 6 / 5 / 6 / 6 placements in L1–4 |
 
 Nothing else (vision, hearing, timers, token count) depends on difficulty.
+
+**Measured (5b-4, final review; striker_easy_1, w2_sap, a standing target, 20 seeds × 900 ticks, flat floor): the accuracy factor hardly changes the damage she
+takes.** Damage per second, Easy / Normal / Hard: at 33 units 21.2 / 21.2 / 20.6, at 60 15.2 / 15.7 / 15.8, at 100 10.2 / 10.1 / 10.4, at 150 6.0 / 6.9 / 7.0, at
+300 1.6 / 1.6 / 1.5. The factor is applied (`GunAi.AimPoint`; pinned at 150 units): it scales the miss of BestAimingAngle + the group error, under 1.5° for this
+class, while w2's emitter cone is 4° + 1° × the class's 3 = 7° on every shot, and that cone sets the hits. Scaling the class's inaccuracy too was tried by the
+review (Hard +1–3 %, Easy −5 % at 33 units): not worth it, and no evidence the original did. Nobody should expect Hard to shoot straighter. What separates the
+difficulties in a gunfight: Easy's 1.3 × her health (12.3 s against 9.4 s at 33 units), Hard's 1.25 × enemy health and its class upgrades (not measured).
 
 **ONGS layout (measured 5b-1).** In `ONGSgame_settings` (0xF60 bytes, AE = vanilla) the six factors are float[3]
 columns (easy, normal, hard) from 0xAB8: notice 0xAB8, block 0xAC4, dodge 0xAD0, weapon inaccuracy 0xADC (OniSplit
@@ -821,7 +925,7 @@ character hostile to her × enemy health when it is created, rounded half away f
 reads the difficulty — not damage, not the weights, not the tokens — so "harder" in the original means enemies that
 notice, dodge and block more and last longer, not ones that hit harder or attack more often. Measured (MELE 39, thug):
 notice / dodge at damage 30 / block alone Easy 70 / 28 / 15, Normal 100 / 35 / 25, Hard 100 / 52.5 / 32.5; a guard of
-200 health has 250 on Hard. The weapon inaccuracy factor waits for the gun AI (5b-4).
+200 health has 250 on Hard. The weapon inaccuracy factor scales the scripted AIs' aim cone (5b-4, `GunAi`: BestAimingAngle + the group error; not the emitters' cones or the spread width).
 
 ## 5. Navigation [L, D]
 
@@ -905,7 +1009,7 @@ characters, objects and doors refreshed three times a second; then local steerin
 avoids other characters (a character may be walked through only by friends who are idle). Stairs are sloped BNVs.
 There are **no jumps, ladders or drops** in AI pathfinding (the class jump fields are unused); AIs reach other
 heights only by stairs/ramps. Doors on the route are opened by walking into them. A point that cannot be reached
-counts a path error; (patrol) four errors skip the point. The CHAR no-path script is never run: the engine has a
+counts a path error; (patrol) four errors skip the point. The CHAR no-path script is never run (5b-4: decided, original): the engine has a
 runner for it (once per life, like the alarm and combat scripts) but nothing ever asks for it [L]; no character of
 levels 1–4 has one (level 9's `sniper1` names `hurt_sniper1`), and ours does not run it either. The same
 graph measures sound paths (§2.2) and pursuit distances.
@@ -1064,8 +1168,12 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   and fought with by every scripted AI's melee body (`Ai/Combat/`, 5b-3, §4.2); the melee bodies and the attack tokens
   are in the state hash; the L labels and the F11 overlay show a melee line (`melee: Punch_Cmbo #2 · token · blocked`:
   technique and move, token, last reaction) while an AI fights hand to hand. The ONGS difficulty factors are applied
-  (§4.5: melee chances, health). Read but unused: the CMBT range bands and behaviours other than the melee switch and
-  the weapon inaccuracy factor (5b-4).
+  (§4.5: melee chances, health, the AI's aim).
+- 5b-4: the gunman's body (`GunAi`: R-AIWeapon, FiringCharge, Stare, the line of fire `GunSafety`, the wild shot, the
+  difficulty's aim; `CombatBands`, `CombatChoice`), target switching and the lost-contact delay (`AiBrain`), the no-gun
+  chain (`GunSearch`, `ScriptedBrain.NoGun`, the retreat, the out-of-ammo script), dodging (`FireDodge`) and the alarm
+  state (`AiBrain.TookDamage`, `ScriptedBrain`); all in the state hash; the labels and the overlay show a gun line. Read
+  but unused: DodgeWeightScale, ThrowDanger and the boss behaviours (fought as HoldAndFire or Melee, `combat-interim`).
 - Registered `ai2_*`: spawn, dopath, setjobstate, setmovementmode, makeignoreplayer, passive/allpassive, doalarm,
   attack, takecontrol, active/inactive, tripalarm, setalert, lookatchar (5b-1), movetoflag (5b-2); kill, followme,
   lookatme, makeblind, makedeaf, makeaware, forget, idle, neutralbehavior (D3, §3.2). Stub: barabbas_retrievegun.
@@ -1091,7 +1199,7 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   table (probabilities in the class sound constants).
 - **R-Combat:** bands, behaviours, melee switch, no-gun chain (gun search 30–200 with GoForGunChance rolled once per
   combat; then melee / retreat / alarm), friend-safe LOS, target switching, lost-contact timing with the "current
-  position" pursuit start, dead-target timers and taunt.
+  position" pursuit start, dead-target timers and taunt. As built (5b-4): §4.1.
 - **R-MeleeAI:** MELE techniques compiled against the class's TRAC (as built: §4.2 "Compiling a profile"); weight =
   base × guard multiplier × direction × connect × (1 − repeat penalty), skipping repeat delays, aborted techniques
   (60 ticks) and token-less damaging ones (as built: §4.2 "Choosing a technique"); carried out move by move through
@@ -1101,25 +1209,30 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   "Down and up"). 2 attack tokens per target (180 ticks, ±10/−6 per damage point, passed on when they run out and
   someone waits); the others choose spacing techniques weighed by distance and by the other attackers' angles (§4.2
   "Tokens and spacing").
-- **R-Dodge:** projectile and firing-spread dodging after DodgeReactFrames by the class's dodge flags.
+- **R-Dodge:** projectile and firing-spread dodging after DodgeReactFrames by the class's dodge flags. As built (5b-4): §4.3.
 - **R-Alarm:** IsAlarm consoles, alarm state with ignore / attack / damage-threshold / fight-timer rules, 3 re-path
   attempts; ActivateAlarm events and `ai2_tripalarm group [chr]` alert the group's AIs (strong alarm contact on the
-  cause, alert high).
+  cause, alert high). As built (5b-4): §4.4.
 - **R-Panic:** non-combatants panic on the CMBT timers; no blocking while panicking.
 - **R-Nav (as built in 5b-2, §5):** two-level path finding: a route over the room graph (rooms located by their BSP;
   doors the character may not open refused, the OneWay side judged from the source room) refined lazily room by room
   by A* over the room's grid with the cell costs (impassable cells only on a retry), smoothed by grid rays; a dynamic
   overlay of doors (live), characters (stamps every 20 ticks) and switched pieces; a budget of 6,000 grid cells per
   tick served in (request tick, id) order; following with waypoints, door waits, local avoidance and re-plans by the
-  four triggers; four path errors skip a point (`nopath`), a pursuit or alarm run ends at its first. Path distances
+  four triggers; four path errors skip a point (`nopath`), a pursuit ends at its first, an alarm run re-plans three times (5b-4). Path distances
   serve hearing and pursuit limits and the alarm console choice. No jumps. The straight 5a mover with its unstick rule
   only without navigation or from outside every room, logged.
 - **R-Difficulty:** ONGS factors of §4.5; normal = ×1. As built (milestone 6 + 5b-3): the world's column scales every
   melee AI's notice, dodge and block chances (capped at 100) and, at creation, the player's and her enemies' health;
-  nothing else (damage, weights, tokens) depends on it; the weapon inaccuracy factor comes with the gun AI (5b-4).
+  nothing else (damage, weights, tokens) depends on it. As built (5b-4, §4.5): the weapon inaccuracy factor scales the scripted AIs' aim cone.
 
 ## 8. Test oracles [D]
 
+- 5b-4: CMBT 2 and 6 medium range 200; GoForGunChance / RunPickupChance 30/40 thugs and easy strikers, 50/35 comguys; ONGS weapon
+  inaccuracy 1.2 / 1 / 0.6; striker_easy_1 w2_sap aim miss at 150 units 4.23 / 3.55 / 2.20; dodge react ticks striker 20, thug 30,
+  comguy 15, one dodge each per burst series at 60 units (`GunScenarioTests`).
+- Shot particles' AI radii, dodge/alert: w1, w2 none; w3 20/50, w4 20/50, w5 35/20, w6 0/40, w7 20/60, w8 0/50,
+  w9 60/100 and 40/90, w10 40/60, w11 25/70 (§4.3).
 - CMBT: 19 profiles (ids 0–16, 207, 208); CMBT 0 `Stand_and_Fire`: HoldAndFire ×5, medium 120, short 40, melee
   IfPunched, no gun Melee, pursuit 200, panic hurt/gunfire/melee/sight 1200/900/600/600, alarm 300/80/0/30/360. CMBT 14 `Alarm Guard`:
   FiringCharge, HoldAndFire, Melee, HoldAndFire, FiringCharge, pursuit 1000.

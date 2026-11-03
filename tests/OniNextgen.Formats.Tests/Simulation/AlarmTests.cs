@@ -151,7 +151,7 @@ public class AlarmTests
     /// Two rooms, 4-unit cells: room 0 (x 0..44), room 1 (x 52..96), a wall at x 48 (z −2..30, ringed by near-wall cells)
     /// and a ghost doorway below it at z 30..42 (<paramref name="gap"/>: else the seam is all wall, room 1 unreachable).
     /// </summary>
-    private static LevelNavigation Rooms(bool gap = true)
+    internal static LevelNavigation Rooms(bool gap = true)
     {
         var rows = Enumerable.Repeat("...........,=,...........", 8).ToList();
         rows.AddRange(Enumerable.Repeat(gap ? "............|............" : "...........,=,...........", 3));
@@ -162,16 +162,16 @@ public class AlarmTests
     /// The runner (team TCTF, the built-in combat profile) at <paramref name="at"/> in a world over <paramref name="nav"/>
     /// with <paramref name="consoles"/>; Konoko far away, outside every room.
     /// </summary>
-    private static (LevelWorld World, ScriptedBrain Runner) Runner(LevelNavigation nav, Vector3 at, IReadOnlyList<LevelConsole> consoles,
-        IReadOnlyList<LevelDoor>? doors = null)
+    internal static (LevelWorld World, ScriptedBrain Runner) Runner(LevelNavigation nav, Vector3 at, IReadOnlyList<LevelConsole> consoles,
+        IReadOnlyList<LevelDoor>? doors = null, CharacterTeam team = CharacterTeam.TCTF)
     {
-        var runner = SpawnTests.Placement(2, "runner", team: CharacterTeam.TCTF) with { Position = at, Scripts = CharacterScripts.None };
+        var runner = SpawnTests.Placement(2, "runner", team: team) with { Position = at, Scripts = CharacterScripts.None };
         var world = NavWorlds.World(nav, new Vector3(-400, 0, -400), new[] { runner }, doors, consoles: consoles, doorHalfWidth: 8);
         return (world, Brain(world, "runner"));
     }
 
     /// <summary>Alarm console 4 behind the wall (in room 1, near by line) and 5 in the runner's room (farther by line).</summary>
-    private static LevelConsole[] TwoConsoles() => new[]
+    internal static LevelConsole[] TwoConsoles() => new[]
     {
         ConsoleTests.Facing(7000, 4, 60, 12, ConsoleFlags.InitialActive | ConsoleFlags.IsAlarm, true),
         ConsoleTests.Facing(7001, 5, 8, 12, ConsoleFlags.InitialActive | ConsoleFlags.IsAlarm, true),
@@ -231,7 +231,7 @@ public class AlarmTests
         world.Step();
         Assert.Equal(AiState.Alarm, runner.State);
         world.Scripts.Execute("door_lock 1");
-        for (int i = 0; i < 30 && runner.Alarm is not null; i++) world.Step();
+        for (int i = 0; i < 4 * ScriptedBrain.RouteRetryTicks + 30 && runner.Alarm is not null; i++) world.Step();   // four failed plans, a while apart
         Assert.Equal(new[] { "nopath runner alarm 6 #1" }, world.Brains.PathErrors);
         Assert.Equal((null, false), (runner.Alarm, runner.Ai.AlarmRunning));
         world.Step();

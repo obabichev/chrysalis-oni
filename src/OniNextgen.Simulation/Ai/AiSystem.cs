@@ -153,20 +153,43 @@ public sealed class AiSystem : ILevelSystem
             foreach (var hit in _world.Combat.Hits)
                 if (hit.Victim == self && hit.Damage > 0 && Hurts(self, hit.Attacker) && fighters.Contains(hit.Attacker)
                     && !IgnoresPlayer(brain, hit.Attacker))
+                {
+                    ai.TookDamage(hit.Attacker, hit.Damage);
                     ai.Hurt(hit.Attacker, melee: true);
+                }
             foreach (var shot in _world.Combat.Shots)
                 if (shot.Victim == self && shot.Damage > 0 && shot.Owner is { } owner && Hurts(self, owner) && fighters.Contains(owner)
                     && !IgnoresPlayer(brain, owner))
+                {
+                    ai.TookDamage(owner, shot.Damage);
                     ai.Hurt(owner, melee: false);
+                }
+            foreach (var hit in _world.Combat.Hits)
+                if (hit.Attacker == self && hit.Damage > 0) ai.Damaged(hit.Victim);
+            foreach (var shot in _world.Combat.Shots)
+                if (shot.Owner == self && shot.Damage > 0) ai.Damaged(shot.Victim);
             // [L] a kill while it fought hand to hand lets it taunt at the body (5b-3).
             foreach (var e in _world.Combat.CharacterEvents)
                 if (e.Kind == CharacterEventKind.Died && e.Cause == self && ai.InMelee) ai.KilledInMelee();
-            if (!brain.Deaf) Hear(brain, self, count, ticks);
+            if (!brain.Deaf)
+            {
+                Hear(brain, self, count, ticks);
+                // Ruling "Dodging fire": a hostile projectile within its AIAlertRadius is a danger noise, once per particle.
+                foreach (var p in brain.Dodge.NewAlerts(_world.Combat, self, f => Perceives(brain, self, f)))
+                    ai.Hear(new HeardNoise(new AiNoise(AiSoundType.Danger, p.Position, p.Class.Data.AIAlertRadius, p.Owner, null, _world.Tick,
+                        AiNoiseSource.Projectile), ContactKind.DangerSound, ContactStrength.Strong, p.Position, p.Owner), true);
+            }
             if (ai.WantsLook(character.Index) && !brain.Blind) Look(brain, self);
             if (ai.CombatScriptDue)
             {
                 ai.CombatScriptDue = false;
                 QueueScript(character, _world.ScriptsOf(self).Combat, "combat");
+            }
+            // ai.md §4.1: the out-of-ammo script, once per life, the first time its drawn gun is empty without a spare.
+            if (!ai.OutOfAmmoRan && !MeleeSwitch.UsableGun(self) && self is { Armed: true, Weapon: { Empty: true } })
+            {
+                ai.OutOfAmmoRan = true;
+                QueueScript(character, _world.ScriptsOf(self).OutOfAmmo, "outofammo");
             }
         }
     }

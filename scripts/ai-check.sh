@@ -34,9 +34,10 @@ attempt() {
   line="$(echo "$out" | grep -E '^playthrough level ' | tail -1 || true)"
 }
 
-for level in 1 2; do
+for level in 1 2 3; do
   save=0
   [ "$level" = "1" ] && save=4
+  [ "$level" = "3" ] && save=2
   for set in AE VANILLA; do
     var="ONI_DATA_$set"
     folder="${!var}"
@@ -52,9 +53,9 @@ for level in 1 2; do
     errors="$(echo "$out" | grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)|Exception|^playthrough check failed' | head -5 || true)"
     if [ "$code" -eq 0 ] && [ -n "$line" ] && [ -z "$errors" ]; then
       echo "[$set] $shown$note"
-      nav="$(echo "$out" | grep -E '^(unstick|nopath|wallrun) ' | sort -u || true)"
+      nav="$(echo "$out" | grep -E '^(unstick|nopath|wallrun|friendlyfire|gunstat) ' | sort -u || true)"
       [ -n "$nav" ] && echo "$nav" | sed "s/^/[$set]   /"
-      stray="$(echo "$nav" | grep -vxF "$allowed" | grep . || true)"
+      stray="$(echo "$nav" | grep -vE '^(friendlyfire|gunstat) ' | grep -vxF "$allowed" | grep . || true)"   # friendlyfire is shown; a splash may reach a friend
       if [ -n "$stray" ]; then
         echo "[$set] ai level $level FAILED: navigation lines outside the allow-list"
         echo "$stray" | sed "s/^/[$set]   /"

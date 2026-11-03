@@ -542,7 +542,7 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
 - **R-ShotReaction.** A particle hit with a light damage type plays the class's HitOverlay (random, weight) on top of
   the current animation, with no hit stun; heavier types map to Stun, Knockdown or Blownup via `combat.md` §4.2 (exact
   mapping from the particle survey).
-- **R-AIWeapon.** The armed sparring brain keeps distance in [MinShootingDistance/2, MaxShootingDistance or ∞], aims
+- **R-AIWeapon.** Moved into `GunAi` in 5b-4, unchanged; scripted AIs add the line of fire, the wild shot and the difficulty factor (ai.md §4.1). The armed sparring brain keeps distance in [MinShootingDistance/2, MaxShootingDistance or ∞], aims
   with prediction (PredictionSpeed / ProjectileSpeed) plus error from the class's AIWeaponSkill and the weapon's
   fire spread, waits Min–MaxShotDelay between trigger pulls, reloads when empty, and switches to melee inside the min
   distance or (Stun/KnockdownSwitcher) for FightTimer ticks on a stunned/knocked-down target.
