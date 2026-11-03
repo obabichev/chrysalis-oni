@@ -1,0 +1,42 @@
+# Demo roadmap: a private build playable through every level
+
+- **Date:** 2026-11-03
+- **Status:** Roadmap. The user asked to plan the pieces separately and do them one by one.
+- **Goal:** the user can share the game with a few people (macOS and Windows), and they can play through all
+  14 levels in the original's order. The original data is still used for now (each player points the game at their
+  own Oni install; the build does not ship Bungie files).
+- **Source:** three read-only audits from 2026-11-03: gameplay, effects and presentation, and packaging with each
+  level's end condition. They are kept outside the repo; their findings are summarised here.
+
+## Rulings
+
+| Topic | Ruling | Why |
+|---|---|---|
+| Data set for the demo | **Vanilla** recommended. AE stays supported. | In AE, levels 12 (roof) and 14 (neuro) are replaced by bundled mods with different scripts. |
+| Data in the build | Not bundled. The first-start folder picker that already exists is used. | Sharing Bungie's files would be redistribution, even in private. |
+| Order of work | Packaging first, then whatever blocks finishing a level, then feel and polish. | Testers can only report what they can reach. |
+| Each item's process | Spec, plan and subagent-driven execution for big items (D3 guns, D6 effects). Short design and direct work for small ones. Every item ends merged, green and rebuilt. | Same flow as M1–M6. |
+
+## Items, in order
+
+| # | Item | Content | Size | Blocks the demo? |
+|---|---|---|---|---|
+| **D1** | Shareable build | Export presets for a macOS universal app (ad-hoc signature) and Windows x86_64. Export templates for the installed Godot .NET. Non-resource files (strings, fonts) included. A version label (project version + git hash) shown in the menu and the log. An "unlock all levels" option in Load as a safety valve. A "show log folder" entry for bug reports. A README for testers covering Gatekeeper and SmartScreen, the data folder, and where the log is. Intro without ffmpeg: skipped quietly (already the case), noted. | S–M | yes |
+| **D2** | Level completion harness | A check that starts each level (from its first and its last save point) and drives it to its end condition: scripted inputs where cheap, or developer shortcuts that fire the end trigger or callbacks so the chain itself is proven. Reports per level: end reached, the next level loads, script errors, stubs called. Turns "unknown" into a list of blockers for D3–D5. | M | finds blockers |
+| **D3** | Script commands that can stall a level | `ai2_kill` (levels 8, 14, 18), `ai2_followme` (8), `chr_neutral` / `ai2_neutralbehavior` (2, 8, 11, 12, 18, 19), `ai2_makeblind` / `ai2_makedeaf` / `ai2_makeaware` (6, 10, 14), `chr_unstoppable`, `chr_weapon_immune`, `powerup_spawn` / `weapon_spawn` where still stubbed, the Griffin choice variables (ending branch), plus whatever D2 finds. Lethal falls (`LethalFallHeight` is defined but never used, so a fall into a pit strands the player). | M | yes |
+| **D4** | 5b-4: gun combat and alarms | As designed in the 5b spec §6: gunmen shoot (hold or charge by range), dodge, friend-safe line of sight, pick up dropped guns, run to alarm consoles, chase. The difficulty accuracy factor. | L | yes (from level 3 on, fights are hollow without it) |
+| **D5** | Turrets, bosses, final level | Turrets (level 2 has 7). `chr_boss_shield` (Mukade, Mutant Muro). `chr_super` (Daodan mode, level 19). Barabas's Wave Motion Cannon (needs D4). The final Muro fight. | M–L | yes for the last levels |
+| **D6** | Effects and sound | Combo, hit, block and hypo effects, the Daodan glow, shield and cloak visuals, impact decals (bullet holes, scorches), `env_shade` / `obj_shade`, and missing sounds. Details are filled in from the effects audit; ranked by how noticeable they are to a player. | L | no (feel) |
+| **D7** | Power-ups and inventory | Shield and cloak use (they are counted but do nothing), hypo overdose, LSI. Pause screen tabs: items, weapons, diary, help. | M | partly |
+| **D8** | Play-through and performance pass | The user (and later the testers) play every level. Fix what they find. Performance in the big levels (every off-screen AI is fully simulated). Windowed FPS checks on an idle machine. | M | yes |
+
+D1 and D2 come first and are independent of the rest. D3 depends on D2's findings. D5's Barabas part depends on D4.
+D6 and D7 can run alongside D4 and D5 when they touch different code.
+
+## Done when (the demo)
+
+1. Exported builds start on a clean macOS and a clean Windows machine, ask for the Oni folder, and reach the main menu.
+2. The level completion harness ends every level and loads the next one, on vanilla (and AE where it differs).
+3. Enemies fight with guns and run to alarms. Turrets and bosses work. No script command a level needs to finish is a
+   stub.
+4. The user has played through all levels and signed off.
