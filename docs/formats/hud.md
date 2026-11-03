@@ -320,11 +320,26 @@ and row 52, stretched [D: read inclusively, column 89 adds stray decoration texe
 - Enemy bar: hit at tick t → visible t…t+240, alpha 0.5 at t+255, 0 at t+270; never for the player, a friend or a
   neutral (also after friendly fire); never engaged or shown inside a cutscene without a letterbox.
 
+## 3.4 Pause screen pages (demo D7)
+
+Records in level0 [D] (offsets with the header), each page an IGPG (§3.2): **IPge** `ammo_ballistic`, `ammo_energy`,
+`hypo`, `invisibility`, `shield`: 0x08 int32 page number, 0x0C page; the LSI has none. **WPge** (w1…w9, w11): 0x08 ONWC
+link, 0x0C page. **DPge** (32 in both sets): 0x08 int16 level, 0x0A int16 page, 0x0C byte learned move, 0x40 page. AE files
+18 pages under level 1, vanilla 9; its levels run 1, 2, 3, 4, 6, 7 (`lev_14`), 8, 9, 10, 11, 12, 19. **HPge**: 0x0C page
+(fixed key list of the original's defaults: not used, our Help shows the player's own bindings).
+
+Ours (R-MenuSkin; `PauseTabsScreen`, read at runtime by `PauseBook`, nothing kept): four tabs (the pause menu's buttons
+open each; a click, Tab, Shift+Tab, LB, RB switch) with a row list at the left and the row's page at the right: picture
+at twice its texels (held to 170 of the 1280 × 720 safe area), text and hint in the page's fonts at the scale of the
+original's canvas, a longer page scrolled by Left/Right or the wheel. Items: what she carries with counts, our names
+(the LSI with our own text, as it has no page). Weapons: her gun, its name from its page, magazine and spares. Diary:
+the current objective page, then the data's pages. **R-DiaryReach [R]:** a level's pages and the earlier levels', the
+current first; no `diary_page_unlock` in the scripts is relied on, and later story stays hidden. Help: `HelpScreen`'s table.
+
 ## 7. Implemented
 
 All of the above is implemented and tested (`InterfaceRealDataTests`, `InterfaceRecordTests`,
-`HudPresentationTests`). Not done: the pause screen's other tabs (items, weapons, diary, help pages such as
-`HPgehelp_pg_01`), `ui_fill_element`, shield/invisibility amounts (simulation), and the original's own subtitle
+`HudPresentationTests`). Not done: `ui_fill_element`, shield/invisibility amounts (simulation), and the original's own subtitle
 placement inside the message rectangle (subtitles stay bottom-centre by the user's choice).
 
 **Hypo feedback (demo D6a) [D].** The data has no hypo particle or glow: no ONCP entry, no particle class and no

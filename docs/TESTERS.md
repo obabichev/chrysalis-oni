@@ -70,7 +70,7 @@ Please report the level you were stuck in.
 
 Known gaps in this build
 ------------------------
-- Enemies with guns do not shoot yet, and they do not run to alarms; turrets and some bosses are missing.
+- Enemies with guns do not shoot yet, and they do not run to alarms; some bosses are missing.
 - Some special effects and sounds are missing or simplified.
 - Shield and cloak power-ups are counted but do nothing yet.
 - The opening video plays only if ffmpeg is installed; without it the game skips it quietly.

@@ -42,7 +42,7 @@ public class CommandStubTests
                 "sound_dialog_play_interrupt", "sound_impulse_play", "sound_music_start", "sound_music_stop",
                 "sound_music_volume", "splash_screen", "target_set", "text_console", "timer_start", "timer_stop",
                 "trig_activate", "trig_deactivate", "trig_hide", "trig_reset", "trig_show", "trig_speed",
-                "trigvolume_corpse", "trigvolume_count", "trigvolume_enable", "trigvolume_kill", "trigvolume_reset",
+                "trigvolume_corpse", "trigvolume_count", "trigvolume_enable", "trigvolume_kill", "trigvolume_reset", "turret_deactivate",
                 "ui_flash_element", "ui_show_element", "weapon_spawn", "win",
             },
             names.Where(n => world.Commands.Find(n)!.Kind == CommandKind.Implemented).Order(StringComparer.Ordinal));

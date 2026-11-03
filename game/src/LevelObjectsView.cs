@@ -15,7 +15,7 @@ namespace OniNextgen.Game;
 /// is not closed, posed by the door's frame (R-DoorPanels; a closed door is its environment quads); each console's
 /// screen mesh with the texture of its state (R-Console: inactive, active, used); the animated scenery objects the
 /// scripts created (R-Scenery, hidden by <c>obj_hide</c>); the laser triggers' base, emitters and beams (red, moving
-/// with the sweep); and, while F9 shows collision, the trigger-volume boxes (enabled green, disabled grey). Door
+/// with the sweep); each turret's arm and barrel (its base is level geometry); and, while F9 shows collision, the trigger-volume boxes (enabled green, disabled grey). Door
 /// panels and scenery are interpolated between the last two ticks. Everything is unshaded, as the level; panels and
 /// scenery never collide (5a). Environment particles are drawn by the <see cref="ParticleView"/>.
 /// </summary>
@@ -34,6 +34,7 @@ public sealed partial class LevelObjectsView : Node3D
     private readonly List<ConsoleView> _consoles = new();
     private readonly Dictionary<SceneryInstance, PosedNode> _scenery = new();
     private readonly List<LaserView> _lasers = new();
+    private readonly List<TurretView> _turrets = new();
     private MeshInstance3D _beams = null!, _volumes = null!;
     private ImmediateMesh _beamMesh = null!, _volumeMesh = null!;
     private StandardMaterial3D _beamMaterial = null!;
@@ -83,6 +84,13 @@ public sealed partial class LevelObjectsView : Node3D
                     emitters.Add(MeshNode(emitter, $"Laser {laser.Id} emitter {i}", laser.EmitterPose(i)));
             _lasers.Add(new LaserView(laser, baseNode, emitters));
         }
+        foreach (var turret in world.Turrets.All)
+        {
+            if (turret.Class is not { } c) continue;
+            PosedNode? Part(SceneryMesh? mesh, string name, Matrix4x4 pose) =>
+                mesh is null ? null : new PosedNode(MeshNode(mesh, $"Turret {turret.Id} {name}", pose), pose);
+            _turrets.Add(new TurretView(turret, Part(c.Arm, "arm", turret.ArmPose), Part(c.Barrel, "barrel", turret.BarrelPose)));
+        }
         var beamTexture = world.System<LaserTriggers>().All.Select(l => l.Trigger.Class?.Beam).FirstOrDefault(t => t is not null);
         _beamMaterial = new StandardMaterial3D
         {
@@ -113,6 +121,11 @@ public sealed partial class LevelObjectsView : Node3D
     {
         foreach (var door in _doors) door.Advance();
         foreach (var (instance, node) in _scenery) node.Advance(instance.Transform);
+        foreach (var view in _turrets)
+        {
+            view.Arm?.Advance(view.Turret.ArmPose);
+            view.Barrel?.Advance(view.Turret.BarrelPose);
+        }
     }
 
     /// <summary>Places everything between the previous tick (0) and the last one (1).</summary>
@@ -123,6 +136,11 @@ public sealed partial class LevelObjectsView : Node3D
         foreach (var console in _consoles) console.Render(this);
         SyncScenery(alpha);
         SyncLasers();
+        foreach (var view in _turrets)
+        {
+            view.Arm?.Render(alpha);
+            view.Barrel?.Render(alpha);
+        }
         if (VolumesVisible) DrawVolumes();
     }
 
@@ -375,6 +393,8 @@ public sealed partial class LevelObjectsView : Node3D
             node.Visible = texture is not null;
         }
     }
+
+    private sealed record TurretView(TurretState Turret, PosedNode? Arm, PosedNode? Barrel);
 
     private sealed record LaserView(LaserTriggerState Laser, Node3D? Base, IReadOnlyList<Node3D> Emitters);
 }

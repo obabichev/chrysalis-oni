@@ -459,7 +459,7 @@ public sealed class Weapon
     }
 
     /// <summary>The frame turned by the shortest rotation that takes <paramref name="from"/> to <paramref name="to"/> (position kept).</summary>
-    private static Matrix4x4 Turned(Matrix4x4 m, Vector3 from, Vector3 to)
+    internal static Matrix4x4 Turned(Matrix4x4 m, Vector3 from, Vector3 to)
     {
         float dot = Math.Clamp(Vector3.Dot(from, to), -1, 1);
         var axis = Vector3.Cross(from, to);

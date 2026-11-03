@@ -6,14 +6,14 @@ namespace OniNextgen.Game.Menus;
 
 /// <summary>
 /// The pause menu (milestone 6, the ruling "Pause, Esc and Start"): over the frozen, dimmed game, a centred panel with
-/// Resume, Restart from last save point, Objectives, Controls (the help page), Settings (disabled until Task 7) and Quit
-/// to main menu. Back (Esc, the pad's B) resumes: the page closes the menu; the pad's Start, which opened it, resumes too
+/// Resume, Restart from last save point, Objectives, the pages (Items, Weapons, Diary and Help: <see cref="PauseTabsScreen"/>),
+/// Settings (disabled until Task 7) and Quit to main menu. Back (Esc, the pad's B) resumes: the page closes the menu; the pad's Start, which opened it, resumes too
 /// (the modern convention; the final review).
 /// </summary>
 public sealed partial class PauseMenu : MenuScreen
 {
-    private const float Width = 460, ButtonWidth = 380, ButtonHeight = 46, Step = 56, Top = 96;
-    private static readonly string[] Ids = { "resume", "restart", "objectives", "help", "settings", "quit" };
+    private const float Width = 460, ButtonWidth = 380, ButtonHeight = 46, Step = 54, Top = 84;
+    private static readonly string[] Ids = { "resume", "restart", "objectives", "items", "weapons", "diary", "help", "settings", "quit" };
 
     public PauseMenu()
     {
@@ -32,7 +32,7 @@ public sealed partial class PauseMenu : MenuScreen
 
     private static float PanelTop => (MenuLayout.Height - PanelHeight) / 2;
 
-    public event Action? Resume, RestartFromSave, Objectives, Help, Settings, QuitToMenu;
+    public event Action? Resume, RestartFromSave, Objectives, Help, Settings, QuitToMenu, Items, Weapons, Diary;
 
     public override bool ShowsBackground => false;
 
@@ -52,7 +52,7 @@ public sealed partial class PauseMenu : MenuScreen
         DrawRect(new Rect2(Vector2.Zero, Size), new Color(0, 0.01f, 0.03f, 0.66f));
         var panel = ToWindow(new Rect2((MenuLayout.Width - Width) / 2, PanelTop, Width, PanelHeight));
         UiSkin.DrawPanel(this, panel, UiScale);
-        UiSkin.DrawText(this, panel.Position + new Vector2(Width / 2, 28) * UiScale, Strings.Get("pause.title"), UiSkin.FontSize(32, UiScale),
+        UiSkin.DrawText(this, panel.Position + new Vector2(Width / 2, 22) * UiScale, Strings.Get("pause.title"), UiSkin.FontSize(32, UiScale),
             UiSkin.Text, HorizontalAlignment.Center, bold: true);
     }
 
@@ -63,6 +63,9 @@ public sealed partial class PauseMenu : MenuScreen
             "resume" => Resume,
             "restart" => RestartFromSave,
             "objectives" => Objectives,
+            "items" => Items,
+            "weapons" => Weapons,
+            "diary" => Diary,
             "help" => Help,
             "settings" => Settings,
             _ => QuitToMenu,

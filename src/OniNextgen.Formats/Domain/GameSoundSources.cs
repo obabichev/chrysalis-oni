@@ -111,6 +111,8 @@ public static class GameSoundSourcesLoader
                 ambients.Add(trigger.ActiveSound);
                 impulses.Add(trigger.HitSound);
             }
+        foreach (var name in objects.Turrets.Select(t => t.ClassName).Distinct())
+            if (Lenient(() => ObjectClasses.Turret(files, name), null, $"turret class {name}") is { } turret) ambients.Add(turret.ActiveSound);
         var impacts = Lenient(() => ImpactDataLoader.Load(data.Globals), ImpactData.Empty, "impact effects (EINO)");
         impulses.AddRange(impacts.Table.Effects.Select(e => e.Sound ?? ""));
 

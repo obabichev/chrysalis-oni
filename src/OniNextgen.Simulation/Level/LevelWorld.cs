@@ -184,6 +184,7 @@ public sealed class LevelWorld
         Add(Overrides = new CharacterOverrides(this));
         Add(new TriggerVolumes(this));
         Add(new LaserTriggers(this));
+        Add(Turrets = new Turrets(this));
         // The use key's systems step in the Objects phase in this order: a use started by the key slides from the next tick.
         Add(Consoles = new Consoles(this));
         Add(Neutrals = new NeutralTalk(this));
@@ -198,6 +199,8 @@ public sealed class LevelWorld
     }
 
     public LevelData Data { get; }
+
+    public Turrets Turrets { get; }
     public LevelWorldOptions Options { get; }
 
     /// <summary>
@@ -512,8 +515,7 @@ public sealed class LevelWorld
     /// <summary>
     /// Runs an object's event list (doors, consoles, laser triggers; level-objects.md §3.2) in order for
     /// <paramref name="who"/>: a Script event starts its function (<see cref="RunEvent"/>); the other types go to the
-    /// handlers systems registered with <see cref="OnObjectEvent"/> (none yet: nothing happens, as for the turret
-    /// events of 5b).
+    /// handlers systems registered with <see cref="OnObjectEvent"/>.
     /// </summary>
     public void RunEvents(IEnumerable<ObjectEvent> events, Fighter? who, string origin)
     {
