@@ -104,4 +104,65 @@ public class GunAiTests
         Assert.Equal(15, GunAi.BurstShotDelay);
         Assert.Equal(3, GunAi.MaxBurst);
     }
+
+    [Fact]
+    public void A_friend_in_the_line_holds_a_scripted_gun_and_it_fires_once_clear()
+    {
+        var gun = new GunAi(GunSettings.Normal, new Random(5)) { LineOfFire = GunSafety.ClearShot };
+        // A skill without aim error: the gate judges the pull's aim point, and a striker's miss could clear the friend by chance.
+        var (d, k, p) = Range(WeaponClasses.Pistol(), 100, new BareGun(gun), ShooterStats.NeutralSkill);
+        gun.World = d.World;
+        var friend = d.Add(new Vector3(0, 0, 50), 0, team: Teams.Syndicate, setup: CombatDriver.KonokoArmed);
+        d.Run(300);
+        Assert.Equal(0, p.Weapon!.ShotsFired);
+        Assert.True(gun.Blocked > 200, $"blocked {gun.Blocked}");
+        Assert.Equal("aim", gun.Activity);
+        friend.Controller.Teleport(new Vector3(30, 0, 50));
+        d.Run(120);
+        Assert.True(p.Weapon.ShotsFired > 0);
+    }
+
+    [Fact]
+    public void The_wild_first_shot_misses_by_the_startle_distance_and_only_once()
+    {
+        // StartleMissAngle 0.5 × distance, at most StartleMissDistance 25 (Konoko's targeting, ShooterStats.Default).
+        var quiet = WeaponClasses.Make("pistol", 10, W.Automatic,
+            new[] { WeaponClasses.Slot("pistol_e01", 3.37f, usedAmmo: 1, shotDelay: 12, triggeredBy: 0) },
+            mode: WeaponClasses.Mode(spreadWidth: 0, maxInaccuracy: 0));
+        var gun = new GunAi(GunSettings.Normal, new Random(5)) { WildShotDue = true };
+        var (d, k, p) = Range(quiet, 30, new BareGun(gun), ShooterStats.NeutralSkill);
+        var misses = new List<float>();
+        bool held = false;
+        d.Run(400, _ =>
+        {
+            if (p.Intent.Fire && !held) misses.Add(Vector3.Distance(p.Intent.AimPoint!.Value, GunAi.Predicted(p, k, p.Weapon!)));
+            held = p.Intent.Fire;
+        });
+        Assert.True(misses.Count >= 3);
+        Assert.InRange(misses[0], 0.5f * 30 - 1, 0.5f * 30 + 1);   // min(0.5 × 30, 25) = 15
+        Assert.All(misses.Skip(1), m => Assert.True(m < 0.01f, $"miss {m}"));
+        Assert.False(gun.WildShotDue);
+        // Far away the miss is capped at 25; a NoWildShots mode never misses wide.
+        var far = GunAi.WildPoint(p, Vector3.Zero + new Vector3(0, 0, -200), ShooterStats.Default.Targeting, new Random(1));
+        Assert.InRange(Vector3.Distance(far, new Vector3(0, 0, -200)), 24.9f, 25.1f);
+    }
+
+    [Fact]
+    public void The_difficulty_scales_the_miss_cone()
+    {
+        // Easy 1.2, Normal 1, Hard 0.6 (ONGS, ai.md §4.5): the same draws miss 1.2× / 0.6× as far, angle for angle.
+        var (d, k, p) = Range(WeaponClasses.Pistol(), 200, IdleBrain.Instance);
+        d.Run(1);
+        var skill = new OnccWeaponSkill(0, 0.05f, 0, 0, 1, 10, 20);
+        var quiet = WeaponClasses.Make("q", 10, W.Automatic,
+            new[] { WeaponClasses.Slot("q_e01", 3.37f, usedAmmo: 1, shotDelay: 12, triggeredBy: 0) }, mode: WeaponClasses.Mode(spreadWidth: 0));
+        p.Arm(new Weapon(quiet, 10));
+        var centre = GunAi.Predicted(p, k, p.Weapon!);
+        float Miss(float f) => Vector3.Distance(centre, GunAi.AimPoint(p, k, p.Weapon!, skill, 0, new Random(4), f));
+        float normal = Miss(1);
+        Assert.True(normal > 1);
+        Assert.InRange(Miss(1.2f) / normal, 1.19f, 1.21f);
+        Assert.InRange(Miss(0.6f) / normal, 0.59f, 0.61f);
+        Assert.Equal(normal, Vector3.Distance(centre, SparringBrain.AimPoint(p, k, p.Weapon!, skill, 0, new Random(4))), 4);
+    }
 }

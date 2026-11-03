@@ -50,6 +50,37 @@ public sealed class GunAi
     /// <summary>What it is doing, for the overlay: <c>aim</c>, <c>fire</c>, <c>reload</c>, <c>keep distance</c>, <c>close in</c>, <c>get gun</c>.</summary>
     public string Activity { get; private set; } = "idle";
 
+    /// <summary>The line-of-fire gate (null: none, 4b's sparring behaviour): asked with the pull's aim point before every pull and held shot.</summary>
+    public Func<CombatWorld, Fighter, Fighter, Vector3, bool>? LineOfFire { get; set; }
+
+    /// <summary>The world <see cref="LineOfFire"/> asks (set by the owner with the gate).</summary>
+    public CombatWorld? World { get; set; }
+
+    /// <summary>The next pull is the startled wild shot (ai.md §4.1; set by the owner, cleared by that pull).</summary>
+    public bool WildShotDue { get; set; }
+
+    /// <summary>Trigger pulls so far; ticks a pull waited on the line of fire.</summary>
+    public int Pulls { get; private set; }
+    public int Blocked { get; private set; }
+
+    /// <summary>
+    /// The wild shot (ai.md §4.1, weapons.md §6.2): <paramref name="aim"/> moved across the line of fire, left or right by
+    /// one draw, by min(StartleMissAngle × distance, StartleMissDistance) units (distance: the shooter's ground distance to it).
+    /// </summary>
+    public static Vector3 WildPoint(Fighter self, Vector3 aim, OnccTargeting targeting, Random random)
+    {
+        var from = self.Grip().Translation;
+        var line = aim - from;
+        float range = line.Length();
+        if (range < 1e-4f) return aim;
+        var side = Vector3.Cross(Vector3.UnitY, line / range);
+        side = side.LengthSquared() > 1e-8f ? Vector3.Normalize(side) : Vector3.UnitX;
+        // "× distance": the ground distance from the shooter to the aim point (not from its hand).
+        float distance = Vector2.Distance(self.Ground, new Vector2(aim.X, aim.Z));
+        float miss = MathF.Min(targeting.StartleMissAngle * distance, targeting.StartleMissDistance);
+        return aim + side * (random.Next(2) == 0 ? -miss : miss);
+    }
+
     /// <summary>A switcher weapon's fight timer runs: the opponent is the melee body's.</summary>
     public bool Switching(int tick) => tick < _switchUntil;
 
@@ -145,11 +176,7 @@ public sealed class GunAi
         if (_firing)
         {
             _burstFired += self.LastFire.Shots;
-            if (automatic && _burstFired < _burstShots && !weapon.Empty)
-            {
-                Activity = "fire";
-                return aim with { Fire = true, AimPoint = AimPoint(self, target, weapon, skill, _error, _random) };
-            }
+            if (automatic && _burstFired < _burstShots && !weapon.Empty) return Trigger(self, target, weapon, skill, mode, aim, first: false);
             _firing = false;
             _error *= 1 - Math.Clamp(skill.ShotGroupDecay, 0, 1);
             int wait = skill.MinShotDelay + _random.Next(Math.Max(1, skill.MaxShotDelay - skill.MinShotDelay + 1));
@@ -163,8 +190,28 @@ public sealed class GunAi
         _burstShots = automatic && delay <= BurstShotDelay ? 1 + _random.Next(MaxBurst) : 1;
         _burstFired = 0;
         _firing = true;
+        return Trigger(self, target, weapon, skill, mode, aim, first: true);
+    }
+
+    /// <summary>A pull's (or held shot's) intent: the aim point (wild once when due), or a release when the line of fire is not clear.</summary>
+    private CombatIntent Trigger(Fighter self, Fighter target, Weapon weapon, OnccWeaponSkill skill, OnwcFiringMode mode, CombatIntent aim, bool first)
+    {
+        var point = AimPoint(self, target, weapon, skill, _error, _random, Settings.Difficulty.WeaponInaccuracy);
+        if (first && WildShotDue && !mode.NoWildShots) point = WildPoint(self, point, self.Setup.Shooter.Targeting, _random);
+        if (LineOfFire is { } gate && World is { } world && !gate(world, self, target, point))
+        {
+            Blocked++;
+            _firing = false;   // a held burst is released; the next pull waits for a clear line
+            Activity = "aim";
+            return aim;
+        }
+        if (first)
+        {
+            Pulls++;
+            WildShotDue = false;
+        }
         Activity = "fire";
-        return aim with { Fire = true, AimPoint = AimPoint(self, target, weapon, skill, _error, _random) };
+        return aim with { Fire = true, AimPoint = point };
     }
 
     /// <summary>The shot group ends (another activity, a reload, a new opponent): the next pull starts a new one.</summary>
@@ -230,7 +277,8 @@ public sealed class GunAi
     /// (radians; a uniform point of that cone's disc across the line of fire) and by the mode's fire-spread width
     /// (uniform sideways, units). <paramref name="random"/> is the owner's generator (R-Draw).
     /// </summary>
-    public static Vector3 AimPoint(Fighter self, Fighter target, Weapon weapon, OnccWeaponSkill skill, float error, Random random)
+    public static Vector3 AimPoint(Fighter self, Fighter target, Weapon weapon, OnccWeaponSkill skill, float error, Random random,
+        float inaccuracy = 1)
     {
         var mode = weapon.Class.Data.FiringModes[0];
         var from = self.Grip().Translation;
@@ -242,7 +290,7 @@ public sealed class GunAi
         var side = Vector3.Cross(Vector3.UnitY, forward);
         side = side.LengthSquared() > 1e-8f ? Vector3.Normalize(side) : Vector3.UnitX;
         var up = Vector3.Cross(forward, side);
-        float miss = range * MathF.Tan(Math.Clamp(skill.BestAimingAngle + error, 0, 1.5f));
+        float miss = range * MathF.Tan(Math.Clamp((skill.BestAimingAngle + error) * inaccuracy, 0, 1.5f));
         float r = miss * MathF.Sqrt((float)random.NextDouble()), a = 2 * MathF.PI * (float)random.NextDouble();
         point += side * (r * MathF.Cos(a)) + up * (r * MathF.Sin(a));
         point += side * (((float)random.NextDouble() - 0.5f) * mode.SpreadWidth);
@@ -258,5 +306,8 @@ public sealed class GunAi
         h.Add((_firing ? 1 : 0) | (_reloadPressed ? 2 : 0) | (_pickUpPressed ? 4 : 0));
         h.Add(_error);
         h.Add(_groupTarget?.Id ?? -1);
+        h.Add(Pulls);
+        h.Add(Blocked);
+        h.Add(WildShotDue ? 1 : 0);
     }
 }
