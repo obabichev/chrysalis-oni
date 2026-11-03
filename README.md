@@ -161,7 +161,8 @@ and *Play*) and switches to the Characters mode:
     contact and clock, then its route line; milestone 5b-2: each AI's route from its feet through its grid waypoints
     and the rooms' crossings to the goal, cyan while walking, yellow waiting for a door, orange yielding, grey queued
     for the search budget, magenta walking straight, and a red cross at a goal it found no route to; milestone 5b-3: the
-    melee line while it fights hand to hand).
+    melee line while it fights hand to hand; milestone 5b-4: the gun line, `gun pistol 7/10 · Shoot · aim · pulls 3 ·
+    dodges 0`).
   - Space: jump (tap for a short jump, hold for higher; no steering in the air).
   - F8: free camera and back (Konoko waits). F9: collision view (green edges of the collision triangles) with the
     trigger-volume boxes.

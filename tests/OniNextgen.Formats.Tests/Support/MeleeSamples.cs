@@ -59,21 +59,26 @@ public static class MeleeSamples
         Technique("Punch_Cmbo", 80, Close(), Attack("P"), Attack("PP"), Attack("PPP"), Pause(0.7f)),
         Technique("Kick", 60, Close(), Attack("K"), Pause(0.5f)));
 
+    /// <summary>Pistols whose shots fly, for armed guards (5b-4).</summary>
+    public static readonly Armory ArmedPistols = new(new Dictionary<string, WeaponClass> { ["pistol"] = WeaponClasses.Pistol() }, WeaponClasses.Library());
+
     /// <summary>
     /// A level (Konoko's synthetic set) with Konoko at the origin facing +Z and <paramref name="count"/> Syndicate guards
     /// <c>g0</c>, <c>g1</c>, … 40 units ahead (x −30, −10, 10, 30) facing her, each with <paramref name="profile"/> (default
     /// <see cref="Brawl"/>) as MELE 39 and the built-in CMBT 0. Its main spawns them, runs <paramref name="before"/>, makes
     /// Konoko invincible, sets every guard on her (<c>ai2_attack</c>) and runs <paramref name="after"/>.
-    /// <paramref name="difficultyColumns"/> and the sound and text sources go to <see cref="LevelWorlds.Data"/> as given.
+    /// <paramref name="difficultyColumns"/> and the sound and text sources go to <see cref="LevelWorlds.Data"/> as given;
+    /// the guards hold <paramref name="weapon"/>, full, with 3 spare clips, when one is named.
     /// </summary>
     public static LevelData Gang(int count, string before = "", string after = "",
         IReadOnlyDictionary<Difficulty, DifficultyFactors>? difficultyColumns = null, Armory? armory = null, SoundLibrary? sounds = null,
-        GameSoundSources? gameSounds = null, GameText? text = null, MeleeProfile? profile = null)
+        GameSoundSources? gameSounds = null, GameText? text = null, MeleeProfile? profile = null, string weapon = "")
     {
-        var guards = Enumerable.Range(0, count).Select(i => new CharacterPlacement((uint)(2 + i), LevelWorlds.PlayerClass, $"g{i}", "",
+        var guards = Enumerable.Range(0, count).Select(i => new CharacterPlacement((uint)(2 + i), LevelWorlds.PlayerClass, $"g{i}", weapon,
             new Vector3(-30 + 20 * i, 0, 40), 180, CharacterFlags.NotInitiallyPresent, CharacterTeam.Syndicate)
         {
             MeleeId = 39, CombatId = 0, Scripts = CharacterScripts.None,
+            AmmoPercentage = weapon.Length > 0 ? 100u : 0u, SpareClips = weapon.Length > 0 ? 3 : 0,
         }).ToList();
         string main = string.Concat(guards.Select(g => $"ai2_spawn {g.Name}\n")) + before + "chr_invincible 0 1\n" +
                       string.Concat(guards.Select(g => $"ai2_attack {g.Name} 0\n")) + after;

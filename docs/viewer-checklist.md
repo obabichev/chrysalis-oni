@@ -826,6 +826,21 @@ What you see → where to look:
   no more low punches from a thug that meant a standing one after blocking low, and strikers turn their back before a
   back punch or kick (`MeleeScenarioTests.Every_attack_press_launches_the_intended_move`).
 
+# Viewer checklist: milestone 5b-4 (gun combat, dodging and alarms)
+
+Judgments made by Claude from the checks and windowed runs, pending user review. Screenshots stay outside the
+repository. Rules: docs/formats/ai.md §4.1, §4.3, §4.4, §4.5, §7, docs/formats/weapons.md §7.
+
+## Moments
+- Debug views (Task 8): the L labels and the F11 overlay add a gun line while an AI shoots or runs for a gun, `gun: pistol
+  7/10 · Shoot · aim · pulls 3 · dodges 0` (`· blocked` while its line of fire held the last pull; `none · NoGun · get gun
+  pistol#12` on a run), none while it fights hand to hand (`CharacterLabelTests`). Not yet looked at in a window.
+
+## Pending the user (needs a person at the keyboard; Task 12 completes this)
+- Gun lines in F11; charging strikers in level 2; friends never shot; dodges; alarm runners fighting back.
+- Punch an armed thug at contact: it should fight back; from farther it keeps shooting (ruling "tooClose uses contact
+  distance").
+
 # Viewer checklist: demo D1 (shareable build)
 
 `scripts/export-demo.sh` writes `~/dev/oni-builds/<version>/oni-nextgen-<version>-<commit>-{macos,windows}` and their

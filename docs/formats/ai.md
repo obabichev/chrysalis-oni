@@ -890,7 +890,7 @@ character hostile to her × enemy health when it is created, rounded half away f
 reads the difficulty — not damage, not the weights, not the tokens — so "harder" in the original means enemies that
 notice, dodge and block more and last longer, not ones that hit harder or attack more often. Measured (MELE 39, thug):
 notice / dodge at damage 30 / block alone Easy 70 / 28 / 15, Normal 100 / 35 / 25, Hard 100 / 52.5 / 32.5; a guard of
-200 health has 250 on Hard. The weapon inaccuracy factor waits for the gun AI (5b-4).
+200 health has 250 on Hard. The weapon inaccuracy factor scales the scripted AIs' aim cone (5b-4, `GunAi`: BestAimingAngle + the group error; not the emitters' cones or the spread width).
 
 ## 5. Navigation [L, D]
 
@@ -1133,8 +1133,12 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   and fought with by every scripted AI's melee body (`Ai/Combat/`, 5b-3, §4.2); the melee bodies and the attack tokens
   are in the state hash; the L labels and the F11 overlay show a melee line (`melee: Punch_Cmbo #2 · token · blocked`:
   technique and move, token, last reaction) while an AI fights hand to hand. The ONGS difficulty factors are applied
-  (§4.5: melee chances, health). Read but unused: the CMBT range bands and behaviours other than the melee switch and
-  the weapon inaccuracy factor (5b-4).
+  (§4.5: melee chances, health, the AI's aim).
+- 5b-4: the gunman's body (`GunAi`: R-AIWeapon, FiringCharge, Stare, the line of fire `GunSafety`, the wild shot, the
+  difficulty's aim; `CombatBands`, `CombatChoice`), target switching and the lost-contact delay (`AiBrain`), the no-gun
+  chain (`GunSearch`, `ScriptedBrain.NoGun`, the retreat, the out-of-ammo script), dodging (`FireDodge`) and the alarm
+  state (`AiBrain.TookDamage`, `ScriptedBrain`); all in the state hash; the labels and the overlay show a gun line. Read
+  but unused: DodgeWeightScale, ThrowDanger and the boss behaviours (fought as HoldAndFire or Melee, `combat-interim`).
 - Registered `ai2_*`: spawn, dopath, setjobstate, setmovementmode, makeignoreplayer, passive/allpassive, doalarm,
   attack, takecontrol, active/inactive, tripalarm, setalert, lookatchar (5b-1), movetoflag (5b-2); kill, followme,
   lookatme, makeblind, makedeaf, makeaware, forget, idle, neutralbehavior (D3, §3.2). Stub: barabbas_retrievegun.
@@ -1160,7 +1164,7 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   table (probabilities in the class sound constants).
 - **R-Combat:** bands, behaviours, melee switch, no-gun chain (gun search 30–200 with GoForGunChance rolled once per
   combat; then melee / retreat / alarm), friend-safe LOS, target switching, lost-contact timing with the "current
-  position" pursuit start, dead-target timers and taunt.
+  position" pursuit start, dead-target timers and taunt. As built (5b-4): §4.1.
 - **R-MeleeAI:** MELE techniques compiled against the class's TRAC (as built: §4.2 "Compiling a profile"); weight =
   base × guard multiplier × direction × connect × (1 − repeat penalty), skipping repeat delays, aborted techniques
   (60 ticks) and token-less damaging ones (as built: §4.2 "Choosing a technique"); carried out move by move through
@@ -1170,22 +1174,22 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   "Down and up"). 2 attack tokens per target (180 ticks, ±10/−6 per damage point, passed on when they run out and
   someone waits); the others choose spacing techniques weighed by distance and by the other attackers' angles (§4.2
   "Tokens and spacing").
-- **R-Dodge:** projectile and firing-spread dodging after DodgeReactFrames by the class's dodge flags.
+- **R-Dodge:** projectile and firing-spread dodging after DodgeReactFrames by the class's dodge flags. As built (5b-4): §4.3.
 - **R-Alarm:** IsAlarm consoles, alarm state with ignore / attack / damage-threshold / fight-timer rules, 3 re-path
   attempts; ActivateAlarm events and `ai2_tripalarm group [chr]` alert the group's AIs (strong alarm contact on the
-  cause, alert high).
+  cause, alert high). As built (5b-4): §4.4.
 - **R-Panic:** non-combatants panic on the CMBT timers; no blocking while panicking.
 - **R-Nav (as built in 5b-2, §5):** two-level path finding: a route over the room graph (rooms located by their BSP;
   doors the character may not open refused, the OneWay side judged from the source room) refined lazily room by room
   by A* over the room's grid with the cell costs (impassable cells only on a retry), smoothed by grid rays; a dynamic
   overlay of doors (live), characters (stamps every 20 ticks) and switched pieces; a budget of 6,000 grid cells per
   tick served in (request tick, id) order; following with waypoints, door waits, local avoidance and re-plans by the
-  four triggers; four path errors skip a point (`nopath`), a pursuit or alarm run ends at its first. Path distances
+  four triggers; four path errors skip a point (`nopath`), a pursuit ends at its first, an alarm run re-plans three times (5b-4). Path distances
   serve hearing and pursuit limits and the alarm console choice. No jumps. The straight 5a mover with its unstick rule
   only without navigation or from outside every room, logged.
 - **R-Difficulty:** ONGS factors of §4.5; normal = ×1. As built (milestone 6 + 5b-3): the world's column scales every
   melee AI's notice, dodge and block chances (capped at 100) and, at creation, the player's and her enemies' health;
-  nothing else (damage, weights, tokens) depends on it; the weapon inaccuracy factor comes with the gun AI (5b-4).
+  nothing else (damage, weights, tokens) depends on it. As built (5b-4, §4.5): the weapon inaccuracy factor scales the scripted AIs' aim cone.
 
 ## 8. Test oracles [D]
 

@@ -192,4 +192,32 @@ public class CharacterLabelTests
         for (int i = 0; i < 600 && CharacterLabel.MoverOf(crowd, b)?.State != NavMoveState.Yielding; i++) crowd.Step();
         Assert.Equal("nav: yield a", Nav(crowd, "b"));
     }
+
+    [Fact]
+    public void A_shooting_ai_s_label_has_a_gun_line()
+    {
+        var (world, guard, brain) = AiFights.Gunman(CombatProfile.BuiltIn, new Vector3(0, 0, 100), infinite: false);
+        AiFights.RunUntil(world, () => brain.Gun.Pulls > 0, 300);
+        var line = CharacterLabel.Gun(brain)!;
+        Assert.Matches(@"^pistol \d+/10 · Shoot · (aim|fire) · pulls \d+ · dodges 0$", line);
+        Assert.Contains($"gun: {line}", CharacterLabel.Text(world, guard));
+        guard.SetHealth(0);
+        Assert.Null(CharacterLabel.Gun(brain));
+    }
+
+    [Fact]
+    public void A_runner_for_a_gun_has_a_gun_line_and_an_unarmed_fighter_none()
+    {
+        var (world, guard, brain) = AiFights.Brawler(AiFights.Brawl, new Vector3(0, 0, 100), combat: CombatProfile.BuiltIn with { MeleeOverride = MeleeOverride.None },
+            setup: CombatDriver.KonokoArmed with { Ai = OnccAi.Default with { GoForGunChance = 100 } }, particles: WeaponClasses.Library());
+        world.Scripts.Execute("ai2_passive guard 1");
+        var gun = world.Combat.AddItem(new Weapon(WeaponClasses.Pistol(), 10), new Vector3(40, 2, 100));
+        for (int i = 0; i < 120 && !gun.Landed; i++) world.Step();
+        world.Scripts.Execute("ai2_passive guard 0");
+        Run(world, 3);
+        Assert.Matches(@"^none · NoGun · get gun pistol#\d+ · pulls 0 · dodges 0$", CharacterLabel.Gun(brain)!);
+        world.Combat.RemoveItem(gun);
+        Run(world, AiBrain.CombatCheckPeriod + 1);
+        Assert.Null(CharacterLabel.Gun(brain));
+    }
 }

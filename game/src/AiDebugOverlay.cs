@@ -100,13 +100,15 @@ public sealed partial class AiDebugOverlay : Node3D
     /// <summary>
     /// The label: <c>high · pursuit · strong · 1234</c> (<see cref="CharacterLabel.Ai"/> and the AI's clock), then its
     /// route line when it follows one (<see cref="CharacterLabel.Route"/>) and its melee line while it fights hand to hand
-    /// (<see cref="CharacterLabel.Melee"/>: <c>melee Punch_Cmbo #2 · token · blocked</c>).
+    /// (<see cref="CharacterLabel.Melee"/>: <c>melee Punch_Cmbo #2 · token · blocked</c>), and with a gun the gun line
+    /// (<see cref="CharacterLabel.Gun"/>: <c>gun pistol 7/10 · Shoot · aim · pulls 3 · dodges 0</c>).
     /// </summary>
     public static string Line(LevelWorld world, ScriptedBrain brain)
     {
         string line = $"{CharacterLabel.Ai(brain.Ai)} · {brain.Ai.Clock}";
         if (CharacterLabel.Route(world, CharacterLabel.MoverOf(world, brain.Character.Fighter)) is { } route) line += $"\n{route}";
-        return CharacterLabel.Melee(brain) is { } melee ? $"{line}\nmelee {melee}" : line;
+        if (CharacterLabel.Melee(brain) is { } melee) line += $"\nmelee {melee}";
+        return CharacterLabel.Gun(brain) is { } gun ? $"{line}\ngun {gun}" : line;
     }
 
     /// <summary>

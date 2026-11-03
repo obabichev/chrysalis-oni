@@ -5,14 +5,14 @@ namespace OniNextgen.Simulation;
 /// <summary>
 /// The debug label above a character (spec §3.3 Debug; the ruling "Labels"): its script name and team (and
 /// <c>dead</c>), what drives it now, a scripted AI's alert, state and top contact (5b-1), its route (5b-2), its melee
-/// technique, token and last reaction (5b-3), and every script task stalled on it. Reading a label changes nothing in
+/// technique, token and last reaction (5b-3), its gun line (5b-4), and every script task stalled on it. Reading a label changes nothing in
 /// the world.
 /// </summary>
 public static class CharacterLabel
 {
     /// <summary>
     /// Six kinds of line: <c>name · Team[ · dead]</c>; the activity (<see cref="Activity"/>); for a living scripted AI
-    /// <c>ai: </c><see cref="Ai"/>, and while it fights hand to hand <c>melee: </c><see cref="Melee"/>; for a living
+    /// <c>ai: </c><see cref="Ai"/>, and while it fights hand to hand <c>melee: </c><see cref="Melee"/>, else <c>gun: </c><see cref="Gun"/>; for a living
     /// character whose route following is busy (<see cref="MoverOf"/>) <c>nav: </c><see cref="Route"/>; one
     /// <c>waits: function (command name)</c> per stalled task whose command's first argument names the character (by
     /// name or script id, R-Name), the function being the task's innermost.
@@ -30,6 +30,7 @@ public static class CharacterLabel
             {
                 lines.Add($"ai: {Ai(brain.Ai)}");
                 if (Melee(brain) is { } melee) lines.Add($"melee: {melee}");
+                if (Gun(brain) is { } gun) lines.Add($"gun: {gun}");
             }
             if (fighter.Alive && Route(world, MoverOf(world, fighter)) is { } route) lines.Add($"nav: {route}");
             foreach (var task in world.Scripts.Tasks)
@@ -60,6 +61,21 @@ public static class CharacterLabel
         string doing = melee.Current is { } t ? $"{t.Name} #{melee.MoveIndex}" : melee.Activity;
         string token = melee.Tokens?.Holds(self) == true ? "token" : "no token";
         return $"{doing} · {token} · {melee.LastReaction.ToString().ToLowerInvariant()}";
+    }
+
+    /// <summary>
+    /// A scripted AI's gun line (5b-4) while it fights and does not fight hand to hand: its weapon and magazine
+    /// (<c>none</c> unarmed), the combat mode, the gun body's activity (or <c>get gun …</c>), pulls and dodges so far, and
+    /// <c>blocked</c> when its line of fire held the last pull; null otherwise.
+    /// </summary>
+    public static string? Gun(ScriptedBrain brain)
+    {
+        var self = brain.Character.Fighter;
+        if (!self.Alive || brain.FightMode is not { } mode || brain.HandToHand && (mode != CombatMode.NoGun || brain.Search.Item is null)) return null;
+        string weapon = self.Weapon is { } w ? $"{w.Class.Name} {w.Magazine}/{w.Class.Data.MaxShots}" : "none";
+        string doing = brain.Search.Item is { } item ? $"get gun {item}" : brain.Gun.Activity;
+        string blocked = brain.Gun.Blocked > 0 && brain.Gun.Activity == "aim" ? " · blocked" : "";
+        return $"{weapon} · {mode} · {doing} · pulls {brain.Gun.Pulls} · dodges {brain.Dodge.Dodges}{blocked}";
     }
 
     /// <summary>
