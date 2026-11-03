@@ -3,18 +3,21 @@ using Godot;
 using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
 using OniNextgen.Simulation;
+using NVector2 = System.Numerics.Vector2;
 using NVector3 = System.Numerics.Vector3;
+using OniNextgen.Game.Controls;
 
 namespace OniNextgen.Game;
 
 /// <summary>
-/// The player's weapon HUD (milestone 4b spec §1, §3.4; weapons.md §6): the weapon's crosshair at the screen centre
-/// (where the shots go, R-AimPoint), its Locked texture while the aim ray is on a character, scaled with the aim
-/// distance for ScaleCrosshair weapons; the laser sight of HasLaserSight weapons (w1, w3) from the drawn gun's laser
-/// origin along its barrel (R-LaserSight: toward the aim point only within a small aiming error, see
-/// <see cref="Weapon.LaserDirection"/>) to the first hit, at most LaserMaxLength. The crosshair and the laser show while
-/// a weapon is drawn; the magazine, the spares and the ammo number are on the weapon dial (<see cref="HudDials"/>). The
-/// nodes are children of the parent and freed with it.
+/// The player's weapon HUD (milestone 4b spec §1, §3.4; weapons.md §6, R-Crosshair, R-LaserSight): the weapon's
+/// crosshair where the drawn gun's barrel ray first meets the level or a character (projected to the screen, as in Oni;
+/// hidden when that point is behind the camera), its Locked texture while that ray is on a character, scaled with the
+/// distance for ScaleCrosshair weapons; the laser sight of HasLaserSight weapons (w1, w3) along the same ray from the
+/// muzzle to the first hit, at most LaserMaxLength. The ray is <see cref="Weapon.Barrel"/>, the one the player's shots
+/// leave on, so the laser, the crosshair and the shots agree. The crosshair and the laser show while a weapon is drawn;
+/// the magazine, the spares and the ammo number are on the weapon dial (<see cref="HudDials"/>). The nodes are children
+/// of the parent and freed with it.
 /// </summary>
 public sealed class WeaponHud
 {
@@ -55,52 +58,49 @@ public sealed class WeaponHud
     public NVector3? LaserEnd { get; private set; }
 
     /// <summary>
-    /// Draws the HUD for <paramref name="player"/>: <paramref name="aimPoint"/> is where the centre ray
-    /// <paramref name="ray"/> meets the world, <paramref name="locked"/> whether it is on a character;
-    /// <paramref name="gun"/> is the drawn weapon's global transform (engine space), null when none is shown.
+    /// Draws the HUD for <paramref name="player"/>: <paramref name="barrel"/> is her barrel ray as the view shows it,
+    /// the point it first meets and the character there (null when no weapon is drawn).
     /// </summary>
-    public void Render(Fighter player, AimRay ray, NVector3 aimPoint, bool locked, WeaponAssets assets, Transform3D? gun,
-        Camera3D camera)
+    public void Render(Fighter player, (AimRay Ray, NVector3 Hit, Fighter? Character)? barrel, WeaponAssets assets, Camera3D camera)
     {
-        if (player.Weapon is not { } weapon || !player.Alive)
+        if (player.Weapon is not { } weapon || !player.Alive || barrel is not { } b)
         {
             Hide();
             return;
         }
         var data = weapon.Class.Data;
         var size = _layer.GetViewport().GetVisibleRect().Size;
+        var hit = Godot(OniSpace.ToEngine(b.Hit));
+        bool locked = b.Character is not null;
 
-        // Crosshair: at the centre while drawn.
+        // Crosshair (R-Crosshair): where the barrel ray hits, projected with the view.
         var crosshair = locked && weapon.Class.CrosshairLocked is not null ? data.Locked : data.Normal;
         var texture = assets.TextureOf(locked ? weapon.Class.CrosshairLocked ?? weapon.Class.Crosshair : weapon.Class.Crosshair);
-        _crosshair.Visible = player.Armed && texture is not null;
+        var local = camera.GlobalTransform.AffineInverse() * hit;
+        var at = BarrelFraming.Project(new NVector3(local.X, local.Y, local.Z), camera.Fov, new NVector2(size.X, size.Y));
+        _crosshair.Visible = player.Armed && texture is not null && at is not null;
         if (_crosshair.Visible)
         {
             float scale = crosshair.Scale > 0 ? crosshair.Scale : 1;
             if ((data.Flags & WeaponFlags.ScaleCrosshair) != 0)
             {
-                float distance = MathF.Max(NVector3.Distance(ray.Origin, aimPoint), 1);
+                float distance = MathF.Max(local.Length() / OniSpace.Scale, 1);
                 scale *= Math.Clamp(MathF.Pow(CrosshairDistance / distance, CrosshairPower), CrosshairMinScale, CrosshairMaxScale);
             }
             var extent = texture!.GetSize() * scale;
             _crosshair.Texture = texture;
             _crosshair.Size = extent;
-            _crosshair.Position = (size - extent) / 2;
+            _crosshair.Position = new Vector2(at!.Value.X, at.Value.Y) - extent / 2;
             _crosshair.Modulate = Argb(crosshair.Color);
         }
 
-        // Laser (R-LaserSight): from the drawn gun's laser origin along its barrel, a steady pose's small aiming error
-        // taken out so it meets the crosshair, to the first hit.
+        // Laser (R-LaserSight): the barrel ray from the muzzle to the first hit, at most LaserMaxLength.
         LaserEnd = null;
         _laser.Visible = false;
-        if (!player.Armed || (data.Flags & WeaponFlags.HasLaserSight) == 0 || gun is not { } g || player.World is not { } world)
-            return;
-        var origin = Oni(g * Godot(data.LaserOrigin * OniSpace.Scale));
-        var barrel = Oni(g.Basis * Godot(data.LaserDirection));
-        if (barrel.LengthSquared() < 1e-8f) return;
-        barrel = NVector3.Normalize(barrel);
-        var direction = Weapon.LaserDirection(origin, barrel, aimPoint);
-        var (end, _) = world.Aim(new AimRay(origin, direction), player, data.LaserMaxLength > 0 ? data.LaserMaxLength : 5000);
+        if (!player.Armed || (data.Flags & WeaponFlags.HasLaserSight) == 0) return;
+        var origin = b.Ray.Origin;
+        float max = data.LaserMaxLength > 0 ? data.LaserMaxLength : 5000;
+        var end = NVector3.Distance(origin, b.Hit) <= max ? b.Hit : origin + b.Ray.Direction * max;
         LaserEnd = end;
         var from = Godot(OniSpace.ToEngine(origin));
         var to = Godot(OniSpace.ToEngine(end));
@@ -131,5 +131,4 @@ public sealed class WeaponHud
 
     private static Vector3 Godot(NVector3 v) => new(v.X, v.Y, v.Z);
 
-    private static NVector3 Oni(Vector3 engine) => new(engine.X / OniSpace.Scale, engine.Y / OniSpace.Scale, engine.Z / OniSpace.Scale);
 }

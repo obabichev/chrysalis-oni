@@ -21,6 +21,8 @@ namespace OniNextgen.Game;
 /// (<see cref="ApplyDirector"/>), the camera shows the director's pose, interpolated between the last two ticks unless
 /// the pose cut, with the director's fixed vertical field of view; the orbit keeps following its target meanwhile, so
 /// the return to follow mode is where the gameplay camera would be.
+/// Playtest 4 (R-BarrelFraming): <see cref="Steer"/> turns the rendered view a little toward the barrel's hit point; the
+/// orbit and <see cref="CentreRay"/> (her aim) never include that turn.
 /// </summary>
 public partial class PlayCamera : Node3D
 {
@@ -74,6 +76,7 @@ public partial class PlayCamera : Node3D
     private CameraPose _previousPose, _currentPose;
     private int _poseTick = -1;
     private bool _directed;
+    private readonly BarrelFraming _framing = new();
 
     public float Yaw { get; private set; }
     public float Pitch { get; private set; } = -0.25f;
@@ -100,6 +103,15 @@ public partial class PlayCamera : Node3D
     /// <summary>The camera's offset to its right of the pivot now, after the sideways sweep (metres).</summary>
     public float SideOffset { get; private set; }
 
+    /// <summary>
+    /// R-BarrelFraming (<c>[controls] barrel_camera</c>, on by default): the view turns a little toward the barrel's hit
+    /// point (<see cref="Steer"/>); off, it stays on the mouse's aim and only the crosshair moves.
+    /// </summary>
+    public bool FollowBarrel { get; set; } = true;
+
+    /// <summary>R-BarrelFraming: the view's turn off the mouse's aim now (radians: yaw to the left, pitch up).</summary>
+    public System.Numerics.Vector2 BarrelTurn => _framing.Turn;
+
     public override void _Ready()
     {
         AddChild(_camera);
@@ -121,6 +133,8 @@ public partial class PlayCamera : Node3D
     {
         // The camera looks along (−sin yaw, −cos yaw); looking along her forward (sin f, cos f) means yaw = f + π.
         _aimBlend = _side = 0;   // R-ShoulderCam: a reset (start, respawn) starts from the plain orbit and blends in again
+        _framing.Clear();
+        if (!_directed) _camera.Basis = Basis.Identity;
         Aiming = false;
         Orbit(facing + Mathf.Pi, -0.25f, 3.5f);
         Position = target;
@@ -193,13 +207,32 @@ public partial class PlayCamera : Node3D
     }
 
     /// <summary>
-    /// The camera's centre ray in Oni units (milestone 4b R-AimPoint): from the camera along its view direction, where
-    /// the crosshair sits.
+    /// R-BarrelFraming, every rendered frame after <see cref="Follow"/> and <see cref="ApplyDirector"/>: the view turns
+    /// toward <paramref name="barrelHit"/> (engine space; null: back to the mouse's aim) as <see cref="BarrelFraming"/>
+    /// says. Only the view turns: <see cref="Yaw"/>, <see cref="Pitch"/> and <see cref="CentreRay"/> (her aim) do not.
+    /// </summary>
+    public void Steer(Vector3? barrelHit, double delta)
+    {
+        if (_directed) return;
+        System.Numerics.Vector3? local = null;
+        if (FollowBarrel && barrelHit is { } hit)
+        {
+            var d = GlobalBasis.Orthonormalized().Inverse() * (hit - _camera.GlobalPosition);
+            local = new System.Numerics.Vector3(d.X, d.Y, d.Z);
+        }
+        var turn = _framing.Update(local, (float)delta);
+        _camera.Basis = Basis.FromEuler(new Vector3(turn.Y, turn.X, 0));
+    }
+
+    /// <summary>
+    /// The mouse's aim ray in Oni units (milestone 4b R-AimPoint): from the camera along the orbit's view direction (the
+    /// view's own while a cutscene camera shows). R-BarrelFraming's turn of the view is not in it, so the barrel never
+    /// chases its own framing.
     /// </summary>
     public AimRay CentreRay()
     {
         var origin = _camera.GlobalPosition / OniSpace.Scale;
-        var direction = -_camera.GlobalBasis.Z.Normalized();
+        var direction = -(_directed ? _camera.GlobalBasis : GlobalBasis).Z.Normalized();
         return new AimRay(new System.Numerics.Vector3(origin.X, origin.Y, origin.Z),
             new System.Numerics.Vector3(direction.X, direction.Y, direction.Z));
     }
@@ -238,6 +271,7 @@ public partial class PlayCamera : Node3D
             if (_directed)
             {
                 _directed = false;
+                _framing.Clear();
                 _camera.Transform = Transform3D.Identity;
                 _camera.Fov = FieldOfView;
                 UpdateArm();

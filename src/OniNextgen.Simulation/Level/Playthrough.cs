@@ -41,7 +41,8 @@ namespace OniNextgen.Simulation;
 /// convention, when given); the camera turns behind her and
 /// the step ends when she stands on a floor (within <see cref="GotoTimeout"/> ticks).</item>
 /// <item><c>shoot glass FIRST LAST [within TICKS]</c>: with a weapon drawn, she aims at each intact breakable pane of
-/// the quad groups FIRST…LAST in turn (the camera turned toward it) and pulls the trigger every
+/// the quad groups FIRST…LAST in turn (the camera turned toward it, then by part of the barrel's error to it each tick,
+/// as a player watching the crosshair) and pulls the trigger, once the barrel is on it, at most every
 /// <see cref="ShotInterval"/> ticks until none is intact or the magazine is empty.</item>
 /// <item><c>use</c>: Ctrl for two ticks. <c>skip</c>: waits (as a wait) until a skip is offered, then skips the span
 /// (<see cref="Cutscene.RequestSkip"/>, <see cref="LevelWorld.RunSkip"/>). <c>dismiss</c>: closes a modal screen.</item>
@@ -108,6 +109,20 @@ public sealed class Playthrough
     private readonly Dictionary<string, int> _entered = new(StringComparer.Ordinal);
     private int _index, _stepTicks, _ticks, _errors, _since, _pathErrorsBefore;
     private float _yaw;
+    // shoot: the aim's turn off the line to the pane (yaw left, pitch up, radians), the player's mouse correction.
+    private float _aimYaw, _aimPitch;
+    private int _nextShot, _steady;
+
+    /// <summary>
+    /// <c>shoot</c>: the trigger waits until the barrel has been this close to the pane (radians) for
+    /// <see cref="SteadyTicks"/> ticks, as a player waits for the crosshair to settle.
+    /// </summary>
+    private const float OnTarget = 0.035f;
+
+    private const int SteadyTicks = 10;
+
+    /// <summary><c>shoot</c>: the share of the barrel's error to the pane the aim takes out each tick.</summary>
+    private const float AimGain = 0.3f;
     private string? _lastStall;
     private LevelWorld? _world;
     private readonly SortedSet<string> _stubs = new(StringComparer.Ordinal), _missing = new(StringComparer.Ordinal);
@@ -556,8 +571,10 @@ public sealed class Playthrough
 
     /// <summary>
     /// <c>shoot glass</c>: aims from her head at the first intact pane of the groups (the camera turned that way, so she
-    /// faces it) and pulls the trigger every <see cref="ShotInterval"/> ticks; null once none is intact or the magazine
-    /// is empty.
+    /// faces it), moves the aim by part of the barrel's error each tick (the shots leave along the barrel, R-AimPoint)
+    /// and pulls the trigger once the barrel has stayed within <see cref="OnTarget"/> of the pane for
+    /// <see cref="SteadyTicks"/> ticks, at most every
+    /// <see cref="ShotInterval"/> ticks; null once none is intact or the magazine is empty.
     /// </summary>
     private PlayerInput? Shoot(LevelWorld world, int from, int to)
     {
@@ -568,7 +585,32 @@ public sealed class Playthrough
         var eye = player.Position + new Vector3(0, EyeHeight, 0);
         var line = target - eye;
         _yaw = MathF.Atan2(-line.X, -line.Z);
-        return new PlayerInput(0, 0, _yaw, Fire: _stepTicks % ShotInterval == 0, Aim: new AimRay(eye, Vector3.Normalize(line)));
+        // The shots leave along the barrel (R-AimPoint): like a player watching the crosshair, the aim is moved by part
+        // of the barrel's error to the pane each tick.
+        if (_stepTicks == 0)
+        {
+            _aimYaw = _aimPitch = 0;
+            _nextShot = _steady = 0;
+        }
+        bool onTarget = false;
+        if (player.Barrel() is { } barrel && (target - barrel.Origin).LengthSquared() > 1e-4f)
+        {
+            var pane = Vector3.Normalize(target - barrel.Origin);
+            var d = barrel.Direction;
+            float yawError = MathF.Atan2(-pane.X, -pane.Z) - MathF.Atan2(-d.X, -d.Z);
+            yawError = MathF.IEEERemainder(yawError, 2 * MathF.PI);
+            float pitchError = MathF.Asin(Math.Clamp(pane.Y, -1, 1)) - MathF.Asin(Math.Clamp(d.Y, -1, 1));
+            _aimYaw = Math.Clamp(_aimYaw + AimGain * yawError, -0.5f, 0.5f);
+            _aimPitch = Math.Clamp(_aimPitch + AimGain * pitchError, -0.5f, 0.5f);
+            onTarget = MathF.Abs(yawError) < OnTarget && MathF.Abs(pitchError) < OnTarget;
+        }
+        var n = Vector3.Normalize(line);
+        float yaw = MathF.Atan2(-n.X, -n.Z) + _aimYaw, pitch = MathF.Asin(Math.Clamp(n.Y, -1, 1)) + _aimPitch;
+        var aim = new Vector3(-MathF.Sin(yaw) * MathF.Cos(pitch), MathF.Sin(pitch), -MathF.Cos(yaw) * MathF.Cos(pitch));
+        _steady = onTarget ? _steady + 1 : 0;
+        bool fire = _steady >= SteadyTicks && _stepTicks >= _nextShot;
+        if (fire) _nextShot = _stepTicks + ShotInterval;
+        return new PlayerInput(0, 0, _yaw, Fire: fire, Aim: new AimRay(eye, aim));
     }
 
     /// <summary>Moves the player (a cheat); the reason when the target does not exist.</summary>

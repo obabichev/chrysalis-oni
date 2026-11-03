@@ -13,7 +13,7 @@ namespace OniNextgen.Formats.Tests.Simulation;
 
 /// <summary>
 /// When a fighter may fire or start a reload (weapons.md R-Fire, R-Reload; final review of milestone 4b): not while
-/// stunned, staggered, in a hit or knockdown reaction or in a melee attack; a shot on a thrown victim (R-ThrowHit,
+/// stunned, staggered, in a hit or knockdown reaction (a melee attack of her own does not stop the trigger); a shot on a thrown victim (R-ThrowHit,
 /// R-Death); the Heavy flag (w11_ba1: no run or jump, spec §7.1).
 /// </summary>
 public class FiringGateTests
@@ -112,21 +112,22 @@ public class FiringGateTests
     }
 
     [Fact]
-    public void A_fighter_does_not_fire_during_her_own_melee_attack()
+    public void A_fighter_fires_during_her_own_melee_attack_as_in_oni()
     {
+        // Playtest 4 (the user's ruling, original Oni): the trigger works mid-punch; the shot leaves along the swung barrel.
         var (d, k) = Armed(WeaponClasses.Smg());
         d.Run(2);
         int at = d.World.Tick + 1;
         d.Scripts[k.Id] = t => new CombatIntent(MovementIntent.None, Punch: t == at, Fire: t > at);
-        int attacking = 0;
+        int attacking = 0, shots = 0;
         d.Run(30, _ =>
         {
             if (!k.Controller.Animation.IsAttack) return;
             attacking++;
-            Assert.Equal(0, k.LastFire.Shots);
+            shots += k.LastFire.Shots;
         });
         Assert.True(attacking > 5, $"{attacking} attack ticks");
-        d.RunUntil(() => k.LastFire.Shots > 0, 60);   // the punch is over: the held trigger fires
+        Assert.True(shots >= 2, $"{shots} shots during the punch");
     }
 
     [Fact]

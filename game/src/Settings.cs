@@ -19,6 +19,7 @@ namespace OniNextgen.Game;
 /// <c>height</c> of the window, 0 = the project's 1600 × 900, <c>vsync</c>, <c>max_fps</c>, 0 = no limit, and <c>fov</c>,
 /// the gameplay camera's vertical field of view, 50–100°), applied in interactive runs only (VideoApplier).
 /// The controls (<c>[controls]</c>): <c>mouse_sensitivity</c> (0.25–4 × the base mouse look), <c>invert_y</c>,
+/// <c>barrel_camera</c> (R-BarrelFraming, on by default; no menu entry yet),
 /// <c>pad_look_sensitivity</c> (the right stick's turn at full deflection, 0.5–6 rad/s) and the bindings
 /// (<c>bind.&lt;action&gt; = "&lt;primary&gt;;&lt;secondary&gt;;&lt;pad&gt;"</c>, InputBindings' format; an action not
 /// stored keeps its defaults).
@@ -98,6 +99,9 @@ public sealed class Settings
 
     public bool InvertY { get; set; }
 
+    /// <summary>R-BarrelFraming: the view turns a little toward the barrel's hit point while aiming (<c>[controls] barrel_camera</c>).</summary>
+    public bool BarrelCamera { get; set; } = true;
+
     public float PadLookSensitivity { get; set; } = DefaultPadLookSensitivity;
 
     /// <summary>The stored bindings, <c>bind.&lt;action&gt;</c> → its three slots (InputBindings.Save / Load); empty = every default.</summary>
@@ -175,6 +179,7 @@ public sealed class Settings
             settings.FieldOfView = VideoOptions.ClampFov((float)config.GetValue("video", "fov", VideoOptions.DefaultFov).AsDouble());
             settings.MouseSensitivity = Clamped(config.GetValue("controls", "mouse_sensitivity", 1f).AsDouble(), MinMouseSensitivity, MaxMouseSensitivity, 1);
             settings.InvertY = config.GetValue("controls", "invert_y", false).AsBool();
+            settings.BarrelCamera = config.GetValue("controls", "barrel_camera", true).AsBool();
             settings.PadLookSensitivity = Clamped(config.GetValue("controls", "pad_look_sensitivity", DefaultPadLookSensitivity).AsDouble(),
                 MinPadLookSensitivity, MaxPadLookSensitivity, DefaultPadLookSensitivity);
             var bindings = new Dictionary<string, string>();
@@ -217,6 +222,7 @@ public sealed class Settings
         config.SetValue("video", "fov", FieldOfView);
         config.SetValue("controls", "mouse_sensitivity", MouseSensitivity);
         config.SetValue("controls", "invert_y", InvertY);
+        config.SetValue("controls", "barrel_camera", BarrelCamera);
         config.SetValue("controls", "pad_look_sensitivity", PadLookSensitivity);
         foreach (var (key, value) in Bindings) config.SetValue("controls", key, value);
         if (Persist && config.Save(Path) is var error && error != Error.Ok) GD.PushWarning($"settings: {Path} not written: {error}");

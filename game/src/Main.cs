@@ -1249,6 +1249,7 @@ public partial class Main : Node3D
         if (_args.Batch) return;
         _play.Camera.Sensitivity = _settings.MouseSensitivity;
         _play.Camera.InvertY = _settings.InvertY;
+        _play.Camera.FollowBarrel = _settings.BarrelCamera;
         _play.Camera.PadSpeed = _settings.PadLookSensitivity;
     }
 

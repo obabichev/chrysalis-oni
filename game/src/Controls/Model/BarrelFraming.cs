@@ -1,0 +1,69 @@
+using System;
+using System.Numerics;
+
+namespace OniNextgen.Game.Controls;
+
+/// <summary>
+/// The crosshair and camera framing of the barrel ray (weapons.md R-Crosshair, R-BarrelFraming). The crosshair is
+/// drawn where the drawn gun's barrel ray hits, projected to the screen (<see cref="Project"/>), as in Oni. The camera
+/// then turns a little so that point tends to the screen centre: the wanted turn is the angle from the mouse's aim
+/// direction to the barrel hit, taken fully within <see cref="FullWithin"/>, let go linearly up to
+/// <see cref="ReleaseAt"/> and none beyond (a kick, punch or reload swings the barrel far: the camera stays), and the
+/// applied turn follows it exponentially at <see cref="Rate"/> per second. The turn rotates the rendered view only:
+/// the aim ray (the mouse's yaw and pitch, Konoko's aim) never sees it, so the barrel hit cannot chase its own camera
+/// (no feedback; the turn is bounded by <see cref="ReleaseAt"/>). Directions are camera-local: X right, Y up, −Z
+/// forward (Godot). Pure C# (System.Numerics, no Godot types) so the tests can compile it.
+/// </summary>
+public sealed class BarrelFraming
+{
+    /// <summary>Below this angle (radians) between the aim direction and the barrel hit the whole angle is turned out.</summary>
+    public const float FullWithin = 10 * MathF.PI / 180;
+
+    /// <summary>From this angle (radians) on the camera does not follow the barrel.</summary>
+    public const float ReleaseAt = 15 * MathF.PI / 180;
+
+    /// <summary>How fast the applied turn follows the wanted one (per second: 1 − e^(−rate·dt) of the gap each frame).</summary>
+    public const float Rate = 6f;
+
+    /// <summary>The applied turn: yaw (to the left, about camera-local Y) and pitch (up, about camera-local X), radians.</summary>
+    public Vector2 Turn { get; private set; }
+
+    /// <summary>Back to the plain view at once (reset, respawn, a cutscene camera).</summary>
+    public void Clear() => Turn = Vector2.Zero;
+
+    /// <summary>
+    /// The wanted turn for the barrel hit seen along <paramref name="local"/> (from the camera, in the unturned camera's
+    /// frame): its yaw and pitch, scaled by the weight (1 within <see cref="FullWithin"/> of forward, 0 from
+    /// <see cref="ReleaseAt"/>); zero when there is none.
+    /// </summary>
+    public static Vector2 Wanted(Vector3? local)
+    {
+        if (local is not { } d || d.LengthSquared() < 1e-12f) return Vector2.Zero;
+        d = Vector3.Normalize(d);
+        float off = MathF.Acos(Math.Clamp(-d.Z, -1, 1));
+        if (off >= ReleaseAt) return Vector2.Zero;
+        float weight = off <= FullWithin ? 1 : (ReleaseAt - off) / (ReleaseAt - FullWithin);
+        float yaw = MathF.Atan2(-d.X, -d.Z), pitch = MathF.Atan2(d.Y, MathF.Sqrt(d.X * d.X + d.Z * d.Z));
+        return new Vector2(yaw, pitch) * weight;
+    }
+
+    /// <summary>One frame of <paramref name="seconds"/>: the applied turn moves toward <see cref="Wanted"/>(<paramref name="local"/>).</summary>
+    public Vector2 Update(Vector3? local, float seconds)
+    {
+        if (seconds > 0) Turn += (Wanted(local) - Turn) * (1 - MathF.Exp(-Rate * seconds));
+        return Turn;
+    }
+
+    /// <summary>
+    /// R-Crosshair: where <paramref name="local"/> (a point in camera space: X right, Y up, −Z forward) shows on a
+    /// <paramref name="viewport"/>-sized screen (pixels, origin top left) for a vertical field of view of
+    /// <paramref name="fovYDegrees"/> (Godot's Camera3D with the height kept); null when it is behind the camera.
+    /// </summary>
+    public static Vector2? Project(Vector3 local, float fovYDegrees, Vector2 viewport)
+    {
+        if (local.Z > -1e-4f || viewport.Y <= 0) return null;
+        float t = MathF.Tan(fovYDegrees * MathF.PI / 360), aspect = viewport.X / viewport.Y;
+        float x = local.X / -local.Z / (t * aspect), y = local.Y / -local.Z / t;
+        return new Vector2((x + 1) / 2 * viewport.X, (1 - y) / 2 * viewport.Y);
+    }
+}

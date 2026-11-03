@@ -167,6 +167,22 @@ public sealed class Fighter
     /// <summary>The point the weapon aims at (the intent's, R-AimPoint), null when none.</summary>
     public Vector3? AimPoint { get; private set; }
 
+    /// <summary>
+    /// R-AimPoint: the player's shots leave along the barrel as her pose holds it (<see cref="Barrel"/>), not toward the
+    /// aim point; an AI's turn toward its aim point (R-AiAimTurn). The player is the fighter a <see cref="PlayerBrain"/>
+    /// drives (the level's, or a film's).
+    /// </summary>
+    public bool ShootsAlongBarrel => (Driver ?? Brain) is PlayerBrain;
+
+    /// <summary>
+    /// R-Recoil: how far the last shooting phase's shots raise the player's aim for good (radians of pitch; her weapon
+    /// has RecoilAffectsAiming); the host turns the camera up by it, as if the mouse had moved. 0 otherwise.
+    /// </summary>
+    public float AimKick { get; private set; }
+
+    /// <summary>The drawn weapon's barrel ray now (R-AimPoint: where the player's shot would leave and go); null when none is drawn.</summary>
+    public AimRay? Barrel() => Armed && Weapon is { } weapon ? weapon.Barrel(Grip()) : null;
+
     /// <summary>The aim relative to her facing from the weapon hand, for the aiming screens; null when not aiming a drawn weapon.</summary>
     public AimAngles? Aim { get; private set; }
 
@@ -417,6 +433,7 @@ public sealed class Fighter
         {
             Aim = null;
             LastFire = default;
+            AimKick = 0;
             return;
         }
         if (Reloading && !Controller.OnFloor) InterruptReload();
@@ -425,7 +442,12 @@ public sealed class Fighter
         bool able = TriggerConnected(usable);
         Aim = Armed && AimPoint is { } point ? AnglesTo(point) : null;
         var input = able ? new WeaponInput(Intent.Fire, Intent.AltFire) : default;
-        LastFire = weapon.Step(input, Grip(), Armed ? AimPoint : null, Inaccuracy);
+        bool player = ShootsAlongBarrel;
+        weapon.RecoilRaisesAim = player && (weapon.Class.Data.Flags & WeaponFlags.RecoilAffectsAiming) != 0;
+        weapon.RecoilScale = player || weapon.Class.Data.FiringModes.Count == 0 ? 1
+            : 1 - Math.Clamp(Setup.Shooter.SkillFor(weapon.Class.Data.FiringModes[0]).RecoilCompensation, 0, 1);   // R-Recoil: AI
+        LastFire = weapon.Step(input, Grip(), Armed && !player ? AimPoint : null, Inaccuracy);
+        AimKick = weapon.RecoilRaisesAim ? weapon.RecoilKick : 0;
         if (LastFire.Shots > 0)
         {
             Controller.StartOverlay(weapon.Class.Data.RecoilAnimation, OverlaySlot.Weapon);   // R-Recoil: restarts each shot
@@ -463,26 +485,28 @@ public sealed class Fighter
     private void TryReload()
     {
         if (!Armed || Weapon is not { } weapon || !Controller.OnFloor || _holsterAnimation is not null || _pickup is not null) return;
-        if (!CanUseWeapon()) return;
+        if (!CanUseWeapon(reload: true)) return;
         if (!weapon.CanReload(Inventory.Spares(weapon.Class.UsesCells)) || !weapon.BeginReload()) return;
         _reloadStarted = false;
         _reloadOverlay = null;
     }
 
-    /// <summary>
-    /// R-FireGate: she can pull the trigger or start a reload only when alive, not thrown or lying down, not stunned,
-    /// staggered or held by a reaction (a block's hold does not count), not in a hit, knockdown or blow-up reaction (a
-    /// hit reaction until its hit stun ends) and not in a melee attack. The Normal shot's hit overlay does not stop her.
-    /// </summary>
     /// <summary>The triggers count: a drawn weapon, no pickup, holster or draw playing, and <paramref name="usable"/> (R-FireGate).</summary>
     private bool TriggerConnected(bool usable) => Armed && _pickup is null && _holsterAnimation is null && usable;
 
-    private bool CanUseWeapon()
+    /// <summary>
+    /// R-FireGate: she can pull the trigger only when alive, not thrown or lying down, not stunned, staggered or held by a
+    /// reaction (a block's hold does not count) and not in a hit, knockdown or blow-up reaction (a hit reaction until its
+    /// hit stun ends); a melee attack does not stop the trigger (as in Oni: the shot leaves wherever the move swings the
+    /// barrel, R-AimPoint), but starting a reload (<paramref name="reload"/>) waits for it to end. The Normal shot's hit
+    /// overlay does not stop her.
+    /// </summary>
+    private bool CanUseWeapon(bool reload = false)
     {
         var c = Controller;
         if (!Alive || Reactions.StanceOf(c) is Stance.Thrown or Stance.Fallen) return false;
         if (c.HoldTicks > 0 && !Reactions.IsBlock(c.Animation)) return false;
-        return !c.Animation.IsAttack && !Reactions.Disables(c);
+        return !(reload && c.Animation.IsAttack) && !Reactions.Disables(c);
     }
 
     private void CompleteReload(Weapon weapon)
