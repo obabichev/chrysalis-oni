@@ -92,7 +92,7 @@ public sealed class GodotCollisionWorld : ICollisionWorld, ILevelPieces
         {
             var from = ToEngine(new OniVector3(feet.X + dx, feet.Y + above, feet.Z + dz));
             var to = ToEngine(new OniVector3(feet.X + dx, feet.Y - below, feet.Z + dz));
-            var query = PhysicsRayQueryParameters3D.Create(from, to, LevelBuilder.LevelLayer);
+            using var query = PhysicsRayQueryParameters3D.Create(from, to, LevelBuilder.LevelLayer);
             query.HitBackFaces = true;
             var hit = space.IntersectRay(query);
             if (hit.Count == 0) continue;
@@ -122,7 +122,7 @@ public sealed class GodotCollisionWorld : ICollisionWorld, ILevelPieces
         var start = ToEngine(from);
         var end = ToEngine(to);
         if (start.DistanceSquaredTo(end) < 1e-12f) return null;
-        var query = PhysicsRayQueryParameters3D.Create(start, end, layer);
+        using var query = PhysicsRayQueryParameters3D.Create(start, end, layer);
         query.HitBackFaces = true;
         var hit = _body.GetWorld3D().DirectSpaceState.IntersectRay(query);
         if (hit.Count == 0) return null;

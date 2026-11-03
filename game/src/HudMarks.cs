@@ -108,7 +108,7 @@ public sealed class HudMarks
         var toward = point - from;
         float length = toward.Length();
         if (length <= 0.5f) return false;
-        var query = PhysicsRayQueryParameters3D.Create(from, from + toward * ((length - 0.4f) / length));
+        using var query = PhysicsRayQueryParameters3D.Create(from, from + toward * ((length - 0.4f) / length));
         return space.IntersectRay(query).Count > 0;
     }
 
