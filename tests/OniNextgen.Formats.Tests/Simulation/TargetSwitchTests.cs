@@ -131,4 +131,81 @@ public class TargetSwitchTests
         Ticks(brain, guard, OnccAi.Default.LostContactDelay);
         Assert.Equal(AiState.Combat, brain.State);
     }
+
+    [Fact]
+    public void A_switch_does_not_arm_a_second_wild_shot()
+    {
+        // Review M1: the wild shot is the first pull of a combat; a switch is no new combat.
+        var (brain, guard, konoko, d) = AiBrainTests.Setup(AiBrainTests.Profile(CharacterAlert.Low));
+        brain.CanPlay = _ => true;
+        brain.Body = guard;
+        brain.Tick();
+        brain.See(konoko, Sighting.Sight, true);
+        Assert.True(brain.WildShotDue);
+        brain.WildShotDue = false;   // the body took it over
+        var other = d.Add(new Vector3(0, 0, -20), 0, team: Teams.Konoko);
+        brain.See(other, Sighting.Sight, true);
+        Ticks(brain, guard, AiBrain.CombatCheckPeriod);
+        Assert.Same(other, brain.CombatTarget);
+        Assert.False(brain.WildShotDue);
+    }
+
+    [Fact]
+    public void A_gunman_stays_on_its_melee_attacker_though_another_is_nearer()
+    {
+        // Review M2: the target is the attacker: no flapping between it and a nearer contact for its 90 ticks.
+        var (brain, guard, konoko, d) = Fight(armed: true);
+        var near = d.Add(new Vector3(0, 0, -20), 0, team: Teams.Konoko);
+        brain.See(near, Sighting.Sight, true);
+        brain.Hurt(near, melee: true);       // the same priority as Konoko, who hit it last
+        brain.Hurt(konoko, melee: true);
+        for (int i = 0; i < AiBrain.MeleePreferTicks - 1; i++)
+        {
+            Ticks(brain, guard, 1);
+            Assert.Same(konoko, brain.CombatTarget);
+        }
+    }
+
+    [Fact]
+    public void The_melee_preference_ends_after_90_ticks()
+    {
+        // Review M6: seen all along, the attacker 200 units away; past its 90 ticks the rule no longer holds.
+        var (brain, guard, konoko, d) = Fight(armed: true);
+        var brawler = d.Add(new Vector3(0, 0, -200), 0, team: Teams.Konoko);
+        brain.See(brawler, Sighting.Sight, true);
+        brain.Hurt(brawler, melee: true);
+        Ticks(brain, guard, AiBrain.MeleePreferTicks - 1);
+        Assert.Same(brawler, brain.MeleeAttacker);
+        Ticks(brain, guard, 1);
+        Assert.Null(brain.MeleeAttacker);
+    }
+
+    [Fact]
+    public void Death_forgetting_or_another_contact_during_the_delay_ends_it()
+    {
+        // Review M6. Its target dies during the delay.
+        var (brain, guard, konoko, _) = Fight();
+        Ticks(brain, guard, OnccAi.Default.ContactDefiniteTicks + 5);
+        Assert.True(brain.LostSince >= 0);
+        konoko.SetHealth(0);
+        Ticks(brain, guard, 2);
+        Assert.Equal(-1, brain.LostSince);
+        Assert.NotEqual("lost contact", brain.Activity);
+        // It is forgotten during the delay.
+        (brain, guard, konoko, _) = Fight();
+        Ticks(brain, guard, OnccAi.Default.ContactDefiniteTicks + 5);
+        Assert.True(brain.LostSince >= 0);
+        brain.Forget(konoko);
+        Assert.Equal(-1, brain.LostSince);
+        Assert.Equal(AiState.Job, brain.State);
+        // Another definite contact during the delay is fought at once.
+        (brain, guard, konoko, var d) = Fight();
+        Ticks(brain, guard, OnccAi.Default.ContactDefiniteTicks + 5);
+        Assert.True(brain.LostSince >= 0);
+        var other = d.Add(new Vector3(0, 0, -150), 0, team: Teams.Konoko);
+        brain.See(other, Sighting.Sight, true);
+        Ticks(brain, guard, 1);
+        Assert.Same(other, brain.CombatTarget);
+        Assert.Equal(-1, brain.LostSince);
+    }
 }

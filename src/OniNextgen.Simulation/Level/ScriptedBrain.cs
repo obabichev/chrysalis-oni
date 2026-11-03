@@ -474,6 +474,7 @@ public sealed class ScriptedBrain : IBrain
             Gun.WildShotDue = true;
             Ai.WildShotDue = false;
         }
+        if (target == Ai.Forced) Gun.WildShotDue = false;   // never at a forced target
         if (_world.Tick >= _switchAt || target != _switchTarget)
         {
             if (target != _switchTarget)
@@ -611,6 +612,9 @@ public sealed class ScriptedBrain : IBrain
     {
         h.Add(AlarmErrors);
         h.Add(_alarmUntil);
+        h.Add(_switchAt);
+        h.Add(_routeAt);
+        h.Add(_switchTarget?.Id ?? -1);
         h.Add(_retreatFrom ?? new Vector3(float.NaN));
         h.Add(_retreatTo ?? new Vector3(float.NaN));
     }

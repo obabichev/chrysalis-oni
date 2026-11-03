@@ -226,6 +226,9 @@ public sealed class AiBrain
     /// <summary>The clock at which its target stopped being definite, while it waits the class's LostContactDelay (−1: not losing it).</summary>
     public int LostSince { get; private set; } = -1;
 
+    /// <summary>The clock at which this AI last hurt its current target (<see cref="int.MinValue"/>: not since it took it).</summary>
+    public int HitTargetAt => _hitTargetAt;
+
     /// <summary>The character that last hit it in melee, while that was within <see cref="MeleePreferTicks"/>.</summary>
     public Fighter? MeleeAttacker => _meleeBy is { Alive: true } && Clock - _meleeAt < MeleePreferTicks ? _meleeBy : null;
 
@@ -730,11 +733,12 @@ public sealed class AiBrain
             _fought = true;
             CombatScriptDue = true;   // the CHAR combat script, once per life
         }
+        bool fighting = State == AiState.Combat;   // a switch is no new combat: no second wild shot
         State = AiState.Combat;
         _targetSince = Clock;
         _hitTargetAt = int.MinValue;
         LostSince = -1;
-        WildShotDue = contact.Priority != ContactPriority.Forced && _startledAt >= 0 && Clock - _startledAt < StartledTicks;
+        if (!fighting) WildShotDue = contact.Priority != ContactPriority.Forced && _startledAt >= 0 && Clock - _startledAt < StartledTicks;
         Focus = contact;
         CombatTarget = contact.Character;
         DeadTargetUntil = -1;
@@ -904,8 +908,9 @@ public sealed class AiBrain
     {
         if (Forced is not null || DeadTargetUntil >= 0 || CombatTarget is not { Alive: true } target || Focus is not { } current) return;
         AiContact? best = null;
-        if (MeleeAttacker is { } m && m != target && Body is { } body && MeleeSwitch.UsableGun(body)
-            && Knowledge.Find(m) is { Strength: ContactStrength.Definite } mc)
+        bool gunman = Body is { } body && MeleeSwitch.UsableGun(body);
+        if (gunman && MeleeAttacker == target) return;   // it stays on the one hitting it: no flapping with a nearer contact
+        if (gunman && MeleeAttacker is { } m && Knowledge.Find(m) is { Strength: ContactStrength.Definite } mc)
             best = mc;
         else
         {

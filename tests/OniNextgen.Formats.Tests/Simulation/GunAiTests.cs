@@ -227,4 +227,18 @@ public class GunAiTests
             Assert.True(d.World.Tick - released >= Striker.MinShotDelay, $"seed {seed}: next pull after {d.World.Tick - released} ticks");
         }
     }
+
+    [Fact]
+    public void A_no_wild_shots_mode_never_misses_wide()
+    {
+        // Review M6.
+        var quiet = WeaponClasses.Make("pistol", 10, W.Automatic,
+            new[] { WeaponClasses.Slot("pistol_e01", 3.37f, usedAmmo: 1, shotDelay: 12, triggeredBy: 0) },
+            mode: WeaponClasses.Mode(spreadWidth: 0, maxInaccuracy: 0, flags: 1));
+        var gun = new GunAi(GunSettings.Normal, new Random(5)) { WildShotDue = true };
+        var (d, k, p) = Range(quiet, 30, new BareGun(gun), ShooterStats.NeutralSkill);
+        d.RunUntil(() => p.Intent.Fire, 200);
+        Assert.True(Vector3.Distance(p.Intent.AimPoint!.Value, GunAi.Predicted(p, k, p.Weapon!)) < 0.01f);
+        Assert.False(gun.WildShotDue);
+    }
 }

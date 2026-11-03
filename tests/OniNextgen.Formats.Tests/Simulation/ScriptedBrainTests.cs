@@ -543,6 +543,7 @@ public class ScriptedBrainTests
         world.Step();
         Assert.Equal("pal", world.NameOf(brain.Ai.CombatTarget!));
         Assert.NotEqual(world.Player!.Id, brain.Gun.GroupTargetId);   // the burst at her ended with the change
+        Assert.True(!guard.Intent.Fire || guard.Intent.Target != world.Player);   // no shot at her after the change
     }
 
     [Fact]
@@ -828,5 +829,105 @@ public class ScriptedBrainTests
         Assert.Equal(CombatMode.Shoot, brain.FightMode);
         Assert.True(GunAi.TooClose(guard, world.Player!, 7.9f));
         Assert.False(GunAi.TooClose(guard, world.Player!, 7 + GunAi.ContactMargin + 0.01f));
+    }
+
+    [Fact]
+    public void The_wild_shot_passes_to_the_gun_body_and_is_dropped_leaving_combat_or_for_a_forced_target()
+    {
+        // Review M1, M6: a staring guard never pulls, so the flag stays where the handover put it.
+        var stare = CombatChoiceTests.Profile(CombatBehavior.Stare, CombatBehavior.Stare, CombatBehavior.Stare, CombatBehavior.Stare, CombatBehavior.Stare);
+        var (world, _, brain) = AiFights.Gunman(stare, new Vector3(0, 0, 100), forced: false);
+        AiFights.RunUntil(world, () => brain.Fighting, 120);
+        brain.Ai.WildShotDue = true;
+        world.Step();
+        Assert.True(brain.Gun.WildShotDue);
+        Assert.False(brain.Ai.WildShotDue);
+        world.Scripts.Execute("ai2_forget guard");
+        world.Step();
+        Assert.False(brain.Gun.WildShotDue);
+        // Pending at the gun when a script forces a target: that target never gets a wild shot.
+        AiFights.RunUntil(world, () => brain.Fighting, 120);
+        brain.Ai.WildShotDue = true;
+        world.Step();
+        Assert.True(brain.Gun.WildShotDue);
+        world.Scripts.Execute("ai2_attack guard pal");
+        world.Step();
+        Assert.False(brain.Gun.WildShotDue);
+    }
+
+    [Fact]
+    public void The_body_timing_is_in_the_hash()
+    {
+        // Review M4: a retry that differs only in the next check's tick must show in the hash.
+        var (world, _, brain) = AiFights.Gunman(CombatProfile.BuiltIn, new Vector3(0, 0, 100));
+        static ulong Of(ScriptedBrain b)
+        {
+            var h = new StateHasher();
+            b.HashErrands(h);
+            return h.Value;
+        }
+        world.Step();
+        ulong first = Of(brain);
+        AiFights.Run(world, AiBrain.CombatCheckPeriod);
+        Assert.NotEqual(first, Of(brain));
+    }
+
+    [Fact]
+    public void The_band_is_rechecked_every_5_ticks_by_the_body()
+    {
+        // Review M6: Pursuit: charge at long range, hold at short; she appears at short range right after a check.
+        var (world, _, brain) = AiFights.Gunman(CombatChoiceTests.Pursuit, new Vector3(0, 0, 300));
+        world.Step();
+        Assert.Equal(CombatMode.Charge, brain.FightMode);
+        world.Player!.Controller.Teleport(brain.Character.Fighter.Position + new Vector3(0, 0, -30));
+        AiFights.Run(world, AiBrain.CombatCheckPeriod - 1);
+        Assert.Equal(CombatMode.Charge, brain.FightMode);
+        world.Step();
+        Assert.Equal(CombatMode.Shoot, brain.FightMode);
+    }
+
+    [Fact]
+    public void While_it_loses_its_target_it_faces_and_never_pulls()
+    {
+        // Review M6, at the body: blind, the forced contact decays; for the whole delay there is no shot.
+        var (world, guard, brain) = AiFights.Gunman(CombatProfile.BuiltIn, new Vector3(0, 0, 100), WeaponClasses.Smg());
+        world.Scripts.Execute("ai2_makeblind guard 1");
+        AiFights.RunUntil(world, () => brain.Ai.LostSince >= 0, OnccAi.Default.ContactDefiniteTicks + 10);
+        world.Step();
+        Assert.Equal("lost contact", brain.Activity);
+        for (int i = 0; i < OnccAi.Default.LostContactDelay - 2; i++)
+        {
+            world.Step();
+            Assert.False(guard.Intent.Fire);
+        }
+    }
+
+    [Fact]
+    public void The_ai_system_tells_it_when_it_hurt_its_target()
+    {
+        // Review M6: the wiring behind "not hit for 150 ticks". The pal is passive and not invincible.
+        var (world, guard, brain) = AiFights.Brawler(AiFights.Brawl, new Vector3(30, 0, 30));
+        world.Scripts.Execute("ai2_attack guard pal");
+        Assert.Equal(int.MinValue, brain.Ai.HitTargetAt);
+        AiFights.RunUntil(world, () => world.Combat.Hits.Any(h => h.Attacker == guard && h.Damage > 0), 900);
+        var pal = brain.Ai.CombatTarget;
+        AiFights.Run(world, 1);
+        Assert.Same(pal, brain.Ai.CombatTarget);
+        Assert.InRange(brain.Ai.HitTargetAt, brain.Ai.Clock - 2, brain.Ai.Clock);
+    }
+
+    [Theory]
+    [InlineData(Difficulty.Easy, 1.2f)]
+    [InlineData(Difficulty.Hard, 0.6f)]
+    public void The_world_s_difficulty_reaches_the_gun_body(Difficulty difficulty, float factor)
+    {
+        // Review M6: the column's WeaponInaccuracy is what a pull uses.
+        var guard = SpawnTests.Placement(2, "guard") with { Scripts = CharacterScripts.None };
+        var columns = new Dictionary<Difficulty, DifficultyFactors> { [difficulty] = DifficultyFactors.Normal with { WeaponInaccuracy = factor } };
+        var world = LevelWorlds.World(LevelWorlds.Data(new[] { "func void main(void)\n{\nai2_spawn guard\n}" },
+            placements: new[] { LevelWorlds.Player(), guard }, difficultyColumns: columns), options: new LevelWorldOptions { Difficulty = difficulty });
+        world.Start();
+        var brain = (ScriptedBrain)world.Characters.Find(BslValue.Of("guard"))!.Brain;
+        Assert.Equal(factor, brain.Gun.Settings.Difficulty.WeaponInaccuracy);
     }
 }
