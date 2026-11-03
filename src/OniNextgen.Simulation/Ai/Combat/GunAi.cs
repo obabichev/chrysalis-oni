@@ -11,6 +11,9 @@ public sealed record GunSettings(DifficultyFactors Difficulty)
     public static readonly GunSettings Normal = new(DifficultyFactors.Normal);
 }
 
+/// <summary>When the gun body uses a weapon's second firing mode (Barabas's cannon, ai.md §4.6): only ever from that mode's minimum distance out.</summary>
+public enum GunSecondary { Never, Alternate, Always }
+
 /// <summary>
 /// One AI's gun body (weapons.md §7 R-AIWeapon, moved unchanged from the sparring brain in 5b-4; ai.md §4.1): with a
 /// drawn weapon it keeps the weapon's shooting band (closes in beyond its maximum, sprinting 60 units further out; backs
@@ -44,7 +47,8 @@ public sealed class GunAi
 
     private readonly Random _random;
     private int _nextPull, _burstShots, _burstFired, _switchUntil;
-    private bool _firing, _reloadPressed, _pickUpPressed;
+    private bool _firing, _reloadPressed, _pickUpPressed, _secondaryNext;
+    private int _pullMode;
     private float _error;
     private Fighter? _groupTarget;
 
@@ -67,6 +71,12 @@ public sealed class GunAi
 
     /// <summary>The next pull is the startled wild shot (ai.md §4.1; set by the owner, cleared by that pull).</summary>
     public bool WildShotDue { get; set; }
+
+    /// <summary>Whether its pulls use the weapon's second firing mode (set by the owner; a weapon without one never does).</summary>
+    public GunSecondary Secondary { get; set; }
+
+    /// <summary>Pulls of the second firing mode so far.</summary>
+    public int SecondaryPulls { get; private set; }
 
     /// <summary>Trigger pulls so far; ticks a pull waited on the line of fire.</summary>
     public int Pulls { get; private set; }
@@ -183,13 +193,14 @@ public sealed class GunAi
         float distance = Vector2.Distance(self.Ground, target.Ground);
         var weapon = self.Weapon!;
         var data = weapon.Class.Data;
-        var mode = data.FiringModes[0];
+        if (!_firing && weapon.Phase == WeaponPhase.Ready) _pullMode = ModeFor(data, distance);   // a beam still warming up keeps its aim
+        var mode = data.FiringModes[_pullMode];
         var skill = self.Setup.Shooter.SkillFor(mode);
         self.Inaccuracy = skill.ShootingInaccuracyMultiplier;
         // Stun/KnockdownSwitcher: on a stunned or knocked-down opponent it fights hand to hand for the fight timer.
         if (tick >= _switchUntil && mode.FightTimer > 0 && Switches(data.Flags, target)) _switchUntil = tick + (int)mode.FightTimer;
         if (tick < _switchUntil) return null;
-        var aim = new CombatIntent(MovementIntent.None, Target: target, AimPoint: Predicted(self, target, weapon));
+        var aim = new CombatIntent(MovementIntent.None, Target: target, AimPoint: Predicted(self, target, weapon, _pullMode));
         if (self.Reloading)
         {
             Activity = "reload";
@@ -222,6 +233,11 @@ public sealed class GunAi
         }
         return Pull(self, target, weapon, skill, mode, aim, tick);
     }
+
+    /// <summary>The firing mode of the next pull: the second one by <see cref="Secondary"/>, from its minimum distance out.</summary>
+    private int ModeFor(OnwcRecord data, float distance) =>
+        Secondary != GunSecondary.Never && (data.Flags & WeaponFlags.SecondaryFire) != 0 && data.FiringModes.Count > 1
+        && distance >= data.FiringModes[1].MinShootingDistance && (Secondary == GunSecondary.Always || _secondaryNext) ? 1 : 0;
 
     /// <summary>
     /// In the band: a pull starts when the wait is over, the weapon is ready and she faces the opponent; an automatic
@@ -275,16 +291,18 @@ public sealed class GunAi
     {
         if (LineOfFire is { } lineGate && World is { } lineWorld && !lineGate(lineWorld, self, target, aim.AimPoint!.Value))
             return Blocks(skill, aim, tick, first);
-        var point = AimPoint(self, target, weapon, skill, _error, _random, Settings.Difficulty.WeaponInaccuracy);
+        var point = AimPoint(self, target, weapon, skill, _error, _random, Settings.Difficulty.WeaponInaccuracy, _pullMode);
         if (first && WildShotDue && !mode.NoWildShots) point = WildPoint(self, point, self.Setup.Shooter.Targeting, _random);
         if (LineOfFire is { } gate && World is { } world && !gate(world, self, target, point)) return Blocks(skill, aim, tick, first);
         if (first)
         {
             Pulls++;
+            if (_pullMode == 1) SecondaryPulls++;
+            _secondaryNext = _pullMode == 0;   // Alternate: beam, then a shell
             WildShotDue = false;
         }
         Activity = "fire";
-        return aim with { Fire = true, AimPoint = point };
+        return aim with { Fire = _pullMode == 0, AltFire = _pullMode == 1, AimPoint = point };
     }
 
     private CombatIntent Blocks(OnccWeaponSkill skill, CombatIntent aim, int tick, bool first)
@@ -354,9 +372,9 @@ public sealed class GunAi
     /// horizontal velocity × the flight time at the mode's ProjectileSpeed, else PredictionSpeed, u/s; × the class's
     /// PredictAmount), raised by the drop of a ProjectileGravity shot (½ · g · gravity · t², g = the particles' gravity).
     /// </summary>
-    public static Vector3 Predicted(Fighter self, Fighter target, Weapon weapon)
+    public static Vector3 Predicted(Fighter self, Fighter target, Weapon weapon, int firingMode = 0)
     {
-        var mode = weapon.Class.Data.FiringModes[0];
+        var mode = weapon.Class.Data.FiringModes[firingMode];
         var from = self.Grip().Translation;
         var chest = target.HitSpheres()[(int)Bone.Chest].Center;
         float speed = (mode.ProjectileSpeed > 0 ? mode.ProjectileSpeed : mode.PredictionSpeed) / 60f;
@@ -374,11 +392,11 @@ public sealed class GunAi
     /// (uniform sideways, units). <paramref name="random"/> is the owner's generator (R-Draw).
     /// </summary>
     public static Vector3 AimPoint(Fighter self, Fighter target, Weapon weapon, OnccWeaponSkill skill, float error, Random random,
-        float inaccuracy = 1)
+        float inaccuracy = 1, int firingMode = 0)
     {
-        var mode = weapon.Class.Data.FiringModes[0];
+        var mode = weapon.Class.Data.FiringModes[firingMode];
         var from = self.Grip().Translation;
-        var point = Predicted(self, target, weapon);
+        var point = Predicted(self, target, weapon, firingMode);
         var line = point - from;
         float range = line.Length();
         if (range < 1e-4f) return point;
@@ -407,5 +425,7 @@ public sealed class GunAi
         h.Add(BlockedAt);
         h.Add(WildShotDue ? 1 : 0);
         h.Add(ChargeStop);
+        h.Add(_pullMode | (_secondaryNext ? 2 : 0) | ((int)Secondary << 2));
+        h.Add(SecondaryPulls);
     }
 }

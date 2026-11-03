@@ -1,0 +1,19 @@
+# Level 19's Muro for scripts/ai-check.sh (demo D5, ai.md §4.6), run from save point 4 with Griffin spared (its restore
+# spawns Muro at 500 health with his boss shield and Griffin's men). His die script runs `Outro`, which wins the game.
+
+stage opening
+wait input within 1200
+console chr_set_health 0 90000
+# Where the level's scene leaves them.
+console playback Muro GrifMuroSet
+console playback 0 GrifKonokoSet
+console ai2_attack Muro 0
+
+stage he comes for her
+wait gun Muro melee within 1800
+
+stage she brings him down by hand
+brawl character Muro for 120000
+
+stage Outro
+wait function Outro within 300

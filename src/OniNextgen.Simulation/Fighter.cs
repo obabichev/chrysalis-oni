@@ -827,6 +827,9 @@ public sealed class Fighter
     }
 
     /// <summary>Takes an item that is still there: a weapon into her hand (drawn), a power-up into the inventory.</summary>
+    /// <summary><c>ai2_barabbas_retrievegun</c>: a weapon lying anywhere comes to her hands, as if she had picked it up.</summary>
+    public void RetrieveWeapon(WorldItem item) => Take(item);
+
     private void Take(WorldItem item)
     {
         if (item.Gone) return;   // someone else got it first (fighters are served in id order)
@@ -1331,7 +1334,7 @@ public sealed class Fighter
     }
 
     /// <summary>The fallen state she lies in (or is getting up from).</summary>
-    private S FallenState() =>
+    private S FallenState() => Controller.State == S.LieBack && Controller.Animation.FromState is not (S.FallenBack or S.FallenFront) ? S.FallenBack :
         Controller.Animation.FromState is S.FallenBack or S.FallenFront ? Controller.Animation.FromState : Controller.State;
 
     public override string ToString() => $"{Name}#{Id}";

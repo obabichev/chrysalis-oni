@@ -1,0 +1,31 @@
+# Level 19's Mutant Muro for scripts/ai-check.sh (demo D5, ai.md §4.6): save point 4's restore as for a killed Griffin
+# (the scene `mutant` leaves him so). Thunderbolt beyond 120 units, blows and his open windows within.
+
+stage opening
+wait input within 1200
+console chr_set_health 0 90000
+console chr_delete Griffin
+console chr_delete GrifOps02
+console chr_delete GrifOps03
+console chr_delete GrifElite02
+console chr_delete GrifElite03
+console chr_delete Muro
+console ai2_spawn MutantMuro
+console chr_boss_shield MutantMuro
+# Where the level's scene leaves them: he at his film's end, she before him; she runs back past 120 units.
+console playback MutantMuro MutantMuroEnd01
+console playback 0 GrifKonokoSet
+console ai2_passive MutantMuro 1
+input back:600t
+console ai2_passive MutantMuro 0
+console ai2_attack MutantMuro 0
+
+stage thunderbolt beyond 120 units
+wait gun MutantMuro thunderbolt within 1800
+wait gun MutantMuro hurther within 900
+
+stage she brings him down by hand
+brawl character MutantMuro for 120000
+
+stage Outro
+wait function Outro within 300

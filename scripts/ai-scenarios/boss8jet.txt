@@ -1,0 +1,12 @@
+# Level 8's jet functions for scripts/ai-check.sh (demo D5, ai.md §4.6): nothing in the level calls them, so this is the one
+# place they run, from save point 4. BarabasNorth flies him off (he stays where it leaves him, out of the fight) and its
+# ai2_barabbas_retrievegun leaves him armed.
+
+stage opening
+wait input within 1200
+console ai2_passive barabus 1
+
+stage jet
+console BarabasNorth barabus
+wait ticks 400
+wait gun barabus armed within 60

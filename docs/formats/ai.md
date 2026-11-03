@@ -365,7 +365,7 @@ level scripts use it (**assumed** = inferred, to be checked against the original
 | `ai2_forget c [t]` | 12, 14 | one argument only: AIs told to forget after a fight or a teleport | forgets everything (`AiBrain.ForgetAll`: contacts and forced target go, back to the job, alert falls as usual); with t only t (**assumed**) |
 | `ai2_idle c` | AE 14 only (a mod) | a fix for fallen guards, before a `ai2_movetoflag` | the current state becomes standing idle (no path, no following); the job is kept (**assumed**) |
 | `ai2_neutralbehavior c name` | 9, 11 | always `none`, before sending the neutral on a run | `scripted-characters.md` §8.3 |
-| `ai2_barabbas_retrievegun` | 8 | Barabas picks up his gun | stub (D4/D5) |
+| `ai2_barabbas_retrievegun` | 8 | Barabas picks up his gun | done (D5, §4.6; **inferred**): his cannon, wherever it lies, comes to his hands; nothing when he holds it or someone carries it. Only in the four functions no data calls |
 
 `ai2_dopath` and fights (5b-3 final review I2) [L]: the original's `ai2_dopath` leaves the AI's current state —
 combat, a pursuit, an alarm run — for the path, keeping its knowledge (`ai2_makeignoreplayer` only filters new events
@@ -419,7 +419,8 @@ to one behaviour:
 | FiringCharge | advances to 20–80 units (sometimes holds) | yes |
 | Stare | looks at the target | no |
 | Melee | goes hand to hand | no |
-| boss behaviours (Barabbas, super ninja, mutant Muro), RunForAlarm | special | — |
+| boss behaviours (Barabbas, super ninja, mutant Muro) | §4.6 | §4.6 |
+| RunForAlarm | special | — |
 
 Profiles levels 1–4 use [D]: **0 Stand_and_Fire** (hold everywhere; medium 120, short 40; melee if punched; no gun →
 melee; pursuit 200), **6 Pursuit** (charge, charge, hold, charge, charge; pursuit 0 = always), **2 Shoot_and_Fight**
@@ -514,13 +515,10 @@ unchanged, with the line of fire, the wild first shot and the difficulty's aim f
 firing (`GunAi.Fire`, by the pursuit errand's route beyond 40 units or without a clear line, else straight) until a
 stop drawn uniformly from 20–80 units per charge (at least half the weapon's MinShootingDistance), where it holds and
 fires; Stare and None face the target with the weapon aimed and never pull; RunForAlarm holds and fires until the alarm
-state is built; the boss behaviours (5–10, 12, 13) hold and fire, logged once per AI as `combat-interim <character>
-<behaviour>`, except BarabasMelee, hand to hand with the cannon in hand as before 5b-4, until D5 builds his fight (ours: CMBT 9's short
-band is 30 units, w11's minimum 10). The melee switch — always; if punched: its combat target landed a melee hit on it (damage > 0) within
+state is built; the boss behaviours (5–10, 12, 13) are §4.6. The melee switch — always; if punched: its combat target landed a melee hit on it (damage > 0) within
 the last 240 ticks of its clock; at short range: in the short band; at medium range: in the short or medium band (their
 retreat variants included); never for "never" and the unused "if an attack opportunity" (its name in the original is
-"---") [L] — is asked as the original asks it [L]: of an armed AI only when it stands too close to shoot, of one without a usable gun before anything else (then a boss behaviour fights hand
-to hand too). Without a usable gun and no switch, the no-gun chain follows (below). Where the
+"---") [L] — is asked as the original asks it [L]: of an armed AI only when it stands too close to shoot, of one without a usable gun before anything else. Without a usable gun and no switch, the no-gun chain follows (below). Where the
 gun body would fight hand to hand (inside the minimum distance within an attack's reach, empty without a spare, a
 switcher weapon's fight timer; disarmed or knocked down since the check) the melee body takes the tick. Its gun draws
 come from a generator of its own (`AiProfile.Seed ^ 0x5B4C`), so the AI's own sequence is untouched. Hand to hand, beyond 40 units or without a clear line (R-ClearLine) it closes in by a route
@@ -624,7 +622,7 @@ profile's class name is only what it was made for). For each move the class must
 the attack, throw or evade type from its lookup state (the first candidate of the class's lookup with the Combat
 varient), the crouch for crouching positions and the Crouch maneuver, the jump (from standing, or running for RunJump*)
 for jumping positions, the taunt, a get-up maneuver's get-up. A technique with a move the class lacks, a move type the
-table does not know, a SlideBack/Left/Right or BarabasWave (Barabas's own) is dropped; one warning per (profile,
+table does not know, a SlideBack/Left/Right is dropped (a technique with no moves too: MURO_Final and MURO_Dream each have one, "Untitled Technique", which crashed the melee body before D5); one warning per (profile,
 class) names every dropped technique with its first such move. Each kept technique gets its traits from its first
 damaging move (the first attack move with damage, or the first throw): damaging, throw (front/behind by the name),
 disarm, unblockable, staggers (stagger length > 0), block stun (stun ≥ 15), hits high/low (the parts' High/Low flags);
@@ -637,7 +635,7 @@ part of its attacks or the throw's damage to the target. Kits are shared per (pr
 (both sets, 49 (class, MELE id) pairs): thug_wh_* + 39 and thug_mfg_*/thug_air_* + 3 → 10 / 1 / 5, striker_easy_* + 2 →
 14 / 5 / 4, TCTF_lite_1 + 1 → 17 / 2 / 5, striker_med_* + 5 → 22 / 5 / 5, striker_hard_* + 6 → 26 / 5 / 5, ninjabot + 35
 → 8 / 1 / 5, thug_wh_3/5 + 18 (NINJABOT_Train1) → 3 / 0 / 0, all usable; comguys + 4 drop their three slides (14 / 6 /
-3), mad_bomber + 17 its slide, barabus + 23 its Sonic Stomp (BarabasWave), the civilian classes SH_generic and
+3), mad_bomber + 17 its slide, the civilian classes SH_generic and
 bdfem_3/4 with Security_Guard (0) 7 of 10 strikes; every pair keeps at least 3 actions. An AI's profile: its placement's
 melee id (−1 none; an id naming no profile warns once and is none), else (no placement) its class's default melee id.
 
@@ -927,6 +925,38 @@ notice, dodge and block more and last longer, not ones that hit harder or attack
 notice / dodge at damage 30 / block alone Easy 70 / 28 / 15, Normal 100 / 35 / 25, Hard 100 / 52.5 / 32.5; a guard of
 200 health has 250 on Hard. The weapon inaccuracy factor scales the scripted AIs' aim cone (5b-4, `GunAi`: BestAimingAngle + the group error; not the emitters' cones or the spread width).
 
+
+### 4.6 Boss fights (demo D5)
+
+Tags: [D] data, [S] the level scripts, **inferred** from names and uses, **ours** with nothing behind it. Nothing here was compared with the running original. Code: `CombatChoice`, `BossMoves`, `GunAi.Secondary`, `MeleeKit`/`MeleeAi` (BarabasWave).
+
+**Who has them [D].** CMBT 9 Barabbas_TCTF: Barabas in levels 3 and 8. CMBT 11 SuperNinja: `OutroNinja` in level 12 only; the level's other super ninjas are CMBT 0 with whatever gun the script gives. CMBT 13 Mutant_Muro: `MutantMuro` in level 19. Muro himself is CMBT 0 unarmed with MELE 30: plain melee, no special attack exists for his class (`muro_generic` has no thunderbolt animation or particle).
+
+| Behaviour | Band | Built | Source |
+|---|---|---|---|
+| BarabasShoot | medium, 30–170 | stands and fires w11: beam (fire1; from half its 20 minimum) and from 70 out beam and shell in turn. With no clear line he walks round | modes, minimums, skills [D]; taking turns **ours** |
+| BarabasAdvance | long, over 170 | walks in by a route (w11 is Heavy [W]) lobbing shells (fire2) | **inferred** from the name |
+| BarabasMelee | short, under 30 | hand to hand, MELE 23 (level 3) or 25 (level 8), cannon in hand; Sonic Stomp | [D] |
+| MuroThunderbolt | long, over 120 | stands and plays `MUTCOMthunderbolt_start`, 30 ticks of `_idle`, `_stop`, then 240 ticks' rest in which he closes in | animations, particle, damage [D]; the 30 and 240 **ours** |
+| MutantMuroMelee | under 120 | hand to hand, MELE 31 | [D] |
+| SuperNinjaFireball | long, over 90 | `NINCOMfireball`, one per 180 ticks, closing in between | [D]; the 180 **ours** |
+| SuperNinjaAdvance | medium, 40–90 | teleport: `NINCOMteleport_in` 31 ticks, moved, `_out` 31 ticks, as level 12's cutscenes play them [S], one per 300 ticks, landing 25 units from her, behind her if it can, on a floor in her sight | that it teleports **inferred**; landing and 300 **ours** |
+| SuperNinjaMelee | short, under 40 | hand to hand, MELE 28 | [D] |
+
+**The attacks' numbers [D].** Beam `w12_ba2_p01`: 2–8 a particle, 25 particles a second for 120 ticks, cost 3 cells. Shell `w11_ba1_p01`: blast 12–30, radius 20. Sonic Stomp (`BARABkick_heavy`, the BarabasWave maneuver, within its MaxRange): blow 20 and `barwave_e01`'s blast 15–20, radius 70. Thunderbolt: one homing bolt `w13_muro_p01` per idle loop, 15 damage, stun 20, knockback −4.5: it pulls her in (sound `muro_tractor`). Fireball `w10_sni_p01`: homing, 40–60 blast, radius 15, lives 15–45 s. Mutant's Butt Slam (BarabasWave on `MUTCOMkick_heavy`): `murowave_e01`. **R-AnimEmit (ours)**: a damaging particle attached by an animation emits on its next tick; `w13_muro_e01` is attached for 7 frames in 10 at a 7.5-tick interval and could never fire otherwise.
+
+**BarabasWave.** The maneuver is the class's heavy kick from the crouch start (its P0, MaxRange, is the range it is used within; beyond it the technique ends): both techniques that use it (Sonic Stomp, Butt Slam) crouch first and both animations carry the wave [D].
+
+**Scripts [S].** Level 3: Barabus is Unkillable with Defeated `rocket` (no boss shield): at 1 health the jet scene runs (`BARABstunned`, `BARABrocket`, `BARABlev3_rocket`) and he is deleted, opening the floor volumes. Level 8: `chr_boss_shield`, Die `final`, which wins. Level 12: OutroNinja boss shield, Unkillable, Defeated `outro`. Level 19: Muro 500 health, boss shield, Die `check_death2` → `Outro`; or Mutant Muro, boss shield, Die `Outro`.
+
+**What the data has and nothing uses.**
+- `BarabasNorth`, `South`, `East`, `West` in level 8 (a film, `chr_envanim` box, `BARABnorth` and the like: he jets in with `ai2_barabbas_retrievegun`) have no caller in any script, volume or placement in the level data read through our loader. They are built and run if called (`boss8.txt` runs one), but in play his jet shows only in level 3's scene. Option: call one when he loses his cannon (modern; not built).
+- `BARABpowerup` and `BARABpowerup_start` (type Powerup, recharge sound): no script or placement sets them off; he has InfiniteAmmo. Not built.
+- `MUTCOMcrouch_bk` with `w14_muro_e01` (body lightning, no damage in its particles): no MELE move asks for it. `NinjaInvisible`: no animation. `CantTouchThis` (ONCC, `mutantmuro` alone): the name is all there is; read nowhere.
+- `ai2_boss_battle` stays unread (§3.2): the script's own comment says it sets target selection for the group battle, and no file says how.
+
+A class's forward throw that ends in state LieBack (`STRCOMthrow_fw`, used by the striker classes and Barabas) is a fallen state with get-ups (`Group`): without that, he lay there for the rest of the fight.
+
 ## 5. Navigation [L, D]
 
 **Data.** Each level's BNVs (AKVA, 0x74 bytes; `collision.md` §3) carry a **pathfinding grid** in the `.raw`:
@@ -1173,10 +1203,10 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
   difficulty's aim; `CombatBands`, `CombatChoice`), target switching and the lost-contact delay (`AiBrain`), the no-gun
   chain (`GunSearch`, `ScriptedBrain.NoGun`, the retreat, the out-of-ammo script), dodging (`FireDodge`) and the alarm
   state (`AiBrain.TookDamage`, `ScriptedBrain`); all in the state hash; the labels and the overlay show a gun line. Read
-  but unused: DodgeWeightScale, ThrowDanger and the boss behaviours (fought as HoldAndFire or Melee, `combat-interim`).
+  but unused: DodgeWeightScale, ThrowDanger.
 - Registered `ai2_*`: spawn, dopath, setjobstate, setmovementmode, makeignoreplayer, passive/allpassive, doalarm,
   attack, takecontrol, active/inactive, tripalarm, setalert, lookatchar (5b-1), movetoflag (5b-2); kill, followme,
-  lookatme, makeblind, makedeaf, makeaware, forget, idle, neutralbehavior (D3, §3.2). Stub: barabbas_retrievegun.
+  lookatme, makeblind, makedeaf, makeaware, forget, idle, neutralbehavior (D3, §3.2), barabbas_retrievegun (D5, §4.6).
 
 ## 7. Rules for implementation (proposed)
 

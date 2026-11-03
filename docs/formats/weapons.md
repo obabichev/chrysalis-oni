@@ -68,7 +68,7 @@ Offsets include the 8-byte instance header. Verified against OniSplit's XML for 
 | 0x80 / 0x100 | StunSwitcher / KnockdownSwitcher | w6 / w4 | AI goes to melee on a stunned / knocked-down target for the fight timer [W] |
 | 0x200 | Explosive | w5 w11 | |
 | 0x400 | SecondaryFire | w11 | fire2 enabled |
-| 0x800 | BarabbasWeapon | w11 | no reload; `ai2_barabbas_retrievegun` [W] |
+| 0x800 | BarabbasWeapon | w11 | no reload; `ai2_barabbas_retrievegun` [W]; AI search skips it (ai.md §4.6) |
 | 0x1000 | Heavy | w11 | no run, jump or creep [W] |
 | 0x2000 | AutoRelease | w11 | |
 | 0x4000 | HasReleaseDelay | w1 w2 | use 0x0D0 |

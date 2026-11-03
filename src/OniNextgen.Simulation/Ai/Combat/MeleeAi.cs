@@ -575,6 +575,7 @@ public sealed class MeleeAi
             MeleeMoveKind.Position => Position(self, target, t, move),
             MeleeMoveKind.Attack or MeleeMoveKind.Throw => Press(self, target, t, move),
             MeleeMoveKind.Evade => Evade(self, target, t, move),
+            _ when CompiledTechnique.IsWave(move) => Wave(self, target, t, move),
             _ => Maneuver(self, target, t, move),
         };
     }
@@ -663,7 +664,7 @@ public sealed class MeleeAi
         bool stop = move.Source.Kind == MeleeMoveKind.Throw && !input.Run ? c.State is not (AnimationState.Standing or AnimationState.RunStart)
             : !input.Run && !input.Jump && Running(c);
         if (stop) return Move(target, Vector2.Zero, face: face);
-        if (move.Source.Kind == MeleeMoveKind.Attack && !Ready(self, input, face))
+        if ((move.Source.Kind == MeleeMoveKind.Attack || CompiledTechnique.IsWave(move)) && !Ready(self, input, face))
         {
             // Not yet where the press makes this move: it stands up (or settles) and turns, then presses [L].
             if (!input.Crouch && input.From != AnimationState.Crouch) _crouch = false;
@@ -753,6 +754,13 @@ public sealed class MeleeAi
             default:   // Pause; the get-ups standing
                 return Stand(target);
         }
+    }
+
+    /// <summary>The BarabasWave maneuver: within its max range the heavy kick is pressed like any attack; beyond it the technique ends unswung.</summary>
+    private CombatIntent? Wave(Fighter self, Fighter target, CompiledTechnique t, CompiledMove move)
+    {
+        if (_pressTransitions < 0 && Vector2.Distance(self.Ground, target.Ground) > move.Source.P0 + SparringBrain.TargetRadius) return Fail();
+        return Press(self, target, t, move);
     }
 
     /// <summary>

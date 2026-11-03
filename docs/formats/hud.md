@@ -344,13 +344,21 @@ older notes from the source, **assumed** ours. None of this was compared with th
 | **R-BossShield** | `chr_boss_shield c`: every blow and shot × (1 − ONCC 0xC84), at least 1; off during an animation flagged DisableShield | flag and numbers [D]; meaning **assumed**, see below |
 | Conditions | The player's `shield` and `invis` ambients loop while she has one | [D] slots |
 
-**Why 1 − protect, not × protect.** The earlier note said the amount multiplies damage, without a source. All classes
-store 0.5, except `muro_generic` 0.75 and `mutantmuro` 0.85: as a multiplier the final boss would be the *least*
-protected; as a protection it is the most, and the DisableShield flag on `MURCOMpunch_heavy` and four `MUTCOM` heavy
-attacks (`punch_heavy`, `kick_heavy`, `run_punch`, `comb_p_p_p_p`, nothing else in the data) then gives the fight its
-shape: he is open while he commits to a heavy attack. Blows of 15 points to kill: Barabas 38 (health 300, takes 8);
-super ninja 50 to 63; Muro with the script's 500, 125 (takes 4); Mutant Muro 163 (takes 2), or 22 inside his windows;
-fewer in Daodan mode (level 19 starts her at 400). The alternative (× protect) is a one-line change in `Fighter.Shielded`.
+**Why 1 − protect, not × protect (ruling, D5).** No file states the formula, so this is **inferred** from how the data and scripts use the amount. An earlier note said the amount multiplies damage, without a source. The evidence for protection:
+- The amounts rise with the story: every class 0.5 (Barabas, super ninja), `muro_generic` 0.75, `mutantmuro` 0.85. As a multiplier the final boss would be the *least* protected.
+- `DisableShield` is on `MURCOMpunch_heavy` and four `MUTCOM` attacks (`punch_heavy`, `kick_heavy`, `run_punch`, `comb_p_p_p_p`), nothing else in the data, and those are the attacks MURO_Mutant weighs most (230 of 381). As a multiplier those windows would add only 15 % to the damage he takes; as a protection they are the fight's shape, his damage × 6.7 while he commits.
+- `chr_set_health Muro 500` is 2 × his class health, the over-health cap, and it wears off by itself at 1 point per 11 ticks (250 points in 46 s; he has Daodan, ONCC HasDaodanPowers). Level 19's `wait_to_help` (`chr_wait_health Muro 200`) then calls his backup, so the script expects a long fight through several stages. As a multiplier he would die about when the over-health ends.
+- Against: reading × protect gives shorter fights, which the user may prefer; it is a one-line change in `Fighter.Shielded`. The reading does not change Barabas or the super ninja (0.5 either way).
+
+| Boss (level) | Health | Protection | Takes of a blow of 15: A (ours) / B | Blows of 15: A / B | Measured, A / B: a Konoko who only punches and kicks, unhurt |
+|---|---|---|---|---|---|
+| Barabas (3) | 300, no shield, unkillable: `rocket` at 1 | – | 15 | 20 | 99 s, 27 blows |
+| Barabas (8) | 300 | 0.5 | 8 | 38 | 175 s, 72 blows |
+| Super ninja (12, `OutroNinja`) | 400, unkillable: `outro` at 1 | 0.5 | 8 | 50 | 216 s, 80 blows |
+| Muro (19) | 500 (script), 2 × class | 0.75 | 4 / 11 | 125 / 46 | 351 s, 134 blows / 110 s, 39 blows |
+| Mutant Muro (19) | 325 | 0.85 | 2 / 13; 15 open | 163 / 25; 22 open | 258 s, 194 blows / 37 s, 27 blows |
+
+The measured column (`BossFightRealDataTests.Fight_length_under_both_readings`, flat floor, no helpers) is a floor on a skilled player's speed in blows but not an estimate of her time: that Konoko never throws, uses no Daodan moves or guns, and lands no blow in Mutant Muro's windows because his heavy attacks carry him about 70 units. She has Daodan at 400 at the fight's save point (× 1.5 to 2.3, fading), Griffin's men shoot Muro, and guns count.
 
 **Look (R-ShieldLook, R-CloakLook, R-DaodanLook).** `TXMPSHIELD`, `TXMPINVIS` and `TXMPDAODAN_SHIELD` carry the texture flags
 ShieldEffect, InvisibilityEffect and DaodanEffect, but all three are plain white 32 × 32 squares [D]: the look is the
@@ -359,7 +367,7 @@ shows always, fading as it wears off ([P] "as it weakens its glow fades") and br
 flashes on a blow. Colours from the data's particles: shield `hitshi` blue, super shield `hitsupshi` red, Konoko's Daodan
 `super_e01` purple, Muro's `murosuper_e01` orange. The cloak fades the body and the weapon out over the 90 ticks, keeping a faint cyan shimmer so the player can see her.
 
-**AIs.** No script gives an AI a shield or cloak (no `chr_givepowerup` with one), but the placements do, and the rules hold for any character. CHAR shield count 1 (a full shield [L]): 21 AIs in levels 8, 9, 10, 14 and 19, among them `end03` (level 9) and `a_t06` (level 8), whose deaths count toward the level's end: they take 100 more damage and show the skin. CHAR cloak count 9999 ticks (166 s from their spawn, **assumed** not endless): level 13's `ghost_1`, `ghost_2`, `ambush_tanker_1a`, `ambush_tanker_1b`: they fade with the same shimmer the player's cloak has, so they can be seen if looked for. `secret2` in level 1 drops one of each. AIs do not choose to use power-ups; only the items' pick-up by a player. Boss behaviours (Barabas's cannon runs, Muro's thunderbolt, the super ninja's fireball and teleport) are not built: bosses fight with the melee AI and, where armed, the gun AI.
+**AIs.** No script gives an AI a shield or cloak (no `chr_givepowerup` with one), but the placements do, and the rules hold for any character. CHAR shield count 1 (a full shield [L]): 21 AIs in levels 8, 9, 10, 14 and 19, among them `end03` (level 9) and `a_t06` (level 8), whose deaths count toward the level's end: they take 100 more damage and show the skin. CHAR cloak count 9999 ticks (166 s from their spawn, **assumed** not endless): level 13's `ghost_1`, `ghost_2`, `ambush_tanker_1a`, `ambush_tanker_1b`: they fade with the same shimmer the player's cloak has, so they can be seen if looked for. `secret2` in level 1 drops one of each. AIs do not choose to use power-ups; only the items' pick-up by a player. The boss behaviours are ai.md §4.6.
 
 **LSI.** Nothing beyond the pickup, `chr_has_lsi`, `give_powerup lsi`, talks, drops on death and the HUD text (R-HealthDial) is in the data or scripts.
 

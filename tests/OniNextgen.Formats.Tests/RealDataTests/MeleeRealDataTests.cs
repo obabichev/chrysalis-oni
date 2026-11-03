@@ -233,12 +233,11 @@ public class MeleeRealDataTests
             Assert.Equal("melee profile 4 COMGUY: dropped 3 technique(s) the class cannot perform: 'Slide' (SlideForward), 'Slide Left' (SlideLeft), 'Slide Right' (SlideRight)",
                 Assert.Single(kits["comguy_1 4"].Warnings));
             Assert.Equal("14/6/5 -1", Counts("mad_bomber 17"));
-            Assert.Equal("23/3/0 -1", Counts("barabus 23"));
-            Assert.Contains("'Sonic Stomp' (BarabasWave)", kits["barabus 23"].Warnings[0]);
+            Assert.Equal("24/3/0 -0", Counts("barabus 23"));   // the Sonic Stomp too (D5)
             Assert.Equal("3/1/4 -7", Counts("SH_generic 0"));   // a civilian class with the guard profile: none of its strikes
             Assert.Equal("10/1/4 -0", Counts("bd_1 0"));
             var dropping = kits.Where(k => k.Value.Kit.Dropped > 0).Select(k => k.Key).ToList();
-            Assert.Equal(new[] { "SH_generic 0", "barabus 23", "bdfem_3 0", "bdfem_4 0", "comguy_1 4", "comguy_2 4", "comguy_3 4", "mad_bomber 17" }, dropping);
+            Assert.Equal(new[] { "SH_generic 0", "bdfem_3 0", "bdfem_4 0", "comguy_1 4", "comguy_2 4", "comguy_3 4", "mad_bomber 17" }, dropping);
             Assert.All(kits.Values, k => Assert.True(k.Warnings.Count == (k.Kit.Dropped > 0 ? 1 : 0)));
         }
     }

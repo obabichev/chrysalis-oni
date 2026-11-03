@@ -37,7 +37,7 @@ public class MeleeSwitchTests
     private static bool Melee(CombatProfile combat, (Fighter Self, Fighter Target) pair, int sincePunched = int.MaxValue)
     {
         var band = CombatBands.Plain(combat, Vector2.Distance(pair.Self.Ground, pair.Target.Ground));
-        var mode = CombatChoice.Choose(combat, band, MeleeSwitch.UsableGun(pair.Self), tooClose: true, sincePunched, out _);
+        var mode = CombatChoice.Choose(combat, band, MeleeSwitch.UsableGun(pair.Self), tooClose: true, sincePunched);
         return mode is CombatMode.Melee or CombatMode.NoGun;
     }
 
