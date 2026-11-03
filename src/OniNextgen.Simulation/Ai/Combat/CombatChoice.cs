@@ -10,7 +10,7 @@ public enum CombatMode { Shoot, Charge, Stare, Melee, NoGun, RunForAlarm }
 /// Melee fights hand to hand; with a usable gun, HoldAndFire shoots, FiringCharge charges, Stare and None stare,
 /// RunForAlarm runs for an alarm, and the melee switch is asked only when it stands too close to shoot [L]; without one
 /// the switch is asked first [L], else its no-gun chain (<see cref="CombatMode.NoGun"/>). Boss behaviours, which we do
-/// not carry out, hold and fire (armed) or fight hand to hand, named in <c>interim</c>.
+/// not carry out, hold and fire (armed; BarabasMelee hand to hand) or fight hand to hand, named in <c>interim</c>.
 /// </summary>
 public static class CombatChoice
 {
@@ -22,7 +22,8 @@ public static class CombatChoice
             or CombatBehavior.SuperNinjaFireball or CombatBehavior.SuperNinjaAdvance or CombatBehavior.SuperNinjaMelee
             or CombatBehavior.MutantMuroMelee or CombatBehavior.MuroThunderbolt
             ? behaviour.ToString() : null;
-        if (behaviour == CombatBehavior.Melee) return CombatMode.Melee;
+        // BarabasMelee: hand to hand with his cannon in hand too, until D5 builds his fight (as before 5b-4).
+        if (behaviour is CombatBehavior.Melee or CombatBehavior.BarabasMelee) return CombatMode.Melee;
         if (!usableGun)
         {
             if (interim is not null || MeleeSwitch.Says(combat, band, ticksSincePunched)) return CombatMode.Melee;

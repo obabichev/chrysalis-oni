@@ -480,8 +480,8 @@ be punched into melee. Measured on the synthetic set: a jab from up to 8 units l
 check; a jab from 9 to 11 leaves 8.6 to 10.6, and that AI keeps shooting.
 
 **At a ledge (as built 5b-4; ours).** R-AIWeapon's close-in walked straight ahead (4b: sparring on flat floors only). A scripted AI
-beyond its weapon's maximum comes by a route, and without one stands and aims; keeping its distance, and the range partner's steps,
-stop where `MeleeGround` refuses the next 10 units. A straight charge (within 40 units) has no such check: only a profile charging in
+beyond its weapon's maximum comes by a route, and without one stands and aims; keeping its distance (shooting back and making sure too),
+and the range partner's steps, stop where `MeleeGround` refuses the next 10 units. A straight charge (within 40 units) has no such check: only a profile charging in
 its short band reaches it, and none in the data does.
 
 **A friend beside the line (as built 5b-4; ours).** Measured (Task 11, `GunScenarioTests`): w2's shots leave in a cone of 4° + 1° ×
@@ -515,7 +515,8 @@ firing (`GunAi.Fire`, by the pursuit errand's route beyond 40 units or without a
 stop drawn uniformly from 20–80 units per charge (at least half the weapon's MinShootingDistance), where it holds and
 fires; Stare and None face the target with the weapon aimed and never pull; RunForAlarm holds and fires until the alarm
 state is built; the boss behaviours (5–10, 12, 13) hold and fire, logged once per AI as `combat-interim <character>
-<behaviour>`. The melee switch — always; if punched: its combat target landed a melee hit on it (damage > 0) within
+<behaviour>`, except BarabasMelee, hand to hand with the cannon in hand as before 5b-4, until D5 builds his fight (ours: CMBT 9's short
+band is 30 units, w11's minimum 10). The melee switch — always; if punched: its combat target landed a melee hit on it (damage > 0) within
 the last 240 ticks of its clock; at short range: in the short band; at medium range: in the short or medium band (their
 retreat variants included); never for "never" and the unused "if an attack opportunity" (its name in the original is
 "---") [L] — is asked as the original asks it [L]: of an armed AI only when it stands too close to shoot, of one without a usable gun before anything else (then a boss behaviour fights hand
@@ -543,7 +544,8 @@ Losing the target: a definite target not seen again degrades after 180 ticks; th
 (180) and enters pursuit **at the target's actual current position** (the engine updates the contact to where the
 target is at that moment, so it does not lose you around a corner). **As built (5b-4, `AiBrain.LostSince`):** during
 the delay it stays in combat facing the last known position (activity `lost contact`, the trigger released); seen again
-it fights on, another definite contact is fought at once. A cloaked target is lost at once (built: `AiBrain.Tick`). When the
+it fights on, another definite contact is fought at once. A cloaked target is lost at once (built: `AiBrain.Tick`); ours: the pursuit that follows goes to where it last saw her, not to her true position, or a cloak
+would not shake it (ai.md's D9 has no cloak exception; what the original does here is not verified). When the
 target dies: keep aiming DeadMakeSureDelay (90), taunt with DeadTauntChance (40%), then investigate/return.
 
 ### 4.2 Melee (MELE)
@@ -854,7 +856,7 @@ without a gap) reaches the react frames only with a held automatic, and our play
 A particle's threat comes from its shooter (w11's shots have no damage owner); one at rest is none. After DodgeReactFrames × DodgeTimeScale ticks of
 one threat (striker 20, thug 30, comguy 15) it reacts once to it (a threat that ended and began again is a new one): RunAwayDodge rolls sideways (crouch + side, if the
 class has the side roll from its state) or runs sideways for 30 ticks, to the side away from the line whose ground
-`MeleeGround` allows, else the other, else not at all, probed as far as it would go (15 units, or its speed × the run's 30 ticks); ShootDodge with a usable gun shoots at the shooter for 90 ticks
+`MeleeGround` allows, else the other, else not at all, probed as far as it would go: a roll only with 30 units of ground (measured: 29–30 on real classes), else the sideways run, probed 15 units or its speed × the run's 30 ticks; ShootDodge with a usable gun shoots at the shooter for 90 ticks
 (`shoot back <name>`; only in combat, without a forced target, at one still in the world that it perceives), without one as RunAwayDodge. Hand to hand it dodges only with EnableMeleeFireDodge. Never lying,
 attacking, reloading, startled, passive or locked into an IgnorePlayer path point. DodgeWeightScale is read but not applied (no evidence how). A projectile
 within its AIAlertRadius of an AI that perceives its owner and is not deaf is a danger noise contact, once per particle.
@@ -897,12 +899,19 @@ RunForAlarm do not start a run again while it fights back.
 | melee notice × | 0.7 | 1 | 1.4 |
 | block chance × | 0.6 | 1 | 1.3 |
 | dodge chance × | 0.8 | 1 | 1.5 |
-| AI weapon inaccuracy × | 1.2 | 1 | 0.6 |
+| AI weapon inaccuracy × (the aim cone only; barely felt, below) | 1.2 | 1 | 0.6 |
 | enemy health × | 1 | 1 | 1.25 |
 | player health × | 1.3 | 1 | 1 |
 | UpgradeDifficulty placements | — | — | class swapped to its variant's harder upgrade (e.g. easy → medium striker); 6 / 5 / 6 / 6 placements in L1–4 |
 
 Nothing else (vision, hearing, timers, token count) depends on difficulty.
+
+**Measured (5b-4, final review; striker_easy_1, w2_sap, a standing target, 20 seeds × 900 ticks, flat floor): the accuracy factor hardly changes the damage she
+takes.** Damage per second, Easy / Normal / Hard: at 33 units 21.2 / 21.2 / 20.6, at 60 15.2 / 15.7 / 15.8, at 100 10.2 / 10.1 / 10.4, at 150 6.0 / 6.9 / 7.0, at
+300 1.6 / 1.6 / 1.5. The factor is applied (`GunAi.AimPoint`; pinned at 150 units): it scales the miss of BestAimingAngle + the group error, under 1.5° for this
+class, while w2's emitter cone is 4° + 1° × the class's 3 = 7° on every shot, and that cone sets the hits. Scaling the class's inaccuracy too was tried by the
+review (Hard +1–3 %, Easy −5 % at 33 units): not worth it, and no evidence the original did. Nobody should expect Hard to shoot straighter. What separates the
+difficulties in a gunfight: Easy's 1.3 × her health (12.3 s against 9.4 s at 33 units), Hard's 1.25 × enemy health and its class upgrades (not measured).
 
 **ONGS layout (measured 5b-1).** In `ONGSgame_settings` (0xF60 bytes, AE = vanilla) the six factors are float[3]
 columns (easy, normal, hard) from 0xAB8: notice 0xAB8, block 0xAC4, dodge 0xAD0, weapon inaccuracy 0xADC (OniSplit

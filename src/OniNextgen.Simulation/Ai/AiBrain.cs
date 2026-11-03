@@ -978,7 +978,8 @@ public sealed class AiBrain
         }
         if (Clock - LostSince < Profile.Class.LostContactDelay) return;
         LostSince = -1;
-        if (target.Character is { Alive: true } where) target.LastKnown = where.Position;   // D9 [L]
+        // D9 [L]; ours: not while she is cloaked, or a cloak would not shake a pursuit.
+        if (target.Character is { Alive: true, Unseen: false } where) target.LastKnown = where.Position;
         Pursue(target);
     }
 

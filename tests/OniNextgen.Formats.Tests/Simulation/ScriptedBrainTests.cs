@@ -1254,4 +1254,48 @@ public class ScriptedBrainTests
         AiFights.Run(world, 300);
         Assert.True(guard.Position.Y > -1 && guard.Position.Z < 46, $"at {guard.Position}, {brain.Activity}, {brain.Gun.Activity}");   // it went to the edge
     }
+
+    /// <summary>A gun that keeps 35 units (w5's half minimum).</summary>
+    private static WeaponClass KeepsAway() => WeaponClasses.Make("keeps", 30, WeaponFlags.Automatic,
+        new[] { WeaponClasses.Slot("pistol_e01", 3.37f, usedAmmo: 1, shotDelay: 12, triggeredBy: 0) }, mode: WeaponClasses.Mode(minDistance: 70));
+
+    [Fact]
+    public void Shooting_back_and_making_sure_stop_at_a_ledge()
+    {
+        // Final review: both ask the gun body's Hold, which backs straight away inside its minimum.
+        var (boxes, nav) = Ledge();
+        var (world, guard, brain) = AiFights.Gunman(CombatProfile.BuiltIn, new Vector3(0, 0, 50), KeepsAway(), collision: boxes, navigation: nav, forced: false);
+        var her = world.Player!;
+        her.Controller.Teleport(new Vector3(0, 0, 75));
+        AiFights.RunUntil(world, () => brain.Fighting, 120);
+        brain.Dodge.StartShootBack(her, world.Tick);
+        AiFights.Run(world, FireDodge.ShootBackTicks);
+        Assert.True(guard.Position.Y > -1 && guard.Position.Z < 46, $"shoot-back: at {guard.Position}, {brain.Activity}");
+
+        (world, guard, brain) = AiFights.Gunman(CombatProfile.BuiltIn, new Vector3(0, 0, 44), KeepsAway(), collision: boxes, navigation: nav);
+        world.Scripts.Execute("ai2_attack guard pal");
+        world.Scripts.Execute("ai2_makeignoreplayer guard 1");
+        world.Scripts.Execute("ai2_forget guard 0");
+        var pal = world.Characters.Find(BslValue.Of("pal"))!.Fighter;
+        pal.Controller.Teleport(new Vector3(0, 0, 70));
+        AiFights.RunUntil(world, () => brain.Ai.CombatTarget == pal, 30);
+        world.Scripts.Execute("chr_set_health pal 0");
+        AiFights.RunUntil(world, () => brain.Activity == "make sure pal", 30);
+        AiFights.Run(world, OnccAi.Default.DeadMakeSureDelay - 2);
+        Assert.True(guard.Position.Y > -1, $"make sure: at {guard.Position}, {brain.Activity}");
+    }
+
+    [Fact]
+    public void A_gun_run_keeps_its_route_through_lost_contact()
+    {
+        // Final review: the errand was dropped and planned afresh every tick while it lost its target.
+        var (world, _, brain, _) = Runner(gunX: 170);
+        world.Scripts.Execute("ai2_makeblind guard 1");
+        AiFights.RunUntil(world, () => brain.Ai.LostSince >= 0, 300);
+        world.Step();
+        var errand = brain.Errand;
+        Assert.NotNull(errand);
+        AiFights.Run(world, 5);
+        Assert.Same(errand, brain.Errand);
+    }
 }

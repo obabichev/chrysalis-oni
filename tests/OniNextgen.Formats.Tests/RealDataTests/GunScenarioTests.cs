@@ -35,9 +35,9 @@ public class GunScenarioTests(ITestOutputHelper output)
     /// real particle classes; both with <see cref="Lasting"/> health.
     /// </summary>
     private static (CombatWorld World, Fighter Her, Fighter Ai, GunBrain Brain) Pair(Level l, string className, string weapon, int cmbt,
-        Vector3 at, int seed, DifficultyFactors? difficulty = null, IBrain? her = null)
+        Vector3 at, int seed, DifficultyFactors? difficulty = null, IBrain? her = null, BoxCollisionWorld? level = null)
     {
-        var world = new CombatWorld(BoxCollisionWorld.Flat(), null, l.Armory.Particles);
+        var world = new CombatWorld(level ?? BoxCollisionWorld.Flat(), null, l.Armory.Particles);
         var konoko = world.Spawn(l.Konoko, Vector3.Zero, 0, her ?? IdleBrain.Instance, team: 0, health: Lasting);
         var brain = new GunBrain(l.Combat[cmbt], null, seed, difficulty ?? DifficultyFactors.Normal);
         var ai = world.Spawn(l.Setups[className], at, MathF.Atan2(-at.X, -at.Z), brain, Teams.Syndicate, health: Lasting);
@@ -180,6 +180,39 @@ public class GunScenarioTests(ITestOutputHelper output)
             int wins = Enumerable.Range(0, 400).Count(seed => new GunSearch(new Random(seed)).Roll(30));
             double sigma = Math.Sqrt(400 * 0.3 * 0.7);
             Assert.InRange(wins, 120 - 4 * sigma, 120 + 4 * sigma);
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void A_roll_needs_30_units_of_ground_and_a_narrower_floor_gets_the_sideways_run()
+    {
+        // Final review: a real striker's roll goes about 29 units sideways. On wide ground it rolls; 25 units from an edge
+        // on each side it runs instead, and stays on the floor. Between two walls 25 units off it still dodges.
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var l = Load(data, 1);
+            foreach (var (name, floor, rolls, stays) in new[]
+            {
+                ("wide", BoxCollisionWorld.Flat(), true, true),
+                ("bridge", new BoxCollisionWorld().Add(new Vector3(-25, -10, -1000), new Vector3(25, 0, 1000)), false, true),
+            })
+            {
+                var shoot = new DelegateBrain((w, self) => new CombatIntent(MovementIntent.None, Fire: true,
+                    AimPoint: LineOfSight.Pelvis(w.Fighters.First(f => f != self))));
+                var (world, her, ai, brain) = Pair(l, "striker_easy_1", "w2_sap", 0, new Vector3(0, 0, 60), 5, her: shoot, level: floor);
+                her.Arm(new Weapon(l.Armory.Find("w2_sap")!, 30, infiniteAmmo: true));
+                bool crouched = false;
+                for (int t = 0; t < 300; t++)
+                {
+                    world.Step();
+                    if (brain.Dodge is { Dodges: > 0 }) crouched |= ai.Intent.Move.Crouch;
+                }
+                output.WriteLine($"{set} {name}: dodges {brain.Dodge!.Dodges}, roll {crouched}, y {ai.Position.Y:0}");
+                Assert.True(brain.Dodge.Dodges > 0, name);
+                Assert.Equal(rolls, crouched);
+                Assert.True(ai.Position.Y > -1, $"{name}: at {ai.Position}");
+            }
         }
     }
 }

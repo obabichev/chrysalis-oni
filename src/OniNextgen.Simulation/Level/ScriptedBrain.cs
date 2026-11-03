@@ -421,7 +421,7 @@ public sealed class ScriptedBrain : IBrain
         if (decision.State is AiState.Job or AiState.Alarm && _last != decision.State) Current?.Resume(self.Ground);   // back from a pursuit or fight
         _last = decision.State;
         if (decision.State != AiState.Job) DropLead();   // a follower's route is planned afresh after a fight
-        if (decision.MoveTo is null && decision.Fight is null) DropErrand();
+        if (decision.MoveTo is null && decision.Fight is null && !(decision.State == AiState.Combat && Search.Item is not null)) DropErrand();   // a gun run keeps its route through lost contact
 
         // Ruling "Dodging fire": never while lying, attacking, reloading or panicking.
         bool free = !lockedIn && decision.State != AiState.Panic && Reactions.StanceOf(self.Controller) != Stance.Fallen
@@ -440,7 +440,7 @@ public sealed class ScriptedBrain : IBrain
         {
             LeaveMelee();
             Activity = $"shoot back {_world.NameOf(shooter)}";
-            return back;
+            return GunAi.OnGround(self, back, Melee.Ground!);
         }
 
         var target = decision.Fight;
@@ -473,7 +473,7 @@ public sealed class ScriptedBrain : IBrain
         {
             // [L] the original kept shooting the body for the class's DeadMakeSureDelay.
             Activity = $"make sure {_world.NameOf(dead)}";
-            return (CanShoot(self) ? Gun.Hold(self, dead, _world.Tick) : null) ?? new CombatIntent(new MovementIntent(Vector2.Zero, Face: decision.Face));
+            return (CanShoot(self) && Gun.Hold(self, dead, _world.Tick) is { } atBody ? (CombatIntent?)GunAi.OnGround(self, atBody, Melee.Ground!) : null) ?? new CombatIntent(new MovementIntent(Vector2.Zero, Face: decision.Face));
         }
         if (decision.MoveTo is { } to)
         {

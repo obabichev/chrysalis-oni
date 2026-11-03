@@ -208,4 +208,19 @@ public class TargetSwitchTests
         Assert.Same(other, brain.CombatTarget);
         Assert.Equal(-1, brain.LostSince);
     }
+
+    [Fact]
+    public void A_cloaked_target_is_looked_for_where_it_was_last_seen()
+    {
+        // Ruling: ours (ai.md §4.1): D9's true position is not given away while she is unseen.
+        var (brain, guard, konoko, d) = Fight();
+        var seenAt = konoko.Position;
+        konoko.Inventory.Cloaks = 100000;
+        d.Run(Fighter.CloakHideTicks + 1);
+        Assert.True(konoko.Unseen);
+        konoko.Controller.Teleport(new Vector3(60, 0, -140));
+        Ticks(brain, guard, OnccAi.Default.ContactDefiniteTicks + OnccAi.Default.LostContactDelay + 2);
+        Assert.Equal(AiState.Pursuit, brain.State);
+        Assert.Equal(seenAt, brain.Focus!.LastKnown);
+    }
 }

@@ -23,6 +23,9 @@ public sealed class FireDodge(OnccAi ai, Random random)
     public const int LookaheadTicks = 30, RunTicks = 30, RollPressTicks = 10, ShootBackTicks = 90;
     public const float BodyRadius = 3, RollProbe = 15;
 
+    /// <summary>A roll travels about this far sideways (measured, real classes: 29–30 units): without that much ground it runs instead.</summary>
+    public const float RollTravel = 30;
+
     /// <summary>Ours: shots of one shooter at most this far apart (ticks) are one spread threat.</summary>
     public const int SpreadMemoryTicks = 30;
 
@@ -113,7 +116,8 @@ public sealed class FireDodge(OnccAi ai, Random random)
             var dir = Vector2.Normalize(new Vector2(-line.Y, line.X) * side);
             var to = self.Position + new Vector3(dir.X, 0, dir.Y) * probe;
             if (!ground.Walkable(self, self.Position, to)) continue;
-            bool canRoll = self.Moves.Candidates(self.Controller.State, side > 0 ? T.CrouchLeft : T.CrouchRight, self.Controller.Varient).Count > 0;
+            bool canRoll = self.Moves.Candidates(self.Controller.State, side > 0 ? T.CrouchLeft : T.CrouchRight, self.Controller.Varient).Count > 0
+                           && ground.Walkable(self, self.Position, self.Position + new Vector3(dir.X, 0, dir.Y) * RollTravel);
             Dodges++;
             (_until, _roll, _direction, _side, _shootBack) = (tick + (canRoll ? RollPressTicks : RunTicks), canRoll, dir, side, false);
             Activity = $"dodge {(side > 0 ? "left" : "right")}";

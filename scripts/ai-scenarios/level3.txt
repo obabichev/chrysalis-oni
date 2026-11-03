@@ -27,7 +27,8 @@ console chr_giveweapon 0 w1_tap
 # 33 units west of it, facing it (nearer than 9 units her muzzle is past it)
 input forward:3t,wait:60t
 goto point 774.581 27 -335.881 90
-# it is made to last: a few of her shots kill a striker before its 20 ticks of reaction are over
+# it is made to last: at its real 40 health it dies at about tick 1119 with no dodge, since it reloads from about 990 to 1050 (no
+# dodge while reloading) and this aiming step's shots are 72 ticks apart, past the 30 ticks that make them one threat
 console chr_set_health Floor1_Striker_10 5000
 shoot character Floor1_Striker_10 for 300
 wait gun Floor1_Striker_10 dodged within 600

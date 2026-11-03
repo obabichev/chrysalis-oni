@@ -850,8 +850,8 @@ repository. Rules: docs/formats/ai.md §4.1, §4.3, §4.4, §4.5, §7, docs/form
 ## Pending the user (needs a person at the keyboard)
 - The feel test of level 1 and level 2's opening (spec §6 5b-4, Done-when 5): armed strikers hold and shoot from range,
   Pursuit strikers (level 1's alarm bay, level 2's ambushers) run in firing and stop 20–80 units away, none shoots
-  through a friend, a startled first shot goes wide, they roll out of your bursts (strikers, thugs) or turn and fire
-  back (comguys), a striker whose gun runs dry sometimes runs for a gun lying near, else fights hand to hand, and when
+  through a friend, a startled first shot goes wide, they roll out of your held bursts (strikers, thugs; a dodge is rarer against a tapped pistol, and there is none during a reload) or
+  turn and fire back (comguys), sustained w2 fire knocks you down and takes your gun (judge that too), a striker whose gun runs dry sometimes runs for a gun lying near, else fights hand to hand, and when
   you break line of sight they wait about three seconds and then come to where you are now. Alarm runners keep running
   unless you hurt them (30 damage), then fight back for six seconds and run on. F11 shows each gunman's gun line.
 

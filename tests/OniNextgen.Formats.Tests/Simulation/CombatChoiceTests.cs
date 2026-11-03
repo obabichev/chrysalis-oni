@@ -59,6 +59,7 @@ public class CombatChoiceTests
         Assert.Equal(CombatMode.Shoot, CombatChoice.Choose(boss, R.LongRange, true, false, never, out interim));
         Assert.Equal("BarabasShoot", interim);
         Assert.Equal(CombatMode.Melee, CombatChoice.Choose(boss, R.ShortRange, false, false, never, out interim));
+        Assert.Equal(CombatMode.Melee, CombatChoice.Choose(boss, R.ShortRange, true, false, never, out interim));   // armed too: Barabas until D5
         Assert.Equal("BarabasMelee", interim);
     }
 
