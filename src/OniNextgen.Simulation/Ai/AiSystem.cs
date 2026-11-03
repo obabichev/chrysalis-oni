@@ -153,11 +153,17 @@ public sealed class AiSystem : ILevelSystem
             foreach (var hit in _world.Combat.Hits)
                 if (hit.Victim == self && hit.Damage > 0 && Hurts(self, hit.Attacker) && fighters.Contains(hit.Attacker)
                     && !IgnoresPlayer(brain, hit.Attacker))
+                {
+                    ai.TookDamage(hit.Attacker, hit.Damage);
                     ai.Hurt(hit.Attacker, melee: true);
+                }
             foreach (var shot in _world.Combat.Shots)
                 if (shot.Victim == self && shot.Damage > 0 && shot.Owner is { } owner && Hurts(self, owner) && fighters.Contains(owner)
                     && !IgnoresPlayer(brain, owner))
+                {
+                    ai.TookDamage(owner, shot.Damage);
                     ai.Hurt(owner, melee: false);
+                }
             foreach (var hit in _world.Combat.Hits)
                 if (hit.Attacker == self && hit.Damage > 0) ai.Damaged(hit.Victim);
             foreach (var shot in _world.Combat.Shots)

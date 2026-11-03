@@ -73,6 +73,9 @@ public sealed class ScriptedBrain : IBrain
     /// <summary>A run for a gun ends this close to it, inside <see cref="Pickups.Radius"/> (a pursuit's arrival distance would stop out of reach).</summary>
     public const float GunArrive = 6;
 
+    /// <summary>R-Alarm [L]: an alarm run re-plans from where it stands after this many path errors; the next gives it up.</summary>
+    public const int AlarmRepaths = 3;
+
     private readonly LevelWorld _world;
     private readonly SparringBrain _fight;
     private readonly bool _panicAnimations;
@@ -203,6 +206,9 @@ public sealed class ScriptedBrain : IBrain
         }
     }
 
+    /// <summary>The path errors of the alarm run in progress.</summary>
+    public int AlarmErrors { get; private set; }
+
     /// <summary>The console of the alarm run in progress (<c>ai2_doalarm</c>), or null.</summary>
     public ConsoleState? Alarm { get; private set; }
 
@@ -295,6 +301,7 @@ public sealed class ScriptedBrain : IBrain
         _currentIsJob = false;
         Alarm = console;
         Ai.AlarmRunning = true;
+        AlarmErrors = 0;
         _alarmUntil = _world.Tick + AlarmGiveUpTicks;
     }
 
@@ -349,6 +356,7 @@ public sealed class ScriptedBrain : IBrain
             Melee.Leave();
             StartJob();
         }
+        if (Alarm is not null && Ai.State == AiState.Combat) _alarmUntil++;   // the give-up clock does not count a fight-back
         if (Alarm is not null && _world.Tick >= _alarmUntil)
         {
             EndAlarm();   // R-Alarm: too long, back to the job
@@ -381,7 +389,7 @@ public sealed class ScriptedBrain : IBrain
             Activity = self.Controller.Animation.Type == AnimationType.Taunt ? "taunt" : "startle";
             return CombatIntent.None;
         }
-        if (decision.State == AiState.Job && _last != AiState.Job) Current?.Resume(self.Ground);   // back from a pursuit or fight
+        if (decision.State is AiState.Job or AiState.Alarm && _last != decision.State) Current?.Resume(self.Ground);   // back from a pursuit or fight
         _last = decision.State;
         if (decision.State != AiState.Job) DropLead();   // a follower's route is planned afresh after a fight
         if (decision.MoveTo is null && decision.Fight is null) DropErrand();
@@ -491,7 +499,7 @@ public sealed class ScriptedBrain : IBrain
                 if (Shoot(self, target, name) is { } shot) return shot;
                 break;
             case CombatMode.RunForAlarm:
-                if (Ai.RunForAlarm()) return CombatIntent.None;
+                if (Ai.AlarmFightUntil < 0 && Ai.RunForAlarm()) return CombatIntent.None;   // not while it fights back
                 if (Shoot(self, target, name) is { } holding) return holding;   // no console ready: it holds and fires
                 break;
             case CombatMode.NoGun:
@@ -592,14 +600,16 @@ public sealed class ScriptedBrain : IBrain
         {
             case NoGunBehavior.Retreat:
                 return Retreat(world, self, target, name);
-            case NoGunBehavior.RunForAlarm when Ai.RunForAlarm():
+            case NoGunBehavior.RunForAlarm when Ai.AlarmFightUntil < 0 && Ai.RunForAlarm():
                 return CombatIntent.None;
         }
         return FightHandToHand(world, self, target, name);
     }
 
-    internal void HashRetreat(StateHasher h)
+    internal void HashErrands(StateHasher h)
     {
+        h.Add(AlarmErrors);
+        h.Add(_alarmUntil);
         h.Add(_retreatFrom ?? new Vector3(float.NaN));
         h.Add(_retreatTo ?? new Vector3(float.NaN));
     }
@@ -712,10 +722,21 @@ public sealed class ScriptedBrain : IBrain
             Activity = "idle";
             return CombatIntent.None;
         }
-        var move = Current.Step(_world, self);
-        if (Alarm is not null && Current.Nav is { State: NavMoveState.Failed })
+        if (Alarm is { Ready: false })
         {
-            // Ruling "Path errors": an alarm run with a path error is given up (logged); back to the job.
+            EndAlarm();   // R-Alarm: used or switched off by someone else
+            StartJob();
+            Activity = Current?.Activity ?? "idle";
+            return CombatIntent.None;
+        }
+        var move = Current.Step(_world, self);
+        if (Alarm is not null && Current.Nav is { State: NavMoveState.Failed } nav)
+        {
+            if (++AlarmErrors <= AlarmRepaths)
+            {
+                nav.Reset();   // R-Alarm [L]: re-plan from where it stands
+                return CombatIntent.None;
+            }
             _world.Brains.ReportPathError(Character, Current.Path, Current.Index);
             EndAlarm();
             StartJob();
@@ -1112,7 +1133,7 @@ public sealed class ScriptedBrains : ILevelSystem
             brain.Gun.Hash(hasher);
             brain.Search.Hash(hasher);
             brain.Dodge.Hash(hasher);
-            brain.HashRetreat(hasher);
+            brain.HashErrands(hasher);
         }
         foreach (var (item, by) in _claims.OrderBy(c => c.Key.Id))
         {

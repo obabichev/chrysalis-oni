@@ -291,6 +291,11 @@ public sealed class AiBrain
             DeadTargetUntil = -1;
             AfterDeath(Focus!);
         }
+        if (AlarmFightUntil >= 0 && (Clock >= AlarmFightUntil || !AlarmRunning || State != AiState.Combat))
+        {
+            if (AlarmRunning) ResumeAlarm();
+            else AlarmFightUntil = -1;
+        }
         if (State == AiState.Combat && LostSince >= 0) LosingTarget();
         else if (State == AiState.Combat && Clock % CombatCheckPeriod == 0) SwitchTarget();
         if (Delay > 0 && State is AiState.Glance or AiState.Pursuit && --Delay == 0) NextMode();
@@ -348,6 +353,45 @@ public sealed class AiBrain
         WildShotDue = false;
         LostSince = -1;
         return true;
+    }
+
+    /// <summary>The clock until which it fights back during an alarm run (−1: not fighting back) [L].</summary>
+    public int AlarmFightUntil { get; private set; } = -1;
+
+    /// <summary>Damage taken during the current alarm run since it last fought back.</summary>
+    public int AlarmDamage { get; private set; }
+
+    /// <summary>
+    /// It took <paramref name="damage"/> from <paramref name="attacker"/> (a hit or a shot; the AI system). During an alarm
+    /// run the damage adds up; at the CMBT damage threshold it fights back (ai.md §4.4 [L]).
+    /// </summary>
+    public void TookDamage(Fighter attacker, int damage)
+    {
+        if (State != AiState.Alarm || !AlarmRunning || damage <= 0) return;
+        AlarmDamage += damage;
+        if (AlarmDamage >= Profile.Combat.Alarm.DamageThreshold && attacker.Alive) FightBack(Knowledge.Find(attacker) ?? Knowledge.Hurt(attacker, true, Clock));
+    }
+
+    /// <summary>R-Alarm [L]: combat with <paramref name="contact"/> for the CMBT fight timer; the run is kept and resumed after.</summary>
+    private void FightBack(AiContact contact)
+    {
+        AlarmDamage = 0;
+        Alert.Raise(CharacterAlert.Combat, Clock);
+        EnterCombat(contact);
+        AlarmFightUntil = Clock + Profile.Combat.Alarm.FightTimer;
+    }
+
+    /// <summary>The fight-back is over (its time, or its target died or was lost): back to the alarm run.</summary>
+    private void ResumeAlarm()
+    {
+        AlarmFightUntil = -1;
+        AlarmDamage = 0;
+        Alert.LeaveCombat(Clock);
+        State = AiState.Alarm;
+        CombatTarget = null;
+        Focus = null;
+        LostSince = DeadTargetUntil = -1;
+        WildShotDue = false;
     }
 
     /// <summary>It killed its target while fighting hand to hand [L]: it may taunt at the body (once).</summary>
@@ -546,7 +590,8 @@ public sealed class AiBrain
         PunchedAt = int.MinValue;
         _meleeAt = _hitTargetAt = int.MinValue;
         _meleeBy = null;
-        LostSince = -1;
+        LostSince = AlarmFightUntil = -1;
+        AlarmDamage = 0;
         ReturnToJob();
     }
 
@@ -577,6 +622,8 @@ public sealed class AiBrain
         hasher.Add(PunchedAt);
         hasher.Add(DeadTargetUntil);
         hasher.Add(LostSince);
+        hasher.Add(AlarmFightUntil);
+        hasher.Add(AlarmDamage);
         hasher.Add(_hitTargetAt);
         hasher.Add(_targetSince);
         hasher.Add(_meleeAt);
@@ -602,13 +649,11 @@ public sealed class AiBrain
             case AiState.Glance or AiState.Pursuit:
                 NotifyPursuit(contact);
                 break;
-            case AiState.Alarm when contact.Kind is ContactKind.HitMelee or ContactKind.HitGun && contact == Knowledge.Top:
-                // 5b-1 stand-in for the alarm state's rules (5b-4): it fights back when hurt, else runs on.
-                Alert.Raise(CharacterAlert.Combat, Clock);
-                EnterCombat(contact);
-                break;
             case AiState.Alarm:
+                // R-Alarm [L]: beyond the ignore distance only the alert; nearer than the attack distance (0 in every
+                // profile) it fights back; damage past the threshold too (TookDamage).
                 if (contact == Knowledge.Top) Alert.Raise(AiAlert.For(contact.Kind), Clock);
+                if (contact.Character is { Alive: true } c && Distance(c) < Profile.Combat.Alarm.EnemyAttackDistance) FightBack(contact);
                 break;
         }
     }
@@ -800,6 +845,11 @@ public sealed class AiBrain
     /// </summary>
     private void TargetDied()
     {
+        if (AlarmFightUntil >= 0 && AlarmRunning)
+        {
+            ResumeAlarm();
+            return;
+        }
         LostSince = -1;
         var dead = Focus!;
         if (Best(ContactStrength.Strong, dead) is { Strength: ContactStrength.Definite } next)
@@ -883,6 +933,11 @@ public sealed class AiBrain
     /// </summary>
     private void LostContact()
     {
+        if (AlarmFightUntil >= 0 && AlarmRunning)
+        {
+            ResumeAlarm();
+            return;
+        }
         var target = Focus!;
         if (target.Priority != ContactPriority.Forced && Best(ContactStrength.Definite, target) is { } next)
         {
@@ -1010,7 +1065,8 @@ public sealed class AiBrain
 
     private void ReturnToJob()
     {
-        LostSince = -1;
+        LostSince = AlarmFightUntil = -1;
+        AlarmDamage = 0;
         State = AiState.Job;
         WildShotDue = false;
         Focus = null;

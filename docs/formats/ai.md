@@ -331,7 +331,7 @@ its alert starts decaying from where it is.
 |---|---|---|---|---|---|---|
 | `ai2_spawn`, `ai2_dopath`, `ai2_setjobstate`, `ai2_passive`, `ai2_allpassive`, `ai2_setmovementmode`, `ai2_makeignoreplayer`, `ai2_takecontrol` | ✓ | ✓ | ✓ | ✓ | `scripted-characters.md` | done (5a) |
 | `ai2_attack c t` | 4 | 4 | 8 | 1 | definite "forced target" contact on t: no startle, combat at once, t preferred over everyone | done (5b-1: `AiBrain.Force`) |
-| `ai2_doalarm c [id]` | 6 | 2 | 1 | 0 | alarm state (§4.4) | stand-in: a routed run, the console by path (5b-2, §4.4); the alarm state proper is 5b-4 |
+| `ai2_doalarm c [id]` | 6 | 2 | 1 | 0 | alarm state (§4.4) | done (5b-4, §4.4): a routed run, the console by path, the alarm state |
 | `ai2_tripalarm group [c]` | 0 | 3 (2 valid) | 0 | 0 | every AI in that alarm group gets an alarm contact on c (default the player) | done (5b-1: `AiSystem.TripAlarm`) |
 | `ai2_setalert c level` | 0 | 0 | 3 | 0 | set alert (`high` in L3) | done (5b-1) |
 | `ai2_movetoflag c flag [setfacing]` | 0 | 0 | 2 | 1 | path to the flag (used on the player under `ai2_takecontrol`) | done (5b-2: a routed one-point errand; the player under the takeover) |
@@ -842,7 +842,17 @@ As built (5b-2, `ScriptedBrains.NearestAlarm`, `ScriptedBrain.DoAlarm`) [L]: the
 within the CMBT's alarm search distance (300; 1000 in CMBT 2); consoles without a route or beyond it are
 skipped, equal lengths go to the nearer by line. The run (run mode, then the console's marker) is routed like any
 errand; a path error gives it up (logged `nopath <character> alarm <id> #1`, back to the job, the console unused); the
-1,200-tick give-up stays. Re-paths, ignoring and fighting back on the way are 5b-4.
+1,200-tick give-up stays.
+
+As built (5b-4, `AiBrain.TookDamage`, `ScriptedBrain`; ruling "The alarm state"): during a run new knowledge changes only
+the alert, whatever the distance (the original turns its head within the ignore distance: no head in ours); nearer than
+the attack distance (0 in every profile: never), or once the damage taken on this run reaches the threshold (30; hits
+and shots from anyone not friendly and not ignored, added up), it fights that attacker for the fight timer (360 ticks of
+its clock). `Alarm`, the path and `AlarmRunning` survive the fight; when the time is up, or its target dies or is lost,
+it resumes from where it stands and the damage count restarts. The 1,200-tick give-up does not count the fight. Knocked
+down it gets up and runs on. A path error re-plans from where it stands, up to 3 times; the fourth gives up (`nopath
+<character> alarm <id> #<point>`). A console that stops being ready (used, deactivated) ends the run. No-gun and band
+RunForAlarm do not start a run again while it fights back.
 
 ### 4.5 Difficulty [D: ONGS; L]
 
