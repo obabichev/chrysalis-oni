@@ -465,6 +465,13 @@ ticks) takes over; a gunman that is attacking it in melee is preferred for 90 ti
 its target no longer hostile either way drops it the same tick (the contact is forgotten, the trigger released), unless
 the target is forced or hurt the AI and is not friendly (a neutral it fights back).
 
+**Too close to shoot.** The original's rule [L]: inside the weapon's minimum distance (MinShootingDistance/2). Ours
+(`GunAi.TooClose`, ruling "tooClose uses contact distance"): inside that, or within body contact + 1 unit
+(`GunAi.ContactMargin`; contact is the two capsule radii, 7 units). Our 3.5-unit radius is not from the data and keeps
+bodies 7 apart, outside the 6-unit minimum of w1, w2 and w8, so the literal rule would never let an AI with one of those
+be punched into melee. Measured on the synthetic set: a jab from up to 8 units leaves them at most 7.7 apart at the next
+check; a jab from 9 to 11 leaves 8.6 to 10.6, and that AI keeps shooting.
+
 **Target switching (as built 5b-4, `AiBrain.SwitchTarget`).** Every 5 ticks of its clock in combat, unless its target
 is forced, dead or being lost: an AI holding a usable gun turns to the character that hit it in melee within the last
 90 ticks, if it knows that one for certain (our reading of the sentence above: a gunman prefers its melee attacker);
@@ -488,8 +495,7 @@ state is built; the boss behaviours (5–10, 12, 13) hold and fire, logged once 
 <behaviour>`. The melee switch — always; if punched: its combat target landed a melee hit on it (damage > 0) within
 the last 240 ticks of its clock; at short range: in the short band; at medium range: in the short or medium band (their
 retreat variants included); never for "never" and the unused "if an attack opportunity" (its name in the original is
-"---") [L] — is asked as the original asks it [L]: of an armed AI only when it stands inside the weapon's minimum
-distance (MinShootingDistance/2), of one without a usable gun before anything else (then a boss behaviour fights hand
+"---") [L] — is asked as the original asks it [L]: of an armed AI only when it stands too close to shoot, of one without a usable gun before anything else (then a boss behaviour fights hand
 to hand too). Without a usable gun and no switch, the no-gun chain follows (below). Where the
 gun body would fight hand to hand (inside the minimum distance within an attack's reach, empty without a spare, a
 switcher weapon's fight timer; disarmed or knocked down since the check) the melee body takes the tick. Its gun draws

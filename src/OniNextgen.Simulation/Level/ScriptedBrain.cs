@@ -486,7 +486,7 @@ public sealed class ScriptedBrain : IBrain
             var combat = Ai.Profile.Combat;
             var band = CombatBands.Next(combat, distance, _band);
             bool usable = MeleeSwitch.UsableGun(self);
-            bool tooClose = usable && distance < self.Weapon!.Class.Data.FiringModes[0].MinShootingDistance / 2;
+            bool tooClose = usable && GunAi.TooClose(self, target, distance);
             var mode = CombatChoice.Choose(combat, band, usable, tooClose, Ai.SincePunched, out string? interim);
             if (interim is not null) _world.Brains.ReportCombatInterim(Character, interim);
             if (mode != CombatMode.NoGun) EndGunRun();

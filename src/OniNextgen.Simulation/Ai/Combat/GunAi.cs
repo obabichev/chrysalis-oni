@@ -28,6 +28,12 @@ public sealed class GunAi
 
     public const int MaxBurst = 3;
 
+    /// <summary>
+    /// Ours (ruling "tooClose uses contact distance"): beyond body contact (the two capsule radii, 7 units for 3.5 + 3.5), how
+    /// near still counts as too close to shoot: a landed jab leaves them at most 0.7 farther by the next check (measured).
+    /// </summary>
+    public const float ContactMargin = 1;
+
     /// <summary>A FiringCharge stops this far from its target, drawn per charge (ruling "Behaviours of the bands").</summary>
     public const float ChargeMin = 20, ChargeMax = 80;
 
@@ -132,6 +138,17 @@ public sealed class GunAi
             }
         }
         return reach > 0 && distance <= reach;
+    }
+
+    /// <summary>
+    /// Too close to shoot, when the melee switch is asked (ruling "tooClose uses contact distance"): inside the weapon's
+    /// minimum distance (the original's whole rule [L]), or at body contact. Our 3.5-unit capsules keep bodies 7 apart, so
+    /// with the literal rule an AI with a 6-unit minimum could never be punched into melee.
+    /// </summary>
+    public static bool TooClose(Fighter self, Fighter target, float distance)
+    {
+        float near = self.Weapon is { } w ? w.Class.Data.FiringModes[0].MinShootingDistance / 2 : 0;
+        return distance < MathF.Max(near, self.Controller.Shape.Radius + target.Controller.Shape.Radius + ContactMargin);
     }
 
     /// <summary>

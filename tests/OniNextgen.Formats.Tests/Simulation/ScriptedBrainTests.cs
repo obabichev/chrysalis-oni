@@ -801,4 +801,32 @@ public class ScriptedBrainTests
         AiFights.Run(world, 10);
         Assert.Same(world.Player, brain.Ai.CombatTarget);
     }
+
+    [Fact]
+    public void A_pistol_guard_punched_at_contact_fights_hand_to_hand_and_one_punched_from_farther_keeps_shooting()
+    {
+        // Ruling "tooClose uses contact distance" (review I3): bodies stop at 7 units (3.5 + 3.5), outside a pistol's minimum of
+        // 6. Measured: a jab from up to 8 leaves them at most 7.7 apart at the next check; a jab from 11 lands at 10.6.
+        var combat = CombatProfile.BuiltIn with { MeleeOverride = MeleeOverride.IfPunched };
+        var (world, guard, brain) = AiFights.Gunman(combat, new Vector3(0, 0, 100));
+        AiFights.Run(world, 30);
+        Assert.True(Punch(world, guard, 8), "a jab from 8 units should land");
+        AiFights.Run(world, AiBrain.CombatCheckPeriod + 1);
+        Assert.Equal(CombatMode.Melee, brain.FightMode);
+        Assert.True(brain.HandToHand);
+
+        (world, guard, brain) = AiFights.Gunman(combat, new Vector3(0, 0, 100));
+        AiFights.Run(world, 30);
+        Assert.True(Punch(world, guard, 11), "a jab from 11 units should land");
+        AiFights.Run(world, AiBrain.CombatCheckPeriod + 1);
+        Assert.Equal(CombatMode.Shoot, brain.FightMode);
+        Assert.False(brain.HandToHand);
+
+        // Not punched, at contact: the switch says no, it shoots.
+        (world, guard, brain) = AiFights.Gunman(combat, new Vector3(0, 0, 8));
+        AiFights.Run(world, AiBrain.CombatCheckPeriod + 1);
+        Assert.Equal(CombatMode.Shoot, brain.FightMode);
+        Assert.True(GunAi.TooClose(guard, world.Player!, 7.9f));
+        Assert.False(GunAi.TooClose(guard, world.Player!, 7 + GunAi.ContactMargin + 0.01f));
+    }
 }
