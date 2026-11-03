@@ -434,8 +434,8 @@ Also related: `gl_fog_start_changeto 0.92 60` (level 2 command, smooth fog chang
 (both levels). Other levels also assign `marketing_line_off`, `chr_big_head`, `unstoppable`, `ai2_boss_battle`,
 `ai2_ignore_player`, `gl_fog_end`. Default values after a level load are on BSL:Variables [W]. Assigning to a name
 that is a command (`ai2_allpassive = 1`, compound and lab) or undeclared (`end_counter`, `final_count` in neuro) only
-prints an error [L, D] Our interpreter still ends the task there, so lab's `outro` never reaches `win`
-(level-completion.md, blocker B2).
+prints an error [L, D]; the task goes on with the next statement. Ours does the same since D3 (R-BslErrors), so lab's
+`outro` reaches `win` (level-completion.md, blocker B2).
 
 ## 10. Oddities found in the data [D]
 
@@ -670,7 +670,10 @@ inferred from the name, the dump_docs signature and the level scripts' use [B].
   spawn scripts run at spawn (one tick late at game time 0); AI one-shot scripts in the AI phase; timer in the timer
   phase; `main` once after loading.
 - **R-BslErrors.** Run-time errors log file, function and line and end that task only; other tasks still run this
-  tick. Unknown commands (none in the data) warn once per name and return the type default.
+  tick. Exception, as the original (§5.6): an **assignment** error — to an undeclared name or the name of a function
+  or command (`ai2_allpassive = 1`), to a read-only engine variable, or of a value that does not convert to the
+  variable's type — only logs: nothing is assigned and the task goes on with the next statement (demo D3, B2). Other
+  type errors (a condition, an operator) still end the task: §5.6 does not say which statement they skip. Unknown commands (none in the data) warn once per name and return the type default.
 - **R-BslModal.** `text_console` and `splash_screen` freeze the world (no ticks) until dismissed; in headless checks
   and cutscene skip they are dismissed automatically.
 - **R-BslSave.** `save_point` engine variable set before `main`; `save_game` stores the §8.1 continue (level, point,

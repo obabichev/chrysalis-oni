@@ -14,7 +14,8 @@ public enum SlotPurpose { NewGame, Load }
 /// The three save slots (milestone 6, spec §3.3): each row names the slot, where its game stands (our level title and
 /// the save point), its difficulty, play time and when it was written; an empty slot says so, a damaged one shows
 /// "Damaged". For a new game every slot can be chosen — a used one asks to be overwritten, a damaged one to be replaced
-/// (its file is set aside) — before <see cref="Chosen"/>; for Load only slots with a game. Each used or damaged slot has
+/// (its file is set aside) — before <see cref="Chosen"/>; for Load only the slots Load can use (those with a game; with
+/// Unlock all levels also the empty ones, demo D3). Each used or damaged slot has
 /// a Delete button that asks first (<see cref="DeleteConfirmed"/>). Back returns.
 /// </summary>
 public sealed partial class SlotScreen : MenuScreen
@@ -25,11 +26,14 @@ public sealed partial class SlotScreen : MenuScreen
     private readonly SaveSlots _slots;
     private readonly SlotPurpose _purpose;
     private readonly MenuList _list;
+    private readonly Func<SaveSlot, bool> _loadable;
 
-    public SlotScreen(SaveSlots slots, SlotPurpose purpose)
+    /// <param name="loadable">For Load: the slots that can be chosen (default: those with a game).</param>
+    public SlotScreen(SaveSlots slots, SlotPurpose purpose, Func<SaveSlot, bool>? loadable = null)
     {
         _slots = slots;
         _purpose = purpose;
+        _loadable = loadable ?? (slot => slot.State == SlotState.Ready);
         _list = Add(new MenuList("slot", 0, SaveSlots.Count), new Rect2(ListX, ListY, ListWidth, SaveSlots.Count * RowHeight));
         _list.Chosen += index => Choose(index + 1);
         for (int i = 0; i < SaveSlots.Count; i++)
@@ -85,7 +89,7 @@ public sealed partial class SlotScreen : MenuScreen
         foreach (var slot in _slots.All)
         {
             var (text, detail) = SlotText.Row(slot);
-            rows[slot.Number - 1] = (text, detail, _purpose == SlotPurpose.NewGame || slot.State == SlotState.Ready);
+            rows[slot.Number - 1] = (text, detail, _purpose == SlotPurpose.NewGame || _loadable(slot));
             WidgetOf("delete" + slot.Number)?.SetEnabled("delete" + slot.Number, slot.State != SlotState.Empty);
         }
         _list.Rows = rows;

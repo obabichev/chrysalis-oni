@@ -87,41 +87,53 @@ and the characters created then; a deadly volume she got into (knocked into a pi
 
 ## 2. Status by level [H]
 
-Both sets behave the same except AE levels 12 and 14 (bundled mods with their own scripts) [A]. 36 of 56 runs end and
-load the next level. *First*/*last* give the start save point.
+Both sets behave the same except AE levels 12 and 14 (bundled mods with their own scripts) [A]. D2 measured 36 of 56
+runs ending; since D3's fixes of B1–B3 (§2.1) **54 of 56** end and load the next level (re-measured 2026-11-03); only
+level 1 from its start stalls, in the training lessons. *First*/*last* give the start save point.
 
 | # | Level | End condition [A, B] | First | Last | Blocker | Fixed by |
 |---|---|---|---|---|---|---|
 | 1 | EnvWarehouse | the warehouse's last fight, `end_console` (console 8) → `outro` → `win` | stall (0) | end (5) | First: the training lessons wait for her moves (`chr_wait_animtype` in `train_movement_internal`, `train_fighting`, `train_shoot`); the harness does not play lessons. Covered end to end by `scripts/playthrough-check.sh`. | none needed |
 | 2 | manplant | the fourth brain round (`brain_round_4`) → `outro` → `win` | end (0) | end (4) | — (`turret_deactivate` stub called, not blocking) | — |
-| 3 | lab | volume `outro_volume_1` → `outro` → `win` | stall (0) | stall (3) | **B2**: `outro` assigns to the command name `ai2_allpassive`; our interpreter ends the task at that error, so `win` is never reached. | D3 |
+| 3 | lab | volume `outro_volume_1` → `outro` → `win` | end (0) | end (3) | — (was **B2**: `outro` assigns to the command name `ai2_allpassive`) | D3 (fixed) |
 | 4 | Airport | volume → `you_win` → `win` | end (0) | end (3) | — | — |
 | 6 | Airport_III | `rappel_point` → `lsi_check_2` (needs the LSI) → `rappel` → `you_win` | end (0) | end (5) | — (needs the LSI picked up) | — |
 | 8 | tctf | the last attackers die (`tsh_60`) → helicopter, Barabas → `final` → `win` | end (0) | end (4) | — (`chr_boss_shield` stub called, not blocking; `ai2_followme` not called on the way the harness took) | — |
 | 9 | power | the death counter (`check_death`) reaches 0 → `you_win` | end (0) | end (5) | — | — |
 | 10 | power_II | volume → `you_win` → `outro` | end (0) | end (3) | — | — |
-| 11 | state | `check_outro`: nobody left in volume 24 → `Cut_outro` enabled → `outro` | stall (0) | stall (2) | **B1**: `Cut_outro` admits only team RogueKonoko (mask 0x20); she is placed as RogueKonoko but we spawn her as Konoko, so it never fires. | D3 |
+| 11 | state | `check_outro`: nobody left in volume 24 → `Cut_outro` enabled → `outro` | end (0) | end (2) | — (was **B1**: `Cut_outro` admits only team RogueKonoko) | D3 (fixed) |
 | 12 | roof | vanilla: `OutroNinja`'s death → `outro`; AE: the mod's own end | end (0) | end (4) | — (`chr_boss_shield` stub called) | — |
-| 13 | dream_lab | `evilkonoko`'s death → `you_win` | stall (0) | stall (2) | **B1**: `room_2` (spawns `evilkonoko`) is set off by volume `room2_copy`, which admits only RogueKonoko. | D3 |
-| 14 | neuro | vanilla: `check_outro` (`trigvolume_count`) → `ending` enabled → `end`; AE: mod, `labstage_4` → `win` | stall (0) | stall (4 / AE 2) | Vanilla, **B1**: `Setup_Final` (volume `trigger_volume_08`) and `tv_check_outro` admit only RogueKonoko. AE: `Pod3_1_0` waits for TCTF guard `Pod3_BOS_1`'s health to drop (`chr_wait_health`); as RogueKonoko TCTF would be her enemy and she would fight it, so this is most likely **B1** too. | D3 (re-run after) |
-| 18 | tctf_II | volume `you_win` → `outro` (Griffin choice: `killed_griffen`) | end (0) | end (5) | — (`turret_deactivate` stub called) | — |
-| 19 | compound | Muro (`check_death2`) and Mutant Muro (`Outro`) → `win` → main menu | stall (0) | end (4) → menu | First, **B3**: `unlock44` turns her input off and spawns `C_Er79`; its patrol `patrol_79` should reach `patrolscript0080`, which turns input back on, but it never leaves its first point: a soft lock. Last: Muro dies at once (no boss shield, `chr_boss_shield` stub) and the level ends; `did_kill_griffen` (level 18's choice, 0 when unset) picks the ending. | D3 (B3); D5 (boss) |
+| 13 | dream_lab | `evilkonoko`'s death → `you_win` | end (0) | end (2) | — (was **B1**: volume `room2_copy` admits only RogueKonoko; then `shinatama_1a`'s path script deleting her while her AI thought threw, fixed in `CombatWorld.Think`) | D3 (fixed) |
+| 14 | neuro | vanilla: `check_outro` (`trigvolume_count`) → `ending` enabled → `end`; AE: mod, `labstage_4` → `win` | end (0) | end (4 / AE 2) | — (was **B1** in both: vanilla's RogueKonoko-only volumes; AE's TCTF guard `Pod3_BOS_1` she must fight) | D3 (fixed) |
+| 18 | tctf_II | volume `you_win` → `outro` (Griffin choice) | end (0) | end (5) | — (`turret_deactivate` stub called) | — |
+| 19 | compound | Muro (`check_death2`) and Mutant Muro (`Outro`) → `win` → main menu | end (0) → menu | end (4) → menu | First: was **B3** (`C_Er79` passive at point 0 of `patrol_79`). Both: Muro dies at once (no boss shield, `chr_boss_shield` stub); `did_kill_griffen` (level 18's choice, 0 when unset) picks the ending. | D3 (B3 fixed); D5 (boss) |
 
 ### 2.1 The blockers
 
-- **B1, the player's team.** Levels 11, 13 and 14 place Konoko on team RogueKonoko (5) [H: her placement's team], as
-  the story has turned TCTF against her. `LevelWorld.SpawnPlayer` always spawns her on team Konoko (0). Trigger volumes
-  of those levels admit only team 5 (team mask 0x20), so their end chains never start; on team 0 TCTF characters are
-  also her friends instead of her enemies. Fix: spawn her with her placement's team (and check the team table's
-  RogueKonoko rows). Blocks 11, 13, 14 (6 vanilla and 6 AE runs).
+All three were fixed in D3 (each with a failing test first):
+
+- **B1, the player's team.** Levels 11, 13 and 14 place Konoko on team RogueKonoko (5), as the story has turned TCTF
+  against her; `LevelWorld.SpawnPlayer` spawned her on team Konoko (0), so their RogueKonoko-only volumes (team mask
+  0x20) never admitted her and TCTF stayed friendly. **Fix**: she spawns (and respawns) on her placement's team; the
+  enemy health factor (R-Difficulty) is judged against her team, not Konoko's. Everything else already used her team
+  (`Teams.Hostile`/`Friendly` for the AI, friendly fire, the HUD's awareness marks and enemy bars, neutral talk, the
+  harness), and `chr_changeteam char_0 …` still changes it. Tests: `DifficultyTests.A_player_placed_as_RogueKonoko_…`,
+  `TriggerVolumeTests.A_player_placed_as_RogueKonoko_is_admitted_…`. Then level 13 reached `shinatama_1a`'s path
+  script, which deletes her while her AI thinks; `CombatWorld.Think` now walks a copy of the fighter list
+  (`CombatWorldTests.A_brain_may_delete_its_fighter_…`).
 - **B2, assigning to a command name.** `ai2_allpassive = 1` (lab `outro`, compound `mutant`) is an error the original
-  only printed (bsl.md §9); our interpreter ends the task there. In level 3 the outro never reaches `win`. In level 19
-  `mutant` would stop before its end too (the harness's level 19 runs end without needing it). Fix in the interpreter:
-  report the error and go on with the next statement. Blocks level 3 (4 runs).
-- **B3, a scripted patrol that does not move.** Level 19 from its start: during the `unlock44` cutscene `C_Er79`
-  stays at point 0 of `patrol_79`; the patrol's script points (door 44, then the end of the cutscene with `input 1`)
-  never run. Needs a look at why that patrol does not start (its first point, door 44 still locked, or the AI turning
-  to fight her). Blocks level 19 first (2 runs).
+  only printed (bsl.md §5.6, §9). **Fix**: an assignment error (undeclared or function/command name, read-only engine
+  variable, a value that does not convert) is logged and the task goes on with the next statement (R-BslErrors); other
+  run-time errors still end the task, as §5.6 does not say what they skip. It still counts as a known data error.
+  Test: `ScriptErrorTests.An_assignment_error_is_printed_and_the_task_goes_on_…`.
+- **B3, a scripted patrol that does not move.** Not the path: level 19's intro ends with `ai2_allpassive 1` just
+  before `end_cutscene`. We kept the cutscene's AI passivity and the scripts' `ai2_allpassive` as two switches, so
+  every AI of level 19 stayed passive after the intro (`C_Er79` included: it took one step and froze). In the original
+  they are one switch: power's intro notes that `begin_cutscene` does a silent `ai2_allpassive 1` and turns it off
+  inside its cutscene, and level 19's fights need its AIs active after the intro. **Fix**: `begin_cutscene` (without
+  `ai`) sets `LevelWorld.AllPassive`, `end_cutscene` clears it (cutscenes.md §4.1–4.2). The never-ending skip after
+  `unlock44` had the same cause. Tests: `CutsceneTests.Begin_and_end_cutscene_set_and_clear_…`,
+  `CompoundPatrolRealDataTests` (real level 19: input is back about 1,500 ticks after `unlock44`).
 - **Level 1's training** (2 runs) is not a blocker: the lessons wait for real moves, which `scripts/playthrough-check.sh`
   plays with the keys.
 
@@ -141,12 +153,13 @@ load the next level. *First*/*last* give the start save point.
   scripts had not opened yet or places the navigation grid does not cover. A player could not always take that way;
   D8's play-through checks them by hand.
 - **Deadly volumes** the harness avoids (vats in 3 and AE 14, falls in 12 and 19) behave as in the original: they kill
-  through `chr_set_health … 0` and the die function's `lose`. Lethal falls without such a volume still do not kill
-  (`LethalFallHeight` unused, D3).
+  through `chr_set_health … 0` and the die function's `lose`. Since D3 a fall from more than 135 units kills on its
+  own, and one of more than 45 hurts (R-FallDamage, movement.md §5.4); the harness's player cannot be hurt, so falls
+  do not change its runs.
 - **Fire and gas** (levels 4, 6, 8): `chr_poison` from a volume's inside function now hurts whoever stands in it (the
   harness's player cannot be hurt).
-- **Level 19's skip**: one cutscene span after `unlock44` never ends, so a skip of it runs for ever (the harness caps it
-  at 6,000 ticks; the game's own skip has no cap). Same cause as B3.
+- **Level 19's skip**: one cutscene span after `unlock44` never ended, so a skip of it ran for ever. Same cause as B3;
+  fixed with it.
 
 ## 3. Determinism
 

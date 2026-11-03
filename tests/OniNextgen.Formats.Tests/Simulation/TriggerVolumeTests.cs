@@ -152,6 +152,23 @@ public class TriggerVolumeTests
     }
 
     [Fact]
+    public void A_player_placed_as_RogueKonoko_is_admitted_by_a_RogueKonoko_only_volume()
+    {
+        // B1: level 11's Cut_outro, 13's room2_copy, 14's Setup_Final admit only team RogueKonoko (mask 0x20).
+        var world = LevelWorlds.World(LevelWorlds.Data(new[] { "func void enter(string who) { dprint(\"enter\"); dprint(who); }" },
+            placements: new[] { LevelWorlds.Player() with { Team = CharacterTeam.RogueKonoko } },
+            objects: LevelWorlds.Objects(volumes: new[]
+            {
+                Volume(1, "rogue", mask: 1u << Teams.RogueKonoko, corner: new Vector3(-10, 0, -10), inside: "", exit: ""),
+            })));
+        var log = new List<string>();
+        world.DebugPrinted += log.Add;
+        world.Start();
+        world.Step();
+        Assert.Equal(new[] { "enter", "konoko" }, log);
+    }
+
+    [Fact]
     public void Count_takes_the_living_inside_by_the_mask_and_ignores_disabled_and_player_only()
     {
         var (world, log) = World(0, Volume(80, "count", F.Disabled | F.PlayerOnly, mask: 1u << Teams.Syndicate));

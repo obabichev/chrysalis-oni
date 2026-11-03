@@ -64,9 +64,10 @@ public static class InsertLayout
 /// <list type="bullet">
 /// <item><c>begin_cutscene [flags]</c>: the letterbox starts; the player leaves fight mode and, unless <c>animation</c>,
 /// stands still (not while a scripted animation holds her); unless <c>weapon</c> her drawn weapon goes into a cinematic
-/// holster; unless <c>ai</c> every AI is passive (<see cref="AiPassive"/>, separate from the scripts'
-/// <c>ai2_allpassive</c>); input is off. Jello, invisibility, particles and sync are not modelled.
-/// <c>end_cutscene</c>: input on, AI active again, every insert deleted, the letterbox stops (the subtitle is cleared),
+/// holster; unless <c>ai</c> every AI is passive: the same switch as the scripts' <c>ai2_allpassive</c>
+/// (<see cref="LevelWorld.AllPassive"/>; power's intro notes that begin_cutscene does a silent <c>ai2_allpassive 1</c>, and
+/// compound's intro turns it on again before <c>end_cutscene</c> and expects its AIs to act afterwards); input is off. Jello, invisibility, particles and sync are not modelled.
+/// <c>end_cutscene</c>: input on, AI active again (the switch off, whoever set it), every insert deleted, the letterbox stops (the subtitle is cleared),
 /// the cinematic holster draws her weapon again.</item>
 /// <item><c>letterbox 1|0</c>: the bars alone, 60 ticks in or out (<see cref="LetterboxHeight"/> of the screen each);
 /// the HUD is hidden from the first tick of the bars until they are told to go.</item>
@@ -145,9 +146,6 @@ public sealed class Cutscene : ILevelSystem
 
     /// <summary>The HUD is hidden: from the first tick of the bars until they are told to go.</summary>
     public bool HudHidden => LetterboxOn;
-
-    /// <summary>The cutscene makes every AI passive (unless <c>begin_cutscene ai</c>).</summary>
-    public bool AiPassive { get; private set; }
 
     /// <summary>A fade is on (out, held, or coming back in).</summary>
     public bool Fading => _fading;
@@ -240,7 +238,7 @@ public sealed class Cutscene : ILevelSystem
 
     public void Hash(StateHasher hasher)
     {
-        hasher.Add((InCutscene ? 1 : 0) | (LetterboxOn ? 2 : 0) | (AiPassive ? 4 : 0) | (_cinematicHolster ? 8 : 0) | (_fading ? 16 : 0));
+        hasher.Add((InCutscene ? 1 : 0) | (LetterboxOn ? 2 : 0) | (_cinematicHolster ? 8 : 0) | (_fading ? 16 : 0));
         hasher.Add((int)Flags);
         hasher.Add(_letterboxTicks);
         hasher.Add(_fadeColor);
@@ -281,7 +279,7 @@ public sealed class Cutscene : ILevelSystem
                 _cinematicHolster = true;
             }
         }
-        AiPassive = (flags & CutsceneFlags.Ai) == 0;
+        if ((flags & CutsceneFlags.Ai) == 0) _world.AllPassive = true;
         _world.InputLock.InputEnabled = false;
         InCutscene = true;
     }
@@ -290,7 +288,7 @@ public sealed class Cutscene : ILevelSystem
     {
         _stopEvent ??= "end_cutscene";
         _world.InputLock.InputEnabled = true;
-        AiPassive = false;
+        _world.AllPassive = false;
         _inserts.Clear();
         SetLetterbox(false);
         InCutscene = false;

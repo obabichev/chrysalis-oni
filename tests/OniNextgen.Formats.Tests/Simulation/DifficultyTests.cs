@@ -117,6 +117,25 @@ public class DifficultyTests
     }
 
     [Fact]
+    public void A_player_placed_as_RogueKonoko_plays_on_that_team_and_her_enemies_are_hers()
+    {
+        // B1 (level-completion.md): levels 11, 13 and 14 place her on team RogueKonoko; TCTF is then her enemy.
+        var data = LevelWorlds.Data(new[] { "func void main(void)\n{\n}" },
+            placements: new[]
+            {
+                LevelWorlds.Player() with { Team = CharacterTeam.RogueKonoko }, Npc(2, "guard", CharacterTeam.Syndicate, -40),
+                Npc(3, "officer", CharacterTeam.TCTF, 0), Npc(4, "civilian", CharacterTeam.Neutral, 40),
+            },
+            difficultyColumns: Columns);
+        var hard = Started(data, new LevelWorldOptions { Difficulty = Difficulty.Hard });
+        Assert.Equal(Teams.RogueKonoko, hard.Player!.Team);
+        Assert.Equal(250, Named(hard, "officer").MaxHealth);   // TCTF is hostile to RogueKonoko
+        Assert.Equal(250, Named(hard, "guard").MaxHealth);
+        Assert.Equal(200, Named(hard, "civilian").MaxHealth);
+        Assert.Equal(Teams.RogueKonoko, hard.RespawnPlayer()!.Team);   // F5 keeps her placement's team
+    }
+
+    [Fact]
     public void Restore_game_on_easy_restores_the_saved_health_against_the_scaled_maximum()
     {
         // The continue was saved on Normal at 150 of 200: on Easy (maximum 260) restore_game's existing scaling gives 195.

@@ -26,17 +26,33 @@ public class ScriptErrorTests
     [Fact]
     public void An_error_in_one_slot_does_not_stop_the_later_slots_that_tick()
     {
-        var s = Scripts("func bad\n{\nsleep 1\nundeclared = 1\nsay never\n}\nfunc good\n{\nsleep 1\nsay good\n}");
+        var s = Scripts("func bad\n{\nsleep 1\nif (\"x\") { }\nsay never\n}\nfunc good\n{\nsleep 1\nsay good\n}");
         var bad = s.Engine.Start("bad");
         var good = s.Engine.Start("good");
         Assert.Equal((0, 1), (bad!.Slot, good!.Slot));
         Tick(s, 1);
         Assert.Equal(new[] { "1 good" }, s.Calls);
         Assert.Equal(ScriptTaskState.Failed, bad.State);
-        Assert.Equal("'undeclared' is not a variable", bad.Error);
+        Assert.Equal("string \"x\" is not a condition", bad.Error);
         var error = Assert.Single(s.Errors);
         Assert.Equal((new SourcePos("f0.bsl", 4), "bad"), (error.Pos, error.Function));
         Assert.Empty(s.Engine.Tasks);
+    }
+
+    [Fact]
+    public void An_assignment_error_is_printed_and_the_task_goes_on_with_the_next_statement()
+    {
+        // bsl.md §5.6: assigning to a command name (lab's and compound's outro: ai2_allpassive = 1), an undeclared or
+        // read-only name, or a value of the wrong type only prints an error in the original; nothing is assigned.
+        var s = Scripts("var int n = 4;\nfunc outro\n{\nsay start\nsay = 1\nundeclared = 1\nn = \"text\"\nsave_point = 3\nsleep 1\nsay(n)\n}");
+        s.Variables.Define("save_point", BslValue.Of(0), readOnly: true);
+        var task = s.Engine.Start("outro");
+        Tick(s, 1);
+        Assert.Equal(new[] { "0 start", "1 4" }, s.Calls);
+        Assert.Equal(ScriptTaskState.Finished, task!.State);
+        Assert.Equal(new[] { 5, 6, 7, 8 }, s.Errors.Select(e => e.Pos.Line));
+        Assert.All(s.Errors, e => Assert.Equal("outro", e.Function));
+        Assert.Equal(BslValue.Of(0), s.Variables["save_point"]);
     }
 
     [Fact]
@@ -52,7 +68,7 @@ public class ScriptErrorTests
     [Fact]
     public void A_failing_child_does_not_stop_its_parent()
     {
-        var s = Scripts("func child\n{\nsay child\nx = 1\n}\nfunc main\n{\nfork child\nsay parent\n}");
+        var s = Scripts("func child\n{\nsay child\nfork nobody\n}\nfunc main\n{\nfork child\nsay parent\n}");
         s.Engine.RunMain();
         Assert.Equal(new[] { "0 child", "0 parent" }, s.Calls);
         Assert.Equal("child", Assert.Single(s.Errors).Function);

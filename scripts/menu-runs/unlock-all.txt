@@ -1,5 +1,35 @@
-# Unlock all levels (demo D1): a slot that reached only level 1 lists level 1 alone in Load; with the Gameplay setting
-# Unlock all levels on, Load lists the start of every level and starts level 2 from it.
+# Unlock all levels (demo D1, D3). From a fresh save root (no game anywhere) the Gameplay setting Unlock all levels
+# enables Load: an empty slot asks for the difficulty as New Game does, then lists the start of every level, and the
+# chosen level starts a new game in that slot. Then, with the setting off, a slot that reached only level 1 lists
+# level 1 alone in Load; with it on again, Load lists the start of every level and starts level 2 from it.
+expect slot 2 empty
+choose settings
+press next_tab
+press next_tab
+expect screen settings-gameplay
+choose unlock_all                      # on
+press back
+expect screen main
+choose load
+expect screen slots
+choose slot1                           # slot 2, empty
+expect screen new-game
+choose hard
+expect screen load
+choose entry2                          # level 3
+choose entry0                          # its start
+expect play 3 0 hard
+expect slot 2 ready
+pause
+choose quit
+choose yes
+expect screen main
+choose settings
+press next_tab
+press next_tab
+expect screen settings-gameplay
+choose unlock_all                      # off again
+press back
 choose new_game
 choose slot0
 choose normal

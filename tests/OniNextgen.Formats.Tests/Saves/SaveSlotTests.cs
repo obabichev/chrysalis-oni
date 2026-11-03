@@ -306,4 +306,20 @@ public class SaveSlotTests
         Assert.False(slots.CanLoad(new[] { 1 }, unlockAll: false));   // level 3 is not in this data set
         Assert.False(SaveSlots.None().CanLoad(AllLevels, unlockAll: false));
     }
+
+    /// <summary>
+    /// Unlock all levels from a fresh install (demo D3): Load is enabled with no game anywhere, and an empty slot can be
+    /// chosen to start a level in (New Game's difficulty first); a damaged slot still cannot.
+    /// </summary>
+    [Fact]
+    public void Unlock_all_loads_into_an_empty_slot_from_a_fresh_install()
+    {
+        var none = SaveSlots.None();
+        Assert.True(none.CanLoad(AllLevels, unlockAll: true));
+        Assert.False(none.CanLoad(Array.Empty<int>(), unlockAll: true));
+        Assert.True(none.Loadable(none[2], AllLevels, unlockAll: true));
+        Assert.False(none.Loadable(none[2], AllLevels, unlockAll: false));
+        Assert.False(none.Loadable(SaveSlot.Damaged(3, "bad"), AllLevels, unlockAll: true));
+        Assert.Equal(new[] { 1, 2 }, SaveSlot.Empty(1).LoadList(new[] { 2, 1 }, unlockAll: true).Select(e => e.Level));
+    }
 }

@@ -22,6 +22,14 @@ public class ExpressionTests
         return Assert.Single(s.Errors);
     }
 
+    private static BslDiagnostic AssignError(string body, string globals = "")
+    {
+        var s = new TestScripts().Load($"{globals}\nfunc f\n{{\n{body}\ndprint after\n}}");
+        s.Engine.CallNow("f");
+        Assert.Contains("dprint after", s.Calls);
+        return Assert.Single(s.Errors);
+    }
+
     [Fact]
     public void Int_plus_float_is_float_and_int_arithmetic_wraps()
     {
@@ -92,8 +100,9 @@ public class ExpressionTests
         Assert.Equal(BslValue.Of(2), Value("x", globals: "var int x = 2.9;"));
         Assert.Equal(BslValue.Of(true), Value("b", "bool", "var bool b = 5;"));
         Assert.Equal(BslValue.Of(3f), Value("y", "float", "var float y = 3;"));
-        Assert.Contains("illegal type conversion", Error("x = \"a\"", "var int x;").Message);
-        Assert.Contains("not a variable", Error("undeclared = 1").Message);
+        // An assignment error only prints (bsl.md §5.6); the task goes on (ScriptErrorTests).
+        Assert.Contains("illegal type conversion", AssignError("x = \"a\"", "var int x;").Message);
+        Assert.Contains("not a variable", AssignError("undeclared = 1").Message);
         var engine = new TestScripts();
         engine.Variables.Define("save_point", BslValue.Of(0), readOnly: true);
         engine.Variables.Define("gl_fog_red", BslValue.Of(0f));

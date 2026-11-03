@@ -996,7 +996,13 @@ public partial class Main : Node3D
         main.SetItemEnabled("training", true);
         main.TrainingChosen += () => _menu.Push(TrainingPage());
         main.SetItemEnabled("settings", true);
-        main.SettingsChosen += () => _menu.Push(SettingsPage(0, overPlay: false));
+        main.SettingsChosen += () =>
+        {
+            // Unlock all levels can enable Load: the main menu takes the slots' state again when the settings close.
+            var settings = SettingsPage(0, overPlay: false);
+            settings.TreeExiting += UpdateMainMenu;
+            _menu.Push(settings);
+        };
         main.QuitChosen += () => GetTree().Quit();
         // Continue and Load before the menu opens, so an enabled Continue takes the first focus.
         _mainMenu = main;
@@ -1084,9 +1090,10 @@ public partial class Main : Node3D
     /// </summary>
     private SlotScreen SlotList(SlotPurpose purpose)
     {
-        var screen = new SlotScreen(Slots, purpose);
+        var screen = new SlotScreen(Slots, purpose, slot => Slots.Loadable(slot, _data!.LevelNumbers, UnlockAll));
         screen.TreeExiting += UpdateMainMenu;
-        screen.Chosen += number => _menu.Push(purpose == SlotPurpose.NewGame ? DifficultyScreen(number) : LoadList(number));
+        screen.Chosen += number => _menu.Push(purpose == SlotPurpose.NewGame ? DifficultyScreen(number)
+            : Slots[number].State == SlotState.Empty ? UnlockedDifficultyScreen(number) : LoadList(number));
         screen.DeleteConfirmed += number =>
         {
             try
@@ -1112,12 +1119,39 @@ public partial class Main : Node3D
         return screen;
     }
 
-    private LoadScreen LoadList(int number)
+    /// <summary>
+    /// Load into an empty slot with Unlock all levels (demo D3, from a fresh install): New Game's difficulty, then the list
+    /// of every level's start; the slot's game is made only when a level is chosen.
+    /// </summary>
+    private NewGameScreen UnlockedDifficultyScreen(int number)
+    {
+        var screen = new NewGameScreen(number);
+        screen.Start += (slot, difficulty) => _menu.Push(LoadList(slot, difficulty));
+        return screen;
+    }
+
+    /// <param name="newGame">The difficulty of a new game in an empty slot (Unlock all levels), made when a level is chosen.</param>
+    private LoadScreen LoadList(int number, Difficulty? newGame = null)
     {
         var slot = Slots[number];
         var screen = new LoadScreen(slot, slot.LoadList(_data!.LevelNumbers, UnlockAll));
-        screen.LoadChosen += (s, level, point) => StartStory(s, level, point);
+        screen.LoadChosen += (s, level, point) =>
+        {
+            if (newGame is { } difficulty) StartUnlockedGame(s, difficulty, level, point);
+            else StartStory(s, level, point);
+        };
         return screen;
+    }
+
+    /// <summary>A new game in the empty slot <paramref name="number"/> that starts at <paramref name="level"/> (Unlock all levels).</summary>
+    private void StartUnlockedGame(int number, Difficulty difficulty, int level, int savePoint)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var slot = SaveSlot.New(number, difficulty, now);
+        slot.Reach(level, savePoint, now);
+        Slots.Set(slot);
+        WriteSlotFile(slot);
+        StartStory(number, level, savePoint);
     }
 
     /// <summary>

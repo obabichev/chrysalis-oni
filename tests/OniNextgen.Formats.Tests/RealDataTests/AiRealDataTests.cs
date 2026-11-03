@@ -56,7 +56,10 @@ public class AiRealDataTests(ITestOutputHelper output)
             var collision = BoxCollisionWorld.Flat(level.Player!.Placement.Position.Y);
             foreach (var (savePoint, count) in new[] { (1, 2), (2, 1), (3, 2), (5, 4) })
             {
-                var world = new LevelWorld(level, collision, collision, new LevelWorldOptions { AutoDismissModals = true, SavePoint = savePoint });
+                var world = new LevelWorld(level, collision, collision, new LevelWorldOptions
+                {
+                    AutoDismissModals = true, SavePoint = savePoint, Combat = new CombatSettings { FallDamage = false },   // one flat floor for all
+                });
                 world.Start();
                 for (int i = 0; i < 600; i++) world.Step();
                 var ais = world.Ai.Ais.ToList();

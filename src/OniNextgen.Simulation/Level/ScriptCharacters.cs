@@ -400,7 +400,7 @@ public sealed class ScriptCharacters : ILevelSystem
 
     /// <summary>R-Difficulty: a character hostile to the player is created with the enemy health factor.</summary>
     private int EnemyHealth(int team, int health) =>
-        DifficultyRules.IsEnemy(team) ? DifficultyRules.ScaleHealth(health, _world.Difficulty.EnemyHealth) : health;
+        DifficultyRules.IsEnemy(team, _world.Player?.Team ?? Teams.Konoko) ? DifficultyRules.ScaleHealth(health, _world.Difficulty.EnemyHealth) : health;
 
     private ScriptCharacter Add(Fighter fighter, string name, CharacterPlacement? placement, LegacySetup? setup, int? scriptId,
         CharacterScripts scripts)

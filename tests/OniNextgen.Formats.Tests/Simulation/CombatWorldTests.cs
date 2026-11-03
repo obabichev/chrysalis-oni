@@ -145,4 +145,23 @@ public class CombatWorldTests
         }
         Assert.Equal(Fight(), Fight());
     }
+
+    [Fact]
+    public void A_brain_may_delete_its_fighter_or_spawn_one_while_it_thinks()
+    {
+        // Level 13: shinatama_1a's path ends in patrolscript0100, which runs at once (in the AI's thinking) and deletes her.
+        var world = new CombatWorld(BoxCollisionWorld.Flat());
+        Fighter? spawned = null;
+        var leaver = world.Spawn(CombatDriver.Konoko, Vector3.Zero, 0, new DelegateBrain((w, f) =>
+        {
+            w.Remove(f);
+            spawned ??= w.Spawn(CombatDriver.Konoko, new Vector3(50, 0, 0), 0, IdleBrain.Instance);
+            return CombatIntent.None;
+        }));
+        world.Spawn(CombatDriver.Konoko, new Vector3(-50, 0, 0), 0, IdleBrain.Instance);
+        world.Step();
+        world.Step();
+        Assert.DoesNotContain(leaver, world.Fighters);
+        Assert.Contains(spawned!, world.Fighters);
+    }
 }
