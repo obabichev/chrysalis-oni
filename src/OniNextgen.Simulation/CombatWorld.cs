@@ -71,6 +71,7 @@ public sealed class CombatWorld
     private readonly List<ShotEvent> _shots = new();
     private readonly List<WorldItem> _items = new();
     private readonly List<CharacterEvent> _events = new();
+    private readonly List<ItemEvent> _itemEvents = new();
     // Events raised after Act (die scripts, the level's later phases, console lines between ticks, the next tick's
     // Timer phase): they belong to the next tick's list, so the next Think does not drop them.
     private readonly List<CharacterEvent> _late = new();
@@ -116,6 +117,9 @@ public sealed class CombatWorld
 
     /// <summary>The weapons and power-ups lying in the world, in creation order.</summary>
     public IReadOnlyList<WorldItem> Items => _items;
+
+    /// <summary>The class particles the fighters' animations attach to bones (R-AnimParticles; stepped after the tick's hits).</summary>
+    public AnimationParticles AnimationParticles { get; } = new();
 
     /// <summary>The attack tokens of the fights hand to hand (ruling D8; stepped after the tick's hits).</summary>
     public MeleeTokens MeleeTokens { get; } = new();
@@ -226,6 +230,7 @@ public sealed class CombatWorld
     {
         Tick++;
         _events.Clear();
+        _itemEvents.Clear();
         _events.AddRange(_late);
         _late.Clear();
         _acted = false;
@@ -248,7 +253,8 @@ public sealed class CombatWorld
         _shots.Clear();
         Particles.Step();
         _hits.Clear();
-        foreach (var (attacker, victim, attack, part, frame) in _hitTest.Find(_fighters, Level)) Apply(attacker, victim, attack, part, frame);
+        foreach (var (attacker, victim, attack, part, frame, contact) in _hitTest.Find(_fighters, Level))
+            Apply(attacker, victim, attack, part, frame, contact);
         foreach (var f in _fighters)
         {
             if (f.ThrownBy is not { } thrower || f.ApplySelfDamage() is not (> 0 and var damage)) continue;
@@ -257,7 +263,9 @@ public sealed class CombatWorld
             var hit = new HitEvent(Tick, thrower, f, f.Controller.Animation, part, f.Controller.PoseFrame, HitOutcome.Thrown, damage, null);
             thrower.LastHit = f.LastHit = hit;
             _hits.Add(hit);
+            MeleeImpacts.Apply(Particles, hit);
         }
+        AnimationParticles.Step(Particles, _fighters);
         MeleeTokens.Step(this);
         foreach (var item in _items) item.Step(Level, Settings);
         _items.RemoveAll(i => i.Gone);
@@ -271,26 +279,33 @@ public sealed class CombatWorld
 
     internal void RecordEvent(CharacterEvent e) => (_acted ? _late : _events).Add(e);
 
+    /// <summary>What the fighters did with items in the last tick (R-ItemSounds), in the order it happened.</summary>
+    public IReadOnlyList<ItemEvent> ItemEvents => _itemEvents;
+
+    internal void RecordItem(ItemEvent e) => _itemEvents.Add(e);
+
     /// <summary>
     /// A landed part: blocked (R-Block, then the victim's block roll if it has one) or a hit with its damage, knockback and
     /// reaction (all apply, R-Trade).
     /// </summary>
-    private void Apply(Fighter attacker, Fighter victim, MoveAnimation attack, TramAttack part, int frame)
+    private void Apply(Fighter attacker, Fighter victim, MoveAnimation attack, TramAttack part, int frame, MeleeContact contact)
     {
         if (!victim.Alive) return;   // a second hit on the same tick finds her dead
         if (victim.DownHitTaken && Reactions.StanceOf(victim.Controller) == Stance.Fallen)
         {
             // R-FallenOnce: one hit per knockdown; the rest glance off without damage, reaction or knockback.
-            var glance = new HitEvent(Tick, attacker, victim, attack, part, frame, HitOutcome.Blocked, 0, null);
+            var glance = new HitEvent(Tick, attacker, victim, attack, part, frame, HitOutcome.Blocked, 0, null, contact);
             attacker.LastHit = victim.LastHit = glance;
             _hits.Add(glance);
             return;
         }
         bool blocked = Reactions.Blocks(victim, attacker, part, Settings.BlockAngle) && victim.BlockFilter?.Invoke(attacker) != false;
         var (damage, reaction) = blocked ? victim.BlockHit(attacker, part) : victim.TakeHit(attacker, part);
-        var hit = new HitEvent(Tick, attacker, victim, attack, part, frame, blocked ? HitOutcome.Blocked : HitOutcome.Hit, damage, reaction);
+        var hit = new HitEvent(Tick, attacker, victim, attack, part, frame, blocked ? HitOutcome.Blocked : HitOutcome.Hit, damage, reaction,
+            contact);
         attacker.LastHit = victim.LastHit = hit;
         _hits.Add(hit);
+        MeleeImpacts.Apply(Particles, hit);   // R-MeleeImpact
     }
 
     /// <summary>
@@ -343,3 +358,13 @@ public enum CharacterEventKind { Hurt, Died, Defeated }
 
 /// <summary>A character event of the tick, with whoever caused it (null: a fall, the level, a script).</summary>
 public readonly record struct CharacterEvent(Fighter Fighter, CharacterEventKind Kind, Fighter? Cause);
+
+/// <summary>
+/// What a fighter did with an item (R-ItemSounds): used a hypo; a hypo key press refused because health is (over) full,
+/// or refused for want of a hypo; a power-up taken; a power-up refused at the carry limit (<see cref="ItemEvent.PowerUp"/>
+/// set for the power-up kinds).
+/// </summary>
+public enum ItemEventKind { HypoUsed, HealthFull, Refused, Received }
+
+/// <summary>An item event of the tick (R-ItemSounds).</summary>
+public readonly record struct ItemEvent(Fighter Fighter, ItemEventKind Kind, PowerUpKind? PowerUp = null);

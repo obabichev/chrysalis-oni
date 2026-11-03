@@ -326,3 +326,10 @@ All of the above is implemented and tested (`InterfaceRealDataTests`, `Interface
 `HudPresentationTests`). Not done: the pause screen's other tabs (items, weapons, diary, help pages such as
 `HPgehelp_pg_01`), `ui_fill_element`, shield/invisibility amounts (simulation), and the original's own subtitle
 placement inside the message rectangle (subtitles stay bottom-centre by the user's choice).
+
+**Hypo feedback (demo D6a) [D].** The data has no hypo particle or glow: no ONCP entry, no particle class and no
+animation names one (the only `Powerup` type TRAMs are Barabas's `BARABpowerup`, `BARABpowerup_start`), so going by the data (not compared with the running original) the original shows a used hypo only on the health dial — one
+hypo mark goes out, the fore-shadow (alpha 80) marks the health still to come and the health arc grows into it,
+one point per 6 ticks below the maximum (R-Hypo). With the `use_hypo` sound (sound.md §10.5) that is the whole
+effect. Over the maximum the over-health arc fills and the `health_over` condition ambient loops; the Daodan glow
+of the ONCP `daodan`/`super_*` entries belongs to D7.

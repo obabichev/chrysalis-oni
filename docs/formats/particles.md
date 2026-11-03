@@ -153,7 +153,9 @@ Probability /65535 and the LinkTo mapping [O, D].
 - **`DBMT`** (TMBD) raw: tag, size, int32 1, int32 count (1637), entries of char[32] material + char[32] texture.
   Unlisted textures are Default. Names are case-sensitive: 258 textures occur twice in different case with different
   materials (`COVCRATE_4` Soft, `covcrate_4` Cloth); level TXMP names match exactly as often as case-insensitively.
-- `ONIA` is a per-character animation→impact table (melee), not used by particles.
+- `ONIA` is a per-character attack-name→impact table (melee; characters.md "Melee effects"). The melee impacts and the
+  classes' ONCP particles are extra roots of a level's library, loaded leniently like the environment's (an action we
+  do not run is skipped with a warning: `super_*` use SuperParticle).
 
 ## 2. Semantics
 

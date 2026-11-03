@@ -160,6 +160,17 @@ public static class Oncc
         return new OnccArmed(r.ReadByte(0xC94) != 0, factors, r.ReadSingle(0xC84), skills, targeting, r.ReadInt32(0xC44));
     }
 
+    /// <summary>
+    /// The raw links of the class's melee effects (characters.md "Melee effects"): ONCP particles (0x438), ONIA named
+    /// impacts (0x43C) and CBPI body-part impacts (0xC48); 0 = none.
+    /// </summary>
+    public static (int Particles, int NamedImpacts, int BodyImpacts) ReadEffectLinks(InstanceRef instance)
+    {
+        var r = new InstanceReader(instance, Id);
+        if (r.Size < MinSize) throw r.Error(0, $"instance is {r.Size} bytes, expected at least 0x{MinSize:X}");
+        return (r.ReadInt32(0x438), r.ReadInt32(0x43C), r.ReadInt32(0xC48));
+    }
+
     /// <summary>Animation-impact entries per class (footsteps, landings, knockdowns).</summary>
     public const int AnimationImpactCount = 15;
 

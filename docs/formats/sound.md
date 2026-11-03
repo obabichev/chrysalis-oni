@@ -524,6 +524,23 @@ Footsteps play only when the character is on the ground, at the foot (left/right
 - Level 1's 18 classes name 29 distinct lines, all in its sound library (both sets). Lines said in 5b-1: startle,
   alert, pursue, check body, cower.
 
+### 10.5 As built (demo D6a, melee and item sounds)
+
+- **Melee impacts** (R-MeleeImpact, combat.md §11; characters.md "Melee effects"): each landed melee part cues the
+  impact table's sounds at the contact point through `CombatWorld.Sounds` (3D falloff, effects bus): a punch on armour
+  or cloth `punch_hvy`, on the head or neck `face_lite/med/hvy`; kicks and head butts `bdy_lite/med/hvy`; any blocked
+  hit `blocks` (`ap_hit_shld` on a super shield); a heavy killing kick `killkick` instead of `bdy_hvy`. The swing sounds of the variant
+  table (`kon_pnch_lt`, `med_arm` …) and the delayed hurt sound play as before, so a landed jab now has swing, thud
+  and pain.
+- **Items** (R-ItemSounds, `GameSounds.ItemSound`; the data names the sounds, the moments and player-only are ours, read from the slot names), unpositioned: `use_hypo` when a hypo is used;
+  `inventory_fail` when the hypo key finds none and when a power-up is refused at the carry limit;
+  `receive_ammo/cell/hypo/lsi` when a power-up is taken (shield and cloak have no slot). A hypo key press at (over)
+  full health raises the **health-full** event, whose ONGS slot (5) is empty in both sets: silent, as in the original,
+  although a `health_full` sound record exists (an option for later). `compass` is not cued yet.
+- **Conditions** (R-HealthAmbient): ONGS condition ambient 0 `health_low` loops while the living player's health is
+  below 30 % (the HUD's low-health pulse threshold; ours) and 1 `health_over` while it is above the maximum (a hypo
+  overdose), unpositioned, cue slots 900 + condition. `shield` and `invis` (2, 3) wait for D7.
+
 ## 11. What levels 1–2 need [D]
 
 - **Level 1** (`EnvWarehouse`): dialogue 44 plain / 50 blocking / 4 interrupt distinct lines (115 blocking calls

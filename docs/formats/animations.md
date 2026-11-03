@@ -55,7 +55,7 @@ All variable-length parts are in the `.raw`; the `.dat` holds absolute `.raw` of
 | 0x134 | uint32 | alternative direction (always 0) |
 | 0x138 | uint32 | extent count |
 | 0x13C | uint32 | `.raw`: extents |
-| 0x140 | char[16] | impact particle name (hit flash), may be empty |
+| 0x140 | char[16] | impact name (hit flash), may be empty: a key into the attacker's ONIA, not a particle class (characters.md "Melee effects") |
 | 0x150 | uint16 | hard pause, ticks |
 | 0x152 | uint16 | soft pause, ticks |
 | 0x154 | uint32 | sound count |
@@ -176,7 +176,7 @@ Precomputed for AI prediction. OniSplit writes only the first x/z (`PositionOffs
 | Shortcut (0x20) | 8 | uint16 from state · uint16 blend length (frames) · uint32 replace-atomic (0/1) |
 | Throw (0x24) | 24 | float x, y, z target offset (character frame) · float angle (rad, target turned by it) · float max distance · uint16 target animation type · 2 B padding |
 | Footstep (0x28) | 4 | uint16 frame · uint16 type: 1 Left, 2 Right, 3 both (bit mask; 3 is common, e.g. landings) |
-| Particle (0x2C) | 24 | uint16 start · uint16 end · uint16 bone index · uint16 padding · char[16] ONCC particle name |
+| Particle (0x2C) | 24 | uint16 start · uint16 end · uint16 bone index · uint16 padding · char[16] ONCC particle name (the class's ONCP entry, attached to the bone over the frames: combat.md R-AnimParticles) |
 | Sound (0x38) | 34 | char[32] sound name · uint16 frame |
 | Extent (0x13C) | 12 | uint16 frame · uint16 angle (× 360/65535 → degrees) · uint16 length/100 · uint16 padding · int16 minY/100 · int16 maxY/100 |
 
