@@ -197,14 +197,58 @@ public class BarrelShotTests
         Assert.Equal(Vector2.Zero, BarrelFraming.Wanted(null));
 
         var framing = new BarrelFraming();
-        for (int i = 0; i < 120; i++) framing.Update(At(6), 1 / 60f);   // 2 s: settled, no overshoot
+        for (int i = 0; i < 240; i++) framing.Update(At(6), 1 / 60f);   // 4 s: settled, no overshoot
         Assert.Equal(6 * Degree, framing.Turn.X, 3);
         for (int i = 0; i < 1000; i++)
         {
             framing.Update(At(i % 40 - 20), 1 / 144f);
             Assert.True(MathF.Abs(framing.Turn.X) <= BarrelFraming.ReleaseAt);
         }
-        for (int i = 0; i < 120; i++) framing.Update(null, 1 / 60f);
+        for (int i = 0; i < 300; i++) framing.Update(null, 1 / 60f);
         Assert.True(framing.Turn.Length() < 0.01f * Degree);
+    }
+
+    [Fact]
+    public void The_framing_starts_gently_and_a_run_s_sway_hardly_shows()
+    {
+        // Playtest 5: the camera moved too fast in different directions.
+        static Vector3 At(float yawDegrees) => new(-MathF.Sin(yawDegrees * Degree), 0, -MathF.Cos(yawDegrees * Degree));
+        var framing = new BarrelFraming();
+        float last = 0;
+        for (int i = 0; i < 6; i++) last = framing.Update(At(6), 1 / 60f).X;   // 0.1 s after the barrel moved
+        Assert.True(last < 0.05f * 6 * Degree, $"{last / Degree}°");
+        for (int i = 0; i < 240; i++)
+        {
+            float before = framing.Turn.X;
+            framing.Update(At(6), 1 / 60f);
+            Assert.True(MathF.Abs(framing.Turn.X - before) < 8f / 60 * Degree);   // under 8°/s for a 6° step
+        }
+
+        // A barrel swaying ±5° at 2 Hz moves the settled view well under a degree.
+        framing.Clear();
+        for (int i = 0; i < 300; i++) framing.Update(At(5 * MathF.Sin(i / 60f * 2 * MathF.Tau)), 1 / 60f);
+        float low = float.MaxValue, high = float.MinValue;
+        for (int i = 300; i < 420; i++)
+        {
+            float turn = framing.Update(At(5 * MathF.Sin(i / 60f * 2 * MathF.Tau)), 1 / 60f).X;
+            low = MathF.Min(low, turn);
+            high = MathF.Max(high, turn);
+        }
+        Assert.True(high - low < 1 * Degree, $"{(high - low) / Degree}°");
+    }
+
+    [Fact]
+    public void A_swung_barrel_leaves_the_view_where_it_is_then_it_goes_back()
+    {
+        static Vector3 At(float yawDegrees) => new(-MathF.Sin(yawDegrees * Degree), 0, -MathF.Cos(yawDegrees * Degree));
+        foreach (var swing in new (Vector3? Local, bool Swinging)[] { (null, true), (At(30), false) })
+        {
+            var framing = new BarrelFraming();
+            for (int i = 0; i < 240; i++) framing.Update(At(6), 1 / 60f);
+            for (int i = 0; i < 30; i++) framing.Update(swing.Local, 1 / 60f, swing.Swinging);   // a kick's half second
+            Assert.Equal(6 * Degree, framing.Turn.X, 2);
+            for (int i = 0; i < 360; i++) framing.Update(swing.Local, 1 / 60f, swing.Swinging);  // it never comes back
+            Assert.True(framing.Turn.Length() < 0.1f * Degree);
+        }
     }
 }
