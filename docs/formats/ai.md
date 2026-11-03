@@ -461,6 +461,10 @@ inaccuracy (easy 1.2, normal 1, hard 0.6) [D]. As built (5b-4, `GunSafety`, `Gun
 switching: a nearer, more threatening contact (closer than 0.8 × current, or the current one not hit for 150
 ticks) takes over; a gunman that is attacking it in melee is preferred for 90 ticks.
 
+**A target that turns friendly (as built 5b-4, `ScriptedBrain.DropFriendlyTarget`; ours).** A `chr_changeteam` that leaves
+its target no longer hostile either way drops it the same tick (the contact is forgotten, the trigger released), unless
+the target is forced or hurt the AI and is not friendly (a neutral it fights back).
+
 **Target switching (as built 5b-4, `AiBrain.SwitchTarget`).** Every 5 ticks of its clock in combat, unless its target
 is forced, dead or being lost: an AI holding a usable gun turns to the character that hit it in melee within the last
 90 ticks, if it knows that one for certain (our reading of the sentence above: a gunman prefers its melee attacker);

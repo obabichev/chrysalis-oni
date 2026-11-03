@@ -763,4 +763,42 @@ public class ScriptedBrainTests
         AiFights.RunUntil(world, () => Reactions.StanceOf(guard.Controller) == Stance.Fallen, 120);
         AiFights.RunUntil(world, () => gun.Gone, GunSearch.GiveUpTicks);
     }
+
+    [Fact]
+    public void A_target_that_turns_friendly_is_dropped_and_the_trigger_released_the_same_tick()
+    {
+        // Review I2 (Review Focus 1): chr_changeteam mid-burst, not a forced target.
+        var (world, guard, brain) = AiFights.Gunman(CombatProfile.BuiltIn, new Vector3(0, 0, 100), WeaponClasses.Smg(), forced: false);
+        AiFights.RunUntil(world, () => guard.Intent.Fire, 300);
+        world.Scripts.Execute("chr_changeteam 0 Syndicate");
+        world.Step();
+        Assert.False(guard.Intent.Fire);
+        Assert.NotSame(world.Player, brain.Ai.CombatTarget);
+        Assert.Null(brain.Ai.Knowledge.Find(world.Player!));
+        // It may go on to the pal, still hostile; never again at her.
+        for (int i = 0; i < 120; i++)
+        {
+            world.Step();
+            Assert.False(guard.Intent.Fire && guard.Intent.Target == world.Player);
+        }
+    }
+
+    [Fact]
+    public void A_forced_target_or_a_neutral_attacker_stays_the_target_though_not_hostile()
+    {
+        // ai2_attack is the script's order, whatever the teams.
+        var (world, _, brain) = AiFights.Gunman(CombatProfile.BuiltIn, new Vector3(0, 0, 100));
+        world.Step();
+        world.Scripts.Execute("chr_changeteam 0 Syndicate");
+        AiFights.Run(world, 10);
+        Assert.Same(world.Player, brain.Ai.CombatTarget);
+        // One it may not count as hostile that hurt it (not friendly: AiSystem's Hurts): it fights back.
+        (world, var guard, brain) = AiFights.Gunman(CombatProfile.BuiltIn, new Vector3(0, 0, 100), forced: false);
+        world.Scripts.Execute("chr_changeteam guard TCTF");
+        world.Scripts.Execute("chr_changeteam 0 Neutral");
+        Assert.False(Teams.Hostile(guard.Team, world.Player!.Team) || Teams.Hostile(world.Player.Team, guard.Team));
+        brain.Ai.Hurt(world.Player, melee: true);
+        AiFights.Run(world, 10);
+        Assert.Same(world.Player, brain.Ai.CombatTarget);
+    }
 }

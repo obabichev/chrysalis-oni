@@ -374,6 +374,7 @@ public sealed class ScriptedBrain : IBrain
             return CombatIntent.None;
         }
         Melee.Passive = false;
+        DropFriendlyTarget(self);
         Current?.RunInstant(_world, self);
         bool lockedIn = Current?.LockedIn == true && ForcedTarget is null;
         var decision = Ai.Think(self, lockedIn, _arrived);
@@ -675,6 +676,19 @@ public sealed class ScriptedBrain : IBrain
             if (ground.Walkable(self, self.Position, to)) return to;
         }
         return null;
+    }
+
+    /// <summary>
+    /// A target that a script's team change made no longer hostile either way (Review Focus 1): forgotten at once, so
+    /// the trigger is released this tick. Not a forced target (the script's order stands), nor one that hurt it and is not
+    /// friendly (a neutral it fights back: <see cref="AiSystem"/>'s rule for who can hurt it).
+    /// </summary>
+    private void DropFriendlyTarget(Fighter self)
+    {
+        if (Ai.CombatTarget is not { } target || target == Ai.Forced) return;
+        if (Teams.Hostile(self.Team, target.Team) || Teams.Hostile(target.Team, self.Team)) return;
+        if (Ai.Focus is { HurtUs: true } && !Teams.Friendly(self.Team, target.Team)) return;
+        Ai.Forget(target);
     }
 
     /// <summary>A drawn gun and on its feet (disarmed or knocked down since the last check: the melee body has the tick).</summary>
