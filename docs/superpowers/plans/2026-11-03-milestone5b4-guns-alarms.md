@@ -3849,6 +3849,8 @@ git commit -m "5b-4 Task 12: Levels 1-2 to the end, every check, the frame rate,
 ```
 The user's feel test stays pending (the checklist's "Pending the user").
 
+> **Measured in Task 12:** see the ledger of this run and the checklist's Findings. The FPS step (4) is deferred under COMMON's load rule (load above 10); the user's feel test stays pending.
+
 ## Done when (spec §6, 5b-4)
 
 1. The range check stays green: the 22 sparring lines print what they printed before Task 1; the 8 `range-ai` lines pass (pulls, dodges, both sides hit).

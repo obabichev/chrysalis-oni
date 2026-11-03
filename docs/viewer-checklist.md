@@ -836,10 +836,41 @@ repository. Rules: docs/formats/ai.md §4.1, §4.3, §4.4, §4.5, §7, docs/form
   7/10 · Shoot · aim · pulls 3 · dodges 0` (`· blocked` while its line of fire held the last pull; `none · NoGun · get gun
   pistol#12` on a run), none while it fights hand to hand (`CharacterLabelTests`). Not yet looked at in a window.
 
-## Pending the user (needs a person at the keyboard; Task 12 completes this)
-- Gun lines in F11; charging strikers in level 2; friends never shot; dodges; alarm runners fighting back.
-- Punch an armed thug at contact: it should fight back; from farther it keeps shooting (ruling "tooClose uses contact
-  distance").
+- A charging striker (Task 12, level 2, AE, `--ai-debug --labels`, `ambush_striker_1` set on her during the intro): at 4 s its overlay reads
+  `gun w2_sap 12/30 · Charge · … · pulls 2 · dodges 0` at about 200 units; at 8 s the intro's camera is elsewhere. Screenshots outside the
+  repository (`screenshots/m5b4/t12-charge-*`). The labels sit over the help text as in earlier milestones.
+
+## Findings
+- Headless, both sets: 8 `range-ai` lines ok: striker level 1 CMBT 0: 47 pulls, 1 dodge, 58 shot damage on her; striker level 2 CMBT 6: 42 pulls, 1 dodge, 197; striker
+  level 3 CMBT 2: 47 pulls, 1 dodge, 88; comguy level 2 CMBT 0: 41 pulls, 2 dodges, 200 (she dies).
+- ai-check: `WH_Striker_D` 10 shots, 16 hits; `Alarm_Bay4_Striker_1` 3 shots, a reload, a charge, its level alarm run; `ambush_striker_1` 15 shots, 2-3 hits in a 230-unit charge; level 3 `Floor1_Striker_10`
+  60 shots, 47 hits, 2 dodges, no friendlyfire.
+- Standing still at Normal in level 3: 8.8 s under one w2_sap gunman from 33 units, 4.9 s under two. Her 200 health against the feel test: the first thing to judge.
+- FPS: deferred (machine load above 10; `--settle=300` runs on levels 1-4 are still to do). The screenshot runs read 120, no verdict at that load.
+
+## Pending the user (needs a person at the keyboard)
+- The feel test of level 1 and level 2's opening (spec §6 5b-4, Done-when 5): armed strikers hold and shoot from range,
+  Pursuit strikers (level 1's alarm bay, level 2's ambushers) run in firing and stop 20–80 units away, none shoots
+  through a friend, a startled first shot goes wide, they roll out of your bursts (strikers, thugs) or turn and fire
+  back (comguys), a striker whose gun runs dry sometimes runs for a gun lying near, else fights hand to hand, and when
+  you break line of sight they wait about three seconds and then come to where you are now. Alarm runners keep running
+  unless you hurt them (30 damage), then fight back for six seconds and run on. F11 shows each gunman's gun line.
+
+What you see → where to look:
+
+| Seen in play | Owning task · file · test |
+|---|---|
+| A gunman that never shoots, or shoots through walls | Task 2/3 · `GunAi`, `GunSafety` · `GunSafetyTests`, `ScriptedBrainTests.An_armed_guard_shoots…` |
+| Shots through a friend | Task 2 · `GunSafety.FriendInLine` · `GunScenarioTests.A_gunman_never_shoots_through_its_friend` |
+| A charger that runs into you or never stops | Task 3 · `GunAi.BeginCharge`, `ScriptedBrain.Charge` · `ScriptedBrainTests.A_charging_guard…` |
+| Too accurate / not accurate enough (by difficulty) | Task 2 · `GunAi.AimPoint` · `GunScenarioTests.The_difficulty_scales_the_aim…` |
+| A gunman punched at contact that keeps shooting, or punched from farther that drops its gun | Task 3 · `CombatChoice` · ruling "tooClose uses contact distance" (`GunAi.ContactMargin`) |
+| Enemies that lose you at once, or never | Task 4 · `AiBrain.LosingTarget` · `TargetSwitchTests.Losing_sight…` |
+| Enemies running for guns all the time, or never | Task 5 · `GunSearch` · `GunScenarioTests.The_class_gun_chances_are_the_data_s` |
+| Rolling into walls, or never dodging | Task 6 · `FireDodge` · `FireDodgeTests`, `GunScenarioTests.Real_classes_dodge…` |
+| An alarm runner that ignores a beating, or stops for good | Task 7 · `AiBrain.TookDamage` · `AlarmStateTests` |
+| A retry that plays differently | Task 8 · `ScriptedBrains.Hash` · `CheckpointTests.Retry_mid_firefight…` |
+| FPS < 60 in a firefight | Task 11/12 · windowed `--settle=300` runs |
 
 # Viewer checklist: demo D1 (shareable build)
 
