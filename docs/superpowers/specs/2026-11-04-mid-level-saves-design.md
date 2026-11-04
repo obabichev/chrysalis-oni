@@ -1,7 +1,7 @@
 # Mid-level saves: design
 
 - **Date:** 2026-11-04
-- **Status:** Written for the user's review. Nothing is built yet.
+- **Status:** Approved by the user, 2026-11-04. The [plan](../plans/2026-11-04-mid-level-saves.md) records where the code differs from this text (its "Spec issues", including the size: about 8,000 lines with tests, not 3,500).
 - **Replaces:** the save points and the Load list of [milestone 6](2026-10-23-milestone6-menus-saves-design.md), once the gate in §9 is passed.
 - **Place in the demo:** the user wants this before the demo, in full, with no cheap version first (roadmap item D9).
 
