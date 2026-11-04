@@ -3,6 +3,7 @@ using OniNextgen.Formats.Container;
 using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
 using OniNextgen.Formats.Tests.Support;
+using OniNextgen.Simulation;
 
 namespace OniNextgen.Formats.Tests.RealDataTests;
 
@@ -11,6 +12,27 @@ public class GameSoundRealDataTests
 {
     private static void Near(Vector3 expected, Vector3 actual) =>
         Assert.True(Vector3.Distance(expected, actual) <= 0.01f, $"expected {expected}, got {actual}");
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Konokos_heavy_blows_name_her_shout_slots_and_each_line_is_an_ambient_without_a_subtitle()
+    {
+        // R-Shout: TRAM 0x56 on the heavy punch and kick, the class's lines at chance 100; no subtitle pops up with a blow.
+        foreach (var (_, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            using var level = LevelDataLoader.Load(data, 1, Armory.Load(data), new LevelDataOptions(Scripts: false));
+            var konoko = level.Setups["konoko_generic"];
+            foreach (var (move, slot) in new[] { ("KONCOMpunch_heavy", AiVocalisation.SuperPunch), ("KONCOMkick_heavy", AiVocalisation.SuperKick) })
+            {
+                Assert.Equal((int)slot, konoko.Moves.Find(move)!.Vocalization);
+                var (line, chance) = (konoko.Ai.Vocalisations.Line(slot), konoko.Ai.Vocalisations.Chance(slot));
+                Assert.Equal(100, chance);
+                Assert.NotNull(level.Sounds.Ambient(line));
+                Assert.Null(level.Text.Subtitle(line));
+            }
+            Assert.Equal(-1, konoko.Moves.Find("KONCOMpunch_fw")?.Vocalization ?? -1);
+        }
+    }
 
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
     public void Every_level_has_its_placed_sounds_and_each_names_an_ambient()

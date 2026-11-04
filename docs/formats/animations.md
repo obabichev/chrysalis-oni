@@ -45,7 +45,7 @@ All variable-length parts are in the `.raw`; the `.dat` holds absolute `.raw` of
 | 0x4C | uint32 | replaced bones (bone bitmask, other overlays) |
 | 0x50 | float | final rotation, radians: facing change at the end (only 0, ±π/2, π occur; + = turn left) |
 | 0x54 | uint16 | direction: 0 None, 1 Forward, 2 Backward, 3 Left, 4 Right |
-| 0x56 | uint16 | vocalization slot in ONCC (0 taunt … 9 super4), 0xFFFF = none |
+| 0x56 | uint16 | vocalization slot in ONCC (0 taunt … 9 super4), 0xFFFF = none; super slots are said on frame 0 (sound.md R-Shout) |
 | 0x58 | float | attack: max horizontal reach (= max of the ring) |
 | 0x5C | float | attack: min Y |
 | 0x60 | float | attack: max Y |

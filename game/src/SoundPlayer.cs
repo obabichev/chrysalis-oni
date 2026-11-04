@@ -128,7 +128,9 @@ public sealed partial class SoundPlayer : Node
         var library = world.Data.Sounds;
         var (ambients, impulses) = SoundState.ScriptSounds(world.Data.Scripts);
         var sources = world.Data.GameSounds;
-        var closure = library.Closure(ambients.Concat(sources.Placed.Select(p => p.Ambient)).Concat(sources.Ambients),
+        // The classes' vocalisations too: a shout must not decode its sample in the middle of the blow it goes with.
+        var lines = world.Data.Setups.Values.SelectMany(s => s.Ai.Vocalisations.Lines).Where(l => l.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase);
+        var closure = library.Closure(ambients.Concat(sources.Placed.Select(p => p.Ambient)).Concat(sources.Ambients).Concat(lines),
             impulses.Concat(sources.Impulses).Concat(EmptyWeaponSounds(world.Data.Armory))).Where(library.HasSample).ToList();
         _preload = Task.Run(() =>
         {
