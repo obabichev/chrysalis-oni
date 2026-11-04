@@ -54,7 +54,7 @@ public sealed class ParticleWorld
         Level = level;
         Settings = settings;
         Fighters = fighters;
-        Random = new Random(settings.ParticleSeed);
+        Random = new SimRandom(settings.ParticleSeed);
         _warnings = new List<string>(library.Warnings);
     }
 

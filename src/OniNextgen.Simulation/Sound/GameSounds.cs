@@ -56,7 +56,7 @@ public sealed class GameSounds : ILevelSystem
     public const string AnimationEntry = "Animation", AnyEntry = "Any", AnyModifier = "Any";
 
     /// <summary>R-Shout's own random numbers: never the simulation's, so a shout cannot reshuffle a fight.</summary>
-    private readonly Random _shoutRolls = new(ShoutSeed);
+    private readonly Random _shoutRolls = new SimRandom(ShoutSeed);
 
     private const int ShoutSeed = 0x0AC7;
 

@@ -18,7 +18,7 @@ public sealed class TurretState
     {
         Turret = turret;
         Slots = new Particle?[turret.Class?.Slots.Count ?? 0];
-        Random = new Random((int)turret.Object.ObjectId);
+        Random = new SimRandom((int)turret.Object.ObjectId);
     }
 
     public LevelTurret Turret { get; }

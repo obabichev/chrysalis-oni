@@ -123,7 +123,7 @@ public sealed class ScriptedBrain : IBrain
         var fighter = character.Fighter;
         void Warn(string m) => world.Log.Report(new BslDiagnostic(BslSeverity.Warning, new SourcePos(character.Name, 0), m));
         var kit = Ai.Profile.Melee is { } melee ? MeleeKits.For(melee, fighter.Moves, Warn) : null;
-        Melee = new MeleeAi(kit, new MeleeSettings(world.Difficulty), new Random(Ai.Random.Next()))
+        Melee = new MeleeAi(kit, new MeleeSettings(world.Difficulty), new SimRandom(Ai.Random.Next()))
         {
             Tokens = world.Combat.MeleeTokens,
             Ground = new MeleeGround(world.Combat.Level, world.Nav.Available ? world.Nav : null),
@@ -131,11 +131,11 @@ public sealed class ScriptedBrain : IBrain
         };
         fighter.BlockFilter = attacker => Melee.BlockRoll(fighter, attacker);
         // Ruling "Seeds": the gun body's generator, seeded without a draw from the AI's own.
-        _gunRandom = new Random(Ai.Profile.Seed ^ GunSeedSalt);
+        _gunRandom = new SimRandom(Ai.Profile.Seed ^ GunSeedSalt);
         Gun = new GunAi(new GunSettings(world.Difficulty), _gunRandom) { LineOfFire = GunSafety.ClearShot, World = world.Combat };
         Search = new GunSearch(_gunRandom);
         Dodge = new FireDodge(Ai.Profile.Class, _gunRandom);
-        Boss = new BossMoves(new Random(Ai.Profile.Seed ^ BossSeedSalt));
+        Boss = new BossMoves(new SimRandom(Ai.Profile.Seed ^ BossSeedSalt));
         var moves = character.Fighter.Moves;
         _panicAnimations = moves.Candidates(AnimationState.Standing, AnimationType.Stand, AnimationVarient.Panic)
             .Any(c => (c.Animation.Varient & AnimationVarient.Panic) != 0);

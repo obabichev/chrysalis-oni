@@ -23,9 +23,9 @@ public sealed class GunBrain : IBrain
     public GunBrain(CombatProfile combat, MeleeKit? kit, int seed, DifficultyFactors difficulty)
     {
         Combat = combat;
-        _random = new Random(seed);
+        _random = new SimRandom(seed);
         Gun = new GunAi(new GunSettings(difficulty), _random) { LineOfFire = GunSafety.ClearShot };
-        Melee = new MeleeAi(kit, new MeleeSettings(difficulty), new Random(unchecked(seed * 31 + 1)));
+        Melee = new MeleeAi(kit, new MeleeSettings(difficulty), new SimRandom(unchecked(seed * 31 + 1)));
     }
 
     public CombatProfile Combat { get; }

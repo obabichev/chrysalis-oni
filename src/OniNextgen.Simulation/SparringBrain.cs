@@ -60,7 +60,7 @@ public sealed class SparringBrain : IBrain
     public SparringBrain(SparringSettings? settings = null)
     {
         Settings = settings ?? new SparringSettings();
-        _random = new Random(Settings.Seed);
+        _random = new SimRandom(Settings.Seed);
         _gun = new GunAi(GunSettings.Normal, _random);
     }
 

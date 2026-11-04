@@ -41,7 +41,7 @@ public sealed class CharacterController
     {
         Moves = moves;
         Settings = settings ?? new ControllerSettings();
-        _random = new Random(Settings.Seed);
+        _random = new SimRandom(Settings.Seed);
         var idle = moves.Choose(S.Standing, T.Stand, AnimationVarient.None, _random)
                    ?? throw new ArgumentException("the movement set has no standing idle (Standing, Stand)", nameof(moves));
         Animation = idle.Animation;

@@ -127,7 +127,7 @@ public sealed class AiBrain
         _timers = AiTimers.From(profile.Class);
         Knowledge = new AiKnowledge(_timers, profile.Omniscient);
         Alert = new AiAlert(profile.InitialAlert, profile.MinimumAlert, _timers);
-        Random = new Random(profile.Seed);
+        Random = new SimRandom(profile.Seed);
         Callouts = new AiCallouts(profile.Class.Vocalisations);
     }
 
