@@ -19,7 +19,8 @@ namespace OniNextgen.Game;
 /// player's <see cref="InputBindings"/> (<see cref="InputMapAdapter.Apply"/>; the defaults are the keys above and the
 /// ruling's pad layout), H is the action <see cref="HudHelp"/>, the right stick drives the four <c>look_*</c> actions, and
 /// Esc and the pad's Start are the fixed <see cref="Pause"/> (Esc still skips when a skip is offered). The other fixed
-/// actions (F5, B, the sparring keys, L, backquote) are registered here as before.
+/// actions (F5, B, the sparring keys, L, backquote) are registered here as before. F1 is the action <see cref="Info"/>,
+/// the info screen with the list of moves (hud.md §3.5).
 /// </summary>
 public static class PlayInput
 {
@@ -28,12 +29,15 @@ public static class PlayInput
     public const string Fire = "fire", AltFire = "fire2", Punch = "punch", Kick = "kick";
     public const string Swap = "swap", DropWeapon = "drop_weapon", Reload = "reload", Respawn = "respawn";
     public const string WeaponRack = "weapon_rack";
+
+    /// <summary>The user's test key: back to full health. Works with the developer tools off, so it goes before the build is shared (demo roadmap, "To do later").</summary>
+    public const string TestHeal = "test_heal";
     public const string SparSpawn = "spar_spawn", SparClear = "spar_clear", SparPrevious = "spar_previous", SparNext = "spar_next";
     public const string SparPassive = "spar_passive", SparCalmer = "spar_calmer", SparFiercer = "spar_fiercer";
     public const string ZoomIn = "camera_zoom_in", ZoomOut = "camera_zoom_out";
     public const string Use = "use", Hypo = "hypo", Objective = "objective", ScriptConsoleKey = "script_console";
     public const string Labels = "labels", Skip = "skip";
-    public const string HudHelp = "hud_help", LookLeft = "look_left", LookRight = "look_right", LookUp = "look_up", LookDown = "look_down";
+    public const string Info = "info", HudHelp = "hud_help", LookLeft = "look_left", LookRight = "look_right", LookUp = "look_up", LookDown = "look_down";
     public const string Pause = "pause";
 
     /// <summary>The rebindable actions from <paramref name="bindings"/>, then the fixed ones (registered once).</summary>
@@ -48,6 +52,7 @@ public static class PlayInput
             InputMap.ActionAddEvent(Pause, new InputEventJoypadButton { ButtonIndex = JoyButton.Start, Device = InputMapAdapter.AllDevices });
         }
         Add(Respawn, Key.F5);
+        Add(TestHeal, Key.F9);
         Add(WeaponRack, Key.B);
         Add(SparSpawn, Key.G);
         Add(SparClear, Key.X);

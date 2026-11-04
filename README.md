@@ -46,7 +46,7 @@ after every code change. When the assistant changes code it runs this build for 
 `godot-mono --path game`.
 
 On first run the viewer asks for your Oni folder (or its `GameDataFolder`) and remembers it. Set `ONI_DATA` to override the
-saved folder, for example `ONI_DATA="$ONI_DATA_AE" godot-mono --path game`. Press F1 in the viewer for the controls.
+saved folder, for example `ONI_DATA="$ONI_DATA_AE" godot-mono --path game`. Press Shift+F2 in the viewer for the controls.
 A Godot launched from the macOS GUI does not see your shell's `ONI_DATA`, so the folder picker is used instead.
 
 **The game (milestone 6).** A plain start plays the intro video once (vanilla; remembered as `[play] intro_seen`),
@@ -70,17 +70,19 @@ LB / RB between tabs), at any window size and shape (the menus fit a 1280 × 720
   partner, X clears them, [ and ] their class, P passive, − and = aggression, F10 the sparring panel, B the weapon
   rack, F5 back to the start; Esc opens the pause menu, whose Quit returns to the list. These keys work only here and
   with `--dev`, never in a game.
+- **F1** (rebindable) in play: the pause screen's pages on the list of moves and combos, with the keys of your bindings. F1 or
+  Esc closes it. Not during a cutscene or on a Play screen. The developer overlay's key help is on Shift+F2.
 - **Settings** (also from the pause menu; every change applies at once and is saved in `settings.cfg`):
   *Controls*: every action with two keyboard/mouse inputs and one gamepad input. Enter, a click or A on a cell, then
   the new key, button, stick or trigger; Esc or Start cancels. An input another action uses swaps with it (the notice
   names that action; an action left without any input shows red, and the four moves, jump, punch, kick, fire and use
-  get their defaults back when you leave the tab). Esc, F1–F12, L, backquote, the Training Room's B, G, X, [, ], P, −
+  get their defaults back when you leave the tab). Esc, F2–F12, L, backquote, the Training Room's B, G, X, [, ], P, −
 and =, and 1–4 are fixed and cannot be bound (the notice says the key is reserved). *Reset all to
   defaults*, mouse sensitivity, gamepad camera speed, invert vertical look. *Audio*: master, music, effects and voice
   volumes (0–200 %), subtitles and their size. *Gameplay*: language, the current game's difficulty (shown), reload on
   an empty trigger (applies at once), the enemies' awareness marks, the objective marker, a
   mirrored HUD and its size, and *Developer tools* (`[dev] developer_tools`, on by default for now): with it off, a game from the menus
-  hides the debug overlay and ignores the developer keys (F1–F9, F11, Shift+F9, 1–4); `--dev` and
+  hides the debug overlay and ignores the developer keys (F2–F9, F11, Shift+F9, 1–4); `--dev` and
   `--level` runs always have them. *Video*: window, borderless or fullscreen, window size, vsync, frame-rate limit, field of view.
 - **Quit**.
 

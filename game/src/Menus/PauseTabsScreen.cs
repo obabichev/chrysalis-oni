@@ -12,28 +12,36 @@ using TextParagraph = OniNextgen.Formats.Templates.TextParagraph;
 namespace OniNextgen.Game.Menus;
 
 /// <summary>
-/// The pause screen's pages (demo D7; hud.md §3.4): four tabs over the frozen, dimmed game. Items lists what she carries
-/// and Weapons her gun; Diary lists the level's current objective and the story pages so far; a row's page (the data's own
+/// The pause screen's pages (demo D7; hud.md §3.4): five tabs over the frozen, dimmed game. Items lists what she carries
+/// and Weapons her gun; Diary lists the level's current objective and the story pages so far; Moves lists what she can do
+/// with the keys of the player's bindings (hud.md §3.5; F1 opens the screen alone on this tab); a row's page (the data's own
 /// picture and text, read at runtime from <see cref="PauseBook"/>) shows at the right, Help the current key bindings. Tabs:
 /// a click on a header, Tab, Shift+Tab, LB, RB. Rows: Up/Down and the mouse; Left/Right or the wheel scroll a long page.
 /// The menu's own art and our own strings frame it; nothing from the data is stored.
 /// </summary>
 public sealed partial class PauseTabsScreen : MenuScreen
 {
-    /// <summary>The tabs, in order: Items, Weapons, Diary, Help.</summary>
-    public const int ItemsTab = 0, WeaponsTab = 1, DiaryTab = 2, HelpTab = 3;
+    /// <summary>The tabs, in order: Items, Weapons, Diary, Moves, Help.</summary>
+    public const int ItemsTab = 0, WeaponsTab = 1, DiaryTab = 2, MovesTab = 3, HelpTab = 4;
 
     /// <summary>The tabs' page names for <see cref="MenuPage.Tabs"/>.</summary>
-    public static readonly string[] TabNames = { "items", "weapons", "diary", "help" };
+    public static readonly string[] TabNames = { "items", "weapons", "diary", "moves", "help" };
 
-    private static readonly string[] TabKeys = { "pause.items", "pause.weapons", "pause.diary", "pause.help" };
+    private static readonly string[] TabKeys = { "pause.items", "pause.weapons", "pause.diary", "pause.moves", "pause.help" };
     private static readonly Rect2 PanelRect = new(100, 30, 1080, 660), PageRect = new(470, 112, 680, 460);
+    private static readonly Rect2 ListRect = new(130, 112, 320, 460), MovesListRect = new(130, 112, 600, 460), MovesPageRect = new(760, 112, 390, 460);
     private const float TabTop = 50, TabHeight = 44, ListTop = 112, ListWidth = 320, RowHeight = 46, ScrollStep = 40, MaxPictureHeight = 170;
-    private const int VisibleRows = 10, ListRowsFirst = 0, TitleLength = 28, WeaponTitleLength = 18;
+    private const int VisibleRows = 10, MovesVisibleRows = 13, ListRowsFirst = 0, TitleLength = 28, WeaponTitleLength = 18;
+    private const float MovesTextShare = 0.52f;
+
+    // The list's key line on a move's page: the data's blue heading colour, size 7 bold, overriding style, shade and size.
+    private const uint MoveKeysShade = 0xFF74D0FF;
+    private const int MoveKeysFlags = 14;
 
     private readonly PauseBook _book;
     private readonly LevelWorld? _world;
     private readonly InputBindings _bindings;
+    private readonly bool _padInUse;
     private readonly MenuList _list;
     private readonly Dictionary<OniTexture, ImageTexture> _uploads = new();
     private readonly List<PauseBookPage?> _pages = new();
@@ -45,8 +53,10 @@ public sealed partial class PauseTabsScreen : MenuScreen
     private List<TextLine> _lines = new();
     private float _textTop, _scroll, _layoutScale;
 
-    public PauseTabsScreen(int tab, PauseBook book, LevelWorld? world, InputBindings bindings)
+    public PauseTabsScreen(int tab, PauseBook book, LevelWorld? world, InputBindings bindings, bool padInUse = false, bool openedByInfoKey = false)
     {
+        _padInUse = padInUse;
+        OpenedByInfoKey = openedByInfoKey;
         _tab = tab;
         _book = book;
         _world = world;
@@ -60,7 +70,24 @@ public sealed partial class PauseTabsScreen : MenuScreen
 
     public override bool ShowsBackground => false;
 
-    public override string? InitialFocus => _list.Rows.Count > 0 ? _list.IdOf(0) : "back";
+    public override string? InitialFocus => FirstRow is var row and >= 0 ? _list.IdOf(row) : "back";
+
+    /// <summary>The first row that can be chosen (the list of moves starts with a heading), or −1.</summary>
+    private int FirstRow
+    {
+        get
+        {
+            for (int i = 0; i < _list.Rows.Count; i++)
+                if (_list.Rows[i].Enabled) return i;
+            return -1;
+        }
+    }
+
+    /// <summary>F1 opened this screen alone over Play: F1 closes it too (Main).</summary>
+    public bool OpenedByInfoKey { get; }
+
+    /// <summary>The page's frame on this tab: the list of moves is wider, for the keys in its rows.</summary>
+    private Rect2 PageArea => _tab == MovesTab ? MovesPageRect : PageRect;
 
     /// <summary>The tab shown (<see cref="ItemsTab"/>…).</summary>
     public int Tab => _tab;
@@ -78,6 +105,7 @@ public sealed partial class PauseTabsScreen : MenuScreen
         Fill();
         ItemsChanged();
         if (Canvas?.Top == this && InitialFocus is { } first) Canvas.Navigator.Hover(first);
+        _list.EnsureVisible(InitialFocus);
         _shownFocus = null;
     }
 
@@ -98,7 +126,7 @@ public sealed partial class PauseTabsScreen : MenuScreen
         if (focus is not null) _shownFocus = focus;
         int row = focus is null ? -1 : _list.IndexOf(focus);
         if (row >= 0 && row < _pages.Count) ShowRow(row);
-        else if (_lines.Count == 0 && _pages.Count > 0) ShowRow(0);
+        else if (_lines.Count == 0 && FirstRow >= 0) ShowRow(FirstRow);
     }
 
     /// <summary>A click on a tab's header selects it; the wheel over the page scrolls it.</summary>
@@ -107,7 +135,7 @@ public sealed partial class PauseTabsScreen : MenuScreen
         if (e is not InputEventMouseButton { Pressed: true } click) return;
         if (click.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown)
         {
-            if (!ToWindow(PageRect).HasPoint(click.Position)) return;
+            if (!ToWindow(PageArea).HasPoint(click.Position)) return;
             Scroll(click.ButtonIndex == MouseButton.WheelDown ? ScrollStep : -ScrollStep);
             AcceptEvent();
             return;
@@ -135,7 +163,8 @@ public sealed partial class PauseTabsScreen : MenuScreen
             UiSkin.DrawButton(this, rect, Strings.Get(TabKeys[i]), i == _tab ? UiSkin.ButtonLook.Normal : UiSkin.ButtonLook.Pressed, s);
             if (i == _tab) DrawRect(new Rect2(rect.Position.X + 12 * s, rect.End.Y + 4 * s, rect.Size.X - 24 * s, 3 * s), UiSkin.Text);
         }
-        string hint = Strings.Get(_tab == HelpTab ? "pause.tabs.hint_help" : "pause.tabs.hint");
+        string hint = _tab == MovesTab ? Strings.Format("pause.tabs.hint_moves", CloseKeys())
+            : Strings.Get(_tab == HelpTab ? "pause.tabs.hint_help" : "pause.tabs.hint");
         UiSkin.DrawText(this, ToWindow(new Rect2(MenuLayout.Width / 2, PanelRect.End.Y - 88, 0, 0)).Position, hint,
             UiSkin.FitSize(hint, UiSkin.FontSize(14, s), (PanelRect.Size.X - 60) * s), UiSkin.TextDisabled, HorizontalAlignment.Center);
         if (_tab == HelpTab)
@@ -193,6 +222,23 @@ public sealed partial class PauseTabsScreen : MenuScreen
                 Row(Title(page, WeaponTitleLength) ?? weapon.Class.Name, Strings.Format("pause.tabs.ammo", weapon.Magazine, weapon.Class.Data.MaxShots, spares), page);
                 break;
             }
+            case MovesTab:
+            {
+                MoveSection? section = null;
+                foreach (var entry in MoveList.All)
+                {
+                    if (entry.Section != section)
+                    {
+                        section = entry.Section;
+                        rows.Add((Strings.Get(MoveList.SectionKey(entry.Section)), null, false));
+                        _pages.Add(null);
+                        _bodies.Add(null);
+                    }
+                    string keys = MoveList.Keys(entry, _bindings, _padInUse, MoveKeyLabel, word => Strings.Get(MoveList.WordKey(word)));
+                    Row(Strings.Get(MoveList.NameKey(entry)), keys, MovePage(entry, keys));
+                }
+                break;
+            }
             case DiaryTab:
             {
                 if (_world?.Text is { Objective: { } number, Pages: { } objectives } && number <= objectives.Pages.Count)
@@ -202,11 +248,51 @@ public sealed partial class PauseTabsScreen : MenuScreen
                 break;
             }
         }
+        bool moves = _tab == MovesTab;
+        _list.VisibleRows = moves ? MovesVisibleRows : VisibleRows;
+        _list.TextShare = moves ? MovesTextShare : 0;
+        _list.Virtual = moves ? MovesListRect : ListRect;
         _list.Rows = rows;
         _list.Visible = _tab != HelpTab;
         _shownFocus = null;
-        if (_pages.Count > 0) ShowRow(0);
-        Redraw();
+        if (FirstRow >= 0) ShowRow(FirstRow);
+        Layout(UiScale, Offset);   // the list's frame, for this tab
+    }
+
+    /// <summary>A move's page: its keys and our note, then the picture, title and text of the diary's page teaching it, if one does.</summary>
+    private PauseBookPage MovePage(MoveEntry entry, string keys)
+    {
+        var data = entry.Picture is { } picture ? _book.MovePage(picture) : null;
+        var text = new List<TextParagraph>
+        {
+            new(keys, MoveKeysShade, 7, 1, MoveKeysFlags),
+            new(Strings.Get(MoveList.NoteKey(entry)), 0, 0, 0, 0),
+        };
+        if (data is not null)
+        {
+            text.Add(new TextParagraph(" ", 0, 0, 0, 0));
+            text.AddRange(data.Page.Text);
+        }
+        return new PauseBookPage(new TextPage(data?.Page.Picture, text, data?.Page.Hint ?? System.Array.Empty<TextParagraph>()) { Font = data?.Page.Font }, data?.Picture);
+    }
+
+    /// <summary>An input in a row's short form: the three mouse buttons by their abbreviations, as a combo names one several times.</summary>
+    private static string MoveKeyLabel(InputBinding input) => input switch
+    {
+        { Kind: BindingKind.MouseButton, Code: ActionCatalog.MouseLeft } => Strings.Get("input.short.mouse_left"),
+        { Kind: BindingKind.MouseButton, Code: ActionCatalog.MouseRight } => Strings.Get("input.short.mouse_right"),
+        { Kind: BindingKind.MouseButton, Code: ActionCatalog.MouseMiddle } => Strings.Get("input.short.mouse_middle"),
+        _ => InputMapAdapter.Label(input),
+    };
+
+    /// <summary>What closes the page, for the hint: Esc, and the info action's key when that opened it.</summary>
+    private string CloseKeys()
+    {
+        string esc = Strings.Get("input.esc");
+        if (!OpenedByInfoKey) return esc;
+        var key = _bindings.Get(PlayInput.Info, BindingColumn.Primary);
+        if (key.IsNone) key = _bindings.Get(PlayInput.Info, BindingColumn.Secondary);
+        return key.IsNone ? esc : InputMapAdapter.Label(key) + ", " + esc;
     }
 
     /// <summary>
@@ -235,7 +321,7 @@ public sealed partial class PauseTabsScreen : MenuScreen
     {
         _layoutScale = UiScale;
         // The pages are written for the original's 640 × 480 canvas; the safe area here is twice that size.
-        float k = UiScale * 2, width = (PageRect.Size.X - 40) * UiScale;
+        float k = UiScale * 2, width = (PageArea.Size.X - 40) * UiScale;
         float picture = _page?.Picture is { } tex ? PictureSize(tex).Y * UiScale + 10 * k : 0;
         _textTop = picture;
         if (_page is { } page)
@@ -254,7 +340,7 @@ public sealed partial class PauseTabsScreen : MenuScreen
 
     private void DrawPage(float s)
     {
-        var frame = ToWindow(PageRect);
+        var frame = ToWindow(PageArea);
         DrawRect(frame, new Color(0.02f, 0.03f, 0.06f, 0.6f));
         var inner = frame.Grow(-20 * s);
         if (_page?.Picture is { } tex && _scroll < _textTop)
@@ -281,7 +367,7 @@ public sealed partial class PauseTabsScreen : MenuScreen
 
     private void Scroll(float by)
     {
-        float room = (PageRect.Size.Y - 40) * UiScale, content = _textTop + OniTextLayout.Height(_lines);
+        float room = (PageArea.Size.Y - 40) * UiScale, content = _textTop + OniTextLayout.Height(_lines);
         _scroll = Mathf.Clamp(_scroll + by * UiScale, 0, Mathf.Max(0, content - room));
         Redraw();
     }
@@ -289,7 +375,7 @@ public sealed partial class PauseTabsScreen : MenuScreen
     private static Rect2 TabRect(int i)
     {
         const float x = 130, total = 1020, gap = 12;
-        float width = (total - 3 * gap) / 4;
+        float width = (total - (TabKeys.Length - 1) * gap) / TabKeys.Length;
         return new Rect2(x + i * (width + gap), TabTop, width, TabHeight);
     }
 }

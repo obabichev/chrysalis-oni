@@ -18,7 +18,7 @@ public sealed record BindResult(bool Accepted, string? SwappedWith, bool OtherLe
 /// <summary>
 /// The player's bindings of the rebindable actions (milestone 6, the rulings "Rebindable actions" and "Conflicts";
 /// Review Focus 2). Two families never mix: keys and mouse buttons go in the primary and secondary slots, gamepad
-/// inputs in the pad slot; pad-only actions take no keyboard input; Esc and F1–F12 are refused. Within a family an input
+/// inputs in the pad slot; pad-only actions take no keyboard input; Esc and F2–F12 are refused. Within a family an input
 /// belongs to one slot: binding X to (A, s) when (B, t) holds X gives (B, t) A's previous input of slot s — a swap — and
 /// when that was empty B's slot becomes empty (flagged when B has nothing left in the family). Leaving the Controls tab
 /// restores the defaults of a required action left without a keyboard/mouse input (<see cref="RestoreRequired"/>).

@@ -14,7 +14,7 @@ namespace OniNextgen.Game.Menus;
 /// (<c>bind.&lt;action&gt;.&lt;column&gt;</c>; the pad-only look actions have only the pad cell). Accept, a click or the pad's A
 /// on a cell starts a capture (<see cref="MenuNavigator.BeginCapture"/>): the next key or mouse button (a keys cell), or
 /// pad button or stick or trigger pushed past half way (the pad cell), is bound through <see cref="InputBindings.Bind"/>;
-/// Esc or the pad's Start cancel; a reserved key (Esc, F1–F12, the fixed keys of Play: <see cref="ActionCatalog.ReservedKeys"/>) or an input of the other family is refused with a notice. A
+/// Esc or the pad's Start cancel; a reserved key (Esc, F2–F12, the fixed keys of Play: <see cref="ActionCatalog.ReservedKeys"/>) or an input of the other family is refused with a notice. A
 /// conflict swaps (the notice names the other action, in red when that left it without any input of the family); the
 /// empty cells of an action left without a family's input are framed in red. Every accepted change is saved at once
 /// (<c>changed</c>). Leaving the tab or the screen (<see cref="Leave"/>) gives the required actions without a key their

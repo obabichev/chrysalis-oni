@@ -235,6 +235,23 @@ public partial class Main : Node3D
             GetViewport().SetInputAsHandled();
             return;
         }
+        // F1 (or its rebinding): the info screen opens, and closes only if it opened this way (hud.md §3.5).
+        if (e.Hits(PlayInput.Info))
+        {
+            if (_menu.Top is PauseTabsScreen { OpenedByInfoKey: true })
+            {
+                UiSounds.Back();
+                _menu.CloseAll();
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            if (InfoMayOpen)
+            {
+                OpenInfoScreen();
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+        }
         if (e is not InputEventKey { Pressed: true, Echo: false } key) return;
         if (_characters.Visible && key.Keycode != Key.F12) return;   // the Characters mode handles its own keys
         // A game from the menus: the developer keys only with the Developer tools setting (Esc, F10's Training Room
@@ -257,7 +274,7 @@ public partial class Main : Node3D
                 _sparring.Sync();
                 UpdatePlayFocus();
                 break;
-            case Key.F1:
+            case Key.F2 when key.ShiftPressed:
                 _overlay.ToggleHelp();
                 break;
             case Key.F2:
@@ -1005,7 +1022,7 @@ public partial class Main : Node3D
         if (_menuArgApplied || _args.Menu is not { } name || !_play.Active || _play.Level is { Tick: < MenuOverPlayTick }) return;
         _menuArgApplied = true;
         if (!MenuScreenIds.TryParse(name, out var id, out int tab) || id is not (MenuScreenId.Pause or MenuScreenId.Help or MenuScreenId.Settings
-                or MenuScreenId.PauseItems or MenuScreenId.PauseWeapons or MenuScreenId.PauseDiary))
+                or MenuScreenId.PauseItems or MenuScreenId.PauseWeapons or MenuScreenId.PauseDiary or MenuScreenId.PauseMoves))
         {
             GD.PushWarning($"--menu={name}: only pause, its pages and settings open over Play");
             return;
@@ -1015,6 +1032,7 @@ public partial class Main : Node3D
         if (id == MenuScreenId.PauseItems) _menu.Push(PauseTabs(PauseTabsScreen.ItemsTab));
         if (id == MenuScreenId.PauseWeapons) _menu.Push(PauseTabs(PauseTabsScreen.WeaponsTab));
         if (id == MenuScreenId.PauseDiary) _menu.Push(PauseTabs(PauseTabsScreen.DiaryTab));
+        if (id == MenuScreenId.PauseMoves) _menu.Push(PauseTabs(PauseTabsScreen.MovesTab));
         if (id == MenuScreenId.Settings) _menu.Push(SettingsPage(tab, overPlay: true));
     }
 
@@ -1231,6 +1249,20 @@ public partial class Main : Node3D
         ShowPauseMenu();
     }
 
+    /// <summary>
+    /// F1 may open the info screen: free play only (<see cref="PauseGate.CanOpenInfo"/>), with no menu, level picker, Characters
+    /// mode or free camera up.
+    /// </summary>
+    private bool InfoMayOpen => !_menu.Open && !_picker.Visible && !_characters.Visible && !_flying
+        && PauseGate.CanOpenInfo(_play.State with { Loading = _loading.Visible });
+
+    /// <summary>The pause screen's pages alone on the list of moves; closing them resumes Play as the pause menu's Resume does.</summary>
+    private void OpenInfoScreen()
+    {
+        _menu.Show(PauseTabs(PauseTabsScreen.MovesTab, openedByInfoKey: true));
+        UpdatePlayFocus();   // the world, its sound and films freeze; the mouse is freed
+    }
+
     private void ShowPauseMenu()
     {
         var pause = new PauseMenu();
@@ -1248,6 +1280,7 @@ public partial class Main : Node3D
         pause.Items += () => _menu.Push(PauseTabs(PauseTabsScreen.ItemsTab));
         pause.Weapons += () => _menu.Push(PauseTabs(PauseTabsScreen.WeaponsTab));
         pause.Diary += () => _menu.Push(PauseTabs(PauseTabsScreen.DiaryTab));
+        pause.Moves += () => _menu.Push(PauseTabs(PauseTabsScreen.MovesTab));
         pause.Help += () => _menu.Push(PauseTabs(PauseTabsScreen.HelpTab));
         pause.SetItemEnabled("settings", true);
         pause.Settings += () => _menu.Push(SettingsPage(0, overPlay: true));
@@ -1257,7 +1290,7 @@ public partial class Main : Node3D
     }
 
     /// <summary>The pause screen's pages on <paramref name="tab"/>, the pages read once per data set and text encoding.</summary>
-    private PauseTabsScreen PauseTabs(int tab)
+    private PauseTabsScreen PauseTabs(int tab, bool openedByInfoKey = false)
     {
         var encoding = _play.Level?.Data.Text.Encoding ?? System.Text.Encoding.Latin1;
         if (_pauseBook is null || _pauseBookData != _data || _pauseBookEncoding != encoding)
@@ -1265,7 +1298,7 @@ public partial class Main : Node3D
             _pauseBook = _data is null ? PauseBook.Empty : PauseBook.Load(_data, encoding);
             (_pauseBookData, _pauseBookEncoding) = (_data, encoding);
         }
-        return new PauseTabsScreen(tab, _pauseBook, _play.Level, _bindings);
+        return new PauseTabsScreen(tab, _pauseBook, _play.Level, _bindings, _play.PadInUse, openedByInfoKey);
     }
 
     /// <summary>The settings screen on <paramref name="tab"/>; over a story game it shows that game's difficulty.</summary>
@@ -1640,6 +1673,12 @@ public partial class Main : Node3D
             case ExpectPlayingStep:
                 return Expect(_play.Active && !_menu.Open && !_play.Paused && !_play.ScreenOpen,
                     $"not playing (menu {MenuRunScreen()}, paused {_play.Paused}, screen {_play.ScreenOpen})");
+            case ExpectPausedStep:
+                return Expect(_play.Active && _play.Paused, $"the world runs (menu {MenuRunScreen()})");
+            case ExpectNoMenuStep:
+                return Expect(!_menu.Open, $"the screen is {MenuRunScreen()}");
+            case ExpectModalStep:
+                return Expect(_play.ScreenOpen, "no Play screen is up");
             case RestartStep:
                 if (_play.Active) return (false, "Play runs (quit to the main menu first)");
                 // As a fresh start: the slots in memory are dropped and read again from the save root.
@@ -1706,6 +1745,7 @@ public partial class Main : Node3D
         PauseTabsScreen { Tab: PauseTabsScreen.ItemsTab } => (MenuScreenId.PauseItems, 0),
         PauseTabsScreen { Tab: PauseTabsScreen.WeaponsTab } => (MenuScreenId.PauseWeapons, 0),
         PauseTabsScreen { Tab: PauseTabsScreen.DiaryTab } => (MenuScreenId.PauseDiary, 0),
+        PauseTabsScreen { Tab: PauseTabsScreen.MovesTab } => (MenuScreenId.PauseMoves, 0),
         PauseTabsScreen => (MenuScreenId.Help, 0),
         Confirm => (MenuScreenId.Confirm, 0),
         _ => (MenuScreenId.Test, 0),

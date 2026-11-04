@@ -12,7 +12,7 @@ public partial class DebugOverlay : MarginContainer
     private const string FreeCameraHelp = "hold RMB look · WASD move · Q/E down/up · Shift fast · wheel speed\n";
 
     private const string HelpText =
-        "Esc levels · F1 help · F2 wireframe · F3 material mode · F12 screenshot · 1-4 bookmark · Shift+1-4 save bookmark\n" +
+        "Esc levels · F1 moves (play) · Shift+F2 this help · F2 wireframe · F3 material mode · F12 screenshot · 1-4 bookmark · Shift+1-4 save bookmark\n" +
         "F4 characters on/off · F5 labels (free view) · F6 start only · F7 character lighting · F9 collision · Shift+F9 nav grid\n" +
         "Play: WASD move (camera-relative; with a target in front: toward/around/away from it) · F punch · right click kick\n" +
         "left click fire (punch when unarmed) · middle click fire2 · R reload · Q pick up, else holster/draw · E drop\n" +
@@ -64,7 +64,7 @@ public partial class DebugOverlay : MarginContainer
 
     public void ToggleHelp() => _help.Visible = !_help.Visible;
 
-    /// <summary>Shows or folds the key help (a game from the menus starts folded: F1 opens it, the tools being on by default).</summary>
+    /// <summary>Shows or folds the key help (a game from the menus starts folded: Shift+F2 opens it, the tools being on by default).</summary>
     public void SetHelpVisible(bool visible) => _help.Visible = visible;
 
     public override void _Process(double delta)

@@ -18,11 +18,15 @@ expect screen pause-weapons
 press next_tab
 expect screen pause-diary
 press next_tab
+expect screen pause-moves
+press next_tab
 expect screen help
 press next_tab
 expect screen pause-items
 press previous_tab
 expect screen help
+press previous_tab
+expect screen pause-moves
 press previous_tab
 expect screen pause-diary
 press back
@@ -40,6 +44,14 @@ press left
 press right
 press back
 expect screen pause
+choose moves
+expect screen pause-moves
+expect focus row1
+press down
+expect focus row2
+press back
+expect screen pause
+expect focus moves
 choose help
 expect screen help
 expect focus back

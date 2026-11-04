@@ -33,7 +33,7 @@ public static class BootFlow
     public static bool PlaysIntro(ViewerArgs args, bool introSeen) => !args.Batch && !args.NoIntro && !introSeen;
 
     /// <summary>
-    /// The developer tools (the debug overlay, Main's developer keys F1–F9 and 1–4, F11's AI overlay, Shift+F9's
+    /// The developer tools (the debug overlay, Main's developer keys F2–F9 and 1–4, F11's AI overlay, Shift+F9's
     /// navigation grid) are on outside the menus (<c>--dev</c>, <c>--level</c>, every batch check, as before milestone 6)
     /// and in a game from the menus only with the Developer tools setting (<c>[dev] developer_tools</c>, on by default for now).
     /// </summary>

@@ -1,0 +1,69 @@
+# The info screen (F1; hud.md §3.5): our own step file for scripts/menu-check.sh. It stays shut during level 1's opening
+# and on the death screen (a Play screen); in free play the action opens it alone on the list of moves with the world frozen, and
+# the action, Esc (Back) or its Back button close it and Play goes on. Over the pause menu the action does nothing, and on
+# the pages opened from there Back returns to that menu. The key itself is the action's binding, tested in InputBindingsTests.
+expect screen main
+choose new_game
+expect screen slots
+choose slot0
+expect screen new-game
+choose normal
+wait 120                               # the opening: her input is off from tick 1 to 1309
+expect cutscene
+key info
+wait 5
+expect nomenu
+play ../playthroughs/level1.txt until saved 2
+key info                               # a film runs when the save point is reached: still shut
+wait 5
+expect nomenu
+expect cutscene
+key skip
+wait 180                               # the film's skip fades; then she has control
+expect playing
+key info
+expect screen pause-moves
+expect paused
+expect focus row1                      # row 0 is the first group's heading
+press down
+expect focus row2
+wait 10
+key info
+wait 2
+expect nomenu
+expect playing
+key info
+expect screen pause-moves
+press back
+expect playing
+key info
+expect screen pause-moves
+press next_tab
+expect screen help
+key info
+wait 2
+expect playing
+key info
+expect screen pause-moves
+choose back
+expect playing
+pause
+expect screen pause
+key info
+wait 3
+expect screen pause
+choose moves
+expect screen pause-moves
+key info
+wait 3
+expect screen pause-moves
+press back
+expect screen pause
+choose resume
+expect playing
+console lose
+wait 240
+expect modal
+key info
+wait 5
+expect nomenu

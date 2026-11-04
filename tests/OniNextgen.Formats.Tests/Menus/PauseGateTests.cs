@@ -51,4 +51,19 @@ public class PauseGateTests
         Assert.False(PauseGate.PauseOnPadLost(Playing with { Dying = true }, padInUse: true));
         Assert.False(PauseGate.PauseOnPadLost(Playing with { Active = false }, padInUse: true));
     }
+
+    /// <summary>The info screen (F1, hud.md §3.5): as the pause, but never over a cutscene or a skip on offer.</summary>
+    [Fact]
+    public void The_info_screen_opens_only_in_free_play()
+    {
+        Assert.True(PauseGate.CanOpenInfo(Playing));
+        Assert.False(PauseGate.CanOpenInfo(Playing with { Cutscene = true }));
+        Assert.False(PauseGate.CanOpenInfo(Playing with { SkipOffered = true }));
+        Assert.False(PauseGate.CanOpenInfo(Playing with { SkipRunning = true }));
+        Assert.False(PauseGate.CanOpenInfo(Playing with { ScreenOpen = true }));
+        Assert.False(PauseGate.CanOpenInfo(Playing with { Dying = true }));
+        Assert.False(PauseGate.CanOpenInfo(Playing with { Loading = true }));
+        Assert.False(PauseGate.CanOpenInfo(Playing with { Active = false }));
+        Assert.True(PauseGate.CanPause(Playing with { Cutscene = true }));   // the pause menu still may: it freezes the film
+    }
 }

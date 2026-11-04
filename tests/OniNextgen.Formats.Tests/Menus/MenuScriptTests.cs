@@ -74,6 +74,7 @@ public class MenuScriptTests
     [InlineData("press sideways", 1, "unknown command 'sideways'")]
     [InlineData("expect screen nowhere", 1, "unknown screen 'nowhere'")]
     [InlineData("expect weather", 1, "unknown expectation 'weather'")]
+    [InlineData("expect paused now", 1, "unexpected 'now'")]
     [InlineData("wait 0", 1, "bad number '0'")]
     [InlineData("wait soon", 1, "bad number 'soon'")]
     [InlineData("expect slot 4 empty", 1, "bad slot '4'")]
@@ -119,5 +120,16 @@ public class MenuScriptTests
         Assert.Equal("line 2: expect fps 60", MenuScript.Parse("wait 300\nexpect fps 60   # level 1").Describe(new ExpectFpsStep(2, 60)));
         Assert.Contains("bad number '0'", Assert.Throws<FormatException>(() => MenuScript.Parse("expect fps 0")).Message);
         Assert.Contains("expected 'expect fps MINIMUM'", Assert.Throws<FormatException>(() => MenuScript.Parse("expect fps")).Message);
+    }
+
+    /// <summary>The info screen's run (scripts/menu-runs/info-screen.txt): paused, no menu up, a Play screen up.</summary>
+    [Fact]
+    public void Play_state_expectations_parse()
+    {
+        var steps = MenuScript.Parse("expect paused\nexpect nomenu\nexpect modal\nexpect screen pause-moves\n").Steps;
+        Assert.IsType<ExpectPausedStep>(steps[0]);
+        Assert.IsType<ExpectNoMenuStep>(steps[1]);
+        Assert.IsType<ExpectModalStep>(steps[2]);
+        Assert.Equal(MenuScreenId.PauseMoves, Assert.IsType<ExpectScreenStep>(steps[3]).Screen);
     }
 }

@@ -6,14 +6,14 @@ namespace OniNextgen.Game.Menus;
 
 /// <summary>
 /// The pause menu (milestone 6, the ruling "Pause, Esc and Start"): over the frozen, dimmed game, a centred panel with
-/// Resume, Restart from last save point, Objectives, the pages (Items, Weapons, Diary and Help: <see cref="PauseTabsScreen"/>),
+/// Resume, Restart from last save point, Objectives, the pages (Items, Weapons, Diary, Moves and Help: <see cref="PauseTabsScreen"/>),
 /// Settings (disabled until Task 7) and Quit to main menu. Back (Esc, the pad's B) resumes: the page closes the menu; the pad's Start, which opened it, resumes too
 /// (the modern convention; the final review).
 /// </summary>
 public sealed partial class PauseMenu : MenuScreen
 {
     private const float Width = 460, ButtonWidth = 380, ButtonHeight = 46, Step = 54, Top = 84;
-    private static readonly string[] Ids = { "resume", "restart", "objectives", "items", "weapons", "diary", "help", "settings", "quit" };
+    private static readonly string[] Ids = { "resume", "restart", "objectives", "items", "weapons", "diary", "moves", "help", "settings", "quit" };
 
     public PauseMenu()
     {
@@ -32,7 +32,7 @@ public sealed partial class PauseMenu : MenuScreen
 
     private static float PanelTop => (MenuLayout.Height - PanelHeight) / 2;
 
-    public event Action? Resume, RestartFromSave, Objectives, Help, Settings, QuitToMenu, Items, Weapons, Diary;
+    public event Action? Resume, RestartFromSave, Objectives, Help, Settings, QuitToMenu, Items, Weapons, Diary, Moves;
 
     public override bool ShowsBackground => false;
 
@@ -66,6 +66,7 @@ public sealed partial class PauseMenu : MenuScreen
             "items" => Items,
             "weapons" => Weapons,
             "diary" => Diary,
+            "moves" => Moves,
             "help" => Help,
             "settings" => Settings,
             _ => QuitToMenu,

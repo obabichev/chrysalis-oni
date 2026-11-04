@@ -17,7 +17,7 @@ public sealed record ActionInfo(string Action, string LabelKey, bool Required, I
 /// checks see no change; Esc, which also skipped, is the fixed pause/back key now) and the ruling's pad layout (Xbox
 /// names): left stick moves, right stick looks, A jump, B crouch, X punch, Y kick, RT fire, LT alternate fire, RB use,
 /// LB swap, D-pad up hypo, down reload, left drop, right objective, L3 sprint, R3 walk, Back skip; Start is the fixed
-/// pause. The fixed actions (never listed, never rebound) and the reserved keys (Esc, F1–F12 and the fixed keys of Play:
+/// pause. The fixed actions (never listed, never rebound) and the reserved keys (Esc, F2–F12 and the fixed keys of Play:
 /// refused for any action) are here too. The integer codes are Godot's, as GodotSharp 4.7.2 defines <c>Key</c>, <c>MouseButton</c>,
 /// <c>JoyButton</c> and <c>JoyAxis</c> (read from the engine's assembly when this was written; the tests pin them). Pure
 /// C# (no Godot types) so the tests can compile it.
@@ -43,7 +43,7 @@ public static class ActionCatalog
     public const int AxisLeftX = 0, AxisLeftY = 1, AxisRightX = 2, AxisRightY = 3, AxisTriggerLeft = 4, AxisTriggerRight = 5;
 
     /// <summary>Action names milestone 6 adds to the input map (H as an action; the right stick; the fixed pause).</summary>
-    public const string HudHelp = "hud_help", LookLeft = "look_left", LookRight = "look_right", LookUp = "look_up", LookDown = "look_down",
+    public const string Info = "info", HudHelp = "hud_help", LookLeft = "look_left", LookRight = "look_right", LookUp = "look_up", LookDown = "look_down",
         Pause = "pause";
 
     private static InputBinding K(int code) => InputBinding.OfKey(code);
@@ -82,6 +82,7 @@ public static class ActionCatalog
         Act("use", true, K(KeyCtrl), None, B(PadRightShoulder)),
         Act("hypo", false, K(KeyTab), None, B(PadDpadUp)),
         Act("objective", false, K('O'), None, B(PadDpadRight)),
+        Act(Info, false, K(KeyF1), None, None),
         Act(HudHelp, false, K('H'), None, None),
         Act("camera_zoom_in", false, M(MouseWheelUp), None, None),
         Act("camera_zoom_out", false, M(MouseWheelDown), None, None),
@@ -97,13 +98,13 @@ public static class ActionCatalog
     public static ActionInfo? Find(string action) => ByName.GetValueOrDefault(action);
 
     /// <summary>
-    /// Never bound to a rebindable action: Esc (pause and back), F1–F12 (the developer keys, F5 and F10 in the Training
+    /// Never bound to a rebindable action: Esc (pause and back), F2–F12 (the developer keys, F5 and F10 in the Training
     /// Room, F12's screenshot), and the fixed keys that still act in a game from the menus (the final review): L (the
     /// labels), backquote (the script console), the Training Room's B, G, X, [, ], P, − and = (the weapon rack and the
     /// sparring keys), and 1–4 (the bookmarks, with the Developer tools setting).
     /// </summary>
     public static IReadOnlySet<int> ReservedKeys { get; } = new HashSet<int>(new[] { KeyEscape }
-        .Concat(Enumerable.Range(KeyF1, KeyF12 - KeyF1 + 1))
+        .Concat(Enumerable.Range(KeyF1 + 1, KeyF12 - KeyF1))
         .Concat(new[] { KeyL, KeyQuoteleft, KeyB, KeyG, KeyX, KeyP, KeyBracketLeft, KeyBracketRight, KeyMinus, KeyEqual })
         .Concat(Enumerable.Range(Key1, Key4 - Key1 + 1)));
 
@@ -113,7 +114,7 @@ public static class ActionCatalog
     /// </summary>
     public static IReadOnlyList<string> FixedActions { get; } = new[]
     {
-        "respawn", "weapon_rack", "spar_spawn", "spar_clear", "spar_previous", "spar_next", "spar_passive", "spar_calmer", "spar_fiercer",
+        "respawn", "test_heal", "weapon_rack", "spar_spawn", "spar_clear", "spar_previous", "spar_next", "spar_passive", "spar_calmer", "spar_fiercer",
         "labels", "script_console", Pause,
     };
 }
