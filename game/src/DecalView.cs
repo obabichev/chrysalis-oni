@@ -122,6 +122,7 @@ public sealed class DecalView
                 colours[i] = new Color(c.X, c.Y, c.Z, c.W);
             }
             var arrays = new Godot.Collections.Array();
+            using var release = GodotPin.Scope(arrays);
             arrays.Resize((int)Mesh.ArrayType.Max);
             arrays[(int)Mesh.ArrayType.Vertex] = positions;
             arrays[(int)Mesh.ArrayType.TexUV] = uvs;
