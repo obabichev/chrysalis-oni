@@ -202,14 +202,16 @@ public sealed class Scenery : ILevelSystem, IEnvironmentDamage
 
     public void Damage(PieceKey piece, Vector3 point, Vector3 direction) => Break(piece, null);
 
-    public void Blast(Vector3 center, float radius)
+    public bool IsShown(PieceKey piece) => _pieces.Visible(piece);
+
+    public void Blast(Vector3 center, float radius, float? push = null)
     {
         foreach (var key in _pieces.Pieces.Glass)
         {
             if (!Intact(key) || !_glass.TryGetValue(key, out var t)) continue;
             float distance = float.PositiveInfinity;
             for (int i = 0; i + 2 < t.Length; i += 3) distance = MathF.Min(distance, Geometry.PointTriangle(center, t[i], t[i + 1], t[i + 2]));
-            if (distance <= radius) Break(key, center);
+            if (distance <= radius) Break(key, center, push);
         }
     }
 
@@ -345,9 +347,10 @@ public sealed class Scenery : ILevelSystem, IEnvironmentDamage
     /// <summary>
     /// R-Glass: the pane hides and lets everything through, and <c>glass_shard</c> particles fly from its area: cells of
     /// <see cref="ShardCell"/> units, <see cref="ShardsPerCell"/> shards each at random points, oriented with the pane,
-    /// each with a small random velocity; a blast also pushes them off the pane, away from its side.
+    /// each with a small random velocity; a blast also pushes them off the pane, away from its side, and a GlassCharge
+    /// with a <paramref name="push"/> blows them away from its centre at that speed (0: as if shot).
     /// </summary>
-    private void Break(PieceKey piece, Vector3? blast)
+    private void Break(PieceKey piece, Vector3? blast, float? push = null)
     {
         if (!Intact(piece)) return;
         _pieces.Set(piece, PieceHide.Broken, true);
@@ -373,7 +376,11 @@ public sealed class Scenery : ILevelSystem, IEnvironmentDamage
             float u = (cx + random.NextSingle()) / cellsX, v = (cz + random.NextSingle()) / cellsZ;
             var at = p0 + sideX * u + sideZ * v;
             var velocity = RandomUnit(random) * (ShardSpeed * random.NextSingle());
-            if (blast is not null) velocity += normal * BlastPush;
+            if (blast is { } from)
+            {
+                if (push is not { } speed) velocity += normal * BlastPush;
+                else if (speed > 0 && Vector3.DistanceSquared(at, from) > 1e-6f) velocity += Vector3.Normalize(at - from) * speed;
+            }
             particles.Create(shard, at, orientation, velocity, owner: null);
         }
     }

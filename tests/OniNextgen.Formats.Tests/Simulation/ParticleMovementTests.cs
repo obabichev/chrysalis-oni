@@ -153,3 +153,115 @@ public sealed class Vector3Comparer(float tolerance) : IEqualityComparer<Vector3
     public bool Equals(Vector3 a, Vector3 b) => Vector3.Distance(a, b) <= tolerance;
     public int GetHashCode(Vector3 v) => 0;
 }
+
+/// <summary>The actions only environment and effect classes use (particles.md §3.1: R-Drift, R-SpiralTangent, R-AttractGravity).</summary>
+public class ParticleEnvironmentActionTests
+{
+    private static Vector3 Near(Vector3 v) => new(MathF.Round(v.X, 3), MathF.Round(v.Y, 3), MathF.Round(v.Z, 3));
+
+    [Fact]
+    public void RotateZ_spins_about_the_local_Z()
+    {
+        var world = World(New("spin").On(E.Update, A.RotateZ, I(0), F(90 * 60), I(0)).Build());
+        var p = world.Spawn("spin", forward: Vector3.UnitY);
+        var up = p.Up;
+        world.Run(1);
+        Assert.Equal(Near(up), Near(p.Up));          // Z stays
+        Assert.Equal(0, Vector3.Dot(p.Forward, Vector3.UnitY), 3);   // Y turned a quarter
+    }
+
+    [Fact]
+    public void MoveDrift_accelerates_along_its_direction_to_MaxSpeed_and_damps_the_rest()
+    {
+        // Steam: Acceleration 0.6 and MaxSpeed 12 (u/s), DirY 10 (not a unit vector), world space.
+        var steam = New("steam").Life(10).On(E.Update, A.MoveDrift, F(0.6f), F(12), F(30), F(0), F(10), F(0), I(1)).Build();
+        var world = World(steam);
+        var p = world.Spawn("steam", velocity: new Vector3(1, 0, 0));
+        world.Run(1);
+        Assert.Equal(0.01f, p.Velocity.Y, 4);       // 0.6 u/s more in a tick, in u/tick
+        Assert.Equal(0.5f, p.Velocity.X, 3);        // 30 per second: half in a tick
+        world.Run(100);
+        Assert.Equal(0.2f, p.Velocity.Y, 3);        // 12 u/s and no more
+        Assert.Equal(0, p.Velocity.X, 3);
+    }
+
+    [Fact]
+    public void MoveDrift_with_no_MaxSpeed_keeps_accelerating_and_keeps_a_faster_speed()
+    {
+        var world = World(New("free").Life(10).On(E.Update, A.MoveDrift, F(60), F(0), F(0), F(0), F(1), F(0), I(1)).Build(),
+            New("slowed").Life(10).On(E.Update, A.MoveDrift, F(60), F(60), F(0), F(0), F(1), F(0), I(1)).Build());
+        var free = world.Spawn("free");
+        var fast = world.Spawn("slowed", velocity: new Vector3(0, 5, 0));
+        world.Run(10);
+        Assert.Equal(10, free.Velocity.Y, 3);
+        Assert.Equal(5, fast.Velocity.Y, 3);        // above MaxSpeed already: the drift does not brake it
+    }
+
+    [Fact]
+    public void MoveDrift_in_local_space_follows_the_frame()
+    {
+        var world = World(New("local").Life(10).On(E.Update, A.MoveDrift, F(60), F(0), F(0), F(0), F(1), F(0), I(0)).Build());
+        var p = world.Spawn("local", forward: Vector3.UnitX);
+        world.Run(1);
+        Assert.Equal(1, p.Velocity.X, 3);
+    }
+
+    [Fact]
+    public void KillBeyondPoint_kills_past_the_value_on_its_axis_and_side()
+    {
+        var snow = New("snow").Life(100).On(E.Update, A.MoveLine).On(E.Update, A.KillBeyondPoint, I(3), F(45)).Build();
+        var up = New("up").Life(100).On(E.Update, A.MoveLine).On(E.Update, A.KillBeyondPoint, I(4), F(5)).Build();
+        var world = World(snow, up);
+        var flake = world.Spawn("snow", new Vector3(0, 50, 0), velocity: new Vector3(0, -1, 0));
+        var other = world.Spawn("up", velocity: new Vector3(0, 0, 1));
+        world.Run(4);
+        Assert.True(flake.Alive);
+        Assert.True(other.Alive);
+        world.Run(2);
+        Assert.False(flake.Alive);                  // below y 45 (−Y)
+        Assert.False(other.Alive);                  // past z 5 (+Z)
+    }
+
+    [Fact]
+    public void SpiralTangent_pushes_sideways_and_advances_theta()
+    {
+        // env_snow_p01: Theta a variable, Radius and RotateSpeed inputs; pushed 60 u/s = 1 unit a tick.
+        var snow = New("snow").Life(100).Var("theta", F(0))
+            .On(E.Update, A.SpiralTangent, V("theta"), F(60), F(90 * 60)).Build();
+        var world = World(snow);
+        var p = world.Spawn("snow", forward: Vector3.UnitZ);
+        world.Run(1);
+        Assert.Equal(90, p.Float("theta"), 2);
+        Assert.Equal(1, p.Position.Length(), 3);
+    }
+
+    [Fact]
+    public void AttractGravity_pulls_harder_when_near_and_a_negative_one_repels()
+    {
+        var pull = New("pull").Life(100).On(E.Update, A.AttractGravity, F(100), F(0), I(0)).Build();
+        var push = New("push").Life(100).On(E.Update, A.AttractGravity, F(-100), F(0.5f), I(1)).Build();
+        var d = new CombatDriver(particles: Library(pull, push));
+        var target = d.Add(Vector3.Zero, 0);
+        var chest = target.HitSpheres()[(int)Bone.Chest].Center;
+
+        var far = d.World.Spawn("pull", chest + new Vector3(20, 0, 0));
+        var near = d.World.Spawn("pull", chest + new Vector3(10, 0, 0));
+        var away = d.World.Spawn("push", chest + new Vector3(1, 5, 0));
+        far.Attractor = near.Attractor = away.Attractor = target;
+        d.World.Run(1);
+        chest = target.HitSpheres()[(int)Bone.Chest].Center;
+        Assert.Equal(-0.25f, far.Velocity.X, 2);     // 100 / 20²
+        Assert.Equal(-1f, near.Velocity.X, 2);       // 100 / 10²
+        Assert.Equal(0.5f, away.Velocity.X, 2);      // capped; height ignored
+        Assert.Equal(0, away.Velocity.Y, 3);
+    }
+
+    [Fact]
+    public void SetTextureTick_keeps_its_tick()
+    {
+        var world = World(New("flash").On(E.Update, A.SetTextureTick, F(7)).Build());
+        var p = world.Spawn("flash");
+        world.Run(1);
+        Assert.Equal(7, p.TextureTick);
+    }
+}

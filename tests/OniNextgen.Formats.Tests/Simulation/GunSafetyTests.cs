@@ -85,7 +85,7 @@ public class GunSafetyTests
     {
         public bool IsBreakable(PieceKey piece) => piece == pane;
         public void Damage(PieceKey piece, Vector3 point, Vector3 direction) { }
-        public void Blast(Vector3 center, float radius) { }
+        public void Blast(Vector3 center, float radius, float? push = null) { }
     }
 
     [Fact]

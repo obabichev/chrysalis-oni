@@ -90,6 +90,9 @@ public readonly struct ParticleInput
         _ => 0xFFFFFFFF,
     };
 
+    /// <summary>The value at <paramref name="t"/> (0..1) of a uniform range, else <see cref="Peek"/>: one fixed look per particle, without a draw.</summary>
+    public float At(Particle particle, float t) => _kind == ParticleValueKind.FloatRandom ? _a + (_b - _a) * t : Peek(particle);
+
     /// <summary>The value for drawing: like <see cref="Read"/> but random kinds give their mean (drawing never draws numbers).</summary>
     public float Peek(Particle particle) => _kind switch
     {
@@ -98,6 +101,12 @@ public readonly struct ParticleInput
         ParticleValueKind.Float or ParticleValueKind.Int32 or ParticleValueKind.TimeCycle or ParticleValueKind.FloatBellCurve => _a,
         _ => 0,
     };
+
+    /// <summary>Sets the float variable this value reads (SpiralTangent's Theta); a constant value keeps its value.</summary>
+    internal void WriteFloat(Particle particle, float value)
+    {
+        if (_kind == ParticleValueKind.Variable && _variable >= 0) particle.Floats[_variable] = value;
+    }
 
     /// <summary>Sets the colour variable this value reads (R-HealthFlash, InheritTint); a constant value keeps its colour.</summary>
     internal void WriteColor(Particle particle, uint colour)
@@ -206,6 +215,10 @@ public sealed class ParticleClass
             [ParticleActionType.RandomSwirl] = new[] { ParticleUnit.AngularRate, ParticleUnit.AngularRate, ParticleUnit.Speed },
             [ParticleActionType.SuperBallTrigger] = new[] { ParticleUnit.None, ParticleUnit.Time },
             [ParticleActionType.GlassCharge] = new[] { ParticleUnit.Speed, ParticleUnit.None },
+            // R-Drift: Acceleration is what the speed gains per tick in u/s (steam: 0.6 to 12 u/s in a 1 s life), as R-Spring's rates.
+            [ParticleActionType.MoveDrift] = new[] { ParticleUnit.Speed, ParticleUnit.Speed, ParticleUnit.Rate },
+            // Theta stays in degrees like MoveSpiral's; Radius is pushed per second (R-SpiralTangent).
+            [ParticleActionType.SpiralTangent] = new[] { ParticleUnit.None, ParticleUnit.Speed, ParticleUnit.Rate },
         };
 
     internal ParticleClass(ParticleClassRecord data)
@@ -224,6 +237,7 @@ public sealed class ParticleClass
         Tint = Input(data.Tint, ParticleUnit.None);
         XOffset = Input(data.XOffset, ParticleUnit.None);
         XShorten = Input(data.XShorten, ParticleUnit.None);
+        LensFlareDistance = Input(data.LensFlareDistance, ParticleUnit.None);
         AttractorDistance = Input(data.Attractor.MaxDistance, ParticleUnit.None);
         AttractorAngle = Input(data.Attractor.MaxAngle, ParticleUnit.Angle);
         AttractorAngleSelectMin = Input(data.Attractor.AngleSelectMin, ParticleUnit.Angle);
@@ -283,6 +297,10 @@ public sealed class ParticleClass
     internal ParticleInput Tint { get; }
     internal ParticleInput XOffset { get; }
     internal ParticleInput XShorten { get; }
+    internal ParticleInput LensFlareDistance { get; }
+
+    /// <summary>Drawn only while it can be seen (flags2 LensFlare, R-Flare).</summary>
+    public bool IsLensFlare => (Data.Flags2 & ParticleFlags2.LensFlare) != 0;
 
     /// <summary>The attractor block's MaxDistance (units), MaxAngle and AngleSelectMin (radians).</summary>
     internal ParticleInput AttractorDistance { get; }

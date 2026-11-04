@@ -65,6 +65,16 @@ public partial class PlayMode : Node3D
     private WeaponAssets _weaponAssets = new(Armory.Empty);
     private ParticleView? _particles;
     private DecalView? _decals;
+
+    /// <summary>An unsupported particle action is logged once per action, not once per level.</summary>
+    private static readonly HashSet<string> LoggedParticleWarnings = new();
+
+    /// <summary>--impact-storm: shots a second from the player, for the decal budget's measurements (<see cref="ImpactStorm"/>).</summary>
+    public int ImpactStormRate { get; set; }
+
+    private ImpactStorm? _storm;
+    private int _stormFrames;
+    private double _stormDecalMs;
     private LevelObjectsView? _objects;
     private Node3D? _corpses;
     private SoundPlayer _sound = null!;
@@ -397,7 +407,9 @@ public partial class PlayMode : Node3D
         if (options.Trace) _levelWorld.DebugPrinted += line => GD.Print($"dprint {line}");
         _world = _levelWorld.Combat;
         _rack = new WeaponRack();
-        _particles = new ParticleView(_world.Particles, _weaponAssets, this);
+        _particles = new ParticleView(_world.Particles, _weaponAssets, this, _collision);
+        foreach (string warning in (data.Particles ?? Armory.Particles).Warnings)
+            if (warning.StartsWith("particle action", StringComparison.Ordinal) && LoggedParticleWarnings.Add(warning)) GD.Print(warning);
         // Every texture and mesh uploaded now, not on the first shot: the level's classes (the armory's and its
         // environment particles').
         _particles.Prewarm((data.Particles ?? Armory.Particles).Classes);
@@ -947,6 +959,8 @@ public partial class PlayMode : Node3D
     /// </summary>
     private void AfterTicks()
     {
+        if (ImpactStormRate > 0 && _world is not null && _player is not null)
+            (_storm ??= new ImpactStorm(_world, _player, ImpactStormRate)).Fire();
         var world = _levelWorld!;
         _objects?.AfterTick();
         _sound.AfterTick();
@@ -1235,6 +1249,21 @@ public partial class PlayMode : Node3D
         }
     }
 
+    /// <summary>A line a second during an --impact-storm: what the frame rate was measured with.</summary>
+    private void ReportStorm()
+    {
+        if (_storm is null || _world is null || ++_stormFrames % 60 != 0) return;
+        var particles = _world.Particles;
+        GD.Print($"storm: frame {_stormFrames} fps {Engine.GetFramesPerSecond():0} particles {particles.Particles.Count} dropped {particles.Dropped} " +
+                 $"drawn {_particles?.Drawn ?? 0} calls {_particles?.DrawCalls ?? 0} flare rays {_particles?.FlareTests ?? 0} " +
+                 $"impact decals {_decals?.ImpactsShown ?? 0} ({_decals?.ImpactTriangles ?? 0} triangles) of {particles.ImpactDecals.Count}, worst decal sync {_stormDecalMs:0.00} ms");
+        _stormDecalMs = 0;
+        GD.Print($"storm: process {Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000:0.0} ms, physics {Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000:0.0} ms, " +
+                 $"objects {Performance.GetMonitor(Performance.Monitor.RenderTotalObjectsInFrame):0}, primitives {Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame):0}, " +
+                 $"calls {Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame):0}; top " + string.Join(", ",
+                     particles.Particles.GroupBy(p => p.Class.Name).OrderByDescending(g => g.Count()).Take(6).Select(g => $"{g.Key} {g.Count()}")));
+    }
+
     private void Render(float alpha, double delta)
     {
         var p = _player!;
@@ -1245,8 +1274,11 @@ public partial class PlayMode : Node3D
             // A wall right behind her pulls the camera into her body: hide her rather than show her insides.
             view.Render(alpha, delta, camera, view.Fighter != p || directed || _camera.ArmLength >= HideWithin);
         RenderItems(alpha);
-        if (camera is not null) _particles?.Render(alpha, camera);
+        if (camera is not null) _particles?.Render(alpha, camera, delta);
+        long decalStart = System.Diagnostics.Stopwatch.GetTimestamp();
         _decals?.Sync();
+        _stormDecalMs = Math.Max(_stormDecalMs, System.Diagnostics.Stopwatch.GetElapsedTime(decalStart).TotalMilliseconds);
+        ReportStorm();
         _objects?.Sync(alpha);
         _camera.Aiming = p.Armed && p.Alive;   // R-ShoulderCam: over the shoulder while a weapon is drawn
         // R-Focus: the camera follows the camera star (chr_focus), Konoko unless a script chose another.

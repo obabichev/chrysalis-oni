@@ -16,8 +16,15 @@ public interface IEnvironmentDamage
     /// <summary>DamageEnvironment: a particle hit the piece at <paramref name="point"/> flying along <paramref name="direction"/>.</summary>
     void Damage(PieceKey piece, Vector3 point, Vector3 direction);
 
-    /// <summary>A blast with environment damage (DamageBlast, GlassCharge): every breakable pane the sphere touches.</summary>
-    void Blast(Vector3 center, float radius);
+    /// <summary>
+    /// A blast with environment damage: every breakable pane the sphere touches. Null <paramref name="push"/> (DamageBlast):
+    /// the shards are pushed off the pane; GlassCharge gives its BlastVelocity (units per tick): 0 shatters as if shot,
+    /// otherwise the shards are blown away from <paramref name="center"/> at that speed.
+    /// </summary>
+    void Blast(Vector3 center, float radius, float? push = null);
+
+    /// <summary>Whether a switchable piece is drawn now (an impact decal on it goes when it is not, R-ImpactDecal).</summary>
+    bool IsShown(PieceKey piece) => true;
 }
 
 /// <summary>
@@ -36,7 +43,7 @@ public sealed class ParticleWorld
     /// <summary>Lifetimes converted from seconds are not exact (0.1 s = 6.0000001 ticks): this little left counts as none.</summary>
     private const float LifeEpsilon = 1e-3f;
 
-    private readonly List<Particle> _particles = new(), _withAiRadius = new();
+    private readonly List<Particle> _particles = new(), _withAiRadius = new(), _impactDecals = new();
     private readonly List<string> _warnings;
     private int _live, _depth, _nextId = 1;
     private bool _stepping, _stopList;
@@ -61,6 +68,9 @@ public sealed class ParticleWorld
     /// asks about every tick (R-Dodge), among the far more numerous effects.
     /// </summary>
     public IReadOnlyList<Particle> WithAiRadius => _withAiRadius;
+
+    /// <summary>The live decals impacts left, oldest first (R-ImpactDecal).</summary>
+    public IReadOnlyList<Particle> ImpactDecals => _impactDecals;
 
     /// <summary>Creations refused by the particle cap (R-ParticleCap).</summary>
     public int Dropped { get; private set; }
@@ -131,6 +141,47 @@ public sealed class ParticleWorld
         return p.Alive ? p : null;
     }
 
+    /// <summary>
+    /// R-ImpactDecal: a decal an impact leaves. Once its class has MaxDecals (0: no limit) that are not fading, the oldest
+    /// of them fades over the class's DecalFadeFrames; and at <see cref="CombatSettings.MaxImpactDecals"/> live impact
+    /// decals of all classes the oldest goes at once (a fade of 6000 frames must not pile up under steady fire).
+    /// </summary>
+    internal Particle? CreateImpactDecal(ParticleClass cls, Vector3 position, Quaternion orientation, Particle? parent, PieceKey? piece)
+    {
+        int limit = cls.Data.MaxDecals, held = 0, alive = 0;
+        Particle? oldest = null, oldestOfAll = null;
+        foreach (var d in _impactDecals)
+        {
+            if (!d.Alive) continue;
+            alive++;
+            oldestOfAll ??= d;
+            if (d.Class != cls || d.Fading) continue;
+            oldest ??= d;
+            held++;
+        }
+        if (limit > 0 && held >= limit && oldest is not null) FadeDecal(oldest);
+        if (alive >= Math.Max(1, Settings.MaxImpactDecals) && oldestOfAll is not null) Kill(oldestOfAll, raiseDie: false);
+        var decal = Create(cls, position, orientation, Vector3.Zero, null, null, slot: false, parent: parent);
+        if (decal is null) return null;
+        decal.IsImpactDecal = true;
+        decal.DecalPiece = piece;
+        _impactDecals.Add(decal);
+        return decal;
+    }
+
+    private void FadeDecal(Particle decal)
+    {
+        int frames = decal.Class.Data.DecalFadeFrames;
+        if (frames <= 0)
+        {
+            Kill(decal, raiseDie: false);
+            return;
+        }
+        decal.Fading = true;
+        decal.FadeTicks = frames;
+        decal.LifeLeft = frames;
+    }
+
     /// <summary>Runs the particle's list for <paramref name="e"/> (nothing when it has none or is dead).</summary>
     public void Send(Particle particle, ParticleEvent e)
     {
@@ -189,6 +240,7 @@ public sealed class ParticleWorld
         {
             _particles.Remove(particle);
             _withAiRadius.Remove(particle);
+            _impactDecals.Remove(particle);
         }
     }
 
@@ -213,6 +265,19 @@ public sealed class ParticleWorld
             c.Rotation.Peek(p), alpha, c.Tint.PeekColor(p), c.XOffset.Peek(p), c.XShorten.Peek(p), link);
     }
 
+    /// <summary>
+    /// How an impact decal looks: half its rectangle's side (Scale) and its alpha, each fixed per decal inside the class's
+    /// random range from its id (drawing never draws numbers; the fade included), and its tint.
+    /// </summary>
+    public (float HalfSize, float Alpha, uint Tint) DecalLook(Particle p)
+    {
+        uint hash = (uint)p.Id * 2654435761u;
+        float a = (hash >> 16) / 65536f, b = (hash & 0xFFFF) / 65536f;
+        float alpha = p.Class.Alpha.At(p, b);
+        if (p.Fading && p.FadeTicks > 0) alpha *= Math.Clamp(p.LifeLeft / p.FadeTicks, 0, 1);
+        return (p.Class.Scale.At(p, a), alpha, p.Class.Tint.PeekColor(p));
+    }
+
     /// <summary>The fighter left the world: its particles keep flying with no damage owner, and nothing homes on it any more.</summary>
     public void ForgetOwner(Fighter fighter)
     {
@@ -231,6 +296,7 @@ public sealed class ParticleWorld
         foreach (var p in _particles) p.Alive = false;
         _particles.Clear();
         _withAiRadius.Clear();
+        _impactDecals.Clear();
         _live = 0;
     }
 
@@ -252,9 +318,13 @@ public sealed class ParticleWorld
         int count = _particles.Count;
         for (int i = 0; i < count; i++)
             if (_particles[i].Alive) StepParticle(_particles[i]);
+        if (Environment is { } environment)
+            foreach (var d in _impactDecals)
+                if (d.DecalPiece is { } piece && d.Alive && !environment.IsShown(piece)) Kill(d, raiseDie: false);
         _stepping = false;
         _particles.RemoveAll(p => !p.Alive);
         _withAiRadius.RemoveAll(p => !p.Alive);
+        _impactDecals.RemoveAll(p => !p.Alive);
     }
 
     private void StepParticle(Particle p)
@@ -292,6 +362,11 @@ public sealed class ParticleWorld
         if (p.Fading)
         {
             Kill(p, raiseDie: false);
+            return;
+        }
+        if (p.IsImpactDecal)
+        {
+            FadeDecal(p);   // R-ImpactDecal: a decal with a lifetime (d__BULLETMBO's glow) fades when it ends
             return;
         }
         p.LifeSet = false;

@@ -129,6 +129,7 @@ public class MeleeEffectsRealDataTests
         Assert.False(hit.Victim.Alive);
         Assert.EndsWith("_Killed", MeleeImpacts.Choose(hit)!.Value.Impact);
         Assert.Contains("h2h_ko_e01", classes);
+        Assert.Contains("h2h_snap_e01", classes);   // the ONCP entry for a killing impact
     }
 
     /// <summary>The colours of the shards a hit's health flash threw (h2h_flash_p03, R-HealthFlash), a few ticks after it.</summary>

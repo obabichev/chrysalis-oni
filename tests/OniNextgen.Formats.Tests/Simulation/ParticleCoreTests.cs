@@ -203,12 +203,12 @@ public class ParticleCoreTests
     [Fact]
     public void Unknown_reached_action_fails_at_load_naming_class_and_action()
     {
-        var drifting = New("drifter").On(E.Update, A.MoveDrift, F(1)).Build();
+        var drifting = New("drifter").On(E.Update, A.FloatAbovePlayer).Build();
         var records = new Dictionary<string, ParticleClassRecord> { ["drifter"] = drifting, ["fine"] = New("fine").Build() };
 
         var error = Assert.Throws<NotSupportedException>(() => ParticleLibrary.Load(records, new[] { "drifter" }));
         Assert.Contains("drifter", error.Message);
-        Assert.Contains("MoveDrift", error.Message);
+        Assert.Contains("FloatAbovePlayer", error.Message);
         Assert.NotNull(ParticleLibrary.Load(records, new[] { "fine" }).Find("fine"));   // not reached: no error
     }
 
