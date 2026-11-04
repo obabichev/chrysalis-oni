@@ -113,7 +113,7 @@ public static class ActionCatalog
     /// </summary>
     public static IReadOnlyList<string> FixedActions { get; } = new[]
     {
-        "respawn", "weapon_rack", "spar_spawn", "spar_clear", "spar_previous", "spar_next", "spar_passive", "spar_calmer", "spar_fiercer",
+        "respawn", "test_heal", "weapon_rack", "spar_spawn", "spar_clear", "spar_previous", "spar_next", "spar_passive", "spar_calmer", "spar_fiercer",
         "labels", "script_console", Pause,
     };
 }
