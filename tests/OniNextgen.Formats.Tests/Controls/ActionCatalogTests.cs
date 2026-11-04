@@ -24,7 +24,7 @@ public class ActionCatalogTests
     {
         var actions = ActionCatalog.Rebindable.Select(a => a.Action).ToList();
         Assert.Equal(actions.Distinct().Count(), actions.Count);
-        Assert.Equal(26, actions.Count);
+        Assert.Equal(27, actions.Count);
         var keyboard = ActionCatalog.Rebindable.SelectMany(a => new[] { a.Primary, a.Secondary }).Where(b => !b.IsNone).ToList();
         var pad = ActionCatalog.Rebindable.Select(a => a.Pad).Where(b => !b.IsNone).ToList();
         Assert.Equal(keyboard.Distinct().Count(), keyboard.Count);
@@ -156,7 +156,7 @@ public class ActionCatalogTests
 
     /// <summary>
     /// The fixed keys that still act in a game from the menus (L, backquote; the Training Room's B, G, X, [ ], P, − =;
-    /// 1–4 with the Developer tools setting) are reserved like Esc and F1–F12: no rebindable action takes them.
+    /// 1–4 with the Developer tools setting) are reserved like Esc and F2–F12: no rebindable action takes them.
     /// </summary>
     [Fact]
     public void Fixed_keys_live_in_menu_games_are_reserved()

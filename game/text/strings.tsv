@@ -52,9 +52,11 @@ pause.objectives	Objectives	Задание
 pause.items	Items	Предметы
 pause.weapons	Weapons	Оружие
 pause.diary	Diary	Дневник
+pause.moves	Moves	Приёмы
 pause.help	Help	Справка
 pause.tabs.hint	Tab, Shift+Tab or LB, RB: switch pages · Left, Right or the wheel: scroll the text	Tab, Shift+Tab или LB, RB: страницы · Влево, вправо или колесо: прокрутка текста
 pause.tabs.hint_help	Tab, Shift+Tab or LB, RB: switch pages · Change the bindings in Settings, Controls	Tab, Shift+Tab или LB, RB: страницы · Клавиши меняются в Настройках, вкладка Управление
+pause.tabs.hint_moves	Tab, Shift+Tab or LB, RB: switch pages · Keys follow your bindings in Settings, Controls · {0}: close	Tab, Shift+Tab или LB, RB: страницы · Клавиши берутся из Настроек, раздел «Управление» · {0}: закрыть
 pause.tabs.no_items	She carries no items.	У неё нет предметов.
 pause.tabs.no_weapon	She carries no weapon.	У неё нет оружия.
 pause.tabs.no_diary	Nothing in the diary yet.	В дневнике пока пусто.
@@ -89,6 +91,9 @@ input.ctrl	Ctrl	Ctrl
 input.tab	Tab	Tab
 input.enter	Enter	Enter
 input.esc	Esc	Esc
+input.short.mouse_left	LMB	ЛКМ
+input.short.mouse_right	RMB	ПКМ
+input.short.mouse_middle	MMB	СКМ
 input.mouse_left	Left mouse button	Левая кнопка мыши
 input.mouse_right	Right mouse button	Правая кнопка мыши
 input.mouse_middle	Middle mouse button	Средняя кнопка мыши
@@ -241,6 +246,7 @@ action.drop_weapon	Drop weapon	Бросить оружие
 action.use	Use	Использовать
 action.hypo	Hypo	Аптечка
 action.objective	Objective	Задание
+action.info	Moves and info	Приёмы и справка
 action.hud_help	HUD help	Подсказки интерфейса
 action.camera_zoom_in	Camera closer	Камера ближе
 action.camera_zoom_out	Camera farther	Камера дальше
@@ -294,3 +300,118 @@ sparring.aggression	Aggression	Агрессия
 sparring.spawn	Spawn (G)	Вызвать (G)
 sparring.clear	Clear (X)	Убрать (X)
 sparring.close	F10 closes	F10 — закрыть
+
+# The info screen's list of moves (hud.md §3.5): our own names and notes; the keys are filled in from the player's bindings.
+move.section.combos	Combos	Комбинации
+move.section.specials	Special moves	Особые приёмы
+move.section.standing	Standing	Стоя
+move.section.crouched	Crouched	В приседе
+move.section.running	Running	На бегу
+move.section.air	In the air	В воздухе
+move.section.gettingup	Lying on the floor	Лёжа на полу
+move.section.throws	Throws and disarms	Броски и разоружение
+move.section.escapes	Escapes	Уходы
+move.section.defence	Defence	Защита
+move.word.release	release	отпустить
+move.word.no_keys	no keys	без клавиш
+move.word.unbound	(not bound)	(не назначено)
+move.punch_punch_punch.name	Three-punch combo	Три удара рукой
+move.punch_punch_punch.note	Press each punch before the last one ends. The third knocks down.	Каждый следующий удар нажимайте до конца предыдущего. Третий сбивает с ног.
+move.punch_punch_kick.name	Two punches and a heavy kick	Два удара рукой и тяжёлый ногой
+move.punch_punch_kick.note	Slow to come out and hard to recover from, but among her hardest hits.	Выходит медленно, и восстановиться после него трудно, зато это один из самых сильных её ударов.
+move.kick_kick_kick.name	Three-kick combo	Три удара ногой
+move.kick_kick_kick.note	Press each kick before the last one ends. The third knocks down.	Каждый следующий удар нажимайте до конца предыдущего. Третий сбивает с ног.
+move.kick_kick_forward_kick.name	Two kicks and an unblockable	Два удара ногой и неблокируемый
+move.kick_kick_forward_kick.note	The last kick cannot be blocked, and she cannot be hurt while it starts.	Последний удар нельзя заблокировать, а пока он начинается, она неуязвима.
+move.back_forward_kick.name	Back step, then kick	Шаг назад, затем удар ногой
+move.back_forward_kick.note	Tap back, then quickly forward with the kick, within her first step back.	Коротко нажмите назад, затем сразу вперёд с ударом ногой, пока идёт первый шаг назад.
+move.side_forward_kick.name	Side step, then kick	Шаг в сторону, затем удар ногой
+move.side_forward_kick.note	Tap a side, then quickly forward with the kick. She cannot be hurt during the first part.	Коротко нажмите в сторону, затем сразу вперёд с ударом ногой. В начале приёма она неуязвима.
+move.rising_kick.name	Spinning kick from a crouch	Удар ногой с разворота из приседа
+move.rising_kick.note	Crouch, let go, and kick while she is standing up. Part of it cannot be blocked.	Присядьте, отпустите и ударьте ногой, пока она встаёт. Часть удара нельзя заблокировать.
+move.rising_punch.name	Two-part punch from a crouch	Двойной удар рукой из приседа
+move.rising_punch.note	Crouch, let go, and punch while she is standing up. It hits twice, and she cannot be hurt early on.	Присядьте, отпустите и ударьте рукой, пока она встаёт. Бьёт дважды, в начале она неуязвима.
+move.punch.name	Punch	Удар рукой
+move.punch.note	With no gun in hand, the fire button punches too.	Без оружия в руках кнопка огня тоже бьёт рукой.
+move.kick.name	Kick	Удар ногой
+move.kick.note	Starts the kick combos.	С него начинаются комбинации ударов ногой.
+move.forward_punch.name	Forward punch	Удар рукой вперёд
+move.forward_punch.note	Knocks down. Next to someone, the same keys throw instead.	Сбивает с ног. Рядом с противником эти же клавиши дают бросок.
+move.forward_kick.name	Forward kick	Удар ногой вперёд
+move.forward_kick.note	Next to someone, the same keys throw instead.	Рядом с противником эти же клавиши дают бросок.
+move.back_punch.name	Backward punch	Удар рукой назад
+move.back_punch.note	Hits someone behind her and knocks down.	Бьёт того, кто позади, и сбивает с ног.
+move.back_kick.name	Backward kick	Удар ногой назад
+move.back_kick.note	Hits someone behind her and knocks down.	Бьёт того, кто позади, и сбивает с ног.
+move.side_punch.name	Side punch	Удар рукой в сторону
+move.side_punch.note	Knocks down. She keeps her facing.	Сбивает с ног. Она не разворачивается.
+move.side_kick.name	Side kick	Удар ногой в сторону
+move.side_kick.note	Knocks down. She keeps her facing.	Сбивает с ног. Она не разворачивается.
+move.low_punch.name	Low punch	Удар рукой снизу
+move.low_punch.note	From standing, pressed together. Hits low and knocks down.	Из стойки, нажать вместе. Бьёт снизу и сбивает с ног.
+move.low_kick.name	Leg sweep	Подсечка
+move.low_kick.note	From standing, pressed together. Hits low.	Из стойки, нажать вместе. Бьёт снизу.
+move.crouched_punch.name	Crouching punch	Удар рукой в приседе
+move.crouched_punch.note	While already crouched. Quick, and hits low.	Когда она уже присела. Быстрый, бьёт снизу.
+move.crouched_kick.name	Crouching kick	Удар ногой в приседе
+move.crouched_kick.note	While already crouched. Hits low and knocks down.	Когда она уже присела. Бьёт снизу и сбивает с ног.
+move.crouched_forward_punch.name	Crouching forward punch	Удар рукой вперёд в приседе
+move.crouched_forward_punch.note	While crouched or moving crouched. Hits low and knocks down.	В приседе или на ходу в приседе. Бьёт снизу и сбивает с ног.
+move.crouched_forward_kick.name	Crouching forward kick	Удар ногой вперёд в приседе
+move.crouched_forward_kick.note	While crouched or moving crouched. Knocks down.	В приседе или на ходу в приседе. Сбивает с ног.
+move.run_punch.name	Running punch	Удар рукой на бегу
+move.run_punch.note	While running on, sprinting too. She keeps running afterwards. Close to someone it is a throw.	На бегу или при ускорении. После удара она бежит дальше. Вплотную к противнику это бросок.
+move.run_kick.name	Running kick	Удар ногой на бегу
+move.run_kick.note	While running on, sprinting too. She keeps running afterwards. Close to someone it is a throw.	На бегу или при ускорении. После удара она бежит дальше. Вплотную к противнику это бросок.
+move.run_back_punch.name	Punch running back	Удар рукой на бегу назад
+move.run_back_punch.note	While running away from where the camera looks.	На бегу в сторону, противоположную взгляду камеры.
+move.run_back_kick.name	Kick running back	Удар ногой на бегу назад
+move.run_back_kick.note	While running away from where the camera looks. Knocks down.	На бегу в сторону, противоположную взгляду камеры. Сбивает с ног.
+move.run_side_punch.name	Punch running sideways	Удар рукой на бегу вбок
+move.run_side_punch.note	While running to the side of where the camera looks.	На бегу вбок относительно взгляда камеры.
+move.run_side_kick.name	Kick running sideways	Удар ногой на бегу вбок
+move.run_side_kick.note	While running to the side of where the camera looks. Knocks down.	На бегу вбок относительно взгляда камеры. Сбивает с ног.
+move.flip.name	Flip	Сальто
+move.flip.note	Crouch in the air. It hits on the way.	Присесть в воздухе. Он бьёт по пути.
+move.air_punch.name	Jumping punch	Удар рукой в прыжке
+move.air_punch.note	In the air, with any direction but back. Knocks down.	В воздухе, с любым направлением, кроме назад. Сбивает с ног.
+move.air_kick.name	Jumping kick	Удар ногой в прыжке
+move.air_kick.note	In the air, with any direction but back. Knocks down.	В воздухе, с любым направлением, кроме назад. Сбивает с ног.
+move.air_back_punch.name	Punch back in a jump	Удар рукой назад в прыжке
+move.air_back_punch.note	Jump forward, then hold back: it hits behind her as she flies on.	Прыгните вперёд и зажмите назад: удар идёт за спину.
+move.air_back_kick.name	Kick back in a jump	Удар ногой назад в прыжке
+move.air_back_kick.note	Jump forward, then hold back: it hits behind her as she flies on.	Прыгните вперёд и зажмите назад: удар идёт за спину.
+move.getup_punch.name	Getting up with a punch	Подъём с ударом рукой
+move.getup_punch.note	While she lies on the floor. She cannot be hurt while getting up.	Когда она лежит на полу. Во время подъёма она неуязвима.
+move.getup_kick.name	Getting up with a kick	Подъём с ударом ногой
+move.getup_kick.note	While she lies on the floor. She cannot be hurt while getting up.	Когда она лежит на полу. Во время подъёма она неуязвима.
+move.getup_back_kick.name	Getting up with a backward kick	Подъём с ударом ногой назад
+move.getup_back_kick.note	While she lies on the floor. She ends up facing the other way.	Когда она лежит на полу. Встаёт лицом в другую сторону.
+move.throw_punch.name	Throw, punch form	Бросок, через удар рукой
+move.throw_punch.note	Close to someone facing her. Other angles give other throws.	Вплотную к тому, кто к ней лицом. С других сторон броски другие.
+move.throw_kick.name	Throw, kick form	Бросок, через удар ногой
+move.throw_kick.note	Close to someone facing her. Other angles give other throws.	Вплотную к тому, кто к ней лицом. С других сторон броски другие.
+move.throw_behind_punch.name	Throw from behind, punch form	Бросок со спины, через удар рукой
+move.throw_behind_punch.note	Close behind someone.	Вплотную за спиной противника.
+move.throw_behind_kick.name	Throw from behind, kick form	Бросок со спины, через удар ногой
+move.throw_behind_kick.note	Close behind someone.	Вплотную за спиной противника.
+move.run_throw_punch.name	Running throw, punch form	Бросок на бегу, через удар рукой
+move.run_throw_punch.note	Running at someone close, facing her.	На бегу вплотную к тому, кто к ней лицом.
+move.run_throw_kick.name	Running throw, kick form	Бросок на бегу, через удар ногой
+move.run_throw_kick.note	Running at someone close. No need to stop first.	На бегу вплотную к противнику. Останавливаться не нужно.
+move.disarm_punch.name	Disarm, punch form	Разоружение, через удар рукой
+move.disarm_punch.note	Close to someone holding a gun, with her own hands empty. She takes the gun.	Вплотную к противнику с оружием, когда её руки пусты. Оружие остаётся у неё.
+move.disarm_kick.name	Disarm, kick form	Разоружение, через удар ногой
+move.disarm_kick.note	Close to someone holding a gun, with her own hands empty. She takes the gun.	Вплотную к противнику с оружием, когда её руки пусты. Оружие остаётся у неё.
+move.roll.name	Forward roll	Кувырок вперёд
+move.roll.note	Pressed together. Takes her past attacks.	Нажать вместе. Проводит её мимо ударов.
+move.cartwheel.name	Backward cartwheel	Колесо назад
+move.cartwheel.note	Pressed together. Takes her away from attacks.	Нажать вместе. Уводит от ударов.
+move.side_escape.name	Side escape	Уход в сторону
+move.side_escape.note	Pressed together. Takes her out of the line of an attack.	Нажать вместе. Уводит с линии удара.
+move.slide.name	Sprinting slide	Скольжение на ускорении
+move.slide.note	Tap forward twice and hold to sprint (or hold the sprint key), then crouch. Works in any direction you sprint.	Дважды нажмите вперёд и держите для ускорения (или держите клавишу ускорения), затем присядьте. Работает в любом направлении.
+move.block.name	Block	Блок
+move.block.note	Stand facing the attacker with nothing pressed. Some attacks cannot be blocked, and those that hit low still get through.	Стойте лицом к противнику, ничего не нажимая. Неблокируемые удары и удары снизу всё равно пройдут.
+move.block_low.name	Low block	Нижний блок
+move.block_low.note	Crouch, facing the attacker, for attacks that hit low.	Присядьте лицом к противнику, чтобы блокировать удары снизу.

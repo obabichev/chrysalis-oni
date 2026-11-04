@@ -19,7 +19,8 @@ namespace OniNextgen.Game;
 /// player's <see cref="InputBindings"/> (<see cref="InputMapAdapter.Apply"/>; the defaults are the keys above and the
 /// ruling's pad layout), H is the action <see cref="HudHelp"/>, the right stick drives the four <c>look_*</c> actions, and
 /// Esc and the pad's Start are the fixed <see cref="Pause"/> (Esc still skips when a skip is offered). The other fixed
-/// actions (F5, B, the sparring keys, L, backquote) are registered here as before.
+/// actions (F5, B, the sparring keys, L, backquote) are registered here as before. F1 is the action <see cref="Info"/>,
+/// the info screen with the list of moves (hud.md §3.5).
 /// </summary>
 public static class PlayInput
 {
@@ -36,7 +37,7 @@ public static class PlayInput
     public const string ZoomIn = "camera_zoom_in", ZoomOut = "camera_zoom_out";
     public const string Use = "use", Hypo = "hypo", Objective = "objective", ScriptConsoleKey = "script_console";
     public const string Labels = "labels", Skip = "skip";
-    public const string HudHelp = "hud_help", LookLeft = "look_left", LookRight = "look_right", LookUp = "look_up", LookDown = "look_down";
+    public const string Info = "info", HudHelp = "hud_help", LookLeft = "look_left", LookRight = "look_right", LookUp = "look_up", LookDown = "look_down";
     public const string Pause = "pause";
 
     /// <summary>The rebindable actions from <paramref name="bindings"/>, then the fixed ones (registered once).</summary>

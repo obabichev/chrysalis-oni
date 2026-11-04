@@ -326,13 +326,48 @@ link, 0x0C page. **DPge** (32 in both sets): 0x08 int16 level, 0x0A int16 page, 
 18 pages under level 1, vanilla 9; its levels run 1, 2, 3, 4, 6, 7 (`lev_14`), 8, 9, 10, 11, 12, 19. **HPge**: 0x0C page
 (fixed key list of the original's defaults: not used, our Help shows the player's own bindings).
 
-Ours (R-MenuSkin; `PauseTabsScreen`, read at runtime by `PauseBook`, nothing kept): four tabs (the pause menu's buttons
+Ours (R-MenuSkin; `PauseTabsScreen`, read at runtime by `PauseBook`, nothing kept): five tabs, Moves being §3.5 (the pause menu's buttons
 open each; a click, Tab, Shift+Tab, LB, RB switch) with a row list at the left and the row's page at the right: picture
 at twice its texels (held to 170 of the 1280 × 720 safe area), text and hint in the page's fonts at the scale of the
 original's canvas, a longer page scrolled by Left/Right or the wheel. Items: what she carries with counts, our names
 (the LSI with our own text, as it has no page). Weapons: her gun, its name from its page, magazine and spares. Diary:
 the current objective page, then the data's pages. **R-DiaryReach [R]:** a level's pages and the earlier levels', the
 current first; no `diary_page_unlock` in the scripts is relied on, and later story stays hidden. Help: `HelpScreen`'s table.
+
+## 3.5 Info screen: F1 and the list of moves (demo D8)
+
+**What the original's F1 was [D].** The shipped `key_config.txt` binds `fkey1 to pausescreen`, and the help page in the data
+(`HPgehelp_pg_01`) lists F1 as help and pause: F1 opened the `WMDDpause_screen` of §3.2 (objective, items, weapons,
+diary, help). What page it opened on is not in the data.
+
+**What the data holds for moves [D].** No table of moves and no key per move. The list is 18 DPge pages, each with its own
+picture and a text naming actions in words, not keys: `Lev01Escape`, `Lev01Flip`, `Lev01Slide`, `Lev01Throw`,
+`Lev01RunThrow`, `Lev01PPK`, `Lev01Block`, `Lev01Disarm`, `Level02move`, `03`, `04`, `06`, `08`, `09`, `10`, `11`, `12`, `19`. Both sets have
+all 18; AE files them all under level 1, vanilla nine of them under the level that teaches them. The AE copy's
+text is part Russian, part English. HPge's one page is a fixed key list of the original's defaults.
+The ONCC/TRAM data has inputs only as types and states, which `throws-and-inputs.md` §2 and §3 turn into inputs.
+
+**Ours.**
+
+- **R-InfoKey.** The rebindable action `info` (default F1, keyboard and mouse; no pad default, every pad button being in use;
+  pad players reach the page from the pause menu). F1 left the reserved keys; an F1 taken by another action swaps as any key does.
+  The developer overlay's key help moved from F1 to Shift+F2, so nothing else listens to F1.
+- **R-InfoOpen.** It opens the pause screen's pages alone over Play, on the new Moves tab, world frozen and mouse freed as
+  by the pause menu (`Main.UpdatePlayFocus`). The action, Esc (the pad's B) or the Back button close it, and the same function restores
+  Play and the mouse capture. `PauseGate.CanOpenInfo`: as the pause, and not in a cutscene, a film, under `input 0`, with a skip on offer. Nor
+  with the pause menu, the level picker, Characters or the free camera up. Over the pause menu the action does nothing; the
+  pause menu has a Moves button and the tab too.
+- **R-MoveList.** `MoveList` is our own list of 50 rows in ten groups, our names and notes in `strings.tsv`, its inputs
+  written with action names and shown in the player's current bindings (`MoveList.Keys`: the first slot, else the second; the pad's when the last
+  input came from a pad; mouse buttons abbreviated). The rows name no data text. A row that a data page teaches shows that page beside it, read at runtime by
+  picture (`PauseBook.MovePage`): picture, title, text. So every move shows at every level: `R-DiaryReach` and `FirstLevel` do not apply
+  here (nothing in the simulation applies `FirstLevel`; `R-FirstLevel` of `throws-and-inputs.md` is not implemented).
+- **Only what works.** `MoveListRealDataTests` plays every row, each form of it, through `PlayerBrain`'s inputs in both sets with the fight
+  movement on and names the animation that must come out (blocks: the hit's outcome). A new row without a play fails the test.
+- **Fight movement (`movement.md` §11).** No listed input stopped working. Three differ in how they are reached: the back and side running attacks
+  (S or A/D held while running that way; she now runs facing there), the Willow and Twister kicks (the direction is remembered only for the length of Oni's first step, so the
+  second press must be quick), and the slide (now any direction she sprints). The notes say so.
+- The data's pages keep their own words: the Escape page and others speak of picking things up, and its Lariat of kicking others meanwhile. Those lines are not checked here.
 
 ## 7. Implemented
 
