@@ -30,7 +30,8 @@ namespace OniNextgen.Game;
 /// <item>the fade (R-FADE: over the bars and the HUD, under the portraits);</item>
 /// <item>the portrait inserts (R-INSERTS: top-left position and size on the 1024 × 728 virtual area, −1 = the
 /// texture's size, placed by <see cref="InsertLayout"/> (R-INSERTS-FIT: aspect kept, inside the window), mirrored by
-/// drawing in a horizontally flipped frame).</item>
+/// drawing in a horizontally flipped frame), each on the menus' dark backing in a thin frame of their style
+/// (R-InsertFrame).</item>
 /// </list>
 /// Nothing is drawn while a skip runs (the host shows black).
 /// </summary>
@@ -393,23 +394,25 @@ public sealed partial class HudLayer : CanvasLayer
 
     private void DrawInserts(CanvasItem c, LevelWorld world, Vector2 size)
     {
+        float scale = UiSkin.ScaleFor(size);
         foreach (var insert in world.Cutscene.Inserts)
         {
             if (Named("TXMP" + insert.Texture) is not { } texture) continue;
             var drawSize = new System.Numerics.Vector2(insert.Size.X < 0 ? texture.GetWidth() : insert.Size.X,
                 insert.Size.Y < 0 ? texture.GetHeight() : insert.Size.Y);
-            var (at, extent) = InsertLayout.Place(insert, drawSize, new System.Numerics.Vector2(size.X, size.Y));
+            var (at, extent) = InsertLayout.Place(insert, drawSize, new System.Numerics.Vector2(size.X, size.Y), UiSkin.InsertFrameMargin(scale));
             var rect = new Rect2(at.X, at.Y, extent.X, extent.Y);
-            if (!insert.Mirror)
+            UiSkin.DrawInsertBacking(c, rect, scale);
+            if (!insert.Mirror) c.DrawTextureRect(texture, rect, tile: false);
+            else
             {
-                c.DrawTextureRect(texture, rect, tile: false);
-                continue;
+                // Mirrored: drawn in a frame flipped about the rectangle's vertical centre line. (A negative rectangle
+                // width flips the texture but draws it one width further right: half off the window at the right edge.)
+                c.DrawSetTransform(new Vector2(rect.Position.X + rect.Size.X, rect.Position.Y), 0, new Vector2(-1, 1));
+                c.DrawTextureRect(texture, new Rect2(Vector2.Zero, rect.Size), tile: false);
+                c.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
             }
-            // Mirrored: drawn in a frame flipped about the rectangle's vertical centre line. (A negative rectangle
-            // width flips the texture but draws it one width further right: half off the window at the right edge.)
-            c.DrawSetTransform(new Vector2(rect.Position.X + rect.Size.X, rect.Position.Y), 0, new Vector2(-1, 1));
-            c.DrawTextureRect(texture, new Rect2(Vector2.Zero, rect.Size), tile: false);
-            c.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
+            UiSkin.DrawInsertFrame(c, rect, scale);
         }
     }
 

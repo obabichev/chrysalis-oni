@@ -401,6 +401,13 @@ swing, Chung, alarm and outro scenes (3,213, 514, 541 and 4,450 ticks), each end
   the smaller scale and place their centre the original way, so an insert inside the virtual screen stays inside the
   window at any size (checked at 1280×720, 1920×1080, 1024×768). An insert resting on codes 1–9 is clamped into the
   window, which covers −1 (texture-sized) inserts the codes place as if sizeless. Fly-ins and fly-outs are unchanged.
+- **[R-InsertFrame]** (playtest 4, the user's decision: "these faces should be surrounded by something … with other UI
+  style". Modern, ours: the original draws the bare picture.) Each portrait sits on the menus' dark panel fill in a thin
+  frame of their blue tube, cut corners and tab (`UiSkin.DrawInsertBacking`, `DrawInsertFrame`: 5 virtual pixels round
+  the picture, at the HUD's window scale, at least 5 window pixels); it moves with the picture and a resting insert keeps
+  the frame on screen (`InsertLayout.Place`'s margin). All 45 portraits the scripts name (`cinematic_start`) are opaque
+  128×128 pictures shown at 180×180 [D]; the backing is there for any later art with transparency. Checked at 800×600,
+  1024×768, 1280×720, 1920×1080 and 2560×1080.
 - **[R-FADE]** Fades as §4.5 in game ticks with the `t^1.9` weight; a missing int argument is 0.
 - **[R-SYNC]** `cutscene_sync` (any argument) and the `nosync` flag are accepted and do nothing: our loop runs every
   tick of game time; if a frame takes too long the loop catches up as it already does.
