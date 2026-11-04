@@ -33,6 +33,13 @@
 D1 and D2 come first and are independent of the rest. D3 depends on D2's findings. D5's Barabas part depends on D4.
 D6 and D7 can run alongside D4 and D5 when they touch different code.
 
+## To do later
+
+Things to try by hand (asked for by the user, 2026-11-04). The fight sweep can't settle them (level-completion.md §4.6, §4.4).
+
+- [ ] **Fairness:** standing still at the hottest spots she dies in 2.5–14 s in most levels. Are those deaths fair when she moves, especially the turret spots in levels 18 and 19?
+- [ ] **Possible stall:** levels 11 and 18 might stall if a player backtracks into early areas. Inferred from harness runs, not from play: try it.
+
 ## Done when (the demo)
 
 1. Exported builds start on a clean macOS and a clean Windows machine, ask for the Oni folder, and reach the main menu.

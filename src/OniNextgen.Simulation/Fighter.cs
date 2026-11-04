@@ -91,6 +91,13 @@ public sealed class Fighter
     /// <summary><c>chr_invincible</c>: hits, knockback and reactions as usual, but no damage and no hurt event (R-Hurt).</summary>
     public bool Invincible { get; set; }
 
+    /// <summary>
+    /// Ours (the user's decision, modern; level-completion.md §4): asked of every blow and shot before her shields; true: it
+    /// takes no health and wears no shield. The level world sets it on Konoko for while she has no control. Falls and
+    /// scripted damage are not asked: a script may still mean to hurt her. Reactions and knockback go on.
+    /// </summary>
+    public Func<bool>? Spared { get; set; }
+
     /// <summary><c>chr_unkillable</c>: lethal damage leaves 1 health and raises Defeated (once per character).</summary>
     public bool Unkillable { get; set; }
 
@@ -756,6 +763,7 @@ public sealed class Fighter
     private int Shielded(int damage)
     {
         if (damage <= 0 || Invincible || !Alive) return damage;
+        if (Spared?.Invoke() == true) return 0;
         if (BossShieldUp)
         {
             damage = Math.Max(1, (int)MathF.Round(damage * (1 - Setup.Shooter.BossShieldProtect)));

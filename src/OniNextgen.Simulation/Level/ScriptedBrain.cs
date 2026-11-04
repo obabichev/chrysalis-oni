@@ -65,6 +65,9 @@ public sealed class ScriptedBrain : IBrain
     public const int GunSeedSalt = 0x5B4C;
     public const int BossSeedSalt = 0xB055;
 
+    /// <summary>Ours (the user's decision, modern; ai.md §4.1): a friend in its line this long, it steps aside, for at most this long (ticks).</summary>
+    public const int FriendSidestepAfter = 120, FriendSidestepTicks = 60;
+
     /// <summary>The names of the no-gun chain's errands (the path error log names them).</summary>
     public const string GunPath = "getgun", RetreatPath = "retreat";
 
@@ -87,6 +90,7 @@ public sealed class ScriptedBrain : IBrain
     private bool _currentIsJob, _restart, _arrived, _melee, _lockKept;
     private int _alarmUntil, _alarmRetryAt, _switchAt, _routeAt;
     private bool _chargeDetour;
+    private int _friendBlockSince = -1, _friendBlockSeen = -1, _sidestepSide = 1;
     private Fighter? _switchTarget;
     private PathMovementMode _mode;
     private PathFollower? _errand, _lead;
@@ -627,7 +631,41 @@ public sealed class ScriptedBrain : IBrain
             return shot with { Move = round };
         }
         DropErrand();
+        if (SidestepFriend(self, target, shot) is { } aside) return shot with { Move = aside };
         return Melee.Ground is { } ground ? GunAi.OnGround(self, shot, ground) : shot;
+    }
+
+    /// <summary>
+    /// A friend has stood in its line of fire for <see cref="FriendSidestepAfter"/> ticks: it steps across the line, aiming still,
+    /// away from the friend, until the line clears or <see cref="FriendSidestepTicks"/> pass, then waits again. It never steps off
+    /// a ledge: with no ground on either side it stays. Null: it stays where it is.
+    /// </summary>
+    private MovementIntent? SidestepFriend(Fighter self, Fighter target, CombatIntent shot)
+    {
+        var combat = _world.Combat;
+        if (shot.AimPoint is not { } aim || Melee.Ground is not { } ground
+            || GunSafety.FriendInLine(combat, self, target, self.Grip().Translation, aim, GunSafety.ShotCone(combat, self)) is not { } friend) return null;
+        int tick = _world.Tick;
+        if (_friendBlockSeen != tick - 1) _friendBlockSince = tick;
+        _friendBlockSeen = tick;
+        int held = tick - _friendBlockSince;
+        if (held < FriendSidestepAfter) return null;
+        if (held >= FriendSidestepAfter + FriendSidestepTicks)
+        {
+            _friendBlockSince = tick;
+            return null;
+        }
+        var to = target.Ground - self.Ground;
+        if (to.LengthSquared() < 1e-6f) return null;
+        to = Vector2.Normalize(to);
+        var across = new Vector2(-to.Y, to.X);
+        if (held == FriendSidestepAfter) _sidestepSide = Vector2.Dot(friend.Ground - self.Ground, across) > 0 ? -1 : 1;
+        for (int i = 0; i < 2; i++, _sidestepSide = -_sidestepSide)
+        {
+            var move = new MovementIntent(across * _sidestepSide, Face: to);
+            if (GunAi.OnGround(self, new CombatIntent(move), ground).Move.Moving) return move;
+        }
+        return null;
     }
 
     /// <summary>BarabasAdvance: he walks in by a route (his cannon is Heavy: no run [W]), lobbing shells when the line is clear; null where he fights hand to hand this tick.</summary>
@@ -743,6 +781,9 @@ public sealed class ScriptedBrain : IBrain
         h.Add(_switchAt);
         h.Add(_routeAt);
         h.Add(_chargeDetour ? 1 : 0);
+        h.Add(_friendBlockSince);
+        h.Add(_friendBlockSeen);
+        h.Add(_sidestepSide);
         h.Add(_switchTarget?.Id ?? -1);
         h.Add(_retreatFrom ?? new Vector3(float.NaN));
         h.Add(_retreatTo ?? new Vector3(float.NaN));

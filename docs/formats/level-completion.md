@@ -272,17 +272,19 @@ falls did not drop (102 to 109 over the sweep) and path errors rose 43 %. A body
 a narrow catwalk (level 3's `Vat_Striker_2`, level 6's `alarm_striker_1`). About 30 falls of living characters per data set, over all save points. Die
 scripts still run. The route's cells at an edge are passable by the data.
 
-### 4.5 Decisions for the user
+### 4.5 Decisions
+
+The user chose on 2026-11-04: 1 modern, 2 modern, 3 leave it.
 
 1. **Turrets and AIs hurt her during cutscenes.** Turrets have no passive state: level 2's scripts switch off only turret 20 for their
    cutscenes, and one she set off keeps firing into the next cutscene (about 500 hits over level 2's runs with her input off, 119–224 in level 18, 8–32 in level 14).
    Level 9's intro turns AI passivity off on purpose and `A1_s_blue01` then fires w7 at her at tick 201: 10 darts, 30 damage before the first camera cut.
    *Original:* cannot be settled from the data; level 2's script suggests turrets did fire on. *Modern:* she takes no damage while `begin_cutscene` holds. One condition.
-   **Recommended: modern.** Nothing is lost, and a death in a scene she cannot play is the worst outcome here.
+   **Chosen: modern, as built:** no blow or shot takes health or shield while `begin_cutscene` holds or her input is off (`Fighter.Spared`; level 18's hits come with input off and no `begin_cutscene`). Falls and scripted damage still count, and reactions and knockback go on. The sweep still counts such hits as story hits.
 2. **A gunman behind a friend does nothing.** Every long idle with a clear line to her is this (level 3's `Lobby_Striker_1` 10 s, level 12's `A_N8`,
    level 14's `Sec_BOL_1` 12 s, level 9's `A2_s_red03`), never a wall. They stand aiming until the friend moves. *Original:* the [L] friend rule; no movement
-   is recorded. *Modern:* sidestep after 2 s blocked. **Recommended: keep the original for now and judge in play**, since she moves and the rear rank then gets its line; add the sidestep if groups look dumb.
-3. **Falling off narrow catwalks while strafing.** Rare, and it costs the player nothing. *Modern:* run facing along the route while a drop is near (they stop aiming for a moment). **Recommended: leave it** unless seen.
+   is recorded. *Modern:* sidestep after 2 s blocked. **Chosen: modern, as built** (`ScriptedBrain.SidestepFriend`, ai.md §4.1).
+3. **Falling off narrow catwalks while strafing.** Rare, and it costs the player nothing. *Modern:* run facing along the route while a drop is near (they stop aiming for a moment). **Chosen: leave it for now.**
 
 ### 4.6 What only a person can judge
 
