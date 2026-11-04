@@ -18,6 +18,17 @@ public sealed record OnccAir(float FallGravity, float JumpGravity, float JumpSta
     float MaxDamageFallingHeight);
 
 /// <summary>
+/// The class's blob shadow (0x28–0x43; OniSplit's ShadowConstants, characters.md "Shadow"): the raw TXMP link, the heights
+/// in units (none from <see cref="MaxHeight"/> up, the second stage from <see cref="FadeHeight"/>), the sizes in units at
+/// the floor, the fade height and the maximum height, and the alphas (0–255) at the floor and the fade height.
+/// </summary>
+public sealed record OnccShadow(int Texture, float MaxHeight, float FadeHeight, float SizeMax, float SizeFade, float SizeMin,
+    int AlphaMax, int AlphaFade)
+{
+    public static readonly OnccShadow None = new(0, 0, 0, 0, 0, 0, 0, 0);
+}
+
+/// <summary>
 /// The ONCC fields hand-to-hand combat uses (docs/formats/combat.md §4.2, §7): base health (0xC58), the fight-mode
 /// timer (0xC4C), the AI's random wait before getting up (0x130/0x132), knockdown resistance ("can't touch this", 0xC97), and
 /// the Daodan and super shield flags (0xC95, 0xC96).
@@ -148,6 +159,14 @@ public static class Oncc
         if (r.Size < MinSize) throw r.Error(0, $"instance is {r.Size} bytes, expected at least 0x{MinSize:X}");
         return new OnccAir(r.ReadSingle(0x08), r.ReadSingle(0x0C), r.ReadSingle(0x10), r.ReadSingle(0x14),
             r.ReadSingle(0x18), r.ReadUInt16(0x1C), r.ReadUInt16(0x1E), r.ReadSingle(0x20), r.ReadSingle(0x24));
+    }
+
+    public static OnccShadow ReadShadow(InstanceRef instance)
+    {
+        var r = new InstanceReader(instance, Id);
+        if (r.Size < MinSize) throw r.Error(0, $"instance is {r.Size} bytes, expected at least 0x{MinSize:X}");
+        return new OnccShadow(r.ReadInt32(0x28), r.ReadSingle(0x2C), r.ReadSingle(0x30), r.ReadSingle(0x34), r.ReadSingle(0x38),
+            r.ReadSingle(0x3C), (short)r.ReadUInt16(0x40), (short)r.ReadUInt16(0x42));
     }
 
     public const int WeaponSkillCount = 13, DamageTypeCount = 7;

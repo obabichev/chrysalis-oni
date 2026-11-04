@@ -25,8 +25,8 @@ the rest as raw bytes.
 | Range | Contents |
 |---|---|
 | 0x008–0x027 | jump / gravity / falling physics |
-| 0x028 | link TXMP shadow texture (vanilla: placeholder → level0) |
-| 0x02C–0x063 | shadow sizes, unused jump/cover/autofreeze settings |
+| 0x028–0x043 | blob shadow: link TXMP texture (vanilla: placeholder → level0), heights, sizes, alphas ("Shadow" below) |
+| 0x044–0x063 | unused jump/cover/autofreeze settings |
 | 0x064–0x07B | hypo regeneration (int16 at 0x064: the pause in ticks after each point a hypo heals below the maximum; 6 in every class of both sets [D]), LOD distances (squared) |
 | 0x07C–0x127 | hurt/death sound settings and names |
 | 0x128–0x433 | AI: options, aim prediction, 13 weapon-skill blocks of 24 bytes (0x15C–0x293), behaviour chances, vision, memory/alert timers, hearing |
@@ -34,6 +34,29 @@ the rest as raw bytes.
 | 0x440–0xBF3 | impact modifier name (char[16] at 0x444) and 15 impact entries (128-byte name + 2 bytes runtime) |
 | 0xBF4–0xC3B | death particle name (char[64]; `mad_bomber` `mad_e01`, else empty; R-DeathParticle), runtime pointers |
 | 0xC3C–0xC97 | body, timers, health, size, damage factors, animation links, flags (table below) |
+
+### Shadow
+OniSplit's `ShadowConstants`; the same values in all 124 AE classes and all 595 vanilla copies [M].
+
+| Offset | Type | Field | Value |
+|---|---|---|---|
+| 0x028 | link | Texture | `TXMPshadow1` (32 × 32 BGRA4444, black, a soft round alpha blob, no wrap) |
+| 0x02C / 0x030 | float ×2 | MaxHeight, FadeHeight (units) | 12, 8 |
+| 0x034 / 0x038 / 0x03C | float ×3 | SizeMax, SizeFade, SizeMin (units) | 6, 4.5, 3 |
+| 0x040 / 0x042 | int16 ×2 | AlphaMax, AlphaFade (0–255) | 48, 48 |
+
+**As built (inferred from the field names; no document or script describes the rule):** a textured blob on the floor under the
+feet. From the floor to FadeHeight the size goes SizeMax → SizeFade and the alpha AlphaMax → AlphaFade; from FadeHeight
+to MaxHeight the size goes on to SizeMin and the alpha to 0; from MaxHeight up there is none
+(`CharacterShadow`). The size is taken as half the quad's side (a 12-unit blob at the feet; a whole side would hide it under
+her stance); the alpha is a display-space blend (the floor loses about 18 %, so the shadow is faint on dark floors: the
+data's strength). Height is 0 while the character stands on a floor, else a downward ray from the feet.
+
+Drawn as a Godot decal (`FighterShadow`) on the level's meshes and objects only (render layer 2), never on characters
+or items, within 3 units above and below the floor point, faded on faces steeper than about 66° (walls, stair risers). The
+level's meshes carry flat normals for that alone. It follows the body: gone when the body is hidden (the camera inside
+her) or removed, fading with the phase cloak (`PowerEffects.BodySeen`), off by `chr_shadow name 0` (level 18's
+`ZomShin`; the view reads the flag, it is not in the state hash).
 
 ### Fields
 | Offset | Type | Meaning | |

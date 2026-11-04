@@ -966,7 +966,7 @@ public partial class PlayMode : Node3D
         _sound.AfterTick();
         SyncPieces();
         SyncViews();
-        foreach (var view in _views) view.AfterTick();
+        foreach (var view in _views) view.AfterTick(_collision!);
         if (!ReferenceEquals(world.Flow.Continue, _lastContinue))
         {
             _lastContinue = world.Flow.Continue;

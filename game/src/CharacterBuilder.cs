@@ -19,6 +19,9 @@ public sealed class CharacterAssets
     public required StandardMaterial3D[] Materials { get; init; }
     public required StandardMaterial3D[] DimmedMaterials { get; init; }
 
+    /// <summary>The class's blob shadow texture (FighterShadow), null without one.</summary>
+    public Texture2D? ShadowTexture { get; init; }
+
     /// <summary>Unshaded (textures as authored) or simple per-pixel lighting to judge the shape.</summary>
     public void SetLit(bool lit)
     {
@@ -91,7 +94,11 @@ public static class CharacterBuilder
             materials[i] = CreateMaterial(source, albedo, Colors.White);
             dimmed[i] = CreateMaterial(source, albedo, new Color(DimmedBrightness, DimmedBrightness, DimmedBrightness));
         }
-        return new CharacterAssets { Character = character, Meshes = meshes, Materials = materials, DimmedMaterials = dimmed };
+        return new CharacterAssets
+        {
+            Character = character, Meshes = meshes, Materials = materials, DimmedMaterials = dimmed,
+            ShadowTexture = character.ShadowTexture is { } shadow ? Upload(textures, shadow) : null,
+        };
     }
 
     /// <summary>Creates the nodes of one character in its idle pose (rest pose when it has no idle).</summary>

@@ -29,7 +29,7 @@ public class CommandStubTests
                 "chr_envanim", "chr_envanim_block", "chr_envanim_stop", "chr_facetoflag", "chr_focus", "chr_forceholster",
                 "chr_full_health", "chr_giveweapon", "chr_has_empty_weapon", "chr_has_lsi", "chr_inv_reset",
                 "chr_invincible", "chr_is_player", "chr_lock_active", "chr_neutral", "chr_nocollision", "chr_poison",
-                "chr_set_health", "chr_super", "chr_talk", "chr_teleport", "chr_unstoppable", "chr_wait_animation", "chr_wait_animstate",
+                "chr_set_health", "chr_shadow", "chr_super", "chr_talk", "chr_teleport", "chr_unstoppable", "chr_wait_animation", "chr_wait_animstate",
                 "chr_wait_animtype", "chr_wait_health", "chr_weapon_immune", "cinematic_start", "cinematic_stop", "cm_anim",
                 "cm_anim_block", "cm_detach", "cm_interpolate", "cm_interpolate_block", "cm_orbit", "cm_reset",
                 "cm_wait", "console_activate", "console_deactivate", "console_reset", "cutscene_sync", "did_kill_griffen", "dmsg",
@@ -66,14 +66,30 @@ public class CommandStubTests
     {
         var world = LevelWorlds.Box(
             "var int n = 5;\nvar bool lsi = 1;\n" +
-            "func void main(void) { n = trigvolume_count(36); lsi = chr_has_lsi(0); chr_shadow konoko 1\nchr_shadow(1);\n}");
+            "func void main(void) { n = trigvolume_count(36); lsi = chr_has_lsi(0); obj_force_draw konoko 1\nobj_force_draw(1);\n}");
         world.Start();
         Assert.True(world.Scripts.TryGetGlobal("n", out var n));
         Assert.True(world.Scripts.TryGetGlobal("lsi", out var lsi));
         Assert.Equal((0, 0), (n.Int, lsi.Int));
         Assert.Equal(0, world.Log.Errors);
-        Assert.Equal(2, world.Log.StubsUsed["chr_shadow"]);
-        Assert.Single(world.Log.Diagnostics, d => d.Message.Contains("'chr_shadow'"));
+        Assert.Equal(2, world.Log.StubsUsed["obj_force_draw"]);
+        Assert.Single(world.Log.Diagnostics, d => d.Message.Contains("'obj_force_draw'"));
+    }
+
+    [Fact]
+    public void Chr_shadow_switches_the_characters_shadow_and_takes_no_part_in_the_state()
+    {
+        var world = LevelWorlds.Box("func void main(void)\n{\nchr_shadow 0 0\n}");
+        var before = LevelWorlds.Box("func void main(void)\n{\n}");
+        world.Start();
+        before.Start();
+        Assert.True(world.Player!.ShadowOff);
+        Assert.False(world.Log.StubsUsed.ContainsKey("chr_shadow"));
+        world.Step();
+        before.Step();
+        Assert.Equal(before.StateHash(), world.StateHash());
+        world.Scripts.Execute("chr_shadow 0 1");
+        Assert.False(world.Player.ShadowOff);
     }
 
     [Fact]

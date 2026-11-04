@@ -161,6 +161,9 @@ public sealed class Fighter
     /// </summary>
     public bool DeathLocked { get; set; }
 
+    /// <summary><c>chr_shadow name 0</c>: the character casts no blob shadow. Only the view reads it: not part of the state hash.</summary>
+    public bool ShadowOff { get; set; }
+
     /// <summary><c>chr_nocollision</c>: no collision with other characters.</summary>
     public bool NoCollision { get; set; }
 
