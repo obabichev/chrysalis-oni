@@ -106,6 +106,9 @@ public partial class Main : Node3D
     /// <summary>A playthrough's wall-clock allowance on top of <see cref="BatchTimeoutSeconds"/> (it plays whole levels).</summary>
     private const double PlaythroughTimeoutSeconds = 1800;
 
+    /// <summary>A fight sweep's allowance on top of that (it lets every fight of a level run, on a shared machine).</summary>
+    private const double FightsTimeoutSeconds = 7200;
+
     // --menu-input (milestone 6 Task 11): the scripted menu run, the step it is on, the steps passed, the frames the
     // current step has waited, the save point its play step waits for, and its failure.
     private MenuScript? _menuScript;
@@ -511,7 +514,7 @@ public partial class Main : Node3D
             foreach (var issue in level.Issues.Concat(characters.Issues)) GD.PushWarning(issue.Message);
             _overlay.SetLevel(level, totalMs);
             if (_args.ExitAfterLoad) GetTree().Quit(issues == 0 ? 0 : 3);
-            else if (_args.ScriptedPlay || _args.Playthrough is not null || _args.Drive is not null) { }   // the screenshot or the check follows when the run ends
+            else if (_args.ScriptedPlay || _args.Playthrough is not null || _args.Drive is not null || _args.Fights is not null) { }   // the screenshot or the check follows when the run ends
             else if (_args.Screenshot is not null) _screenshotCountdown = _args.SettleFrames; // let rendering settle first
         }
         catch (Exception ex)
@@ -634,6 +637,17 @@ public partial class Main : Node3D
                 && ObjectiveDriver.SaveContinue(data, savePoint) is { } saved)
                 ActiveCheckpoints.Put(saved);
             _playthrough = Playthrough.Parse("stage drive\ndrive");
+            _playthrough.DataSet = data.Edition == DataEdition.AnniversaryEdition ? "ae" : "vanilla";
+        }
+        if (fromArgs && _args.Fights is { } fightsPoint)
+        {
+            // The fight sweep: a save point as the harness makes it, the whole level from the start, a stretch from later points.
+            savePoint = fightsPoint;
+            if (savePoint > 0 && ActiveCheckpoints.Get(data.Number, savePoint) is null
+                && ObjectiveDriver.SaveContinue(data, savePoint) is { } saved)
+                ActiveCheckpoints.Put(saved);
+            int limit = savePoint == 0 ? 90000 : 15000;
+            _playthrough = Playthrough.Parse($"stage fights\nfights {limit}{(_args.FightsStand is { } stand ? $" {stand}" : "")}");
             _playthrough.DataSet = data.Edition == DataEdition.AnniversaryEdition ? "ae" : "vanilla";
         }
         InputScript? script = null;
@@ -823,6 +837,8 @@ public partial class Main : Node3D
         {
             // The harness's run: its line and what a stall found; the check script judges them (exit 0).
             foreach (var detail in driver.Details) GD.Print($"levels detail {detail}");
+            if (driver is { Sweep: { } sweep, World: { } swept })
+                foreach (var line in sweep.Lines(swept, driver)) GD.Print(line);
             _playthroughFailures = run.Failed ? new[] { run.Status } : Array.Empty<string>();
             _playthroughLine = driver.Line;
             _playthroughCountdown = DisplayServer.GetName() == "headless" ? 1 : _args.SettleFrames;
@@ -1778,7 +1794,8 @@ public partial class Main : Node3D
     {
         // Real time, not game time: with --fixed-fps a slow load would otherwise use up the budget in a few seconds.
         double timeout = BatchTimeoutSeconds + (_args.ScriptCheck ?? 0)
-                         + (_args.Playthrough is null && _args.MenuInput is null && _args.Drive is null ? 0 : PlaythroughTimeoutSeconds);
+                         + (_args.Playthrough is null && _args.MenuInput is null && _args.Drive is null && _args.Fights is null ? 0 : PlaythroughTimeoutSeconds)
+                         + (_args.Fights is null ? 0 : FightsTimeoutSeconds);
         if (_args.Batch && _batchClock.Elapsed.TotalSeconds > timeout)
         {
             GD.PushError($"batch run did not finish within {timeout} s");

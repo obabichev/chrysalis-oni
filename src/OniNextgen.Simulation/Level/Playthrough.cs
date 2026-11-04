@@ -277,6 +277,10 @@ public sealed class Playthrough
                                      && Int(words[7]) > 0:
                         steps.Add(new Step(n, stage, Kind.Hold, new[] { words[1], words[2], words[5] }, Int(words[7])));
                         break;
+                    case "fights":
+                        // fights TICKS [STOP]: the fight sweep (scripts/fights-check.sh) for that many ticks, standing from stop STOP on.
+                        steps.Add(new Step(n, stage, Kind.Drive, words.Length > 2 ? new[] { "sweep", words[2] } : new[] { "sweep" }, Int(words[1])));
+                        break;
                     case "drive":
                         steps.Add(new Step(n, stage, Kind.Drive, Array.Empty<string>(), words.Length == 1 ? DriveTimeout : TimeoutOf(words, 1)));
                         break;
@@ -395,7 +399,11 @@ public sealed class Playthrough
                     Advance();
                     break;
                 case Kind.Drive:
-                    Driver ??= new ObjectiveDriver(step.Timeout) { DataSet = DataSet };
+                    Driver ??= new ObjectiveDriver(step.Timeout)
+                    {
+                        DataSet = DataSet,
+                        Sweep = step.Args is ["sweep", ..] ? new FightSweep { StandAt = step.Args is [_, var stand] ? Int(stand) : null } : null,
+                    };
                     int start = world.Tick;
                     var driven = Driver.Next(world, _yaw);
                     _ticks += Math.Max(0, world.Tick - start);   // a skip ran ticks

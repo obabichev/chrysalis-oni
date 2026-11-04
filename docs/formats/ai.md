@@ -511,7 +511,7 @@ medium: MediumRetreat; short, medium or MediumRetreat → long: LongRetreat), wh
 and ends when the target comes nearer — and the band's behaviour picks the mode. Melee fights hand to hand. With a
 usable gun (drawn, loaded or reloadable): HoldAndFire shoots by R-AIWeapon (`GunAi.Hold`, 4b's aim model moved
 unchanged, with the line of fire, the wild first shot and the difficulty's aim factor); FiringCharge runs at the target
-firing (`GunAi.Fire`, by the pursuit errand's route beyond 40 units or without a clear line, else straight) until a
+firing (`GunAi.Fire`, by the pursuit errand's route beyond 40 units, without a clear line or with no ground ahead (fight sweep, D8), else straight) until a
 stop drawn uniformly from 20–80 units per charge (at least half the weapon's MinShootingDistance), where it holds and
 fires; Stare and None face the target with the weapon aimed and never pull; RunForAlarm holds and fires until the alarm
 state is built; the boss behaviours (5–10, 12, 13) hold and fire, logged once per AI as `combat-interim <character>

@@ -93,6 +93,13 @@ public sealed class NavSystem : ILevelSystem, INavOverlay
     /// <summary>Grid cells the searches may still expand in this tick (negative: overrun by the last search).</summary>
     public int BudgetLeft { get; private set; }
 
+    private readonly Dictionary<Fighter, int> _plans = new();
+
+    /// <summary>Every route plan the character's movers have made (the fight sweep's re-planning check; not the world's state).</summary>
+    public int PlansOf(Fighter f) => _plans.GetValueOrDefault(f);
+
+    internal void CountPlan(Fighter f) => _plans[f] = _plans.GetValueOrDefault(f) + 1;
+
     /// <summary>The rooms changed since the last refresh (in order of change, once each).</summary>
     public IReadOnlyList<int> ChangedRooms => _changed;
 

@@ -431,6 +431,7 @@ public sealed class LevelWorld
     /// <summary>R-LevelOrder: one tick (nothing while a modal screen is open, unless modals are dismissed automatically).</summary>
     public void Step()
     {
+        long began = Stepped is null ? 0 : global::System.Diagnostics.Stopwatch.GetTimestamp();
         if (Modal is not null)
         {
             if (!Options.AutoDismissModals) return;
@@ -460,7 +461,11 @@ public sealed class LevelWorld
         StepFog();
         Run(LevelPhase.Presentation);
         Tick++;
+        Stepped?.Invoke(global::System.Diagnostics.Stopwatch.GetTimestamp() - began);
     }
+
+    /// <summary>After every tick, with what it cost (<see cref="System.Diagnostics.Stopwatch"/> ticks): the fight sweep's eyes. Never changes the world.</summary>
+    public Action<long>? Stepped { get; set; }
 
     /// <summary>
     /// R-SKIP-RUN: while a skip runs (<see cref="Simulation.Cutscene.RequestSkip"/>) and <paramref name="budgetLeft"/> says

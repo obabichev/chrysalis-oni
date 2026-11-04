@@ -97,7 +97,7 @@ public sealed class GunAi
     public bool Switching(int tick) => tick < _switchUntil;
 
     /// <summary>Where the current charge stops (units from the target).</summary>
-    public float ChargeStop { get; private set; } = ChargeMax;
+    public float ChargeStop { get; internal set; } = ChargeMax;
 
     /// <summary>The target of the current shot group (−1: none).</summary>
     public int GroupTargetId => _groupTarget?.Id ?? -1;

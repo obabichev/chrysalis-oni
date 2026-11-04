@@ -1255,6 +1255,38 @@ public class ScriptedBrainTests
         Assert.True(guard.Position.Y > -1 && guard.Position.Z < 46, $"at {guard.Position}, {brain.Activity}, {brain.Gun.Activity}");   // it went to the edge
     }
 
+    [Fact]
+    public void A_charging_gunman_does_not_run_off_a_ledge()
+    {
+        // The fight sweep, level 3: a Pursuit gunman within sight of her across a vat charged straight over the edge.
+        var (boxes, nav) = Ledge();
+        var charge = CombatChoiceTests.Profile(CombatBehavior.FiringCharge, CombatBehavior.FiringCharge, CombatBehavior.FiringCharge, CombatBehavior.FiringCharge, CombatBehavior.FiringCharge);
+        var (world, guard, brain) = AiFights.Gunman(charge, new Vector3(0, 0, 44), collision: boxes, navigation: nav);
+        world.Player!.Controller.Teleport(new Vector3(0, -40, 10));   // below in plain sight: 34 units, close enough for the straight run
+        bool charged = false;
+        for (int i = 0; i < 300 && guard.Position.Y > -1; i++)
+        {
+            brain.Gun.ChargeStop = GunAi.ChargeMin;
+            world.Step();
+            charged |= brain.Activity == "charge konoko";
+        }
+        Assert.True(charged, $"never charged: {brain.Activity}, mode {brain.FightMode}");
+        Assert.True(guard.Position.Y > -1, $"at {guard.Position}, {brain.Activity}");
+    }
+
+    [Fact]
+    public void A_jump_attack_does_not_leave_a_ledge()
+    {
+        // The fight sweep, level 19: a ninja's jump technique carried it off a walkway to its death.
+        var jumper = MeleeSamples.Profile(MeleeSamples.Technique("Jump kick", 100, MeleeSamples.Position("JumpForward"), MeleeSamples.Attack("JF_K")));
+        var boxes = new BoxCollisionWorld().Add(new Vector3(-400, -50, -400), new Vector3(400, -40, 400))
+            .Add(new Vector3(-400, -10, 40), new Vector3(400, 0, 400));
+        var (world, guard, brain) = AiFights.Brawler(jumper, new Vector3(0, 0, 46), boxes);
+        world.Player!.Controller.Teleport(new Vector3(0, -40, 38));   // just under the edge, within the technique's reach
+        for (int i = 0; i < 300 && guard.Position.Y > -1; i++) world.Step();
+        Assert.True(guard.Position.Y > -1, $"at {guard.Position}, {brain.Activity}");
+    }
+
     /// <summary>A gun that keeps 35 units (w5's half minimum).</summary>
     private static WeaponClass KeepsAway() => WeaponClasses.Make("keeps", 30, WeaponFlags.Automatic,
         new[] { WeaponClasses.Slot("pistol_e01", 3.37f, usedAmmo: 1, shotDelay: 12, triggeredBy: 0) }, mode: WeaponClasses.Mode(minDistance: 70));
