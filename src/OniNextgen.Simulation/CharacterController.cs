@@ -340,6 +340,20 @@ public sealed class CharacterController
         ApexY = position.Y;
     }
 
+    /// <summary>
+    /// R-AirKD: a blow that will knock her down when she lands shows at once: her flail plays (the class's FallingFlail, or
+    /// its None to Falling Fly: the strikers' <c>jump_flail</c> is typed Fly [D]). In the air only; false without one.
+    /// </summary>
+    public bool Flail()
+    {
+        if (OnFloor) return false;
+        if (Animation.FromState == S.None && Animation.ToState == S.Falling) return true;   // flailing already
+        var flail = Moves.Animations.FirstOrDefault(a => a is { FromState: S.None, ToState: S.Falling, Type: T.FallingFlail or T.Fly });
+        if (flail is null) return false;
+        Play(flail, MovementSet.DefaultBlend);
+        return true;
+    }
+
     /// <summary>The touchdown of this step plays <paramref name="type"/> instead (a lethal fall's dead landing).</summary>
     public void ReplaceLanding(AnimationType type)
     {

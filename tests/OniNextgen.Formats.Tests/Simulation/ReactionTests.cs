@@ -256,6 +256,41 @@ public class ReactionTests
     }
 
     [Fact]
+    public void A_knockdown_in_the_air_shows_at_once_and_ends_in_the_landing()
+    {
+        // Playtest 4: Barabas jumped, took a knockdown with no reaction and fell 10 to 37 ticks later, "without reason".
+        var (d, a, b) = CombatDriver.Duel(12);
+        d.Hold(b, new CombatIntent(new MovementIntent(Vector2.Zero, Jump: true)));
+        d.Run(10);
+        d.Hold(b, CombatIntent.None);
+        Assert.False(b.Controller.OnFloor);
+        a.Controller.TryStart(T.Punch3, force: true);
+        d.RunUntil(() => d.World.Hits.Any());
+        Assert.False(b.Controller.OnFloor);
+        Assert.Equal(T.FallingFlail, b.Controller.Animation.Type);   // flails from the blow on
+        d.RunUntil(() => b.Controller.OnFloor);
+        d.Run(1);
+        Assert.Equal(T.KnockdownHead, b.Controller.Animation.Type);
+    }
+
+    [Fact]
+    public void A_knockdown_on_the_way_up_from_the_floor_knocks_her_down_where_she_stands()
+    {
+        var (d, a, b) = CombatDriver.Duel(12);
+        a.Controller.TryStart(T.Punch3, force: true);
+        // Her jump's start plays (state Flying, still on the floor) when the blow lands.
+        int frame = a.Controller.Animation.Attacks[0].Start;
+        d.Run(frame - 3);
+        d.Hold(b, new CombatIntent(new MovementIntent(Vector2.Zero, Jump: true)));
+        HitEvent? hit = null;
+        d.Run(4, w => hit ??= w.Hits.FirstOrDefault());
+        d.Hold(b, CombatIntent.None);
+        Assert.NotNull(hit);
+        Assert.True(b.Controller.OnFloor);
+        Assert.Equal(T.KnockdownHead, hit!.Reaction);
+    }
+
+    [Fact]
     public void Knockdown_resistant_classes_take_light_hits_instead()
     {
         var tough = new FighterSetup

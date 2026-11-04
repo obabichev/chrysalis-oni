@@ -166,6 +166,9 @@ public sealed class Fighter
     /// <summary>R-Hurt: lethal damage while unkillable has raised Defeated (once per character).</summary>
     public bool DefeatedFired { get; private set; }
 
+    /// <summary>The tick of the last blow, block or shot that reached her, whatever it did (R-BarabasHeal's quiet clock).</summary>
+    public int LastStruck { get; internal set; } = -1_000_000;
+
     public int Health { get; internal set; }
     public int MaxHealth { get; }
     public bool Alive => Health > 0;
@@ -782,6 +785,12 @@ public sealed class Fighter
         : BossShieldUp || Inventory.Shields > 0 || ShieldHitAt == World.Tick ? ImpactData.ShieldMaterial
         : material;
 
+    /// <summary>R-BarabasHeal: one point of health, never above the maximum; a defeated or dead character takes none.</summary>
+    internal void HealPoint()
+    {
+        if (Alive && !DefeatedFired && Health < MaxHealth) Health++;
+    }
+
     /// <summary>One tick of hypo healing, and the slow fall of health above the maximum once nothing is pending (R-Hypo).</summary>
     private void StepHypo()
     {
@@ -996,6 +1005,7 @@ public sealed class Fighter
     /// </summary>
     private int ApplyDamage(int damage, Fighter? cause)
     {
+        LastStruck = World.Tick;
         if (damage <= 0 || Invincible || !Alive) return 0;
         if (!HurtFired)
         {
@@ -1176,8 +1186,8 @@ public sealed class Fighter
     /// class has none) and changes nothing else; MinorStun stuns for the stun ticks; MajorStun staggers for 30 ticks and
     /// then stuns for the rest; MinorKnockdown adds the knockback to the decaying sum (R-KDSum): from 2.2 a 22-tick
     /// stagger, from 4.1 a knockdown (which spends the sum); MajorKnockdown knocks down, Blownup blows up, both from
-    /// behind by the shot's direction. Lying down she only takes damage and knockback; in the air a knockdown or blow-up
-    /// becomes her landing (R-AirKD).
+    /// behind by the shot's direction. Lying down she only takes damage and knockback; in the air she flails at once and a
+    /// knockdown or blow-up becomes her landing (R-AirKD).
     /// </summary>
     private (T? Reaction, bool Overlay) ShotReaction(ParticleDamageType type, float stun, float knockback, bool behind, Stance stance)
     {
@@ -1209,7 +1219,10 @@ public sealed class Fighter
             case Stance.Fallen:
                 return (null, false);
             case Stance.Airborne:
-                if (fall is { } landing) Controller.LandAs = (behind ? Reactions.Behind(landing) : landing, S.Standing);
+                if (fall is null) return (null, false);
+                if (Controller.OnFloor) break;   // R-AirKD: a jump's start, as in TakeHit
+                Controller.LandAs = (behind ? Reactions.Behind(fall.Value) : fall.Value, S.Standing);
+                Controller.Flail();
                 return (null, false);
         }
         Attacks.Break();
@@ -1259,8 +1272,14 @@ public sealed class Fighter
         switch (stance)
         {
             case Stance.Airborne:
+                // R-AirKD: still on the floor (a jump's start) a knockdown is a knockdown; off it she flails and lands in it.
+                if (knockdown && Controller.OnFloor) break;
                 // R-AirHit / R-AirKD: no reaction in the air; a knockdown turns the landing into one.
-                if (knockdown) Controller.LandAs = (behind ? Reactions.Behind(type) : type, S.Standing);
+                if (knockdown)
+                {
+                    Controller.LandAs = (behind ? Reactions.Behind(type) : type, S.Standing);
+                    Controller.Flail();
+                }
                 return (damage, null);
             case Stance.Fallen:
                 DownHitTaken = true;

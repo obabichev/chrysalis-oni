@@ -564,6 +564,13 @@ public sealed class ScriptedBrain : IBrain
             Activity = $"{Boss.Activity} {name}";
             return going;
         }
+        if (Boss.Powerup(self, target, _world.Tick) is { } healing)   // R-BarabasHeal
+        {
+            LeaveMelee();
+            DropErrand();
+            Activity = $"{Boss.Activity} {name}";
+            return healing;
+        }
         switch (_fightMode)
         {
             case CombatMode.Thunderbolt when Boss.Thunderbolt(world, self, target, _world.Tick) is { } bolt:
