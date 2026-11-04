@@ -10,6 +10,12 @@ namespace OniNextgen.Formats.Tests.Saves.State;
 /// </summary>
 internal static partial class StateManifest
 {
+    /// <summary>
+    /// Guards the dictionaries below: the guard and the compare read them under the read lock, and a test that edits them
+    /// (<see cref="ManifestScope"/>) holds the write lock until it has put them back, so parallel test classes never see a half-edited list.
+    /// </summary>
+    public static readonly ReaderWriterLockSlim Lock = new(LockRecursionPolicy.SupportsRecursion);
+
     /// <summary>Whole types that never change in play (level data, classes, the AST), or are made anew by the constructors. Neither walked nor checked; the compare asks for the same object.</summary>
     public static readonly Dictionary<Type, string> Static = new();
 

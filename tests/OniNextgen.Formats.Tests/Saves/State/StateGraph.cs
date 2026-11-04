@@ -39,18 +39,27 @@ internal static class StateGraph
             foreach (var f in (c.IsGenericType ? c.GetGenericTypeDefinition() : c).GetFields(Declared)) yield return f;
     }
 
-    public static IReadOnlyCollection<Type> Owners()
+    /// <summary>The owners reachable from <paramref name="root"/> (the level world by default); <paramref name="also"/> is one more assembly counted as ours (the tests' own samples).</summary>
+    public static IReadOnlyCollection<Type> Owners(Type? root = null, Assembly? also = null)
     {
-        var all = SimulationAssembly.GetTypes().Concat(ScriptingAssembly.GetTypes()).ToArray();
+        StateManifest.Lock.EnterReadLock();
+        try { return Walk(root ?? typeof(LevelWorld), also); }
+        finally { StateManifest.Lock.ExitReadLock(); }
+    }
+
+    private static IReadOnlyCollection<Type> Walk(Type root, Assembly? also)
+    {
+        bool IsOurs(Type t) => Ours(t) || (also is not null && t.Assembly == also);
+        var all = SimulationAssembly.GetTypes().Concat(ScriptingAssembly.GetTypes()).Concat(also?.GetTypes() ?? Type.EmptyTypes).ToArray();
         var seen = new HashSet<Type>();
         var todo = new Queue<Type>();
         void Add(Type t)
         {
             if (t.IsGenericType && !t.IsGenericTypeDefinition) t = t.GetGenericTypeDefinition();
-            if (!Ours(t) || t.IsEnum || StateManifest.Static.ContainsKey(t) || StateManifest.StaticKeys.ContainsKey(t)) return;
+            if (!IsOurs(t) || t.IsEnum || StateManifest.Static.ContainsKey(t) || StateManifest.StaticKeys.ContainsKey(t)) return;
             if (seen.Add(t)) todo.Enqueue(t);
         }
-        Add(typeof(LevelWorld));
+        Add(root);
         while (todo.TryDequeue(out var t))
         {
             if (t.IsInterface || t.IsAbstract)

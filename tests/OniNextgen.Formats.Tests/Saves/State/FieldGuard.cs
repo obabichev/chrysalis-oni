@@ -10,10 +10,17 @@ namespace OniNextgen.Formats.Tests.Saves.State;
 /// </summary>
 internal static class FieldGuard
 {
-    public static IReadOnlyList<string> Problems()
+    public static IReadOnlyList<string> Problems(Type? root = null, Assembly? also = null)
+    {
+        StateManifest.Lock.EnterReadLock();
+        try { return Check(root, also); }
+        finally { StateManifest.Lock.ExitReadLock(); }
+    }
+
+    private static IReadOnlyList<string> Check(Type? root, Assembly? also)
     {
         var problems = new List<string>();
-        var owners = StateGraph.Owners();
+        var owners = StateGraph.Owners(root, also);
         foreach (var type in owners.OrderBy(StateGraph.TypeName, StringComparer.Ordinal))
         {
             if (type.IsInterface || StateManifest.PendingTypes.ContainsKey(type)) continue;
@@ -28,9 +35,14 @@ internal static class FieldGuard
     /// <summary>One type's problems (the guard's own tests); <paramref name="codec"/> judges it as a value, without a line in the manifest.</summary>
     public static IReadOnlyList<string> ProblemsOf(Type type, (Type Holder, string Method)? codec = null)
     {
-        var problems = new List<string>();
-        CheckOwner(type, StateGraph.FieldsOf(type).Where(f => !typeof(Delegate).IsAssignableFrom(f.FieldType)).ToList(), problems, codec);
-        return problems;
+        StateManifest.Lock.EnterReadLock();
+        try
+        {
+            var problems = new List<string>();
+            CheckOwner(type, StateGraph.FieldsOf(type).Where(f => !typeof(Delegate).IsAssignableFrom(f.FieldType)).ToList(), problems, codec);
+            return problems;
+        }
+        finally { StateManifest.Lock.ExitReadLock(); }
     }
 
     /// <summary>What the failing test prints: a headline, then one problem per line.</summary>
@@ -51,7 +63,7 @@ internal static class FieldGuard
             problems.Add($"NO STATE {name}: {fields.Count} field(s) and no way to save them. Give it `void VisitState(IStateVisitor v)`, a codec in StateManifest.Values, a StateManifest.InlinedIn line, or StateManifest.Static.");
             return;
         }
-        var (reads, writes) = IlScan.Touched(entries, m => Follow(m, type, host));
+        var (reads, writes) = IlScan.Touched(entries, m => Follow(m, type, host, codec is not null));
         bool value = codec is not null;
         foreach (var f in fields)
         {
@@ -86,12 +98,17 @@ internal static class FieldGuard
         return owner.GetMethods(StateGraph.Declared).Where(m => m.Name == "VisitState").Cast<MethodBase>().ToList();
     }
 
-    /// <summary>A VisitState's reach: its own type's methods and accessors, its nested types and lambdas, and the holder's helpers.</summary>
-    private static bool Follow(MethodBase callee, Type owner, Type? host)
+    /// <summary>
+    /// A VisitState's reach: its own type's methods and accessors, its nested types and lambdas, and the holder's helpers. A value
+    /// codec's reach is the holder's helpers and the record's property getters only: its synthesized members (<c>&lt;Clone&gt;$</c>
+    /// behind <c>with</c>, the copy constructor, Equals, ToString, Deconstruct) read every field and would hide a dropped one.
+    /// </summary>
+    private static bool Follow(MethodBase callee, Type owner, Type? host, bool value)
     {
         var declaring = callee.DeclaringType;
         if (declaring is null) return false;
         if (declaring.IsGenericType) declaring = declaring.GetGenericTypeDefinition();
+        if (value && declaring == owner) return callee.IsSpecialName && callee.Name.StartsWith("get_", StringComparison.Ordinal);
         return Within(declaring, owner) || (host is not null && Within(declaring, host));
     }
 
@@ -116,6 +133,7 @@ internal static class FieldGuard
                  {
                      ("Ignored", StateManifest.Ignored.Keys), ("SavedElsewhere", StateManifest.SavedElsewhere.Keys),
                      ("PendingFields", StateManifest.PendingFields.Keys), ("LookupOnly", StateManifest.LookupOnly.Keys),
+                     ("GhostFields", StateManifest.GhostFields.SelectMany(g => g.Value.Select(n => $"{StateGraph.TypeName(g.Key)}.{n}"))),
                  })
             problems.AddRange(StaleLines(list, keys, known));
     }

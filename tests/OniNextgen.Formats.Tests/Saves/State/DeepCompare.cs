@@ -14,6 +14,7 @@ internal sealed class DeepCompare
 {
     private readonly List<string> _diffs = new();
     private readonly Dictionary<object, object> _seen = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<object, object> _seenBack = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<object> _ghosts = new(ReferenceEqualityComparer.Instance);
     private readonly int _limit;
 
@@ -22,10 +23,15 @@ internal sealed class DeepCompare
     /// <summary>The differences, at most <paramref name="limit"/>; <paramref name="ghostsOfA"/> are objects of <paramref name="a"/>'s graph compared by their ghost fields only.</summary>
     public static IReadOnlyList<string> Diff(object a, object b, IEnumerable<object>? ghostsOfA = null, int limit = 20)
     {
-        var compare = new DeepCompare(limit);
-        foreach (var g in ghostsOfA ?? Array.Empty<object>()) compare._ghosts.Add(g);
-        compare.Visit("", a, b, a.GetType());
-        return compare._diffs;
+        StateManifest.Lock.EnterReadLock();
+        try
+        {
+            var compare = new DeepCompare(limit);
+            foreach (var g in ghostsOfA ?? Array.Empty<object>()) compare._ghosts.Add(g);
+            compare.Visit("", a, b, a.GetType());
+            return compare._diffs;
+        }
+        finally { StateManifest.Lock.ExitReadLock(); }
     }
 
     private void Report(string path, string what)
@@ -78,12 +84,15 @@ internal sealed class DeepCompare
             if (ReferenceEquals(a, b)) return;
             if (!StateManifest.CopiedByValue.Contains(type))
             {
-                if (_seen.TryGetValue(a, out var partner))
+                bool knownA = _seen.TryGetValue(a, out var partner), knownB = _seenBack.TryGetValue(b, out var back);
+                if (knownA || knownB)
                 {
-                    if (!ReferenceEquals(partner, b)) Report(path, $"this {type.Name} is shared with another place on one side only");
+                    if (!(knownA && knownB && ReferenceEquals(partner, b) && ReferenceEquals(back, a)))
+                        Report(path, $"this {type.Name} is shared with another place on one side only");
                     return;
                 }
                 _seen[a] = b;
+                _seenBack[b] = a;
             }
         }
         if (a is IDictionary da)
@@ -109,11 +118,8 @@ internal sealed class DeepCompare
             {
                 string name = StateGraph.FieldName(f);
                 if (only is not null && !only.Contains(name)) continue;
-                if (StateGraph.Ours(c))
-                {
-                    string k = StateGraph.Key(f);
-                    if (StateManifest.Ignored.ContainsKey(k) || StateManifest.PendingFields.ContainsKey(k)) continue;
-                }
+                string k = StateGraph.Key(f);
+                if (StateManifest.Ignored.ContainsKey(k) || StateManifest.PendingFields.ContainsKey(k)) continue;
                 Visit(path.Length == 0 ? name : $"{path}.{name}", f.GetValue(a), f.GetValue(b), f.FieldType);
             }
     }
