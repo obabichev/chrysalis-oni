@@ -240,6 +240,14 @@ flare from the pull) and `w12_ba2_e02` (the beam, delay 75), and the first Pulse
 (`w5_sbg_e01`), so Start comes with the first shot of a pull, never on a pull the weapon cannot serve. DelayStart is
 sent with every shot whose ShotDelay is non-zero (the cooldown: `w6_vdg_e01` dims and recharges, `w8_mbo_e03` restarts
 its charge) and when a reload begins; DelayStop when the cooldown and any reload pause are both over.
+**[R-HolsteredFx] (playtest 4).** While a weapon is not live no DelayStop goes out: a cooldown running out in the holster
+switched the Van de Graaff's arcs back on at her fist (`w6_vdg_e01` DelayStop → EmitActivate) and they stayed on until
+it was drawn; the same on a drawn empty gun. Putting away a weapon that was not live (empty, or attached holstered) still
+sends one BackgroundFxStop, which ends the Mercury Bow's charge timer an empty reload's DelayStart set (`w8_mbo_e03`
+Lifetime → EmitActivate) and hides the slots that show from their creation (`w3_phr_e03`–`e06`, `w8_mbo_e05`, `e06`);
+it also ends any firing under way (a cinematic holster has no trigger gate). Drawing it sends BackgroundFxStart again.
+Dropping chops the slots (Detach). What was already emitted runs out on its own (R-Orphans): at most the Mercury Bow's
+steam `w8_mbo_p05`, up to 2 s after the holster. Checked on all ten carried weapons, both sets.
 BackgroundFxStart/Stop follow "live" = attached, drawn and loaded for a primary shot. **`w12_ba2` (never placed or
 carried) fires nothing that hurts:** its only slot `w12_ba2_e01` emits a hidden `w12_ba2_e03` on Pulse, which gets no
 events of its own and whose beam emitter (#1) nothing turns on.

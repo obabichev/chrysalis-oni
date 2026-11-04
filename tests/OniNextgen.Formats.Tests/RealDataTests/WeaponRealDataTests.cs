@@ -79,6 +79,57 @@ public class WeaponRealDataTests
         }
     }
 
+    /// <summary>What a weapon still draws or emits at her hand: its visible slots that draw by themselves and its running emitters.</summary>
+    private static List<string> EffectsOn(Weapon weapon) =>
+        weapon.SlotParticles.Where(p => p is not null).SelectMany(p =>
+        {
+            bool drawn = !p!.Hidden && (p.Class.Data.Flags2 & ParticleFlags2.Invisible) == 0
+                && p.Class.Display is not (ParticleDisplayType.Contrail or ParticleDisplayType.OrientedContrail);   // a contrail draws only to what it emitted
+            return (drawn ? new[] { p.Class.Name + " drawn" } : Array.Empty<string>())
+                .Concat(p.Emitters.Any(e => e.On) ? new[] { p.Class.Name + " emitting" } : Array.Empty<string>());
+        }).ToList();
+
+    /// <summary>R-HolsteredFx: a shot, put away during its cooldown, the cooldown runs out: nothing is left at her hand; drawn again it is back.</summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Every_real_weapon_shows_no_effect_while_holstered_and_shows_them_again_when_drawn()
+    {
+        foreach (var (set, armory) in Armories())
+            foreach (string name in Real)
+            {
+                var (d, _, _, weapon) = Range(armory, name);
+                Fire(d, weapon, 5, _ => default);
+                var drawn = EffectsOn(weapon);
+                Fire(d, weapon, 2, t => new WeaponInput(t == 0));
+                weapon.SetLive(false);
+                Assert.Empty(EffectsOn(weapon).Select(e => $"{set} {name} at the holster: {e}"));
+                Fire(d, weapon, 700, _ => default);
+                Assert.Empty(EffectsOn(weapon).Select(e => $"{set} {name} after the cooldown: {e}"));
+                weapon.SetLive(true);
+                Fire(d, weapon, 1, _ => default);
+                foreach (string effect in drawn) Assert.Contains(effect, EffectsOn(weapon));
+            }
+    }
+
+    /// <summary>R-HolsteredFx: the mercury bow's empty reload arms its charge timer (DelayStart); a holster before it runs out must stop it.</summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void A_weapon_holstered_during_an_empty_reload_stays_dark()
+    {
+        foreach (var (set, armory) in Armories())
+            foreach (string name in Real.Where(n => (armory.Create(n).Class.Data.Flags & WeaponFlags.BarabbasWeapon) == 0))
+            {
+                var (d, _, _, weapon) = Range(armory, name);
+                for (int t = 0; t < 40000 && !weapon.Empty; t++) Fire(d, weapon, 1, _ => new WeaponInput(t % 20 < 10));
+                Assert.True(weapon.Empty, name);
+                Fire(d, weapon, 700, _ => default);
+                Assert.True(weapon.BeginReload(), name);
+                Fire(d, weapon, 5, _ => default);
+                weapon.CancelReload();
+                weapon.SetLive(false);
+                Fire(d, weapon, 400, _ => default);
+                Assert.Empty(EffectsOn(weapon).Select(e => $"{set} {name}: {e}"));
+            }
+    }
+
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
     public void Every_real_weapon_fires_a_damaging_shot_on_a_box_range()
     {

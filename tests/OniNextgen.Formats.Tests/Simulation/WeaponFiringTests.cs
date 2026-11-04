@@ -225,6 +225,50 @@ public class WeaponFiringTests
     }
 
     [Fact]
+    public void A_cooldown_ending_while_holstered_or_empty_sends_no_DelayStop()
+    {
+        // R-HolsteredFx: the Van de Graaff's DelayStop switches its arcs on (particles.md §2.4), so a holstered gun whose
+        // cooldown ran out went on sparking at her fist.
+        var r = new Range(WeaponClasses.Rifle());
+        r.Hold(1);
+        Assert.Equal((1f, 0f), (r.Count(0, "delayon"), r.Count(0, "delayoff")));
+        r.Weapon.SetLive(false);
+        r.Wait(400);
+        Assert.Equal(0f, r.Count(0, "delayoff"));
+
+        r.Weapon.SetLive(true);
+        r.Hold(1);   // the last round: not live any more, the cooldown runs on an empty gun
+        Assert.False(r.Weapon.Live);
+        r.Wait(400);
+        Assert.Equal(0f, r.Count(0, "delayoff"));
+    }
+
+    [Fact]
+    public void Putting_an_empty_weapon_away_still_sends_BackgroundFxStop()
+    {
+        // R-HolsteredFx: a timer or effect its reload's DelayStart set going must not outlive the holster.
+        var r = new Range(WeaponClasses.Rifle(), magazine: 0);
+        Assert.False(r.Weapon.Live);
+        r.Weapon.SetLive(false);
+        Assert.Equal(1f, r.Count(0, "fxoff"));
+        r.Weapon.SetLive(false);
+        Assert.Equal(1f, r.Count(0, "fxoff"));   // no change, no event
+        r.Weapon.SetLive(true);
+        Assert.False(r.Weapon.Live);
+        Assert.Equal(0f, r.Count(0, "fxon"));   // still empty
+    }
+
+    [Fact]
+    public void A_weapon_attached_holstered_starts_with_its_effects_off()
+    {
+        var world = new CombatWorld(BoxCollisionWorld.Flat(), null, WeaponClasses.Library());
+        var weapon = new Weapon(WeaponClasses.Rifle(), 2);
+        weapon.Attach(world.Particles, null);
+        weapon.SetLive(false);
+        Assert.Equal(1f, weapon.SlotParticles[0]!.Float("fxoff"));
+    }
+
+    [Fact]
     public void Recoil_climbs_by_base_and_returns()
     {
         const float b = 0.0418879f, firing = 0.00174533f, back = 0.00383972f;
