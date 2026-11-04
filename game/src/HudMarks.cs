@@ -28,6 +28,7 @@ public sealed class HudMarks
     public const int AwarenessSize = 16;
 
     private readonly AwarenessMarks<Fighter> _awareness = new();
+    private readonly PhysicsRayQueryParameters3D _occlusion = new();   // reused: see GodotCollisionWorld
     private readonly Vector2[] _diamond = new Vector2[4], _inner = new Vector2[4], _arrow = new Vector2[3], _arrowEdge = new Vector2[4];
 
     /// <summary>The head position of a fighter's view (engine space), null without a view.</summary>
@@ -85,15 +86,18 @@ public sealed class HudMarks
     }
 
     /// <summary>A wall (any collision body) lies between the camera and the point.</summary>
-    private static bool Occluded(PhysicsDirectSpaceState3D? space, Camera3D camera, Vector3 point)
+    private bool Occluded(PhysicsDirectSpaceState3D? space, Camera3D camera, Vector3 point)
     {
         if (space is null) return false;
         var from = camera.GlobalPosition;
         var toward = point - from;
         float length = toward.Length();
         if (length <= 0.5f) return false;
-        using var query = PhysicsRayQueryParameters3D.Create(from, from + toward * ((length - 0.4f) / length));
-        return space.IntersectRay(query).Count > 0;
+        _occlusion.From = from;
+        _occlusion.To = from + toward * ((length - 0.4f) / length);
+        var hit = space.IntersectRay(_occlusion);
+        using var release = GodotPin.Scope(hit);
+        return hit.Count > 0;
     }
 
     /// <summary>Draws the objective marker; <paramref name="pulseSeconds"/> is the time since the target or objective changed.</summary>

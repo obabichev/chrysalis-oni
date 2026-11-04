@@ -6,6 +6,12 @@
     <!-- Godot and System both define Environment, Range, etc.; keep usings explicit. -->
     <ImplicitUsings>disable</ImplicitUsings>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <!-- No background GC: every hang seen under stress had background GC frames (a spin in background_sweep, its thread
+         stuck terminating). Costs a few 12-29 ms pauses a minute. Only exported builds read this: the godot-mono editor
+         binary starts .NET from GodotPlugins.runtimeconfig.json, so use DOTNET_gcConcurrent=0 to test it from the project. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <!-- GodotPin pins Godot containers while they are disposed. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\src\OniNextgen.Formats\OniNextgen.Formats.csproj" />

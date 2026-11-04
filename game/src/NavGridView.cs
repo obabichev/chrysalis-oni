@@ -91,6 +91,7 @@ public static class NavGridView
         }
         if (indices.Count == 0) return null;
         var arrays = new Godot.Collections.Array();
+        using var release = GodotPin.Scope(arrays);
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = vertices.ToArray();
         arrays[(int)Mesh.ArrayType.Color] = colors.ToArray();
@@ -139,6 +140,7 @@ public static class NavGridView
         }
         if (vertices.Count == 0) return null;
         var arrays = new Godot.Collections.Array();
+        using var release = GodotPin.Scope(arrays);
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = vertices.ToArray();
         arrays[(int)Mesh.ArrayType.Color] = colors.ToArray();

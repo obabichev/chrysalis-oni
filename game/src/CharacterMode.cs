@@ -366,6 +366,7 @@ public partial class CharacterMode : Node3D
             colors.Add(grey);
         }
         var arrays = new Godot.Collections.Array();
+        using var release = GodotPin.Scope(arrays);
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = vertices.ToArray();
         arrays[(int)Mesh.ArrayType.Color] = colors.ToArray();

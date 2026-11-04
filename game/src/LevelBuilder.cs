@@ -223,6 +223,7 @@ public static class LevelBuilder
         }
 
         var arrays = new Godot.Collections.Array();
+        using var release = GodotPin.Scope(arrays);
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = vertices;
         arrays[(int)Mesh.ArrayType.TexUV] = uvs;
@@ -301,6 +302,7 @@ public static class LevelBuilder
         if (lines.Length > 0)
         {
             var arrays = new Godot.Collections.Array();
+            using var release = GodotPin.Scope(arrays);
             arrays.Resize((int)Mesh.ArrayType.Max);
             arrays[(int)Mesh.ArrayType.Vertex] = lines;
             mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Lines, arrays);
