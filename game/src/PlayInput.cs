@@ -28,6 +28,9 @@ public static class PlayInput
     public const string Fire = "fire", AltFire = "fire2", Punch = "punch", Kick = "kick";
     public const string Swap = "swap", DropWeapon = "drop_weapon", Reload = "reload", Respawn = "respawn";
     public const string WeaponRack = "weapon_rack";
+
+    /// <summary>The user's test key: back to full health. Works with the developer tools off, so it goes before the build is shared (demo roadmap, "To do later").</summary>
+    public const string TestHeal = "test_heal";
     public const string SparSpawn = "spar_spawn", SparClear = "spar_clear", SparPrevious = "spar_previous", SparNext = "spar_next";
     public const string SparPassive = "spar_passive", SparCalmer = "spar_calmer", SparFiercer = "spar_fiercer";
     public const string ZoomIn = "camera_zoom_in", ZoomOut = "camera_zoom_out";
@@ -48,6 +51,7 @@ public static class PlayInput
             InputMap.ActionAddEvent(Pause, new InputEventJoypadButton { ButtonIndex = JoyButton.Start, Device = InputMapAdapter.AllDevices });
         }
         Add(Respawn, Key.F5);
+        Add(TestHeal, Key.F9);
         Add(WeaponRack, Key.B);
         Add(SparSpawn, Key.G);
         Add(SparClear, Key.X);

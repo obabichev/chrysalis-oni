@@ -1107,6 +1107,7 @@ public partial class PlayMode : Node3D
         else if (e.Hits(PlayInput.Punch)) _punchClicked = true;
         else if (e.Hits(PlayInput.Kick)) _kickClicked = true;
         else if (e.Hits(PlayInput.Respawn) && SandboxKeys) RespawnPlayer();
+        else if (e.Hits(PlayInput.TestHeal) && _player is { Alive: true } hurt) hurt.SetHealth(hurt.MaxHealth);
         else if (e.Hits(PlayInput.WeaponRack) && SandboxKeys) LayOutWeapons();
         else if (e.Hits(PlayInput.Objective)) _levelWorld?.Text.ToggleObjective();
         else if (e.Hits(PlayInput.Labels)) LabelsVisible = !LabelsVisible;

@@ -41,6 +41,10 @@ Things to try by hand (asked for by the user, 2026-11-04). The fight sweep can't
 - [ ] **Fairness:** standing still at the hottest spots she dies in 2.5–14 s in most levels. Are those deaths fair when she moves, especially the turret spots in levels 18 and 19?
 - [ ] **Possible stall:** levels 11 and 18 might stall if a player backtracks into early areas. Inferred from harness runs, not from play: try it.
 
+Before sharing a build:
+
+- [ ] **Remove or gate the F9 test key** (full health, added for the user's own playtests; it works with the developer tools off).
+
 ## Done when (the demo)
 
 1. Exported builds start on a clean macOS and a clean Windows machine, ask for the Oni folder, and reach the main menu.
