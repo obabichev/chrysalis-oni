@@ -751,6 +751,6 @@ PART object, ONLV ENVP element and OBOA object particle, plus `glass_shard`; lev
   indicative; no GPU cost in these): at 30 shots a second about 1800 live particles, the tick 5-6 ms median, 11-15 ms at its worst each second;
   at 90 a second about 2500-2900, 14-19 ms, up to 53 ms; the particle step is nearly the whole tick. Timed by class at 30 a second:
   `w11_ba1_f03`, the grenade's 75 shrapnel, 3.7-4.4 ms of it, about 50 microseconds each and 40 KB a tick; 420 force field particles
-  0.23 ms. Shrapnel collides with walls every tick, so that is the cost of a ray through Godot's physics (`GodotCollisionWorld.Cast`); bullets
+  0.23 ms. Shrapnel collides with walls every tick, so that is most likely the cost of a ray through Godot's physics (`GodotCollisionWorld.Cast`; inferred, the ray was not timed alone); bullets
   mostly hit within a few ticks. Asking the world for its space state once did not change it. The view's frame (sorting and frames included)
   0.7-1 ms. A firefight stays far below this: 476 shots in the busiest fight sweep run, 11 minutes of game time.
