@@ -578,7 +578,7 @@ public class NavRealDataTests(ITestOutputHelper output)
     /// Level <paramref name="level"/> started without scripts (every door unlocked) on a flat floor with its real
     /// navigation, every placement spawned, Konoko invincible, and a <see cref="ThinkClock"/> added last.
     /// </summary>
-    private static (LevelWorld World, ThinkClock Clock) Crowd(GameData data, int level)
+    internal static (LevelWorld World, ThinkClock Clock) Crowd(GameData data, int level)
     {
         var loaded = LevelDataLoader.Load(data, level, Armory.Load(data));
         var floor = BoxCollisionWorld.Flat(loaded.Player!.Placement.Position.Y);
@@ -592,7 +592,7 @@ public class NavRealDataTests(ITestOutputHelper output)
     }
 
     /// <summary>Sends every AI, ignoring the player, on a run (<c>ai2_dopath</c>) to <paramref name="goal"/>'s point for it.</summary>
-    private static void SendAll(LevelWorld world, Func<int, Vector3> goal)
+    internal static void SendAll(LevelWorld world, Func<int, Vector3> goal)
     {
         var ais = world.Ai.Ais.ToList();
         for (int i = 0; i < ais.Count; i++)
@@ -600,72 +600,6 @@ public class NavRealDataTests(ITestOutputHelper output)
             ais[i].Brain.IgnorePlayer = true;
             ais[i].Brain.DoPath(Simulation.PathFollowerTests.Path($"across{i}", 900 + i, Simulation.PathFollowerTests.Mode(PathMovementMode.Run),
                 new PathPoint(PathPointType.MoveToPoint, Point: goal(i))));
-        }
-    }
-
-    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
-    public void Navigation_of_level_2_with_all_ais_routing_costs_under_1_ms_median_per_tick()
-    {
-        // Ruling "Budget", Review Focus 3: level 2's 38 AIs on a flat floor with the level's real navigation. Warm-up (the
-        // JIT compiles the route code on its first burst: that tick alone costs about 11 ms): 60 ticks of their jobs, each
-        // sent 7 places on, 60 more ticks. Then each is sent across the level to the placement of the AI 19 places on and
-        // the brains' phase (Combat.Think: decisions, route following, the grid searches within the budget) is timed from
-        // the end of the Perception phase to the end of the Scripts phase by a system added last; the whole tick too.
-        // 600 ticks. The worst tick is the burst itself (38 plans and a budget's worth of cells). A wall-clock median on a
-        // shared machine: the best of up to 3 attempts is judged (a machine's load only ever adds to it); the limit stands.
-        foreach (var (set, folder) in RealData.DataSets())
-        {
-            var medians = new List<double>();
-            for (int attempt = 0; attempt < 3 && medians.DefaultIfEmpty(double.MaxValue).Min() >= 1; attempt++) medians.Add(BudgetAttempt(set, folder));
-            output.WriteLine($"{set}: think medians {string.Join(", ", medians.Select(m => m.ToString("0.000")))} ms");
-            Assert.True(medians.Min() < 1, $"{set}: think medians {string.Join(", ", medians.Select(m => m.ToString("0.000")))} ms per tick");
-        }
-    }
-
-    /// <summary>One run of the budget measure: its think median (ms); everything else it pins is asserted here.</summary>
-    private double BudgetAttempt(string set, string folder)
-    {
-        {
-            using var data = GameData.Open(folder);
-            var (world, clock) = Crowd(data, 2);
-            for (int tick = 0; tick < 60; tick++) world.Step();
-            var ais = world.Ai.Ais.ToList();
-            SendAll(world, i => ais[(i + 7) % ais.Count].Character.Placement!.Position);
-            for (int tick = 0; tick < 60; tick++) world.Step();
-            // The unbudgeted part of a burst: every AI's room-graph plan across the level, timed alone (warm).
-            var plans = System.Diagnostics.Stopwatch.StartNew();
-            for (int round = 0; round < 10; round++)
-                for (int i = 0; i < ais.Count; i++)
-                    world.Nav.Planner.Plan(ais[i].Character.Fighter.Position, ais[(i + ais.Count / 2) % ais.Count].Character.Placement!.Position,
-                        ais[i].Character.Fighter);
-            double planMs = plans.Elapsed.TotalMilliseconds / 10;
-            SendAll(world, i => ais[(i + ais.Count / 2) % ais.Count].Character.Placement!.Position);
-            clock.Ticks.Clear();
-            var whole = new List<double>();
-            int queued = 0, overrun = 0;
-            for (int tick = 0; tick < 600; tick++)
-            {
-                var watch = System.Diagnostics.Stopwatch.StartNew();
-                world.Step();
-                whole.Add(watch.Elapsed.TotalMilliseconds);
-                queued = Math.Max(queued, world.Nav.Queue.Count());
-                overrun = Math.Min(overrun, world.Nav.BudgetLeft);
-            }
-            var think = clock.Ticks.Order().ToList();
-            whole.Sort();
-            double median = think[think.Count / 2], worst = think[^1];
-            int routed = ais.Count(a => a.Brain.Current?.Nav is { Plans: > 0 });
-            output.WriteLine($"{set}: {ais.Count} AIs, {routed} routed; their {ais.Count} graph plans {planMs:0.000} ms together; think median {median:0.000} ms, worst {worst:0.000} ms; " +
-                             $"whole tick median {whole[whole.Count / 2]:0.000} ms, worst {whole[^1]:0.000} ms; queue at most {queued}, " +
-                             $"budget overrun at most {-overrun} cells; " +
-                             string.Join(", ", ais.GroupBy(a => a.Brain.Current?.Nav?.State).OrderBy(g => g.Key).Select(g => $"{g.Key?.ToString() ?? "no path"}×{g.Count()}")));
-            Assert.Equal(38, ais.Count);
-            // The worst tick is recorded, not asserted: wall-clock worst cases follow the machine's load (measured in Task 10:
-            // 2.9–5.5 ms run alone under foreign load, over 100 ms inside the parallel test suite). The cells are bounded.
-            Assert.InRange(-overrun, 0, world.Nav.Graph.Rooms.Max(r => r.Grid?.Cells.Length ?? 0) - 1);
-            Assert.Equal(0, world.Log.Errors);
-            world.Data.Dispose();
-            return median;
         }
     }
 
@@ -708,7 +642,7 @@ public class NavRealDataTests(ITestOutputHelper output)
     }
 
     /// <summary>Times the brains: added last, it runs at the end of the Perception phase and of the Scripts phase (Combat.Think lies between).</summary>
-    private sealed class ThinkClock : ILevelSystem
+    internal sealed class ThinkClock : ILevelSystem
     {
         private readonly System.Diagnostics.Stopwatch _watch = new();
 
@@ -724,5 +658,98 @@ public class NavRealDataTests(ITestOutputHelper output)
         }
 
         public void Hash(StateHasher hasher) { }
+    }
+}
+
+/// <summary>Runs alone, not beside the parallel tests, because what it judges is a wall clock.</summary>
+[CollectionDefinition(nameof(AloneOnTheClock), DisableParallelization = true)]
+public sealed class AloneOnTheClock;
+
+/// <summary>Level 2's navigation budget (ruling "Budget").</summary>
+[Collection(nameof(AloneOnTheClock))]
+public sealed class NavBudgetTests(ITestOutputHelper output)
+{
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Navigation_of_level_2_with_all_ais_routing_costs_under_1_ms_median_per_tick()
+    {
+        // Ruling "Budget", Review Focus 3: level 2's 38 AIs on a flat floor with the level's real navigation. Warm-up (the
+        // JIT compiles the route code on its first burst: that tick alone costs about 11 ms): 60 ticks of their jobs, each
+        // sent 7 places on, 60 more ticks. Then each is sent across the level to the placement of the AI 19 places on and
+        // the brains' phase (Combat.Think: decisions, route following, the grid searches within the budget) is timed from
+        // the end of the Perception phase to the end of the Scripts phase by a system added last; the whole tick too.
+        // 600 ticks. The worst tick is the burst itself (38 plans and a budget's worth of cells). A wall-clock median on a
+        // shared machine: the best of up to 3 attempts is judged (a machine's load only ever adds to it); the limit stands.
+        // This class's collection runs alone, after the parallel tests: inside them the median follows the suite, not the code.
+        // The first attempt of a process runs mostly unoptimised (the JIT has not tiered up yet). Alone on a Debug build
+        // about 0.8-1.0 ms; the idle and busy medians are printed because the median falls near where the two meet (in
+        // about 45% of the ticks a search runs). The clock can't see more search work on a quiet tick, so the cells the
+        // searches spend are capped too, with no clock: a slower machine can't fail that, and more work can't hide from it.
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            var medians = new List<double>();
+            for (int attempt = 0; attempt < 3 && medians.DefaultIfEmpty(double.MaxValue).Min() >= 1; attempt++) medians.Add(BudgetAttempt(set, folder));
+            output.WriteLine($"{set}: think medians {string.Join(", ", medians.Select(m => m.ToString("0.000")))} ms");
+            Assert.True(medians.Min() < 1, $"{set}: think medians {string.Join(", ", medians.Select(m => m.ToString("0.000")))} ms per tick");
+        }
+    }
+
+    /// <summary>One run of the budget measure: its think median (ms); everything else it pins is asserted here.</summary>
+    /// <summary>What the 600 ticks' searches may expand: 124,904 now, 33,287 before gun AI, with room for level changes.</summary>
+    private const long MaxCells = 250_000;
+
+    private double BudgetAttempt(string set, string folder)
+    {
+        {
+            using var data = GameData.Open(folder);
+            var (world, clock) = NavRealDataTests.Crowd(data, 2);
+            for (int tick = 0; tick < 60; tick++) world.Step();
+            var ais = world.Ai.Ais.ToList();
+            NavRealDataTests.SendAll(world, i => ais[(i + 7) % ais.Count].Character.Placement!.Position);
+            for (int tick = 0; tick < 60; tick++) world.Step();
+            // The unbudgeted part of a burst: every AI's room-graph plan across the level, timed alone (warm).
+            var plans = System.Diagnostics.Stopwatch.StartNew();
+            for (int round = 0; round < 10; round++)
+                for (int i = 0; i < ais.Count; i++)
+                    world.Nav.Planner.Plan(ais[i].Character.Fighter.Position, ais[(i + ais.Count / 2) % ais.Count].Character.Placement!.Position,
+                        ais[i].Character.Fighter);
+            double planMs = plans.Elapsed.TotalMilliseconds / 10;
+            NavRealDataTests.SendAll(world, i => ais[(i + ais.Count / 2) % ais.Count].Character.Placement!.Position);
+            clock.Ticks.Clear();
+            var whole = new List<double>();
+            int queued = 0, overrun = 0;
+            long cells = 0;
+            var searching = new List<double>();
+            var quiet = new List<double>();
+            for (int tick = 0; tick < 600; tick++)
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                world.Step();
+                whole.Add(watch.Elapsed.TotalMilliseconds);
+                queued = Math.Max(queued, world.Nav.Queue.Count());
+                overrun = Math.Min(overrun, world.Nav.BudgetLeft);
+                cells += NavSystem.ExpansionsPerTick - world.Nav.BudgetLeft;
+                (world.Nav.BudgetLeft < NavSystem.ExpansionsPerTick ? searching : quiet).Add(clock.Ticks[^1]);
+            }
+            var think = clock.Ticks.Order().ToList();
+            whole.Sort();
+            double median = think[think.Count / 2], worst = think[^1];
+            int routed = ais.Count(a => a.Brain.Current?.Nav is { Plans: > 0 });
+            searching.Sort();
+            quiet.Sort();
+            output.WriteLine($"{set}: {cells} cells searched; think median on the {searching.Count} ticks with a search " +
+                             $"{(searching.Count == 0 ? 0 : searching[searching.Count / 2]):0.000} ms, on the {quiet.Count} without {(quiet.Count == 0 ? 0 : quiet[quiet.Count / 2]):0.000} ms");
+            Assert.InRange(cells, 0, MaxCells);
+            output.WriteLine($"{set}: {ais.Count} AIs, {routed} routed; their {ais.Count} graph plans {planMs:0.000} ms together; think median {median:0.000} ms, worst {worst:0.000} ms; " +
+                             $"whole tick median {whole[whole.Count / 2]:0.000} ms, worst {whole[^1]:0.000} ms; queue at most {queued}, " +
+                             $"budget overrun at most {-overrun} cells; " +
+                             string.Join(", ", ais.GroupBy(a => a.Brain.Current?.Nav?.State).OrderBy(g => g.Key).Select(g => $"{g.Key?.ToString() ?? "no path"}×{g.Count()}")));
+            Assert.Equal(38, ais.Count);
+            // The worst tick is recorded, not asserted: wall-clock worst cases follow the machine's load (measured in Task 10:
+            // 2.9–5.5 ms run alone under foreign load, over 100 ms inside the parallel test suite). The cells are bounded.
+            Assert.InRange(-overrun, 0, world.Nav.Graph.Rooms.Max(r => r.Grid?.Cells.Length ?? 0) - 1);
+            Assert.Equal(0, world.Log.Errors);
+            world.Data.Dispose();
+            return median;
+        }
     }
 }
