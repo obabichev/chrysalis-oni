@@ -68,6 +68,9 @@ public sealed class ScriptedBrain : IBrain
     /// <summary>Ours (the user's decision, modern; ai.md §4.1): a friend in its line this long, it steps aside, for at most this long (ticks).</summary>
     public const int FriendSidestepAfter = 120, FriendSidestepTicks = 60;
 
+    /// <summary>A sidestep carries on after its release, up to 17.8 units in the real classes (a ninja's, measured [D]): the ground is asked this far ahead.</summary>
+    public const float FriendSidestepProbe = 20;
+
     /// <summary>The names of the no-gun chain's errands (the path error log names them).</summary>
     public const string GunPath = "getgun", RetreatPath = "retreat";
 
@@ -673,8 +676,9 @@ public sealed class ScriptedBrain : IBrain
         if (held == FriendSidestepAfter) _sidestepSide = Vector2.Dot(friend.Ground - self.Ground, across) > 0 ? -1 : 1;
         for (int i = 0; i < 2; i++, _sidestepSide = -_sidestepSide)
         {
-            var move = new MovementIntent(across * _sidestepSide, Face: to);
-            if (GunAi.OnGround(self, new CombatIntent(move), ground).Move.Moving) return move;
+            var step = across * _sidestepSide * FriendSidestepProbe;
+            if (ground.Walkable(self, self.Position, self.Position + new Vector3(step.X, 0, step.Y)))
+                return new MovementIntent(across * _sidestepSide, Face: to, AnySideStart: true);
         }
         return null;
     }

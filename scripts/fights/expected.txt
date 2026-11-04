@@ -30,6 +30,7 @@ limit vanilla 4 nopath 8
 limit vanilla 4 wallrun 5
 limit vanilla 6 fall 5
 limit vanilla 6 friendfire 10
+limit vanilla 6 needed-death 4
 limit vanilla 6 nopath 16
 limit vanilla 6 wallrun 7
 limit vanilla 8 fall 4
@@ -97,6 +98,7 @@ limit ae 4 nopath 8
 limit ae 4 wallrun 5
 limit ae 6 fall 5
 limit ae 6 friendfire 10
+limit ae 6 needed-death 4
 limit ae 6 nopath 16
 limit ae 6 wallrun 7
 limit ae 8 fall 4
