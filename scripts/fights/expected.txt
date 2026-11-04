@@ -4,7 +4,7 @@
 #   Triaged kinds: friendfire (a splash or a friend walking into a shot, the [L] rule), fall (living characters: mostly knocked
 #   back or strafing on a route), idle/silent (behind a friend in the line of fire; a slow gun's own cadence; no route to her),
 #   nopath (she is moved past doors the scripts have not opened), wallrun, needed-death (the scripts' own deaths and fodder;
-#   none loses the level), alarmnever/gunnever (doors shut by her skipping ahead), storyshot (level 9's intro AI).
+#   none loses the level), alarmnever/gunnever (doors shut by her skipping ahead), storyshot (level 9's intro AI; Barabus in level 3, no hits).
 # shots SET LEVEL N: at least N shots from save point 0 (60 % of the measure): the guns still fire there.
 # stand SET LEVEL S: she stands at least S seconds at the hottest stop (a third of the measure, 1 to 5 s; which stop is hottest shifts).
 # anomaly SET LEVEL losing-death NAME by=WHO: a death that loses the level by an AI or a fall, allowed by name (none so far).
@@ -21,6 +21,7 @@ limit vanilla 3 needed-death 8
 limit vanilla 3 nopath 10
 limit vanilla 3 silent 4
 limit vanilla 3 wallrun 4
+limit vanilla 3 storyshot 1
 limit vanilla 4 fall 4
 limit vanilla 4 friendfire 10
 limit vanilla 4 idle 4
@@ -86,6 +87,7 @@ limit ae 3 needed-death 8
 limit ae 3 nopath 10
 limit ae 3 silent 4
 limit ae 3 wallrun 4
+limit ae 3 storyshot 1
 limit ae 4 fall 4
 limit ae 4 friendfire 10
 limit ae 4 idle 4
