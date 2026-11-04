@@ -559,8 +559,8 @@ public sealed class CharacterController
                 {
                     MoveDirection.Forward => intent.Walk ? T.WalkStart : T.RunStart,
                     MoveDirection.Back => T.RunBackwardsStart,
-                    MoveDirection.Left => T.RunSidestepLeftStart,
-                    MoveDirection.Right => T.RunSidestepRightStart,
+                    MoveDirection.Left => SideFirstStep(intent, left: true),
+                    MoveDirection.Right => SideFirstStep(intent, left: false),
                     _ => MouseTurnType(intent) ?? new Request(T.Stand, Passive: true),
                 };
             case StateGroup.RunStart:
@@ -608,8 +608,8 @@ public sealed class CharacterController
                 if (jump) return T.Jump;
                 return dir switch
                 {
-                    MoveDirection.Left => left ? T.RunSidestepLeft : T.RunSidestepLeftStart,
-                    MoveDirection.Right => left ? T.RunSidestepRightStart : T.RunSidestepRight,
+                    MoveDirection.Left => left ? T.RunSidestepLeft : SideFirstStep(intent, left: true),
+                    MoveDirection.Right => left ? SideFirstStep(intent, left: false) : T.RunSidestepRight,
                     MoveDirection.Forward => T.Run,
                     _ => T.RunStop,   // back, or released: stop first
                 };
@@ -633,6 +633,20 @@ public sealed class CharacterController
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// R-SideStart: the type that starts a sidestep from this state. Konoko's set starts with a one-step type into a start state;
+    /// the other classes have no such type, their <c>ss_*_start</c> is the sidestep type itself, from Standing into the run.
+    /// Only a <see cref="MovementIntent.AnySideStart"/> move takes that; with neither from this state (the other way, in a
+    /// sidestep) it stops first, or it would carry on the way it was going.
+    /// </summary>
+    private AnimationType SideFirstStep(MovementIntent intent, bool left)
+    {
+        var start = left ? T.RunSidestepLeftStart : T.RunSidestepRightStart;
+        if (!intent.AnySideStart || Moves.Candidates(State, start, Varient).Count > 0) return start;
+        var plain = left ? T.RunSidestepLeft : T.RunSidestepRight;
+        return Moves.Candidates(State, plain, Varient).Count > 0 ? plain : T.RunStop;
     }
 
     /// <summary>
