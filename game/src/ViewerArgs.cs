@@ -25,13 +25,16 @@ namespace OniNextgen.Game;
 /// option, off by default).
 /// Duels (milestone 4): --duel=CLASS with --play spawns a sparring partner of that placed class in front of Konoko at
 /// the start; with --input the run reports a duel check (like the walk check) instead; --aggression=0..1 sets the
-/// partners' aggression (default 0.5); --passive makes them passive (they face her and block, for screenshots).
+/// partners' aggression (default 0.5); --passive makes them passive (they face her and block, for screenshots);
+/// --partner-health=PERCENT starts a duel or range partner at that share of its health (the hit flash's colours, R-HealthFlash).
 /// --duel-ai=CLASS (milestone 5b-3) is --duel with an AI partner instead: the class's MELE profile in that level fights
 /// her (techniques, reactions, block roll; docs/formats/ai.md §4.2), and the duel line counts its techniques.
 /// Ranges (milestone 4b): --range=CLASS plays the level and gives Konoko --weapon=NAME (one shot short of full, 3
 /// spares) against --partners=N (1–8, default 1) armed sparring partners of that placed class 40 units ahead, holding the
 /// same weapon or --partner-weapon=NAME; with --input the run reports a range check (like the duel check) instead, its
-/// partners holding their fire until she has reloaded and fired. --freeze-orbit=yaw,pitch,distance: when a scripted run
+/// partners holding their fire until she has reloaded and fired. --range-ai=CLASS:CMBT (milestone 5b-4) is --range with one
+/// partner driven by the gun AI and that CMBT profile (its class's dodging and MELE profile, the weapon most of the
+/// class's armed placements hold unless --partner-weapon names one); the line is <c>range-ai level …</c>. --freeze-orbit=yaw,pitch,distance: when a scripted run
 /// freezes for its --screenshot, the play camera moves to that orbit around Konoko (as --orbit: degrees, degrees, metres,
 /// yaw 0 = behind her), e.g. a side view of a scripted range, whose camera otherwise looks past her at the partner.
 /// --weapon-fade turns the original fade of dropped weapons back on (R-Drop; by default they stay). --armory lays out the
@@ -73,6 +76,8 @@ namespace OniNextgen.Game;
 /// the start of every level of the data set in Load (a debug aid).
 /// Settings (milestone 6): --settings=FILE reads and writes the settings in FILE instead of the game's user://settings.cfg
 /// (checks use a throw-away file); a batch run without it reads the user's settings but never writes them.
+/// --fights=K [--fights-stand=N] (implies --play, unattended; scripts/fights-check.sh): the fight sweep (FightSweep) plays
+/// the level from save point K, stopping to let the AIs fight her; with --fights-stand she stands, hurtable, from stop N on.
 /// --menu-input=FILE (milestone 6 Task 11; unattended, starts on the main menu): our own step file (MenuScript) drives
 /// the menus and Play; the run prints its menu line and exits 0 (every step passed) or 10 (scripts/menu-check.sh).
 /// Pure C# (no Godot types) so the tests can compile it.
@@ -88,14 +93,14 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     bool HudHelp = false, bool KeepConsolesOnly = false, bool ClassicFont = false, bool HudMirror = false, bool AiDebug = false,
     bool ShowNavGrid = false, string? Language = null, string? Menu = null, bool Dev = false, Difficulty? Difficulty = null,
     string? SaveRoot = null, int? Slot = null, bool UnlockAll = false, string? SettingsFile = null, string? MenuInput = null,
-    string? Drive = null)
+    string? Drive = null, int? RangeAiCombat = null, int? PartnerHealth = null, int ImpactStorm = 0, int? Fights = null, int? FightsStand = null)
 {
     /// <summary>--exec: BSL lines and the world tick before which each runs (never null after <see cref="Parse"/>).</summary>
     public IReadOnlyList<(int Tick, string Line)> Exec { get; init; } = Exec ?? Array.Empty<(int, string)>();
 
     /// <summary>Running unattended: never open dialogs, quit with an exit code instead.</summary>
     public bool Batch => ExitAfterLoad || PrintLevels || Screenshot is not null || ScriptedPlay || ScriptCheck is not null
-                         || Playthrough is not null || MenuInput is not null || Drive is not null;
+                         || Playthrough is not null || MenuInput is not null || Drive is not null || Fights is not null;
 
     /// <summary>
     /// The menus show at start: <c>--menu</c> or <c>--menu-input</c> is given, or nothing else starts the run (no
@@ -119,10 +124,14 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
             aiDebug = false, dev = false, unlockAll = false;
         int? fromSave = null, scriptCheck = null, slot = null;
         float[]? camera = null, orbit = null, spawn = null, look = null, freezeOrbit = null;
+        int? partnerHealth = null;
+        int impactStorm = 0;
         string? screenshot = null, character = null, animation = null, input = null, duel = null, duelAi = null;
+        int? rangeAiCombat = null;
         string? range = null, weapon = null, partnerWeapon = null, playthrough = null, language = null, menu = null, saveRoot = null;
         Difficulty? difficulty = null;
         string? settingsFile = null, menuInput = null, drive = null;
+        int? fights = null, fightsStand = null;
         float? aggression = null;
         var exec = new List<(int Tick, string Line)>();
         foreach (var arg in args)
@@ -175,6 +184,9 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 aggression = a;
             else if (arg.StartsWith("--range=", StringComparison.Ordinal) && arg.Length > "--range=".Length)
                 range = arg["--range=".Length..];
+            else if (arg.StartsWith("--range-ai=", StringComparison.Ordinal) && arg["--range-ai=".Length..].Split(':') is [var aiClass, var aiCombat]
+                     && aiClass.Length > 0 && int.TryParse(aiCombat, CultureInfo.InvariantCulture, out int aiCombatId))
+                (range, rangeAiCombat) = (aiClass, aiCombatId);
             else if (arg.StartsWith("--weapon=", StringComparison.Ordinal) && arg.Length > "--weapon=".Length)
                 weapon = arg["--weapon=".Length..];
             else if (arg.StartsWith("--partner-weapon=", StringComparison.Ordinal) && arg.Length > "--partner-weapon=".Length)
@@ -206,6 +218,8 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 hudHelp = true;
             else if (arg == "--classic-font")
                 classicFont = true;
+            else if (arg.StartsWith("--impact-storm=", StringComparison.Ordinal) && int.TryParse(arg["--impact-storm=".Length..], out int storm) && storm > 0)
+                impactStorm = storm;
             else if (arg == "--hud-mirror")
                 hudMirror = true;
             else if (arg.StartsWith("--playthrough=", StringComparison.Ordinal) && arg.Length > "--playthrough=".Length)
@@ -243,15 +257,21 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 settingsFile = arg["--settings=".Length..];
             else if (arg.StartsWith("--menu-input=", StringComparison.Ordinal) && arg.Length > "--menu-input=".Length)
                 menuInput = arg["--menu-input=".Length..];
+            else if (arg.StartsWith("--fights=", StringComparison.Ordinal) && int.TryParse(arg["--fights=".Length..], out int fightsPoint) && fightsPoint >= 0)
+                fights = fightsPoint;
+            else if (arg.StartsWith("--fights-stand=", StringComparison.Ordinal) && int.TryParse(arg["--fights-stand=".Length..], out int fightsStop) && fightsStop >= 0)
+                fightsStand = fightsStop;
             else if (arg is "--drive=first" or "--drive=last")
                 drive = arg["--drive=".Length..];
+            else if (arg.StartsWith("--partner-health=", StringComparison.Ordinal) && int.TryParse(arg["--partner-health=".Length..], out int partnerPercent) && partnerPercent is > 0 and <= 100)
+                partnerHealth = partnerPercent;
         }
         return new ViewerArgs(level, exitAfterLoad, printLevels, camera, screenshot, character, animation, frame, orbit, settle,
-            collision, play || range is not null || scriptCheck is not null || playthrough is not null || drive is not null, input, spawn, look, flipLift,
+            collision, play || range is not null || scriptCheck is not null || playthrough is not null || drive is not null || fights is not null, input, spawn, look, flipLift,
             duel, duelAi, aggression, passive,
             range, weapon, partnerWeapon, partners, freezeOrbit, weaponFade, layOutWeapons, noScripts, scriptTrace, fromSave, scriptCheck,
             exec.Count == 0 ? null : exec, mute, noIntro, keepModals, labels, playthrough, noOverlay, hudHelp, consolesOnly, classicFont, hudMirror,
-            aiDebug, navGrid, language, menu, dev, difficulty, saveRoot, slot, unlockAll, settingsFile, menuInput, drive);
+            aiDebug, navGrid, language, menu, dev, difficulty, saveRoot, slot, unlockAll, settingsFile, menuInput, drive, rangeAiCombat, partnerHealth, impactStorm, fights, fightsStand);
     }
 
     private static float[]? ParseFloats(string text, int count)

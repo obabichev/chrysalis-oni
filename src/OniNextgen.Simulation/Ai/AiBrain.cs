@@ -42,8 +42,9 @@ public readonly record struct AiDecision(AiState State, Vector3? MoveTo, bool Ru
 /// contact's strength and alert takes over; a forgotten contact runs the lost behaviour (return to the job, keep
 /// looking, or run for an alarm if it was ever certain of the enemy). A contact's decay pauses while the AI goes to it
 /// [L]. In combat the target's last known position follows the target; when its contact is no longer definite the AI
-/// switches to another definite contact or pursues the target from where it actually is (D9), and its alert drops to
-/// high; a target that dies gives way to another strong contact, else the AI walks to the body, looks for the class's
+/// switches to another definite contact or, after the class's LostContactDelay (<see cref="LostSince"/>, facing where it
+/// last saw the target), pursues the target from where it actually is (D9), and its alert drops to high; every
+/// <see cref="CombatCheckPeriod"/> ticks a nearer or more pressing contact may take over (<see cref="SwitchTarget"/>); a target that dies gives way to another strong contact, else the AI walks to the body, looks for the class's
 /// InvestigateBodyDelay and returns to its job (the original kept walking back to the body [L]: fixed). 5b-3 [L]: an
 /// AI with a loaded gun that does not fight hand to hand (<see cref="InMelee"/>) first keeps facing the dead target for
 /// the class's DeadMakeSureDelay (<see cref="DeadTargetUntil"/>, "make sure"); one that killed its target hand to hand
@@ -97,12 +98,23 @@ public sealed class AiBrain
     /// <summary>R-Panic [L]: how long a panic goes on once its cause is forgotten or gone.</summary>
     public const int PanicStopTicks = 180;
 
+    /// <summary>
+    /// Ruling "Target switching" [L]: another contact takes over nearer than this × the target's distance; or merely nearer
+    /// once this AI has not hurt its target for <see cref="SwitchUnhitTicks"/>; a gunman prefers its melee attacker for
+    /// <see cref="MeleePreferTicks"/>.
+    /// </summary>
+    public const float SwitchCloser = 0.8f;
+
+    public const int SwitchUnhitTicks = 150, MeleePreferTicks = 90;
+
     private enum Check { Initial, PostGlance, PostArrival, ChangeTarget }
 
     private readonly AiTimers _timers;
     private bool _pursueDanger, _certain, _body, _lookAround, _turned = true, _saidAlert, _fought, _checkedBody, _alarmed;
     private int _scanUntil, _alertLineAt = -1, _startledAt = -1, _pursueSay, _cowerSay;
     private bool _tauntBody;
+    private int _hitTargetAt = int.MinValue, _targetSince, _meleeAt = int.MinValue;
+    private Fighter? _meleeBy;
     private float _scanBase, _scanOffset, _facing;
     private AnimationType? _play;
     private ContactStrength _known;
@@ -205,6 +217,24 @@ public sealed class AiBrain
     /// <summary>The clock until which it makes sure of its dead target (−1: not now) [L].</summary>
     public int DeadTargetUntil { get; private set; } = -1;
 
+    /// <summary>
+    /// It went into combat within <see cref="StartledTicks"/> of a startle (not at a forced target): the body's first pull
+    /// is the wild shot (ai.md §4.1; the body takes it over); cleared when it leaves combat.
+    /// </summary>
+    public bool WildShotDue { get; set; }
+
+    /// <summary>The clock at which its target stopped being definite, while it waits the class's LostContactDelay (−1: not losing it).</summary>
+    public int LostSince { get; private set; } = -1;
+
+    /// <summary>The clock at which this AI last hurt its current target (<see cref="int.MinValue"/>: not since it took it).</summary>
+    public int HitTargetAt => _hitTargetAt;
+
+    /// <summary>The character that last hit it in melee, while that was within <see cref="MeleePreferTicks"/>.</summary>
+    public Fighter? MeleeAttacker => _meleeBy is { Alive: true } && Clock - _meleeAt < MeleePreferTicks ? _meleeBy : null;
+
+    /// <summary>The CHAR out-of-ammo script has run in this life (the AI system runs it once, ai.md §4.1).</summary>
+    public bool OutOfAmmoRan { get; set; }
+
     /// <summary>The dead target it makes sure of, while <see cref="DeadTargetUntil"/> runs.</summary>
     public Fighter? DeadTarget => DeadTargetUntil >= 0 ? Focus?.Character : null;
 
@@ -256,6 +286,11 @@ public sealed class AiBrain
         Knowledge.Step(Clock);
         if (Forced is { } forced && (!forced.Alive || Knowledge.Find(forced) is not { Strength: > ContactStrength.Forgotten })) Unforce();
         Alert.Step(Clock, State == AiState.Job && !LockedIn);
+        if (focus is { Strength: ContactStrength.Definite, Character.Unseen: true } && focus.Character != Forced)
+        {
+            focus.Strength = ContactStrength.Strong;   // R-Cloak (ai.md §4.1): a cloaked target is lost at once
+            focus.ChangedAt = Clock;
+        }
         if (State == AiState.Combat && CombatTarget is { Alive: true } target && focus is { Strength: ContactStrength.Definite })
             focus.LastKnown = target.Position;   // [L]: in combat it knows where the target is until it loses contact
         if (focus is not null && focus == Focus && focus.Strength < before) Degraded(focus);
@@ -264,6 +299,13 @@ public sealed class AiBrain
             DeadTargetUntil = -1;
             AfterDeath(Focus!);
         }
+        if (AlarmFightUntil >= 0 && (Clock >= AlarmFightUntil || !AlarmRunning || State != AiState.Combat))
+        {
+            if (AlarmRunning) ResumeAlarm();
+            else AlarmFightUntil = -1;
+        }
+        if (State == AiState.Combat && LostSince >= 0) LosingTarget();
+        else if (State == AiState.Combat && Clock % CombatCheckPeriod == 0) SwitchTarget();
         if (Delay > 0 && State is AiState.Glance or AiState.Pursuit && --Delay == 0) NextMode();
         Lines();
         if (State == AiState.Panic && Clock > PanicUntil) ReturnToJob();
@@ -294,6 +336,70 @@ public sealed class AiBrain
         Before(attacker);
         Notify(Knowledge.Hurt(attacker, melee, Clock));
         if (melee && attacker == CombatTarget) PunchedAt = Clock;   // [L] the melee switch's IfPunched
+        if (melee) (_meleeBy, _meleeAt) = (attacker, Clock);
+    }
+
+    /// <summary>This AI's hit or shot hurt <paramref name="victim"/> (the AI system, Perception phase).</summary>
+    public void Damaged(Fighter victim)
+    {
+        if (victim == CombatTarget) _hitTargetAt = Clock;
+    }
+
+    /// <summary>
+    /// The no-gun behaviour (and band behaviour) RunForAlarm (ai.md §4.1, §4.4): an alarm run to the nearest ready console
+    /// (<see cref="StartAlarm"/>); the fight is left for it, the target stays the focus. False: no console within reach.
+    /// </summary>
+    public bool RunForAlarm()
+    {
+        if (StartAlarm?.Invoke() != true) return false;
+        Alert.LeaveCombat(Clock);
+        State = AiState.Alarm;
+        Mode = CharacterPursuit.None;
+        Delay = VisionDelay = 0;
+        AlarmRunning = true;
+        CombatTarget = null;
+        WildShotDue = false;
+        LostSince = -1;
+        return true;
+    }
+
+    /// <summary>The clock until which it fights back during an alarm run (−1: not fighting back) [L].</summary>
+    public int AlarmFightUntil { get; private set; } = -1;
+
+    /// <summary>Damage taken during the current alarm run since it last fought back.</summary>
+    public int AlarmDamage { get; private set; }
+
+    /// <summary>
+    /// It took <paramref name="damage"/> from <paramref name="attacker"/> (a hit or a shot; the AI system). During an alarm
+    /// run the damage adds up; at the CMBT damage threshold it fights back (ai.md §4.4 [L]).
+    /// </summary>
+    public void TookDamage(Fighter attacker, int damage)
+    {
+        if (State != AiState.Alarm || !AlarmRunning || damage <= 0) return;
+        AlarmDamage += damage;
+        if (AlarmDamage >= Profile.Combat.Alarm.DamageThreshold && attacker.Alive) FightBack(Knowledge.Find(attacker) ?? Knowledge.Hurt(attacker, true, Clock));
+    }
+
+    /// <summary>R-Alarm [L]: combat with <paramref name="contact"/> for the CMBT fight timer; the run is kept and resumed after.</summary>
+    private void FightBack(AiContact contact)
+    {
+        AlarmDamage = 0;
+        Alert.Raise(CharacterAlert.Combat, Clock);
+        EnterCombat(contact);
+        AlarmFightUntil = Clock + Profile.Combat.Alarm.FightTimer;
+    }
+
+    /// <summary>The fight-back is over (its time, or its target died or was lost): back to the alarm run.</summary>
+    private void ResumeAlarm()
+    {
+        AlarmFightUntil = -1;
+        AlarmDamage = 0;
+        Alert.LeaveCombat(Clock);
+        State = AiState.Alarm;
+        CombatTarget = null;
+        Focus = null;
+        LostSince = DeadTargetUntil = -1;
+        WildShotDue = false;
     }
 
     /// <summary>It killed its target while fighting hand to hand [L]: it may taunt at the body (once).</summary>
@@ -386,6 +492,7 @@ public sealed class AiBrain
             AiState.Job => new AiDecision(AiState.Job, null, false, null, null, null, ""),
             AiState.Alarm => new AiDecision(AiState.Alarm, null, false, null, null, null, ""),
             AiState.Combat when DeadTargetUntil >= 0 => new AiDecision(AiState.Combat, null, false, Toward(Focus!.LastKnown), null, null, "make sure"),
+            AiState.Combat when LostSince >= 0 => new AiDecision(AiState.Combat, null, false, Toward(Focus!.LastKnown), null, null, "lost contact"),
             AiState.Combat => new AiDecision(AiState.Combat, null, false, null, CombatTarget, null, "fight"),
             AiState.Panic => Cower(),
             _ => Pursue(),
@@ -407,6 +514,7 @@ public sealed class AiBrain
     public void Forget(Fighter character)
     {
         bool focused = Focus?.Character == character || CombatTarget == character;
+        if (focused) LostSince = -1;
         if (Forced == character) Forced = null;
         if (LookAt == character) LookAt = null;
         Knowledge.Remove(character);
@@ -486,8 +594,12 @@ public sealed class AiBrain
         Forced = LookAt = null;
         _alertLineAt = _startledAt = -1;
         _play = null;
-        InMelee = _tauntBody = false;
+        InMelee = _tauntBody = WildShotDue = OutOfAmmoRan = false;
         PunchedAt = int.MinValue;
+        _meleeAt = _hitTargetAt = int.MinValue;
+        _meleeBy = null;
+        LostSince = AlarmFightUntil = -1;
+        AlarmDamage = 0;
         ReturnToJob();
     }
 
@@ -505,7 +617,7 @@ public sealed class AiBrain
         hasher.Add(_scanOffset);
         hasher.Add(_jobLocation ?? new Vector3(float.NaN));
         hasher.Add((_saidAlert ? 1 : 0) | (_fought ? 2 : 0) | (_checkedBody ? 4 : 0) | (CombatScriptDue ? 8 : 0) | (_alarmed ? 16 : 0)
-                   | (AlarmScriptDue ? 32 : 0));
+                   | (AlarmScriptDue ? 32 : 0) | (WildShotDue ? 64 : 0) | (OutOfAmmoRan ? 128 : 0));
         hasher.Add(Forced?.Id ?? -1);
         hasher.Add(LookAt?.Id ?? -1);
         hasher.Add(_alertLineAt);
@@ -517,6 +629,13 @@ public sealed class AiBrain
         hasher.Add((InMelee ? 1 : 0) | (_tauntBody ? 2 : 0));
         hasher.Add(PunchedAt);
         hasher.Add(DeadTargetUntil);
+        hasher.Add(LostSince);
+        hasher.Add(AlarmFightUntil);
+        hasher.Add(AlarmDamage);
+        hasher.Add(_hitTargetAt);
+        hasher.Add(_targetSince);
+        hasher.Add(_meleeAt);
+        hasher.Add(_meleeBy?.Id ?? -1);
         Knowledge.Hash(hasher);
         Alert.Hash(hasher);
         Unimportant.Hash(hasher);
@@ -538,13 +657,11 @@ public sealed class AiBrain
             case AiState.Glance or AiState.Pursuit:
                 NotifyPursuit(contact);
                 break;
-            case AiState.Alarm when contact.Kind is ContactKind.HitMelee or ContactKind.HitGun && contact == Knowledge.Top:
-                // 5b-1 stand-in for the alarm state's rules (5b-4): it fights back when hurt, else runs on.
-                Alert.Raise(CharacterAlert.Combat, Clock);
-                EnterCombat(contact);
-                break;
             case AiState.Alarm:
+                // R-Alarm [L]: beyond the ignore distance only the alert; nearer than the attack distance (0 in every
+                // profile) it fights back; damage past the threshold too (TookDamage).
                 if (contact == Knowledge.Top) Alert.Raise(AiAlert.For(contact.Kind), Clock);
+                if (contact.Character is { Alive: true } c && Distance(c) < Profile.Combat.Alarm.EnemyAttackDistance) FightBack(contact);
                 break;
         }
     }
@@ -621,7 +738,12 @@ public sealed class AiBrain
             _fought = true;
             CombatScriptDue = true;   // the CHAR combat script, once per life
         }
+        bool fighting = State == AiState.Combat;   // a switch is no new combat: no second wild shot
         State = AiState.Combat;
+        _targetSince = Clock;
+        _hitTargetAt = int.MinValue;
+        LostSince = -1;
+        if (!fighting) WildShotDue = contact.Priority != ContactPriority.Forced && _startledAt >= 0 && Clock - _startledAt < StartledTicks;
         Focus = contact;
         CombatTarget = contact.Character;
         DeadTargetUntil = -1;
@@ -721,7 +843,7 @@ public sealed class AiBrain
         else if (State == AiState.Combat)
         {
             if (contact.Strength == ContactStrength.Dead) TargetDied();
-            else if (contact.Strength < ContactStrength.Definite) LostContact();
+            else if (contact.Strength < ContactStrength.Definite && LostSince < 0) LostContact();
         }
         else if (State is AiState.Glance or AiState.Pursuit && ChangeMode()) BeginMode();
     }
@@ -732,6 +854,12 @@ public sealed class AiBrain
     /// </summary>
     private void TargetDied()
     {
+        if (AlarmFightUntil >= 0 && AlarmRunning)
+        {
+            ResumeAlarm();
+            return;
+        }
+        LostSince = -1;
         var dead = Focus!;
         if (Best(ContactStrength.Strong, dead) is { Strength: ContactStrength.Definite } next)
         {
@@ -757,6 +885,7 @@ public sealed class AiBrain
             return;
         }
         CombatTarget = null;
+        WildShotDue = false;
         Alert.LeaveCombat(Clock);
         if (next is not null)
         {
@@ -774,15 +903,89 @@ public sealed class AiBrain
         BeginMode();
     }
 
-    /// <summary>The target is no longer definite: another definite contact, else pursue it from where it is (D9) [L].</summary>
+    /// <summary>
+    /// Ruling "Target switching" [L]: not for a forced target, a dead one or one being lost. A gunman's melee attacker of
+    /// the last <see cref="MeleePreferTicks"/> (seen for certain) first; else a definite hostile contact of at least the
+    /// target's priority nearer than <see cref="SwitchCloser"/> × the target's distance, or merely nearer once this AI has
+    /// not hurt its target for <see cref="SwitchUnhitTicks"/>; the nearest such, then the lower id.
+    /// </summary>
+    private void SwitchTarget()
+    {
+        if (Forced is not null || DeadTargetUntil >= 0 || CombatTarget is not { Alive: true } target || Focus is not { } current) return;
+        AiContact? best = null;
+        bool gunman = Body is { } body && MeleeSwitch.UsableGun(body);
+        if (gunman && MeleeAttacker == target) return;   // it stays on the one hitting it: no flapping with a nearer contact
+        if (gunman && MeleeAttacker is { } m && Knowledge.Find(m) is { Strength: ContactStrength.Definite } mc)
+            best = mc;
+        else
+        {
+            float d = Distance(target);
+            bool stale = Clock - Math.Max(_hitTargetAt, _targetSince) >= SwitchUnhitTicks;
+            float bestD = float.MaxValue;
+            foreach (var c in Knowledge.Contacts)
+            {
+                if (c == current || c.Character is not { Alive: true } ch || c.Strength != ContactStrength.Definite
+                    || c.Priority < current.Priority || c.Priority < ContactPriority.Hostile) continue;
+                float dc = Distance(ch);
+                if (!(dc < SwitchCloser * d || stale && dc < d)) continue;
+                if (dc < bestD || dc == bestD && ch.Id < best!.Character!.Id) (best, bestD) = (c, dc);
+            }
+        }
+        if (best is not null) EnterCombat(best);
+    }
+
+    private float Distance(Fighter f) => Vector2.Distance(new Vector2(Here.X, Here.Z), f.Ground);
+
+    /// <summary>
+    /// The target is no longer definite [L]: another definite contact is fought at once; else the AI waits the class's
+    /// LostContactDelay facing where it last saw the target (<see cref="LosingTarget"/>), then pursues it from where it
+    /// actually is (D9).
+    /// </summary>
     private void LostContact()
     {
+        if (AlarmFightUntil >= 0 && AlarmRunning)
+        {
+            ResumeAlarm();
+            return;
+        }
         var target = Focus!;
         if (target.Priority != ContactPriority.Forced && Best(ContactStrength.Definite, target) is { } next)
         {
             EnterCombat(next);
             return;
         }
+        if (Profile.Class.LostContactDelay > 0 && target.Character is { Alive: true })
+        {
+            LostSince = Clock;
+            return;
+        }
+        Pursue(target);
+    }
+
+    /// <summary>During the delay: seen again, it fights on; another definite contact is fought; at its end, D9.</summary>
+    private void LosingTarget()
+    {
+        var target = Focus!;
+        if (target.Strength == ContactStrength.Definite)
+        {
+            LostSince = -1;
+            return;
+        }
+        if (target.Priority != ContactPriority.Forced && Best(ContactStrength.Definite, target) is { } next)
+        {
+            EnterCombat(next);
+            return;
+        }
+        if (Clock - LostSince < Profile.Class.LostContactDelay) return;
+        LostSince = -1;
+        // D9 [L]; ours: not while she is cloaked, or a cloak would not shake a pursuit.
+        if (target.Character is { Alive: true, Unseen: false } where) target.LastKnown = where.Position;
+        Pursue(target);
+    }
+
+    private void Pursue(AiContact target)
+    {
+        WildShotDue = false;
         Alert.LeaveCombat(Clock);
         State = AiState.Pursuit;
         EnterPursuit(target);
@@ -873,7 +1076,10 @@ public sealed class AiBrain
 
     private void ReturnToJob()
     {
+        LostSince = AlarmFightUntil = -1;
+        AlarmDamage = 0;
         State = AiState.Job;
+        WildShotDue = false;
         Focus = null;
         CombatTarget = null;
         DeadTargetUntil = -1;

@@ -51,6 +51,20 @@ public sealed class RangeCheck
 
     public bool HeavyFire { get; }
 
+    /// <summary>Trigger pulls of the <see cref="GunBrain"/> partners (5b-4).</summary>
+    public int AiPulls { get; private set; }
+
+    /// <summary>Dodges of the <see cref="GunBrain"/> partners.</summary>
+    public int AiDodges { get; private set; }
+
+    /// <summary>Ticks of the <see cref="GunBrain"/> partners in each combat mode.</summary>
+    public IReadOnlyDictionary<CombatMode, int> AiModes { get; private set; } = new Dictionary<CombatMode, int>();
+
+    /// <summary>The <see cref="GunBrain"/> partner's profile for the range line: <c> (CMBT 6 Pursuit)</c>; empty without one.</summary>
+    public string AiCombatName => GunBrains.FirstOrDefault() is { } g ? $" (CMBT {g.Combat.Id} {g.Combat.Name})" : "";
+
+    private IEnumerable<GunBrain> GunBrains => _partners.Select(p => p.Brain).OfType<GunBrain>();
+
     /// <summary>
     /// Konoko has completed a reload (unless her weapon cannot reload) and fired: a scripted range's partners hold their
     /// fire until then, so a stun, a knockdown or a blast from the first shots cannot keep her from the reload and fire
@@ -115,6 +129,12 @@ public sealed class RangeCheck
             else if (_partners.Contains(shot.Victim)) PartnerDamage += shot.Damage;
         }
         RecordParticles(world);
+        if (GunBrains.Any())
+        {
+            AiPulls = GunBrains.Sum(g => g.Gun.Pulls);
+            AiDodges = GunBrains.Sum(g => g.Dodge?.Dodges ?? 0);
+            AiModes = GunBrains.SelectMany(g => g.ModeTicks).GroupBy(m => m.Key).ToDictionary(m => m.Key, m => m.Sum(e => e.Value));
+        }
     }
 
     /// <summary>Call once per rendered frame with the frame rate and the live particle count (windowed runs only).</summary>
@@ -145,6 +165,12 @@ public sealed class RangeCheck
         if (Tunnelled > 0) failures.Add($"{Tunnelled} particles crossed a wall without a hit");
         if (Dropped > 0) failures.Add($"{Dropped} particles dropped");
         if (HeavyFire && PeakParticles < HeavyFireParticles) failures.Add($"heavy fire peaked at {PeakParticles} particles");
+        if (GunBrains.Any())
+        {
+            if (AiPulls < 3) failures.Add($"AI partner pulled {AiPulls} < 3");
+            if (AiDodges == 0 && _partners.Any(p => p.Brain is GunBrain && (p.Setup.Ai.Flags & (OnccAiFlags.RunAwayDodge | OnccAiFlags.ShootDodge)) != 0))
+                failures.Add("no dodge");
+        }
         if (windowed)
         {
             if (LowFpsFrames >= SustainedFrames)
@@ -164,7 +190,8 @@ public sealed class RangeCheck
                $"{_player.Name} {_playerStart}→{_player.Health} ({PlayerDamage} shot damage) · " +
                $"{_partners.Count} partners {_partnersStart}→{partnersNow} ({PartnerDamage} shot damage) · " +
                $"peak {PeakParticles} particles · {Tunnelled} tunnelled · {Dropped} dropped · " +
-               $"fps {Format(Fps)} (heavy fire {Format(HeavyFireFps)})";
+               $"fps {Format(Fps)} (heavy fire {Format(HeavyFireFps)})" +
+               (GunBrains.Any() ? $" · ai pulls {AiPulls} · dodges {AiDodges} · modes {string.Join(", ", AiModes.OrderBy(m => m.Key).Select(m => $"{m.Key} {m.Value}"))}" : "");
     }
 
     private static string Format(double? fps) => fps is { } v ? v.ToString("0") : "n/a";

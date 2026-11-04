@@ -575,6 +575,7 @@ public sealed class MeleeAi
             MeleeMoveKind.Position => Position(self, target, t, move),
             MeleeMoveKind.Attack or MeleeMoveKind.Throw => Press(self, target, t, move),
             MeleeMoveKind.Evade => Evade(self, target, t, move),
+            _ when CompiledTechnique.IsWave(move) => Wave(self, target, t, move),
             _ => Maneuver(self, target, t, move),
         };
     }
@@ -606,6 +607,7 @@ public sealed class MeleeAi
             if (_tick - _moveStart > PressTicks) return Fail();
             Activity = "jump";
             var forward = side == MoveDirection.None ? Vector2.Zero : to;
+            if (side != MoveDirection.None && _tick == _moveStart && !Clear(self, to, JumpLanding)) return Fail();   // ground to land on
             return Move(target, forward, face: Face(to, side), jump: (_tick - _moveStart) % 2 == 0);
         }
         if (t.FirstDamagingMove <= MoveIndex) return Next();   // nothing to close in for
@@ -614,6 +616,7 @@ public sealed class MeleeAi
         if (gap <= 0 && (!run || running))
         {
             if (!jump) return Next();
+            if (!Clear(self, to, JumpLanding)) return Fail();   // ground to land on
             return Move(target, to, face: Face(to, side), jump: true);   // RunJump*: the jump, then the airborne case above
         }
         if (_tick - _moveStart > PositionTicks) return Fail();
@@ -663,7 +666,7 @@ public sealed class MeleeAi
         bool stop = move.Source.Kind == MeleeMoveKind.Throw && !input.Run ? c.State is not (AnimationState.Standing or AnimationState.RunStart)
             : !input.Run && !input.Jump && Running(c);
         if (stop) return Move(target, Vector2.Zero, face: face);
-        if (move.Source.Kind == MeleeMoveKind.Attack && !Ready(self, input, face))
+        if ((move.Source.Kind == MeleeMoveKind.Attack || CompiledTechnique.IsWave(move)) && !Ready(self, input, face))
         {
             // Not yet where the press makes this move: it stands up (or settles) and turns, then presses [L].
             if (!input.Crouch && input.From != AnimationState.Crouch) _crouch = false;
@@ -753,6 +756,13 @@ public sealed class MeleeAi
             default:   // Pause; the get-ups standing
                 return Stand(target);
         }
+    }
+
+    /// <summary>The BarabasWave maneuver: within its max range the heavy kick is pressed like any attack; beyond it the technique ends unswung.</summary>
+    private CombatIntent? Wave(Fighter self, Fighter target, CompiledTechnique t, CompiledMove move)
+    {
+        if (_pressTransitions < 0 && Vector2.Distance(self.Ground, target.Ground) > move.Source.P0 + SparringBrain.TargetRadius) return Fail();
+        return Press(self, target, t, move);
     }
 
     /// <summary>
@@ -891,6 +901,9 @@ public sealed class MeleeAi
         }
         return true;
     }
+
+    /// <summary>How far ahead a jump technique wants ground to land on (units; ours: a run jump covers about this).</summary>
+    public const float JumpLanding = 30;
 
     /// <summary>The ground allows a straight step of <paramref name="length"/> along the world direction <paramref name="direction"/>.</summary>
     private bool Clear(Fighter self, Vector2 direction, float length)

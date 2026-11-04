@@ -1,7 +1,7 @@
 # HUD, fonts and text screens (dials, TSFF/TSFT, WMDD, IGHH, PSpc)
 
 The original's two round HUD dials, its bitmap font, the text console / objective / help layouts, and the modern
-additions on top of them (a large ammo number, a Genshin-style objective marker, enemy health bars). Text pages
+additions on top of them (a large ammo number, a Genshin-style objective marker, awareness marks). Text pages
 (TxtC, OPge, IGPA/IGPG/IGSA/IGSt) are decoded as in `sound.md` §5.5 (`TextRecords.cs`); weapon HUD links are in
 `weapons.md` §1 (0x054–0x05C).
 
@@ -66,7 +66,7 @@ first) must not be used for these four. `InstanceFile.TryFind` is case-sensitive
 0x1C point count (4), 0x20 float[16] values, 0x60 uint32[16] ARGB colours:
 **0.00 → #FF0000, 0.66 → #FFFF00, 0.98 → #13A12B, 1.00 → #00FF00** (identical in both sets; the stored fractions are
 the floats nearest below 0.66 and 0.98). The colour is linear between the bracketing points of health / max (clamped
-at the ends) [L]. The same ramp tints hit particles [L]. Reader: `Templates/GameSettingsHealth.cs`.
+at the ends) [L]. The same ramp tints hit particles [L] (R-HealthFlash, combat.md §11). Reader: `Templates/GameSettingsHealth.cs`.
 
 ### 1.2 Help labels (`IGHH`) [W, D]
 
@@ -190,7 +190,7 @@ and row 52, stretched [D: read inclusively, column 89 adds stray decoration texe
 | Formats | `Templates/Tsft.cs`, `Wmdd.cs`, `Ighh.cs`, `Pspc.cs`, `GameSettingsHealth.cs`; `Domain/OniFont.cs`, `InterfaceData.cs` | Decoders above; `LevelData.Interface` carries the level0 set (HUD art by exact name, font family, the two dialogs, help, skin parts, health ramp) |
 | Presentation models (no Godot) | `src/OniNextgen.Simulation/Presentation/` | `HudDial` (arc spans, compass, flashes, hit quadrants, low-health pulse, timer), `HealthMeter` (shadows), `MarkerModel` (R-Marker), `EngagementTracker` (R-EnemyBar), `AwarenessMarks` (R-AwarenessMark) |
 | Dials + ammo number | `game/src/HudDials.cs` | Vector redraw (R-HudScale), weapon Empty/Fill as UV-mapped sectors on an additive pass, help pictures and labels (H) |
-| Marker, enemy bars, awareness marks | `game/src/HudMarks.cs` | R-Marker, R-EnemyBar, R-AwarenessMark (occlusion by a physics ray from the camera) |
+| Marker, awareness marks | `game/src/HudMarks.cs` | R-Marker, R-AwarenessMark (occlusion by a physics ray from the camera) |
 | Layer | `game/src/HudLayer.cs` | Passes: marks, dials, additive art, then prompt / objective / messages / letterbox / subtitles / fade / inserts |
 | Fonts | `game/src/UiFonts.cs`, the seam `UiSkin.Hud` in `game/src/Menus/UiSkin.cs` | R-OniFont, R-HudSkinSeam |
 | Text screens | `game/src/OniTextLayout.cs`, `TextConsoleScreen.cs` | R-TextConsoleLayout, R-ObjectiveLayout |
@@ -234,8 +234,8 @@ and row 52, stretched [D: read inclusively, column 89 adds stray decoration texe
   carried shows as "+1" text), hit quadrants from the attacker's position (`LastHit.Attacker`/`LastShot.Owner`).
   Deviations: the quadrant is the attacker's side **relative to the camera heading with ahead at the top** (the
   original reads the blow's direction against her facing); the LSI shows as the text "LSI" (its icon is missing and
-  the original's not-found texture is a placeholder); **shield and invisibility arcs stay empty** — the simulation
-  counts shields and cloaks but has no runtime amounts yet.
+  the original's not-found texture is a placeholder). The shield arc is shield / 100 with an after-shadow like health's
+  and the invisibility arc remaining / 1800 (§2.2; §8), on the outer ring.
 - **R-Compass.** As §2.1 on the weapon dial, kept alongside the marker (R-Marker); the bearing is relative to the
   camera's heading (what the player steers by; the original used her facing, which the camera follows). d₀ is her
   distance when the target changed, recorded by the presentation.
@@ -266,25 +266,14 @@ and row 52, stretched [D: read inclusively, column 89 adds stray decoration texe
   (default 30 units). A projection that is not finite (a target in the camera plane) counts as straight behind.
   A new target or objective pulses the icon (scale 1→1.3→1 over 0.5 s, ×3). `[hud]
   target_marker` switches it.
-- **R-EnemyBar [R, modern].** **Enemies only**: a bar over a character F that is hostile to her
-  (`Teams.Hostile(F.Team, player.Team)`; never the player, never a friend or neutral, even one whose stray shot hurt
-  her) appears when F is *engaged*: she hurt F (`LastHit.Attacker` / `LastShot.Owner` = player, victim F) or F hurt
-  her (read from her records and from F's own, so a second exchange in the same tick does not hide it). It stays while
-  the last engagement is at most **240 ticks (4 s)** old, then fades over 30 ticks; after F dies it stays 30 ticks
-  (the shadow drains) and fades over 30. Never over the player, never during a cutscene (`begin_cutscene` …
-  `end_cutscene`, letterboxed or not; what happens in one engages nobody), a skip or a modal screen; hidden when the head is
-  behind the camera, off screen or occluded (a physics ray from the camera). Position: the head part + 0.25 m, fixed
-  screen size (0.09·H wide, 0.008·H high), fill = health/max in the §1.1 ramp, a white after-shadow draining max/180
-  per tick, over-health beyond 1 as a second thin line. `[hud] enemy_bars` switches them. Engagement tracking lives in
-  the presentation (no simulation state).
 - **R-AwarenessMark [R, modern] (5b-1; playtest 3).** Over an enemy AI (hostile to her, alive, no cutscene): "?"
   while it is suspicious (glancing, investigating), for as long as it stays so. "!" announces an alert only: it shows
   when the AI turns alerted (fighting, alarm, panic) for **120 ticks (2 s)** from the tick it is first shown, then
   fades out and stays hidden while the fight goes on; a cutscene or being off screen does not renew it (an alert that
   begins in a cutscene starts its 2 s when the cutscene ends). It shows again only after a new alert: the AI left the
   alerted state (lost her and turned suspicious, or went back to its job) and is alerted again. Every glyph fades in
-  and out over 12 ticks; a change of glyph cross-fades. Drawn above the enemy bar's place, hidden off screen or behind
-  a wall like the bars. `[hud] awareness_indicator` switches it. Tracked in the presentation (`AwarenessMarks`, no
+  and out over 12 ticks; a change of glyph cross-fades. Drawn above the head, hidden off screen or behind
+  a wall. `[hud] awareness_indicator` switches it. Tracked in the presentation (`AwarenessMarks`, no
   simulation state). The original has no such indicator.
 
 ## 6. Test oracles (exact data values)
@@ -317,14 +306,27 @@ and row 52, stretched [D: read inclusively, column 89 adds stray decoration texe
   d = d₀/2 is π/2·(1 − 1/4) = 67.5°, at d > d₀ 20°, at d < D 180°; flash alpha at t mod 60 = 30 → 255·e^−0.9 ≈ 104;
   hit fade 255 → 0 in 85 ticks.
 - Marker: target 120 units away → "12 m"; alpha 1 at 60+, 0.5 at 45, 0 at ≤ 30 (D = 30).
-- Enemy bar: hit at tick t → visible t…t+240, alpha 0.5 at t+255, 0 at t+270; never for the player, a friend or a
-  neutral (also after friendly fire); never engaged or shown inside a cutscene without a letterbox.
+
+## 3.4 Pause screen pages (demo D7)
+
+Records in level0 [D] (offsets with the header), each page an IGPG (§3.2): **IPge** `ammo_ballistic`, `ammo_energy`,
+`hypo`, `invisibility`, `shield`: 0x08 int32 page number, 0x0C page; the LSI has none. **WPge** (w1…w9, w11): 0x08 ONWC
+link, 0x0C page. **DPge** (32 in both sets): 0x08 int16 level, 0x0A int16 page, 0x0C byte learned move, 0x40 page. AE files
+18 pages under level 1, vanilla 9; its levels run 1, 2, 3, 4, 6, 7 (`lev_14`), 8, 9, 10, 11, 12, 19. **HPge**: 0x0C page
+(fixed key list of the original's defaults: not used, our Help shows the player's own bindings).
+
+Ours (R-MenuSkin; `PauseTabsScreen`, read at runtime by `PauseBook`, nothing kept): four tabs (the pause menu's buttons
+open each; a click, Tab, Shift+Tab, LB, RB switch) with a row list at the left and the row's page at the right: picture
+at twice its texels (held to 170 of the 1280 × 720 safe area), text and hint in the page's fonts at the scale of the
+original's canvas, a longer page scrolled by Left/Right or the wheel. Items: what she carries with counts, our names
+(the LSI with our own text, as it has no page). Weapons: her gun, its name from its page, magazine and spares. Diary:
+the current objective page, then the data's pages. **R-DiaryReach [R]:** a level's pages and the earlier levels', the
+current first; no `diary_page_unlock` in the scripts is relied on, and later story stays hidden. Help: `HelpScreen`'s table.
 
 ## 7. Implemented
 
 All of the above is implemented and tested (`InterfaceRealDataTests`, `InterfaceRecordTests`,
-`HudPresentationTests`). Not done: the pause screen's other tabs (items, weapons, diary, help pages such as
-`HPgehelp_pg_01`), `ui_fill_element`, shield/invisibility amounts (simulation), and the original's own subtitle
+`HudPresentationTests`). Not done: `ui_fill_element`, and the original's own subtitle
 placement inside the message rectangle (subtitles stay bottom-centre by the user's choice).
 
 **Hypo feedback (demo D6a) [D].** The data has no hypo particle or glow: no ONCP entry, no particle class and no
@@ -332,4 +334,55 @@ animation names one (the only `Powerup` type TRAMs are Barabas's `BARABpowerup`,
 hypo mark goes out, the fore-shadow (alpha 80) marks the health still to come and the health arc grows into it,
 one point per 6 ticks below the maximum (R-Hypo). With the `use_hypo` sound (sound.md §10.5) that is the whole
 effect. Over the maximum the over-health arc fills and the `health_over` condition ambient loops; the Daodan glow
-of the ONCP `daodan`/`super_*` entries belongs to D7.
+is §8.
+
+## 8. Power states (demo D5, D7)
+
+Tags: [P] the game's own item pages (`IPgehypo`, `IPgeshield`, `IPgeinvisibility`, read from the data), [D] data, [L]
+older notes from the source, **assumed** ours. None of this was compared with the running original. Code:
+`Fighter` (`Shielded`, `StepCloak`, `SuperAmount`), `Inventory`, `DaodanParticles`, `game/src/PowerEffects.cs`.
+
+| Rule | What | Source |
+|---|---|---|
+| **R-Shield**: taking | A force shield acts from the moment it is picked up; nothing is carried for later, no key uses it. Full = 100; a new one replaces what is left | [P] "a new shield ends the previous one", [D] arc shield/100 |
+| R-Shield: absorbing | Blows, throws and shots go to the shield first, point for point; what is left passes to health | [P] "absorbs all hits", limited amount; point for point **assumed** |
+| R-Shield: what passes it | Falls, gas, fire and script damage reach health directly; knockback and reactions are not reduced | **assumed** |
+| R-Shield: flashes | A hit on a shield meets the material `Shield` (parent Character), so the impact table gives `hitshi_e01`, melee's blocks `ap_hit_shld`; a super shield `Super_Shield`: `hitsupshi_e01`, `h2h_supshi_e01` | [D] (the table); when each applies **assumed** |
+| **R-Cloak**: taking | Acts from pick-up for 1800 ticks; a new one restarts it | [P] "30 seconds counted from the moment you take it", [D] arc remaining/1800 |
+| R-Cloak: touch | A blow given or taken, a shot, a thrown hit or a bump with a character shows her: the unseen count restarts | [P] "becomes visible for a moment on contact with unphased bodies"; which contacts count **assumed** |
+| R-Cloak: AI | Unseen once invisible for 90 ticks; a definite contact on her drops at once and the AI goes to pursuit; noise and blows still post contacts; a forced target stays known | ai.md §2.1, §4.1 [L] |
+| R-Cloak: cutscene | `begin_cutscene` without `invis` ends it | cutscenes.md §4 |
+| **R-Hypo limit** | With health + pending above the maximum a hypo is refused (not used, nothing happens); at exactly the maximum it adds another 100 %; health never passes 2 × maximum. So the limit does no harm; no overdose death | [L], [D] (R-Hypo, scripted-characters.md) |
+| **R-Daodan**: amount | `SuperAmount` = `chr_super`'s amount, or for a class with Daodan powers (ONCC 0xC95: Konoko's, `muro_generic`) health / maximum − 1, 0 to 1. Over-health falls 1 point per 11 ticks as before | [P] "Daodan super strength mode: increased health and super strength"; [D]; `chr_super` as a forced amount **assumed** |
+| R-Daodan: strength | Melee damage (blows, throws) × 1.5 → 2.3 by the amount (ONGS 0x14, 0x18). Shots are not raised | numbers [D]; meaning from [P]; melee only **assumed** |
+| R-Daodan: look | ONCP entries with a bone are attached while it lasts: `super_glow`, `super_l_hand`, `super_r_hand`; a super shield class (Mutant Muro: `super_glow`, `super_attractor`) while its boss shield is on (**assumed**). `SuperParticle` sets its variable to clamp(base + delta × amount) (**R-SuperParticle**; formula **assumed** from the parameter names) | [D] |
+| **R-BossShield** | `chr_boss_shield c`: every blow and shot × (1 − ONCC 0xC84), at least 1; off during an animation flagged DisableShield | flag and numbers [D]; meaning **assumed**, see below |
+| Conditions | The player's `shield` and `invis` ambients loop while she has one | [D] slots |
+
+**Why 1 − protect, not × protect (ruling, D5).** No file states the formula, so this is **inferred** from how the data and scripts use the amount. An earlier note said the amount multiplies damage, without a source. The evidence for protection:
+- The amounts rise with the story: every class 0.5 (Barabas, super ninja), `muro_generic` 0.75, `mutantmuro` 0.85. As a multiplier the final boss would be the *least* protected.
+- `DisableShield` is on `MURCOMpunch_heavy` and four `MUTCOM` attacks (`punch_heavy`, `kick_heavy`, `run_punch`, `comb_p_p_p_p`), nothing else in the data, and those are the attacks MURO_Mutant weighs most (230 of 381). As a multiplier those windows would add only 15 % to the damage he takes; as a protection they are the fight's shape, his damage × 6.7 while he commits.
+- `chr_set_health Muro 500` is 2 × his class health, the over-health cap, and it wears off by itself at 1 point per 11 ticks (250 points in 46 s; he has Daodan, ONCC HasDaodanPowers). Level 19's `wait_to_help` (`chr_wait_health Muro 200`) then calls his backup, so the script expects a long fight through several stages. As a multiplier he would die about when the over-health ends.
+- Against: reading × protect gives shorter fights, which the user may prefer; it is a one-line change in `Fighter.Shielded`. The reading does not change Barabas or the super ninja (0.5 either way).
+
+| Boss (level) | Health | Protection | Takes of a blow of 15: A (ours) / B | Blows of 15: A / B | Measured, A / B: a Konoko who only punches and kicks, unhurt |
+|---|---|---|---|---|---|
+| Barabas (3) | 300, no shield, unkillable: `rocket` at 1 | – | 15 | 20 | 99 s, 27 blows |
+| Barabas (8) | 300 | 0.5 | 8 | 38 | 175 s, 72 blows |
+| Super ninja (12, `OutroNinja`) | 400, unkillable: `outro` at 1 | 0.5 | 8 | 50 | 216 s, 80 blows |
+| Muro (19) | 500 (script), 2 × class | 0.75 | 4 / 11 | 125 / 46 | 351 s, 134 blows / 110 s, 39 blows |
+| Mutant Muro (19) | 325 | 0.85 | 2 / 13; 15 open | 163 / 25; 22 open | 258 s, 194 blows / 37 s, 27 blows |
+
+The measured column (`BossFightRealDataTests.Fight_length_under_both_readings`, flat floor, no helpers) is a floor on a skilled player's speed in blows but not an estimate of her time: that Konoko never throws, uses no Daodan moves or guns, and lands no blow in Mutant Muro's windows because his heavy attacks carry him about 70 units. In the levels themselves, from the fight's save point to its end (`scripts/ai-scenarios/boss*.txt`, the same blows, reading A, her health made to last): Barabas level 3 about 65 s, level 8 about 80 s, super ninja 85 s, Muro 130 to 175 s with Griffin's men in it, Mutant Muro about 160 s, 10 of them her running off. Shorter than the flat floor; in a brawl step she also is put back when knocked off a ledge, and the walls keep him near her. She has Daodan at 400 at the fight's save point (× 1.5 to 2.3, fading), Griffin's men shoot Muro, and guns count.
+
+**Look (R-ShieldLook, R-CloakLook, R-DaodanLook).** `TXMPSHIELD`, `TXMPINVIS` and `TXMPDAODAN_SHIELD` carry the texture flags
+ShieldEffect, InvisibilityEffect and DaodanEffect, but all three are plain white 32 × 32 squares [D]: the look is the
+engine's. **Assumed**: a second additive skin grown along the normals, brightest at the silhouette, shimmering. A force shield
+shows always, fading as it wears off ([P] "as it weakens its glow fades") and brightening on a blow; a boss shield only
+flashes on a blow. Colours from the data's particles: shield `hitshi` blue, super shield `hitsupshi` red, Konoko's Daodan
+`super_e01` purple, Muro's `murosuper_e01` orange. The cloak fades the body and the weapon out over the 90 ticks, keeping a faint cyan shimmer so the player can see her.
+
+**AIs.** No script gives an AI a shield or cloak (no `chr_givepowerup` with one), but the placements do, and the rules hold for any character. CHAR shield count 1 (a full shield [L]): 21 AIs in levels 8, 9, 10, 14 and 19, among them `end03` (level 9) and `a_t06` (level 8), whose deaths count toward the level's end: they take 100 more damage and show the skin. CHAR cloak count 9999 ticks (166 s from their spawn, **assumed** not endless): level 13's `ghost_1`, `ghost_2`, `ambush_tanker_1a`, `ambush_tanker_1b`: they fade with the same shimmer the player's cloak has, so they can be seen if looked for. `secret2` in level 1 drops one of each. AIs do not choose to use power-ups; only the items' pick-up by a player. The boss behaviours are ai.md §4.6.
+
+**LSI.** Nothing beyond the pickup, `chr_has_lsi`, `give_powerup lsi`, talks, drops on death and the HUD text (R-HealthDial) is in the data or scripts.
+

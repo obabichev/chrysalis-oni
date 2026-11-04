@@ -111,6 +111,17 @@ public static class TextRecords
         return new ObjectivePages((short)r.ReadUInt16(0x0A), Pages(opge, files, r.ReadInt32(0x0C), encoding));
     }
 
+    /// <summary>One IGPG page on its own (the pause screen's item, weapon and diary pages, hud.md §3.4).</summary>
+    public static TextPage ReadPage(InstanceRef igpg, LevelFiles files, Encoding encoding)
+    {
+        var r = new InstanceReader(igpg, IGPG);
+        var pictureName = files.LinkedDescriptor(igpg, r.ReadInt32(0x18))?.Name;
+        var font = new FontInfo(files.LinkedDescriptor(igpg, r.ReadInt32(0x08))?.Name, (int)r.ReadUInt32(0x0C), r.ReadUInt32(0x10),
+            (short)r.ReadUInt16(0x14), (FontInfoFields)r.ReadUInt16(0x16));
+        return new TextPage(pictureName is { Length: > 4 } ? pictureName[4..] : null, Paragraphs(igpg, files, r.ReadInt32(0x1C), encoding),
+            Paragraphs(igpg, files, r.ReadInt32(0x20), encoding)) { Font = font };
+    }
+
     private static IReadOnlyList<TextPage> Pages(InstanceRef from, LevelFiles files, int link, Encoding encoding)
     {
         if (files.Resolve(from, link) is not { } igpa) return Array.Empty<TextPage>();

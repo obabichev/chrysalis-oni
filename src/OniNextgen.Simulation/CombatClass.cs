@@ -9,20 +9,22 @@ namespace OniNextgen.Simulation;
 /// A class's combat numbers from its ONCC (docs/formats/combat.md §4.2, §7), in hit points and ticks: base health, the
 /// fight-mode timer, the AI's random wait before getting up and knockdown resistance. Defaults are Konoko's.
 /// </summary>
-public sealed record CombatStats(int Health, int FightModeTicks, int DazedMin, int DazedMax, bool KnockdownResistant)
+public sealed record CombatStats(int Health, int FightModeTicks, int DazedMin, int DazedMax, bool KnockdownResistant,
+    bool Daodan = false, bool SuperShield = false)
 {
     public static readonly CombatStats Konoko = new(200, 300, 6, 24, false);
 
-    public static CombatStats From(OnccCombat c) => new(c.Health, c.FightModeTicks, c.DazedMin, c.DazedMax, c.KnockdownResistant);
+    public static CombatStats From(OnccCombat c) => new(c.Health, c.FightModeTicks, c.DazedMin, c.DazedMax, c.KnockdownResistant, c.Daodan, c.SuperShield);
 }
 
 /// <summary>
 /// A class's firearm numbers from its ONCC (docs/formats/weapons.md §2.1, §6.2; particles.md §4, §6.1): weapon hand,
-/// the 7 damage-type factors (resistance to a shot's stun and knockback), the 13 AI weapon skills, aim prediction and
-/// the 19 body-part materials (CBPM, bone order, names without the Mtrl prefix).
+/// the 7 damage-type factors (resistance to a shot's stun and knockback), the 13 AI weapon skills, aim prediction, the
+/// 19 body-part materials (CBPM, bone order, names without the Mtrl prefix) and the boss shield's protection (R-BossShield).
 /// </summary>
 public sealed record ShooterStats(bool LeftHanded, IReadOnlyList<float> DamageFactors,
-    IReadOnlyList<OnccWeaponSkill> WeaponSkills, OnccTargeting Targeting, IReadOnlyList<string> BodyMaterials)
+    IReadOnlyList<OnccWeaponSkill> WeaponSkills, OnccTargeting Targeting, IReadOnlyList<string> BodyMaterials,
+    float BossShieldProtect = 0.5f)
 {
     /// <summary>A skill that neither helps nor hurts: no recoil compensation or error, multiplier 1, no extra delay.</summary>
     public static readonly OnccWeaponSkill NeutralSkill = new(0, 0, 0, 1, 1, 0, 0);
@@ -33,7 +35,7 @@ public sealed record ShooterStats(bool LeftHanded, IReadOnlyList<float> DamageFa
         Enumerable.Repeat(ImpactData.DefaultMaterial, Bones.Count).ToArray());
 
     public static ShooterStats From(OnccArmed armed, IReadOnlyList<string> materials) =>
-        new(armed.LeftHanded, armed.DamageFactors, armed.WeaponSkills, armed.Targeting, materials);
+        new(armed.LeftHanded, armed.DamageFactors, armed.WeaponSkills, armed.Targeting, materials, armed.BossShieldProtectAmount);
 
     /// <summary>The bone that holds the weapon (R-Grip): the left fist for left-handed classes (ninjas), else the right.</summary>
     public int WeaponHandBone => (int)(LeftHanded ? Bone.LeftFist : Bone.RightFist);

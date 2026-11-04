@@ -94,19 +94,19 @@ level 1 from its start stalls, in the training lessons. *First*/*last* give the 
 | # | Level | End condition [A, B] | First | Last | Blocker | Fixed by |
 |---|---|---|---|---|---|---|
 | 1 | EnvWarehouse | the warehouse's last fight, `end_console` (console 8) → `outro` → `win` | stall (0) | end (5) | First: the training lessons wait for her moves (`chr_wait_animtype` in `train_movement_internal`, `train_fighting`, `train_shoot`); the harness does not play lessons. Covered end to end by `scripts/playthrough-check.sh`. | none needed |
-| 2 | manplant | the fourth brain round (`brain_round_4`) → `outro` → `win` | end (0) | end (4) | — (`turret_deactivate` stub called, not blocking) | — |
+| 2 | manplant | the fourth brain round (`brain_round_4`) → `outro` → `win` | end (0) | end (4) | — | — |
 | 3 | lab | volume `outro_volume_1` → `outro` → `win` | end (0) | end (3) | — (was **B2**: `outro` assigns to the command name `ai2_allpassive`) | D3 (fixed) |
 | 4 | Airport | volume → `you_win` → `win` | end (0) | end (3) | — | — |
 | 6 | Airport_III | `rappel_point` → `lsi_check_2` (needs the LSI) → `rappel` → `you_win` | end (0) | end (5) | — (needs the LSI picked up) | — |
-| 8 | tctf | the last attackers die (`tsh_60`) → helicopter, Barabas → `final` → `win` | end (0) | end (4) | — (`chr_boss_shield` stub called, not blocking; `ai2_followme` not called on the way the harness took) | — |
+| 8 | tctf | the last attackers die (`tsh_60`) → helicopter, Barabas → `final` → `win` | end (0) | end (4) | — (`ai2_followme` not called on the way the harness took) | — |
 | 9 | power | the death counter (`check_death`) reaches 0 → `you_win` | end (0) | end (5) | — | — |
 | 10 | power_II | volume → `you_win` → `outro` | end (0) | end (3) | — | — |
 | 11 | state | `check_outro`: nobody left in volume 24 → `Cut_outro` enabled → `outro` | end (0) | end (2) | — (was **B1**: `Cut_outro` admits only team RogueKonoko) | D3 (fixed) |
-| 12 | roof | vanilla: `OutroNinja`'s death → `outro`; AE: the mod's own end | end (0) | end (4) | — (`chr_boss_shield` stub called) | — |
+| 12 | roof | vanilla: `OutroNinja`'s death → `outro`; AE: the mod's own end | end (0) | end (4) | — | — |
 | 13 | dream_lab | `evilkonoko`'s death → `you_win` | end (0) | end (2) | — (was **B1**: volume `room2_copy` admits only RogueKonoko; then `shinatama_1a`'s path script deleting her while her AI thought threw, fixed in `CombatWorld.Think`) | D3 (fixed) |
 | 14 | neuro | vanilla: `check_outro` (`trigvolume_count`) → `ending` enabled → `end`; AE: mod, `labstage_4` → `win` | end (0) | end (4 / AE 2) | — (was **B1** in both: vanilla's RogueKonoko-only volumes; AE's TCTF guard `Pod3_BOS_1` she must fight) | D3 (fixed) |
-| 18 | tctf_II | volume `you_win` → `outro` (Griffin choice) | end (0) | end (5) | — (`turret_deactivate` stub called) | — |
-| 19 | compound | Muro (`check_death2`) and Mutant Muro (`Outro`) → `win` → main menu | end (0) → menu | end (4) → menu | First: was **B3** (`C_Er79` passive at point 0 of `patrol_79`). Both: Muro dies at once (no boss shield, `chr_boss_shield` stub); `did_kill_griffen` (level 18's choice, 0 when unset) picks the ending. | D3 (B3 fixed); D5 (boss) |
+| 18 | tctf_II | volume `you_win` → `outro` (Griffin choice) | end (0) | end (5) | — | — |
+| 19 | compound | Muro (`check_death2`) and Mutant Muro (`Outro`) → `win` → main menu | end (0) → menu | end (4) → menu | First: was **B3** (`C_Er79` passive at point 0 of `patrol_79`). Both: Muro takes a run of her shots through his boss shield (hud.md §8; the harness keeps firing); `did_kill_griffen` (level 18's choice, 0 when unset) picks the ending. | D3 (B3 fixed); D5 (boss) |
 
 ### 2.1 The blockers
 
@@ -140,15 +140,14 @@ All three were fixed in D3 (each with a failing test first):
 ### 2.2 What did not block, but matters
 
 - **Stubs called on the way** [H]: after D3 (the script commands of `bsl.md` §12.1) only these remain, none of them
-  stalling a chain the harness reached: `turret_deactivate` (2, 18) and `chr_boss_shield` (8, 12, 19), `chr_super`
-  (19 first) for D5; `chr_peace` (6, meaning unknown); the visual `cm_jello` (1, 4) and `chr_shadow` (18) (`env_shade` and `obj_shade`, called in 8, 10, 11, 12,
+  stalling a chain the harness reached: `chr_peace` (6, meaning unknown); the visual `cm_jello` (1, 4) and `chr_shadow` (18) (`env_shade` and `obj_shade`, called in 8, 10, 11, 12,
   18, 19 and AE 14, are done since D6, level-objects.md R-Shade). Before D3 the runs also called `chr_unstoppable`, `chr_poison`,
   `ai2_makeaware`, `ai2_kill`, `ai2_lookatme`, `ai2_neutralbehavior`, `ai2_makeblind`, `ai2_makedeaf`,
   `chr_weapon_immune`, `chr_facetoflag`, `killed_griffen`, `p3_removedangerous` and `did_kill_griffen`; their
   implementation changed no run's outcome (36 of 56 end, the same runs). `chr_neutral` (`ai2_passive`) and
   `ai2_followme` are implemented; the levels behind B1–B3 may call more of them.
-- **Fights are hollow**: bosses die to one shot (no boss shield), gunmen never shoot (D4), turrets do nothing (D5).
-  The harness kills by damage, so these do not show as stalls; they are for D4, D5 and D8.
+- **Fights**: since D4 and D5 gunmen shoot, turrets fire and bosses have their shields. The harness's player cannot be
+  hurt and kills by damage, so none of this shows as a stall; the fight sweep (§4) measures them.
 - **Locked doors**: `noroute` (0–37 per run) counts targets she reached only by being moved, mostly through doors the
   scripts had not opened yet or places the navigation grid does not cover. A player could not always take that way;
   D8's play-through checks them by hand.
@@ -166,3 +165,126 @@ All three were fixed in D3 (each with a failing test first):
 The harness takes no random choices: targets are ordered by distance, then object order; the world is the
 deterministic simulation at a fixed 60 ticks per second. The same run gives the same `ticks` and `hash`
 (`ObjectiveDriverTests.The_drive_is_deterministic`; repeated real-data runs of levels 4, 8, 12 and 13 gave the same ticks, and level 12 the same hash).
+
+## 4. The fight sweep [H]
+
+Demo item D8. Until then gun AI had been measured only in levels 1–3. `FIGHTS_HEADLESS=1 scripts/fights-check.sh` runs every
+level of both data sets from every save point: 127 runs and 28 stands, about 45 minutes with `FIGHTS_JOBS=5`. Measured
+2026-11-04 at Normal. Levels and sets narrow with `FIGHTS_LEVELS`, `FIGHTS_SETS`, `FIGHTS_STAND=0`; `FIGHTS_OUT=DIR` keeps the logs.
+
+### 4.1 What it does
+
+The harness's player (§1.2) with `FightSweep` added. Before she kills a hostile character nobody has fought yet, she is moved to a floor
+in its sight, 30–160 units away, preferring a spot with a walking route to it, and stays ten seconds: five standing, five
+tapping a pistol at the nearest enemy, so dodges and shoot-backs happen. She is invincible and unstoppable and is put back if
+pushed 12 units off her spot. What ends the level is left for last. Start point 0 runs up to 90,000 ticks and later points
+15,000. The second pass replays point 0 to the stop with the most hits on her, then lets her be hurt and stand still,
+unarmed in effect (she does nothing), for up to two minutes.
+
+Each run prints per-character `fights char` lines (shots, hits on her, friends, neutrals, enemies, dodges, alarm and gun runs
+with how they ended, falls, longest time seeing her doing nothing, what stood in the line of fire), `death`, `fall`, `stop`,
+`teams`, `nopathwhy`, `storyhit`, `anomaly` and the `run` totals with tick cost. `scripts/fights/expected.txt` holds budgets
+per level and kind, shot floors and stand floors. Kinds get budgets rather than names, because a small simulation change
+reshuffles who falls or stands blocked. Tick costs are shown, never judged. Everything is deterministic apart from the costs.
+
+**Limits.** She appears by teleport, so routes and doors are not what a player meets (see `nopath` below), and she never
+walks, flanks or uses cover. The levels' ending chains reach only part of each level: named fights per set and level are in
+the table's *Fought* column against the placements. Levels 8, 13 and 19 are the thinnest, and they hold the bosses. The stand is a worst case,
+not a difficulty measure.
+
+### 4.2 By level
+
+Totals over all of a level's save points, vanilla. AE differs in 12 and 14 (its own scripts: 12 fought, 304 shots; 25 fought, 337 shots) and in small
+counts elsewhere. *Story* is hits on her with her input off or in a cutscene. Tick cost is the median in ms of the slowest run,
+Debug build, load about 10.
+
+| # | Level | Fought / placed | Shots | Hits on her | Friend hits | Dodges | Story hits | Median ms | Stand (s) | Who, at the stand |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | EnvWarehouse | 23 / 58 | 243 | 126 | 0 | 22 | 0 | 1.3 | lived | `WH_Striker_C`, hits stop |
+| 2 | manplant | 25 / 39 | 761 | 765 | 1 | 50 | 503 | 1.5 | lived | `low_striker_2` |
+| 3 | lab | 37 / 65 | 1125 | 435 | 35 | 59 | 1 | 1.7 | 14.2 | two lobby strikers, w2 |
+| 4 | Airport | 28 / 50 | 461 | 376 | 18 | 69 | 0 | 2.2 | 7.9 | two strikers, w3 |
+| 6 | Airport_III | 65 / 96 | 1475 | 943 | 8 | 123 | 0 | 2.4 | 6.3 | a tanker, w5 |
+| 8 | tctf | 50 / 138 | 334 | 296 | 4 | 35 | 0 | 2.3 | 8.4 | Barabas's cannon |
+| 9 | power | 42 / 76 | 1212 | 585 | 38 | 97 | 20 | 1.7 | lived | `F_blue1` |
+| 10 | power_II | 36 / 63 | 910 | 388 | 5 | 88 | 0 | 4.1 | lived | `red_guard_1` |
+| 11 | state | 44 / 55 | 205 | 225 | 2 | 63 | 0 | 1.6 | 8.1 | a striker w3, a guard w1 |
+| 12 | roof | 41 / 54 | 778 | 337 | 17 | 55 | 0 | 7.2 | 9.8 (AE 34.6) | striker w2, ninja w3 |
+| 13 | dream_lab | 11 / 31 | 4 | 4 | 0 | 7 | 0 | 0.7 | lived | nobody shoots |
+| 14 | neuro | 34 / 68 | 802 | 612 | 13 | 51 | 8 | 2.4 | 5.0 (AE lived) | one w5 gunman |
+| 18 | tctf_II | 61 / 91 | 70 | 628 | 7 | 28 | 119 | 2.4 | 2.5 | a w9 turret's flame |
+| 19 | compound | 25 / 90 | 341 | 752 | 2 | 55 | 0 | 1.4 | 3.6 | turrets w2 (41 hits), `B_Eb16` |
+
+"Lived" means two minutes standing with few hits (0–16): that stop's shooters had gone or stopped, not safety.
+Worst single tick: about 50–190 ms at tick 1 of every run (the scripts' first run), and under 90 ms after that in a run that shows it (load about 10); the 99th
+percentile at point 0 is 3–20 ms, highest in level 12 (19.5 ms at load 10). No frame-rate verdict comes from this: windowed checks judge that.
+
+No exception and no script error in any run. Vanilla point-0 runs of 11 and 18 end without `win`, see §4.4.
+
+### 4.3 Who is hostile to whom (RogueKonoko levels)
+
+By the team table and what landed, team to team.
+
+| # | Her team | Hostile to her | Friendly | Neutral | Hits seen (point 0) |
+|---|---|---|---|---|---|
+| 10 | RogueKonoko | Syndicate 42, TCTF 3 | RogueKonoko 4, Switzerland 2 | Neutral 9, Konoko 1, accessory 1 | Syndicate on her 103, Syndicate on neutrals 14, TCTF on her |
+| 11 | RogueKonoko | TCTF 38, Syndicate 10, SecurityGuard 3 | none | Neutral 3 | TCTF on her 78, guards on her 8 |
+| 13 | RogueKonoko | Syndicate 18 | RogueKonoko 11 (the ghosts) | Konoko 1 | none: its fighters are unarmed |
+| 14 | RogueKonoko | TCTF 53 | RogueKonoko 2 | Neutral 12 | TCTF on her 233, TCTF on TCTF 7 |
+| 18 | RogueKonoko | TCTF 76 | Switzerland 1 | Neutral 12, Konoko 1 | TCTF on her 75, TCTF on TCTF 7 |
+
+This is the table as ruled (R-Teams): she is an enemy of TCTF there and they treat her so. Nobody friendly to her shot her.
+
+### 4.4 Triage
+
+**Fixed (each with a failing test first).**
+- A charging gunman's straight run had no ledge test: at under 40 units it ran over the edge at her across a drop. Where the
+  straight run has no ground it now goes by a route (`ScriptedBrain.Charge`; `A_charging_gunman_does_not_run_off_a_ledge`).
+- A straight walk off the grid (a start outside every room) walked off ledges. It now stops at one on a level with navigation
+  (`NavMover.Straight`; `A_straight_walk_outside_every_room_stops_at_a_ledge`).
+- A jump technique took off with no ground to land on (level 19's `F_Nr60`, about 400 units to its death). It now needs 30 units of
+  walkable ground, else the technique fails (`MeleeAi`; `A_jump_attack_does_not_leave_a_ledge`).
+
+**Tried and undone.** A floor probe on every routed walk. Stopping at the edge sets off a stop animation that slides on, so
+falls did not drop (102 to 109 over the sweep) and path errors rose 43 %. A body at run speed cannot stop within the probe.
+
+**Original behaviour or data, kept.**
+- *Slow guns look idle.* w9 waits 10 s and w8 5 s between shots, by their data. Those gunmen aim for that long.
+- *Friendly fire* (0–38 hits per level, no deaths that matter): splash and friends walking into a shot, the [L] rule.
+- *Deaths by the scripts* (level 8's waves, level 10's `TCTF1052`, level 1's end scene). *Allies killed by AIs*: level 2's partner
+  cop, level 3's lobby TCTF and scientists, level 8's TCTF fodder, level 9's `F_friend`. None has a die function that loses; level 9's sets a flag its objective
+  reads, and scripted `ai2_attack`s ask for level 2's cop and level 3's scientists. **No death that loses the level happened in any run.**
+- *No route to her* (`pursuit` path errors, all levels; melee fighters standing "close in"): she was teleported somewhere its
+  route cannot reach. A harness artefact in the main. An unarmed AI with no route stands and waits, as a gunman out of range does.
+- *Scripted jumps* (level 10's `A2_r03`, `aerial_red_2`, level 6's `hangar1f_enemy_2`): films, slight fall damage.
+- `neutral_6` (level 11) panics. Level 12's AE fighters in the mod's walking film are under a film, not idle.
+
+**Harness artefacts.**
+- Job-path `nopath` and failed alarm and gun runs (level 2's `bait_commguy_1` to console 15, level 8's `a_t05`, level 6 and 14's jobs):
+  routes exist in a fresh level (planned on real data), so a door the scripts lock until later was in the way, because she skipped
+  ahead. The AI goes on with its job. Inferred for those not planned one by one.
+- Point-0 sweeps of levels 11 and 18 do not end, because she enters early volumes after the final ones. Level 11's `window_ninja` turns off the end
+  volume `check_outro` just enabled; level 18's old volumes disable `trigger_volume_35`. A player would need to go back past them;
+  `levels-check` reaches both ends. Inferred from the scripts [B]: a player able to backtrack that way could stall these levels, in the original too.
+- A body she shot falling off a ledge (not counted).
+
+**Known, left.** A strafing armed run moves a body up to about 35° off the line it asks for (the run animations), which can carry it off
+a narrow catwalk (level 3's `Vat_Striker_2`, level 6's `alarm_striker_1`). About 30 falls of living characters per data set, over all save points. Die
+scripts still run. The route's cells at an edge are passable by the data.
+
+### 4.5 Decisions for the user
+
+1. **Turrets and AIs hurt her during cutscenes.** Turrets have no passive state: level 2's scripts switch off only turret 20 for their
+   cutscenes, and one she set off keeps firing into the next cutscene (about 500 hits over level 2's runs with her input off, 119–224 in level 18, 8–32 in level 14).
+   Level 9's intro turns AI passivity off on purpose and `A1_s_blue01` then fires w7 at her at tick 201: 10 darts, 30 damage before the first camera cut.
+   *Original:* cannot be settled from the data; level 2's script suggests turrets did fire on. *Modern:* she takes no damage while `begin_cutscene` holds. One condition.
+   **Recommended: modern.** Nothing is lost, and a death in a scene she cannot play is the worst outcome here.
+2. **A gunman behind a friend does nothing.** Every long idle with a clear line to her is this (level 3's `Lobby_Striker_1` 10 s, level 12's `A_N8`,
+   level 14's `Sec_BOL_1` 12 s, level 9's `A2_s_red03`), never a wall. They stand aiming until the friend moves. *Original:* the [L] friend rule; no movement
+   is recorded. *Modern:* sidestep after 2 s blocked. **Recommended: keep the original for now and judge in play**, since she moves and the rear rank then gets its line; add the sidestep if groups look dumb.
+3. **Falling off narrow catwalks while strafing.** Rare, and it costs the player nothing. *Modern:* run facing along the route while a drop is near (they stop aiming for a moment). **Recommended: leave it** unless seen.
+
+### 4.6 What only a person can judge
+
+Whether the stands that kill in 2–8 s are fair in play: level 18's and 19's turret spots, level 6's tanker and level 14's w5 gunman. How
+a fight feels with her moving. The levels the sweep barely fights (13, 19, 8's later waves), with the boss fights looked at separately.

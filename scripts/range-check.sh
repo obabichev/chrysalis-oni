@@ -9,7 +9,9 @@
 # a wall without a hit, none dropped by the cap, the heavy-fire run reached 200 live particles, and (windowed) 60+ FPS
 # while 200+ particles lived and after --settle=300 frames. Windowed by default (FPS is measured); RANGE_HEADLESS=1 runs
 # headless at a fixed 60 ticks per frame (fast, no FPS judgement). A run that Godot aborts (exit 134) after printing its
-# line is retried once. The level scripts are off (--no-scripts). Works with macOS's bash 3.2.
+# line is retried once. The level scripts are off (--no-scripts). Then the gun-AI partners (milestone 5b-4), per set: levels
+# 1 (CMBT 0), 2 (CMBT 6 Pursuit: charges), 3 (CMBT 2 Shoot_and_Fight) with striker_easy_1 and 2 with comguy_1 (ShootDodge), all
+# w2_sap, Konoko firing w1_tap: the same rules plus at least 3 pulls and a dodge. Works with macOS's bash 3.2.
 set -euo pipefail
 GODOT="${GODOT:-$(command -v godot-mono || echo /Applications/Godot_mono.app/Contents/MacOS/Godot)}"
 : "${ONI_DATA_AE:?set ONI_DATA_AE}"
@@ -31,7 +33,29 @@ attempt() {
   shift
   CODE=0
   OUT="$(ONI_DATA="$folder" "$GODOT" ${mode[@]+"${mode[@]}"} --path "$root/game" -- --no-scripts "$@" 2>&1)" || CODE=$?
-  LINE="$(echo "$OUT" | grep -E '^range level ' | tail -1 || true)"
+  LINE="$(echo "$OUT" | grep -E "$PATTERN" | tail -1 || true)"
+}
+
+# run_one SET FOLDER PATTERN LABEL ARGS…: a run with its retry; prints its line or the failure, sets status=1 on failure.
+run_one() {
+  local set="$1" folder="$2" label="$4" note=""
+  PATTERN="$3"
+  shift 4
+  attempt "$folder" "$@"
+  if [ "$CODE" -eq 134 ] && [ -n "$LINE" ]; then
+    echo "[$set] $label: Godot aborted (exit 134) after the range line, retrying once"
+    note=" (after a retry)"
+    attempt "$folder" "$@"
+  fi
+  errors="$(echo "$OUT" | grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)|Exception' | head -3 || true)"
+  if [ "$CODE" -eq 0 ] && [ -n "$LINE" ] && [ -z "$errors" ]; then
+    echo "[$set] $LINE$note"
+  else
+    echo "[$set] $label FAILED (exit $CODE)$note $LINE"
+    [ -n "$errors" ] && echo "$errors"
+    [ -z "$LINE" ] && echo "$OUT" | tail -20
+    status=1
+  fi
 }
 
 for set in AE VANILLA; do
@@ -44,22 +68,15 @@ EOF
     args=(--level="$n" --range="$class" --weapon="$weapon" --input="$script" --settle=300)
     [ -n "${partner:-}" ] && args+=(--partner-weapon="$partner")
     [ -n "${count:-}" ] && args+=(--partners="$count")
-    note=""
-    attempt "$folder" "${args[@]}"
-    if [ "$CODE" -eq 134 ] && [ -n "$LINE" ]; then
-      echo "[$set] level $n $weapon: Godot aborted (exit 134) after the range line, retrying once"
-      note=" (after a retry)"
-      attempt "$folder" "${args[@]}"
-    fi
-    errors="$(echo "$OUT" | grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)|Exception' | head -3 || true)"
-    if [ "$CODE" -eq 0 ] && [ -n "$LINE" ] && [ -z "$errors" ]; then
-      echo "[$set] $LINE$note"
-    else
-      echo "[$set] level $n $weapon vs $class FAILED (exit $CODE)$note $LINE"
-      [ -n "$errors" ] && echo "$errors"
-      [ -z "$LINE" ] && echo "$OUT" | tail -20
-      status=1
-    fi
+    run_one "$set" "$folder" '^range level ' "level $n $weapon vs $class" "${args[@]}"
+  done
+  # The gun-AI partners (milestone 5b-4): level:class:cmbt:partner weapon; Konoko fires w1_tap.
+  for run in ${RANGE_AI_RUNS:-1:striker_easy_1:0:w2_sap 2:striker_easy_1:6:w2_sap 3:striker_easy_1:2:w2_sap 2:comguy_1:0:w2_sap}; do
+    IFS=: read -r n class cmbt pweapon <<EOF
+$run
+EOF
+    run_one "$set" "$folder" '^range-ai level ' "range-ai level $n $class:$cmbt" \
+      --level="$n" --range-ai="$class:$cmbt" --weapon=w1_tap --partner-weapon="$pweapon" --input="$script" --settle=300
   done
 done
 exit $status

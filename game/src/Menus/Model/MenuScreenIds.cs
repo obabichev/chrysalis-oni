@@ -3,12 +3,12 @@ using System;
 namespace OniNextgen.Game.Menus;
 
 /// <summary>The menu screens (<c>--menu</c> names in <see cref="MenuScreenIds"/>).</summary>
-public enum MenuScreenId { Main, NewGame, Slots, Load, Movies, Training, Settings, Pause, Help, Confirm, Test, Loading }
+public enum MenuScreenId { Main, NewGame, Slots, Load, Movies, Training, Settings, Pause, PauseItems, PauseWeapons, PauseDiary, Help, Confirm, Test, Loading }
 
 /// <summary>
 /// The <c>--menu=SCREEN</c> names (screenshots and debugging): <c>main</c>, <c>new-game</c>, <c>slots</c>, <c>load</c>,
 /// <c>movies</c>, <c>training</c>, <c>settings-controls</c> / <c>-audio</c> / <c>-gameplay</c> / <c>-video</c> (the
-/// tab), <c>pause</c>, <c>help</c>, <c>confirm-delete</c>, <c>test</c> (every widget) and <c>loading</c> (the loading
+/// tab), <c>pause</c>, <c>pause-items</c>, <c>pause-weapons</c>, <c>pause-diary</c> (its pages over Play), <c>help</c>, <c>confirm-delete</c>, <c>test</c> (every widget) and <c>loading</c> (the loading
 /// screen with a fixed line and bar; milestone 6 Task 12, for <c>scripts/menu-shots.sh</c>). Pure C# (no Godot types).
 /// </summary>
 public static class MenuScreenIds
@@ -36,6 +36,9 @@ public static class MenuScreenIds
             "movies" => (true, MenuScreenId.Movies),
             "training" => (true, MenuScreenId.Training),
             "pause" => (true, MenuScreenId.Pause),
+            "pause-items" => (true, MenuScreenId.PauseItems),
+            "pause-weapons" => (true, MenuScreenId.PauseWeapons),
+            "pause-diary" => (true, MenuScreenId.PauseDiary),
             "help" => (true, MenuScreenId.Help),
             "confirm-delete" => (true, MenuScreenId.Confirm),
             "test" => (true, MenuScreenId.Test),
@@ -55,6 +58,9 @@ public static class MenuScreenIds
         MenuScreenId.Training => "training",
         MenuScreenId.Settings => "settings-" + SettingsTabs[Math.Clamp(tab, 0, SettingsTabs.Length - 1)],
         MenuScreenId.Pause => "pause",
+        MenuScreenId.PauseItems => "pause-items",
+        MenuScreenId.PauseWeapons => "pause-weapons",
+        MenuScreenId.PauseDiary => "pause-diary",
         MenuScreenId.Help => "help",
         MenuScreenId.Confirm => "confirm-delete",
         MenuScreenId.Loading => "loading",

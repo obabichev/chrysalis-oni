@@ -1,4 +1,5 @@
 using System.Numerics;
+using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
 using T = OniNextgen.Formats.Templates.AnimationType;
 using S = OniNextgen.Formats.Templates.AnimationState;
@@ -107,6 +108,43 @@ public sealed class Fighter
     public bool WeaponImmune { get; set; }
 
     /// <summary>
+    /// <c>chr_boss_shield</c> (R-BossShield): she takes (1 − the class's BossShieldProtectAmount) of every hit and shot,
+    /// except during an animation flagged DisableShield.
+    /// </summary>
+    public bool BossShield { get; set; }
+
+    /// <summary><c>chr_super</c> (R-Daodan): a Daodan amount the scripts set, whatever her health and class.</summary>
+    public float ScriptedSuper { get; set; }
+
+    /// <summary>The boss shield protects her right now (R-BossShield).</summary>
+    public bool BossShieldUp => BossShield && !Controller.Animation.Has(AnimationFlags.DisableShield);
+
+    /// <summary>
+    /// R-Daodan: how far into Daodan mode she is, 0 to 1: <see cref="ScriptedSuper"/>, or for a class with Daodan powers
+    /// the over-health (health / maximum − 1). The super particles read it (R-SuperParticle).
+    /// </summary>
+    public float SuperAmount => !Alive ? 0 : MathF.Max(Math.Clamp(ScriptedSuper, 0, 1),
+        Stats.Daodan ? Math.Clamp(Health / (float)Math.Max(1, MaxHealth) - 1, 0, 1) : 0);
+
+    /// <summary>
+    /// R-Daodan: what her melee damage is multiplied by: 1 outside Daodan mode, in it from <see cref="OverhealthMinDamage"/>
+    /// up to <see cref="OverhealthMaxDamage"/> at full amount (ONGS).
+    /// </summary>
+    public float MeleeDamageScale => SuperAmount is var amount && amount <= 0 ? 1 : OverhealthMinDamage + (OverhealthMaxDamage - OverhealthMinDamage) * amount;
+
+    /// <summary>The world tick a force or boss shield last took a blow, for the shield's flash (R-Shield, R-BossShield).</summary>
+    public int ShieldHitAt { get; private set; } = int.MinValue;
+
+    /// <summary>
+    /// R-Cloak: ticks since the phase cloak last showed her (taking it, or touching anyone: a blow given or taken, a shot, a
+    /// bump); 0 without a cloak.
+    /// </summary>
+    public int CloakedFor { get; private set; }
+
+    /// <summary>R-Cloak (ai.md §2.1): AIs do not see her, she has been invisible for <see cref="CloakHideTicks"/> ticks.</summary>
+    public bool Unseen => Alive && Inventory.Cloaks > 0 && CloakedFor >= CloakHideTicks;
+
+    /// <summary>
     /// <c>chr_death_lock</c> (R-Death): she still dies (die event, weapon drop, death animation) but her body never leaves
     /// the world (it never enters the corpse ring); <see cref="SetHealth"/> above 0 brings her back.
     /// </summary>
@@ -133,6 +171,9 @@ public sealed class Fighter
 
     /// <summary>The last shot this fighter took or whose damage owner it was, for the overlay and the hit flash.</summary>
     public ShotEvent? LastShot { get; internal set; }
+
+    /// <summary>The tick of the last gunshot health flash on this fighter (R-HealthFlash).</summary>
+    internal int? LastShotFlashTick { get; set; }
 
     /// <summary>R-KDSum: MinorKnockdown shots' knockback, summed and decaying every tick.</summary>
     public float KnockdownSum { get; private set; }
@@ -176,6 +217,12 @@ public sealed class Fighter
 
     /// <summary>R-Hypo: health never rises above this × the maximum (ONGS MaxOverhealthFactor [D]).</summary>
     public const float MaxOverhealth = 2f;
+
+    /// <summary>R-Daodan: melee damage × this at the start of Daodan mode and at its full amount (ONGS 0x14, 0x18 [D]; the use is assumed, hud.md §1.1).</summary>
+    public const float OverhealthMinDamage = 1.5f, OverhealthMaxDamage = 2.3f;
+
+    /// <summary>R-Cloak: an AI stops seeing a character invisible for this many ticks (ai.md §2.1 [L]).</summary>
+    public const int CloakHideTicks = 90;
 
     /// <summary>R-Hypo: health above the maximum falls by one point every this many ticks once the hypo has run out [L].</summary>
     public const int OverhealthDecayTicks = 10;
@@ -230,6 +277,9 @@ public sealed class Fighter
 
     /// <summary>A pickup animation plays; the item is taken at its action frame (R-Pickup).</summary>
     public bool PickingUp => _pickup is not null;
+
+    /// <summary>The item the next pickup press means, if in reach, instead of the nearest (an AI's run for a gun; used once).</summary>
+    public WorldItem? WantedPickUp { get; set; }
 
     /// <summary>While her disarm throw plays: the victim whose weapon she takes at the throw's action frame (R-Disarm).</summary>
     public Fighter? Disarming { get; private set; }
@@ -355,7 +405,11 @@ public sealed class Fighter
         if (intent.Hypo && !_hypoHeld && Alive)   // R-Hypo; R-ItemSounds
             World.RecordItem(new ItemEvent(this, UseHypo() ? ItemEventKind.HypoUsed
                 : Inventory.Hypos <= 0 ? ItemEventKind.Refused : ItemEventKind.HealthFull));
-        if (Alive) StepHypo();
+        if (Alive)
+        {
+            StepHypo();
+            StepCloak();
+        }
         _hypoHeld = intent.Hypo;
         _reloadHeld = intent.Reload;
         _dropHeld = intent.Drop;
@@ -619,7 +673,10 @@ public sealed class Fighter
     /// </summary>
     private void StartPickUp()
     {
-        if (!Alive || _pickup is not null || !Controller.OnFloor || Pickups.Nearest(World, this) is not { } item) return;
+        var wanted = WantedPickUp;
+        WantedPickUp = null;
+        if (!Alive || _pickup is not null || !Controller.OnFloor) return;
+        if ((wanted is not null && Pickups.InReach(this, wanted) ? wanted : Pickups.Nearest(World, this)) is not { } item) return;
         if (Controller.Animation.Has(AnimationFlags.CanPickup))
         {
             Take(item);
@@ -675,6 +732,48 @@ public sealed class Fighter
         return true;
     }
 
+    /// <summary>R-Cloak: the cloak's ticks run from the moment it was taken, and the time she has stayed unnoticed.</summary>
+    private void StepCloak()
+    {
+        if (Inventory.Cloaks <= 0)
+        {
+            CloakedFor = 0;
+            return;
+        }
+        Inventory.Cloaks--;
+        CloakedFor++;
+    }
+
+    /// <summary>R-Cloak: touching anyone shows a cloaked character for a moment (the item's page).</summary>
+    internal void TouchCloak() => CloakedFor = 0;
+
+    /// <summary>
+    /// R-BossShield, R-Shield: what is left of a blow's or shot's <paramref name="damage"/> after her shields. The boss shield
+    /// takes its share (a blow always leaves at least 1), then the force shield absorbs what it can, point for point, and
+    /// wears off; what passes goes to her health. Reactions and knockback are not reduced. Falls and scripted
+    /// damage go straight to the health.
+    /// </summary>
+    private int Shielded(int damage)
+    {
+        if (damage <= 0 || Invincible || !Alive) return damage;
+        if (BossShieldUp)
+        {
+            damage = Math.Max(1, (int)MathF.Round(damage * (1 - Setup.Shooter.BossShieldProtect)));
+            ShieldHitAt = World.Tick;
+        }
+        int absorbed = Math.Min(damage, Inventory.Shields);
+        if (absorbed <= 0) return damage;
+        Inventory.Shields -= absorbed;
+        ShieldHitAt = World.Tick;
+        return damage - absorbed;
+    }
+
+    /// <summary>R-Shield, R-BossShield: the material a blow or shot meets at a body part of <paramref name="material"/>: her shield's (a super shield class's boss shield: Super_Shield), else the part's.</summary>
+    public string ImpactMaterial(string material) =>
+        BossShieldUp && Stats.SuperShield ? ImpactData.SuperShieldMaterial
+        : BossShieldUp || Inventory.Shields > 0 || ShieldHitAt == World.Tick ? ImpactData.ShieldMaterial
+        : material;
+
     /// <summary>One tick of hypo healing, and the slow fall of health above the maximum once nothing is pending (R-Hypo).</summary>
     private void StepHypo()
     {
@@ -728,6 +827,9 @@ public sealed class Fighter
     }
 
     /// <summary>Takes an item that is still there: a weapon into her hand (drawn), a power-up into the inventory.</summary>
+    /// <summary><c>ai2_barabbas_retrievegun</c>: a weapon lying anywhere comes to her hands, as if she had picked it up.</summary>
+    public void RetrieveWeapon(WorldItem item) => Take(item);
+
     private void Take(WorldItem item)
     {
         if (item.Gone) return;   // someone else got it first (fighters are served in id order)
@@ -865,7 +967,8 @@ public sealed class Fighter
         foreach (var entry in a.SelfDamage)
             if (entry.Frame == frame) total += entry.Damage;
         if (total == 0) return 0;
-        total = ApplyDamage(total, ThrownBy);
+        total = ApplyDamage(Shielded((int)MathF.Round(total * (ThrownBy?.MeleeDamageScale ?? 1))), ThrownBy);
+        TouchCloak();
         EnterCombat();
         if (!Alive)
         {
@@ -1038,7 +1141,8 @@ public sealed class Fighter
         var direction = new Vector2(shot.Direction.X, shot.Direction.Z);
         // R-Behind by the shot: travelling the way she faces, it hits her back.
         bool behind = direction.LengthSquared() > 1e-8f && Vector2.Dot(direction, Forward) > 0;
-        int damage = ApplyDamage((int)MathF.Round(shot.Damage), shot.Owner);
+        int damage = ApplyDamage(Shielded((int)MathF.Round(shot.Damage)), shot.Owner);
+        TouchCloak();
         EnterCombat();
         shot.Owner?.EnterCombat();
         T? reaction = null;
@@ -1131,7 +1235,9 @@ public sealed class Fighter
     {
         var stance = Reactions.StanceOf(Controller);
         bool behind = Reactions.FromBehind(this, attacker);
-        int damage = ApplyDamage(part.Damage, attacker);
+        int damage = ApplyDamage(Shielded((int)MathF.Round(part.Damage * attacker.MeleeDamageScale)), attacker);
+        TouchCloak();
+        attacker.TouchCloak();
         EnterCombat();
         attacker.EnterCombat();
         if (Unstoppable && Alive) return (damage, null);   // no knockback, no reaction, nothing broken
@@ -1166,7 +1272,9 @@ public sealed class Fighter
     /// </summary>
     internal (int Damage, T? Reaction) BlockHit(Fighter attacker, TramAttack part)
     {
-        int damage = ApplyDamage((part.Flags & AttackFlags.HalfDamage) != 0 ? part.Damage / 2 : 0, attacker);
+        int damage = ApplyDamage(Shielded((part.Flags & AttackFlags.HalfDamage) != 0 ? (int)MathF.Round(part.Damage * attacker.MeleeDamageScale) / 2 : 0), attacker);
+        TouchCloak();
+        attacker.TouchCloak();
         EnterCombat();
         attacker.EnterCombat();
         Knock(attacker, part.Knockback / 2);
@@ -1226,7 +1334,7 @@ public sealed class Fighter
     }
 
     /// <summary>The fallen state she lies in (or is getting up from).</summary>
-    private S FallenState() =>
+    private S FallenState() => Controller.State == S.LieBack && Controller.Animation.FromState is not (S.FallenBack or S.FallenFront) ? S.FallenBack :
         Controller.Animation.FromState is S.FallenBack or S.FallenFront ? Controller.Animation.FromState : Controller.State;
 
     public override string ToString() => $"{Name}#{Id}";

@@ -48,6 +48,11 @@ Skip a cutscene       Enter                            Key help    H
 Pause menu            Esc                              Screenshot  F12
 A gamepad (Xbox layout) works too: the sticks move and look, A jumps, X punches, Y kicks, RT fires, Start pauses.
 
+Developer tools are on in this build (Settings > Gameplay > Developer tools switches them off): the text at the top left
+shows the frame rate and state, F1 opens its key list. F2/F3 wireframe and material views, F4-F7 character display,
+F8 free camera (F8 again returns), F9 collision, Shift+F9 navigation grid, F11 AI overlay, 1-4 camera bookmarks,
+` script console, L character labels. None of the controls above is one of these keys, so normal play never triggers them.
+
 Saves, settings and the log
 ---------------------------
 Everything the game writes is in one folder:
@@ -73,7 +78,7 @@ Please report the level you were stuck in.
 
 Known gaps in this build
 ------------------------
-- Enemies with guns do not shoot yet, and they do not run to alarms; turrets and some bosses are missing.
+- Enemies with guns do not shoot yet, and they do not run to alarms; some bosses are missing.
 - Some special effects and sounds are missing or simplified.
 - Shield and cloak power-ups are counted but do nothing yet.
 - The opening video plays only if ffmpeg is installed; without it the game skips it quietly.

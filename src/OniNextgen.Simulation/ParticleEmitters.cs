@@ -92,6 +92,18 @@ internal static class ParticleEmitters
         return created;
     }
 
+    /// <summary>
+    /// R-AnimEmit (ours): a damaging particle an animation attaches for a short frame range emits on its next tick. The
+    /// thunderbolt's idle attaches w13_muro_e01 for 7 frames of every 10 at an interval of 7.5 ticks: counted from each
+    /// start it would never fire, and the data has it fire.
+    /// </summary>
+    public static void PrimeContinuous(ParticleWorld w, Particle p)
+    {
+        for (int i = 0; i < p.Emitters.Count; i++)
+            if (p.Class.Emitters[i] is { Data.Rate: EmitterRate.Continuous } e && p.Emitters[i].On)
+                p.Emitters[i].Accumulator = e.Parameters[0].Read(p, w.Random);
+    }
+
     /// <summary>How many emissions are due this tick (R-EmitAccum).</summary>
     private static int Due(ParticleWorld w, Particle p, CompiledEmitter e, EmitterState s)
     {
@@ -219,7 +231,8 @@ internal static class ParticleEmitters
         };
         if (link is { Alive: false }) link = null;
         var child = w.Create(cls, position, ParticleMath.Frame(forward, up), velocity, cls.HasDamageOwner ? p.Owner : null,
-            link, slot: false, parent: p, towards: target);
+            link, slot: false, parent: p, towards: target,
+            tint: (data.Flags & EmitterFlags.InheritTint) != 0 ? p.Class.Tint.PeekColor(p) : null);
         if (child is not null) s.LastEmitted = child;
         return child;
     }

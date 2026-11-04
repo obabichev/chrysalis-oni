@@ -91,6 +91,7 @@ public class BootFlowTests
         Assert.True(BootFlow.DeveloperTools(menuGame: false, setting: true));
         Assert.False(BootFlow.DeveloperTools(menuGame: true, setting: false));
         Assert.True(BootFlow.DeveloperTools(menuGame: true, setting: true));
+        Assert.True(BootFlow.DeveloperToolsDefault);   // the user's decision: testers keep the tools for now
     }
 
     /// <summary>A level that fails to load or start returns a menu game to the main menu, a developer run to the picker.</summary>

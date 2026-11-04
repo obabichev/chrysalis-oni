@@ -14,7 +14,7 @@ namespace OniNextgen.Simulation;
 /// <item>the nearest living character hostile to her (either way, or fighting her) that has been in the world for
 /// <see cref="SettleTicks"/> ticks is killed: a shot of hers, from where she stands, takes all its health
 /// (damage, so its hurt, defeated and die functions run; an invincible character takes none, an unkillable one is left
-/// at 1 health once its defeated function ran);</item>
+/// at 1 health once its defeated function ran; a boss shield takes its share and a force shield absorbs, so these take a run of shots);</item>
 /// <item>the LSI lying in the level is picked up: she stands on it and presses the pickup key;</item>
 /// <item>the nearest console that is ready (not an alarm) is used: she is moved in front of it and presses the use key;</item>
 /// <item>the nearest enabled trigger volume that admits her and has an entry, inside or exit function she has not set off
@@ -77,6 +77,9 @@ public sealed class ObjectiveDriver
     private LevelWorld? _world;
     private ScriptGraph? _graph;
     private IReadOnlySet<string> _loses = new HashSet<string>(), _deadly = new HashSet<string>(), _wins = new HashSet<string>();
+    private IReadOnlySet<string> _winsDirect = new HashSet<string>();
+    // Ticks with nothing to do, whether or not a countdown runs (a sweep's deferred targets wait for this, _idle does not count during a countdown).
+    private int _waiting;
     private Phase _phase;
     private int _startTick, _gap, _idle, _busy, _pendingTicks, _nextStart;
     private Pending _pending;
@@ -106,6 +109,15 @@ public sealed class ObjectiveDriver
 
     /// <param name="limit">The level's tick limit: past it the run is a stall.</param>
     public ObjectiveDriver(int limit) => _limit = limit;
+
+    /// <summary>The fight sweep (scripts/fights-check.sh): she fights each hostile character for a while before she kills it; the run ends with the level (null: the plain drive).</summary>
+    public FightSweep? Sweep { get; init; }
+
+    /// <summary>The level world being played.</summary>
+    public LevelWorld? World => _world;
+
+    /// <summary>Ticks with nothing to do after which a sweep ends (it has no stall to report).</summary>
+    public const int SweepIdleLimit = 1800;
 
     /// <summary>The data set's name in the line (<c>ae</c>, <c>vanilla</c>).</summary>
     public string DataSet { get; set; } = "?";
@@ -182,6 +194,11 @@ public sealed class ObjectiveDriver
             {
                 if (!EndReached) Finish(_world);
                 EndReached = true;
+                if (Sweep is not null)
+                {
+                    _phase = Phase.Done;
+                    return null;
+                }
                 _phase = Phase.NextLevel;
                 Activity = $"next level {world.Data.Number}";
                 _world = world;
@@ -198,7 +215,9 @@ public sealed class ObjectiveDriver
         }
         if (_phase == Phase.Won) return null;
         if (world.Player is not { } her) return Stop(world, "no player");
-        her.Invincible = true;
+        her.Invincible = Sweep is not { Standing: true };
+        if (Sweep is { Standing: false }) her.Unstoppable = true;
+        if (Sweep is { StandOver: true }) return Stop(world, "the stand ended");
         foreach (var f in world.Combat.Fighters)
             if (f != her && !_firstSeen.ContainsKey(f))
             {
@@ -210,7 +229,7 @@ public sealed class ObjectiveDriver
             case LevelOutcome.Won:
                 Finish(world);
                 EndReached = true;
-                _phase = Phase.Won;
+                _phase = Sweep is null ? Phase.Won : Phase.Done;
                 Activity = "won";
                 return null;
             case LevelOutcome.Lost:
@@ -224,7 +243,7 @@ public sealed class ObjectiveDriver
         if (world.Tick - _startTick >= _limit) return Stop(world, $"tick limit {_limit}");
         foreach (var v in world.System<TriggerVolumes>().VolumesOf(her))
             if (Functions(v).Any(_deadly.Contains) && _fellInto.Add(v.Name))
-                _details.Add($"she got into deadly volume {v.Name} at tick {world.Tick} (after {Activity}, {her.Controller.Animation.ShortName})");
+                _details.Add($"she got into deadly volume {v.Name} at tick {world.Tick} at {her.Position.X:0},{her.Position.Y:0},{her.Position.Z:0} (after {Activity}, {her.Controller.Animation.ShortName})");
         var idle = new PlayerInput(0, 0, yaw);
         if (_pending != Pending.None) return Continue(world, her, idle);
         if (world.Cutscene.CanSkip)
@@ -255,6 +274,11 @@ public sealed class ObjectiveDriver
             return idle;
         }
         _busy = 0;
+        if (Sweep is { Stopping: true } sweep)
+        {
+            _idle = 0;
+            return sweep.Tick(world, her, idle);
+        }
         if (_gap > 0)
         {
             _gap--;
@@ -263,8 +287,9 @@ public sealed class ObjectiveDriver
         if (Act(world, her)) return idle;
         // Nothing to do: look again after the same gap (the route searches are not free).
         _idle += ActionTicks;
+        _waiting += ActionTicks;
         _gap = ActionTicks - 1;
-        if (_idle >= IdleLimit) return Stop(world, null);
+        if (_idle >= (Sweep is null ? IdleLimit : SweepIdleLimit)) return Stop(world, null);
         return idle;
     }
 
@@ -287,6 +312,8 @@ public sealed class ObjectiveDriver
         _loses = _graph.Reaching("lose", named: false);
         _deadly = new HashSet<string>(_loses.Concat(_graph.Reaching(ScriptGraph.KillsCaller, named: false)), StringComparer.Ordinal);
         _wins = _graph.Reaching("win", named: true);
+        _winsDirect = _graph.Reaching("win", named: false);
+        Sweep?.Attach(world, _graph);
     }
 
     /// <summary>How far the report looks for the scripted AIs near her (units).</summary>
@@ -308,18 +335,29 @@ public sealed class ObjectiveDriver
         return string.Join(", ", parts);
     }
 
+    /// <summary>The shot went through a boss shield (R-BossShield) and more of them will bring it down (an unkillable one to 1 health), as for a player.</summary>
+    private static bool WornDown(Fighter f) => f.BossShieldUp && !f.Invincible && !f.WeaponImmune && !(f.Unkillable && f.Health <= 1);
+
     /// <summary>One action, if there is one to take: a kill, a console, a volume (true: it was taken).</summary>
     private bool Act(LevelWorld world, Fighter her)
     {
         if (Victim(world, her) is { } victim)
         {
+            if (Sweep?.Begin(world, her, victim.Fighter, at => Safe(world, at)) == true)
+            {
+                Activity = $"stop at {victim.Name}";
+                Acted();
+                return true;
+            }
             // She shoots from where she stands (moving her next to it got her knocked off roofs into deadly falls).
             var to = victim.Fighter.Position - her.Position;
+            bool shielded = victim.Fighter.Inventory.Shields > 0;
             var shot = new ShotDamage(her, "harness", victim.Fighter.Health + 1, 0, 0, ParticleDamageType.Normal,
                 to.LengthSquared() > 1e-6f ? Vector3.Normalize(to) : Vector3.UnitZ, FromWeapon: true);
             victim.Fighter.TakeShot(shot);
             Activity = $"kill {victim.Name}";
-            if (victim.Fighter.Alive)
+            if (victim.Fighter.Alive && (shielded || WornDown(victim.Fighter))) _progress++;   // a shield: she keeps shooting
+            else if (victim.Fighter.Alive)
             {
                 // Unkillable (left at 1 health, its defeated function ran), invincible or weapon-immune: she leaves it be.
                 _spent.Add(victim.Fighter);
@@ -345,7 +383,7 @@ public sealed class ObjectiveDriver
             Acted();
             return true;
         }
-        if (Pick(world, her, world.Consoles.All.Where(c => c.Ready && !c.IsAlarm && _consoleTries.GetValueOrDefault(c) < ConsoleTries), c => c.Console.Marker, c => $"console {c.Id}")
+        if (Pick(world, her, world.Consoles.All.Where(c => c.Ready && !c.IsAlarm && _consoleTries.GetValueOrDefault(c) < ConsoleTries && !Deferred(c)), c => c.Console.Marker, c => $"console {c.Id}")
             is { } console)
         {
             _consoleTries[console] = _consoleTries.GetValueOrDefault(console) + 1;
@@ -361,7 +399,7 @@ public sealed class ObjectiveDriver
         var volumes = world.System<TriggerVolumes>();
         // New volumes first; else, once nothing happened for RevisitAfter ticks, one she set off before progress was made
         // since (a check that may pass now), at most MaxVisits times.
-        var fresh = volumes.All.Where(v => Enterable(world, volumes, v, her)).ToList();
+        var fresh = volumes.All.Where(v => Enterable(world, volumes, v, her) && !Deferred(v)).ToList();
         var again = fresh.Count > 0 || _idle < RevisitAfter ? fresh : volumes.All.Where(v => Revisitable(world, volumes, v, her)).ToList();
         if (Pick(world, her, again, Floor, v => $"volume {v.Name}") is { } volume)
         {
@@ -387,9 +425,15 @@ public sealed class ObjectiveDriver
         return false;
     }
 
+    /// <summary>A sweep leaves what ends the level for last (after <see cref="RevisitAfter"/> ticks with nothing else to do): every other fight first.</summary>
+    private bool Deferred(TriggerVolumeState v) => Sweep is not null && _waiting < RevisitAfter && Functions(v).Any(_winsDirect.Contains);
+
+    private bool Deferred(ConsoleState c) => Sweep is not null && _waiting < RevisitAfter
+                                             && c.Console.Object.Events.Any(e => e.Type == ObjectEventType.Script && e.Function is { } f && _winsDirect.Contains(f));
+
     private void Acted()
     {
-        _idle = 0;
+        _idle = _waiting = 0;
         _gap = ActionTicks;
     }
 

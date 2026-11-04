@@ -412,8 +412,54 @@ Tags the scripts name but the data lacks (no-ops): L1 `bug6`, `bug7`, `rat7`, `l
   deactivate 1 each; id 402 does not exist.
 - Behaviour [L]: each active emitter casts a beam up to 500 units; only the **player** breaking it triggers (once until
   the beam is clear again), running the event list. In the original this test runs in the drawing code.
-- TURR (144 bytes): 0x24 class, 0x63 id, 0x65 flags (0x2 initially active), 0x8B team mask. None in L1; L2 7 (ids 1,
-  2, 3, 20 ×4), `turret_deactivate` 4. Out of scope (5b).
+- TURR: §7.2.
+
+### 7.2 Turrets (TURR object and class; demo D5)
+
+**Object (144 bytes) [W, O, D]:** 0x24 `char[63]` class, 0x63 uint16 id, 0x65 uint16 flags (0x2 InitialActive), 0x67
+ignored, 0x8B uint32 team mask (bit = team number: 1 Konoko, 0x20 RogueKonoko, …). Ids repeat: a command or event acts
+on every turret with the id. None in L1; L2 7 (ids 1, 2, 3, 20 ×4; `turret_deactivate 20` ×4, all L2 lasers
+ActivateTurret); also L8, L11 (12), L13 (3), L14 (10), L18 (18; `turret_deactivate` 330, 333, 336), L19 (2). They are set off
+by lasers or start InitialActive; no script uses `turret_activate`.
+
+**Class (level0 `TURR<name>`, 24: {mbo, phr, psm, sap, sbg, scc, scr, vdg} × {ciel, floor, wall}, header 0x648) [W, D].**
+Offsets include the 8-byte header: 0x56 int16 particle count; 0x60 base mesh (**baked into the level**, ONOA type 14:
+not drawn again), 0x6C arm mesh, 0x74 barrel mesh; 0x7C arm position in the turret, 0x88 barrel position in the arm; 0x94
+16 slots of 0x4C: `char[16]` class, runtime, int16 shot delay (0xDEAD unused), int16 firing-mode owner (0 shot, −1 flash,
+shell, smoke), 12 floats matrix in barrel space (rows = X, Y, Z axes, position; +Y is the shot, as ONWC), pad. 0x554 ONWC
+firing mode (0x80; flags 0x1 NoWildShots, none set; used: PredictionSpeed 1200, AimRadius 2.5, AISoundRadius 800), 0x5D4
+ONCC targeting block (StartleMissAngle 0.5, StartleMissDistance 120, PredictAmount 1, delay 5, velocity 15, trend 60),
+0x5F0 one AIWeaponSkill (BestAimingAngle 0.0087), 0x608 int32 Timeout (ticks: 900; scr, sbg 120; mbo 180), 0x60C/0x610
+min/max elevation, 0x614/0x618 min/max azimuth (wall −45°…20°, ±70°; floor −20°…90°, ±190°; ciel 0…90°, ±190°),
+0x61C/0x620 vertical/horizontal speed (radians per tick, 0.0145–0.026), 0x624 `char[32]` active sound (`turret_active`).
+
+**No hit points [D].** Neither record has any damage field, so **nothing damages a turret**: shots stop at the base as at
+any wall, and pass the arm and barrel (they have no collision). The only "destruction" in the data is a commented-out
+line in `tctf_ii_cutscene.bsl`. Option: destructible turrets would be a modern addition with invented hit points.
+
+**Commands [strings of the game's own command list, B]:** `turret_activate`, `turret_deactivate`, `turret_reset`
+(`turret_id:int`); events ActivateTurret, DeactivateTurret (§3.2).
+
+The behaviour below is **assumed from the fields' meanings** ([R]): the wiki documents the fields, not the logic, the
+leaked source is not available and the game's licence forbids disassembling it. To be compared with the running original.
+
+- **R-TurretPose.** Arm = RotY(azimuth) × T(arm) × object; barrel = RotX(−elevation) × T(barrel) × arm. Rest is 0, 0.
+- **R-TurretTarget.** Every 5 ticks without a target (ours): the nearest living character of a masked team, inside the
+  azimuth and elevation limits, with no solid level surface from the barrel to its pelvis. No range limit (the class's
+  shooting distances are 0, "no limit" in ONWC). Kept until it fails that test. No vision cone, hearing or alert states.
+- **R-TurretTurn.** Each angle moves at most its speed per tick toward the aim, within the limits. Off: back to rest.
+- **R-TurretPredict.** Aim = the pelvis PredictDelayFrames ago + its velocity over PredictVelocityFrames × (delay +
+  distance / (PredictionSpeed / 60)) × PredictAmount.
+- **R-TurretFire.** While the barrel's line passes within AimRadius of the aim (2× once firing, ours, so a stream does not
+  flicker): slots get Start, then Pulse every shot delay, DelayStart/Stop around it, Stop on leaving; BackgroundFxStart
+  when it goes live, as a weapon's slots (R-WeaponParticles). The first shot at a new target misses to the side by
+  StartleMissAngle × distance, at most StartleMissDistance, unless NoWildShots; every shot within BestAimingAngle. No
+  ammo, no recoil (the class has neither). The shots have no owner: they hit everyone, friends of the mask too.
+- **R-TurretTimeout.** Timeout ticks without a target switch it off, until set off again. The count starts when it is
+  activated or first loses a target: an InitialActive turret waits on until it has seen someone, so the 120-tick floor
+  turrets of level 2's brain room are not off before she comes.
+- **R-TurretNoise.** Each shot: an AI gunshot noise of AISoundRadius at the barrel, with no cause (hearers learn the place).
+- **R-TurretHum.** `turret_active` plays at the turret while it is on. `turret_reset`: off or InitialActive per the flag, at rest.
 
 ## Rules for implementation
 
@@ -537,7 +583,7 @@ Tags the scripts name but the data lacks (no-ops): L1 `bug6`, `bug7`, `rat7`, `l
 6. **Breakable "objects":** the data has only breakable glass quads (L1 18 targets, L2 30 panes); drop "and objects"
    or define it as "objects = glass panes". Only particles break glass; any damage breaks a pane.
 7. **Laser triggers (TRIG) in scope for level 1:** the slide lesson activates three moving laser beams (no events);
-   they need drawing, movement and `trig_activate/deactivate`. Level 2's TRIG→turret events can stay stubs until 5b
+   they need drawing, movement and `trig_activate/deactivate`. Level 2's TRIG→turret events reach the turrets (§7.2, demo D5)
    (`trig_hide/show/speed` must still be accepted).
 8. **Script-error budget:** the shipped level 2 scripts name two missing trigger volumes, two missing consoles, one
    missing trigger and missing particle tags (L1 too). The original reports/ignores them; "zero script errors" must

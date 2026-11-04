@@ -13,10 +13,12 @@ namespace OniNextgen.Simulation;
 /// it out: on the job it walks its path (ReturnToNearest: from the nearest movement point when it comes back); a
 /// pursuit's <see cref="AiDecision.MoveTo"/> is an errand (path <c>pursuit</c>, run or walk, arriving within
 /// <see cref="AiBrain.ArriveDistance"/>; skipped points are logged as unsticks), a <see cref="AiDecision.Face"/> turns the
-/// body. Combat (5b-3, ruling "Combat body"; ai.md §4.1): every <see cref="AiBrain.CombatCheckPeriod"/> ticks (and at
-/// once for a new target) <see cref="MeleeSwitch"/> decides whether it fights its one target hand to hand; if not, the
-/// sparring brain's R-AIWeapon part shoots (<see cref="SparringBrain.ThinkArmed"/>; where that would fight hand to hand
-/// the melee body takes over). Hand to hand, beyond <see cref="MeleeSwitch.RouteBeyond"/> or without a clear line it
+/// body. Combat (5b-4; ai.md §4.1): every <see cref="AiBrain.CombatCheckPeriod"/> ticks (and at once for a new target)
+/// the CMBT band with its retreat variants (<see cref="CombatBands"/>) and <see cref="CombatChoice"/> pick the mode:
+/// Shoot holds and fires with its <see cref="Gun"/> (R-AIWeapon, the line of fire, the wild first shot), Charge runs in
+/// firing to a stop 20–80 units out, Stare aims without firing, Melee (the band's behaviour, or the melee switch asked
+/// when it stands too close to shoot or has no usable gun) fights hand to hand; where the gun body would fight hand to
+/// hand the melee body takes the tick. Hand to hand, beyond <see cref="MeleeSwitch.RouteBeyond"/> or without a clear line it
 /// closes in by a route (an errand to the target, running), else its <see cref="Melee"/> body fights with the AI's MELE
 /// profile; the token is returned whenever it is not fighting hand to hand. The melee body's block roll is the
 /// fighter's block filter (never while panicking or a non-combatant, never while passive). A
@@ -33,7 +35,7 @@ namespace OniNextgen.Simulation;
 /// path error ends where the AI stands as if arrived (logged as <c>nopath</c>); skipped points and wall runs are logged;
 /// the AI's pursuit checks measure route lengths (<see cref="AiBrain.PathDistance"/>); <c>ai2_movetoflag</c> is a
 /// one-point errand like <c>ai2_dopath</c>; an alarm run goes to the console chosen by route length
-/// (<see cref="ScriptedBrains.NearestAlarm"/>) and is given up at its first path error.
+/// (<see cref="ScriptedBrains.NearestAlarm"/>) and re-planned after a path error, three times a while apart; the fourth gives it up. It survives a fight-back (<see cref="AiBrain.TookDamage"/>).
 /// </summary>
 public sealed class ScriptedBrain : IBrain
 {
@@ -59,11 +61,32 @@ public sealed class ScriptedBrain : IBrain
     /// <summary>The name of a follower's route (the path error log names it).</summary>
     public const string FollowPath = "follow";
 
+    /// <summary>Ruling "Seeds": the gun body's generator is seeded with the AI's seed XOR this (no draw from the AI's own).</summary>
+    public const int GunSeedSalt = 0x5B4C;
+    public const int BossSeedSalt = 0xB055;
+
+    /// <summary>The names of the no-gun chain's errands (the path error log names them).</summary>
+    public const string GunPath = "getgun", RetreatPath = "retreat";
+
+    /// <summary>Ruling "Retreat": the length of one leg, and how far from where it began it retreats at most (units).</summary>
+    public const float RetreatStep = 100, RetreatMax = 1000;
+
+    /// <summary>A run for a gun ends this close to it, inside <see cref="Pickups.Radius"/> (a pursuit's arrival distance would stop out of reach).</summary>
+    public const float GunArrive = 6;
+
+    /// <summary>R-Alarm [L]: an alarm run re-plans from where it stands after this many path errors; the next gives it up.</summary>
+    public const int AlarmRepaths = 3;
+
     private readonly LevelWorld _world;
     private readonly SparringBrain _fight;
     private readonly bool _panicAnimations;
-    private bool _currentIsJob, _restart, _arrived, _melee;
-    private int _alarmUntil, _switchAt, _routeAt;
+    private readonly Random _gunRandom;
+    private CombatRange? _band;
+    private CombatMode? _fightMode;
+    private Vector3? _retreatFrom, _retreatTo;
+    private bool _currentIsJob, _restart, _arrived, _melee, _lockKept;
+    private int _alarmUntil, _alarmRetryAt, _switchAt, _routeAt;
+    private bool _chargeDetour;
     private Fighter? _switchTarget;
     private PathMovementMode _mode;
     private PathFollower? _errand, _lead;
@@ -77,7 +100,7 @@ public sealed class ScriptedBrain : IBrain
     {
         _world = world;
         Character = character;
-        // Ruling "Combat body": the sparring brain fights only the target the AI names.
+        // Ruling "Seeds": the sparring brain is kept only for R-Getup's get-up while it lies out of a fight.
         _fight = new SparringBrain(fight) { Candidate = _ => false };
         Ai = new AiBrain(AiProfile.For(character, world))
         {
@@ -96,6 +119,12 @@ public sealed class ScriptedBrain : IBrain
             Taunted = () => Ai.Say(AiVocalisation.Taunt),
         };
         fighter.BlockFilter = attacker => Melee.BlockRoll(fighter, attacker);
+        // Ruling "Seeds": the gun body's generator, seeded without a draw from the AI's own.
+        _gunRandom = new Random(Ai.Profile.Seed ^ GunSeedSalt);
+        Gun = new GunAi(new GunSettings(world.Difficulty), _gunRandom) { LineOfFire = GunSafety.ClearShot, World = world.Combat };
+        Search = new GunSearch(_gunRandom);
+        Dodge = new FireDodge(Ai.Profile.Class, _gunRandom);
+        Boss = new BossMoves(new Random(Ai.Profile.Seed ^ BossSeedSalt));
         var moves = character.Fighter.Moves;
         _panicAnimations = moves.Candidates(AnimationState.Standing, AnimationType.Stand, AnimationVarient.Panic)
             .Any(c => (c.Animation.Varient & AnimationVarient.Panic) != 0);
@@ -118,6 +147,24 @@ public sealed class ScriptedBrain : IBrain
     /// <summary>The melee switch's last answer: it fights its target hand to hand.</summary>
     public bool HandToHand => _melee;
 
+    /// <summary>Its gun body (5b-4): R-AIWeapon with the line of fire, the wild shot and the difficulty's aim.</summary>
+    public GunAi Gun { get; }
+
+    /// <summary>The special attacks of the boss behaviours (ai.md §4.6).</summary>
+    public BossMoves Boss { get; }
+
+    /// <summary>Its no-gun chain's search (5b-4): GoForGunChance, the weapon it runs for, RunPickupChance.</summary>
+    public GunSearch Search { get; }
+
+    /// <summary>Its dodging of fire (5b-4, R-Dodge).</summary>
+    public FireDodge Dodge { get; }
+
+    /// <summary>The combat band of the last check (null outside combat).</summary>
+    public CombatRange? Band => _band;
+
+    /// <summary>What the combat body does since the last check (null outside combat).</summary>
+    public CombatMode? FightMode => _fightMode;
+
     /// <summary>What the AI is doing.</summary>
     public AiState State => Ai.State;
 
@@ -129,6 +176,12 @@ public sealed class ScriptedBrain : IBrain
 
     /// <summary>The path being followed (null: idle).</summary>
     public PathFollower? Current { get; private set; }
+
+    /// <summary>
+    /// The IgnorePlayer lock-in holds: the path being followed has it set, or the path that left the AI idle ended with
+    /// it set; another path, a following, a revive or <c>ai2_idle</c> ends that (scripted-characters.md §6.1).
+    /// </summary>
+    public bool LockedIn => Current?.LockedIn ?? _lockKept;
 
     /// <summary>Whether <see cref="Current"/> is the job.</summary>
     public bool OnJob => Current is not null && _currentIsJob;
@@ -165,6 +218,25 @@ public sealed class ScriptedBrain : IBrain
         }
     }
 
+    /// <summary>Alarm runs it has started in this world (for the scenario lines).</summary>
+    public int AlarmRuns { get; private set; }
+
+    /// <summary>Shots it has fired in this world, whichever gun (for the scenario lines).</summary>
+    public int ShotsFired { get; private set; }
+
+    /// <summary>How its alarm runs ended, for the fight sweep: at the console, out of time, without a route.</summary>
+    public int AlarmArrived { get; private set; }
+    public int AlarmGaveUp { get; private set; }
+    public int AlarmNoRoute { get; private set; }
+
+    /// <summary>Its runs for a gun, and those that ended out of time or without a route (the fight sweep).</summary>
+    public int GunRuns { get; private set; }
+    public int GunTimedOut { get; private set; }
+    public int GunNoRoute { get; private set; }
+
+    /// <summary>The path errors of the alarm run in progress.</summary>
+    public int AlarmErrors { get; private set; }
+
     /// <summary>The console of the alarm run in progress (<c>ai2_doalarm</c>), or null.</summary>
     public ConsoleState? Alarm { get; private set; }
 
@@ -186,6 +258,8 @@ public sealed class ScriptedBrain : IBrain
     public void DoPath(PatrolPath path)
     {
         EndAlarm();
+        EndGunRun();
+        Dodge.Reset();
         Ai.LookAt = null;
         Ai.LeaveForPath();
         Melee.Leave();
@@ -205,6 +279,8 @@ public sealed class ScriptedBrain : IBrain
     public void FollowMe(Fighter leader)
     {
         EndAlarm();
+        EndGunRun();
+        Dodge.Reset();
         Ai.LookAt = null;
         Ai.LeaveForPath();
         Melee.Leave();
@@ -212,6 +288,7 @@ public sealed class ScriptedBrain : IBrain
         _melee = false;
         DropErrand();
         Current = null;
+        _lockKept = false;
         _currentIsJob = false;
         Leader = leader;
     }
@@ -226,6 +303,7 @@ public sealed class ScriptedBrain : IBrain
         DropLead();
         Leader = null;
         Current = null;
+        _lockKept = false;
         _currentIsJob = false;
     }
 
@@ -256,6 +334,8 @@ public sealed class ScriptedBrain : IBrain
         _currentIsJob = false;
         Alarm = console;
         Ai.AlarmRunning = true;
+        AlarmRuns++;
+        AlarmErrors = 0;
         _alarmUntil = _world.Tick + AlarmGiveUpTicks;
     }
 
@@ -288,7 +368,14 @@ public sealed class ScriptedBrain : IBrain
         EndAlarm();
         if (Current is null) return;
         if (!_currentIsJob && (Job is not null || _jobLeader is not null)) StartJob();
-        else Current = null;
+        else EndInIdle();
+    }
+
+    /// <summary>R-Path: no job to return to: it stands idle, an IgnorePlayer lock-in still set staying on (§6.1).</summary>
+    private void EndInIdle()
+    {
+        _lockKept = Current?.LockedIn == true;
+        Current = null;
     }
 
     /// <summary>R-FILM-PLAY [L]: knocked down during a path's film: back to the job from its first point (idle without one).</summary>
@@ -300,16 +387,22 @@ public sealed class ScriptedBrain : IBrain
 
     public CombatIntent Think(CombatWorld world, Fighter self)
     {
+        ShotsFired += self.LastFire.Shots;
         if (_restart)
         {
             _restart = false;
             EndAlarm();
+            EndGunRun();
+            Search.Reset();
+            Dodge.Reset();
             DropErrand();
             Melee.Leave();
             StartJob();
         }
+        if (Alarm is not null && (Ai.State == AiState.Combat || Passive || _world.AiPassive)) _alarmUntil++;   // the give-up clock counts running only
         if (Alarm is not null && _world.Tick >= _alarmUntil)
         {
+            AlarmGaveUp++;
             EndAlarm();   // R-Alarm: too long, back to the job
             StartJob();
         }
@@ -319,12 +412,16 @@ public sealed class ScriptedBrain : IBrain
             Melee.Leave();
             Melee.Passive = true;
             Ai.InMelee = false;
+            Gun.EndGroup();
+            Gun.WildShotDue = false;
+            EndGunRun();   // no claim held while it stands frozen, for however long
             Activity = "passive";
             return CombatIntent.None;
         }
         Melee.Passive = false;
+        DropFriendlyTarget(self);
         Current?.RunInstant(_world, self);
-        bool lockedIn = Current?.LockedIn == true && ForcedTarget is null;
+        bool lockedIn = LockedIn && ForcedTarget is null;
         var decision = Ai.Think(self, lockedIn, _arrived);
         _arrived = false;
         self.Controller.PanicVarient = decision.State == AiState.Panic && _panicAnimations;
@@ -338,15 +435,50 @@ public sealed class ScriptedBrain : IBrain
             Activity = self.Controller.Animation.Type == AnimationType.Taunt ? "taunt" : "startle";
             return CombatIntent.None;
         }
-        if (decision.State == AiState.Job && _last != AiState.Job) Current?.Resume(self.Ground);   // back from a pursuit or fight
+        if (decision.State is AiState.Job or AiState.Alarm && _last != decision.State) Current?.Resume(self.Ground);   // back from a pursuit or fight
         _last = decision.State;
         if (decision.State != AiState.Job) DropLead();   // a follower's route is planned afresh after a fight
-        if (decision.MoveTo is null && decision.Fight is null) DropErrand();
+        if (decision.MoveTo is null && decision.Fight is null && !(decision.State == AiState.Combat && Search.Item is not null)) DropErrand();   // a gun run keeps its route through lost contact
+
+        // Ruling "Dodging fire": never while lying, attacking, reloading or panicking.
+        bool free = !lockedIn && decision.State != AiState.Panic && Reactions.StanceOf(self.Controller) != Stance.Fallen
+                    && !MeleeAi.Attacking(self) && !self.Reloading;
+        if (free && Dodge.Think(world, self, f => _world.Ai.Perceives(this, self, f), _melee && decision.Fight is not null,
+                MeleeSwitch.UsableGun(self), Melee.Ground!, _world.Tick) is { } dodge)
+        {
+            LeaveMelee();
+            Activity = Dodge.Activity;
+            return dodge;
+        }
+        // Shooting back is part of its fight: not in another state, against a script's order, or at one it no longer perceives.
+        if (free && decision.State == AiState.Combat && ForcedTarget is null && Dodge.ShootBackAt(_world.Tick) is { Alive: true } shooter
+            && world.Fighters.Contains(shooter) && _world.Ai.Perceives(this, self, shooter) && MeleeSwitch.UsableGun(self)
+            && Gun.Hold(self, shooter, _world.Tick) is { } back)
+        {
+            LeaveMelee();
+            Activity = $"shoot back {_world.NameOf(shooter)}";
+            return GunAi.OnGround(self, back, Melee.Ground!);
+        }
 
         var target = decision.Fight;
         if (target is not null) return Fight(world, self, target);
+        // Losing sight of its target does not end the run it is on: still the same combat.
+        if (decision.State == AiState.Combat && Search.Item is not null && Ai.Focus?.Character is { Alive: true } lost)
+            return NoGun(world, self, lost, _world.NameOf(lost));
         Melee.Leave();
         Ai.InMelee = false;
+        _band = null;
+        _fightMode = null;
+        _switchTarget = null;   // back in combat the body chooses at once
+        EndGunRun();
+        if (decision.State != AiState.Combat)
+        {
+            // Once per combat: lost contact and making sure are still that combat.
+            Search.Reset();
+            _retreatFrom = _retreatTo = null;
+        }
+        Gun.WildShotDue = false;
+        if (decision.Activity != "make sure") Gun.EndGroup();   // at the body the shot group goes on: its delays hold
         if (Reactions.StanceOf(self.Controller) == Stance.Fallen)
         {
             _fight.Forced = null;
@@ -356,13 +488,14 @@ public sealed class ScriptedBrain : IBrain
         }
         if (decision.Activity == "make sure" && Ai.DeadTarget is { } dead)
         {
-            Activity = $"make sure {_world.NameOf(dead)}";   // [L] facing the body for the class's DeadMakeSureDelay
-            return new CombatIntent(new MovementIntent(Vector2.Zero, Face: decision.Face));
+            // [L] the original kept shooting the body for the class's DeadMakeSureDelay.
+            Activity = $"make sure {_world.NameOf(dead)}";
+            return (CanShoot(self) && Gun.Hold(self, dead, _world.Tick) is { } atBody ? (CombatIntent?)GunAi.OnGround(self, atBody, Melee.Ground!) : null) ?? new CombatIntent(new MovementIntent(Vector2.Zero, Face: decision.Face));
         }
         if (decision.MoveTo is { } to)
         {
             Activity = decision.Activity;
-            return new CombatIntent(GoTo(self, to, decision.Run));
+            return RunPickup(world, self, new CombatIntent(GoTo(self, to, decision.Run)));
         }
         if (decision.Face is not null || decision.State == AiState.Panic)
         {
@@ -380,36 +513,339 @@ public sealed class ScriptedBrain : IBrain
     }
 
     /// <summary>
-    /// Combat with <paramref name="target"/> (ruling "Combat body"): the melee switch every
-    /// <see cref="AiBrain.CombatCheckPeriod"/> ticks (a new target at once; a no-gun behaviour fought as melee until 5b-4 is
-    /// logged once, <c>melee-interim</c>); shooting while it does not fight hand to hand and the sparring brain's armed part
-    /// has something to do; else hand to hand: by a route beyond <see cref="MeleeSwitch.RouteBeyond"/> or without a clear
-    /// line (standing up first if it lies), else its melee body. A route that ends without bringing it near (no route: a
-    /// path error, logged) is tried again after <see cref="RouteRetryTicks"/>; meanwhile the melee body fights from where
-    /// it is (walking in where the ground allows).
+    /// Combat with <paramref name="target"/> (ai.md §4.1; rulings "Bands", "Behaviours of the bands", "The melee switch as
+    /// the original asks it"): every <see cref="AiBrain.CombatCheckPeriod"/> ticks (a new target at once, restarting the
+    /// bands and the shot group) the band and <see cref="CombatChoice"/> pick the mode; Shoot is R-AIWeapon
+    /// (<see cref="GunAi.Hold"/>; where it would fight hand to hand, the melee body takes the tick), Charge runs in firing
+    /// to the charge's stop, Stare aims, Melee fights hand to hand as in 5b-3, NoGun is the no-gun chain (<see cref="NoGun"/>).
     /// </summary>
     private CombatIntent Fight(CombatWorld world, Fighter self, Fighter target)
     {
         string name = _world.NameOf(target);
+        float distance = Vector2.Distance(self.Ground, target.Ground);
+        if (Ai.WildShotDue)
+        {
+            Gun.WildShotDue = true;
+            Ai.WildShotDue = false;
+        }
+        if (target == Ai.Forced) Gun.WildShotDue = false;   // never at a forced target
         if (_world.Tick >= _switchAt || target != _switchTarget)
         {
+            if (target != _switchTarget)
+            {
+                _band = null;
+                Gun.EndGroup();
+            }
             _switchAt = _world.Tick + AiBrain.CombatCheckPeriod;
             _switchTarget = target;
-            _melee = MeleeSwitch.Melee(Ai.Profile.Combat, self, target, Ai.SincePunched, out string? interim);
-            if (interim is not null) _world.Brains.ReportMeleeInterim(Character, interim);
+            var combat = Ai.Profile.Combat;
+            var band = CombatBands.Next(combat, distance, _band);
+            bool usable = MeleeSwitch.UsableGun(self);
+            bool tooClose = usable && GunAi.TooClose(self, target, distance);
+            var mode = CombatChoice.Choose(combat, band, usable, tooClose, Ai.SincePunched);
+            if (mode != CombatMode.NoGun) EndGunRun();
+            if (mode == CombatMode.Charge && (_fightMode != CombatMode.Charge || _band is null)) Gun.BeginCharge(self);
+            (_band, _fightMode) = (band, mode);
+            _melee = mode is CombatMode.Melee or CombatMode.NoGun;
+            // Barabas's cannon by range (ai.md §4.6): his shoot band takes turns, his advance only lobs shells.
+            var behaviour = combat.Behavior(band);
+            Gun.Secondary = behaviour == CombatBehavior.BarabasShoot ? GunSecondary.Alternate
+                : behaviour == CombatBehavior.BarabasAdvance ? GunSecondary.Always : GunSecondary.Never;
         }
-        if (!_melee)
+        // A special attack under way plays out whatever the band has become.
+        if (Boss.Going(self, target, _world.Tick) is { } going)
         {
-            _fight.Forced = target;
-            if (_fight.ThinkArmed(world, self) is { } shooting)
-            {
-                Melee.Leave();
+            LeaveMelee();
+            DropErrand();
+            Activity = $"{Boss.Activity} {name}";
+            return going;
+        }
+        switch (_fightMode)
+        {
+            case CombatMode.Thunderbolt when Boss.Thunderbolt(world, self, target, _world.Tick) is { } bolt:
+                LeaveMelee();
                 DropErrand();
-                Ai.InMelee = false;
-                Activity = $"fight {name}";
-                return shooting;
+                Activity = $"{Boss.Activity} {name}";
+                return bolt;
+            case CombatMode.Fireball when Boss.Fireball(world, self, target, _world.Tick) is { } ball:
+                LeaveMelee();
+                DropErrand();
+                Activity = $"{Boss.Activity} {name}";
+                return ball;
+            case CombatMode.Teleport when Boss.Teleport(world, self, target, _world.Tick) is { } away:
+                LeaveMelee();
+                DropErrand();
+                Activity = $"{Boss.Activity} {name}";
+                return away;
+            case CombatMode.BossAdvance:
+                if (Advance(self, target, name) is { } advance) return advance;
+                break;
+            case CombatMode.Shoot:
+                if (Shoot(self, target, name) is { } shot) return shot;
+                break;
+            case CombatMode.RunForAlarm:
+                if (Ai.AlarmFightUntil < 0 && Ai.RunForAlarm()) return CombatIntent.None;   // not while it fights back
+                if (Shoot(self, target, name) is { } holding) return holding;   // no console ready: it holds and fires
+                break;
+            case CombatMode.NoGun:
+                return NoGun(world, self, target, name);
+            case CombatMode.Charge:
+                if (Charge(world, self, target, name, distance) is { } charge) return charge;
+                break;
+            case CombatMode.Stare when Reactions.StanceOf(self.Controller) != Stance.Fallen:   // lying: the melee body gets it up
+                LeaveMelee();
+                DropErrand();
+                Activity = $"stare {name}";
+                return Gun.Stare(self, target);
+        }
+        return FightHandToHand(world, self, target, name);
+    }
+
+    /// <summary>HoldAndFire: R-AIWeapon; null where it fights hand to hand this tick.</summary>
+    private CombatIntent? Shoot(Fighter self, Fighter target, string name)
+    {
+        if (!CanShoot(self)) return null;
+        if (Gun.Hold(self, target, _world.Tick) is not { } shot) return null;
+        LeaveMelee();
+        Activity = $"fight {name}";
+        if (Gun.Activity == "close in")
+        {
+            // Beyond the weapon's range it comes by a route, never straight off a ledge; no route: it stands and aims.
+            var move = MovementIntent.None;
+            if (_world.Tick >= _routeAt)
+            {
+                move = GoTo(self, target.Position, run: true);
+                if (_errand is null) _routeAt = _world.Tick + RouteRetryTicks;
+            }
+            return shot with { Move = move };
+        }
+        // Barabas's band shots against a wall or a friend: he walks round for a line instead of staring at it (ours).
+        if (Gun.Secondary != GunSecondary.Never && Gun.BlockedAt >= _world.Tick - 1 && _world.Tick >= _routeAt)
+        {
+            var round = GoTo(self, target.Position, run: false);
+            if (_errand is null) _routeAt = _world.Tick + RouteRetryTicks;
+            return shot with { Move = round };
+        }
+        DropErrand();
+        return Melee.Ground is { } ground ? GunAi.OnGround(self, shot, ground) : shot;
+    }
+
+    /// <summary>BarabasAdvance: he walks in by a route (his cannon is Heavy: no run [W]), lobbing shells when the line is clear; null where he fights hand to hand this tick.</summary>
+    private CombatIntent? Advance(Fighter self, Fighter target, string name)
+    {
+        if (!CanShoot(self) || Gun.Fire(self, target, _world.Tick) is not { } fire) return null;
+        LeaveMelee();
+        var move = MovementIntent.None;
+        if (_world.Tick >= _routeAt)
+        {
+            move = GoTo(self, target.Position, run: false);
+            if (_errand is null) _routeAt = _world.Tick + RouteRetryTicks;
+        }
+        Activity = $"advance {name}";
+        return fire with { Move = move };
+    }
+
+    /// <summary>
+    /// FiringCharge: beyond the charge's stop it runs at the target firing (by a route beyond
+    /// <see cref="MeleeSwitch.RouteBeyond"/> or without a clear line, retried after <see cref="RouteRetryTicks"/> when the
+    /// route ends without bringing it near), within it it holds and fires; null where it fights hand to hand this tick.
+    /// </summary>
+    private CombatIntent? Charge(CombatWorld world, Fighter self, Fighter target, string name, float distance)
+    {
+        if (distance <= Gun.ChargeStop || !CanShoot(self)) return Shoot(self, target, name);
+        if (Gun.Fire(self, target, _world.Tick) is not { } fire) return null;
+        LeaveMelee();
+        MovementIntent move;
+        var to = target.Ground - self.Ground;
+        var straight = new MovementIntent(to.LengthSquared() > 1e-6f ? Vector2.Normalize(to) : Vector2.Zero);
+        // The straight run needs ground ahead (the fight sweep: a gunman charged over the edge of a vat at her across it):
+        // where it has none it goes on by a route, as beyond the route distance, and stays on it until the charge stops.
+        _chargeDetour = _chargeDetour && _errand is not null || !GunAi.OnGround(self, new CombatIntent(straight), Melee.Ground!).Move.Moving && straight.Moving;
+        if (_chargeDetour || distance > MeleeSwitch.RouteBeyond || !LineOfSight.Clear(world.Level, self, target))
+        {
+            move = MovementIntent.None;
+            if (_world.Tick >= _routeAt)
+            {
+                move = GoTo(self, target.Position, run: true);
+                if (_errand is null) _routeAt = _world.Tick + RouteRetryTicks;   // arrived, or no route
             }
         }
+        else
+        {
+            DropErrand();
+            move = straight;
+        }
+        Activity = $"charge {name}";
+        return fire with { Move = move };
+    }
+
+    /// <summary>
+    /// Ruling "The no-gun chain": a run for a claimed gun (picked up once in reach; given up when the gun is gone, no longer
+    /// usable, unreachable — a path error — or after <see cref="GunSearch.GiveUpTicks"/>); else, once per combat,
+    /// GoForGunChance and the search; else the CMBT no-gun behaviour: Melee (the melee body), Retreat
+    /// (<see cref="Retreat"/>), RunForAlarm (an alarm run; none ready: the melee body). Lying, the melee body gets it up;
+    /// the run and the retreat go on from there.
+    /// </summary>
+    private CombatIntent NoGun(CombatWorld world, Fighter self, Fighter target, string name)
+    {
+        if (Reactions.StanceOf(self.Controller) == Stance.Fallen) return FightHandToHand(world, self, target, name);
+        if (Search.Item is { } item)
+        {
+            bool late = _world.Tick - Search.Since > GunSearch.GiveUpTicks;
+            if (late && !item.Gone) GunTimedOut++;
+            if (item.Gone || !GunSearch.Usable(self, item.Weapon!) || late) EndGunRun();
+            else if (self.PickingUp || Pickups.InReach(self, item))
+            {
+                LeaveMelee();
+                DropErrand();
+                Activity = $"get gun {item}";
+                return Gun.PressPickUp(self, item);
+            }
+            else
+            {
+                var move = GoTo(self, Pickups.HandlePoint(item), run: true, GunPath, GunArrive);
+                if (_arrived && !Pickups.InReach(self, item))
+                {
+                    GunNoRoute++;
+                    EndGunRun();   // a path error ended the errand
+                }
+                else
+                {
+                    LeaveMelee();
+                    Activity = $"get gun {item}";
+                    return RunPickup(world, self, new CombatIntent(move));
+                }
+            }
+        }
+        else if (Search.Rolled is null && Search.Roll(Ai.Profile.Class.GoForGunChance)
+                 && GunSearch.Find(world, self, Ai.PathDistance, i => _world.Brains.ClaimedByOther(i, self)) is { } found)
+        {
+            _world.Brains.Claim(found, self);
+            Search.Take(found, _world.Tick);
+            GunRuns++;
+            return NoGun(world, self, target, name);
+        }
+        switch (Ai.Profile.Combat.NoGun)
+        {
+            case NoGunBehavior.Retreat:
+                return Retreat(world, self, target, name);
+            case NoGunBehavior.RunForAlarm when Ai.AlarmFightUntil < 0 && Ai.RunForAlarm():
+                return CombatIntent.None;
+        }
+        return FightHandToHand(world, self, target, name);
+    }
+
+    internal void HashErrands(StateHasher h)
+    {
+        h.Add(AlarmErrors);
+        h.Add(_alarmUntil);
+        h.Add(_alarmRetryAt);
+        h.Add(_switchAt);
+        h.Add(_routeAt);
+        h.Add(_chargeDetour ? 1 : 0);
+        h.Add(_switchTarget?.Id ?? -1);
+        h.Add(_retreatFrom ?? new Vector3(float.NaN));
+        h.Add(_retreatTo ?? new Vector3(float.NaN));
+    }
+
+    /// <summary>The run for a gun ends: its errand goes and its claim is released.</summary>
+    private void EndGunRun()
+    {
+        if (Search.Item is null) return;
+        DropErrand();
+        Search.Drop();
+        _world.Brains.Release(Character.Fighter);
+    }
+
+    /// <summary>RunPickupChance [L]: running without a usable gun past a usable weapon in reach, once per item, it presses pickup.</summary>
+    private CombatIntent RunPickup(CombatWorld world, Fighter self, CombatIntent intent)
+    {
+        if (!intent.Move.Moving || intent.Move.Walk || MeleeSwitch.UsableGun(self) || self.Controller.Animation.Has(AnimationFlags.NoAIPickup)) return intent;
+        if (Pickups.Nearest(world, self) is not { Weapon: { } w } item || !GunSearch.Usable(self, w)
+            || _world.Brains.ClaimedByOther(item, self)) return intent;
+        return Search.RunPickup(item, Ai.Profile.Class.RunPickupChance) ? intent with { PickUp = true } : intent;
+    }
+
+    /// <summary>
+    /// Ruling "Retreat": legs of <see cref="RetreatStep"/> straight away from the target (else ±45°, else ±90°) while the
+    /// target is within the profile's medium range, at most <see cref="RetreatMax"/> in all; beyond the medium range it
+    /// faces the target; at the end, or cornered (no walkable leg), it fights hand to hand.
+    /// </summary>
+    private CombatIntent Retreat(CombatWorld world, Fighter self, Fighter target, string name)
+    {
+        _retreatFrom ??= self.Position;
+        float distance = Vector2.Distance(self.Ground, target.Ground);
+        if (_world.Tick < _routeAt && _errand is not { Path.Name: RetreatPath }) return FightHandToHand(world, self, target, name);   // no route a moment ago
+        if (_errand is { Path.Name: RetreatPath } && _retreatTo is { } to)
+        {
+            LeaveMelee();
+            Activity = $"retreat {name}";
+            return RunPickup(world, self, new CombatIntent(GoTo(self, to, run: true, RetreatPath)));
+        }
+        if (Vector3.Distance(self.Position, _retreatFrom.Value) >= RetreatMax) return FightHandToHand(world, self, target, name);
+        if (distance >= Ai.Profile.Combat.MediumRange)
+        {
+            LeaveMelee();
+            DropErrand();
+            Activity = $"stare {name}";
+            var face = target.Ground - self.Ground;
+            return new CombatIntent(new MovementIntent(Vector2.Zero, Face: face.LengthSquared() > 1e-6f ? Vector2.Normalize(face) : null));
+        }
+        if (RetreatGoal(Melee.Ground!, self, target) is not { } goal) return FightHandToHand(world, self, target, name);
+        _retreatTo = goal;
+        LeaveMelee();
+        Activity = $"retreat {name}";
+        var leg = GoTo(self, goal, run: true, RetreatPath);
+        if (_errand is null && Vector3.Distance(self.Position, goal) > AiBrain.ArriveDistance) _routeAt = _world.Tick + RouteRetryTicks;   // no route: cornered for now
+        return RunPickup(world, self, new CombatIntent(leg));
+    }
+
+    /// <summary>Ruling "Retreat": the first walkable leg away from <paramref name="target"/>; null: cornered.</summary>
+    public static Vector3? RetreatGoal(IMeleeGround ground, Fighter self, Fighter target, float step = RetreatStep)
+    {
+        var away = self.Ground - target.Ground;
+        float baseAngle = away.LengthSquared() > 1e-6f ? MathF.Atan2(away.X, away.Y) : self.Facing + MathF.PI;
+        foreach (float turn in new[] { 0f, 45, -45, 90, -90 })
+        {
+            float a = baseAngle + turn * MathF.PI / 180;
+            var to = self.Position + new Vector3(MathF.Sin(a), 0, MathF.Cos(a)) * step;
+            if (ground.Walkable(self, self.Position, to)) return to;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// A target that a script's team change made no longer hostile either way (Review Focus 1): forgotten at once, so
+    /// the trigger is released this tick. Not a forced target (the script's order stands), nor one that hurt it and is not
+    /// friendly (a neutral it fights back: <see cref="AiSystem"/>'s rule for who can hurt it).
+    /// </summary>
+    private void DropFriendlyTarget(Fighter self)
+    {
+        if (Ai.CombatTarget is not { } target || target == Ai.Forced) return;
+        if (Teams.Hostile(self.Team, target.Team) || Teams.Hostile(target.Team, self.Team)) return;
+        if (Ai.Focus is { HurtUs: true } && !Teams.Friendly(self.Team, target.Team)) return;
+        Ai.Forget(target);
+    }
+
+    /// <summary>A drawn gun and on its feet (disarmed or knocked down since the last check: the melee body has the tick).</summary>
+    private static bool CanShoot(Fighter self) => self.Armed && Reactions.StanceOf(self.Controller) != Stance.Fallen;
+
+    /// <summary>Not fighting hand to hand: the melee body leaves its fight (token returned).</summary>
+    private void LeaveMelee()
+    {
+        Melee.Leave();
+        Ai.InMelee = false;
+    }
+
+    /// <summary>
+    /// Hand to hand (5b-3): by a route beyond <see cref="MeleeSwitch.RouteBeyond"/> or without a clear line (standing up
+    /// first if it lies), else its melee body. A route that ends without bringing it near (no route: a path error, logged)
+    /// is tried again after <see cref="RouteRetryTicks"/>; meanwhile the melee body fights from where it is (walking in
+    /// where the ground allows).
+    /// </summary>
+    private CombatIntent FightHandToHand(CombatWorld world, Fighter self, Fighter target, string name)
+    {
+        Gun.EndGroup();
         Ai.InMelee = true;
         bool fallen = Reactions.StanceOf(self.Controller) == Stance.Fallen;
         if (!fallen && _world.Tick >= _routeAt
@@ -419,7 +855,7 @@ public sealed class ScriptedBrain : IBrain
             Activity = $"close in {name}";
             var move = GoTo(self, target.Position, run: true);
             if (_errand is null) _routeAt = _world.Tick + RouteRetryTicks;   // arrived, or no route
-            return new CombatIntent(move);
+            return RunPickup(world, self, new CombatIntent(move));
         }
         DropErrand();
         var intent = Melee.Think(world, self, target);
@@ -436,11 +872,25 @@ public sealed class ScriptedBrain : IBrain
             Activity = "idle";
             return CombatIntent.None;
         }
-        var move = Current.Step(_world, self);
-        if (Alarm is not null && Current.Nav is { State: NavMoveState.Failed })
+        if (Alarm is not null && _world.Tick < _alarmRetryAt) return CombatIntent.None;   // waits before planning again
+        if (Alarm is { Ready: false })
         {
-            // Ruling "Path errors": an alarm run with a path error is given up (logged); back to the job.
-            _world.Brains.ReportPathError(Character, Current.Path, Current.Index);
+            EndAlarm();   // R-Alarm: used or switched off by someone else
+            StartJob();
+            Activity = Current?.Activity ?? "idle";
+            return CombatIntent.None;
+        }
+        var move = Current.Step(_world, self);
+        if (Alarm is not null && Current.Nav is { State: NavMoveState.Failed } nav)
+        {
+            if (++AlarmErrors <= AlarmRepaths)
+            {
+                nav.Reset();   // R-Alarm [L]: re-plan from where it stands, a while later (a door shut for a moment)
+                _alarmRetryAt = _world.Tick + RouteRetryTicks;
+                return CombatIntent.None;
+            }
+            _world.Brains.ReportPathError(Character, Current.Path, Current.Index, Current.Nav);
+            AlarmNoRoute++;
             EndAlarm();
             StartJob();
             Activity = Current?.Activity ?? "idle";
@@ -449,6 +899,7 @@ public sealed class ScriptedBrain : IBrain
         if (Current.Finished && Alarm is { } alarm)
         {
             // R-Alarm: arrived (or the point was skipped as stuck): use the console, then the job.
+            AlarmArrived++;
             EndAlarm();
             StartJob();
             _world.Consoles.Use(self, alarm);
@@ -464,7 +915,7 @@ public sealed class ScriptedBrain : IBrain
                 if (Leader is not null) return Lead(self, Leader);
                 move = Current!.Step(_world, self);
             }
-            else Current = null;
+            else EndInIdle();
         }
         Activity = Current?.Activity ?? "idle";
         return new CombatIntent(move);
@@ -475,15 +926,16 @@ public sealed class ScriptedBrain : IBrain
     /// (ruling "Following" (c)). Its end is the AI's arrival, and so is a path error (ruling "Path errors": a locked door
     /// ends the chase where the AI stands, logged as <c>nopath</c>).
     /// </summary>
-    private MovementIntent GoTo(Fighter self, Vector3 to, bool run)
+    private MovementIntent GoTo(Fighter self, Vector3 to, bool run, string name = PursuitPath, float arrive = AiBrain.ArriveDistance)
     {
         var mode = run ? PathMovementMode.Run : PathMovementMode.Walk;
+        if (_errand is not null && _errand.Path.Name != name) DropErrand();
         if (_errand is null)
         {
-            var path = new PatrolPath(0, PursuitPath, -1, false, new[]
+            var path = new PatrolPath(0, name, -1, false, new[]
             {
                 new PathPoint(PathPointType.MovementMode, Value: (int)mode),
-                new PathPoint(PathPointType.MoveThroughPoint, Distance: AiBrain.ArriveDistance, Point: to),
+                new PathPoint(PathPointType.MoveThroughPoint, Distance: arrive, Point: to),
             });
             _errand = new PathFollower(path, _world.Data.Objects.Flags);
             Watch(_errand);
@@ -500,7 +952,7 @@ public sealed class ScriptedBrain : IBrain
         var move = _errand.Step(_world, self);
         if (_errand.Nav is { State: NavMoveState.Failed } && !_errand.Finished)
         {
-            _world.Brains.ReportPathError(Character, _errand.Path, _errand.Index);
+            _world.Brains.ReportPathError(Character, _errand.Path, _errand.Index, _errand.Nav);
             _arrived = true;
             DropErrand();
             return MovementIntent.None;
@@ -559,7 +1011,7 @@ public sealed class ScriptedBrain : IBrain
         Activity = $"follow {name}";
         if (_lead.Nav is { State: NavMoveState.Failed } && !_lead.Finished)
         {
-            _world.Brains.ReportPathError(Character, _lead.Path, _lead.Index);
+            _world.Brains.ReportPathError(Character, _lead.Path, _lead.Index, _lead.Nav);
             DropLead();
             _leadRetry = _world.Tick + RouteRetryTicks;
             return CombatIntent.None;
@@ -623,6 +1075,7 @@ public sealed class ScriptedBrain : IBrain
     private void StartJob()
     {
         Current = null;
+        _lockKept = false;
         if (Job is not null) Follow(Job);
         DropLead();
         Leader = _jobLeader;
@@ -633,6 +1086,7 @@ public sealed class ScriptedBrain : IBrain
     {
         DropLead();
         Leader = null;
+        _lockKept = false;
         Current = new PathFollower(path, _world.Data.Objects.Flags) { Mode = _mode };
         Watch(Current);
     }
@@ -641,7 +1095,7 @@ public sealed class ScriptedBrain : IBrain
     private void Watch(PathFollower follower)
     {
         follower.Unstuck += (p, index) => _world.Brains.ReportUnstuck(Character, p, index);
-        follower.PathSkipped += (p, index) => _world.Brains.ReportPathError(Character, p, index);
+        follower.PathSkipped += (p, index) => _world.Brains.ReportPathError(Character, p, index, follower.Nav);
         follower.WallRun += () => _world.Brains.ReportWallRun(Character, follower.Activity);
     }
 }
@@ -665,12 +1119,21 @@ public sealed class ScriptedBrains : ILevelSystem
         new[] { "by_alert_level", "stop", "crouch", "creep", "walk_noaim", "walk", "run_noaim", "run" };
 
     private readonly LevelWorld _world;
-    private readonly List<string> _unsticks = new(), _pathErrors = new(), _wallRuns = new(), _meleeInterims = new();
+    private readonly List<string> _unsticks = new(), _pathErrors = new(), _wallRuns = new(), _friendlyFire = new();
+    private readonly Dictionary<WorldItem, Fighter> _claims = new();
+    private readonly Dictionary<string, string> _pathErrorWhy = new(StringComparer.Ordinal);
+    private readonly Dictionary<Fighter, (int Hits, int Damage)> _onPlayer = new();
+    private readonly List<string> _gunStats = new();
 
     public ScriptedBrains(LevelWorld world)
     {
         _world = world;
         world.Characters.Revived += c => (c.Brain as ScriptedBrain)?.Restart();
+        world.Characters.Removed += c =>
+        {
+            Release(c.Fighter);
+            if (c.Brain is ScriptedBrain { Gun.Pulls: > 0 } or ScriptedBrain { AlarmRuns: > 0 }) Report(_gunStats, GunStat(c));
+        };
     }
 
     /// <summary>Every <c>unstick …</c> line so far.</summary>
@@ -682,8 +1145,35 @@ public sealed class ScriptedBrains : ILevelSystem
     /// <summary>Every <c>wallrun …</c> line so far.</summary>
     public IReadOnlyList<string> WallRuns => _wallRuns;
 
-    /// <summary>Every <c>melee-interim …</c> line so far (once per character).</summary>
-    public IReadOnlyList<string> MeleeInterims => _meleeInterims;
+    /// <summary>Every <c>friendlyfire &lt;shooter&gt; &lt;victim&gt;</c> line so far: an AI's shot hurt a friend of it, once per pair.</summary>
+    public IReadOnlyList<string> FriendlyFire => _friendlyFire;
+
+    /// <summary>
+    /// What a scripted AI has done with its gun, for the scenario checks: <c>gunstat g0 pulls 4 shots 9 hits 2 damage 12 dodges 1
+    /// alarms 0 mode Shoot</c> (trigger pulls, its weapon's shots, shots that hit the player and their damage, dodges and shoot-backs,
+    /// alarm runs, its mode now). Reported when such an AI leaves the world.
+    /// </summary>
+    public string GunStat(ScriptCharacter c)
+    {
+        var brain = (ScriptedBrain)c.Brain;
+        var on = _onPlayer.GetValueOrDefault(c.Fighter);
+        return $"gunstat {c.Name} pulls {brain.Gun.Pulls} shots {brain.ShotsFired} hits {on.Hits} damage {on.Damage} " +
+               $"dodges {brain.Dodge.Dodges} alarms {brain.AlarmRuns} mode {brain.FightMode?.ToString() ?? "-"}" +
+               (brain.Boss.TeleportWhy != "-" || brain.Boss.Thunderbolts + brain.Boss.Fireballs > 0 ? $" boss {brain.Boss.Thunderbolts}/{brain.Boss.Fireballs}/{brain.Boss.Teleports} ({brain.Boss.TeleportWhy})" : "");
+    }
+
+    /// <summary>The guns AIs run for (ruling "The no-gun chain"): no other AI chases one.</summary>
+    public IReadOnlyDictionary<WorldItem, Fighter> GunClaims => _claims;
+
+    public void Claim(WorldItem item, Fighter by) => _claims[item] = by;
+
+    /// <summary>Claimed by another AI that can still go for it: a dead one's claim counts for nothing.</summary>
+    public bool ClaimedByOther(WorldItem item, Fighter self) => _claims.TryGetValue(item, out var by) && by != self && by.Alive;
+
+    public void Release(Fighter by)
+    {
+        foreach (var item in _claims.Where(c => c.Value == by).Select(c => c.Key).ToList()) _claims.Remove(item);
+    }
 
     public void Register(CommandRegistry commands)
     {
@@ -767,6 +1257,16 @@ public sealed class ScriptedBrains : ILevelSystem
             }
             return With(c, (ch, _) => ch.Fighter.SetHealth(0));
         });
+        // Assumed from the name and its callers (level 8's BarabasNorth and the like, then his rifle-varient flight): his own
+        // cannon, wherever it lies, comes back to his hands. Held already, or carried off by someone: nothing.
+        commands.Register("ai2_barabbas_retrievegun", Who, c => With(c, (ch, _) =>
+        {
+            var self = ch.Fighter;
+            if (self.Weapon is { } held && (held.Class.Data.Flags & WeaponFlags.BarabbasWeapon) != 0) return;
+            var gun = _world.Combat.Items.Where(i => !i.Gone && i.Weapon is { } w && (w.Class.Data.Flags & WeaponFlags.BarabbasWeapon) != 0)
+                .OrderBy(i => Vector3.DistanceSquared(i.Position, self.Position)).FirstOrDefault();
+            if (gun is not null) self.RetrieveWeapon(gun);
+        }));
         commands.Register("ai2_followme", Who, c => With(c, (ch, brain) =>
         {
             if (brain.Passive) c.Warn($"{ch.Name} is passive, cannot use ai2_followme");
@@ -797,6 +1297,19 @@ public sealed class ScriptedBrains : ILevelSystem
 
     public void Step(LevelPhase phase)
     {
+        if (phase != LevelPhase.Perception) return;
+        foreach (var shot in _world.Combat.Shots)
+            if (shot.Damage > 0 && shot.Owner is { } owner && owner != shot.Victim && _world.Characters.Of(owner) is { Brain: ScriptedBrain } c
+                && Teams.Friendly(owner.Team, shot.Victim.Team))
+                ReportFriendlyFire(c, shot.Victim);
+        foreach (var shot in _world.Combat.Shots)
+            if (shot.Victim == _world.Player && shot.Owner is { } shooter)   // an invincible player's hits count too
+            {
+                var on = _onPlayer.GetValueOrDefault(shooter);
+                _onPlayer[shooter] = (on.Hits + 1, on.Damage + shot.Damage);
+            }
+        if (_claims.Count == 0) return;
+        foreach (var item in _claims.Where(c => !c.Value.Alive).Select(c => c.Key).ToList()) _claims.Remove(item);
     }
 
     public void Hash(StateHasher hasher)
@@ -810,7 +1323,7 @@ public sealed class ScriptedBrains : ILevelSystem
             hasher.Add(brain.Current?.Index ?? -1);
             hasher.Add((int)brain.Mode | (brain.Passive ? 1 << 8 : 0) | (brain.IgnorePlayer ? 1 << 9 : 0) | (brain.Fighting ? 1 << 10 : 0)
                        | (brain.OnJob ? 1 << 11 : 0) | (brain.HandToHand ? 1 << 12 : 0) | (brain.Blind ? 1 << 13 : 0)
-                       | (brain.Deaf ? 1 << 14 : 0));
+                       | (brain.Deaf ? 1 << 14 : 0) | (brain.Current is null && brain.LockedIn ? 1 << 15 : 0));
             hasher.Add(brain.Leader?.Id ?? -1);
             hasher.Add(brain.ForcedTarget?.Id ?? -1);
             hasher.Add(brain.Alarm?.Id ?? -1);
@@ -818,6 +1331,18 @@ public sealed class ScriptedBrains : ILevelSystem
             Hash(hasher, brain.Current?.Nav);
             Hash(hasher, brain.Errand?.Nav);
             brain.Melee.Hash(hasher);
+            hasher.Add((int?)brain.Band ?? -1);
+            hasher.Add((int?)brain.FightMode ?? -1);
+            brain.Gun.Hash(hasher);
+            brain.Boss.Hash(hasher);
+            brain.Search.Hash(hasher);
+            brain.Dodge.Hash(hasher);
+            brain.HashErrands(hasher);
+        }
+        foreach (var (item, by) in _claims.OrderBy(c => c.Key.Id))
+        {
+            hasher.Add(item.Id);
+            hasher.Add(by.Id);
         }
     }
 
@@ -863,21 +1388,28 @@ public sealed class ScriptedBrains : ILevelSystem
         Report(_unsticks, $"unstick {character.Name} {path.Name} #{index}");
 
     /// <summary>The ruling "Path errors": a point skipped after four path errors, or a pursuit ended by one.</summary>
-    internal void ReportPathError(ScriptCharacter character, PatrolPath path, int index) =>
-        Report(_pathErrors, $"nopath {character.Name} {path.Name} #{index}");
+    internal void ReportPathError(ScriptCharacter character, PatrolPath path, int index, NavMover? nav = null)
+    {
+        string line = $"nopath {character.Name} {path.Name} #{index}";
+        var at = character.Fighter.Position;
+        if (nav is not null && !_pathErrorWhy.ContainsKey(line))
+            _pathErrorWhy[line] = string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"{nav.LastFailure} from {at.X:0},{at.Y:0},{at.Z:0} to {nav.Goal.X:0},{nav.Goal.Y:0},{nav.Goal.Z:0} tick {_world.Tick}");
+        Report(_pathErrors, line);
+    }
+
+    /// <summary>Why each <c>nopath</c> line first happened (the fight sweep's triage): the planner's failure, from where, to where.</summary>
+    public IReadOnlyDictionary<string, string> PathErrorWhy => _pathErrorWhy;
 
     /// <summary>The ruling "Wall runs": 60 ticks of moving into a wall without progress, once per point.</summary>
     internal void ReportWallRun(ScriptCharacter character, string activity) =>
         Report(_wallRuns, $"wallrun {character.Name} {activity}");
 
-    /// <summary>
-    /// The ruling "Melee switch": a no-gun behaviour (Retreat, RunForAlarm) fought hand to hand until 5b-4, once per
-    /// character: <c>melee-interim &lt;character&gt; &lt;behaviour&gt;</c>.
-    /// </summary>
-    internal void ReportMeleeInterim(ScriptCharacter character, string behaviour)
+    /// <summary>An AI's shot hurt a friend of it (splash included), once per pair.</summary>
+    internal void ReportFriendlyFire(ScriptCharacter shooter, Fighter victim)
     {
-        string prefix = $"melee-interim {character.Name} ";
-        if (!_meleeInterims.Any(l => l.StartsWith(prefix, StringComparison.Ordinal))) Report(_meleeInterims, prefix + behaviour);
+        string line = $"friendlyfire {shooter.Name} {_world.NameOf(victim)}";
+        if (!_friendlyFire.Contains(line)) Report(_friendlyFire, line);
     }
 
     private void Report(List<string> lines, string line)

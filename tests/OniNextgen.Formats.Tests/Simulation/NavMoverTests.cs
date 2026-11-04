@@ -420,6 +420,19 @@ public class NavMoverTests
     }
 
     [Fact]
+    public void A_straight_walk_outside_every_room_stops_at_a_ledge()
+    {
+        // The fight sweep (levels 3, 8): off the grid the walk is straight, and it ran gunmen off balconies toward her.
+        var goal = new Vector3(60, -60, 12);
+        var boxes = new[] { new Box(new Vector3(-90, -10, 0), new Vector3(-20, 0, 60)), new Box(new Vector3(-90, -70, -100), new Vector3(200, -60, 200)) };
+        var (world, walker, follower) = Follow(Crate(), new Vector3(-40, 0, 26), Path("p", 1, To(goal)), boxes);
+        world.Step();
+        Assert.Equal((NavMoveState.Straight, NavFailure.StartOutside), (follower.Nav!.State, follower.Nav.LastFailure));
+        for (int i = 0; i < 240; i++) world.Step();
+        Assert.True(walker.Position.Y > -1 && walker.Position.X > -36, $"at {walker.Position}");   // it went to the edge
+    }
+
+    [Fact]
     public void Sixty_ticks_of_moving_into_a_wall_log_one_wallrun()
     {
         var (world, brain, lines) = Blocked();

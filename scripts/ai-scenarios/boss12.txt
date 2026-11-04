@@ -1,0 +1,28 @@
+# Level 12's OutroNinja for scripts/ai-check.sh (demo D5, ai.md §4.6), run from save point 4. CMBT 11 is his alone:
+# fireballs far off, a teleport in the middle band, blows up close. He is unkillable with `outro` as his defeated script.
+
+stage opening
+wait input within 1200
+console chr_set_health 0 90000
+console ai2_spawn OutroNinja
+console chr_boss_shield OutroNinja
+console playback OutroNinja SuperNinjaDone
+console chr_teleport 0 96
+console ai2_attack OutroNinja 0
+
+stage his teleport from the middle band, then blows
+wait gun OutroNinja teleport within 900
+
+stage she gets away while he stands: his fireball
+console ai2_passive OutroNinja 1
+input back:150t
+console ai2_passive OutroNinja 0
+console ai2_attack OutroNinja 0
+wait gun OutroNinja fireball within 900
+wait gun OutroNinja hurther within 900
+
+stage she brings him down by hand
+brawl character OutroNinja for 80000
+
+stage outro: the level ends
+wait function outro within 300

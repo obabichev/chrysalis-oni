@@ -26,35 +26,40 @@ allowed="nopath Alarm_Bay4_Striker_2 Alarm_Bay4_Striker_2 #1"
 display=()
 [ "${AI_HEADLESS:-0}" = "1" ] && display=(--headless)
 
-# attempt FOLDER LEVEL SAVE: one Godot run; sets out, code and line (the run's line, if any).
+# attempt FOLDER LEVEL SAVE FILE: one Godot run; sets out, code and line (the run's line, if any).
 attempt() {
   code=0
   out="$(ONI_DATA="$1" "$GODOT" ${display[@]+"${display[@]}"} --fixed-fps 60 --path "$root/game" -- --level="$2" \
-    --from-save="$3" --playthrough="$root/scripts/ai-scenarios/level$2.txt" --settle=300 2>&1)" || code=$?
+    --from-save="$3" --playthrough="$root/scripts/ai-scenarios/$4.txt" --settle=300 2>&1)" || code=$?
   line="$(echo "$out" | grep -E '^playthrough level ' | tail -1 || true)"
 }
 
-for level in 1 2; do
-  save=0
-  [ "$level" = "1" ] && save=4
+# The runs: scenario file, level, save point. The boss files (demo D5, ai.md §4.6): each boss engages her, uses its
+# attacks and falls to her blows, and the level's end still fires.
+for run in level1:1:4 level2:2:0 level3:3:2 boss3:3:1 boss8:8:4 boss8jet:8:4 boss12:12:4 boss19muro:19:4 boss19mutant:19:4; do
+  file="${run%%:*}"; rest="${run#*:}"; level="${rest%%:*}"; save="${rest#*:}"
   for set in AE VANILLA; do
+    # AE's level 12 is a bundled mod (level-completion.md) whose scripts take over during this fight: the story's is vanilla's.
+    [ "$file$set" = "boss12AE" ] && continue
     var="ONI_DATA_$set"
     folder="${!var}"
     note=""
-    attempt "$folder" "$level" "$save"
+    attempt "$folder" "$level" "$save" "$file"
     if [ "$code" -eq 134 ] && [ -n "$line" ]; then
       echo "[$set] Godot aborted (exit 134) after the ai line, retrying once"
       note=" (after a retry)"
-      attempt "$folder" "$level" "$save"
+      attempt "$folder" "$level" "$save" "$file"
     fi
     # The runner's line, in the check's words: "ai level N SET: stages S/S finished at tick T errors=…".
     shown="$(echo "$line" | sed -E 's/^playthrough level/ai level/; s/ level [0-9]+ opening reached at tick / finished at tick /')"
     errors="$(echo "$out" | grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)|Exception|^playthrough check failed' | head -5 || true)"
     if [ "$code" -eq 0 ] && [ -n "$line" ] && [ -z "$errors" ]; then
       echo "[$set] $shown$note"
-      nav="$(echo "$out" | grep -E '^(unstick|nopath|wallrun) ' | sort -u || true)"
+      nav="$(echo "$out" | grep -E '^(unstick|nopath|wallrun|friendlyfire|gunstat) ' | sort -u || true)"
       [ -n "$nav" ] && echo "$nav" | sed "s/^/[$set]   /"
-      stray="$(echo "$nav" | grep -vxF "$allowed" | grep . || true)"
+      # The boss files are judged by their stages: their console lines move her and the boss about the level, so routes asked for then may fail; the lines are shown.
+      case "$file" in boss*) nav="" ;; esac
+      stray="$(echo "$nav" | grep -vE '^(friendlyfire|gunstat) ' | grep -vxF "$allowed" | grep . || true)"   # friendlyfire is shown; a splash may reach a friend
       if [ -n "$stray" ]; then
         echo "[$set] ai level $level FAILED: navigation lines outside the allow-list"
         echo "$stray" | sed "s/^/[$set]   /"

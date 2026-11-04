@@ -19,9 +19,11 @@ public sealed record OnccAir(float FallGravity, float JumpGravity, float JumpSta
 
 /// <summary>
 /// The ONCC fields hand-to-hand combat uses (docs/formats/combat.md §4.2, §7): base health (0xC58), the fight-mode
-/// timer (0xC4C), the AI's random wait before getting up (0x130/0x132) and knockdown resistance ("can't touch this", 0xC97).
+/// timer (0xC4C), the AI's random wait before getting up (0x130/0x132), knockdown resistance ("can't touch this", 0xC97), and
+/// the Daodan and super shield flags (0xC95, 0xC96).
 /// </summary>
-public sealed record OnccCombat(int Health, int FightModeTicks, ushort DazedMin, ushort DazedMax, bool KnockdownResistant);
+public sealed record OnccCombat(int Health, int FightModeTicks, ushort DazedMin, ushort DazedMax, bool KnockdownResistant,
+    bool Daodan = false, bool SuperShield = false);
 
 /// <summary>
 /// One of the ONCC's 13 AI weapon-skill blocks (24 bytes from 0x15C; docs/formats/weapons.md §6.2), indexed by a firing
@@ -215,6 +217,6 @@ public static class Oncc
         var r = new InstanceReader(instance, Id);
         if (r.Size < MinSize) throw r.Error(0, $"instance is {r.Size} bytes, expected at least 0x{MinSize:X}");
         return new OnccCombat((int)Math.Min(r.ReadUInt32(0xC58), int.MaxValue), (int)Math.Min(r.ReadUInt32(0xC4C), int.MaxValue),
-            r.ReadUInt16(0x130), r.ReadUInt16(0x132), r.ReadByte(0xC97) != 0);
+            r.ReadUInt16(0x130), r.ReadUInt16(0x132), r.ReadByte(0xC97) != 0, r.ReadByte(0xC95) != 0, r.ReadByte(0xC96) != 0);
     }
 }

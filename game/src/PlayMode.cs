@@ -65,6 +65,16 @@ public partial class PlayMode : Node3D
     private WeaponAssets _weaponAssets = new(Armory.Empty);
     private ParticleView? _particles;
     private DecalView? _decals;
+
+    /// <summary>An unsupported particle action is logged once per action, not once per level.</summary>
+    private static readonly HashSet<string> LoggedParticleWarnings = new();
+
+    /// <summary>--impact-storm: shots a second from the player, for the decal budget's measurements (<see cref="ImpactStorm"/>).</summary>
+    public int ImpactStormRate { get; set; }
+
+    private ImpactStorm? _storm;
+    private int _stormFrames;
+    private double _stormDecalMs;
     private LevelObjectsView? _objects;
     private Node3D? _corpses;
     private SoundPlayer _sound = null!;
@@ -106,7 +116,7 @@ public partial class PlayMode : Node3D
     private WeaponHud? _hud;
     private string? _pendingDuel;
     private bool _pendingDuelAi;
-    private (string Class, string Weapon, string? PartnerWeapon, int Partners)? _pendingRange;
+    private (string Class, string Weapon, string? PartnerWeapon, int Partners, int? AiCombat)? _pendingRange;
     // A scripted duel or range turns the camera to the nearest of these every tick (there is no target lock).
     private List<Fighter> _scriptTargets = new();
 
@@ -123,6 +133,9 @@ public partial class PlayMode : Node3D
 
     /// <summary>The duel check of a scripted duel (<c>--duel</c> with <c>--input</c>), once its partner stands.</summary>
     public DuelCheck? Duel { get; private set; }
+
+    /// <summary>--partner-health: a duel or range partner starts at this percentage of its maximum (screenshots of R-HealthFlash).</summary>
+    public int? PartnerHealthPercent { get; set; }
 
     /// <summary>
     /// A <c>--duel-ai</c> partner's health (5b-3, Task 10): enough for the duel's 21-second script to meet its defence (the
@@ -394,7 +407,9 @@ public partial class PlayMode : Node3D
         if (options.Trace) _levelWorld.DebugPrinted += line => GD.Print($"dprint {line}");
         _world = _levelWorld.Combat;
         _rack = new WeaponRack();
-        _particles = new ParticleView(_world.Particles, _weaponAssets, this);
+        _particles = new ParticleView(_world.Particles, _weaponAssets, this, _collision);
+        foreach (string warning in (data.Particles ?? Armory.Particles).Warnings)
+            if (warning.StartsWith("particle action", StringComparison.Ordinal) && LoggedParticleWarnings.Add(warning)) GD.Print(warning);
         // Every texture and mesh uploaded now, not on the first shot: the level's classes (the armory's and its
         // environment particles').
         _particles.Prewarm((data.Particles ?? Armory.Particles).Classes);
@@ -522,8 +537,11 @@ public partial class PlayMode : Node3D
     /// <paramref name="partnerWeapon"/> or the same weapon; a scripted run then records a <see cref="RangeCheck"/> (heavy
     /// fire with more than one partner), its partners holding their fire until she has reloaded and fired.
     /// </summary>
-    public void StartRange(string className, string weapon, string? partnerWeapon, int partners) =>
-        _pendingRange = (className, weapon, partnerWeapon, partners);
+    public void StartRange(string className, string weapon, string? partnerWeapon, int partners, int? aiCombat = null) =>
+        _pendingRange = (className, weapon, partnerWeapon, partners, aiCombat);
+
+    /// <summary>The weapon the range's gun-AI partners hold (5b-4; null: no such partner).</summary>
+    public string? RangePartnerWeapon { get; private set; }
 
     public void Stop()
     {
@@ -751,6 +769,7 @@ public partial class PlayMode : Node3D
             // The duel check is hand to hand: its partner is unarmed whatever the class carries in the level.
             if (SpawnPartner(duel, SparringRoster.NoWeapon, health: _pendingDuelAi ? DuelAiHealth : null) is { } partner)
             {
+                if (PartnerHealthPercent is { } percent) partner.SetHealth(Math.Max(1, partner.MaxHealth * percent / 100));
                 var profile = _pendingDuelAi ? MeleeBrain.ProfileFor(_levelWorld.Data, duel) : null;
                 if (_pendingDuelAi)
                 {
@@ -782,7 +801,7 @@ public partial class PlayMode : Node3D
         if (_pendingRange is { } range)
         {
             _pendingRange = null;
-            if (BeginRange(range.Class, range.Weapon, range.PartnerWeapon, range.Partners) is { } failure)
+            if (BeginRange(range.Class, range.Weapon, range.PartnerWeapon, range.Partners, range.AiCombat) is { } failure)
                 RangeFailed?.Invoke(failure);
         }
         var player = _player;
@@ -876,6 +895,8 @@ public partial class PlayMode : Node3D
         {
             _rangeHoldsFire = false;
             UpdatePartners();   // the roster's settings again: they fight
+            foreach (var f in _world!.Fighters)
+                if (f.Brain is GunBrain gun) gun.HoldFire = false;
         }
         if (_script is not null && ++_scriptTick == _script.TotalTicks) ScriptFinished?.Invoke();
     }
@@ -938,6 +959,8 @@ public partial class PlayMode : Node3D
     /// </summary>
     private void AfterTicks()
     {
+        if (ImpactStormRate > 0 && _world is not null && _player is not null)
+            (_storm ??= new ImpactStorm(_world, _player, ImpactStormRate)).Fire();
         var world = _levelWorld!;
         _objects?.AfterTick();
         _sound.AfterTick();
@@ -1100,7 +1123,7 @@ public partial class PlayMode : Node3D
     /// Arms Konoko and spawns the range's partners (<see cref="StartRange"/>); the reason when it cannot: an unknown
     /// weapon, a class the level does not place, or no room for every partner.
     /// </summary>
-    private string? BeginRange(string className, string weapon, string? partnerWeapon, int count)
+    private string? BeginRange(string className, string weapon, string? partnerWeapon, int count, int? aiCombat)
     {
         var player = _player!;
         foreach (var name in new[] { weapon, partnerWeapon })
@@ -1116,10 +1139,24 @@ public partial class PlayMode : Node3D
         player.Arm(held);
         if (held.Class.UsesCells) player.Inventory.Cells = RangeSpares;
         else player.Inventory.Clips = RangeSpares;
+        if (aiCombat is not null)
+            RangePartnerWeapon = partnerWeapon ??= _levelWorld!.Data.Placements.Where(p => p.ClassName == className && p.Weapon.Length > 0)
+                .GroupBy(p => p.Weapon).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).FirstOrDefault()?.Key;
         var partners = new List<Fighter>();
         for (int i = 0; i < count; i++)
             if (SpawnPartner(className, partnerWeapon ?? weapon, RangeDistance, RangePartnerHealth) is { } partner)
+            {
+                if (PartnerHealthPercent is { } percent) partner.SetHealth(Math.Max(1, partner.MaxHealth * percent / 100));
                 partners.Add(partner);
+                if (aiCombat is { } id)
+                {
+                    var combat = _levelWorld!.Data.CombatProfile(id, message => GD.Print($"range-ai: {message}"));
+                    var melee = MeleeBrain.ProfileFor(_levelWorld.Data, className);
+                    var kit = melee is null ? null : MeleeKits.For(melee, partner.Moves, message => GD.Print($"range-ai: {message}"));
+                    partner.Brain = new GunBrain(combat, kit, Roster.NextSettings().Seed, _levelWorld.Difficulty) { HoldFire = _script is not null };
+                    GD.Print($"range-ai: '{className}' fights with CMBT {combat.Id} {combat.Name}");
+                }
+            }
         if (partners.Count < count) return $"room for {partners.Count} of {count} '{className}' partners around the player start";
         if (_script is null) return null;
         LookAt(partners[0]);
@@ -1212,6 +1249,21 @@ public partial class PlayMode : Node3D
         }
     }
 
+    /// <summary>A line a second during an --impact-storm: what the frame rate was measured with.</summary>
+    private void ReportStorm()
+    {
+        if (_storm is null || _world is null || ++_stormFrames % 60 != 0) return;
+        var particles = _world.Particles;
+        GD.Print($"storm: frame {_stormFrames} fps {Engine.GetFramesPerSecond():0} particles {particles.Particles.Count} dropped {particles.Dropped} " +
+                 $"drawn {_particles?.Drawn ?? 0} calls {_particles?.DrawCalls ?? 0} flare rays {_particles?.FlareTests ?? 0} " +
+                 $"impact decals {_decals?.ImpactsShown ?? 0} ({_decals?.ImpactTriangles ?? 0} triangles) of {particles.ImpactDecals.Count}, worst decal sync {_stormDecalMs:0.00} ms");
+        _stormDecalMs = 0;
+        GD.Print($"storm: process {Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000:0.0} ms, physics {Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000:0.0} ms, " +
+                 $"objects {Performance.GetMonitor(Performance.Monitor.RenderTotalObjectsInFrame):0}, primitives {Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame):0}, " +
+                 $"calls {Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame):0}; top " + string.Join(", ",
+                     particles.Particles.GroupBy(p => p.Class.Name).OrderByDescending(g => g.Count()).Take(6).Select(g => $"{g.Key} {g.Count()}")));
+    }
+
     private void Render(float alpha, double delta)
     {
         var p = _player!;
@@ -1222,8 +1274,11 @@ public partial class PlayMode : Node3D
             // A wall right behind her pulls the camera into her body: hide her rather than show her insides.
             view.Render(alpha, delta, camera, view.Fighter != p || directed || _camera.ArmLength >= HideWithin);
         RenderItems(alpha);
-        if (camera is not null) _particles?.Render(alpha, camera);
+        if (camera is not null) _particles?.Render(alpha, camera, delta);
+        long decalStart = System.Diagnostics.Stopwatch.GetTimestamp();
         _decals?.Sync();
+        _stormDecalMs = Math.Max(_stormDecalMs, System.Diagnostics.Stopwatch.GetElapsedTime(decalStart).TotalMilliseconds);
+        ReportStorm();
         _objects?.Sync(alpha);
         _camera.Aiming = p.Armed && p.Alive;   // R-ShoulderCam: over the shoulder while a weapon is drawn
         // R-Focus: the camera follows the camera star (chr_focus), Konoko unless a script chose another.

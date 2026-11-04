@@ -4,18 +4,28 @@ namespace OniNextgen.Simulation;
 
 /// <summary>
 /// What a fighter carries besides its weapon (docs/formats/weapons.md §5.3, R-Inventory): spare ballistic clips and
-/// energy cells for reloads, hypos, force shields and phase cloaks (counted; their effects are milestone 6) and the
-/// LSI. Clips, cells and hypos are capped at <see cref="Cap"/> each ("7 hypos, 7 ammo clips, and 7 energy cells")
+/// energy cells for reloads, hypos, what is left of a force shield and of a phase cloak (R-Shield, R-Cloak: both act from
+/// the moment they are taken, nothing is carried for later) and the LSI. Clips, cells and hypos are capped at <see cref="Cap"/> each ("7 hypos, 7 ammo clips, and 7 energy cells")
 /// unless <see cref="Uncapped"/> (partners keep their CHAR counts, 1–100).
 /// </summary>
 public sealed class Inventory
 {
     public const int Cap = 7;
 
+    /// <summary>A full force shield (the HUD's arc: shield / 100, hud.md §2.2).</summary>
+    public const int FullShield = 100;
+
+    /// <summary>A full phase cloak in ticks: the item's page says 30 seconds (the HUD's arc: remaining / 1800, hud.md §2.2).</summary>
+    public const int FullCloak = 1800;
+
     public int Clips { get; set; }
     public int Cells { get; set; }
     public int Hypos { get; set; }
+
+    /// <summary>What is left of her force shield, 0 to <see cref="FullShield"/> (R-Shield); it wears off taking damage.</summary>
     public int Shields { get; set; }
+
+    /// <summary>Ticks left of her phase cloak (R-Cloak): <see cref="FullCloak"/> when taken; a CHAR or a script may give more.</summary>
     public int Cloaks { get; set; }
 
     /// <summary>Carries the LSI (level 1's <c>chr_has_lsi</c>).</summary>
@@ -38,11 +48,11 @@ public sealed class Inventory
             case PowerUpKind.Hypo when Uncapped || Hypos < Cap:
                 Hypos++;
                 return true;
-            case PowerUpKind.Shield:
-                Shields++;
+            case PowerUpKind.Shield:   // the page: a new shield ends the one before
+                Shields = FullShield;
                 return true;
             case PowerUpKind.Invisibility:
-                Cloaks++;
+                Cloaks = FullCloak;
                 return true;
             case PowerUpKind.Lsi:
                 Lsi = true;
@@ -63,7 +73,8 @@ public sealed class Inventory
 
     /// <summary>
     /// <c>give_powerup</c> (weapons.md §5.3) [L]: <paramref name="amount"/> clips, cells or hypos over any cap; a shield
-    /// or cloak counts one; the LSI sets the flag.
+    /// in percent and a cloak in ticks, where 1 (a CHAR's count, a talk's reward, no amount given) means a full one; the
+    /// LSI sets the flag.
     /// </summary>
     public void Give(PowerUpKind kind, int amount)
     {
@@ -72,8 +83,8 @@ public sealed class Inventory
             case PowerUpKind.Ammo: Clips += amount; break;
             case PowerUpKind.EnergyCell: Cells += amount; break;
             case PowerUpKind.Hypo: Hypos += amount; break;
-            case PowerUpKind.Shield: Shields++; break;
-            case PowerUpKind.Invisibility: Cloaks++; break;
+            case PowerUpKind.Shield: Shields = amount == 1 ? FullShield : Math.Clamp(amount, 0, FullShield); break;
+            case PowerUpKind.Invisibility: Cloaks = amount == 1 ? FullCloak : Math.Max(amount, 0); break;   // level 13's CHARs: 9999
             case PowerUpKind.Lsi: Lsi = true; break;
         }
     }

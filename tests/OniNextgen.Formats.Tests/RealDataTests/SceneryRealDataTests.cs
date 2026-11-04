@@ -100,14 +100,8 @@ public class SceneryRealDataTests(ITestOutputHelper output)
                 "particle class d_WH_DCTRBLUEMON does not exist: what emits it is inert",
                 "particle class d_WH_DCTRFIBGLAS does not exist: what emits it is inert",
                 "particle class d_WH_DCTRSIGN1 does not exist: what emits it is inert",
-                "particle class env_rat_p02: action AttractGravity is not implemented; skipped",
-                "particle class glass_shard: action RotateZ is not implemented; skipped",
             },
-            [2] = new[]
-            {
-                "particle class env_steam3_p01: action MoveDrift is not implemented; skipped",
-                "particle class glass_shard: action RotateZ is not implemented; skipped",
-            },
+            [2] = Array.Empty<string>(),
         };
         foreach (int number in new[] { 1, 2 })
             foreach (var (set, world, data) in Worlds(number, start: false))

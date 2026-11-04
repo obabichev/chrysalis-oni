@@ -329,8 +329,22 @@ Running the rules against the data made these choices necessary; they are our ru
   name uses that impact (and its modifier) for hits that land and do not kill, and for blocked HalfDamage hits (§1);
   the material from the **victim's** CBPM by the touched bone; the modifier from the part's damage (< 10 Light, ≥ 10
   Medium, ≥ 15 Heavy, the AI noise's split). A throw's killing damage plays `Self_Damage_Killed` at the victim's
-  pelvis. That a killing blow takes the killed impact over the attack's named one is ours: the data cannot say. The
-  0.15 s mesh tint of milestone 4 stays on top (ours).
+  pelvis, any other throw damage `Self_Damage` there (the same health flash, no sound; ours by analogy: the data lists
+  the entry, and without the old mesh tint a throw would show nothing). That a killing blow takes the killed impact over the attack's named one is ours: the data cannot say. The
+  mesh tint of milestone 4 (ours, not Oni's) is gone since playtest 6: hits show only as these particles.
+- **R-HealthFlash (playtest 6; the training's hit-flash lesson, level 1).** A hit's flash tells the target's state: blue
+  is a block; every other flash runs from green (healthy) to red (critical); the last one, on a kill, is its own. **From
+  the data [D, L]:** `Punch_Hit`, `Kick_Hit`, `Head_Hit`, `Melee` and `Self_Damage` on Character spawn `h2h_flash_e01`, a
+  UseSpecialTint class whose Tint is its colour variable `tint`; its emitter of 20 `h2h_flash_p03` shards (RotatedSprite,
+  burst at speed 100, 0.25 s) has InheritTint, so they carry the tint; the class's ball, streaks and points keep their
+  fixed colours. The tint is the ONGS health ramp (hud.md §1.1) at the victim's health / maximum **after** the hit
+  (over-health stays at the ramp's green). `h2h_block_e01` and `h2h_ko_e01` take no tint to their children: blue, and a
+  fixed red flash. **Inferred [R], the data being silent:** the gun impacts (`hitfle/hitarm/hitshi_e01`) and the named
+  impacts (`h2h_konflash_e01`, four of Konoko's moves) have fixed colours, so a hit through them that took health and did
+  not kill also spawns `h2h_flash_e01` at the hit point in the ramp's colour (a blast: at the nearest bone; shots at most
+  once per victim per 12 ticks); a shot that kills also spawns `h2h_ko_e01`. A shot that took no health (a shield,
+  `chr_weapon_immune`) shows only its own flash. Original-vs-modern: without the inferred part gunshots would keep a
+  fixed flash and tell nothing. `HealthFlash` in `MeleeEffects.cs`; pinned by `MeleeEffectsRealDataTests`.
 - **R-AnimParticles (D6a).** While the main animation's frame is inside a TRAM particle's range, the class's ONCP
   particle of that name sits on the bone (placed every tick, oriented by the bone without the body scale); it is
   created with its Start event at the range's first frame and sent Stop and removed when the range, the animation

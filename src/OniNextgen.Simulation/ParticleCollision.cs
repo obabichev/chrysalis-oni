@@ -75,7 +75,7 @@ public static class ParticleCollision
                 : Vector3.DistanceSquared(from, to) > 1e-10f ? Vector3.Normalize(from - to) : Vector3.UnitY;
             var materials = b.Victim.Setup.Shooter.BodyMaterials;
             p.Position = point - p.Offset;
-            p.LastHit = new ParticleHit(point, normal, b.Bone < materials.Count ? materials[b.Bone] : ImpactData.DefaultMaterial,
+            p.LastHit = new ParticleHit(point, normal, b.Victim.ImpactMaterial(b.Bone < materials.Count ? materials[b.Bone] : ImpactData.DefaultMaterial),
                 b.Victim, b.Bone);
             (p.Struck ??= new List<Fighter>()).Add(b.Victim);
             Raise(w, p, ParticleEvent.HitCharacter);
@@ -152,6 +152,14 @@ public static class ParticleCollision
         foreach (var e in w.Library.ImpactParticles(impact, material, modifier))
         {
             if (w.Library.Find(e.ClassName) is not { } cls) continue;
+            if (cls.Display == ParticleDisplayType.Decal)
+            {
+                // R-ImpactDecal: lies on the surface that was hit whatever the entry's Orientation and Location (all are
+                // 0 and 4, but w7_scc's on Unbreak_Glass); nothing to lie on without a wall hit or on a character.
+                if (p.LastHit is { Victim: null } wall)
+                    w.CreateImpactDecal(cls, point, ParticleMath.Frame(normal, Vector3.UnitY), p, wall.Piece);
+                continue;
+            }
             var position = e.Location == 1 ? point + normal * e.Offset : point;
             w.Create(cls, position, Orient(e.Orientation, p, normal), Vector3.Zero, cls.HasDamageOwner ? p.Owner : null,
                 null, slot: false, parent: p);

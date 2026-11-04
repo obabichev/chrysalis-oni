@@ -64,7 +64,7 @@ public class CheckpointTests
         var player = world.Player!;
         player.Arm(new Weapon(WeaponClasses.Pistol(), 7));
         (player.Inventory.Clips, player.Inventory.Cells, player.Inventory.Hypos, player.Inventory.Shields, player.Inventory.Cloaks, player.Inventory.Lsi) =
-            (2, 1, 4, 1, 1, true);
+            (2, 1, 4, 1, 100, true);
         player.SetHealth(player.MaxHealth / 2);
         player.Inventory.Hypos++;
         Assert.True(player.UseHypo());
@@ -77,8 +77,9 @@ public class CheckpointTests
         Run(world, 1);
         var saved = store.Get(1, 3)!;
         int healthNow = player.Health + player.PendingHypo;
-        Assert.Equal(new Checkpoint(1, 3, player.Position, facing, healthNow, player.MaxHealth, player.PendingHypo, 2, 1, 4, 1, 1, true, 0,
+        Assert.Equal(new Checkpoint(1, 3, player.Position, facing, healthNow, player.MaxHealth, player.PendingHypo, 2, 1, 4, 1, saved.Cloaks, true, 0,
             new[] { new WeaponSlot("pistol", 7) }, false), saved);
+        Assert.InRange(saved.Cloaks, 90, 99);   // the cloak's ticks run
         Assert.Equal(3, store.Latest(1));
         Assert.Equal(3, world.Variables["save_point"].Int);
         Assert.Equal(saved, world.Flow.Continue);
@@ -405,5 +406,56 @@ public class CheckpointTests
         Assert.Equal(6, LevelOrder.Next(4));
         Assert.Equal(18, LevelOrder.Next(14));
         Assert.Null(LevelOrder.Next(19));
+    }
+
+    private static LevelWorld GunRetryLevel(ICheckpointStore store, int savePoint)
+    {
+        var world = LevelWorlds.World(MeleeSamples.Gang(3, before: "if (save_point eq 1)\n{\nrestore_game\n}\n",
+                after: "if (save_point eq 0)\n{\nsleep 200\nsave_game 1 autosave\n}\n", armory: MeleeSamples.ArmedPistols, sounds: Sounds(),
+                gameSounds: GameSounds(), text: Text(), weapon: "pistol"),
+            new LevelWorldOptions { SavePoint = savePoint, Checkpoints = store });
+        world.Start();
+        return world;
+    }
+
+    [Fact]
+    public void Retry_mid_firefight_equals_a_fresh_load_at_that_save_point()
+    {
+        // Review Focus 1 (5b-4): the level saves while three armed guards shoot Konoko (bursts in flight, shot groups and
+        // charge stops drawn); a retry and a fresh load from a copy of the store stay hash-equal tick for tick (the hash
+        // covers every gun body, gun search and dodge).
+        var store = new JsonCheckpointStore();
+        var first = GunRetryLevel(store, 0);
+        for (int i = 0; i < 300 && store.Latest(1) != 1; i++) first.Step();
+        Assert.Equal(1, store.Latest(1));
+        Assert.Contains(first.Ai.Ais, a => a.Brain.Gun.Pulls > 0);
+        var retry = GunRetryLevel(store, 1);
+        var fresh = GunRetryLevel(JsonCheckpointStore.Parse(store.ToJson()), 1);
+        Assert.Equal(fresh.StateHash(), retry.StateHash());
+        for (int i = 0; i < 600; i++)
+        {
+            first.Step();
+            retry.Step();
+            fresh.Step();
+            Assert.Equal(fresh.StateHash(), retry.StateHash());
+        }
+        Assert.Contains(retry.Ai.Ais, a => a.Brain.Gun.Pulls > 0);
+        Assert.Equal(0, retry.Log.Errors);
+    }
+
+    [Fact]
+    public void Two_runs_of_a_firefight_hash_alike_and_the_hash_sees_the_gun_state()
+    {
+        var a = GunRetryLevel(new JsonCheckpointStore(), 0);
+        var b = GunRetryLevel(new JsonCheckpointStore(), 0);
+        for (int i = 0; i < 400; i++)
+        {
+            a.Step();
+            b.Step();
+            Assert.Equal(a.StateHash(), b.StateHash());
+        }
+        var brain = a.Ai.Ais.First().Brain;
+        brain.Gun.WildShotDue = !brain.Gun.WildShotDue;   // a gun body's state alone changes the hash
+        Assert.NotEqual(a.StateHash(), b.StateHash());
     }
 }

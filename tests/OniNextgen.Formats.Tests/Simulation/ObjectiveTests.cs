@@ -96,6 +96,25 @@ public class ObjectiveTests
     }
 
     [Fact]
+    public void A_new_compass_target_plays_the_compass_sound_but_not_a_close_one_or_in_a_cutscene()
+    {
+        var flags = new[]
+        {
+            new FlagObject(1, new Vector3(100, 0, 50), Vector3.Zero, 0, 7, ""),
+            new FlagObject(2, new Vector3(105, 0, 50), Vector3.Zero, 0, 8, ""),
+        };
+        var (world, _) = TextStateTests.World("target_set(7, 30.0)\ntarget_set(8, 5.0)", objects: LevelWorlds.Objects(flags: flags));
+        world.Start();
+        Assert.Equal(new[] { "compass 0" }, Impulses(world, 0));
+
+        var (quiet, _) = TextStateTests.World("target_set(7, 30.0)", objects: LevelWorlds.Objects(flags: flags));
+        quiet.Letterbox = true;
+        quiet.Start();
+        Assert.Empty(Impulses(quiet, 0));
+        Assert.NotNull(quiet.Text.Target);
+    }
+
+    [Fact]
     public void Ui_elements_show_and_flash_by_name()
     {
         var (world, _) = TextStateTests.World("ui_show_element left 0\nui_flash_element compass 1\nui_flash_element all 1\n" +

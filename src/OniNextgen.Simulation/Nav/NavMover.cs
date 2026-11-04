@@ -88,9 +88,12 @@ public sealed class NavMover
 
     public NavMover(LevelWorld world, Fighter self)
     {
+        _ground = new MeleeGround(world.Combat.Level, world.Nav);
         _world = world;
         _self = self;
     }
+
+    private readonly MeleeGround _ground;
 
     public NavMoveState State { get; private set; }
     public NavRoute? Route { get; private set; }
@@ -454,6 +457,7 @@ public sealed class NavMover
         _goal = goal;
         var plan = nav.Planner.Plan(_self.Position, goal, _self, nav.RoomOf(_self));
         Plans++;
+        nav.CountPlan(_self);
         if (plan.Failure is NavFailure.StartOutside or NavFailure.NoNavigation)
         {
             Route = null;
@@ -527,7 +531,21 @@ public sealed class NavMover
         return Vector2.Distance(ground, a + d * t);
     }
 
-    private MovementIntent Straight(Vector3 goal, bool walk, bool crouch) => Go(new Vector2(goal.X, goal.Z) - _self.Ground, walk, crouch);
+    /// <summary>
+    /// The straight walk of a character off the grid (<see cref="NavFailure.StartOutside"/>): to rejoin the graph, it stops
+    /// at a ledge rather than walk off it (the grids that mark drops do not reach it here; the fight sweep saw gunmen run off
+    /// balconies toward her). A level without navigation walks straight as ever, with no ground to ask.
+    /// </summary>
+    private MovementIntent Straight(Vector3 goal, bool walk, bool crouch)
+    {
+        var to = new Vector2(goal.X, goal.Z) - _self.Ground;
+        if (_world.Nav.Available && to.LengthSquared() > 1e-6f)
+        {
+            var step = Vector2.Normalize(to) * GunAi.StepProbe;
+            if (!_ground.Walkable(_self, _self.Position, _self.Position + new Vector3(step.X, 0, step.Y))) return Stand();
+        }
+        return Go(to, walk, crouch);
+    }
 
     private MovementIntent Go(Vector2 to, bool walk, bool crouch)
     {

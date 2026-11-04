@@ -21,15 +21,15 @@ public class CommandStubTests
         Assert.All(names, n => Assert.True(world.Commands.Contains(n), n));
         Assert.Equal(new[]
             {
-                "ai2_allpassive", "ai2_attack", "ai2_doalarm", "ai2_dopath", "ai2_followme", "ai2_forget", "ai2_idle",
+                "ai2_allpassive", "ai2_attack", "ai2_barabbas_retrievegun", "ai2_doalarm", "ai2_dopath", "ai2_followme", "ai2_forget", "ai2_idle",
                 "ai2_kill", "ai2_lookatchar", "ai2_lookatme", "ai2_makeaware", "ai2_makeblind", "ai2_makedeaf",
                 "ai2_makeignoreplayer", "ai2_movetoflag", "ai2_neutralbehavior", "ai2_passive", "ai2_setalert",
                 "ai2_setjobstate", "ai2_setmovementmode", "ai2_spawn", "ai2_takecontrol", "ai2_tripalarm", "begin_cutscene",
-                "chr_animate", "chr_animate_block", "chr_changeteam", "chr_create", "chr_death_lock", "chr_delete",
+                "chr_animate", "chr_animate_block", "chr_boss_shield", "chr_changeteam", "chr_create", "chr_death_lock", "chr_delete",
                 "chr_envanim", "chr_envanim_block", "chr_envanim_stop", "chr_facetoflag", "chr_focus", "chr_forceholster",
                 "chr_full_health", "chr_giveweapon", "chr_has_empty_weapon", "chr_has_lsi", "chr_inv_reset",
                 "chr_invincible", "chr_is_player", "chr_lock_active", "chr_neutral", "chr_nocollision", "chr_poison",
-                "chr_set_health", "chr_talk", "chr_teleport", "chr_unstoppable", "chr_wait_animation", "chr_wait_animstate",
+                "chr_set_health", "chr_super", "chr_talk", "chr_teleport", "chr_unstoppable", "chr_wait_animation", "chr_wait_animstate",
                 "chr_wait_animtype", "chr_wait_health", "chr_weapon_immune", "cinematic_start", "cinematic_stop", "cm_anim",
                 "cm_anim_block", "cm_detach", "cm_interpolate", "cm_interpolate_block", "cm_orbit", "cm_reset",
                 "cm_wait", "console_activate", "console_deactivate", "console_reset", "cutscene_sync", "did_kill_griffen", "dmsg",
@@ -42,7 +42,7 @@ public class CommandStubTests
                 "sound_dialog_play_interrupt", "sound_impulse_play", "sound_music_start", "sound_music_stop",
                 "sound_music_volume", "splash_screen", "target_set", "text_console", "timer_start", "timer_stop",
                 "trig_activate", "trig_deactivate", "trig_hide", "trig_reset", "trig_show", "trig_speed",
-                "trigvolume_corpse", "trigvolume_count", "trigvolume_enable", "trigvolume_kill", "trigvolume_reset",
+                "trigvolume_corpse", "trigvolume_count", "trigvolume_enable", "trigvolume_kill", "trigvolume_reset", "turret_deactivate",
                 "ui_flash_element", "ui_show_element", "weapon_spawn", "win",
             },
             names.Where(n => world.Commands.Find(n)!.Kind == CommandKind.Implemented).Order(StringComparer.Ordinal));

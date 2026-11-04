@@ -1,0 +1,55 @@
+# The pause screen's pages (demo D7): our own step file for scripts/menu-check.sh. A new game starts, the pause menu opens
+# and each page opens from its button; the tabs cycle with the tab commands (the keys' and the pad's), Back returns to
+# the pause menu with its focus, and the game goes on. Level 1 starts with nothing carried, so the rows are not expected.
+expect screen main
+choose new_game
+expect screen slots
+choose slot0
+expect screen new-game
+choose normal
+expect play 1 0 normal
+wait 30
+pause
+expect screen pause
+choose items
+expect screen pause-items
+press next_tab
+expect screen pause-weapons
+press next_tab
+expect screen pause-diary
+press next_tab
+expect screen help
+press next_tab
+expect screen pause-items
+press previous_tab
+expect screen help
+press previous_tab
+expect screen pause-diary
+press back
+expect screen pause
+expect focus items
+choose weapons
+expect screen pause-weapons
+choose back
+expect screen pause
+choose diary
+expect screen pause-diary
+press down
+press up
+press left
+press right
+press back
+expect screen pause
+choose help
+expect screen help
+expect focus back
+press accept
+expect screen pause
+expect focus help
+choose resume
+wait 5
+pause
+expect screen pause
+choose quit
+choose yes
+expect screen main

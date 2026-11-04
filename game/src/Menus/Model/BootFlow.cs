@@ -35,9 +35,12 @@ public static class BootFlow
     /// <summary>
     /// The developer tools (the debug overlay, Main's developer keys F1–F9 and 1–4, F11's AI overlay, Shift+F9's
     /// navigation grid) are on outside the menus (<c>--dev</c>, <c>--level</c>, every batch check, as before milestone 6)
-    /// and in a game from the menus only with the Developer tools setting (<c>[dev] developer_tools</c>, off by default).
+    /// and in a game from the menus only with the Developer tools setting (<c>[dev] developer_tools</c>, on by default for now).
     /// </summary>
     public static bool DeveloperTools(bool menuGame, bool setting) => !menuGame || setting;
+
+    /// <summary>The Developer tools setting's default: on for now (the user's decision: testers keep the tools).</summary>
+    public const bool DeveloperToolsDefault = true;
 
     /// <summary>
     /// Where a level that fails to load or start goes (after a short message): a game from the menus ends at the main

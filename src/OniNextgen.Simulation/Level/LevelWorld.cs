@@ -184,6 +184,7 @@ public sealed class LevelWorld
         Add(Overrides = new CharacterOverrides(this));
         Add(new TriggerVolumes(this));
         Add(new LaserTriggers(this));
+        Add(Turrets = new Turrets(this));
         // The use key's systems step in the Objects phase in this order: a use started by the key slides from the next tick.
         Add(Consoles = new Consoles(this));
         Add(Neutrals = new NeutralTalk(this));
@@ -198,6 +199,8 @@ public sealed class LevelWorld
     }
 
     public LevelData Data { get; }
+
+    public Turrets Turrets { get; }
     public LevelWorldOptions Options { get; }
 
     /// <summary>
@@ -428,6 +431,7 @@ public sealed class LevelWorld
     /// <summary>R-LevelOrder: one tick (nothing while a modal screen is open, unless modals are dismissed automatically).</summary>
     public void Step()
     {
+        long began = Stepped is null ? 0 : global::System.Diagnostics.Stopwatch.GetTimestamp();
         if (Modal is not null)
         {
             if (!Options.AutoDismissModals) return;
@@ -457,7 +461,11 @@ public sealed class LevelWorld
         StepFog();
         Run(LevelPhase.Presentation);
         Tick++;
+        Stepped?.Invoke(global::System.Diagnostics.Stopwatch.GetTimestamp() - began);
     }
+
+    /// <summary>After every tick, with what it cost (<see cref="System.Diagnostics.Stopwatch"/> ticks): the fight sweep's eyes. Never changes the world.</summary>
+    public Action<long>? Stepped { get; set; }
 
     /// <summary>
     /// R-SKIP-RUN: while a skip runs (<see cref="Simulation.Cutscene.RequestSkip"/>) and <paramref name="budgetLeft"/> says
@@ -512,8 +520,7 @@ public sealed class LevelWorld
     /// <summary>
     /// Runs an object's event list (doors, consoles, laser triggers; level-objects.md §3.2) in order for
     /// <paramref name="who"/>: a Script event starts its function (<see cref="RunEvent"/>); the other types go to the
-    /// handlers systems registered with <see cref="OnObjectEvent"/> (none yet: nothing happens, as for the turret
-    /// events of 5b).
+    /// handlers systems registered with <see cref="OnObjectEvent"/>.
     /// </summary>
     public void RunEvents(IEnumerable<ObjectEvent> events, Fighter? who, string origin)
     {
@@ -560,6 +567,8 @@ public sealed class LevelWorld
             h.Add(f.Team);
             h.Add(f.Health);
             h.Add(f.PendingHypo);
+            h.Add(f.Inventory.Shields);
+            h.Add(f.Inventory.Cloaks);
             h.Add(f.Position);
             h.Add(f.Facing);
             h.Add(f.Controller.Animation.Name);

@@ -68,7 +68,7 @@ Offsets include the 8-byte instance header. Verified against OniSplit's XML for 
 | 0x80 / 0x100 | StunSwitcher / KnockdownSwitcher | w6 / w4 | AI goes to melee on a stunned / knocked-down target for the fight timer [W] |
 | 0x200 | Explosive | w5 w11 | |
 | 0x400 | SecondaryFire | w11 | fire2 enabled |
-| 0x800 | BarabbasWeapon | w11 | no reload; `ai2_barabbas_retrievegun` [W] |
+| 0x800 | BarabbasWeapon | w11 | no reload; `ai2_barabbas_retrievegun` [W]; AI search skips it (ai.md §4.6) |
 | 0x1000 | Heavy | w11 | no run, jump or creep [W] |
 | 0x2000 | AutoRelease | w11 | |
 | 0x4000 | HasReleaseDelay | w1 w2 | use 0x0D0 |
@@ -301,7 +301,7 @@ disarm a ninja: R-DisarmHand.
   weapons have rotation (0, 0, 0) and flags 0, except one w5_sbg in level 10 (flags 1 = locked, editor-only).
 - **PWRU** (40 bytes): header + 0x24 four ASCII bytes in reading order (unlike the reversed object tags):
   `AMMB` ballistic clip (OniSplit `Ammo`, red), `AMME` energy cell (`EnergyCell`, green), `HYPO`, `SHLD` force shield,
-  `INVI` phase cloak, `ALSI` LSI [W].
+  `INVI` phase cloak (both act when taken, hud.md §8), `ALSI` LSI [W].
 - **Power-up look** (playtest 1) [D, L]: the PWRU names no geometry; the game settings `ONGSgame_settings` (level0)
   hold, per kind in the order above plus one unused slot, the model (0xA0, 7 × char[128]: `powerup_ammo`, `_cell`,
   `_hypo`, `_shield`, `_invis`, `_lsi`; level0 has all but `M3GMpowerup_lsi`, which is in level 1's file; the original looks the names up among all loaded instances), a glow texture (0x420, 7 × char[128]:
@@ -542,7 +542,7 @@ inaccuracy 1.5, delay 15–45; elite_easy_1 inaccuracy 1.3 / 3.5; tanker_easy_1 
 - **R-ShotReaction.** A particle hit with a light damage type plays the class's HitOverlay (random, weight) on top of
   the current animation, with no hit stun; heavier types map to Stun, Knockdown or Blownup via `combat.md` §4.2 (exact
   mapping from the particle survey).
-- **R-AIWeapon.** The armed sparring brain keeps distance in [MinShootingDistance/2, MaxShootingDistance or ∞], aims
+- **R-AIWeapon.** Moved into `GunAi` in 5b-4, unchanged; scripted AIs add the line of fire, the wild shot and the difficulty factor (ai.md §4.1). The armed sparring brain keeps distance in [MinShootingDistance/2, MaxShootingDistance or ∞], aims
   with prediction (PredictionSpeed / ProjectileSpeed) plus error from the class's AIWeaponSkill and the weapon's
   fire spread, waits Min–MaxShotDelay between trigger pulls, reloads when empty, and switches to melee inside the min
   distance or (Stun/KnockdownSwitcher) for FightTimer ticks on a stunned/knocked-down target.

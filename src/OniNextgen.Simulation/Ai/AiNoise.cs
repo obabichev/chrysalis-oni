@@ -6,7 +6,7 @@ using T = OniNextgen.Formats.Templates.AnimationType;
 namespace OniNextgen.Simulation;
 
 /// <summary>What made an AI noise (R-Hearing, ai.md §2.2).</summary>
-public enum AiNoiseSource { Footstep, Landing, CrouchOrSlide, Taunt, MeleeHit, Throw, Gunfire, Impact, Shout, Door, Script }
+public enum AiNoiseSource { Footstep, Landing, CrouchOrSlide, Taunt, MeleeHit, Throw, Gunfire, Impact, Shout, Door, Script, Projectile }
 
 /// <summary>
 /// A noise the AIs may hear (R-Hearing): its type, where it was made, its radius (the distance at which a hearer of

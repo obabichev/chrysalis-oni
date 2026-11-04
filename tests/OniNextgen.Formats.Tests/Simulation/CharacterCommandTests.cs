@@ -95,13 +95,13 @@ public class CharacterCommandTests
         world.Scripts.Execute("give_powerup hypo 9");
         world.Scripts.Execute("give_powerup lsi");
         world.Scripts.Execute("give_powerup shield");
-        Assert.Equal((1, 9, true, 1), (inv.Clips, inv.Hypos, inv.Lsi, inv.Shields));
+        Assert.Equal((1, 9, true, Inventory.FullShield), (inv.Clips, inv.Hypos, inv.Lsi, inv.Shields));
         world.Scripts.Execute("give_powerup cell 2 1");   // character 1: the thug
         Assert.Equal(2, Get(world, "thug").Inventory.Cells);
         world.Scripts.Execute("give_powerup cookie");
         Assert.Equal(0, world.Log.Errors);
         world.Scripts.Execute("chr_givepowerup thug invis");
-        Assert.Equal(1, Get(world, "thug").Inventory.Cloaks);
+        Assert.Equal(Inventory.FullCloak, Get(world, "thug").Inventory.Cloaks);
     }
 
     [Fact]

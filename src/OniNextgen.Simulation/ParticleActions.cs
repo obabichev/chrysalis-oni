@@ -65,6 +65,12 @@ internal static class ParticleActions
                 if (p.Class.Data.Variables[a.Out(0)].Type == ParticleVariableType.Color) p.Colors[a.Out(0)] = a.In(0).ReadColor(p, w.Random);
                 else p.Floats[a.Out(0)] = Read(w, p, a, 0);
                 break;
+            case A.SuperParticle:
+                // R-SuperParticle: the variable follows the Daodan amount of the character it comes from.
+                if (a.Out(0) >= 0)
+                    SetFloat(p, a.Out(0), Math.Clamp(Read(w, p, a, 0) + Read(w, p, a, 1) * ((p.Shooter ?? p.Owner)?.SuperAmount ?? 0),
+                        Read(w, p, a, 2), Read(w, p, a, 3)));
+                break;
             case A.RecalculateAll:
                 w.InitialiseVariables(p);
                 break;
@@ -136,11 +142,11 @@ internal static class ParticleActions
                     environment.Damage(hitPiece, wallHit.Point, p.Velocity);
                 break;
             case A.GlassCharge:
-                // BlastVelocity (read for the draw order), Radius: every breakable pane within the radius shatters.
+                // Every breakable pane within Radius shatters: blown away from the particle at BlastVelocity, as if shot at 0.
                 if (w.Environment is { } charged)
                 {
-                    Read(w, p, a, 0);
-                    charged.Blast(p.Position + p.Offset, Read(w, p, a, 1));
+                    float blastVelocity = Read(w, p, a, 0);
+                    charged.Blast(p.Position + p.Offset, Read(w, p, a, 1), blastVelocity);
                 }
                 break;
 
@@ -190,12 +196,57 @@ internal static class ParticleActions
                 p.Offset += p.Swirl;
                 break;
             }
-            case A.RotateX or A.RotateY:
+            case A.MoveDrift:
+            {
+                // R-Drift: Acceleration along (DirX, DirY, DirZ) (Space 0 local, 1 world) up to MaxSpeed (0: no limit);
+                // SidewaysDecay damps the motion across it like MoveResistance.
+                var drift = new Vector3(Read(w, p, a, 3), Read(w, p, a, 4), Read(w, p, a, 5));
+                if (p.Stopped || drift.LengthSquared() < 1e-12f) break;
+                float acceleration = Read(w, p, a, 0), maximum = Read(w, p, a, 1), decay = Read(w, p, a, 2);
+                drift = Vector3.Normalize(drift);
+                if (Read(w, p, a, 6) == 0) drift = Vector3.Transform(drift, p.Orientation);
+                float along = Vector3.Dot(p.Velocity, drift);
+                var across = p.Velocity - along * drift;
+                along = maximum > 0 ? MathF.Max(along, MathF.Min(along + acceleration, maximum)) : along + acceleration;
+                p.Velocity = along * drift + across * MathF.Max(0, 1 - decay);
+                break;
+            }
+            case A.SpiralTangent:
+            {
+                // R-SpiralTangent: Theta (degrees, a variable given as an input) advances by RotateSpeed; the particle is pushed
+                // sideways Radius units per second along that point of the circle around its travel (it really moves, unlike
+                // MoveSpiral's offset).
+                float theta = Read(w, p, a, 0) + Read(w, p, a, 2), push = Read(w, p, a, 1);
+                a.In(0).WriteFloat(p, theta);
+                if (p.Stopped) break;
+                float t = theta * MathF.PI / 180f;
+                p.Position += push * (MathF.Cos(t) * Vector3.Transform(Vector3.UnitX, p.Orientation) + MathF.Sin(t) * p.Up);
+                break;
+            }
+            case A.KillBeyondPoint:
+            {
+                // Direction 0 +X, 1 -X, 2 +Y, 3 -Y, 4 +Z, 5 -Z: dies once its coordinate passes Value that way (env_snow_p01).
+                int direction = Index(w, p, a, 0);
+                float value = Read(w, p, a, 1), at = p.Position.X;
+                if (direction / 2 == 1) at = p.Position.Y;
+                else if (direction / 2 == 2) at = p.Position.Z;
+                if (direction % 2 == 0 ? at > value : at < value) w.Kill(p, raiseDie: true);
+                break;
+            }
+            case A.SetTextureTick:
+                // No particle texture animates yet (particles.md §8): the tick is kept, nothing draws it.
+                p.TextureTick = Read(w, p, a, 0);
+                break;
+            case A.AttractGravity:
+                ParticleAttractors.Gravity(p, Read(w, p, a, 0), Read(w, p, a, 1), Read(w, p, a, 2) != 0);
+                break;
+
+            case A.RotateX or A.RotateY or A.RotateZ:
             {
                 // Spin about the local (Space 0) or world (Space 1) axis by Rate per tick; RotateVelocity turns the velocity too.
                 bool world = Read(w, p, a, 0) != 0, turnVelocity = Read(w, p, a, 2) != 0;
                 float rate = Read(w, p, a, 1);
-                var axis = a.Type == A.RotateX ? Vector3.UnitX : Vector3.UnitY;
+                var axis = a.Type == A.RotateX ? Vector3.UnitX : a.Type == A.RotateY ? Vector3.UnitY : Vector3.UnitZ;
                 var worldAxis = world ? axis : Vector3.Transform(axis, p.Orientation);
                 var turn = Quaternion.CreateFromAxisAngle(worldAxis, rate);
                 p.Orientation = Quaternion.Normalize(turn * p.Orientation);
@@ -406,6 +457,23 @@ internal static class ParticleAttractors
         float distance = to.Length();
         if (distance < 1e-6f) return;
         p.Velocity += to / distance * Math.Clamp(rate * (distance - desired), -max, max);
+    }
+
+    /// <summary>
+    /// R-AttractGravity (approximate): the velocity gains <paramref name="gravity"/> / distance² per tick toward the
+    /// attractor's chest (a negative gravity repels: <c>env_rat_p02</c> scatters from characters), the amount at most
+    /// |<paramref name="max"/>| when that is not 0; <paramref name="horizontal"/> ignores the difference in height.
+    /// </summary>
+    public static void Gravity(Particle p, float gravity, float max, bool horizontal)
+    {
+        if (p.Attractor is not { Alive: true } target || p.Stopped) return;
+        var to = AimPoint(target) - (p.Position + p.Offset);
+        if (horizontal) to.Y = 0;
+        float squared = to.LengthSquared();
+        if (squared < 1e-6f) return;
+        float pull = gravity / squared;
+        if (max != 0) pull = Math.Clamp(pull, -MathF.Abs(max), MathF.Abs(max));
+        p.Velocity += to / MathF.Sqrt(squared) * pull;
     }
 
     /// <summary>

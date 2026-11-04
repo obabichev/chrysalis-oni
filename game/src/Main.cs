@@ -46,6 +46,10 @@ public partial class Main : Node3D
     private readonly ViewerArgs _args = ViewerArgs.Parse(OS.GetCmdlineUserArgs());
     private readonly Bookmarks _bookmarks = new();
     private GameData? _data;
+    private const int MenuOverPlayTick = 30;
+    private PauseBook? _pauseBook;
+    private GameData? _pauseBookData;
+    private System.Text.Encoding? _pauseBookEncoding;
     // The data set's weapons, particle classes and impact tables with their Godot assets: loaded with the first Play.
     private WeaponAssets? _weapons;
     private LevelPicker _picker = null!;
@@ -101,6 +105,9 @@ public partial class Main : Node3D
 
     /// <summary>A playthrough's wall-clock allowance on top of <see cref="BatchTimeoutSeconds"/> (it plays whole levels).</summary>
     private const double PlaythroughTimeoutSeconds = 1800;
+
+    /// <summary>A fight sweep's allowance on top of that (it lets every fight of a level run, on a shared machine).</summary>
+    private const double FightsTimeoutSeconds = 7200;
 
     // --menu-input (milestone 6 Task 11): the scripted menu run, the step it is on, the steps passed, the frames the
     // current step has waited, the save point its play step waits for, and its failure.
@@ -507,7 +514,7 @@ public partial class Main : Node3D
             foreach (var issue in level.Issues.Concat(characters.Issues)) GD.PushWarning(issue.Message);
             _overlay.SetLevel(level, totalMs);
             if (_args.ExitAfterLoad) GetTree().Quit(issues == 0 ? 0 : 3);
-            else if (_args.ScriptedPlay || _args.Playthrough is not null || _args.Drive is not null) { }   // the screenshot or the check follows when the run ends
+            else if (_args.ScriptedPlay || _args.Playthrough is not null || _args.Drive is not null || _args.Fights is not null) { }   // the screenshot or the check follows when the run ends
             else if (_args.Screenshot is not null) _screenshotCountdown = _args.SettleFrames; // let rendering settle first
         }
         catch (Exception ex)
@@ -632,6 +639,17 @@ public partial class Main : Node3D
             _playthrough = Playthrough.Parse("stage drive\ndrive");
             _playthrough.DataSet = data.Edition == DataEdition.AnniversaryEdition ? "ae" : "vanilla";
         }
+        if (fromArgs && _args.Fights is { } fightsPoint)
+        {
+            // The fight sweep: a save point as the harness makes it, the whole level from the start, a stretch from later points.
+            savePoint = fightsPoint;
+            if (savePoint > 0 && ActiveCheckpoints.Get(data.Number, savePoint) is null
+                && ObjectiveDriver.SaveContinue(data, savePoint) is { } saved)
+                ActiveCheckpoints.Put(saved);
+            int limit = savePoint == 0 ? 90000 : 15000;
+            _playthrough = Playthrough.Parse($"stage fights\nfights {limit}{(_args.FightsStand is { } stand ? $" {stand}" : "")}");
+            _playthrough.DataSet = data.Edition == DataEdition.AnniversaryEdition ? "ae" : "vanilla";
+        }
         InputScript? script = null;
         if (_args.ScriptedPlay && fromArgs)
         {
@@ -671,6 +689,8 @@ public partial class Main : Node3D
                 ScriptCheck.IsModLevel(data.Edition, data.Number));
         if (_args.Aggression is { } aggression) _play.Roster.SetAggression(aggression);
         if (_args.Passive) _play.Roster.SetPassive(true);
+        _play.PartnerHealthPercent = fromArgs ? _args.PartnerHealth : null;
+        _play.ImpactStormRate = fromArgs ? _args.ImpactStorm : 0;
         if (fromArgs && _args.Duel is { } duel) _play.StartDuel(duel);
         if (fromArgs && _args.DuelAi is { } duelAi) _play.StartDuel(duelAi, ai: true);
         if (fromArgs && _args.LayOutWeapons) _play.LayOutWeaponsWhenPlaced();
@@ -681,7 +701,7 @@ public partial class Main : Node3D
                 Fail("--range needs --weapon=NAME");
                 return;
             }
-            _play.StartRange(range, weapon, _args.PartnerWeapon, _args.Partners);
+            _play.StartRange(range, weapon, _args.PartnerWeapon, _args.Partners, _args.RangeAiCombat);
         }
         _play.Playthrough = _playthrough;
         _play.ScriptedLook = fromArgs && _args.Look is [var lookX, var lookY] ? new Vector2(lookX, lookY) : null;
@@ -775,6 +795,7 @@ public partial class Main : Node3D
     {
         BeginSlotSession(number);
         _menuGame = true;
+        _overlay.SetHelpVisible(false);
         ApplyDeveloperTools();
         _menu.CloseAll();
         _ = LoadLevelAsync(level, play: true, savePoint);
@@ -816,6 +837,8 @@ public partial class Main : Node3D
         {
             // The harness's run: its line and what a stall found; the check script judges them (exit 0).
             foreach (var detail in driver.Details) GD.Print($"levels detail {detail}");
+            if (driver is { Sweep: { } sweep, World: { } swept })
+                foreach (var line in sweep.Lines(swept, driver)) GD.Print(line);
             _playthroughFailures = run.Failed ? new[] { run.Status } : Array.Empty<string>();
             _playthroughLine = driver.Line;
             _playthroughCountdown = DisplayServer.GetName() == "headless" ? 1 : _args.SettleFrames;
@@ -959,8 +982,8 @@ public partial class Main : Node3D
             case MenuScreenId.Training:
                 _menu.Push(TrainingPage());
                 break;
-            case MenuScreenId.Pause:
-                GD.PushWarning("--menu=pause needs --level=N --play");
+            case MenuScreenId.Pause or MenuScreenId.PauseItems or MenuScreenId.PauseWeapons or MenuScreenId.PauseDiary:
+                GD.PushWarning($"--menu={_args.Menu} needs --level=N --play");
                 break;
             case MenuScreenId.Loading:
                 // The loading screen as a level load shows it, with its bar part way (scripts/menu-shots.sh).
@@ -978,15 +1001,20 @@ public partial class Main : Node3D
     /// <summary><c>--menu=pause</c> or <c>--menu=help</c> with <c>--level=N --play</c>: that screen over the level, once it plays.</summary>
     private void OpenMenuOverPlay()
     {
-        if (_menuArgApplied || _args.Menu is not { } name || !_play.Active) return;
+        // A moment into the level: the scripts' main has run, so she holds what the pause screen's pages list.
+        if (_menuArgApplied || _args.Menu is not { } name || !_play.Active || _play.Level is { Tick: < MenuOverPlayTick }) return;
         _menuArgApplied = true;
-        if (!MenuScreenIds.TryParse(name, out var id, out int tab) || id is not (MenuScreenId.Pause or MenuScreenId.Help or MenuScreenId.Settings))
+        if (!MenuScreenIds.TryParse(name, out var id, out int tab) || id is not (MenuScreenId.Pause or MenuScreenId.Help or MenuScreenId.Settings
+                or MenuScreenId.PauseItems or MenuScreenId.PauseWeapons or MenuScreenId.PauseDiary))
         {
-            GD.PushWarning($"--menu={name}: only pause, help and settings open over Play");
+            GD.PushWarning($"--menu={name}: only pause, its pages and settings open over Play");
             return;
         }
         ShowPauseMenu();
-        if (id == MenuScreenId.Help) _menu.Push(new HelpScreen(overPlay: true, _bindings));
+        if (id == MenuScreenId.Help) _menu.Push(PauseTabs(PauseTabsScreen.HelpTab));
+        if (id == MenuScreenId.PauseItems) _menu.Push(PauseTabs(PauseTabsScreen.ItemsTab));
+        if (id == MenuScreenId.PauseWeapons) _menu.Push(PauseTabs(PauseTabsScreen.WeaponsTab));
+        if (id == MenuScreenId.PauseDiary) _menu.Push(PauseTabs(PauseTabsScreen.DiaryTab));
         if (id == MenuScreenId.Settings) _menu.Push(SettingsPage(tab, overPlay: true));
     }
 
@@ -1087,6 +1115,7 @@ public partial class Main : Node3D
         _slotStore = null;
         _memoryCheckpoints = new MemoryCheckpointStore();
         _menuGame = true;
+        _overlay.SetHelpVisible(false);
         ApplyDeveloperTools();
         _menu.CloseAll();
     }
@@ -1216,12 +1245,27 @@ public partial class Main : Node3D
             _menu.CloseAll();
             _play.Level?.Text.ShowObjective();   // as the O key: the level's own objective text
         };
-        pause.Help += () => _menu.Push(new HelpScreen(overPlay: true, _bindings));
+        pause.Items += () => _menu.Push(PauseTabs(PauseTabsScreen.ItemsTab));
+        pause.Weapons += () => _menu.Push(PauseTabs(PauseTabsScreen.WeaponsTab));
+        pause.Diary += () => _menu.Push(PauseTabs(PauseTabsScreen.DiaryTab));
+        pause.Help += () => _menu.Push(PauseTabs(PauseTabsScreen.HelpTab));
         pause.SetItemEnabled("settings", true);
         pause.Settings += () => _menu.Push(SettingsPage(0, overPlay: true));
         pause.QuitToMenu += () => _menu.Push(Confirm.Ask("pause.quit_title", "pause.quit_body", QuitToMainMenu));
         _menu.Show(pause);
         UpdatePlayFocus();   // the world, its sound and films freeze; the mouse is freed
+    }
+
+    /// <summary>The pause screen's pages on <paramref name="tab"/>, the pages read once per data set and text encoding.</summary>
+    private PauseTabsScreen PauseTabs(int tab)
+    {
+        var encoding = _play.Level?.Data.Text.Encoding ?? System.Text.Encoding.Latin1;
+        if (_pauseBook is null || _pauseBookData != _data || _pauseBookEncoding != encoding)
+        {
+            _pauseBook = _data is null ? PauseBook.Empty : PauseBook.Load(_data, encoding);
+            (_pauseBookData, _pauseBookEncoding) = (_data, encoding);
+        }
+        return new PauseTabsScreen(tab, _pauseBook, _play.Level, _bindings);
     }
 
     /// <summary>The settings screen on <paramref name="tab"/>; over a story game it shows that game's difficulty.</summary>
@@ -1338,6 +1382,7 @@ public partial class Main : Node3D
         _session = null;
         _slotStore = null;
         _menuGame = false;
+        _overlay.SetHelpVisible(true);
         _play.PauseMenuEnabled = _play.OffersQuit = false;
         ApplyDeveloperTools();
         ShowMainMenu();
@@ -1425,8 +1470,9 @@ public partial class Main : Node3D
         if (_play.Range is { } range)
         {
             bool windowed = fps is not null;
-            GD.Print($"range level {_levelNumber} '{_play.Setup?.Character.ClassName}' {_args.Weapon} vs {_args.Partners} × " +
-                     $"'{_args.Range}' {_args.PartnerWeapon ?? _args.Weapon}: {range.Summary(windowed)}");
+            string kind = _args.RangeAiCombat is null ? "range" : "range-ai";
+            GD.Print($"{kind} level {_levelNumber} '{_play.Setup?.Character.ClassName}' {_args.Weapon} vs {_args.Partners} × " +
+                     $"'{_args.Range}' {_play.RangePartnerWeapon ?? _args.PartnerWeapon ?? _args.Weapon}{range.AiCombatName}: {range.Summary(windowed)}");
             GetTree().Quit(range.Failures(windowed).Count == 0 ? 0 : 7);
             return;
         }
@@ -1641,6 +1687,10 @@ public partial class Main : Node3D
         SettingsScreen => (MenuScreenId.Settings, _menu.Navigator.Top?.Tab ?? 0),
         PauseMenu => (MenuScreenId.Pause, 0),
         HelpScreen => (MenuScreenId.Help, 0),
+        PauseTabsScreen { Tab: PauseTabsScreen.ItemsTab } => (MenuScreenId.PauseItems, 0),
+        PauseTabsScreen { Tab: PauseTabsScreen.WeaponsTab } => (MenuScreenId.PauseWeapons, 0),
+        PauseTabsScreen { Tab: PauseTabsScreen.DiaryTab } => (MenuScreenId.PauseDiary, 0),
+        PauseTabsScreen => (MenuScreenId.Help, 0),
         Confirm => (MenuScreenId.Confirm, 0),
         _ => (MenuScreenId.Test, 0),
     };
@@ -1744,7 +1794,8 @@ public partial class Main : Node3D
     {
         // Real time, not game time: with --fixed-fps a slow load would otherwise use up the budget in a few seconds.
         double timeout = BatchTimeoutSeconds + (_args.ScriptCheck ?? 0)
-                         + (_args.Playthrough is null && _args.MenuInput is null && _args.Drive is null ? 0 : PlaythroughTimeoutSeconds);
+                         + (_args.Playthrough is null && _args.MenuInput is null && _args.Drive is null && _args.Fights is null ? 0 : PlaythroughTimeoutSeconds)
+                         + (_args.Fights is null ? 0 : FightsTimeoutSeconds);
         if (_args.Batch && _batchClock.Elapsed.TotalSeconds > timeout)
         {
             GD.PushError($"batch run did not finish within {timeout} s");
@@ -1778,6 +1829,7 @@ public partial class Main : Node3D
             ReportWalkCheck();
             return;
         }
+        OpenMenuOverPlay();
         if (_screenshotCountdown < 0 || --_screenshotCountdown > 0) return;
         _screenshotCountdown = -1;
         var path = _args.Screenshot!;

@@ -29,7 +29,7 @@ public class TextStateTests
     /// <summary>The line <c>c00_01_10griffin</c> (100 ticks) and <c>nosub</c> (40, no subtitle); the objective impulses.</summary>
     internal static SoundLibrary Sounds() => SoundLibraries.Of(
         SoundLibraries.Line("c00_01_10griffin").Concat(SoundLibraries.Line("nosub"))
-            .Concat(new[] { "objective_new", "objective_prompt", "objective_complete" }
+            .Concat(new[] { "compass", "objective_new", "objective_prompt", "objective_complete" }
                 .SelectMany(n => new SoundRecord[] { SoundLibraries.Impulse(n), SoundLibraries.Group(n, n + ".aif") })),
         ("c00_01_10griffin.aif", 100), ("nosub.aif", 40));
 
@@ -40,7 +40,7 @@ public class TextStateTests
         Variants = new Dictionary<string, SoundAnimationTable>(),
         VariantParents = new Dictionary<string, string?>(),
         Classes = new Dictionary<string, OnccSounds>(),
-        Events = new GameEventSounds(Enumerable.Repeat("", 12).Concat(new[] { "objective_new", "objective_prompt", "objective_complete" })
+        Events = new GameEventSounds(Enumerable.Repeat("", 11).Concat(new[] { "compass", "objective_new", "objective_prompt", "objective_complete" })
             .Concat(Enumerable.Repeat("", 3)).ToArray(), Enumerable.Repeat("", 5).ToArray()),
         Ambients = Array.Empty<string>(),
         Impulses = Array.Empty<string>(),
