@@ -18,6 +18,7 @@
     <Compile Include="..\..\game\src\GodotPin.cs" Link="Viewer\GodotPin.cs" />
     <Compile Include="..\..\game\src\ViewerArgs.cs" Link="Viewer\ViewerArgs.cs" />
     <Compile Include="..\..\game\src\Playback.cs" Link="Viewer\Playback.cs" />
+    <Compile Include="..\..\game\src\FrameStats.cs" Link="Viewer\FrameStats.cs" />
     <Compile Include="..\..\game\src\IntroConversion.cs" Link="Viewer\IntroConversion.cs" />
     <Compile Include="..\..\game\src\FontChoice.cs" Link="Viewer\FontChoice.cs" />
     <Compile Include="..\..\game\src\Localization\StringTable.cs" Link="Localization\StringTable.cs" />

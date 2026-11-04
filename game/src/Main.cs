@@ -39,6 +39,9 @@ public partial class Main : Node3D
     /// check gets its game time on top (a window runs it in real time).
     /// </summary>
     private const double BatchTimeoutSeconds = 180;
+    private FrameStats? _frameStats;
+    private long _frameStamp = System.Diagnostics.Stopwatch.GetTimestamp();
+    private bool _frameStatsPrinted;
 
     private readonly Settings _settings;
     // The player's bindings (milestone 6 Task 9): the input map follows them; the Controls tab edits them.
@@ -1806,8 +1809,43 @@ public partial class Main : Node3D
         }
     }
 
+    /// <summary>--frame-stats: one frame's real time, with what was on screen; quits when the span has been measured.</summary>
+    private void StepFrameStats()
+    {
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        double ms = System.Diagnostics.Stopwatch.GetElapsedTime(_frameStamp, now).TotalMilliseconds;
+        _frameStamp = now;
+        if (_args.FrameStats is not { } seconds || !_play.Active || _loading.Visible) return;
+        _frameStats ??= new FrameStats(_args.SettleFrames, seconds);
+        bool done = _frameStats.Frame(new FrameSample(ms, Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000,
+            Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000, _play.World?.Particles.Particles.Count ?? 0,
+            (int)Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame)));
+        if (_frameStats.TakeWindowLine() is { } line) GD.Print(line);
+        if (done && !_frameStatsPrinted) GetTree().Quit(0);
+        if (done) PrintFrameStats();
+    }
+
+    private void PrintFrameStats()
+    {
+        if (_frameStats is null || _frameStatsPrinted) return;
+        _frameStatsPrinted = true;
+        var window = DisplayServer.GetName() == "headless" ? Vector2I.Zero : DisplayServer.WindowGetSize();
+        int screen = DisplayServer.GetName() == "headless" ? 0 : DisplayServer.WindowGetCurrentScreen();
+#if DEBUG
+        const string config = "debug";
+#else
+        const string config = "release";
+#endif
+        GD.Print($"{_frameStats.Summary()} level={_levelNumber} window={window.X}x{window.Y} scale={DisplayServer.ScreenGetScale(screen):0.0} " +
+                 $"refresh={DisplayServer.ScreenGetRefreshRate(screen):0} vsync={DisplayServer.WindowGetVsyncMode()} csharp={config} " +
+                 $"editor={OS.HasFeature("editor")} latency={System.Runtime.GCSettings.LatencyMode}");
+    }
+
+    public override void _ExitTree() => PrintFrameStats();   // a run that ends before its span has been measured
+
     public override void _Process(double delta)
     {
+        StepFrameStats();
         // Real time, not game time: with --fixed-fps a slow load would otherwise use up the budget in a few seconds.
         double timeout = BatchTimeoutSeconds + (_args.ScriptCheck ?? 0)
                          + (_args.Playthrough is null && _args.MenuInput is null && _args.Drive is null && _args.Fights is null ? 0 : PlaythroughTimeoutSeconds)

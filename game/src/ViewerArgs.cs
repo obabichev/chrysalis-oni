@@ -78,6 +78,8 @@ namespace OniNextgen.Game;
 /// (checks use a throw-away file); a batch run without it reads the user's settings but never writes them.
 /// --fights=K [--fights-stand=N] (implies --play, unattended; scripts/fights-check.sh): the fight sweep (FightSweep) plays
 /// the level from save point K, stopping to let the AIs fight her; with --fights-stand she stands, hurtable, from stop N on.
+/// --frame-stats=S (a measuring tool, unattended, with --input or --fights): after --settle frames of Play, S real seconds of
+/// frame times (FrameStats); prints "frame-stats window" lines, then the "frame-stats" line, and quits 0.
 /// --menu-input=FILE (milestone 6 Task 11; unattended, starts on the main menu): our own step file (MenuScript) drives
 /// the menus and Play; the run prints its menu line and exits 0 (every step passed) or 10 (scripts/menu-check.sh).
 /// Pure C# (no Godot types) so the tests can compile it.
@@ -93,14 +95,14 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     bool HudHelp = false, bool KeepConsolesOnly = false, bool ClassicFont = false, bool HudMirror = false, bool AiDebug = false,
     bool ShowNavGrid = false, string? Language = null, string? Menu = null, bool Dev = false, Difficulty? Difficulty = null,
     string? SaveRoot = null, int? Slot = null, bool UnlockAll = false, string? SettingsFile = null, string? MenuInput = null,
-    string? Drive = null, int? RangeAiCombat = null, int? PartnerHealth = null, int ImpactStorm = 0, int? Fights = null, int? FightsStand = null)
+    string? Drive = null, int? RangeAiCombat = null, int? PartnerHealth = null, int ImpactStorm = 0, int? Fights = null, int? FightsStand = null, double? FrameStats = null)
 {
     /// <summary>--exec: BSL lines and the world tick before which each runs (never null after <see cref="Parse"/>).</summary>
     public IReadOnlyList<(int Tick, string Line)> Exec { get; init; } = Exec ?? Array.Empty<(int, string)>();
 
     /// <summary>Running unattended: never open dialogs, quit with an exit code instead.</summary>
     public bool Batch => ExitAfterLoad || PrintLevels || Screenshot is not null || ScriptedPlay || ScriptCheck is not null
-                         || Playthrough is not null || MenuInput is not null || Drive is not null || Fights is not null;
+                         || Playthrough is not null || MenuInput is not null || Drive is not null || Fights is not null || FrameStats is not null;
 
     /// <summary>
     /// The menus show at start: <c>--menu</c> or <c>--menu-input</c> is given, or nothing else starts the run (no
@@ -126,6 +128,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
         float[]? camera = null, orbit = null, spawn = null, look = null, freezeOrbit = null;
         int? partnerHealth = null;
         int impactStorm = 0;
+        double? frameStats = null;
         string? screenshot = null, character = null, animation = null, input = null, duel = null, duelAi = null;
         int? rangeAiCombat = null;
         string? range = null, weapon = null, partnerWeapon = null, playthrough = null, language = null, menu = null, saveRoot = null;
@@ -220,6 +223,8 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 classicFont = true;
             else if (arg.StartsWith("--impact-storm=", StringComparison.Ordinal) && int.TryParse(arg["--impact-storm=".Length..], out int storm) && storm > 0)
                 impactStorm = storm;
+            else if (arg.StartsWith("--frame-stats=", StringComparison.Ordinal) && double.TryParse(arg["--frame-stats=".Length..], NumberStyles.Float, CultureInfo.InvariantCulture, out double statsSeconds) && statsSeconds > 0)
+                frameStats = statsSeconds;
             else if (arg == "--hud-mirror")
                 hudMirror = true;
             else if (arg.StartsWith("--playthrough=", StringComparison.Ordinal) && arg.Length > "--playthrough=".Length)
@@ -271,7 +276,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
             duel, duelAi, aggression, passive,
             range, weapon, partnerWeapon, partners, freezeOrbit, weaponFade, layOutWeapons, noScripts, scriptTrace, fromSave, scriptCheck,
             exec.Count == 0 ? null : exec, mute, noIntro, keepModals, labels, playthrough, noOverlay, hudHelp, consolesOnly, classicFont, hudMirror,
-            aiDebug, navGrid, language, menu, dev, difficulty, saveRoot, slot, unlockAll, settingsFile, menuInput, drive, rangeAiCombat, partnerHealth, impactStorm, fights, fightsStand);
+            aiDebug, navGrid, language, menu, dev, difficulty, saveRoot, slot, unlockAll, settingsFile, menuInput, drive, rangeAiCombat, partnerHealth, impactStorm, fights, fightsStand, frameStats);
     }
 
     private static float[]? ParseFloats(string text, int count)
