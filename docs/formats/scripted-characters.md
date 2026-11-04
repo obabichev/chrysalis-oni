@@ -416,6 +416,15 @@ on the ground and still for 120 ticks (or 15 s, or it fell too long: no corpse);
 turned into a static corpse and the character is deleted. A class death delete delay > 0 (only the Mad Bomber) deletes
 it after that many ticks without a corpse.
 
+**R-DeathParticle: the Mad Bomber's countdown [D; ONCC `mad_bomber`, 3RAP `mad_*`, both sets].** Only `mad_bomber` has a death
+particle (`mad_e01`, ONCC 0xBF4) and a delete delay (190 ticks, 0xC92). Any death of the class runs it (shots, blows, falls, `chr_set_health`;
+no script is involved): `mad_e01` → `mad_e02` → `mad_e03`, one second each, each showing a rising digit (`mad_p01`–`p03`: textures `count3`, `count2`, `count1`, the
+`mb_countdown` beep on each) → after 180 ticks `mad_x01`: DamageBlast 100–130, stun 120–140, knockback 70–90, radius 75, no falloff, type 5 Blownup, not self-immune and
+unowned, so it hurts everyone including other bombers (which chain) and Konoko (200 → 94 in the checked run), sound `sbg_explo`, fire and flying debris. Glass is not broken by it (R-ChargeGlass). Ten ticks
+later the body is deleted without a corpse. **Ours (inferred):** the particle appears at the pelvis, upright, and stays there, as its classes have no attachment or owner; the body may slide or fall away from it.
+`mad_p04` (invisible, 3.5 s, AI dodge and alert radii) is the blast's warning to AIs, but it has no owner (`mad_e01` passes none on), and our dodging needs one, so AIs do not run from it yet.
+Levels: 3 (`Vat_MB_1`, `backdoor_striker_3`; `Tower_MB_1` is Unkillable, so its defeat runs `bomber` and it never counts down: the ending's blast is the placed one) 4 (`mad_bomber_1`, `mad_bomber_2`) and 6 (`mad_bomber1`, `tarmac_tanker_2`, `compound_bomber_1`, `hangar1f_enemy_2`). No level script depends on the blast.
+
 ### 10.2 Bodies do not fade [L, D]
 
 `chr_death_fade_start` (7200) and `chr_death_fade_frames` (180) exist as variables but nothing reads them in the

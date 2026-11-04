@@ -393,8 +393,20 @@ Tags the scripts name but the data lacks (no-ops): L1 `bug6`, `bug7`, `rat7`, `l
   (group 555; group 556 is the same panes as `MPC_GREEN_NONBREAK_`, swapped by the cutscene with `env_show 555 1`,
   `env_show 556 0`). Same in both sets. No other object breaks: "breakable furniture" exists only as a debug cheat.
 - **What breaks it:** only particles — the `DamageEnvironment` action on the hit quad (bullets), a blast with
-  environment damage (every breakable quad touching the blast sphere), and `GlassCharge`. Any damage breaks the whole
+  environment damage or a scripted charge's blast (every breakable quad touching the blast sphere, R-ChargeGlass), and `GlassCharge`. Any damage breaks the whole
   quad at once (no hit points); characters and melee never do. `StopIfBreakable` lets a shot fly on through glass.
+- **R-ChargeGlass (scripted charges) [D, B; the engine rule inferred].** `charge_small` (radius 5), `charge_medium` (25) and
+  `charge_big` (50) are the classes the scripts explode to break glass: an Explode list with one DamageBlast (Damage 30, FallOff,
+  SelfImmune) whose DamageEnvironment input is empty, so by the flag alone they break nothing, in both sets. The data says otherwise.
+  Their placements are level 3's `BomberCharge01` and `BomberCharge02` (in `bomber`, right after that function swaps group 778's solid
+  tower window for group 777's breakable one, with comments there saying glass breaks), level 11's `WindowCharge` (same comment, 5.4 units from a pane centre with radius 5)
+  and level 8/18's `LobbyWall` (between the curtain wall's unbroken and broken groups); each sits within its radius of a pane. **Rule:** a DamageBlast on the
+  Explode list of a particle the level placed (PART, ENVP, object particle) breaks glass in its radius. Measured in both sets, that is
+  exactly those classes: other placed blasts run on Create (`mad_x01`) or Start (`barwave_e01`), and the unowned weapon blasts on Explode
+  (`w11_ba1_p01`, `phase_shot`) are not placed. Reading an empty input as "on" for every blast was rejected: `h2h_powerup_e01a` has radius 1000.
+  What the original's engine really tests is not known. The 12 `c_charge_*` classes (levels 2, 6, 11) use GlassCharge and always worked.
+  Level 3's ending: the tower pane breaks at the first charge, one atrium roof pane at the second, the body falls through it, `BomberExplosion` (a placed `mad_x01`) goes off below.
+  **Thrown bodies** break nothing, in cutscenes or in play: that is why the scripts place charges at all (inferred from the data, not seen in the original).
 - **What happens:** the quad gets the broken bit (not drawn, no collision, as `env_show 0`) and emits `glass_shard`
   particles over its area (cells of 15 units, about 5 shards per cell at full detail, pushed away from the blast
   side). `env_show g 1` restores it.

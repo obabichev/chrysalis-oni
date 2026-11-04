@@ -32,10 +32,14 @@ public sealed record FighterSetup
     /// <summary>The class's melee impacts and animation particles (R-MeleeImpact, R-AnimParticles).</summary>
     public CharacterEffects Effects { get; init; } = CharacterEffects.None;
 
+    /// <summary>The class's death particle and body delete delay (R-DeathParticle).</summary>
+    public OnccDeath Death { get; init; } = OnccDeath.None;
+
     public static FighterSetup From(CombatClass c) => new()
     {
         Name = c.Name, Moves = c.Moves, Stats = c.Stats, Settings = c.Settings, Shooter = c.Shooter, Screens = c.Screens,
         Ai = c.Ai, Shape = new PosedHitShape(c.Character.Body, c.Character.BodyScale), Effects = c.Effects,
+        Death = c.Death,
     };
 }
 

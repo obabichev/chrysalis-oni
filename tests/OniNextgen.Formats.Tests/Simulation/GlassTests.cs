@@ -30,6 +30,10 @@ public class GlassTests
     private static readonly ParticleClassRecord Bomb = New("bomb").Life(1)
         .On(E.Update, A.DamageBlast, F(0), F(0), F(0), F(8), F(0), I(0), I(0), I(1)).On(E.Update, A.Die).Build();
 
+    /// <summary>A charge like charge_small and charge_medium: a blast of radius 8 on its Explode list, its DamageEnvironment input empty.</summary>
+    private static readonly ParticleClassRecord Charge = New("charge").Life(0)
+        .On(E.Explode, A.DamageBlast, F(0), F(0), F(0), F(8), F(0), I(0), I(1)).Build();
+
     private static PieceKey Glass(int quad) => new(PieceKind.Glass, quad);
 
     /// <summary>
@@ -54,7 +58,8 @@ public class GlassTests
             Pieces = new Dictionary<PieceKey, PieceFaces> { [Glass(1)] = Pane(-5), [Glass(2)] = Pane(10) },
         };
         var data = LevelWorlds.Data(scripts.Length > 0 ? scripts : new[] { "func void main(void) { }" },
-            pieces: new LevelPieces(list), shots: shots, particles: Library(Shard, Bullet, Piercer, Bomb));
+            pieces: new LevelPieces(list), shots: shots, particles: Library(Shard, Bullet, Piercer, Bomb, Charge),
+            objects: LevelWorlds.Objects(null, new[] { new ParticleObject(1, new Vector3(0, 5, 44), Vector3.Zero, "charge", "placed", 0, Vector2.Zero) }));
         var world = LevelWorlds.World(data, collision: collision);
         world.Start();
         return (world, collision);
@@ -72,6 +77,18 @@ public class GlassTests
         world.Combat.Spawn(name, new Vector3(x, 5, 20), velocity: new Vector3(0, 0, 4));
 
     private static int Shards(LevelWorld world) => world.Combat.Particles.Particles.Count(p => p.Alive && p.Class.Name == Scenery.GlassShardClass);
+
+    [Fact]
+    public void A_placed_charge_set_off_by_the_scripts_breaks_the_pane_in_its_radius_but_its_class_elsewhere_does_not()
+    {
+        var (world, _) = Panes();
+        var spawned = world.Combat.Spawn("charge", new Vector3(0, 5, 44));   // the class, not placed: as a weapon's blast
+        world.Combat.Particles.Send(spawned!, E.Explode);
+        Assert.True(world.Scenery.Intact(Glass(1)));
+        Assert.True(world.Scripts.Execute("particle placed do explode").Ok);
+        Assert.False(world.Scenery.Intact(Glass(1)));   // 6 units away
+        Assert.True(world.Scenery.Intact(Glass(2)));    // 11.7 units away
+    }
 
     [Fact]
     public void A_bullet_breaks_the_one_pane_it_hits_which_then_lets_everything_through_and_sheds_shards()

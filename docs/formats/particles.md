@@ -399,7 +399,7 @@ its children [R-Orphans].
   Negative pulls.
 - **DamageBlast**: every character within Radius (≤) of the particle [W]; distance to the character's nearest bone
   sphere surface [R-BlastDist]; FallOff 1 scales damage, stun and knockback by `(Radius − d) / Radius` [W]; no
-  line-of-sight test (none in the data) [R-BlastLOS: setting, default off]. DamageEnvironment flag ignored in 4b.
+  line-of-sight test (none in the data) [R-BlastLOS: setting, default off]. DamageEnvironment: set only on `w10_sni_p01` (§13; scripted charges, R-ChargeGlass in level-objects.md §6).
 - Victim side: ONCC `DamageFactors[DamageType]` (7 floats) is a **resistance** to StunDamage and KnockBack of that
   type, `× (1 − factor)`; 1.0 cancels; Damage itself is never reduced [W]. Konoko: MajorStun 0.5, MinorKnockdown
   0.25. `BossShieldProtectAmount`: the share of incoming damage a boss shield takes away (hud.md §8 R-BossShield, assumed).
@@ -653,7 +653,7 @@ PART object, ONLV ENVP element and OBOA object particle, plus `glass_shard`; lev
   `d_WH_DCTRFIBGLAS`, `d_WH_DCTRSIGN1` do not exist (PART classes: those particles stay inert). Level 1 reaches 202 classes (weapons 160) and has 514
   environment particles (456 PART, 58 ENVP; 47 PARTs wait for `particle <tag> create`); level 2 182 classes, 185.
 - **Environment damage [R-Glass].** DamageEnvironment breaks the wall piece the particle hit (any damage); a DamageBlast
-  with its DamageEnvironment input set and GlassCharge break every pane their sphere touches; StopIfBreakable on a
+  with its DamageEnvironment input set, the blast of a placed particle's Explode list (the scripts' `charge_*`; level-objects.md §6 R-ChargeGlass) and GlassCharge break every pane their sphere touches; StopIfBreakable on a
   breakable piece (broken or not) skips the rest of the hit list, so the particle flies on through the broken pane
   (`w8_mbo`). A broken pane emits `glass_shard` particles: cells of 15 units, 5 shards each at random points (the
   original at full detail), a random velocity up to 10 u/s, and a blast pushes them off the pane at 12 u/s away from its
