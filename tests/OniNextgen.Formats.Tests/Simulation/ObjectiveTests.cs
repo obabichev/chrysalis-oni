@@ -42,7 +42,7 @@ public class ObjectiveTests
     }
 
     [Fact]
-    public void The_objective_key_opens_and_closes_the_page_and_it_still_times_out()
+    public void The_objective_key_opens_and_closes_the_page_and_it_never_times_out()
     {
         // R-ObjectiveClose: O again and Esc close the page; before, O only restarted its 6 seconds.
         var (world, _) = TextStateTests.World("objective_set 1 silent");
@@ -60,9 +60,9 @@ public class ObjectiveTests
         Assert.False(world.Text.CloseObjective());   // nothing to close: Esc goes on to pause
 
         world.Text.ShowObjective();
-        for (int i = 0; i < TextState.ObjectiveTicks - 1; i++) world.Step();
+        for (int i = 0; i < 3600; i++) world.Step();   // it never closes by itself
         Assert.True(world.Text.ObjectivePageOpen);
-        world.Step();
+        Assert.True(world.Text.CloseObjective());
         Assert.False(world.Text.ObjectivePageOpen);
         Assert.False(world.Text.CloseObjective());
     }

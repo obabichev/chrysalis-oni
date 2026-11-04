@@ -68,8 +68,6 @@ public sealed class TextState : ILevelSystem
     public const float SameTargetDistance = 10;
     public const string NewObjectiveMessage = "new_objective";
 
-    /// <summary>How long the objective page stays open by itself (R-ObjectiveLayout: 6 s of world ticks).</summary>
-    public const int ObjectiveTicks = 6 * 60;
 
     /// <summary>The HUD sides <c>ui_show_element</c> switches.</summary>
     public static readonly IReadOnlyList<string> SideElements = new[] { "left", "right" };
@@ -122,10 +120,10 @@ public sealed class TextState : ILevelSystem
     public int ObjectiveShownAt { get; private set; } = -1;
 
     /// <summary>
-    /// The objective page is up: looked at under <see cref="ObjectiveTicks"/> ticks ago and the level has that page
+    /// The objective page is up: looked at and not closed since, and the level has that page
     /// (R-ObjectiveClose; the HUD also hides it while <see cref="Cutscene.HudHidden"/>).
     /// </summary>
-    public bool ObjectivePageOpen => ObjectiveShownAt >= 0 && _world.Tick - ObjectiveShownAt < ObjectiveTicks
+    public bool ObjectivePageOpen => ObjectiveShownAt >= 0
         && Objective is { } page && Pages is { } pages && page <= pages.Pages.Count;
 
     /// <summary>The compass target (a flag's position; null: none).</summary>

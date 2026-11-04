@@ -20,7 +20,7 @@ namespace OniNextgen.Game;
 /// cutscenes and modal screens, switchable);</item>
 /// <item>the original's two dials with the ammo number, the countdown and the H help (<see cref="HudDials"/>; hidden
 /// while <see cref="Cutscene.HudHidden"/>), the use prompt (<see cref="UseAction.Prompt"/>'s message), the objective page
-/// for <see cref="TextState.ObjectiveTicks"/> after the O key, until O or Esc closes it (R-ObjectiveClose), in the pause screen's layout (R-ObjectiveLayout: its main area and
+/// from the O key until O or Esc closes it (R-ObjectiveClose), in the pause screen's layout (R-ObjectiveLayout: its main area and
 /// hint area in the skin's frames) and a reminder while a new objective waits to be read;</item>
 /// <item>the message area (R-Messages: the original's rectangle between the dials, bottom-anchored, Tahoma 12, centred,
 /// colour spans per R-TextMarkup; hidden while the letterbox is up or a fade runs) and the subtitles (modern: bottom
@@ -267,15 +267,14 @@ public sealed partial class HudLayer : CanvasLayer
 
     /// <summary>
     /// R-ObjectiveLayout: the O key shows the objective page in the pause screen's main area (and its hint in the hint
-    /// area) for <see cref="TextState.ObjectiveTicks"/>, fading out over the last half second; a blinking reminder at the top left
+    /// area) until O or Esc closes it; a blinking reminder at the top left
     /// while a new objective waits to be read.
     /// </summary>
     private void DrawObjective(CanvasItem c, LevelWorld world, Vector2 size, int tick)
     {
         var text = world.Text;
         if (text.Objective is not { } number || text.Pages is not { } pages || number > pages.Pages.Count) return;
-        int age = text.ObjectiveShownAt >= 0 ? tick - text.ObjectiveShownAt : int.MaxValue;
-        if (age >= TextState.ObjectiveTicks)
+        if (!text.ObjectivePageOpen)
         {
             if (text.ObjectivePromptVisible && tick / 30 % 2 == 0)
             {
@@ -285,7 +284,7 @@ public sealed partial class HudLayer : CanvasLayer
             }
             return;
         }
-        float alpha = Math.Clamp((TextState.ObjectiveTicks - age) / 30f, 0, 1);
+        const float alpha = 1;
         var page = pages.Pages[number - 1];
         var (k, origin) = OniTextLayout.Fit(size);
         var dialog = Interface.Dialog(Wmdd.PauseScreen);

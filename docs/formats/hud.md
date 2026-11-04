@@ -251,14 +251,14 @@ and row 52, stretched [D: read inclusively, column 89 adds stray decoration texe
   Tahoma 7 bold #FF7F00 base with IGPG/IGSt overrides by flags (§3.2), picture centred at the top + 10 px, one
   button Next/Close at (310, 355) 130×40 with `ps_oniUI_button_*` (on while hovered) and the dialog's own title.
   A page longer than the area scrolls (wheel, Up/Down; the original clipped). A small page count (modern).
-- **R-ObjectiveLayout.** The O key shows the objective page for 6 s in the pause screen's main area and its hint in
+- **R-ObjectiveLayout.** The O key shows the objective page, until closed (R-ObjectiveClose), in the pause screen's main area and its hint in
   the hint area, each in the outline frame, on the same virtual canvas (no tabs: modern).
 - **R-ObjectiveClose [R] (playtest 4, "can't close it").** The page is not a modal screen: the world and the mouse's
   capture go on under it, and it used to end only by its 6 s. O only restarted them, and Esc opened the pause menu over
   a page whose timer the pause froze, so after Resume it was still there. (Switching windows "closed" it because the
   world keeps running without focus and the 6 s ran out: inferred from the code, the user's run is not recorded.) Now O
   toggles it and Esc or the pad's Start close it first without pausing, with the mouse and the world untouched; with no
-  page up, or a page the cutscene's hidden HUD hides, they do what they did. The 6 s stay.
+  page up, or a page the cutscene's hidden HUD hides, they do what they did. The user then chose no timeout: it stays until closed (a cutscene only hides it for its length).
   The other screens opened by keys have a way out, none changes the mouse by itself: H (the HUD help) toggles on H;
   the backquote console closes on backquote or Esc; a text console on Esc, Enter, Space or its button; a splash on any
   key or click; the pause menu and its pages (Items, Weapons, Diary, Help) go back on Esc, and leaving the pause menu or
