@@ -183,7 +183,7 @@ unarmed in effect (she does nothing), for up to two minutes.
 
 Each run prints per-character `fights char` lines (shots, hits on her, friends, neutrals, enemies, dodges, alarm and gun runs
 with how they ended, falls, longest time seeing her doing nothing, what stood in the line of fire), `death`, `fall`, `stop`,
-`teams`, `nopathwhy`, `storyhit`, `anomaly` (`undead NAME STATE/TYPE`: a body not lying down 5 s after its death, scripted-characters.md R-DeadStaysDown) and the `run` totals with tick cost. `scripts/fights/expected.txt` holds budgets
+`teams`, `nopathwhy`, `storyhit`, `anomaly` (`undead NAME STATE/TYPE`: a body on a floor and not lying down 5 s after its death, scripted-characters.md R-DeadStaysDown) and the `run` totals with tick cost. `scripts/fights/expected.txt` holds budgets
 per level and kind, shot floors and stand floors. Kinds get budgets rather than names, because a small simulation change
 reshuffles who falls or stands blocked. Tick costs are shown, never judged. Everything is deterministic apart from the costs.
 

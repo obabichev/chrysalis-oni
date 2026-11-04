@@ -213,7 +213,7 @@ public sealed class FightSweep
     }
 
     /// <summary>After every world tick (skips too): the tick's cost, then what the AIs did in it.</summary>
-    /// <summary>A body not lying down this long after its death is an "undead" anomaly (scripted-characters.md R-DeadStaysDown).</summary>
+    /// <summary>A body on a floor, not lying down, this long after its death is an "undead" anomaly (scripted-characters.md R-DeadStaysDown); one still falling down a pit is not.</summary>
     private const int UndeadTicks = 300;
 
     private readonly Dictionary<Fighter, int> _deadSince = new();
@@ -233,7 +233,7 @@ public sealed class FightSweep
         {
             if (f.Alive || f == her) continue;
             if (!_deadSince.TryGetValue(f, out int since)) _deadSince[f] = world.Tick;
-            else if (world.Tick - since > UndeadTicks && CharacterController.Group(f.Controller.State) != CharacterController.StateGroup.Fallen)
+            else if (world.Tick - since > UndeadTicks && f.Controller.OnFloor && !f.Controller.LandingPending && CharacterController.Group(f.Controller.State) != CharacterController.StateGroup.Fallen)
                 _undead.Add($"undead {world.NameOf(f)} {f.Controller.State}/{f.Controller.Animation.Type}");
         }
         foreach (var c in world.Characters.All)
