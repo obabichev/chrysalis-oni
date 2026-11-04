@@ -29,7 +29,7 @@ public enum WeaponPhase { Ready, Warmup, Firing, Cooldown, ReloadPause, Reloadin
 /// a slot gets Start when firing begins plus its own DelayBeforeFiring (so the wave motion cannon's charge slot starts
 /// at the pull and its beam 75 ticks later) and Stop when firing ends; BackgroundFxStart/Stop when the weapon becomes
 /// live (drawn with ammo) or stops being live (holstered, dropped, empty); DelayStart/DelayStop when a shot's cooldown
-/// or a reload begins and ends. Events go to the slot particles only: what they emitted runs on its own (R-Orphans).
+/// or a reload begins and ends, DelayStop only while live (R-HolsteredFx). Events go to the slot particles only: what they emitted runs on its own (R-Orphans).
 /// Firing follows R-Fire: fire1 down (held, for Automatic and DrainAmmo weapons) starts firing when ready and loaded;
 /// the shot slot fires every ShotDelay ticks while active (held, ReleaseDelay ticks after release with HasReleaseDelay,
 /// at least ActiveFrames ticks, exactly ActiveFrames with AutoRelease when the mode has them); non-automatic weapons fire once per pull.
@@ -46,7 +46,7 @@ public sealed class Weapon
     private readonly Particle?[] _slots;
     private readonly bool[] _started;
     private ParticleWorld? _particles;
-    private bool _wantLive, _live, _delay, _shotThisPull;
+    private bool _wantLive, _live, _delay, _shotThisPull, _putAway;
     private bool _wasFire, _wasAltFire;
     private int _mode = -1, _cooldown, _firingTicks, _releaseLeft, _phaseTicks, _pullTicks;
 
@@ -129,6 +129,7 @@ public sealed class Weapon
     {
         if (_particles is not null) Detach();
         _particles = particles;
+        _putAway = false;
         for (int i = 0; i < _slots.Length; i++)
         {
             var cls = particles.Library.Find(Data.Slots[i].ClassName);
@@ -154,11 +155,19 @@ public sealed class Weapon
         _wasFire = _wasAltFire = false;
     }
 
-    /// <summary>The holder drew it (true) or put it away (false): BackgroundFxStart/Stop when that makes it live or not.</summary>
+    /// <summary>
+    /// The holder drew it (true) or put it away (false): BackgroundFxStart/Stop when that makes it live or not. Put away
+    /// when it was not live (empty, or attached holstered), it still gets BackgroundFxStop once: slots that show from
+    /// their creation hide, and a timer its reload's DelayStart set stops (R-HolsteredFx).
+    /// </summary>
     public void SetLive(bool live)
     {
+        if (!live && _mode >= 0) StopFiring();   // a cinematic holster, without the holster animation's trigger gate
+        bool wasLive = _live;
         _wantLive = live;
         UpdateLive();
+        if (!live && !wasLive && !_putAway) Send(E.BackgroundFxStop, -1);
+        _putAway = !live;
     }
 
     /// <summary>
@@ -237,7 +246,7 @@ public sealed class Weapon
         if (_cooldown > 0 && --_cooldown == 0 && _delay && !InReload)
         {
             _delay = false;
-            Send(E.DelayStop, -1);
+            if (_live) Send(E.DelayStop, -1);   // R-HolsteredFx: not while holstered or empty, the Van de Graaff's would switch its arcs on
         }
 
         int shots = 0, used = 0, shotMode = -1;
@@ -418,7 +427,7 @@ public sealed class Weapon
         if (_delay && _cooldown == 0)
         {
             _delay = false;
-            Send(E.DelayStop, -1);
+            if (_live) Send(E.DelayStop, -1);   // R-HolsteredFx
         }
     }
 

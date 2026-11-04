@@ -25,7 +25,12 @@ public class MenuScriptTests
             "play ../playthroughs/level1.txt until saved 2",
             "pause",
             "wait 120",
-            "restart"));
+            "restart",
+            "key objective",
+            "expect objective open",
+            "expect objective closed",
+            "expect playing",
+            "console objective_set 1 silent"));
         Assert.Equal(new MenuStep[]
         {
             new PressStep(1, MenuCommand.Down),
@@ -43,6 +48,11 @@ public class MenuScriptTests
             new PauseStep(13),
             new WaitStep(14, 120),
             new RestartStep(15),
+            new KeyStep(16, "objective"),
+            new ExpectObjectiveStep(17, true),
+            new ExpectObjectiveStep(18, false),
+            new ExpectPlayingStep(19),
+            new ConsoleStep(20, "objective_set 1 silent"),
         }, script.Steps);
         // Every command has its word.
         Assert.Equal(Enum.GetValues<MenuCommand>(), new[] { "up", "down", "left", "right", "accept", "back", "next_tab", "previous_tab" }

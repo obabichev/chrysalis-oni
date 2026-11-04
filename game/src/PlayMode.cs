@@ -1091,7 +1091,9 @@ public partial class PlayMode : Node3D
         bool captured = Input.MouseMode == Input.MouseModeEnum.Captured;
         if (e.Hits(PlayInput.Pause))
         {
-            if (e is InputEventKey && _levelWorld is { Cutscene.CanSkip: true } && !SkipInProgress) _skipRequested = true;
+            // R-ObjectiveClose: Esc (or Start) closes the objective page first; the game goes on as it was.
+            if (_levelWorld is { Cutscene.HudHidden: false } shown && shown.Text.CloseObjective()) { }
+            else if (e is InputEventKey && _levelWorld is { Cutscene.CanSkip: true } && !SkipInProgress) _skipRequested = true;
             else if (PauseMenuEnabled && !SkipInProgress) PauseRequested?.Invoke();
             else return;
         }
@@ -1106,7 +1108,7 @@ public partial class PlayMode : Node3D
         else if (e.Hits(PlayInput.Kick)) _kickClicked = true;
         else if (e.Hits(PlayInput.Respawn) && SandboxKeys) RespawnPlayer();
         else if (e.Hits(PlayInput.WeaponRack) && SandboxKeys) LayOutWeapons();
-        else if (e.Hits(PlayInput.Objective)) _levelWorld?.Text.ShowObjective();
+        else if (e.Hits(PlayInput.Objective)) _levelWorld?.Text.ToggleObjective();
         else if (e.Hits(PlayInput.Labels)) LabelsVisible = !LabelsVisible;
         else if (e.Hits(PlayInput.ScriptConsoleKey)) _console.Open();
         else if (e.Hits(PlayInput.Skip))
@@ -1362,6 +1364,12 @@ public partial class PlayMode : Node3D
         {
             _hud.Hide();
             return;
+        }
+        // R-OurSight: a lobbed shot (the SBG's ball) lands well below the barrel ray: the sight marks where it lands.
+        if (barrel is { } b && _player.Weapon?.Class.Data.FiringModes is [{ ProjectileGravity: > 0 } mode, ..])
+        {
+            var (hit, character) = _world.AimArc(b.Ray, mode.ProjectileSpeed, mode.ProjectileGravity, _player);
+            barrel = (b.Ray, hit, character);
         }
         _hud.Render(_player, barrel, _weaponAssets, _camera.View);
     }

@@ -673,6 +673,14 @@ are the choices running them made necessary, tagged **[R]** like the others. The
 - **R-Crosshair [R] (playtest 4, as in the original §6.1).** While a weapon is drawn the crosshair is drawn where the
   barrel ray first meets the level or a character, projected with the view (hidden when that point is behind the
   camera); Locked while that is a character; ScaleCrosshair by the camera's distance to it. No weapon: no crosshair.
+- **R-OurSight [R, ours] (playtest 4, the user's decision: "SBG has no weapon sight").** The data names no crosshair
+  texture for five of the ten carried weapons, in both sets: `w4_psm`, `w5_sbg`, `w6_vdg`, `w9_scr`, `w11_ba1`
+  (`Normal` and `Locked` link 0; the other five name `target_*`) [D], so as far as the data goes the original shows
+  none for them. They draw our own reticle at the R-Crosshair point (`WeaponHud.OurSight`: a ring, four ticks and a dot
+  made at run time, no data art; the menus' accent colour, Danger while on a character, scaled with the distance as
+  ScaleCrosshair). Only `w5_sbg` has a ProjectileGravity in firing mode 0: its ball drops 24 units in 100 (measured),
+  so its sight marks where the ball first lands (`CombatWorld.AimArc`: the speed and gravity the AI's lead uses, 5-tick
+  chords), not the barrel ray. It bounces on from there, and R-BarrelFraming still frames the straight ray.
 - **R-BarrelFraming [R] (playtest 4).** The view turns a little so the barrel's hit point tends to the screen centre:
   the wanted turn is the yaw/pitch from the mouse's aim direction to that point, taken fully within 10°, let go
   linearly to 0 at 15° (`BarrelFraming.FullWithin`, `ReleaseAt`). The applied turn follows it through two exponential

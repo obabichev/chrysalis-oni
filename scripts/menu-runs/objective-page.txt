@@ -1,0 +1,37 @@
+# The objective page (R-ObjectiveClose, playtest 4: "can't close it"): our own step file for scripts/menu-check.sh. Level
+# 1 is played to its first save point, where she has control, and given a first objective. O opens the page, O again
+# closes it, Esc closes it too without opening the pause menu; with no page up Esc pauses as ever and Back returns to the
+# game.
+expect screen main
+choose new_game
+expect screen slots
+choose slot0
+expect screen new-game
+choose normal
+play ../playthroughs/level1.txt until saved 2
+expect playing
+console objective_set 1 silent
+key objective
+expect objective open
+expect playing
+key objective
+expect objective closed
+expect playing
+key objective
+expect objective open
+key pause
+expect objective closed
+wait 5
+expect playing
+key pause
+expect screen pause
+press back
+expect playing
+wait 5
+key objective
+expect objective open
+pause
+expect screen pause
+choose quit
+choose yes
+expect screen main

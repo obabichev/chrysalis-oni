@@ -79,6 +79,9 @@ public sealed class BarrelFraming
         return Turn;
     }
 
+    /// <summary>R-OurSight: a weapon whose class names no crosshair texture (w4, w5, w6, w9, w11) draws our own reticle.</summary>
+    public static bool DrawsOurSight(bool dataHasCrosshair) => !dataHasCrosshair;
+
     /// <summary>
     /// R-Crosshair: where <paramref name="local"/> (a point in camera space: X right, Y up, −Z forward) shows on a
     /// <paramref name="viewport"/>-sized screen (pixels, origin top left) for a vertical field of view of

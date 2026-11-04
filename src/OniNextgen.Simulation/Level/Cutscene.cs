@@ -25,8 +25,8 @@ public sealed record PortraitInsert(string Texture, Vector2 Size, int From, int 
 /// aspect with the smaller of the two scales and maps the insert's centre the original's way, so an insert inside the
 /// virtual screen stays inside the window at any size. A texture-sized (−1) insert, which the world places by the
 /// codes as if it had no size, is shifted along its whole path to where its real size puts it, and an insert resting
-/// on an on-screen code (1–9) is also kept wholly inside the window. Fly-ins and fly-outs still travel from and to
-/// off-screen codes.
+/// on an on-screen code (1–9) is also kept wholly inside the window, with room for its frame (R-InsertFrame). Fly-ins
+/// and fly-outs still travel from and to off-screen codes.
 /// </summary>
 public static class InsertLayout
 {
@@ -35,9 +35,10 @@ public static class InsertLayout
 
     /// <summary>
     /// The insert's top-left corner and size in window pixels; <paramref name="drawSize"/> is its size in virtual
-    /// pixels (the texture's where the script gave −1), <paramref name="window"/> the window's size.
+    /// pixels (the texture's where the script gave −1), <paramref name="window"/> the window's size,
+    /// <paramref name="margin"/> what a resting insert keeps clear of the window's edges (window pixels: its frame).
     /// </summary>
-    public static (Vector2 Position, Vector2 Size) Place(PortraitInsert insert, Vector2 drawSize, Vector2 window)
+    public static (Vector2 Position, Vector2 Size) Place(PortraitInsert insert, Vector2 drawSize, Vector2 window, float margin = 0)
     {
         float sx = window.X / Cutscene.ScreenWidth, sy = window.Y / Cutscene.ScreenHeight, s = MathF.Min(sx, sy);
         var placed = new Vector2(insert.Size.X < 0 ? 0 : drawSize.X, insert.Size.Y < 0 ? 0 : drawSize.Y);
@@ -53,7 +54,7 @@ public static class InsertLayout
         var size = drawSize * s;
         var at = new Vector2(centre.X * sx, centre.Y * sy) - size / 2;
         if (insert.Arrived && !insert.Leaving && insert.To is >= 1 and <= LastOnScreenCode)
-            at = Vector2.Clamp(at, Vector2.Zero, Vector2.Max(Vector2.Zero, window - size));
+            at = Vector2.Clamp(at, new Vector2(margin), Vector2.Max(new Vector2(margin), window - size - new Vector2(margin)));
         return (at, size);
     }
 }

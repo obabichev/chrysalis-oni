@@ -70,6 +70,34 @@ public static class UiSkin
             focused ? FrameLight : Frame);
     }
 
+    /// <summary>What a portrait's frame adds around the picture, in window pixels at <paramref name="scale"/>: room for the tube, never less than it needs at a small scale.</summary>
+    public static float InsertFrameMargin(float scale) => Math.Max(5, 5 * scale);
+
+    /// <summary>
+    /// R-InsertFrame (hud.md; the user's decision, not the original's look): the backing behind a talking portrait: the
+    /// panel's dark fill in the frame's cut-corner shape, so a picture with transparency reads on any scene. Draw
+    /// <see cref="DrawInsertFrame"/> after the picture.
+    /// </summary>
+    public static void DrawInsertBacking(CanvasItem c, Rect2 picture, float scale)
+    {
+        float margin = InsertFrameMargin(scale);
+        c.DrawColoredPolygon(CutRect(picture.Grow(margin), margin * 2, margin * 2), Panel with { A = 1 });
+    }
+
+    /// <summary>
+    /// R-InsertFrame: the thin frame around a talking portrait: the panels' blue tube and tab at a small size, the cuts as
+    /// deep as the margin is wide twice, so the picture's corners just meet them.
+    /// </summary>
+    public static void DrawInsertFrame(CanvasItem c, Rect2 picture, float scale)
+    {
+        float margin = InsertFrameMargin(scale);
+        var outer = picture.Grow(margin);
+        float cut = margin * 2;
+        DrawTube(c, outer, cut, 0, 0.5f * scale, Frame);
+        float a = outer.Position.X + cut + 4 * scale, b = a + 32 * scale, top = outer.Position.Y, h = Math.Max(2, 3 * scale);
+        c.DrawColoredPolygon(new[] { new Vector2(a, top), new Vector2(a + h, top - h), new Vector2(b + h, top - h), new Vector2(b, top) }, Frame);
+    }
+
     /// <summary>
     /// One line of text whose box starts at <paramref name="at"/> (the top; x is the left edge, the centre or the right
     /// edge by <paramref name="align"/>), <paramref name="size"/> window pixels high, snapped to whole pixels.

@@ -206,6 +206,28 @@ public class CutsceneTests
         }
     }
 
+    [Theory]
+    [InlineData(1280, 720)]
+    [InlineData(1920, 1080)]
+    [InlineData(1024, 768)]
+    [InlineData(800, 600)]
+    [InlineData(3440, 1440)]
+    [InlineData(640, 360)]
+    public void A_resting_portrait_leaves_room_for_its_frame_at_every_code(int width, int height)
+    {
+        // R-InsertFrame: the frame (here 12 window pixels all round) stays on screen as well as the picture.
+        const float frame = 12;
+        var window = new Vector2(width, height);
+        for (int code = 1; code <= InsertLayout.LastOnScreenCode; code++)
+        {
+            var (world, _) = World($"cinematic_start(KONnametag, 180, 180, {code}, {code}, 20, false)");
+            Run(world, 1);
+            var (at, size) = InsertLayout.Place(Assert.Single(world.Cutscene.Inserts), new Vector2(180, 180), window, frame);
+            Assert.True(at.X >= frame && at.Y >= frame && at.X + size.X + frame <= width + 1e-3f && at.Y + size.Y + frame <= height + 1e-3f,
+                $"code {code} at {at} size {size} in {window}");
+        }
+    }
+
     [Fact]
     public void A_texture_sized_portrait_lands_where_its_real_size_puts_it_without_a_pop()
     {
