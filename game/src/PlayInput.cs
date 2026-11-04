@@ -67,8 +67,8 @@ public static class PlayInput
     public static PlayerInput Read(float cameraYaw, AimRay? aim, bool fireClicked = false, bool altFireClicked = false,
         bool punchClicked = false, bool kickClicked = false, IReadOnlySet<string>? masked = null)
     {
-        bool Held(string action) => masked?.Contains(action) != true && Input.IsActionPressed(action);
-        float Strength(string action) => masked?.Contains(action) == true ? 0 : Input.GetActionStrength(action);
+        bool Held(string action) => masked?.Contains(action) != true && Input.IsActionPressed(Name(action));
+        float Strength(string action) => masked?.Contains(action) == true ? 0 : Input.GetActionStrength(Name(action));
         return new(
             Strength(Forward) - Strength(Back),
             Strength(Right) - Strength(Left),
@@ -84,6 +84,21 @@ public static class PlayInput
     {
         Forward, Back, Left, Right, Walk, Sprint, Jump, Crouch, Punch, Kick, Fire, AltFire, Reload, Swap, DropWeapon, Use, Hypo,
     };
+
+    /// <summary>
+    /// The action's name for Godot's input calls, kept: passing the string makes a new <see cref="StringName"/> per call,
+    /// which only .NET's finalizer thread frees, and these calls run every frame and for every input event.
+    /// </summary>
+    public static StringName Name(string action)
+    {
+        if (!Names.TryGetValue(action, out var name)) Names[action] = name = action;
+        return name;
+    }
+
+    /// <summary><c>e.IsActionPressed(action)</c> through the kept name (<see cref="Name"/>).</summary>
+    public static bool Hits(this InputEvent e, string action) => e.IsActionPressed(Name(action));
+
+    private static readonly Dictionary<string, StringName> Names = new();
 
     private static void Add(string action, params Key[] keys)
     {

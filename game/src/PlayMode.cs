@@ -824,7 +824,7 @@ public partial class PlayMode : Node3D
         else if (_console.Visible || Kind == PlayModeKind.Movie) brain.Input = new PlayerInput(0, 0, _camera.Yaw, Aim: aimRay);   // typing (or a movie) moves nobody
         else
         {
-            _swallowed.RemoveWhere(action => !Input.IsActionPressed(action));
+            _swallowed.RemoveWhere(action => !Input.IsActionPressed(PlayInput.Name(action)));
             var held = PlayInput.Read(_camera.Yaw, aimRay, _fireClicked, _altFireClicked, _punchClicked, _kickClicked, _swallowed);
             brain.Input = MouseFree ? held.WithoutAttacks() : held;   // the F10 panel frees the mouse: a click there never attacks
         }
@@ -1026,7 +1026,7 @@ public partial class PlayMode : Node3D
     private void SwallowHeldControls()
     {
         foreach (string action in PlayInput.Controls)
-            if (Input.IsActionPressed(action)) _swallowed.Add(action);
+            if (Input.IsActionPressed(PlayInput.Name(action))) _swallowed.Add(action);
     }
 
     public override void _Process(double delta)
@@ -1037,8 +1037,8 @@ public partial class PlayMode : Node3D
         if (ScriptedLook is { } look && !Paused) _camera.Look(look);
         // The right stick (milestone 6, the ruling "Mouse and pad look"): the look_* actions' raw strength through PlayCamera's dead zone and speed.
         if (!Paused && _script is null && _camera.Current && !ScreenOpen && Kind != PlayModeKind.Movie)
-            _camera.PadLook(new Vector2(Input.GetActionRawStrength(PlayInput.LookRight) - Input.GetActionRawStrength(PlayInput.LookLeft),
-                Input.GetActionRawStrength(PlayInput.LookDown) - Input.GetActionRawStrength(PlayInput.LookUp)), delta);
+            _camera.PadLook(new Vector2(Input.GetActionRawStrength(PlayInput.Name(PlayInput.LookRight)) - Input.GetActionRawStrength(PlayInput.Name(PlayInput.LookLeft)),
+                Input.GetActionRawStrength(PlayInput.Name(PlayInput.LookDown)) - Input.GetActionRawStrength(PlayInput.Name(PlayInput.LookUp))), delta);
         if (Range is { } check && _world is not null && !Paused && DisplayServer.GetName() != "headless")
             check.RecordFps(Engine.GetFramesPerSecond(), _world.Particles.Particles.Count);
         Render(Paused ? 1 : (float)Engine.GetPhysicsInterpolationFraction(), delta);
@@ -1060,33 +1060,33 @@ public partial class PlayMode : Node3D
         if (Kind == PlayModeKind.Movie)
         {
             // A level opening as a movie (milestone 6): no game input; Esc, Enter or the pad's Start or Back leave it.
-            if (!e.IsActionPressed(PlayInput.Pause) && !e.IsActionPressed(PlayInput.Skip)) return;
+            if (!e.Hits(PlayInput.Pause) && !e.Hits(PlayInput.Skip)) return;
             EndMovie("left by the player");
             GetViewport().SetInputAsHandled();
             return;
         }
         bool captured = Input.MouseMode == Input.MouseModeEnum.Captured;
-        if (e.IsActionPressed(PlayInput.Pause))
+        if (e.Hits(PlayInput.Pause))
         {
             if (e is InputEventKey && _levelWorld is { Cutscene.CanSkip: true } && !SkipInProgress) _skipRequested = true;
             else if (PauseMenuEnabled && !SkipInProgress) PauseRequested?.Invoke();
             else return;
         }
         else if (e is InputEventMouseMotion motion && captured) _camera.Look(motion.Relative);
-        else if (e.IsActionPressed(PlayInput.ZoomIn)) _camera.Zoom(-1);
-        else if (e.IsActionPressed(PlayInput.ZoomOut)) _camera.Zoom(1);
+        else if (e.Hits(PlayInput.ZoomIn)) _camera.Zoom(-1);
+        else if (e.Hits(PlayInput.ZoomOut)) _camera.Zoom(1);
         else if (MouseFree && e is InputEventMouseButton) return;
         else if (e is InputEventMouseButton { Pressed: true } && !captured) Input.MouseMode = Input.MouseModeEnum.Captured;
-        else if (e.IsActionPressed(PlayInput.Fire)) _fireClicked = true;
-        else if (e.IsActionPressed(PlayInput.AltFire)) _altFireClicked = true;
-        else if (e.IsActionPressed(PlayInput.Punch)) _punchClicked = true;
-        else if (e.IsActionPressed(PlayInput.Kick)) _kickClicked = true;
-        else if (e.IsActionPressed(PlayInput.Respawn) && SandboxKeys) RespawnPlayer();
-        else if (e.IsActionPressed(PlayInput.WeaponRack) && SandboxKeys) LayOutWeapons();
-        else if (e.IsActionPressed(PlayInput.Objective)) _levelWorld?.Text.ShowObjective();
-        else if (e.IsActionPressed(PlayInput.Labels)) LabelsVisible = !LabelsVisible;
-        else if (e.IsActionPressed(PlayInput.ScriptConsoleKey)) _console.Open();
-        else if (e.IsActionPressed(PlayInput.Skip))
+        else if (e.Hits(PlayInput.Fire)) _fireClicked = true;
+        else if (e.Hits(PlayInput.AltFire)) _altFireClicked = true;
+        else if (e.Hits(PlayInput.Punch)) _punchClicked = true;
+        else if (e.Hits(PlayInput.Kick)) _kickClicked = true;
+        else if (e.Hits(PlayInput.Respawn) && SandboxKeys) RespawnPlayer();
+        else if (e.Hits(PlayInput.WeaponRack) && SandboxKeys) LayOutWeapons();
+        else if (e.Hits(PlayInput.Objective)) _levelWorld?.Text.ShowObjective();
+        else if (e.Hits(PlayInput.Labels)) LabelsVisible = !LabelsVisible;
+        else if (e.Hits(PlayInput.ScriptConsoleKey)) _console.Open();
+        else if (e.Hits(PlayInput.Skip))
         {
             // Enter (or its rebinding) and the pad's Back skip when a skip is offered.
             if (_levelWorld is not { Cutscene.CanSkip: true } || SkipInProgress) return;
@@ -1146,13 +1146,13 @@ public partial class PlayMode : Node3D
     /// <summary>The sparring keys (G spawn, X clear, [ ] class, P passive, − = aggression); true when one was pressed.</summary>
     public bool HandleSparringKey(InputEvent e)
     {
-        if (e.IsActionPressed(PlayInput.SparSpawn)) SpawnPartner();
-        else if (e.IsActionPressed(PlayInput.SparClear)) ClearPartners();
-        else if (e.IsActionPressed(PlayInput.SparPrevious)) Roster.Next(-1);
-        else if (e.IsActionPressed(PlayInput.SparNext)) Roster.Next(1);
-        else if (e.IsActionPressed(PlayInput.SparPassive)) Roster.SetPassive(!Roster.Settings.Passive);
-        else if (e.IsActionPressed(PlayInput.SparCalmer)) Roster.SetAggression(Roster.Settings.Aggression - 0.25f);
-        else if (e.IsActionPressed(PlayInput.SparFiercer)) Roster.SetAggression(Roster.Settings.Aggression + 0.25f);
+        if (e.Hits(PlayInput.SparSpawn)) SpawnPartner();
+        else if (e.Hits(PlayInput.SparClear)) ClearPartners();
+        else if (e.Hits(PlayInput.SparPrevious)) Roster.Next(-1);
+        else if (e.Hits(PlayInput.SparNext)) Roster.Next(1);
+        else if (e.Hits(PlayInput.SparPassive)) Roster.SetPassive(!Roster.Settings.Passive);
+        else if (e.Hits(PlayInput.SparCalmer)) Roster.SetAggression(Roster.Settings.Aggression - 0.25f);
+        else if (e.Hits(PlayInput.SparFiercer)) Roster.SetAggression(Roster.Settings.Aggression + 0.25f);
         else return false;
         UpdatePartners();
         return true;

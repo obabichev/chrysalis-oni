@@ -14,6 +14,11 @@ namespace OniNextgen.Game;
 /// body only (<see cref="LevelBuilder.SightLayer"/>, <see cref="BuiltLevel.SightShapes"/>). Pieces are switched by
 /// enabling and disabling their shapes on all three bodies (<see cref="SetPiece"/>). The controller works in Oni units; this class
 /// converts with <see cref="OniSpace.Scale"/> at the boundary.
+/// <para>These queries run thousands of times a second, so they leave nothing for the garbage collector: one reused query
+/// object per world (a <c>PhysicsRayQueryParameters3D.Create</c> also makes a finalizable exclude array each call), every
+/// returned collision object, dictionary and array disposed at once (containers through <see cref="GodotPin"/>), the
+/// dictionary keys cached. A container left behind is released by .NET's finalizer thread, unpinned, while the game
+/// allocates and so triggers the collections that can move it (see <see cref="GodotPin"/>).</para>
 /// </summary>
 public sealed class GodotCollisionWorld : ICollisionWorld, ILevelPieces
 {
@@ -25,10 +30,21 @@ public sealed class GodotCollisionWorld : ICollisionWorld, ILevelPieces
 
     private const int MaxSlides = 4;
 
+    private static readonly Variant PositionKey = "position", NormalKey = "normal", FaceKey = "face_index",
+        ColliderIdKey = "collider_id", ShapeKey = "shape";
+
+    /// <summary>The floor test's ray offsets at the feet: the centre, then the corners.</summary>
+    private static readonly (float X, float Z)[] FootRays =
+    {
+        (0f, 0f), (-BoxCollisionWorld.FootHalfSize, -BoxCollisionWorld.FootHalfSize), (BoxCollisionWorld.FootHalfSize, -BoxCollisionWorld.FootHalfSize),
+        (-BoxCollisionWorld.FootHalfSize, BoxCollisionWorld.FootHalfSize), (BoxCollisionWorld.FootHalfSize, BoxCollisionWorld.FootHalfSize),
+    };
+
     private readonly CharacterBody3D _body;
     private readonly CapsuleShape3D _capsule = new();
     private readonly CapsuleShape3D _probe = new();
     private readonly PhysicsShapeQueryParameters3D _fits = new() { CollisionMask = LevelBuilder.LevelLayer };
+    private readonly PhysicsRayQueryParameters3D _ray = new() { HitBackFaces = true };
 
     /// <summary>Adds the character's collision body under <paramref name="parent"/>; <paramref name="level"/> is the built level it collides with.</summary>
     public GodotCollisionWorld(Node parent, BuiltLevel? level = null)
@@ -61,6 +77,7 @@ public sealed class GodotCollisionWorld : ICollisionWorld, ILevelPieces
     {
         _body.QueueFree();
         _fits.Dispose();
+        _ray.Dispose();
         _probe.Dispose();
     }
 
@@ -72,7 +89,7 @@ public sealed class GodotCollisionWorld : ICollisionWorld, ILevelPieces
         bool wall = false, ceiling = false, floor = false;
         for (int i = 0; i < MaxSlides && motion.LengthSquared() > 1e-12f; i++)
         {
-            var hit = _body.MoveAndCollide(motion);
+            using var hit = _body.MoveAndCollide(motion);
             if (hit is null) break;
             var normal = hit.GetNormal();
             if (normal.Y <= -FloorNormalY) ceiling = true;
@@ -86,19 +103,18 @@ public sealed class GodotCollisionWorld : ICollisionWorld, ILevelPieces
     public float? FindFloor(OniVector3 feet, float above, float below)
     {
         var space = _body.GetWorld3D().DirectSpaceState;
-        float half = BoxCollisionWorld.FootHalfSize;
         float? best = null;
-        foreach (var (dx, dz) in new[] { (0f, 0f), (-half, -half), (half, -half), (-half, half), (half, half) })
+        _ray.CollisionMask = LevelBuilder.LevelLayer;
+        foreach (var (dx, dz) in FootRays)
         {
-            var from = ToEngine(new OniVector3(feet.X + dx, feet.Y + above, feet.Z + dz));
-            var to = ToEngine(new OniVector3(feet.X + dx, feet.Y - below, feet.Z + dz));
-            using var query = PhysicsRayQueryParameters3D.Create(from, to, LevelBuilder.LevelLayer);
-            query.HitBackFaces = true;
-            var hit = space.IntersectRay(query);
+            _ray.From = ToEngine(new OniVector3(feet.X + dx, feet.Y + above, feet.Z + dz));
+            _ray.To = ToEngine(new OniVector3(feet.X + dx, feet.Y - below, feet.Z + dz));
+            var hit = space.IntersectRay(_ray);
+            using var release = GodotPin.Scope(hit);
             if (hit.Count == 0) continue;
-            var normal = (Vector3)hit["normal"];
+            var normal = (Vector3)hit[NormalKey];
             if (Mathf.Abs(normal.Y) < FloorNormalY) continue;
-            float y = ((Vector3)hit["position"]).Y / OniSpace.Scale;
+            float y = ((Vector3)hit[PositionKey]).Y / OniSpace.Scale;
             if (best is null || y > best) best = y;
         }
         return best;
@@ -109,7 +125,9 @@ public sealed class GodotCollisionWorld : ICollisionWorld, ILevelPieces
         Configure(_probe, shape);
         _fits.Shape = _probe;
         _fits.Transform = new Transform3D(Basis.Identity, Center(feet, shape));
-        return _body.GetWorld3D().DirectSpaceState.IntersectShape(_fits, 1).Count == 0;
+        var hits = (Godot.Collections.Array)_body.GetWorld3D().DirectSpaceState.IntersectShape(_fits, 1);
+        using var release = GodotPin.Scope(hits);
+        return hits.Count == 0;
     }
 
     public SurfaceHit? Cast(OniVector3 from, OniVector3 to) => Ray(from, to, LevelBuilder.ShotLayer);
@@ -122,15 +140,17 @@ public sealed class GodotCollisionWorld : ICollisionWorld, ILevelPieces
         var start = ToEngine(from);
         var end = ToEngine(to);
         if (start.DistanceSquaredTo(end) < 1e-12f) return null;
-        using var query = PhysicsRayQueryParameters3D.Create(start, end, layer);
-        query.HitBackFaces = true;
-        var hit = _body.GetWorld3D().DirectSpaceState.IntersectRay(query);
+        _ray.From = start;
+        _ray.To = end;
+        _ray.CollisionMask = layer;
+        var hit = _body.GetWorld3D().DirectSpaceState.IntersectRay(_ray);
+        using var release = GodotPin.Scope(hit);
         if (hit.Count == 0) return null;
-        var position = (Vector3)hit["position"];
-        var normal = (Vector3)hit["normal"];
+        var position = (Vector3)hit[PositionKey];
+        var normal = (Vector3)hit[NormalKey];
         var direction = end - start;
         if (normal.Dot(direction) > 0) normal = -normal;   // face the segment's start
-        int face = hit.TryGetValue("face_index", out var index) ? (int)index : -1;
+        int face = hit.TryGetValue(FaceKey, out var index) ? (int)index : -1;
         PieceKey? piece;
         string? texture = null;
         if (layer == LevelBuilder.ShotLayer)
@@ -149,12 +169,11 @@ public sealed class GodotCollisionWorld : ICollisionWorld, ILevelPieces
             new OniVector3(normal.X, normal.Y, normal.Z), fraction, texture, piece);
     }
 
-    /// <summary>The level shape a ray hit (the "collider" body and its "shape" index); null without a level.</summary>
+    /// <summary>The level shape a ray hit (the collider's id, not the "collider" entry, whose <see cref="Variant"/> needs disposing, and its "shape" index); null without a level.</summary>
     private CollisionShape3D? Shape(Godot.Collections.Dictionary hit)
     {
-        if (Level is null || !hit.TryGetValue("collider", out var collider) || !hit.TryGetValue("shape", out var shape))
-            return null;
-        if (collider.AsGodotObject() is not CollisionObject3D body) return null;
+        if (Level is null || !hit.TryGetValue(ColliderIdKey, out var id) || !hit.TryGetValue(ShapeKey, out var shape)) return null;
+        if (GodotObject.InstanceFromId((ulong)id) is not CollisionObject3D body) return null;
         uint owner = body.ShapeFindOwner((int)shape);
         return body.ShapeOwnerGetOwner(owner) as CollisionShape3D;
     }

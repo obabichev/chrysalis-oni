@@ -97,6 +97,7 @@ public sealed class DecalView
 
         bool fullBright = (data.Flags2 & ParticleFlags2.DecalFullBrightness) != 0;
         var arrays = new Godot.Collections.Array();
+        using var release = GodotPin.Scope(arrays);
         arrays.Resize((int)Mesh.ArrayType.Max);
         var positions = new Vector3[mesh.Positions.Length];
         var uvs = new Vector2[mesh.Uvs.Length];

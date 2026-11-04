@@ -222,7 +222,7 @@ public partial class Main : Node3D
     public override void _UnhandledInput(InputEvent e)
     {
         // H (or its rebinding, also a pad button): the original HUD help pictures and labels.
-        if (e.IsActionPressed(PlayInput.HudHelp) && _play.Active && !_picker.Visible && !_characters.Visible)
+        if (e.Hits(PlayInput.HudHelp) && _play.Active && !_picker.Visible && !_characters.Visible)
         {
             _play.Hud.HelpShown = !_play.Hud.HelpShown;
             GetViewport().SetInputAsHandled();

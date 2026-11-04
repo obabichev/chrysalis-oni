@@ -138,6 +138,7 @@ public static class CharacterBuilder
     {
         var mesh = part.ToEngine();
         var arrays = new Godot.Collections.Array();
+        using var release = GodotPin.Scope(arrays);
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = System.Array.ConvertAll(mesh.Positions, BuiltCharacter.ToGodot);
         arrays[(int)Mesh.ArrayType.Normal] = System.Array.ConvertAll(mesh.Normals, BuiltCharacter.ToGodot);

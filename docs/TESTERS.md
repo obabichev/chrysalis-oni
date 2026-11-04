@@ -62,6 +62,9 @@ Please send:
 - what you did and what happened (a screenshot helps: F12 saves one into the screenshots folder next to the logs),
 - the version label from the main menu,
 - logs/godot.log from the run where it happened (copy it before starting the game again: each start begins a new log).
+- if the game crashed: also the crash report, which holds what the log cannot. On macOS it is the newest file with the
+  game's name in ~/Library/Logs/DiagnosticReports (the .ips file, also shown by Console.app under Crash Reports). On
+  Windows, start the build's console version and copy the last lines of its window.
 
 If a level cannot be finished
 -----------------------------
