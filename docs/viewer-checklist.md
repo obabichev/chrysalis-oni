@@ -646,7 +646,7 @@ What you see → where to look:
 | An enemy that walks through a locked door, or chases forever behind one | Task 3/7 · `Nav/NavPlanner.cs` (`DoorLets`), `Ai/AiBrain.cs` · `NavPlannerTests.A_locked_door_is_no_edge_and_a_closed_unlocked_one_is`, ai-check stage "the glance ends" |
 | A crowd jammed in a doorway | Task 6 · `Nav/NavMover.cs` (avoidance) · `NavAvoidanceTests.Two_ais_meeting_head_on_in_a_doorway_pass_within_60_ticks` |
 | An enemy that never climbs a staircase | Task 2/5 · stair bands, `NavLocator` · `NavRealDataTests.Every_stair_room_of_levels_1_to_4_has_a_path_between_its_outlets`, ai-check stage "up the stairs" |
-| A stutter when many enemies start chasing | Task 4/10 · `Nav/NavSystem.cs` (budget) · `NavOverlayTests.Thirty_requests_in_one_tick_are_served_in_order_within_the_budget`, `NavRealDataTests.Navigation_of_level_2_with_all_ais_routing_costs_under_1_ms_median_per_tick` |
+| A stutter when many enemies start chasing | Task 4/10 · `Nav/NavSystem.cs` (budget) · `NavOverlayTests.Thirty_requests_in_one_tick_are_served_in_order_within_the_budget`, `NavBudgetTests.Navigation_of_level_2_with_all_ais_routing_costs_under_1_ms_median_per_tick` |
 | Heard through a solid wall, or not heard round a corner | Task 7 · `Ai/AiHearing.cs` · `AiHearingTests` |
 | A retry that plays differently | Task 10 · `LevelWorld.StateHash` · `CheckpointTests.Retry_while_ais_walk_routes_equals_a_fresh_load_at_that_save_point` |
 | FPS < 60 | Task 10 · `Nav/NavSystem.cs` (`ExpansionsPerTick`) · windowed `--settle=300` runs (Findings) |
