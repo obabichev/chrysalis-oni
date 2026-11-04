@@ -12,7 +12,8 @@ namespace OniNextgen.Game;
 /// <summary>
 /// Placeholder drawing of every live particle (milestone 4b spec §3.4, particles.md §8, Rulings: Placeholder visuals),
 /// batched: one <see cref="MultiMesh"/> of unit quads per texture (sprites, rotated sprites, lens flares, flats, discs,
-/// beams, arrows and contrail segments, all additive, tint × alpha) and one per geometry (its M3GM, or a small box).
+/// beams, arrows and contrail segments, tint × alpha, additive or alpha-blended as the texture says: R-Blend) and one per
+/// geometry (its M3GM, or a small box).
 /// Positions are interpolated between the last two ticks; the quads' transforms are computed on the CPU each frame
 /// (camera-facing ones from the camera's basis). Lens flares show only while seen (R-Flare). Decals, Vector particles, the Invisible flag and hidden particles are
 /// not drawn. Sizes (units): a sprite is 2·Scale wide and 2·YScale high; a beam or arrow is 2·YScale wide and
@@ -123,7 +124,7 @@ public sealed class ParticleView
             drawn++;
         }
         int calls = 0;
-        foreach (var batch in _batches.Values) calls += batch.Commit();
+        foreach (var batch in _batches.Values) calls += batch.Commit(look3);
         DrawCalls = calls;
         Drawn = drawn;
     }
@@ -219,6 +220,7 @@ public sealed class ParticleView
         if (_batches.TryGetValue((geometry, texGeom, overWalls), out var batch)) return batch;
         var (texture, mesh) = _assets.Particle(texGeom, geometry);
         Material material;
+        var blend = geometry ? ParticleBlendMode.Additive : ParticleBlend.Of(_assets.ParticleTexture(texGeom).Source?.Flags);
         if (geometry)
         {
             material = mesh is null
@@ -231,14 +233,16 @@ public sealed class ParticleView
             {
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                BlendMode = blend == ParticleBlendMode.Additive ? BaseMaterial3D.BlendModeEnum.Add : BaseMaterial3D.BlendModeEnum.Mix,
+                RenderPriority = blend == ParticleBlendMode.Additive ? ParticleBlend.AdditivePriority : ParticleBlend.AlphaPriority,
                 CullMode = BaseMaterial3D.CullModeEnum.Disabled,
                 VertexColorUseAsAlbedo = true,
                 AlbedoTexture = texture,
                 NoDepthTest = overWalls,
             };
         }
-        batch = new Batch(geometry ? mesh ?? Box : UnitQuad, material, _root, $"{(geometry ? "M3GM" : "TXMP")}{texGeom}");
+        batch = new Batch(geometry ? mesh ?? Box : UnitQuad, material, _root, $"{(geometry ? "M3GM" : "TXMP")}{texGeom}",
+            sorted: !geometry && blend == ParticleBlendMode.Alpha);
         _batches[(geometry, texGeom, overWalls)] = batch;
         return batch;
     }
@@ -263,10 +267,16 @@ public sealed class ParticleView
     {
         private readonly MultiMesh _multimesh;
         private readonly MultiMeshInstance3D _instance;
+        private readonly bool _sorted;
         private float[] _buffer = Array.Empty<float>();
+        private float[] _sortedBuffer = Array.Empty<float>();
+        private float[] _depths = Array.Empty<float>();
+        private int[] _order = Array.Empty<int>();
 
-        public Batch(Mesh mesh, Material material, Node3D parent, string name)
+        /// <param name="sorted">Alpha quads: drawn back to front (R-Blend).</param>
+        public Batch(Mesh mesh, Material material, Node3D parent, string name, bool sorted = false)
         {
+            _sorted = sorted;
             _multimesh = new MultiMesh
             {
                 TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = mesh,
@@ -295,15 +305,42 @@ public sealed class ParticleView
         }
 
         /// <summary>Uploads this frame's instances; 1 when it draws, else 0.</summary>
-        public int Commit()
+        /// <param name="look">The view direction: alpha batches sort along it.</param>
+        public int Commit(Vector3 look)
         {
             int capacity = _buffer.Length / Stride;
             if (_multimesh.InstanceCount != capacity) _multimesh.InstanceCount = capacity;
             _multimesh.VisibleInstanceCount = Count;
             _instance.Visible = Count > 0;
             if (Count == 0) return 0;
+            if (_sorted) SortBackToFront(look);
             RenderingServer.MultimeshSetBuffer(_multimesh.GetRid(), _buffer);
             return 1;
+        }
+
+        /// <summary>
+        /// Puts the instances in draw order, farthest first (a multimesh draws in buffer order), and places the whole batch
+        /// at its mean depth among the other alpha batches: quads of two textures never interleave (R-Blend).
+        /// </summary>
+        private void SortBackToFront(Vector3 look)
+        {
+            if (_sortedBuffer.Length != _buffer.Length)
+            {
+                _sortedBuffer = new float[_buffer.Length];
+                _depths = new float[_buffer.Length / Stride];
+                _order = new int[_buffer.Length / Stride];
+            }
+            float sum = 0;
+            for (int i = 0; i < Count; i++)
+            {
+                int at = i * Stride;
+                _depths[i] = _buffer[at + 3] * look.X + _buffer[at + 7] * look.Y + _buffer[at + 11] * look.Z;
+                sum += _depths[i];
+            }
+            _instance.SortingOffset = ParticleBlend.SortingOffset(sum / Count);
+            ParticleBlend.BackToFront(_depths, _order, Count);
+            for (int i = 0; i < Count; i++) Array.Copy(_buffer, _order[i] * Stride, _sortedBuffer, i * Stride, Stride);
+            (_buffer, _sortedBuffer) = (_sortedBuffer, _buffer);
         }
     }
 }

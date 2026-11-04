@@ -35,7 +35,8 @@ precision, 32-bit exactly, and DXT1 within ±8.
 ## Flags
 `0x1` HasMipMaps · `0x4` DisableUWrap · `0x8` DisableVWrap · `0x400` AdditiveBlend. `0x1000` is set on almost
 every texture (meaning unknown). Other bits seen: `0x10, 0x40, 0x100, 0x200, 0x4000, 0x8000, 0x10000, 0x20000`
-(animation and effects, not needed in milestone 1).
+(animation and effects, not needed in milestone 1). AdditiveBlend chooses the blend of level quads, decals and particles;
+without it a texture is drawn with normal alpha (particles: `particles.md` R-Blend).
 
 **Wrap (milestone 2).** A set `DisableUWrap`/`DisableVWrap` bit means clamp to edge along that axis (`Texture.RepeatU`,
 `RepeatV`). Godot's `StandardMaterial3D` has one repeat switch for both axes, so the viewer clamps only when both bits

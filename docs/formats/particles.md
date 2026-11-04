@@ -481,7 +481,7 @@ Impact types reached: `w1_tap`(Light), `w2_sap`(Light), `w3_phr`(Any), `w4_psm`(
 
 | DisplayType | Reached | What it is [W] | 4b placeholder |
 |---|---|---|---|
-| Sprite | 79 | camera-facing quad, size Scale | billboard quad (MultiMesh), texture if it decodes, Tint × Alpha, additive |
+| Sprite | 79 | camera-facing quad, size Scale | billboard quad (MultiMesh), texture if it decodes, Tint × Alpha, blended as its texture says (R-Blend) |
 | RotatedSprite | 13 | facing quad rotated by Rotation | same + rotation |
 | Flat | 15 | quad fixed in the particle's frame, in its X–Z plane [L] | oriented quad, texture per R-SpriteTexture |
 | Beam | 12 | quad stretched along the particle's Y, faces camera around that axis; `ScaleToVelocity` stretches with speed; `XOffset`/`XShorten` shorten from the tail (bullets' growing beam) | camera-aligned stretched quad, length = Scale × (ScaleToVelocity ? speed/60 : 1) × XShorten |
@@ -635,10 +635,29 @@ The rules of §10 are implemented as stated there; these are the ones running th
   which drops her gun (R-Drop). Kept as the data says; noted for the feel review.
 - **Placeholder drawing (R-BeamLength) [R].** Every quad-shaped display type (sprites, rotated sprites, flats, discs,
   beams, arrows, contrail segments) is a unit quad in its texture's `MultiMesh`, transforms computed on the CPU,
-  additive blending, tint × alpha; geometry is a `MultiMesh` of its M3GM (a small box when it does not load); decals are
+  blended as the texture says (R-Blend), tint × alpha; geometry is a `MultiMesh` of its M3GM (a small box when it does not load); decals are
   §13's, lens flares §8's R-Flare. A ScaleToVelocity beam is Scale × speed (u/tick) ÷ 10
   long (w1's bolt 30 units, judged by eye), spans [XOffset, XOffset + 1] lengths along its axis, XShorten pulls the tail
   in. Measured: 1290 drawn quads hold 120 FPS; the heavy-fire screenshot draws 220 quads in 8 draw calls.
+- **R-Blend [inferred].** PAR3 has no blend field in its flags or appearance, so a quad-shaped particle takes its blend from its
+  texture, as decals and level quads do: TXMP `0x400` AdditiveBlend adds, anything else is normal alpha
+  (`Presentation/ParticleBlend`). That the original's particles follow the flag is inferred, not seen; the art agrees: the
+  additive textures are opaque flames and flashes on black, the others carry their shape in alpha, and smoke's RGB is near black
+  (`smoke` 9,9,9), which only alpha can show. Both sets, level0 and every level, 835 quad-shaped classes with a TexGeom: **462
+  additive** (fire, flashes, hit sparks, glows), **144 alpha** (smoke, steam, fog, dust, rain, snow, shells, glass, bugs,
+  and `point`, the sparks' round dot, 53 classes), 95 name a texture that exists nowhere (kept additive, a white quad as before),
+  134 `notfoundtex`, an opaque near-white placeholder, 131 of them Invisible and never drawn (`env_peak_e01`, `env_elec_p05` and
+  `w7a_scc_p05` draw it). `goo` (`env_vat_e01`) is the one opaque alpha texture: a solid vat surface. Frames of a TXAN carry
+  their first texture's flag in every level file of both sets (a scan of the TXAN links; its only two mismatches, vanilla's
+  `readout` and `cumulous`, point at wall textures and look like false hits of the scan, not frames), so an animation keeps one mode.
+  **Order.** The batches stay one per texture, so the mode costs no extra draw call. Inside an alpha batch the instances are
+  sorted farthest first every frame (a multimesh draws in buffer order). Measured in `--impact-storm=40` on level 1 (Debug build, load average over 100): 115
+  alpha quads of 850 drawn, 0.012 ms a frame, 14 draw calls; the bound if all 2900 of the heavy case were alpha is 3.2 ms
+  (`ParticleBlendTests`, same conditions). Each alpha batch stands at its quads' mean depth among the others through `sorting_offset`
+  (its mesh box is centred on the world origin; sign and priority checked in a small Godot scene). Alpha then additive
+  through render priority 1 and 2, both after the level's see-through surfaces and decals (0). Known limits: quads of two alpha
+  textures never interleave, the nearer batch covers the farther as a whole; a glow is never dimmed by smoke in front of it;
+  smoke behind glass is not tinted by it. Nothing here touches the simulation.
 - **R-SpriteTexture [L] (playtest 3).** A sprite drawn in its particle's own frame spans two of the particle's axes,
   the texture's U growing along the first and its V — from the image's top row (v = 0) to its bottom row — along the
   second. Flat: U along the particle's +X, V along its +Z, so the **image top lies toward the particle's −Z**
