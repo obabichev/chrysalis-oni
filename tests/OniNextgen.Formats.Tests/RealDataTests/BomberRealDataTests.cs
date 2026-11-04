@@ -89,6 +89,42 @@ public class BomberRealDataTests(ITestOutputHelper output)
     }
 
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void In_the_ending_the_tower_window_shatters_just_before_he_flies_through_it_and_he_crosses_no_intact_pane()
+    {
+        // The level's own `bomber` function, tick by tick. Tower_MB_1's chest (origin + 9) against every pane of the level.
+        foreach (var (set, world, _) in Worlds(3))
+        {
+            for (int i = 0; i < 10; i++) world.Step();
+            Assert.True(world.Scripts.Execute("ai2_spawn Tower_MB_1").Ok);
+            Assert.True(world.Scripts.Execute("ai2_spawn BombComguy").Ok);
+            Assert.True(world.Scripts.Execute("fork bomber").Ok);
+            var bomber = world.Characters.All.Single(c => c.Name == "Tower_MB_1").Fighter;
+            var tower = Assert.Single(world.Pieces.Pieces.InGroup(777), world.Scenery.IsBreakable);
+            float towerZ = world.Scenery.PaneCenter(tower)!.Value.Z;
+            int broke = -1, crossed = -1, shards = 0;
+            float before = bomber.Position.Z;
+            for (int t = 0; t < 4000 && crossed < 0; t++)
+            {
+                world.Step();
+                if (broke < 0 && !world.Scenery.Intact(tower) && world.Scenery.IsBroken(tower))
+                {
+                    broke = world.Tick;
+                    shards = Live(world, "glass_shard");
+                    Assert.False(world.Pieces.Visible(world.Pieces.Pieces.InGroup(778).Single()));   // the solid window is gone with it
+                }
+                float now = bomber.Position.Z;
+                if (MathF.Abs(now - before) < 30 && before < towerZ && now >= towerZ) crossed = world.Tick;
+                before = now;
+            }
+            output.WriteLine($"{set}: the pane broke on {broke} with {shards} shards; he crossed on {crossed}");
+            Assert.True(broke > 0 && crossed > 0, $"{set}: broke {broke}, crossed {crossed}");
+            Assert.InRange(crossed - broke, 1, 15);
+            Assert.True(shards >= 30, $"{set}: {shards} shards");
+            Assert.Equal(0, world.Log.Errors);
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
     public void A_dead_bomber_counts_three_seconds_blows_up_and_its_body_goes()
     {
         foreach (var (set, world, _) in Worlds(3))

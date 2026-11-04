@@ -392,6 +392,8 @@ Contrail/OrientedContrail display draws a ribbon from the particle to its link [
 **BrokenLink** (8 reached; usually FadeOut/Die). Children are otherwise independent: killing a parent does not kill
 its children [R-Orphans].
 
+**R-BeamHold (ours; drawing only).** A ribbon whose far end has just died (a link, or an emitter's last child, on a hit) still reaches where it died for 3 ticks (`ParticleWorld.RibbonHoldTicks`), one emission of the beam's 2.4 ticks and a bit. Close up, a `w12_ba2_p01` lives 3.4 ticks, and the far end fell back to the muzzle between one's hit and the next's birth: a flicker. It changes the drawing of every holder's ribbon, the AI's cannon and the stream projector too; nothing is simulated differently.
+
 **R-ContrailEmitter (playtest 4; inferred from the data).** All 51 classes flagged `IsContrailEmitter` link their first
 emitter's children in a chain (LinkTo 0) [D]; those that display a Contrail or OrientedContrail themselves (`w12_ba2_e02`,
 `w4_psm_e01`, `w4_psm_e04`, `w13_muro_p01`, the `env_*` sparks and arcs, ...) have no link of their own, so without a

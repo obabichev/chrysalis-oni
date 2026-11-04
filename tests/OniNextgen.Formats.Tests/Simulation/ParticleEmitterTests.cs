@@ -166,6 +166,8 @@ public class ParticleEmitterTests
         Assert.Equal((1f, null, true), (f.Float("broken"), f.Link, f.Alive));
         world.Run(1);
         Assert.Equal(new Vector3(0, 0, 10), f.Position);   // stays where its link died
+        Assert.Equal(new Vector3(0, 0, 10), world.Particles.Look(f).LinkPosition);   // R-BeamHold: the ribbon reaches there a moment longer
+        world.Run(ParticleWorld.RibbonHoldTicks);
         Assert.Null(world.Particles.Look(f).LinkPosition);
     }
 
