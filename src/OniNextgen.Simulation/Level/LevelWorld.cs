@@ -22,6 +22,9 @@ public interface ILevelSystem
 
     /// <summary>Adds everything that decides the system's future to the hash.</summary>
     void Hash(StateHasher hasher);
+
+    /// <summary>The system's state for saving, loading and the strict hash (spec §4.1); the field guard fails a system with state and no VisitState.</summary>
+    void VisitState(IStateVisitor v) { }
 }
 
 /// <summary>A 64-bit FNV-1a hash over the world state (the determinism oracle): ints, floats by their bits, vectors, strings.</summary>

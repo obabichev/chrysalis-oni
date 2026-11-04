@@ -49,6 +49,9 @@ public sealed class ScriptEngine(CommandRegistry commands, EngineVariables varia
     /// <summary>The kept (blocked) tasks in slot order.</summary>
     public IReadOnlyList<ScriptTask> Tasks => _slots.OfType<ScriptTask>().ToArray();
 
+    /// <summary>The kept task with this id (a reference saved as a number); null for 0 or when it no longer runs.</summary>
+    public ScriptTask? TaskById(int id) => id == 0 ? null : _slots.FirstOrDefault(t => t?.Id == id);
+
     /// <summary>
     /// Starts <paramref name="function"/> as a new task (R-BslEvents): the engine's one entry point for <c>main</c>,
     /// events and the console. The single string argument (a character name or <c>none</c>) goes to the first

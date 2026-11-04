@@ -35,7 +35,7 @@ public enum WeaponPhase { Ready, Warmup, Firing, Cooldown, ReloadPause, Reloadin
 /// at least ActiveFrames ticks, exactly ActiveFrames with AutoRelease when the mode has them); non-automatic weapons fire once per pull.
 /// R-Recoil and R-Magazine as weapons.md §7.
 /// </summary>
-public sealed class Weapon
+public sealed partial class Weapon
 {
     /// <summary>
     /// R-AiAimTurn: an AI holder's shot slot turns toward its aim point only when it is ahead of the muzzle within this

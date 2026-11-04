@@ -79,7 +79,7 @@ public sealed class CharacterOverrides : ILevelSystem
     private static readonly Matrix4x4 FromMax = Matrix4x4.CreateRotationX(MathF.PI / 2);
 
     private readonly LevelWorld _world;
-    private readonly Dictionary<Fighter, CharacterOverride> _all = new();
+    private readonly SortedDictionary<Fighter, CharacterOverride> _all = new(StateOrder.Fighters);
     private int _lessonTick = -1;
 
     public CharacterOverrides(LevelWorld world)

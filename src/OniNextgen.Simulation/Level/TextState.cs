@@ -323,7 +323,7 @@ public sealed class TextState : ILevelSystem
         hasher.Add(_restoredAt);
         hasher.Add(Target ?? new Vector3(float.NaN));
         hasher.Add(TargetMinDistance);
-        foreach (var (name, on) in _shown.Concat(_flashing))
+        foreach (var (name, on) in _shown.OrderBy(e => e.Key, StringComparer.Ordinal).Concat(_flashing.OrderBy(e => e.Key, StringComparer.Ordinal)))
         {
             hasher.Add(name);
             hasher.Add(on ? 1 : 0);

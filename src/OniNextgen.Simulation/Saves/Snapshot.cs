@@ -1,0 +1,99 @@
+using System.Buffers.Binary;
+using System.Text;
+using OniNextgen.Formats.Container;
+using OniNextgen.Scripting;
+
+namespace OniNextgen.Simulation;
+
+/// <summary>
+/// A snapshot's container (spec §4.4; the plan's "File format"): magic, format version, game version, level, data set, tick,
+/// then named sections, then a checksum of all of it. The bytes of two equal worlds are equal.
+/// </summary>
+public sealed class Snapshot
+{
+    /// <summary>Raise it whenever what any State writes changes (<c>Format_version_moves_with_the_field_list</c> reminds you). Older files then load by their carry record (spec §6.1).</summary>
+    public const int FormatVersion = 1;
+
+    private static readonly byte[] Magic = "ONISNAP\n"u8.ToArray();
+
+    public required string GameVersion { get; init; }
+    public required int Level { get; init; }
+    public required DataEdition Edition { get; init; }
+    public required int Tick { get; init; }
+
+    /// <summary>In file order; the tags are four characters.</summary>
+    public required IReadOnlyList<(string Tag, byte[] Bytes)> Sections { get; init; }
+
+    public byte[] Section(string tag)
+    {
+        foreach (var (t, bytes) in Sections)
+            if (t == tag) return bytes;
+        throw new SnapshotException($"no section {tag}");
+    }
+
+    /// <summary>The tags of the sections whose bytes differ from <paramref name="other"/>'s: where two worlds parted.</summary>
+    public IEnumerable<string> DifferingSections(Snapshot other) =>
+        Sections.Zip(other.Sections).Where(p => !p.First.Bytes.SequenceEqual(p.Second.Bytes)).Select(p => p.First.Tag);
+
+    public byte[] ToBytes()
+    {
+        var o = new MemoryStream();
+        var w = new BinaryWriter(o, Encoding.UTF8);
+        w.Write(Magic);
+        w.Write(FormatVersion);
+        w.Write(GameVersion);
+        w.Write(Level);
+        w.Write((int)Edition);
+        w.Write(Tick);
+        w.Write(Sections.Count);
+        foreach (var (tag, bytes) in Sections)
+        {
+            w.Write(Encoding.ASCII.GetBytes(tag));
+            w.Write(bytes.Length);
+            w.Write(bytes);
+        }
+        w.Flush();
+        w.Write(Checksum(o.GetBuffer().AsSpan(0, (int)o.Length)));
+        w.Flush();
+        return o.ToArray();
+    }
+
+    /// <exception cref="SnapshotVersionException">A good file of another format version.</exception>
+    /// <exception cref="SnapshotException">Anything else wrong with it: shown as damaged, never overwritten (spec §4.4).</exception>
+    public static Snapshot Parse(byte[] file)
+    {
+        try
+        {
+            if (file.Length < Magic.Length + 8 + 8 || !file.AsSpan(0, Magic.Length).SequenceEqual(Magic)) throw new SnapshotException("not a snapshot");
+            int version = BinaryPrimitives.ReadInt32LittleEndian(file.AsSpan(Magic.Length));
+            if (version != FormatVersion) throw new SnapshotVersionException($"format {version}, this game reads {FormatVersion}");
+            int body = file.Length - 8;
+            if (Checksum(file.AsSpan(0, body)) != BinaryPrimitives.ReadUInt64LittleEndian(file.AsSpan(body))) throw new SnapshotException("its checksum is wrong");
+            var r = new BinaryReader(new MemoryStream(file, 0, body), Encoding.UTF8);
+            r.ReadBytes(Magic.Length + 4);
+            string game = r.ReadString();
+            int level = r.ReadInt32();
+            var edition = (DataEdition)r.ReadInt32();
+            int tick = r.ReadInt32();
+            int count = r.ReadInt32();
+            var sections = new List<(string, byte[])>();
+            for (int i = 0; i < count; i++)
+            {
+                string tag = Encoding.ASCII.GetString(r.ReadBytes(4));
+                sections.Add((tag, r.ReadBytes(r.ReadInt32())));
+            }
+            return new Snapshot { GameVersion = game, Level = level, Edition = edition, Tick = tick, Sections = sections };
+        }
+        catch (Exception e) when (e is EndOfStreamException or ArgumentException or IOException or OverflowException)
+        {
+            throw new SnapshotException($"it does not read: {e.Message}");
+        }
+    }
+
+    private static ulong Checksum(ReadOnlySpan<byte> bytes)
+    {
+        ulong h = 14695981039346656037;
+        foreach (byte b in bytes) h = (h ^ b) * 1099511628211;
+        return h;
+    }
+}

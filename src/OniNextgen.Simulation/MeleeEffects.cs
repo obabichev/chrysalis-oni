@@ -207,7 +207,7 @@ public static class HealthFlash
 /// </summary>
 public sealed class AnimationParticles
 {
-    private readonly Dictionary<Fighter, Track> _tracks = new();
+    private readonly SortedDictionary<Fighter, Track> _tracks = new(StateOrder.Fighters);
 
     /// <summary>Particles attached now (for tests and the debug overlay).</summary>
     public int Attached => _tracks.Values.Sum(t => t.Live.Count);
@@ -301,7 +301,7 @@ public sealed class AnimationParticles
     private sealed class Track
     {
         public int Transitions = -1;
-        public readonly Dictionary<int, Particle> Live = new();
+        public readonly SortedDictionary<int, Particle> Live = new();
         public readonly HashSet<int> Tried = new();
     }
 }
@@ -314,7 +314,7 @@ public sealed class AnimationParticles
 /// </summary>
 public sealed class DaodanParticles
 {
-    private readonly Dictionary<Fighter, List<(int Bone, Particle Particle)>> _live = new();
+    private readonly SortedDictionary<Fighter, List<(int Bone, Particle Particle)>> _live = new(StateOrder.Fighters);
 
     /// <summary>Particles attached now (for tests).</summary>
     public int Attached => _live.Values.Sum(l => l.Count);

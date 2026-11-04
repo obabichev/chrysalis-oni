@@ -75,7 +75,7 @@ public sealed record CombatSettings
 /// the tick in two (<see cref="Think"/>, then its scripts, doors and trigger volumes, then <see cref="Act"/>; R-LevelOrder)
 /// and reads the tick's <see cref="CharacterEvents"/> afterwards.
 /// </summary>
-public sealed class CombatWorld
+public sealed partial class CombatWorld
 {
     private readonly List<Fighter> _fighters = new();
     private readonly List<Fighter> _thinking = new();

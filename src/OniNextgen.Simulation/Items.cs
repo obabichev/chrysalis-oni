@@ -10,7 +10,7 @@ namespace OniNextgen.Simulation;
 /// out over <see cref="Pickups.FadeTicks"/> and is gone, unless its class has NoFade. Weapons and every power-up can be
 /// picked up (<see cref="Collectable"/>; ruling "Power-ups" of milestone 5a).
 /// </summary>
-public sealed class WorldItem
+public sealed partial class WorldItem
 {
     private float _fallSpeed;
 

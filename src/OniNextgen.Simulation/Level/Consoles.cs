@@ -96,7 +96,7 @@ public sealed class Consoles : ILevelSystem
 
     private readonly LevelWorld _world;
     private readonly List<ConsoleState> _all;
-    private readonly Dictionary<Fighter, ConsoleUse> _uses = new();
+    private readonly SortedDictionary<Fighter, ConsoleUse> _uses = new(StateOrder.Fighters);
 
     public Consoles(LevelWorld world)
     {

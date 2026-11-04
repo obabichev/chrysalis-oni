@@ -35,7 +35,7 @@ public interface IEnvironmentDamage
 /// level and its hit events, the lifetime countdown and the Lifetime event, then its emitters. Particles created during the step run from the next tick. Random numbers come from one generator seeded by
 /// <see cref="CombatSettings.ParticleSeed"/>, drawn in creation and action order (R-Draw), so a world replays exactly.
 /// </summary>
-public sealed class ParticleWorld
+public sealed partial class ParticleWorld
 {
     /// <summary>Event lists may raise events (Explode, Stop, Die); deeper nesting than this is cut off with a warning.</summary>
     private const int MaxEventDepth = 16;

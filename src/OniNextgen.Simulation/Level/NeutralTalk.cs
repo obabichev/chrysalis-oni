@@ -130,12 +130,12 @@ public sealed class NeutralTalk : ILevelSystem
 
     public void Hash(StateHasher hasher)
     {
-        foreach (var (c, b) in _assigned)
+        foreach (var (c, b) in _assigned.OrderBy(e => e.Key.Index))
         {
             hasher.Add(c.Index);
             hasher.Add(b?.NeutralId ?? -1);
         }
-        foreach (var (c, m) in _memory)
+        foreach (var (c, m) in _memory.OrderBy(e => e.Key.Index))
         {
             hasher.Add(c.Index);
             hasher.Add(m.NextCheck);
