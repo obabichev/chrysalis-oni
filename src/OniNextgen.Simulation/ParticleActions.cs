@@ -234,8 +234,9 @@ internal static class ParticleActions
                 break;
             }
             case A.SetTextureTick:
-                // No particle texture animates yet (particles.md §8): the tick is kept, nothing draws it.
+                // As if the texture had been running for this long (R-TextureFrame); only drawing reads it.
                 p.TextureTick = Read(w, p, a, 0);
+                p.TextureTickAge = p.Age;
                 break;
             case A.AttractGravity:
                 ParticleAttractors.Gravity(p, Read(w, p, a, 0), Read(w, p, a, 1), Read(w, p, a, 2) != 0);

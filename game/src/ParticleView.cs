@@ -14,6 +14,8 @@ namespace OniNextgen.Game;
 /// batched: one <see cref="MultiMesh"/> of unit quads per texture (sprites, rotated sprites, lens flares, flats, discs,
 /// beams, arrows and contrail segments, tint × alpha, additive or alpha-blended as the texture says: R-Blend) and one per
 /// geometry (its M3GM, or a small box).
+/// An animated texture stays one batch and one draw call: its frames are the layers of one texture array and each
+/// particle carries its layer as instance data (R-TextureFrame). An animated geometry's material changes frame as a whole.
 /// Positions are interpolated between the last two ticks; the quads' transforms are computed on the CPU each frame
 /// (camera-facing ones from the camera's basis). Lens flares show only while seen (R-Flare). Decals, Vector particles, the Invisible flag and hidden particles are
 /// not drawn. Sizes (units): a sprite is 2·Scale wide and 2·YScale high; a beam or arrow is 2·YScale wide and
@@ -25,6 +27,33 @@ public sealed class ParticleView
     /// <summary>Floats per instance in a multimesh buffer: a 3×4 transform, then the colour.</summary>
     private const int Stride = 16;
 
+    /// <summary>The same with an animated texture: then the instance's custom data, whose X is its frame.</summary>
+    private const int AnimatedStride = 20;
+
+    /// <summary>
+    /// A quad of an animated texture: what the plain material of <see cref="BatchOf"/> does (unshaded, blended as the texture
+    /// says, tint × alpha, mipmapped and repeating), reading the frame's layer. One program per blend and depth mode, each
+    /// texture its own parameter.
+    /// </summary>
+    private static Shader AnimatedShader(ParticleBlendMode blend, bool overWalls) => new()
+    {
+        Code = $$"""
+            shader_type spatial;
+            render_mode unshaded, {{(blend == ParticleBlendMode.Additive ? "blend_add" : "blend_mix")}}, cull_disabled{{(overWalls ? ", depth_test_disabled" : "")}};
+            uniform sampler2DArray frames : source_color, filter_linear_mipmap, repeat_enable;
+            varying flat float layer;
+            void vertex() { layer = INSTANCE_CUSTOM.x; }
+            void fragment()
+            {
+                vec4 texel = texture(frames, vec3(UV, layer));
+                ALBEDO = texel.rgb * COLOR.rgb;
+                ALPHA = texel.a * COLOR.a;
+            }
+            """,
+    };
+
+    private static readonly Dictionary<(ParticleBlendMode, bool), Shader> AnimatedShaders = new();
+
     private static readonly QuadMesh UnitQuad = new() { Size = Vector2.One };
     private static readonly BoxMesh Box = new() { Size = Vector3.One * 0.2f };
 
@@ -33,6 +62,7 @@ public sealed class ParticleView
     private readonly Node3D _root = new() { Name = "Particles" };
     private readonly Dictionary<(bool Geometry, string TexGeom, bool Flare), Batch> _batches = new();
     private readonly LensFlares? _flares;
+    private readonly MaterialFrames _geometryFrames = new();
 
     /// <param name="level">What a lens flare's sight test runs against (R-Flare); null: every flare is seen.</param>
     public ParticleView(ParticleWorld particles, WeaponAssets assets, Node parent, ICollisionWorld? level = null)
@@ -89,6 +119,7 @@ public sealed class ParticleView
     public void Render(float alpha, Camera3D camera, double delta = 0)
     {
         foreach (var batch in _batches.Values) batch.Count = 0;
+        _geometryFrames.Apply(_particles.Ticks);
         alpha = Math.Clamp(alpha, 0, 1);
         var eye = camera.GlobalPosition;
         var camera3 = camera.GlobalBasis;
@@ -120,7 +151,8 @@ public sealed class ParticleView
                 if (colour.A <= 0) continue;
             }
             if (QuadOf(c, look, at, eye, camera3) is not { } quad) continue;
-            BatchOf(false, look.TexGeom, OverWalls(c)).Add(quad.Basis, quad.Origin, colour);
+            var quads = BatchOf(false, look.TexGeom, OverWalls(c));
+            quads.Add(quad.Basis, quad.Origin, colour, quads.Animation is { } animation ? _particles.TextureFrame(p, animation) : 0);
             drawn++;
         }
         int calls = 0;
@@ -218,14 +250,30 @@ public sealed class ParticleView
     private Batch BatchOf(bool geometry, string texGeom, bool overWalls)
     {
         if (_batches.TryGetValue((geometry, texGeom, overWalls), out var batch)) return batch;
-        var (texture, mesh) = _assets.Particle(texGeom, geometry);
+        var frames = geometry ? null : _assets.ParticleFrames(texGeom);
+        var (texture, mesh) = frames is null ? _assets.Particle(texGeom, geometry) : (null, null);
         Material material;
-        var blend = geometry ? ParticleBlendMode.Additive : ParticleBlend.Of(_assets.ParticleTexture(texGeom).Source?.Flags);
+        var blend = geometry ? ParticleBlendMode.Additive
+            : ParticleBlend.Of(frames is null ? _assets.ParticleTexture(texGeom).Source?.Flags : frames.Animation.Flags);
         if (geometry)
         {
             material = mesh is null
                 ? new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.8f, 0.8f, 0.8f) }
                 : mesh.SurfaceGetMaterial(0);
+            if (material is StandardMaterial3D surface && _assets.ParticleMeshTexture(texGeom) is { } skin)
+                _geometryFrames.Add(surface, skin, _assets.Upload);
+        }
+        else if (frames is { } animated)
+        {
+            if (!AnimatedShaders.TryGetValue((blend, overWalls), out var shader))
+                AnimatedShaders[(blend, overWalls)] = shader = AnimatedShader(blend, overWalls);
+            var shared = new ShaderMaterial
+            {
+                Shader = shader,
+                RenderPriority = blend == ParticleBlendMode.Additive ? ParticleBlend.AdditivePriority : ParticleBlend.AlphaPriority,
+            };
+            shared.SetShaderParameter("frames", animated.Layers);
+            material = shared;
         }
         else
         {
@@ -242,7 +290,7 @@ public sealed class ParticleView
             };
         }
         batch = new Batch(geometry ? mesh ?? Box : UnitQuad, material, _root, $"{(geometry ? "M3GM" : "TXMP")}{texGeom}",
-            sorted: !geometry && blend == ParticleBlendMode.Alpha);
+            sorted: !geometry && blend == ParticleBlendMode.Alpha, animation: frames?.Animation);
         _batches[(geometry, texGeom, overWalls)] = batch;
         return batch;
     }
@@ -268,18 +316,22 @@ public sealed class ParticleView
         private readonly MultiMesh _multimesh;
         private readonly MultiMeshInstance3D _instance;
         private readonly bool _sorted;
+        private readonly int _stride;
         private float[] _buffer = Array.Empty<float>();
         private float[] _sortedBuffer = Array.Empty<float>();
         private float[] _depths = Array.Empty<float>();
         private int[] _order = Array.Empty<int>();
 
         /// <param name="sorted">Alpha quads: drawn back to front (R-Blend).</param>
-        public Batch(Mesh mesh, Material material, Node3D parent, string name, bool sorted = false)
+        /// <param name="animation">Each instance chooses a frame of this texture (R-TextureFrame).</param>
+        public Batch(Mesh mesh, Material material, Node3D parent, string name, bool sorted = false, TextureAnimation? animation = null)
         {
             _sorted = sorted;
+            Animation = animation;
+            _stride = animation is null ? Stride : AnimatedStride;
             _multimesh = new MultiMesh
             {
-                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = mesh,
+                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = animation is not null, Mesh = mesh,
                 // Particles fly anywhere in the level: never culled as a whole (recomputing the bounds every frame costs more).
                 CustomAabb = new Aabb(-Vector3.One * 1e5f, Vector3.One * 2e5f),
             };
@@ -294,21 +346,25 @@ public sealed class ParticleView
 
         public int Count { get; set; }
 
-        public void Add(Basis basis, Vector3 origin, Color colour)
+        /// <summary>The animated texture whose frame each instance chooses; null: a plain batch.</summary>
+        public TextureAnimation? Animation { get; }
+
+        public void Add(Basis basis, Vector3 origin, Color colour, int frame = 0)
         {
-            if ((Count + 1) * Stride > _buffer.Length) Array.Resize(ref _buffer, Math.Max(64, _buffer.Length * 2));
-            int i = Count++ * Stride;
+            if ((Count + 1) * _stride > _buffer.Length) Array.Resize(ref _buffer, Math.Max(_stride * 4, _buffer.Length * 2));
+            int i = Count++ * _stride;
             _buffer[i + 0] = basis.X.X; _buffer[i + 1] = basis.Y.X; _buffer[i + 2] = basis.Z.X; _buffer[i + 3] = origin.X;
             _buffer[i + 4] = basis.X.Y; _buffer[i + 5] = basis.Y.Y; _buffer[i + 6] = basis.Z.Y; _buffer[i + 7] = origin.Y;
             _buffer[i + 8] = basis.X.Z; _buffer[i + 9] = basis.Y.Z; _buffer[i + 10] = basis.Z.Z; _buffer[i + 11] = origin.Z;
             _buffer[i + 12] = colour.R; _buffer[i + 13] = colour.G; _buffer[i + 14] = colour.B; _buffer[i + 15] = colour.A;
+            if (Animation is not null) _buffer[i + 16] = frame;
         }
 
         /// <summary>Uploads this frame's instances; 1 when it draws, else 0.</summary>
         /// <param name="look">The view direction: alpha batches sort along it.</param>
         public int Commit(Vector3 look)
         {
-            int capacity = _buffer.Length / Stride;
+            int capacity = _buffer.Length / _stride;
             if (_multimesh.InstanceCount != capacity) _multimesh.InstanceCount = capacity;
             _multimesh.VisibleInstanceCount = Count;
             _instance.Visible = Count > 0;
@@ -327,19 +383,19 @@ public sealed class ParticleView
             if (_sortedBuffer.Length != _buffer.Length)
             {
                 _sortedBuffer = new float[_buffer.Length];
-                _depths = new float[_buffer.Length / Stride];
-                _order = new int[_buffer.Length / Stride];
+                _depths = new float[_buffer.Length / _stride];
+                _order = new int[_buffer.Length / _stride];
             }
             float sum = 0;
             for (int i = 0; i < Count; i++)
             {
-                int at = i * Stride;
+                int at = i * _stride;
                 _depths[i] = _buffer[at + 3] * look.X + _buffer[at + 7] * look.Y + _buffer[at + 11] * look.Z;
                 sum += _depths[i];
             }
             _instance.SortingOffset = ParticleBlend.SortingOffset(sum / Count);
             ParticleBlend.BackToFront(_depths, _order, Count);
-            for (int i = 0; i < Count; i++) Array.Copy(_buffer, _order[i] * Stride, _sortedBuffer, i * Stride, Stride);
+            for (int i = 0; i < Count; i++) Array.Copy(_buffer, _order[i] * _stride, _sortedBuffer, i * _stride, _stride);
             (_buffer, _sortedBuffer) = (_sortedBuffer, _buffer);
         }
     }

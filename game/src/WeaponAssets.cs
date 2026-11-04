@@ -14,6 +14,9 @@ namespace OniNextgen.Game;
 /// <summary>The decoded art of one particle TexGeom: a texture, or an M3GM with its texture (null when it does not load).</summary>
 public sealed record ParticleArt(OniTexture? Texture, PartMesh? Mesh, OniTexture? MeshTexture);
 
+/// <summary>An animated particle texture on the GPU: every frame one layer.</summary>
+public sealed record ParticleFrameArray(Texture2DArray Layers, OniNextgen.Formats.Domain.TextureAnimation Animation);
+
 /// <summary>
 /// Godot resources of a data set's weapons (milestone 4b spec §3.4), made on first use and shared by every view: each
 /// weapon class's mesh with its own texture, the uploads of its HUD and floor-glow textures, and the particles'
@@ -26,6 +29,7 @@ public sealed class WeaponAssets
     private readonly IReadOnlyDictionary<string, ParticleArt> _particleArt;
     private IReadOnlyDictionary<string, ParticleArt> _levelArt = new Dictionary<string, ParticleArt>();
     private readonly Dictionary<string, (Texture2D?, Mesh?)> _particles = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ParticleFrameArray?> _frameArrays = new(StringComparer.Ordinal);
 
     /// <param name="particleArt">The particles' decoded art by instance name (<see cref="DecodeParticleArt"/>).</param>
     public WeaponAssets(Armory armory, IReadOnlyDictionary<string, ParticleArt>? particleArt = null)
@@ -45,7 +49,11 @@ public sealed class WeaponAssets
     /// </summary>
     public void SetLevelParticleArt(IReadOnlyDictionary<string, ParticleArt> art)
     {
-        foreach (string key in _levelArt.Keys) _particles.Remove(key);
+        foreach (string key in _levelArt.Keys)
+        {
+            _particles.Remove(key);
+            _frameArrays.Remove(key);
+        }
         _levelArt = art;
     }
 
@@ -94,6 +102,44 @@ public sealed class WeaponAssets
         }
         return _particles[key] = result;
     }
+
+    /// <summary>
+    /// A particle texture whose frame depends on the particle or the tick, its frames the layers of one array uploaded once
+    /// (particles.md R-TextureFrame). Null when it has one frame to show for good: <see cref="Particle"/> serves it.
+    /// </summary>
+    public ParticleFrameArray? ParticleFrames(string texGeom)
+    {
+        string key = Txmp.Id + texGeom;
+        if (_frameArrays.TryGetValue(key, out var cached)) return cached;
+        ParticleFrameArray? result = null;
+        if ((_particleArt.TryGetValue(key, out var art) || _levelArt.TryGetValue(key, out art))
+            && art.Texture is { Animation: { IsStill: false } animation } source)
+        {
+            var images = new Godot.Collections.Array();
+            using var release = GodotPin.Scope(images);
+            for (int i = 0; i < animation.FrameCount; i++)
+            {
+                var frame = source.Frame(i);
+                var image = Image.CreateFromData(frame.Width, frame.Height, false, Image.Format.Rgba8, frame.Rgba);
+                image.GenerateMipmaps();
+                images.Add(image);
+            }
+            var layers = new Texture2DArray();
+            layers.CreateFromImages(new Godot.Collections.Array<Image>(images));
+            result = new ParticleFrameArray(layers, animation);
+        }
+        return _frameArrays[key] = result;
+    }
+
+    /// <summary>A geometry particle's skin, null when it has none.</summary>
+    public OniTexture? ParticleMeshTexture(string texGeom)
+    {
+        string key = M3gm.Id + texGeom;
+        return _particleArt.TryGetValue(key, out var art) || _levelArt.TryGetValue(key, out art) ? art.MeshTexture : null;
+    }
+
+    /// <summary>A decoded texture uploaded, once.</summary>
+    public Texture2D Upload(OniTexture texture) => TextureOf(texture)!;
 
     /// <summary>A particle's texture (<c>TXMP</c> + TexGeom) uploaded, with its decoded source (its flags); nulls when it
     /// does not exist or did not decode.</summary>

@@ -252,6 +252,9 @@ public sealed class ParticleWorld
         Sounds?.Cue(SoundCue.AmbientStop(ambient, SoundCue.ParticleSlotBase + particle.Id));
     }
 
+    /// <summary>Ticks stepped: the clock animated textures run by when nothing times them from a birth. Drawing only, not in the state hash.</summary>
+    public long Ticks { get; private set; }
+
     /// <summary>What to draw for a particle (no random draws: random appearance values show their mean).</summary>
     public ParticleLook Look(Particle p)
     {
@@ -263,6 +266,19 @@ public sealed class ParticleWorld
         var link = p.Link is { Alive: true } l ? l.Position + l.Offset : EmittedLink(p);
         return new ParticleLook(p.Position + p.Offset, p.Orientation, p.Velocity, c.Display, c.Data.TexGeom, scale, yScale,
             c.Rotation.Peek(p), alpha, c.Tint.PeekColor(p), c.XOffset.Peek(p), c.XShorten.Peek(p), link);
+    }
+
+    /// <summary>
+    /// The frame of an animated texture this particle shows (particles.md R-TextureFrame): timed from its birth when its class
+    /// keeps a texture start tick, else by the clock all particles share; its id picks a random start. Draws no random numbers
+    /// and changes nothing, so drawing leaves the simulation alone.
+    /// </summary>
+    public int TextureFrame(Particle p, TextureAnimation animation)
+    {
+        long clock = (p.Class.Data.Flags1 & ParticleFlags1.HasTextureStartTick) != 0
+            ? p.Age - p.TextureTickAge + (long)p.TextureTick
+            : Ticks;
+        return animation.Frame(clock, ((uint)p.Id * 2654435761u) >> 12);
     }
 
     /// <summary>
@@ -328,6 +344,7 @@ public sealed class ParticleWorld
     /// <summary>One tick of every particle that exists now (R-TickOrder), then the dead are removed.</summary>
     internal void Step()
     {
+        Ticks++;
         _stepping = true;
         int count = _particles.Count;
         for (int i = 0; i < count; i++)

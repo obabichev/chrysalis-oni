@@ -307,7 +307,7 @@ Index = OniSplit's `EventActionType` value [O] (gaps 7, 19, 24, 25, 32, 36, 41�
 | 6 | ColorInterpolate | Target, Color0, Color1, Amount | Target = lerp(Color0, Color1, Amount) [W] | 5 / 44 |
 | 71 | RecalculateAll | – | Re-draw all variables' initial values [R] | 1 / 1 |
 | 20 / 21 / 23 | AmbientSound / EndAmbientSound / ImpulseSound | Sound | Kept as names, not played (4b out of scope) | 18 / 20 / 27 |
-| 64 | SetTextureTick | Tick | "Sets the particle's texture animation as if it had been running for tick game ticks" [W:Actions]. Kept on the particle (4 classes: unreached flashes, Tick 0); **no particle texture animates yet** (TXAN is not drawn for particles) | 0 / 4 |
+| 64 | SetTextureTick | Tick | "Sets the particle's texture animation as if it had been running for tick game ticks" [W:Actions]. R-TextureFrame (4 classes, on Pulse with Tick 0: flashes no weapon reaches, whose texture does not animate) | 0 / 4 |
 | 1, 65, 72, 73, 83–86, 22 | AnimateAccelerated, RandomTextureFrame, EnableAbove/Below, SuperParticle, StopLink, CheckLink, BreakLink, XXSoundVolume | | | **not reached** |
 
 ### 3.3 Emitter control
@@ -543,7 +543,7 @@ RotateX 1, AnimatePingPong 1, StopIfBreakable 1, DisableAtTime 1, StopIfSlow 1, 
 AnimateRandom 1, RecalculateAll 1. Only AnimateToValue, FadeOut, ImpactEffect and MoveLine occur in every weapon.
 
 SuperParticle 12 is built (hud.md §8 R-SuperParticle). **Used in the data, not reached by a weapon, built (D6):** RotateZ 10, MoveDrift 23,
-SetTextureTick 4 (kept, not drawn), GlassCharge 12, AttractGravity 3, SpiralTangent 1, KillBeyondPoint 1: no class of either set uses an
+SetTextureTick 4 (R-TextureFrame), GlassCharge 12, AttractGravity 3, SpiralTangent 1, KillBeyondPoint 1: no class of either set uses an
 action the engine does not run. A lenient class that one day does logs one line per action (`particle action X is not
 implemented; skipped in …`, once a run). **Never used by any class:**
 AnimateAccelerated, ChangeClass, ExplodeLastEmitted, XXSoundVolume, XXXCreateDecal, RandomTextureFrame,
@@ -670,6 +670,21 @@ The rules of §10 are implemented as stated there; these are the ones running th
   clouds, glass shards) are radial or random, so the flip does not show on them (screenshots of the objective rings
   and a w3 shot, playtest 3). Discus (span along Y and X [L]) keeps its placeholder plane; Arrow mode (span along Y
   and Z [L]) is still drawn like a beam.
+- **R-TextureFrame (inferred from the data, playtest 4).** A sprite's texture may be animated (textures.md, Animation). Its clock:
+  **a class with HasTextureStartTick runs from the particle's birth** (`Age`, plus what SetTextureTick last set), so an explosion
+  starts on its bright first frame; `fireball`, whose 24 frames run bright to burnt, shows this needs a birth clock. **A class
+  without it has nowhere to keep a start and follows the clock all particles share** (`ParticleWorld.Ticks`, inferred): 14 of the classes below, among
+  them `env_bug2_p01`, `w3_phr_p06`, `w5_sbg_p02` and `mad_f04`. Random start and the held random frame (`0x100`) use a number from the particle's
+  id, whichever clock, so nothing is drawn from the world's generator and the state hash cannot change. Measured, both sets: 82 of the 921 classes draw a sprite with an animated texture (plus `elec_geo`, `elec2_geo` as geometry): 34 play it,
+  45 (`0x100 | 0x4000`) hold one random frame, so `h2h_dust`, `hit`, `w1_flash1`, `env_steam` and `glass_shard` vary from particle to particle and do not
+  animate, and 3 hold frame 0.
+  **Drawing.** An animated texture stays one batch, one material and one draw call. Its frames are the layers of one `Texture2DArray` (same
+  size in all the data, own mipmaps, no bleeding between frames), one spatial shader per depth mode is shared by all, and a
+  particle's layer travels in the `MultiMesh` instance's custom data: 4 more floats an instance, in animated batches only. Plain
+  batches keep their `StandardMaterial3D` and stride; so do textures that hold frame 0 (`debris`, `steam1`). The arrays are
+  made by `Prewarm`, with the other batches; every animated texture of AE level0 together would be 16 MB with mipmaps. Cost: `--impact-storm=30` in
+  level 1, before and after, about 1180 particles: 11 particle draw calls, 367 in the frame, process and physics times the same within noise (load average 21–45,
+  so only indicative). Choosing the frames of 2900 particles takes 0.1 ms (same load). Tests: `TextureFrameTests`.
 - **Batches are created when Play starts.** `ParticleView.Prewarm` creates the batch of every class that has art (texture
   upload, material, `MultiMesh`, geometry mesh; decals and vectors have none) before the first tick, with the instance
   hidden until it holds a particle, so no GPU resource is created in the middle of a fight; the first shot of each

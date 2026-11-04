@@ -29,6 +29,7 @@ public sealed partial class LevelObjectsView : Node3D
     private LevelWorld _world = null!;
     private Dictionary<OniTexture, ImageTexture> _textures = new();
     private readonly Dictionary<OniTexture, StandardMaterial3D> _materials = new();
+    private readonly MaterialFrames _animated = new();
     private readonly Dictionary<SceneryMesh, Mesh> _meshes = new();
     private readonly List<DoorView> _doors = new();
     private readonly List<ConsoleView> _consoles = new();
@@ -133,6 +134,7 @@ public sealed partial class LevelObjectsView : Node3D
     {
         alpha = Math.Clamp(alpha, 0, 1);
         foreach (var door in _doors) door.Render(alpha);
+        _animated.Apply(Clock);
         foreach (var console in _consoles) console.Render(this);
         SyncScenery(alpha);
         SyncLasers();
@@ -302,14 +304,16 @@ public sealed partial class LevelObjectsView : Node3D
         material = CharacterBuilder.CreateMaterial(texture, CharacterBuilder.Upload(_textures, texture), Colors.White);
         // Panels and screens are thin shells seen from both sides.
         material.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+        _animated.Add(material, texture, frame => CharacterBuilder.Upload(_textures, frame));
         return _materials[texture] = material;
     }
 
+    /// <summary>The ticks animated textures run by (textures.md, Animation), the level's own quads' too.</summary>
+    private long Clock => _world.Combat.Particles.Ticks;
+
     /// <summary>The texture of a console screen's state, null when the level has none of that name.</summary>
-    private Texture2D? ScreenTexture(string screen) =>
-        screen.Length > 0 && _world.Data.NamedTextures.TryGetValue("TXMP" + screen, out var texture)
-            ? CharacterBuilder.Upload(_textures, texture)
-            : null;
+    private OniTexture? ScreenTexture(string screen) =>
+        screen.Length > 0 && _world.Data.NamedTextures.TryGetValue("TXMP" + screen, out var texture) ? texture : null;
 
     /// <summary>
     /// An Oni-space object matrix (row vectors, units) as an engine transform: the rotation rows become the basis
@@ -382,15 +386,26 @@ public sealed partial class LevelObjectsView : Node3D
     private sealed class ConsoleView(ConsoleState console, MeshInstance3D node, StandardMaterial3D material)
     {
         private string? _shown;
+        private OniTexture? _texture;
+        private int _frame;
 
         public void Render(LevelObjectsView owner)
         {
             string screen = console.Screen;
-            if (screen == _shown) return;
-            _shown = screen;
-            var texture = owner.ScreenTexture(screen);
-            material.AlbedoTexture = texture;
-            node.Visible = texture is not null;
+            if (screen != _shown)
+            {
+                _shown = screen;
+                _texture = owner.ScreenTexture(screen);
+                _frame = -1;
+                node.Visible = _texture is not null;
+                if (_texture is null) material.AlbedoTexture = null;
+            }
+            if (_texture is null) return;
+            // A blinking screen: all consoles showing one texture blink together. Its frames are uploaded when first shown.
+            int frame = _texture.Animation?.Frame(owner.Clock, 0) ?? 0;
+            if (frame == _frame) return;
+            _frame = frame;
+            material.AlbedoTexture = CharacterBuilder.Upload(owner._textures, _texture.Frame(frame));
         }
     }
 

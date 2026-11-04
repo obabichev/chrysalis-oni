@@ -1277,6 +1277,7 @@ public partial class PlayMode : Node3D
             view.Render(alpha, delta, camera, view.Fighter != p || directed || _camera.ArmLength >= HideWithin);
         RenderItems(alpha);
         if (camera is not null) _particles?.Render(alpha, camera, delta);
+        _built?.AnimatedTextures.Apply(_world!.Particles.Ticks);
         long decalStart = System.Diagnostics.Stopwatch.GetTimestamp();
         _decals?.Sync();
         _stormDecalMs = Math.Max(_stormDecalMs, System.Diagnostics.Stopwatch.GetElapsedTime(decalStart).TotalMilliseconds);

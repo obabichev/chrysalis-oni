@@ -99,8 +99,11 @@ public sealed class Particle
     /// <summary>The switchable piece an impact decal lies on (a door): it goes when the piece is hidden. Null: the static level.</summary>
     public PieceKey? DecalPiece { get; internal set; }
 
-    /// <summary>SetTextureTick's value: no particle texture animates yet, nothing reads it to draw.</summary>
+    /// <summary>SetTextureTick's value: the texture clock's reading at <see cref="TextureTickAge"/> (R-TextureFrame).</summary>
     public float TextureTick { get; internal set; }
+
+    /// <summary>The <see cref="Age"/> when SetTextureTick last ran.</summary>
+    public int TextureTickAge { get; internal set; }
 
     /// <summary>What the lens-flare test has seen (R-Flare), kept by <see cref="Presentation.LensFlares"/>: 0 hidden .. 1 fully seen.</summary>
     public float FlareVisibility { get; set; }

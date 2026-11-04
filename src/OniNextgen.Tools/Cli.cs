@@ -108,6 +108,7 @@ public static class Cli
         switch (d.Tag.ToString())
         {
             case "TXMP": output.WriteLine(Txmp.Read(instance)); break;
+            case "TXAN": { var txan = Txan.Read(instance); output.WriteLine($"{txan.TicksPerFrame} ticks a frame"); Preview(txan.FrameLinks.Select(l => LinkText(file, l)).ToArray(), output); break; }
             case "AKEV": output.WriteLine(Akev.Read(instance)); break;
             case "ONLV": output.WriteLine(Onlv.Read(instance)); break;
             case "PNTA": Preview(Pnta.Read(instance), output); break;

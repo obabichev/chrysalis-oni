@@ -10,6 +10,33 @@ namespace OniNextgen.Formats.Tests.RealDataTests;
 public class OniSplitTextureTests
 {
     [RealDataFact(RealData.AeVar, RealData.VanillaVar, RealData.ReferenceVar)]
+    public void Animated_textures_match_OniSplit_exports()
+    {
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            using var file = InstanceFile.Open(data.FilePath(0));
+            var xmlDir = Path.Combine(RealData.Reference!, set, "level0_Final", "xml");
+            int animated = 0;
+            foreach (var d in file.Instances.Where(d => d.Tag == Txmp.Id && !d.IsPlaceholder && d.Name is not null))
+            {
+                var xml = Path.Combine(xmlDir, d.Name + ".xml");
+                if (!File.Exists(xml) || File.ReadAllText(xml) is not { } text || !text.Contains("<Speed>")) continue;
+                var texture = TextureLoader.Load(new InstanceRef(file, d.Index));
+                Assert.True(texture.Animation is not null, d.Name);
+                Assert.Equal(System.Text.RegularExpressions.Regex.Count(text, "<Image>"), texture.Animation!.FrameCount);
+                Assert.Contains($"<Speed>{texture.Animation.TicksPerFrame}<", text);
+                Assert.Equal(text.Contains("AnimBackToBack"), (texture.Flags & TextureFlags.AnimPingPong) != 0);
+                Assert.Equal(text.Contains("AnimUseLocalTime"), (texture.Flags & TextureFlags.AnimRandomStart) != 0);
+                Assert.Equal(text.Contains("AnimIgnoreGlobalTime"), (texture.Flags & TextureFlags.AnimDontAnimate) != 0);
+                Assert.All(Enumerable.Range(0, texture.Animation.FrameCount), i => Assert.Equal(texture.Width, texture.Frame(i).Width));
+                animated++;
+            }
+            Assert.True(animated >= 20, $"{set}: {animated}");
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar, RealData.ReferenceVar)]
     public void Decoded_textures_match_OniSplit_exports()
     {
         var failures = new List<string>();

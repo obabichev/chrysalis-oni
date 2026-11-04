@@ -21,6 +21,9 @@ public sealed class BuiltLevel : ILevelPieces
     public required Aabb Bounds { get; init; }
     public required IReadOnlyList<MaterialSlot> Slots { get; init; }
 
+    /// <summary>The materials whose texture is animated (<c>Apply</c> each frame in Play, with the game's tick).</summary>
+    public required MaterialFrames AnimatedTextures { get; init; }
+
     /// <summary>The static body characters collide with (spec M3 §3.2); its shape holds the level's collision triangles.</summary>
     public required StaticBody3D Collision { get; init; }
     public required LevelCollision CollisionSource { get; init; }
@@ -149,6 +152,7 @@ public static class LevelBuilder
         var textures = new Dictionary<int, ImageTexture>();
         var checker = Checkerboard();
         var slots = new List<MaterialSlot>();
+        var animated = new MaterialFrames();
         Aabb? bounds = null;
         ArrayMesh? mesh = null;
 
@@ -159,7 +163,7 @@ public static class LevelBuilder
                 mesh = new ArrayMesh();
                 root.AddChild(new MeshInstance3D { Mesh = mesh, Name = $"Environment{root.GetChildCount()}", Layers = ShadowReceivers });
             }
-            AddSurface(level, mesh, group, textures, checker, slots, ref bounds);
+            AddSurface(level, mesh, group, textures, checker, slots, animated, ref bounds);
         }
 
         // R-DoorQuads, R-EnvShow, R-Glass: every piece is its own mesh so it can be shown and hidden.
@@ -167,7 +171,7 @@ public static class LevelBuilder
         foreach (var (key, groups) in level.Geometry.Pieces)
         {
             var pieceMesh = new ArrayMesh();
-            foreach (var group in groups) AddSurface(level, pieceMesh, group, textures, checker, slots, ref bounds);
+            foreach (var group in groups) AddSurface(level, pieceMesh, group, textures, checker, slots, animated, ref bounds);
             var instance = new MeshInstance3D { Mesh = pieceMesh, Name = $"Piece {key}", Layers = ShadowReceivers };
             root.AddChild(instance);
             pieceMeshes[key] = instance;
@@ -200,7 +204,7 @@ public static class LevelBuilder
 
         var built = new BuiltLevel
         {
-            Root = root, Bounds = bounds ?? new Aabb(), Slots = slots, Collision = collision, CollisionSource = level.Collision,
+            Root = root, Bounds = bounds ?? new Aabb(), Slots = slots, AnimatedTextures = animated, Collision = collision, CollisionSource = level.Collision,
             ShotCollision = shots, ShotSource = level.ShotCollision, SightCollision = sight, SightSource = level.SightCollision,
             PieceMeshes = pieceMeshes, PieceShapes = pieceShapes, ShotShapes = shotShapes, SightShapes = sightShapes,
             NavigationSource = level.Navigation,
@@ -211,7 +215,7 @@ public static class LevelBuilder
 
     /// <summary>Adds one surface group to <paramref name="mesh"/> with its own material slot.</summary>
     private static void AddSurface(Level level, ArrayMesh mesh, SurfaceGroup group, Dictionary<int, ImageTexture> textures,
-        ImageTexture checker, List<MaterialSlot> slots, ref Aabb? bounds)
+        ImageTexture checker, List<MaterialSlot> slots, MaterialFrames animated, ref Aabb? bounds)
     {
         var vertices = new Vector3[group.Positions.Length];
         var uvs = new Vector2[group.Positions.Length];
@@ -258,6 +262,8 @@ public static class LevelBuilder
         var material = CreateMaterial(group.Material, source, albedo);
         mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, material);
         slots.Add(new MaterialSlot(material, albedo, source is null));
+        if (source is not null)
+            animated.Add(material, source, frame => frame == source ? albedo : Upload(frame));
     }
 
     /// <summary>Physics layer of level geometry; characters collide with it.</summary>
@@ -340,9 +346,14 @@ public static class LevelBuilder
     private static ImageTexture GetTexture(Dictionary<int, ImageTexture> cache, int index, OniTexture source)
     {
         if (cache.TryGetValue(index, out var existing)) return existing;
+        return cache[index] = Upload(source);
+    }
+
+    private static ImageTexture Upload(OniTexture source)
+    {
         var image = Image.CreateFromData(source.Width, source.Height, false, Image.Format.Rgba8, source.Rgba);
         image.GenerateMipmaps();
-        return cache[index] = ImageTexture.CreateFromImage(image);
+        return ImageTexture.CreateFromImage(image);
     }
 
     private static StandardMaterial3D CreateMaterial(MaterialKey key, OniTexture? source, Texture2D albedo)
