@@ -147,9 +147,10 @@ the victim's facing [R-Behind]), and the victim's stance.
 | Standing, walking, running, sidestepping, blocking, attacking, in a hit or stagger | hit length ≤ 20: the Hit type (Behind variant from behind); > 20: Stagger / StaggerBehind for max(30, hit length) ticks [W] | Knockdown type (Behind variant from behind) |
 | Crouching (Crouch, CrouchStart, crouch moves, crouch block) | HitCrouch (no behind variant exists) | Knockdown type, as if standing [R-CrouchKD] |
 | Fallen (FallenBack / FallenFront, getting up) | HitFallen from the current fallen state | HitFallen |
-| Airborne (Flying*, Falling*, jump attacks) | No reaction animation: damage and knockback only [R-AirHit] | Same, then the landing becomes a knockdown on touchdown [R-AirKD] |
+| Airborne (Flying*, Falling*, jump attacks) | No reaction animation: damage and knockback only [R-AirHit] | Same; she flails at once and the landing becomes a knockdown on touchdown [R-AirKD]. Still on the floor (a jump's start): a knockdown as if standing |
 | Being thrown / throwing | Damage only; the throw animation continues [R-ThrowHit] | Same |
 
+- **R-AirKD, the flail (playtest 4; ours).** Nothing in the data says what a knockdown does in the air. The first version showed nothing until the landing: Barabas, who hops in melee, took the blow in the air and collapsed 10 to 37 ticks later, about a quarter of his knockdowns in a long level 3 brawl, and read as falling for no reason. Now the blow shows when it lands: the class's flail plays (FallingFlail, or the None to Falling Fly: `STRIKEjump_flail` is typed Fly [D]; `CharacterController.Flail`). Blows and shots alike. A hit on a jump's start, still on the floor, is an ordinary knockdown. Not compared with the running original.
 - **Forced lookup [R-ForceReaction]:** the reaction is looked up from Standing (Crouch, FallenBack or FallenFront per
   the table), not from the victim's real current state, and it replaces the current animation through any atomic
   range. HitJewels/HitFootOuch fall back to HitBody/HitFoot if a class lacks them [R-HitFallback] (none does today).

@@ -260,9 +260,23 @@ public sealed class ParticleWorld
         float yScale = (c.Data.Flags1 & ParticleFlags1.UseSeparateYScale) != 0 ? c.YScale.Peek(p) : scale;
         float alpha = c.Alpha.Peek(p);
         if (p.Fading && p.FadeTicks > 0) alpha *= Math.Clamp(p.LifeLeft / p.FadeTicks, 0, 1);
-        var link = p.Link is { Alive: true } l ? l.Position + l.Offset : (Vector3?)null;
+        var link = p.Link is { Alive: true } l ? l.Position + l.Offset : EmittedLink(p);
         return new ParticleLook(p.Position + p.Offset, p.Orientation, p.Velocity, c.Display, c.Data.TexGeom, scale, yScale,
             c.Rotation.Peek(p), alpha, c.Tint.PeekColor(p), c.XOffset.Peek(p), c.XShorten.Peek(p), link);
+    }
+
+    /// <summary>
+    /// R-ContrailEmitter (particles.md §5.3): a Contrail class flagged IsContrailEmitter draws its ribbon from itself to the
+    /// particle its first emitter last emitted, while that emitter is on: the chain its children form then starts at it (the
+    /// wave motion cannon's muzzle, the stream projector's).
+    /// </summary>
+    private static Vector3? EmittedLink(Particle p)
+    {
+        var c = p.Class;
+        if ((c.Data.Flags2 & ParticleFlags2.IsContrailEmitter) == 0 || c.Display is not (ParticleDisplayType.Contrail or ParticleDisplayType.OrientedContrail)
+            || p.Emitters.Count == 0 || p.Emitters[0] is not { On: true, LastEmitted: { Alive: true } last })
+            return null;
+        return last.Position + last.Offset;
     }
 
     /// <summary>

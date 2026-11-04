@@ -384,6 +384,16 @@ Contrail/OrientedContrail display draws a ribbon from the particle to its link [
 **BrokenLink** (8 reached; usually FadeOut/Die). Children are otherwise independent: killing a parent does not kill
 its children [R-Orphans].
 
+**R-ContrailEmitter (playtest 4; inferred from the data).** All 51 classes flagged `IsContrailEmitter` link their first
+emitter's children in a chain (LinkTo 0) [D]; those that display a Contrail or OrientedContrail themselves (`w12_ba2_e02`,
+`w4_psm_e01`, `w4_psm_e04`, `w13_muro_p01`, the `env_*` sparks and arcs, ...) have no link of their own, so without a
+meaning for the flag their display drew nothing. Reading: such a class draws its ribbon from itself to the particle its
+first emitter last emitted, while that emitter is on (its own link, if it has one, comes first). So the chain starts at
+the muzzle: `w12_ba2_e02` shows and hides with Start and Stop, which would otherwise do nothing. Before this the wave
+motion cannon's beam began up to 28 units ahead of the muzzle and at 40 units from a target (a particle dies 3.4 ticks after
+it leaves, a new one every 2.4) was seldom drawn at all; the stream projector had the same gap. `ParticleWorld.Look`. The
+flag on a Sprite or Geometry class changes nothing. `MaxContrailDistance` stays unread.
+
 ## 6. Damage and hit reactions
 
 ### 6.1 DamageChar / DamageBlast fields [W]
@@ -483,7 +493,7 @@ hidden, without a fade in. Camera-facing flares (101 of 122) are drawn without t
 (inferred; the surfaces around a lamp no longer cut its glow); flares fixed in space (rotating beacon beams) keep it, or they
 would show through walls. Cost: one ray per flare every 4 frames, none behind the eye, at most 32 a frame. With more than 128 flares in front of the eye, each waits proportionally longer (flares in front / 32 frames), so the cap starves none. Before this rule the flares early in the list took the whole budget and the rest were never tested and stayed hidden: from level 3's top room, 297 of its 390 flares in front, the lock lights above its door did not show (playtest: "only one green light"). Most levels have over 128 flares, so most could lose lock lights from some views. Level 1 has 234 `env_lensflare11d`.
 
-Other appearance bits reached: Invisible 37 (emitter shells: never draw), UseSeparateYScale 17, IsContrailEmitter 11, FadeOutOnEdge 7, ScaleToVelocity 6 [D]. All
+Other appearance bits reached: Invisible 37 (emitter shells: never draw), UseSeparateYScale 17, IsContrailEmitter 11 (§5.3), FadeOutOnEdge 7, ScaleToVelocity 6 [D]. All
 TexGeom names exist as `TXMP`/`M3GM` except `w4_psm_e02` ("case", missing; it is a shell anyway) and the
 `notfoundtex` placeholder texture used by 3 classes [D].
 
