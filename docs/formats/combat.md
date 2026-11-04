@@ -249,7 +249,7 @@ parts, throws and hits from outside the block angle never reach the roll.
   variables [B] whose values nothing reads [L]; a body stays until the level's corpse ring
   (CRSA: level 1 keeps the 19 newest dead bodies) recycles it, and a `chr_death_lock`ed body stays for good
   (scripted-characters.md §10, R-Death there; our sparring "clear" key removes bodies sooner). ONCC death delete delay
-  (0xC92) is 0 except the Mad Bomber (190).
+  (0xC92) is 0 except the Mad Bomber (190; its countdown and blast: scripted-characters.md R-DeathParticle).
 - Unkillable characters stop at health 1 and are "defeated" (their defeated script, once); `chr_death_lock` and the
   revive by `chr_set_health` are milestone 5a (scripted-characters.md R-Hurt, R-Death).
 

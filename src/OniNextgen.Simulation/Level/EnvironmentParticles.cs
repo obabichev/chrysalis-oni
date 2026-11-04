@@ -192,6 +192,7 @@ public sealed class EnvironmentParticles : ILevelSystem
         var particles = _world.Combat.Particles;
         if (particles.Library.Find(p.ClassName) is not { } cls) return;
         p.Live = particles.Create(cls, p.Transform.Translation, Rotation(p.Transform), Vector3.Zero, owner: null);
+        if (p.Live is { } live) live.Placed = true;
     }
 
     private void Kill(EnvironmentParticle p)
