@@ -1,0 +1,19 @@
+# Level 3's Barabas for scripts/ai-check.sh (demo D5, ai.md §4.6), run from save point 1 (its restore spawns him and sets
+# him on her). He is unkillable with `rocket` as his defeated script: beaten, he flies off and the level goes on.
+# Our own step file in the playthrough language, naming only the level's identifiers.
+
+stage opening
+wait input within 1200
+console chr_set_health 0 90000
+
+stage his cannon by range
+wait alive Barabus within 300
+wait gun Barabus fired within 900
+wait gun Barabus hurther within 1500
+
+stage up close he fights by hand and she brings him down
+brawl character Barabus for 60000
+
+stage rocket: he flies off and the level goes on
+wait function rocket within 300
+wait enabled outside_left within 3000

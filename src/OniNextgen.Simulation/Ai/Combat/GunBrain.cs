@@ -76,7 +76,7 @@ public sealed class GunBrain : IBrain
             _checkAt = world.Tick + AiBrain.CombatCheckPeriod;
             _band = CombatBands.Next(Combat, distance, _band);
             bool tooClose = usable && GunAi.TooClose(self, target, distance);
-            var mode = CombatChoice.Choose(Combat, _band.Value, usable, tooClose, int.MaxValue, out _);
+            var mode = CombatChoice.Choose(Combat, _band.Value, usable, tooClose, int.MaxValue);
             if (mode == CombatMode.Charge && _mode != CombatMode.Charge) Gun.BeginCharge(self);
             _mode = mode;
         }
@@ -84,7 +84,7 @@ public sealed class GunBrain : IBrain
         bool canShoot = self.Armed && Reactions.StanceOf(self.Controller) != Stance.Fallen;   // the gun can go between checks
         CombatIntent? intent = !canShoot ? null : _mode switch
         {
-            CombatMode.Shoot or CombatMode.RunForAlarm => Gun.Hold(self, target, world.Tick),
+            CombatMode.Shoot or CombatMode.RunForAlarm or CombatMode.BossAdvance => Gun.Hold(self, target, world.Tick),
             CombatMode.Charge when distance <= Gun.ChargeStop => Gun.Hold(self, target, world.Tick),
             CombatMode.Charge => Gun.Fire(self, target, world.Tick) is { } fire
                 ? fire with { Move = new MovementIntent(Vector2.Normalize(target.Ground - self.Ground)) } : null,

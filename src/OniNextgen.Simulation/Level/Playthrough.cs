@@ -31,6 +31,8 @@ namespace OniNextgen.Simulation;
 /// the same watch over <see cref="ScriptedBrains.Attackers"/> (the scripted AIs attacking the character hand to hand
 /// now) being at most N.</item>
 /// <item><c>input SCRIPT</c>: an <see cref="InputScript"/> fragment, directions relative to her facing when it starts.</item>
+/// <item><c>place NAME X Y Z</c>: the character goes to that point at once (as a teleport).</item>
+/// <item><c>brawl character NAME for TICKS</c>: she fights it with blows only until it is dead, defeated or a cutscene begins; the time running out fails the run.</item>
 /// <item><c>shoot character NAME for TICKS</c>: she aims and fires at the character as long as she has rounds, as at a pane.</item>
 /// <item><c>turn DEGREES</c>: the mouse turns the camera (positive: left) until the next input step; while the scripts
 /// lock the movement keys this turns her (R-MouseTurn).</item>
@@ -103,9 +105,16 @@ public sealed class Playthrough
     public static readonly IReadOnlyList<string> GunKeywords = new[]
     {
         "fired", "reloaded", "dodged", "armed", "unarmed", "shoot", "charge", "stare", "melee", "nogun", "getgun",
+        "shell", "advance", "stomp", "thunderbolt", "fireball", "teleport", "hurther",
     };
 
-    private enum Kind { Wait, Input, Console, Goto, Use, Skip, Dismiss, Turn, Shoot, ShootAt, Hold, Drive }
+    /// <summary>How near a <c>brawl</c> step comes before it strikes.</summary>
+    private const float BrawlReach = 14;
+
+    /// <summary>She counts as having fallen off when this far below what she fights.</summary>
+    private const float BrawlFall = 40;
+
+    private enum Kind { Wait, Input, Console, Goto, Use, Skip, Dismiss, Turn, Shoot, ShootAt, Hold, Drive, Brawl, Place }
 
     private sealed record Step(int Line, string Stage, Kind Kind, string[] Args, int Timeout, InputScript? Input = null)
     {
@@ -125,7 +134,7 @@ public sealed class Playthrough
     // The functions entered, with the step running when they were (a function wait counts those from _since on: the
     // last wait on something else than a function, or skip).
     private readonly Dictionary<string, int> _entered = new(StringComparer.Ordinal);
-    private int _index, _stepTicks, _ticks, _errors, _since, _pathErrorsBefore, _gunPulls, _gunMagazine;
+    private int _index, _stepTicks, _ticks, _errors, _since, _pathErrorsBefore, _gunPulls, _gunMagazine, _brawlFalls;
     private readonly HashSet<string> _friendlyBefore = new();
     private float _yaw;
     // shoot: the aim's turn off the line to the pane (yaw left, pitch up, radians), the player's mouse correction.
@@ -257,6 +266,12 @@ public sealed class Playthrough
                         break;
                     case "turn" when words.Length == 2 && float.TryParse(words[1], NumberStyles.Float, CultureInfo.InvariantCulture, out _):
                         steps.Add(new Step(n, stage, Kind.Turn, new[] { words[1] }, 0));
+                        break;
+                    case "place" when words.Length == 5 && words[2..].All(w => float.TryParse(w, NumberStyles.Float, CultureInfo.InvariantCulture, out _)):
+                        steps.Add(new Step(n, stage, Kind.Place, words[1..], 0));
+                        break;
+                    case "brawl" when words.Length == 5 && words[1] == "character" && words[3] == "for" && Int(words[4]) > 0:
+                        steps.Add(new Step(n, stage, Kind.Brawl, new[] { words[2] }, Int(words[4])));
                         break;
                     case "shoot" when words.Length == 5 && words[1] == "character" && words[3] == "for" && Int(words[4]) > 0:
                         steps.Add(new Step(n, stage, Kind.ShootAt, new[] { words[2] }, Int(words[4])));
@@ -415,6 +430,35 @@ public sealed class Playthrough
                     _yaw += float.Parse(step.Args[0], CultureInfo.InvariantCulture) * MathF.PI / 180;
                     Advance();
                     break;
+                case Kind.Place:
+                    if (world.Characters.Find(BslValue.Of(step.Args[0])) is not { } placed) return Fail(step, $"no character {step.Args[0]}");
+                    placed.Fighter.Controller.Teleport(new Vector3(float.Parse(step.Args[1], CultureInfo.InvariantCulture),
+                        float.Parse(step.Args[2], CultureInfo.InvariantCulture), float.Parse(step.Args[3], CultureInfo.InvariantCulture)));
+                    Advance();
+                    break;
+                case Kind.Brawl:
+                    // Blows only, as a player with no gun would: she runs at it, punches and kicks in turn, getting up as she can.
+                    // Done when it is dead or down to the 1 health an unkillable one keeps, or its cutscene has begun.
+                    if (world.Characters.Find(BslValue.Of(step.Args[0])) is not { Fighter: { Alive: true } foe } || foe.DefeatedFired || world.Cutscene.InCutscene || world.Player is not { } brawler)
+                    {
+                        Advance();
+                        break;
+                    }
+                    if (_stepTicks >= step.Timeout) return Fail(step, $"{step.Args[0]} still has {foe.Health} health after {step.Timeout} ticks of blows, at {foe.Position}, she at {brawler.Position}, {_brawlFalls} falls; {(foe.BossShield ? "shield" : "no shield")}, she {brawler.Controller.Animation.Name}, it {foe.Controller.Animation.Name}");
+                    // Knocked off the roof or a ledge she would climb back: she is put back beside it (a player would have died and retried).
+                    if (foe.Position.Y - brawler.Position.Y > BrawlFall && brawler.Controller.OnFloor)
+                    {
+                        _brawlFalls++;
+                        brawler.Controller.Teleport(foe.Position + new Vector3(foe.Forward.X, 0, foe.Forward.Y) * BrawlReach);
+                    }
+                    var toFoe = foe.Ground - brawler.Ground;
+                    _yaw = MathF.Atan2(-toFoe.X, -toFoe.Y);
+                    bool near = toFoe.Length() <= BrawlReach;
+                    int beat = _stepTicks++ % 96;
+                    // Lying, a held key does nothing: the get-up takes a press.
+                    bool lying = Reactions.StanceOf(brawler.Controller) == Stance.Fallen;
+                    return new PlayerInput((lying ? beat % 20 < 4 : !near || beat % 40 == 0) ? 1 : 0, 0, _yaw, Punch: near && beat % 16 < 2 && beat < 48,
+                        Kick: near && beat % 16 < 2 && beat >= 48, FaceCamera: true);
                 case Kind.ShootAt:
                     if (_stepTicks >= step.Timeout || world.Characters.Find(BslValue.Of(step.Args[0])) is not { Fighter.Alive: true } aimed || world.Player is not { } she
                         || she.Weapon is not { Magazine: > 0 })
@@ -517,6 +561,8 @@ public sealed class Playthrough
         Kind.Goto => "goto " + string.Join(' ', step.Args),
         Kind.Turn => "turn " + step.Args[0],
         Kind.ShootAt => $"shoot character {step.Args[0]} for {step.Timeout}",
+        Kind.Place => $"place {string.Join(' ', step.Args)}",
+        Kind.Brawl => $"brawl character {step.Args[0]} for {step.Timeout}",
         Kind.Shoot => $"shoot glass {step.Args[0]} {step.Args[1]}",
         Kind.Hold when step.Args[1] == "friendlyfire" => $"hold {step.Args[0]} friendlyfire none for {step.Timeout}",
         Kind.Hold when step.Args[1] == "attackers" => $"hold {step.Args[0]} attackers at most {step.Args[2]} for {step.Timeout}",
@@ -651,6 +697,13 @@ public sealed class Playthrough
             "melee" => brain.HandToHand,
             "nogun" => brain.FightMode == CombatMode.NoGun,
             "getgun" => brain.Search.Item is not null,
+            "shell" => brain.Gun.SecondaryPulls > 0,
+            "advance" => brain.FightMode == CombatMode.BossAdvance,
+            "stomp" => self.Controller.Animation.Name.Contains("kick_heavy", StringComparison.Ordinal),
+            "thunderbolt" => brain.Boss.Thunderbolts > 0,
+            "fireball" => brain.Boss.Fireballs > 0,
+            "teleport" => brain.Boss.Teleports > 0,
+            "hurther" => world.Combat.Shots.Any(s => s.Victim == world.Player) || world.Combat.Hits.Any(h => h.Attacker == self && h.Victim == world.Player),
             _ => false,
         };
     }

@@ -1020,7 +1020,7 @@ public sealed class CharacterController
         S.SidestepLeftStart or S.SidestepRightStart => StateGroup.SideStart,
         S.SidestepLeftLeftDown or S.SidestepLeftRightDown or S.SidestepRightLeftDown or S.SidestepRightRightDown => StateGroup.Sidestepping,
         S.RunSlide => StateGroup.RunSlide,
-        S.FallenBack or S.FallenFront => StateGroup.Fallen,
+        S.FallenBack or S.FallenFront or S.LieBack => StateGroup.Fallen,   // LieBack: where the striker classes' forward throw leaves the thrower
         S.Blocking1 or S.Blocking2 or S.Blocking3 or S.CrouchBlocking1 => StateGroup.Blocking,
         >= S.Flying and <= S.FallingRight => StateGroup.Air,
         _ => StateGroup.Other,

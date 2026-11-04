@@ -149,8 +149,9 @@ public static class MeleeMoveTable
     /// attack's, throw's or evade's input; for a crouching position or the Crouch maneuver the crouch, for a jumping
     /// position the jump (running for RunJump*), for the taunt the taunt, for a get-up maneuver its get-up from lying on
     /// the back. Null when the move needs nothing beyond walking, running and standing (closing in, runs, advance,
-    /// retreat, circles, pause, random stop, stand). <paramref name="known"/> is false for types the table does not
-    /// know and for BarabasWave (Barabas's own, not carried out): such a move breaks its technique.
+    /// retreat, circles, pause, random stop, stand). BarabasWave rises from the crouch start with the kick: the class's
+    /// heavy kick, whose animation sets off the wave. <paramref name="known"/> is false for types the table does not
+    /// know: such a move breaks its technique.
     /// </summary>
     public static MeleeInput? Required(MeleeMove move, out bool known)
     {
@@ -173,6 +174,7 @@ public static class MeleeMoveTable
                 {
                     "Advance" or "Retreat" or "CircleLeft" or "CircleRight" or "Pause" or "RandomStop" => null,
                     "Crouch" => MeleeInput.Press(T.Crouch, S.Standing, false, crouch: true),
+                    "BarabasWave" => MeleeInput.Press(T.Kick, S.CrouchStart, true),
                     "Taunt" => MeleeInput.Press(T.Taunt, S.Standing, false),
                     "GetUpForward" => MeleeInput.Press(T.Run, S.FallenBack, false, MoveDirection.Forward),
                     "GetUpBackward" => MeleeInput.Press(T.RunBackwards, S.FallenBack, false, MoveDirection.Back),

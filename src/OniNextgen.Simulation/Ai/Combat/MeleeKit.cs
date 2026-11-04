@@ -67,7 +67,10 @@ public sealed record CompiledTechnique(MeleeTechnique Source, int Index, MeleeLi
 
     internal static bool IsDamaging(CompiledMove m) =>
         m.Source.Kind == MeleeMoveKind.Throw
-        || (m.Source.Kind == MeleeMoveKind.Attack && m.Animation is { } a && a.Attacks.Any(p => p.Damage > 0));
+        || ((m.Source.Kind == MeleeMoveKind.Attack || IsWave(m)) && m.Animation is { } a && a.Attacks.Any(p => p.Damage > 0));
+
+    /// <summary>A BarabasWave maneuver: an attack in all but its kind (its P0 is the range it is used within).</summary>
+    internal static bool IsWave(CompiledMove m) => m.Source.Kind == MeleeMoveKind.Maneuver && m.Source.Name == "BarabasWave";
 
     public override string ToString() => Name;
 }
@@ -129,6 +132,7 @@ public sealed class MeleeKit
     private static (CompiledTechnique?, string Broken) CompileTechnique(MeleeTechnique technique, int index, MeleeList list, MovementSet set)
     {
         var moves = new List<CompiledMove>();
+        if (technique.Moves.Count == 0) return (null, "no moves");   // MURO_Final's "Untitled Technique": there is nothing to carry out
         foreach (var move in technique.Moves)
         {
             var input = MeleeMoveTable.Required(move, out bool known);
@@ -156,7 +160,7 @@ public sealed class MeleeKit
         {
             switch (m.Source.Kind)
             {
-                case MeleeMoveKind.Attack when m.Animation is { } a:
+                case MeleeMoveKind.Attack or MeleeMoveKind.Maneuver when m.Animation is { } a && (m.Source.Kind == MeleeMoveKind.Attack || CompiledTechnique.IsWave(m)):
                     if (a.Attacks.Any(p => p.Damage > 0))
                     {
                         traits |= TechniqueTraits.Damaging;
@@ -195,7 +199,7 @@ public sealed class MeleeKit
             if (parts.Any(p => (p.Flags & AttackFlags.Low) != 0)) traits |= TechniqueTraits.HitsLow;
             firstActive = parts.Min(p => p.Start);
             for (int f = 0; f < Math.Min(firstActive, attack.Velocities.Length); f++) lead += attack.Velocities[f].Y;
-            reach = RingReach(attack, DirectionDegrees(input.Direction));
+            reach = CompiledTechnique.IsWave(first) ? first.Source.P0 : RingReach(attack, DirectionDegrees(input.Direction));
             ideal = reach + SparringBrain.TargetRadius;
         }
         return new CompiledTechnique(technique, index, list, traits, moves, maxDamage, reach, ideal, firstActive, lead, throwDistance);

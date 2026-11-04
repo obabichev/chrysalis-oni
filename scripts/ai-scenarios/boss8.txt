@@ -1,0 +1,24 @@
+# Level 8's Barabas for scripts/ai-check.sh (demo D5, ai.md §4.6), run from save point 4 (its restore spawns him with his
+# boss shield). His die script is `final`, which wins the level.
+
+stage opening
+wait input within 1200
+console chr_set_health 0 90000
+# As the level's scene leaves them: he lands behind her.
+console playback 0 HeliOutroKonoko01
+console playback barabus HeliOutroBoss01
+console ai2_attack barabus 0
+wait ticks 30
+# she backs off into his shooting band
+input back:120t
+
+stage his cannon by range
+wait gun barabus fired within 900
+wait gun barabus hurther within 1500
+
+stage she brings him down by hand
+brawl character barabus for 80000
+
+stage final: the level ends
+wait function final within 300
+wait level 9 within 3000

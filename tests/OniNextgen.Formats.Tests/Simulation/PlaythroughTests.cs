@@ -388,7 +388,7 @@ public class PlaythroughTests
 
     [Theory]
     [InlineData("wait gun g0", "playthrough line 1: wait gun needs a character and a keyword")]
-    [InlineData("wait gun g0 sideways", "playthrough line 1: unknown gun keyword 'sideways' (known: fired, reloaded, dodged, armed, unarmed, shoot, charge, stare, melee, nogun, getgun)")]
+    [InlineData("wait gun g0 sideways", "playthrough line 1: unknown gun keyword 'sideways' (known: fired, reloaded, dodged, armed, unarmed, shoot, charge, stare, melee, nogun, getgun, shell, advance, stomp, thunderbolt, fireball, teleport, hurther)")]
     [InlineData("hold g0 friendlyfire some for 10", "playthrough line 1: unknown step 'hold g0 friendlyfire some for 10'")]
     public void Gun_steps_are_checked_when_parsed(string line, string message) =>
         Assert.Equal(message, Assert.Throws<FormatException>(() => Playthrough.Parse(line)).Message);

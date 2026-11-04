@@ -21,7 +21,7 @@ public class CommandStubTests
         Assert.All(names, n => Assert.True(world.Commands.Contains(n), n));
         Assert.Equal(new[]
             {
-                "ai2_allpassive", "ai2_attack", "ai2_doalarm", "ai2_dopath", "ai2_followme", "ai2_forget", "ai2_idle",
+                "ai2_allpassive", "ai2_attack", "ai2_barabbas_retrievegun", "ai2_doalarm", "ai2_dopath", "ai2_followme", "ai2_forget", "ai2_idle",
                 "ai2_kill", "ai2_lookatchar", "ai2_lookatme", "ai2_makeaware", "ai2_makeblind", "ai2_makedeaf",
                 "ai2_makeignoreplayer", "ai2_movetoflag", "ai2_neutralbehavior", "ai2_passive", "ai2_setalert",
                 "ai2_setjobstate", "ai2_setmovementmode", "ai2_spawn", "ai2_takecontrol", "ai2_tripalarm", "begin_cutscene",

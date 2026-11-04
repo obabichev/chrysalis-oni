@@ -63,6 +63,7 @@ public sealed class ScriptedBrain : IBrain
 
     /// <summary>Ruling "Seeds": the gun body's generator is seeded with the AI's seed XOR this (no draw from the AI's own).</summary>
     public const int GunSeedSalt = 0x5B4C;
+    public const int BossSeedSalt = 0xB055;
 
     /// <summary>The names of the no-gun chain's errands (the path error log names them).</summary>
     public const string GunPath = "getgun", RetreatPath = "retreat";
@@ -122,6 +123,7 @@ public sealed class ScriptedBrain : IBrain
         Gun = new GunAi(new GunSettings(world.Difficulty), _gunRandom) { LineOfFire = GunSafety.ClearShot, World = world.Combat };
         Search = new GunSearch(_gunRandom);
         Dodge = new FireDodge(Ai.Profile.Class, _gunRandom);
+        Boss = new BossMoves(new Random(Ai.Profile.Seed ^ BossSeedSalt));
         var moves = character.Fighter.Moves;
         _panicAnimations = moves.Candidates(AnimationState.Standing, AnimationType.Stand, AnimationVarient.Panic)
             .Any(c => (c.Animation.Varient & AnimationVarient.Panic) != 0);
@@ -146,6 +148,9 @@ public sealed class ScriptedBrain : IBrain
 
     /// <summary>Its gun body (5b-4): R-AIWeapon with the line of fire, the wild shot and the difficulty's aim.</summary>
     public GunAi Gun { get; }
+
+    /// <summary>The special attacks of the boss behaviours (ai.md §4.6).</summary>
+    public BossMoves Boss { get; }
 
     /// <summary>Its no-gun chain's search (5b-4): GoForGunChance, the weapon it runs for, RunPickupChance.</summary>
     public GunSearch Search { get; }
@@ -525,15 +530,44 @@ public sealed class ScriptedBrain : IBrain
             var band = CombatBands.Next(combat, distance, _band);
             bool usable = MeleeSwitch.UsableGun(self);
             bool tooClose = usable && GunAi.TooClose(self, target, distance);
-            var mode = CombatChoice.Choose(combat, band, usable, tooClose, Ai.SincePunched, out string? interim);
-            if (interim is not null) _world.Brains.ReportCombatInterim(Character, interim);
+            var mode = CombatChoice.Choose(combat, band, usable, tooClose, Ai.SincePunched);
             if (mode != CombatMode.NoGun) EndGunRun();
             if (mode == CombatMode.Charge && (_fightMode != CombatMode.Charge || _band is null)) Gun.BeginCharge(self);
             (_band, _fightMode) = (band, mode);
             _melee = mode is CombatMode.Melee or CombatMode.NoGun;
+            // Barabas's cannon by range (ai.md §4.6): his shoot band takes turns, his advance only lobs shells.
+            var behaviour = combat.Behavior(band);
+            Gun.Secondary = behaviour == CombatBehavior.BarabasShoot ? GunSecondary.Alternate
+                : behaviour == CombatBehavior.BarabasAdvance ? GunSecondary.Always : GunSecondary.Never;
+        }
+        // A special attack under way plays out whatever the band has become.
+        if (Boss.Going(self, target, _world.Tick) is { } going)
+        {
+            LeaveMelee();
+            DropErrand();
+            Activity = $"{Boss.Activity} {name}";
+            return going;
         }
         switch (_fightMode)
         {
+            case CombatMode.Thunderbolt when Boss.Thunderbolt(world, self, target, _world.Tick) is { } bolt:
+                LeaveMelee();
+                DropErrand();
+                Activity = $"{Boss.Activity} {name}";
+                return bolt;
+            case CombatMode.Fireball when Boss.Fireball(world, self, target, _world.Tick) is { } ball:
+                LeaveMelee();
+                DropErrand();
+                Activity = $"{Boss.Activity} {name}";
+                return ball;
+            case CombatMode.Teleport when Boss.Teleport(world, self, target, _world.Tick) is { } away:
+                LeaveMelee();
+                DropErrand();
+                Activity = $"{Boss.Activity} {name}";
+                return away;
+            case CombatMode.BossAdvance:
+                if (Advance(self, target, name) is { } advance) return advance;
+                break;
             case CombatMode.Shoot:
                 if (Shoot(self, target, name) is { } shot) return shot;
                 break;
@@ -573,8 +607,30 @@ public sealed class ScriptedBrain : IBrain
             }
             return shot with { Move = move };
         }
+        // Barabas's band shots against a wall or a friend: he walks round for a line instead of staring at it (ours).
+        if (Gun.Secondary != GunSecondary.Never && Gun.BlockedAt >= _world.Tick - 1 && _world.Tick >= _routeAt)
+        {
+            var round = GoTo(self, target.Position, run: false);
+            if (_errand is null) _routeAt = _world.Tick + RouteRetryTicks;
+            return shot with { Move = round };
+        }
         DropErrand();
         return Melee.Ground is { } ground ? GunAi.OnGround(self, shot, ground) : shot;
+    }
+
+    /// <summary>BarabasAdvance: he walks in by a route (his cannon is Heavy: no run [W]), lobbing shells when the line is clear; null where he fights hand to hand this tick.</summary>
+    private CombatIntent? Advance(Fighter self, Fighter target, string name)
+    {
+        if (!CanShoot(self) || Gun.Fire(self, target, _world.Tick) is not { } fire) return null;
+        LeaveMelee();
+        var move = MovementIntent.None;
+        if (_world.Tick >= _routeAt)
+        {
+            move = GoTo(self, target.Position, run: false);
+            if (_errand is null) _routeAt = _world.Tick + RouteRetryTicks;
+        }
+        Activity = $"advance {name}";
+        return fire with { Move = move };
     }
 
     /// <summary>
@@ -1037,7 +1093,7 @@ public sealed class ScriptedBrains : ILevelSystem
         new[] { "by_alert_level", "stop", "crouch", "creep", "walk_noaim", "walk", "run_noaim", "run" };
 
     private readonly LevelWorld _world;
-    private readonly List<string> _unsticks = new(), _pathErrors = new(), _wallRuns = new(), _combatInterims = new(), _friendlyFire = new();
+    private readonly List<string> _unsticks = new(), _pathErrors = new(), _wallRuns = new(), _friendlyFire = new();
     private readonly Dictionary<WorldItem, Fighter> _claims = new();
     private readonly Dictionary<Fighter, (int Hits, int Damage)> _onPlayer = new();
     private readonly List<string> _gunStats = new();
@@ -1075,7 +1131,8 @@ public sealed class ScriptedBrains : ILevelSystem
         var brain = (ScriptedBrain)c.Brain;
         var on = _onPlayer.GetValueOrDefault(c.Fighter);
         return $"gunstat {c.Name} pulls {brain.Gun.Pulls} shots {brain.ShotsFired} hits {on.Hits} damage {on.Damage} " +
-               $"dodges {brain.Dodge.Dodges} alarms {brain.AlarmRuns} mode {brain.FightMode?.ToString() ?? "-"}";
+               $"dodges {brain.Dodge.Dodges} alarms {brain.AlarmRuns} mode {brain.FightMode?.ToString() ?? "-"}" +
+               (brain.Boss.TeleportWhy != "-" || brain.Boss.Thunderbolts + brain.Boss.Fireballs > 0 ? $" boss {brain.Boss.Thunderbolts}/{brain.Boss.Fireballs}/{brain.Boss.Teleports} ({brain.Boss.TeleportWhy})" : "");
     }
 
     /// <summary>The guns AIs run for (ruling "The no-gun chain"): no other AI chases one.</summary>
@@ -1090,9 +1147,6 @@ public sealed class ScriptedBrains : ILevelSystem
     {
         foreach (var item in _claims.Where(c => c.Value == by).Select(c => c.Key).ToList()) _claims.Remove(item);
     }
-
-    /// <summary>Every <c>combat-interim …</c> line so far (once per character).</summary>
-    public IReadOnlyList<string> CombatInterims => _combatInterims;
 
     public void Register(CommandRegistry commands)
     {
@@ -1176,6 +1230,16 @@ public sealed class ScriptedBrains : ILevelSystem
             }
             return With(c, (ch, _) => ch.Fighter.SetHealth(0));
         });
+        // Assumed from the name and its callers (level 8's BarabasNorth and the like, then his rifle-varient flight): his own
+        // cannon, wherever it lies, comes back to his hands. Held already, or carried off by someone: nothing.
+        commands.Register("ai2_barabbas_retrievegun", Who, c => With(c, (ch, _) =>
+        {
+            var self = ch.Fighter;
+            if (self.Weapon is { } held && (held.Class.Data.Flags & WeaponFlags.BarabbasWeapon) != 0) return;
+            var gun = _world.Combat.Items.Where(i => !i.Gone && i.Weapon is { } w && (w.Class.Data.Flags & WeaponFlags.BarabbasWeapon) != 0)
+                .OrderBy(i => Vector3.DistanceSquared(i.Position, self.Position)).FirstOrDefault();
+            if (gun is not null) self.RetrieveWeapon(gun);
+        }));
         commands.Register("ai2_followme", Who, c => With(c, (ch, brain) =>
         {
             if (brain.Passive) c.Warn($"{ch.Name} is passive, cannot use ai2_followme");
@@ -1243,6 +1307,7 @@ public sealed class ScriptedBrains : ILevelSystem
             hasher.Add((int?)brain.Band ?? -1);
             hasher.Add((int?)brain.FightMode ?? -1);
             brain.Gun.Hash(hasher);
+            brain.Boss.Hash(hasher);
             brain.Search.Hash(hasher);
             brain.Dodge.Hash(hasher);
             brain.HashErrands(hasher);
@@ -1308,16 +1373,6 @@ public sealed class ScriptedBrains : ILevelSystem
     {
         string line = $"friendlyfire {shooter.Name} {_world.NameOf(victim)}";
         if (!_friendlyFire.Contains(line)) Report(_friendlyFire, line);
-    }
-
-    /// <summary>
-    /// The error policy (spec §3): a CMBT boss behaviour we do not carry out, fought as HoldAndFire (armed) or Melee, once
-    /// per character: <c>combat-interim &lt;character&gt; &lt;behaviour&gt;</c>.
-    /// </summary>
-    internal void ReportCombatInterim(ScriptCharacter character, string behaviour)
-    {
-        string prefix = $"combat-interim {character.Name} ";
-        if (!_combatInterims.Any(l => l.StartsWith(prefix, StringComparison.Ordinal))) Report(_combatInterims, prefix + behaviour);
     }
 
     private void Report(List<string> lines, string line)
