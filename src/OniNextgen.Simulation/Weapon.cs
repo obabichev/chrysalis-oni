@@ -5,6 +5,23 @@ using E = OniNextgen.Formats.Templates.ParticleEvent;
 
 namespace OniNextgen.Simulation;
 
+/// <summary>
+/// R-HeldBeam (ours; the user's ruling, from their memory of the original): while the player holds fire1 the wave motion
+/// cannon's beam stays on (weapons.md §7). The data has no sustained beam. Other holders keep the data's single beam.
+/// False brings the data's behaviour back in her hands too.
+/// </summary>
+public static class SustainedBeam
+{
+    /// <summary>The ruling's switch.</summary>
+    public const bool Enabled = true;
+
+    /// <summary>Ours: the beam's Lifetime timer is held at this many ticks while the trigger keeps it on (any value over the one tick a step takes).</summary>
+    public const float KeepAliveTicks = 2;
+
+    /// <summary>The classes it applies to: AutoRelease, the flag of the one self-stopping firing mode in the data (w11_ba1).</summary>
+    public static bool Applies(WeaponClass weaponClass) => Enabled && (weaponClass.Data.Flags & WeaponFlags.AutoRelease) != 0;
+}
+
 /// <summary>One tick of a weapon's triggers: fire1 (primary) and fire2 (the secondary mode, only with SecondaryFire).</summary>
 public readonly record struct WeaponInput(bool Fire, bool AltFire = false);
 
@@ -33,6 +50,7 @@ public enum WeaponPhase { Ready, Warmup, Firing, Cooldown, ReloadPause, Reloadin
 /// Firing follows R-Fire: fire1 down (held, for Automatic and DrainAmmo weapons) starts firing when ready and loaded;
 /// the shot slot fires every ShotDelay ticks while active (held, ReleaseDelay ticks after release with HasReleaseDelay,
 /// at least ActiveFrames ticks, exactly ActiveFrames with AutoRelease when the mode has them); non-automatic weapons fire once per pull.
+/// R-HeldBeam: with <see cref="HoldSustains"/> a held trigger keeps a self-stopping mode's beam on.
 /// R-Recoil and R-Magazine as weapons.md §7.
 /// </summary>
 public sealed class Weapon
@@ -49,6 +67,8 @@ public sealed class Weapon
     private bool _wantLive, _live, _delay, _shotThisPull, _putAway;
     private bool _wasFire, _wasAltFire;
     private int _mode = -1, _cooldown, _firingTicks, _releaseLeft, _phaseTicks, _pullTicks;
+    private bool _sustaining;
+    private float _beamTicks, _paidUntil;
 
     public Weapon(WeaponClass weaponClass, int magazine, bool infiniteAmmo = false)
     {
@@ -85,6 +105,15 @@ public sealed class Weapon
 
     /// <summary>R-Recoil: how much the recoil angle climbed with the shots of the last <see cref="Step"/> (radians).</summary>
     public float RecoilKick { get; private set; }
+
+    /// <summary>
+    /// R-HeldBeam: this holder's held trigger keeps the beam of a self-stopping firing mode on (the fighter sets it each
+    /// tick: the player, <see cref="SustainedBeam.Applies"/>). Off, the weapon fires as the data says.
+    /// </summary>
+    public bool HoldSustains { get; set; }
+
+    /// <summary>R-HeldBeam: the beam of a <see cref="HoldSustains"/> pull is on (the charge before it does not count).</summary>
+    public bool BeamOn => Beams(_mode) && Phase == WeaponPhase.Firing && BarrelSlot is var slot && slot >= 0 && _slots[slot] is { Hidden: false };
 
     public WeaponPhase Phase { get; private set; }
 
@@ -267,7 +296,7 @@ public sealed class Weapon
         if (_mode < 0)
         {
             bool automatic = (Data.Flags & (WeaponFlags.Automatic | WeaponFlags.DrainAmmo)) != 0;
-            int mode = firePressed || fire && automatic ? 0 : altPressed || alt && automatic ? 1 : -1;
+            int mode = firePressed || fire && (automatic || Beams(0)) ? 0 : altPressed || alt && automatic ? 1 : -1;   // R-HeldBeam: held through the wait, it pulls
             if (mode >= 0 && _cooldown == 0)
             {
                 if (!HasAmmo(mode)) dry = mode == 0 ? firePressed : altPressed;
@@ -293,7 +322,18 @@ public sealed class Weapon
                     Send(E.Start, i);
                 }
             if (Phase == WeaponPhase.Warmup && _pullTicks >= DelayBeforeFiring(_mode)) Phase = WeaponPhase.Firing;
-            if (Phase == WeaponPhase.Firing)
+            if (Phase == WeaponPhase.Firing && Beams(_mode))
+            {
+                if (!_shotThisPull)
+                {
+                    used = Shoot(_mode);
+                    shots = 1;
+                    shotMode = _mode;
+                    BeginBeam();
+                }
+                used += StepBeam(fire, ref stopped);
+            }
+            else if (Phase == WeaponPhase.Firing)
             {
                 bool held = _mode == 0 ? fire : alt;
                 if (held && (Data.Flags & WeaponFlags.HasReleaseDelay) != 0) _releaseLeft = Data.ReleaseDelay;
@@ -359,6 +399,52 @@ public sealed class Weapon
         if (Phase is WeaponPhase.ReloadPause or WeaponPhase.Reloading) EndPause();
     }
 
+    /// <summary>R-HeldBeam: firing mode <paramref name="mode"/> is a beam this holder sustains (one with ActiveFrames, not fire2).</summary>
+    private bool Beams(int mode) => HoldSustains && mode >= 0 && (Data.Flags & WeaponFlags.AutoRelease) != 0 && ActiveFrames(mode) > 0;
+
+    /// <summary>R-HeldBeam: the shot's Start set the beam's length, from data (w12_ba2_e02: 0.71 s); its cost pays for that long.</summary>
+    private void BeginBeam()
+    {
+        float life = BarrelSlot is var slot && slot >= 0 && _slots[slot] is { } beam ? beam.LifeLeft : float.PositiveInfinity;
+        _beamTicks = float.IsFinite(life) && life > 0 ? life : ActiveFrames(_mode);
+        _paidUntil = _beamTicks;
+        _sustaining = false;
+    }
+
+    /// <summary>
+    /// R-HeldBeam, a tick of the beam: until its length is up it runs as a tap's. Held at that point it stays on: its timer
+    /// is kept from running out and each further cell buys the data's time (length / UsedAmmo). Released, or out of cells, it stops.
+    /// Unheld it ends as the data says, ActiveFrames after the shot. Returns the cells spent.
+    /// </summary>
+    private int StepBeam(bool held, ref bool stopped)
+    {
+        int spent = 0;
+        if (held && _firingTicks + 1 >= _beamTicks && _slots[BarrelSlot] is { Hidden: false }) _sustaining = true;   // not once it has ended
+        bool over = _sustaining ? !held : _firingTicks >= ActiveFrames(_mode);
+        while (_sustaining && !over && _firingTicks >= _paidUntil)
+        {
+            if (!InfiniteAmmo && Magazine == 0) over = true;
+            else
+            {
+                if (!InfiniteAmmo)
+                {
+                    Magazine--;
+                    spent++;
+                }
+                _paidUntil += _beamTicks / Math.Max(1, UsedAmmo(Data, _mode));
+            }
+        }
+        if (spent > 0) UpdateLive();
+        _firingTicks++;
+        if (over)
+        {
+            StopFiring();
+            stopped = true;
+        }
+        else if (_sustaining && _slots[BarrelSlot] is { } beam) beam.LifeLeft = MathF.Max(beam.LifeLeft, SustainedBeam.KeepAliveTicks);
+        return spent;
+    }
+
     private bool InReload => Phase is WeaponPhase.ReloadPause or WeaponPhase.Reloading or WeaponPhase.AfterReload;
 
     /// <summary>The ammo one shot of firing mode <paramref name="mode"/> spends: the UsedAmmo of its shot slots.</summary>
@@ -410,6 +496,21 @@ public sealed class Weapon
     /// <summary>Firing ends: Stop to the slots that were started; cooling down or ready.</summary>
     private void StopFiring()
     {
+        if (_sustaining)
+        {
+            // R-HeldBeam (ours, from the data): the gap after a beam is the tap's, ShotDelay less the beam's length.
+            _sustaining = false;
+            int recovery = (int)MathF.Round(ShotDelay(_mode) - _beamTicks);
+            if (recovery > _cooldown)
+            {
+                if (_cooldown == 0)
+                {
+                    _delay = true;
+                    Send(E.DelayStart, -1);
+                }
+                _cooldown = recovery;
+            }
+        }
         for (int i = 0; i < _slots.Length; i++)
             if (_started[i])
             {

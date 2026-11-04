@@ -408,7 +408,7 @@ Tags the scripts name but the data lacks (no-ops): L1 `bug6`, `bug7`, `rat7`, `l
   exactly those classes: other placed blasts run on Create (`mad_x01`) or Start (`barwave_e01`), and the unowned weapon blasts on Explode
   (`w11_ba1_p01`, `phase_shot`) are not placed. Reading an empty input as "on" for every blast was rejected: `h2h_powerup_e01a` has radius 1000.
   What the original's engine really tests is not known. The 12 `c_charge_*` classes (levels 2, 6, 11) use GlassCharge and always worked.
-  Level 3's ending: the tower pane breaks at the first charge, one atrium roof pane at the second, the body falls through it, `BomberExplosion` (a placed `mad_x01`) goes off below.
+  Level 3's ending: the tower pane breaks at the first charge, the two triangles of one atrium roof square at the second, the body falls through it, `BomberExplosion` (a placed `mad_x01`) goes off below. Traced in both sets on the level's own function (simulation only, ticks from its start plus 11): the pane `Glass 21000` breaks on 2857 with 75 shards, its chest crosses it on 2862, the solid group 778 goes the same tick; the roof breaks on 2994, when his origin is 4 units under it and his chest crosses on 2996. He crosses no intact pane. Whether the burst reads well through the cutscene's camera has not been looked at since.
   **Thrown bodies** break nothing, in cutscenes or in play: that is why the scripts place charges at all (inferred from the data, not seen in the original).
 - **What happens:** the quad gets the broken bit (not drawn, no collision, as `env_show 0`) and emits `glass_shard`
   particles over its area (cells of 15 units, about 5 shards per cell at full detail, pushed away from the blast
