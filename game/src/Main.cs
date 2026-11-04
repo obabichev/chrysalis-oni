@@ -1624,6 +1624,22 @@ public partial class Main : Node3D
                 return Expect(_menu.Top is PauseMenu, $"the pause menu did not open ({_play.State with { Loading = _loading.Visible }})");
             case WaitStep wait:
                 return (++_menuFrames >= wait.Ticks, null);
+            case KeyStep key:
+                if (!InputMap.HasAction(key.Action)) return (false, $"no input action '{key.Action}'");
+                Input.ParseInputEvent(new InputEventAction { Action = key.Action, Pressed = true });
+                Input.ParseInputEvent(new InputEventAction { Action = key.Action, Pressed = false });
+                return (true, null);
+            case ConsoleStep console:
+            {
+                if (_play.Level is not { } world) return (false, "no level is played");
+                var (ok, error) = world.Scripts.Execute(console.Command);
+                return (ok, ok ? null : error);
+            }
+            case ExpectObjectiveStep expected:
+                return Expect(_play.Level?.Text.ObjectivePageOpen == expected.Open, $"the objective page is not {(expected.Open ? "open" : "closed")} (page {_play.Level?.Text.Objective}, looked at on tick {_play.Level?.Text.ObjectiveShownAt}, now {_play.Level?.Tick})");
+            case ExpectPlayingStep:
+                return Expect(_play.Active && !_menu.Open && !_play.Paused && !_play.ScreenOpen,
+                    $"not playing (menu {MenuRunScreen()}, paused {_play.Paused}, screen {_play.ScreenOpen})");
             case RestartStep:
                 if (_play.Active) return (false, "Play runs (quit to the main menu first)");
                 // As a fresh start: the slots in memory are dropped and read again from the save root.

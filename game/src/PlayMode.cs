@@ -1091,7 +1091,9 @@ public partial class PlayMode : Node3D
         bool captured = Input.MouseMode == Input.MouseModeEnum.Captured;
         if (e.IsActionPressed(PlayInput.Pause))
         {
-            if (e is InputEventKey && _levelWorld is { Cutscene.CanSkip: true } && !SkipInProgress) _skipRequested = true;
+            // R-ObjectiveClose: Esc (or Start) closes the objective page first; the game goes on as it was.
+            if (_levelWorld is { Cutscene.HudHidden: false } shown && shown.Text.CloseObjective()) { }
+            else if (e is InputEventKey && _levelWorld is { Cutscene.CanSkip: true } && !SkipInProgress) _skipRequested = true;
             else if (PauseMenuEnabled && !SkipInProgress) PauseRequested?.Invoke();
             else return;
         }
@@ -1106,7 +1108,7 @@ public partial class PlayMode : Node3D
         else if (e.IsActionPressed(PlayInput.Kick)) _kickClicked = true;
         else if (e.IsActionPressed(PlayInput.Respawn) && SandboxKeys) RespawnPlayer();
         else if (e.IsActionPressed(PlayInput.WeaponRack) && SandboxKeys) LayOutWeapons();
-        else if (e.IsActionPressed(PlayInput.Objective)) _levelWorld?.Text.ShowObjective();
+        else if (e.IsActionPressed(PlayInput.Objective)) _levelWorld?.Text.ToggleObjective();
         else if (e.IsActionPressed(PlayInput.Labels)) LabelsVisible = !LabelsVisible;
         else if (e.IsActionPressed(PlayInput.ScriptConsoleKey)) _console.Open();
         else if (e.IsActionPressed(PlayInput.Skip))

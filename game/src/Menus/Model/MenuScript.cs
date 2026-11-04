@@ -59,6 +59,18 @@ public sealed record WaitStep(int Line, int Ticks) : MenuStep(Line);
 /// <summary><c>restart</c>: every slot is dropped from memory and read again from the save root, and the main menu shows, as a fresh start would.</summary>
 public sealed record RestartStep(int Line) : MenuStep(Line);
 
+/// <summary><c>key ACTION</c>: the input action (<c>objective</c>, <c>pause</c>…) pressed and released, as Play gets it from the player.</summary>
+public sealed record KeyStep(int Line, string Action) : MenuStep(Line);
+
+/// <summary><c>console LINE…</c>: one line of BSL run in the level, as the script console does.</summary>
+public sealed record ConsoleStep(int Line, string Command) : MenuStep(Line);
+
+/// <summary><c>expect objective open|closed</c>: the level's objective page (R-ObjectiveClose).</summary>
+public sealed record ExpectObjectiveStep(int Line, bool Open) : MenuStep(Line);
+
+/// <summary><c>expect playing</c>: a level runs, no menu or Play screen is up and it is not paused.</summary>
+public sealed record ExpectPlayingStep(int Line) : MenuStep(Line);
+
 /// <summary>
 /// The scripted menu run's step file (milestone 6, spec §4; the ruling "Scripted menu run"; <c>--menu-input=FILE</c>,
 /// <c>scripts/menu-check.sh</c>): our own words, one step per line, <c>#</c> starts a comment. The steps drive the menus
@@ -144,6 +156,12 @@ public sealed class MenuScript
             case "restart":
                 Count(words, 1, "restart");
                 return new RestartStep(n);
+            case "console":
+                if (words.Length < 2) throw new FormatException("expected 'console LINE'");
+                return new ConsoleStep(n, string.Join(' ', words[1..]));
+            case "key":
+                Count(words, 2, "key ACTION");
+                return new KeyStep(n, ItemId(words[1]));
             default:
                 throw new FormatException($"unknown step '{string.Join(' ', words)}'");
         }
@@ -171,6 +189,14 @@ public sealed class MenuScript
             case "play":
                 Count(words, 5, "expect play LEVEL POINT DIFFICULTY");
                 return new ExpectPlayStep(n, Level(words[2]), SavePoint(words[3]), DifficultyOf(words[4]));
+            case "objective":
+                Count(words, 3, "expect objective open|closed");
+                return words[2] is "open" or "closed"
+                    ? new ExpectObjectiveStep(n, words[2] == "open")
+                    : throw new FormatException($"expected 'open' or 'closed', not '{words[2]}'");
+            case "playing":
+                Count(words, 2, "expect playing");
+                return new ExpectPlayingStep(n);
             case "cutscene":
                 Count(words, 2, "expect cutscene");
                 return new ExpectCutsceneStep(n);

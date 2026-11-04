@@ -253,6 +253,17 @@ and row 52, stretched [D: read inclusively, column 89 adds stray decoration texe
   A page longer than the area scrolls (wheel, Up/Down; the original clipped). A small page count (modern).
 - **R-ObjectiveLayout.** The O key shows the objective page for 6 s in the pause screen's main area and its hint in
   the hint area, each in the outline frame, on the same virtual canvas (no tabs: modern).
+- **R-ObjectiveClose [R] (playtest 4, "can't close it").** The page is not a modal screen: the world and the mouse's
+  capture go on under it, and it used to end only by its 6 s. O only restarted them, and Esc opened the pause menu over
+  a page whose timer the pause froze, so after Resume it was still there. (Switching windows "closed" it because the
+  world keeps running without focus and the 6 s ran out: inferred from the code, the user's run is not recorded.) Now O
+  toggles it and Esc or the pad's Start close it first without pausing, with the mouse and the world untouched; with no
+  page up, or a page the cutscene's hidden HUD hides, they do what they did. The 6 s stay.
+  The other screens opened by keys have a way out, none changes the mouse by itself: H (the HUD help) toggles on H;
+  the backquote console closes on backquote or Esc; a text console on Esc, Enter, Space or its button; a splash on any
+  key or click; the pause menu and its pages (Items, Weapons, Diary, Help) go back on Esc, and leaving the pause menu or
+  a modal screen runs `UpdatePlayFocus`, which restores the pause state and the mouse. The death screen has no Esc on
+  purpose: it needs a choice, and it frees the mouse for its buttons.
 - **R-Messages.** Messages: the original rectangle (between the dials, bottom-anchored, at most 10 lines, Tahoma 12
   at 0.75 × H/480, centred, colour spans per R-TextMarkup). Subtitles stay **bottom-centre (modern, the user's
   choice)**, stacked above the messages when both show. `[text] subtitle_size` (0.75–1.5, default 1; Settings →

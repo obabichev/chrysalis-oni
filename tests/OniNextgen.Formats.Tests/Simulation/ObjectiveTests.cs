@@ -42,6 +42,42 @@ public class ObjectiveTests
     }
 
     [Fact]
+    public void The_objective_key_opens_and_closes_the_page_and_it_still_times_out()
+    {
+        // R-ObjectiveClose: O again and Esc close the page; before, O only restarted its 6 seconds.
+        var (world, _) = TextStateTests.World("objective_set 1 silent");
+        world.Start();
+        Assert.False(world.Text.ObjectivePageOpen);
+        world.Text.ToggleObjective();
+        Assert.True(world.Text.ObjectivePageOpen);
+        world.Step();
+        world.Text.ToggleObjective();
+        Assert.False(world.Text.ObjectivePageOpen);
+        world.Text.ToggleObjective();
+        Assert.True(world.Text.ObjectivePageOpen);
+        Assert.True(world.Text.CloseObjective());
+        Assert.False(world.Text.ObjectivePageOpen);
+        Assert.False(world.Text.CloseObjective());   // nothing to close: Esc goes on to pause
+
+        world.Text.ShowObjective();
+        for (int i = 0; i < TextState.ObjectiveTicks - 1; i++) world.Step();
+        Assert.True(world.Text.ObjectivePageOpen);
+        world.Step();
+        Assert.False(world.Text.ObjectivePageOpen);
+        Assert.False(world.Text.CloseObjective());
+    }
+
+    [Fact]
+    public void Without_a_page_to_show_the_objective_key_opens_nothing()
+    {
+        var (world, _) = TextStateTests.World("sleep 1");
+        world.Start();
+        world.Text.ToggleObjective();
+        Assert.False(world.Text.ObjectivePageOpen);
+        Assert.False(world.Text.CloseObjective());
+    }
+
+    [Fact]
     public void Silent_objectives_and_those_right_after_a_restore_do_not_prompt()
     {
         var (world, _) = TextStateTests.World("objective_set 1 silent\nsleep 10\nobjective_set 2\nsleep 400\nobjective_set 3");

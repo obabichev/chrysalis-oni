@@ -68,6 +68,9 @@ public sealed class TextState : ILevelSystem
     public const float SameTargetDistance = 10;
     public const string NewObjectiveMessage = "new_objective";
 
+    /// <summary>How long the objective page stays open by itself (R-ObjectiveLayout: 6 s of world ticks).</summary>
+    public const int ObjectiveTicks = 6 * 60;
+
     /// <summary>The HUD sides <c>ui_show_element</c> switches.</summary>
     public static readonly IReadOnlyList<string> SideElements = new[] { "left", "right" };
 
@@ -118,6 +121,13 @@ public sealed class TextState : ILevelSystem
     /// <summary>The tick the player last looked at the objective (<see cref="ShowObjective"/>; −1: never).</summary>
     public int ObjectiveShownAt { get; private set; } = -1;
 
+    /// <summary>
+    /// The objective page is up: looked at under <see cref="ObjectiveTicks"/> ticks ago and the level has that page
+    /// (R-ObjectiveClose; the HUD also hides it while <see cref="Cutscene.HudHidden"/>).
+    /// </summary>
+    public bool ObjectivePageOpen => ObjectiveShownAt >= 0 && _world.Tick - ObjectiveShownAt < ObjectiveTicks
+        && Objective is { } page && Pages is { } pages && page <= pages.Pages.Count;
+
     /// <summary>The compass target (a flag's position; null: none).</summary>
     public Vector3? Target { get; private set; }
 
@@ -159,6 +169,20 @@ public sealed class TextState : ILevelSystem
         ObjectiveShownAt = _world.Tick;
         _promptPending = false;
         Remove(NewObjectiveMessage);
+    }
+
+    /// <summary>R-ObjectiveClose: the O key: the page opens (<see cref="ShowObjective"/>), or closes when it is up.</summary>
+    public void ToggleObjective()
+    {
+        if (!CloseObjective()) ShowObjective();
+    }
+
+    /// <summary>R-ObjectiveClose: the page closes now; false when none was up.</summary>
+    public bool CloseObjective()
+    {
+        if (!ObjectivePageOpen) return false;
+        ObjectiveShownAt = -1;
+        return true;
     }
 
     /// <summary>The subtitle goes (the letterbox stopping, <c>end_cutscene</c>, the start of a skip).</summary>
