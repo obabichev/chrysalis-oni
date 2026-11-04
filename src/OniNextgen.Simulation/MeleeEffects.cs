@@ -115,7 +115,7 @@ public static class MeleeImpacts
             material = materials.Count > 0 ? materials[(int)Bone.Pelvis] : ImpactData.DefaultMaterial;
             facing = Vector3.UnitY;
         }
-        material = hit.Victim.ImpactMaterial(material);   // R-Shield, R-BossShield
+        material = hit.Victim.ImpactMaterial(material, weapon: false);   // R-Shield, R-BossShield
         if (facing.LengthSquared() < 1e-8f) facing = new Vector3(hit.Attacker.Position.X - hit.Victim.Position.X, 0,
             hit.Attacker.Position.Z - hit.Victim.Position.Z);
         var normal = facing.LengthSquared() > 1e-8f ? Vector3.Normalize(facing) : Vector3.UnitY;

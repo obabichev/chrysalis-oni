@@ -188,7 +188,7 @@ public sealed class LensFlares
     public const int TestInterval = 4, MaxTestsPerFrame = 32;
 
     private readonly ICollisionWorld _level;
-    private int _frame, _tests;
+    private int _frame, _tests, _wanted, _interval = TestInterval;
 
     public LensFlares(ICollisionWorld level) => _level = level;
 
@@ -199,6 +199,10 @@ public sealed class LensFlares
     {
         _frame++;
         _tests = 0;
+        // The cap must never starve anyone: with more flares in front than the cap serves in TestInterval frames, each waits
+        // its turn for longer, so the rays reach the flares late in the list too (a level 3 door's lock lights: R-Flare).
+        _interval = Math.Max(TestInterval, (_wanted + MaxTestsPerFrame - 1) / MaxTestsPerFrame);
+        _wanted = 0;
     }
 
     /// <summary>
@@ -208,10 +212,12 @@ public sealed class LensFlares
     public float Visibility(Particle p, Vector3 position, Vector3 eye, float ticks, Vector3 forward = default)
     {
         bool first = !p.FlareTested;
-        if (_frame >= p.FlareNextTest && _tests < MaxTestsPerFrame && Vector3.Dot(position - eye, forward) >= 0)
+        bool inFront = Vector3.Dot(position - eye, forward) >= 0;
+        if (inFront) _wanted++;
+        if (_frame >= p.FlareNextTest && _tests < MaxTestsPerFrame && inFront)
         {
             _tests++;
-            p.FlareNextTest = _frame + TestInterval;
+            p.FlareNextTest = _frame + _interval;
             p.FlareSeen = Clear(eye, position, p.Class.LensFlareDistance.Peek(p));
             p.FlareTested = true;
             if (first)

@@ -42,7 +42,9 @@ public sealed class CorpseRing(int dynamicSlots)
 /// The character lifecycle of a level (R-Death, R-Delete): in the CharacterEvents phase every death of the tick drops
 /// the character's death candy (<see cref="Drop"/>), puts the body in the <see cref="CorpseRing"/> (death-locked
 /// characters and the player never enter it) and a recycled body leaves the world (<see cref="CombatWorld.Remove"/>). The ring's size
-/// is the level's dynamic corpse slots; a level without a corpse array keeps every body.
+/// is the level's dynamic corpse slots; a level without a corpse array keeps every body. A class with a death particle
+/// creates it where the character dies, and a class with a delete delay leaves no corpse: its body goes after that many
+/// ticks (R-DeathParticle: the Mad Bomber's three-second countdown and blast).
 /// </summary>
 public sealed class CharacterLifecycle(LevelWorld world) : ILevelSystem
 {
@@ -51,6 +53,8 @@ public sealed class CharacterLifecycle(LevelWorld world) : ILevelSystem
 
     /// <summary>The drops are spread round the body by this angle each (radians), so none lands on another.</summary>
     private const float GoldenAngle = 2.3999631f;
+
+    private readonly List<(Fighter Body, int At)> _deleting = new();
 
     public CorpseRing Ring { get; } = new(world.Data.Characters.Corpses.Slots > 0 ? world.Data.Characters.Corpses.Dynamic : int.MaxValue);
 
@@ -66,11 +70,24 @@ public sealed class CharacterLifecycle(LevelWorld world) : ILevelSystem
         {
             if (e.Kind != CharacterEventKind.Died || !world.Combat.Fighters.Contains(e.Fighter)) continue;
             Drop(e.Fighter);
+            DeathParticle(e.Fighter);
             if (e.Fighter.DeathLocked || e.Fighter == world.Player) continue;   // her body stays (the death flow ends the level)
+            if (e.Fighter.Setup.Death.DeleteDelay is > 0 and var delay)
+            {
+                _deleting.Add((e.Fighter, world.Tick + delay));
+                continue;
+            }
             Ring.Died(e.Fighter);
             if (Ring.LastRecycled is not { } body) continue;
             world.Combat.Remove(body);
             Recycled?.Invoke(body);
+        }
+        for (int i = _deleting.Count - 1; i >= 0; i--)
+        {
+            var (body, at) = _deleting[i];
+            if (world.Tick < at && !body.Alive && world.Combat.Fighters.Contains(body)) continue;
+            _deleting.RemoveAt(i);
+            if (!body.Alive && world.Combat.Fighters.Contains(body)) world.Characters.Delete(body);   // not if revived or already deleted
         }
     }
 
@@ -78,6 +95,18 @@ public sealed class CharacterLifecycle(LevelWorld world) : ILevelSystem
     {
         hasher.Add(Ring.Bodies.Count);
         foreach (var body in Ring.Bodies) hasher.Add(body.Id);
+        hasher.Add(_deleting.Count);
+    }
+
+    /// <summary>
+    /// R-DeathParticle: the class's death particle, at the pelvis of the character, upright and unowned (its classes have no
+    /// damage owner and no attachment, so it stays there whatever the body does; the height is inferred).
+    /// </summary>
+    private void DeathParticle(Fighter fighter)
+    {
+        var particles = world.Combat.Particles;
+        if (fighter.Setup.Death.Particle is not { Length: > 0 } name || particles.Library?.Find(name) is not { } cls) return;
+        particles.Create(cls, fighter.Position + new Vector3(0, fighter.Controller.PelvisHeight, 0), Quaternion.Identity, Vector3.Zero, owner: null);
     }
 
     /// <summary>

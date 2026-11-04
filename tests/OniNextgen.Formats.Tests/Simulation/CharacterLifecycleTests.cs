@@ -301,4 +301,58 @@ public class CharacterLifecycleTests
         for (int i = 0; i < 120; i++) world.Step();
         Assert.All(items, i => Assert.True(i.Landed && i.Position.Y < 0.5f, $"{i} at {i.Position}"));
     }
+
+    /// <summary>A class like the Mad Bomber: a death particle, its body deleted 10 ticks after the death.</summary>
+    private static (LevelWorld World, Fighter Bomber) Bomber()
+    {
+        var world = LevelWorlds.World(LevelWorlds.Data(new[] { "func void main(void) { }" }, characters: Corpses(2, 0),
+            particles: ParticleClasses.Library(ParticleClasses.New("boom").Life(5).Build())));
+        world.Start();
+        var setup = CombatDriver.Konoko with { Death = new OnccDeath("boom", 10) };
+        return (world, world.Combat.Spawn(setup, new Vector3(50, 0, 0), 0, Idle, Teams.Syndicate));
+    }
+
+    [Fact]
+    public void A_class_death_particle_appears_at_the_body_and_a_delete_delay_takes_the_body_without_a_corpse()
+    {
+        var (world, bomber) = Bomber();
+        world.Step();
+        Assert.Empty(world.Combat.Particles.Particles);
+        bomber.SetHealth(0);
+        world.Step();
+        var boom = Assert.Single(world.Combat.Particles.Particles);
+        Assert.Equal("boom", boom.Class.Name);
+        Assert.Equal(50, boom.Position.X, 1);
+        Assert.True(boom.Position.Y > 1, "at the pelvis");
+        Assert.Null(boom.Owner);
+        Assert.DoesNotContain(bomber, world.Lifecycle.Ring.Bodies);
+        for (int i = 0; i < 9; i++) world.Step();
+        Assert.Contains(bomber, world.Combat.Fighters);
+        world.Step();
+        Assert.DoesNotContain(bomber, world.Combat.Fighters);
+    }
+
+    [Fact]
+    public void A_revived_character_keeps_its_body_past_the_delete_delay()
+    {
+        var (world, bomber) = Bomber();
+        bomber.SetHealth(0);
+        world.Step();
+        bomber.SetHealth(50);
+        for (int i = 0; i < 12; i++) world.Step();
+        Assert.Contains(bomber, world.Combat.Fighters);
+    }
+
+    [Fact]
+    public void A_class_without_a_death_particle_makes_none_and_goes_in_the_corpse_ring()
+    {
+        var world = LevelWorlds.World(LevelWorlds.Data(new[] { "func void main(void) { }" }, characters: Corpses(2, 0),
+            particles: ParticleClasses.Library(ParticleClasses.New("boom").Life(5).Build())));
+        world.Start();
+        var body = world.Combat.Spawn(CombatDriver.Konoko, new Vector3(50, 0, 0), 0, Idle, Teams.Syndicate);
+        body.SetHealth(0);
+        world.Step();
+        Assert.Empty(world.Combat.Particles.Particles);
+        Assert.Contains(body, world.Lifecycle.Ring.Bodies);
+    }
 }

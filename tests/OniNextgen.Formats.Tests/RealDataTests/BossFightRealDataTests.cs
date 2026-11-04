@@ -217,6 +217,129 @@ public class BossFightRealDataTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>Barabas just struck down to 100 health, Konoko 110 units off: nothing strikes him while the test runs.</summary>
+    private static (LevelWorld World, Fighter Her, Fighter Boss) Hurt(LevelData level, string name)
+    {
+        var (world, her, boss, _) = Fight(level, name, 110, shield: false);
+        her.Unstoppable = true;
+        boss.SetHealth(100);
+        boss.LastStruck = world.Tick;
+        return (world, her, boss);
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Left_alone_Barabas_powers_up_and_heals()
+    {
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            foreach (var (number, name) in new[] { (3, "Barabus"), (8, "barabus") })
+            {
+                using var level = LevelDataLoader.Load(data, number, Armory.Load(data), new LevelDataOptions(Scripts: false));
+                var (world, _, boss) = Hurt(level, name);
+                int struck = boss.LastStruck;
+                int first = -1;
+                bool powerup = false;
+                for (int t = 0; t < 3600 && boss.Health <= 200; t++)
+                {
+                    world.Step();
+                    powerup |= boss.Controller.Animation.Type == AnimationType.Powerup;
+                    if (first < 0 && boss.Health > 100) first = t;
+                }
+                output.WriteLine($"{set} {name}: first point after {first} ticks, health {boss.Health}");
+                Assert.True(powerup, "BARABpowerup never played");
+                Assert.InRange(first, BossMoves.HealQuietTicks, BossMoves.HealQuietTicks + 300);   // a shot under way plays out first
+                Assert.True(boss.Health > 200, "he never healed 100 points");
+
+                for (int t = 0; t < 20_000 && boss.Health < boss.MaxHealth; t++) world.Step();
+                for (int t = 0; t < 2000; t++)
+                {
+                    world.Step();
+                    Assert.True(boss.Health <= boss.MaxHealth, "healed over his maximum");
+                }
+                Assert.Equal(boss.MaxHealth, boss.Health);
+                Assert.Equal(struck, boss.LastStruck);
+            }
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void A_blow_ends_his_healing_and_starts_the_quiet_again()
+    {
+        foreach (var (_, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            using var level = LevelDataLoader.Load(data, 3, Armory.Load(data), new LevelDataOptions(Scripts: false));
+            var (world, her, boss) = Hurt(level, "Barabus");
+            for (int t = 0; t < 2000 && boss.Health < 110; t++) world.Step();
+            Assert.Equal(AnimationType.Powerup, boss.Controller.Animation.Type);
+
+            // She is put next to him and strikes until a blow lands.
+            her.Controller.Teleport(boss.Position + new Vector3(boss.Forward.X, 0, boss.Forward.Y) * 12);
+            her.Controller.SetFacing(boss.Controller.Facing + MathF.PI);
+            her.Controller.TryStart(AnimationType.Punch, force: true);
+            for (int t = 0; t < 60 && !world.Combat.Hits.Any(h => h.Victim == boss); t++) world.Step();
+            Assert.Contains(world.Combat.Hits, h => h.Victim == boss);
+            Assert.NotEqual(AnimationType.Powerup, boss.Controller.Animation.Type);
+            her.Controller.Teleport(new Vector3(0, 0, -400));   // gone: only the clock runs now
+            int health = boss.Health, struckAt = world.Tick;
+            for (int t = 0; t < 180; t++) world.Step();
+            Assert.True(boss.Health <= health, $"healing went on after the blow: {health} to {boss.Health}");
+            Assert.Equal(struckAt, boss.LastStruck);
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Defeated_he_does_not_heal_and_steady_blows_still_beat_him()
+    {
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            using var level = LevelDataLoader.Load(data, 3, Armory.Load(data), new LevelDataOptions(Scripts: false));
+            var (world, her, boss, _) = Fight(level, "Barabus", 15, shield: false);
+            her.Unstoppable = true;
+            Assert.True(world.Scripts.Execute("chr_unkillable Barabus 1").Ok);
+            var rng = new Random(1);
+            int t = 0;
+            for (; t < 40_000 && !boss.DefeatedFired; t++)
+            {
+                // A blow from the side every 2 s, wherever he went.
+                if (t % 120 == 0)
+                {
+                    her.Controller.Teleport(boss.Position + new Vector3(boss.Forward.X, 0, boss.Forward.Y) * 12);
+                    her.Controller.SetFacing(boss.Controller.Facing + MathF.PI);
+                    her.Controller.TryStart(AnimationType.Punch, force: true);
+                }
+                world.Step();
+            }
+            output.WriteLine($"{set}: defeated after {t} ticks");
+            Assert.True(boss.DefeatedFired, $"still {boss.Health} health after {t} ticks");
+            int at = boss.Health;
+            her.Controller.Teleport(new Vector3(0, 0, -400));
+            for (int i = 0; i < BossMoves.HealQuietTicks + 600; i++) world.Step();
+            Assert.Equal(at, boss.Health);
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void His_class_has_a_flail_for_a_blow_in_the_air()
+    {
+        foreach (var (_, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            using var level = LevelDataLoader.Load(data, 3, Armory.Load(data), new LevelDataOptions(Scripts: false));
+            var (world, _, boss, _) = Fight(level, "Barabus", 110, shield: false);
+            world.Step();
+            boss.Controller.Teleport(boss.Position + new Vector3(0, 30, 0));
+            for (int t = 0; t < 3 && boss.Controller.OnFloor; t++) world.Step();
+            Assert.False(boss.Controller.OnFloor);
+            Assert.True(boss.Controller.Flail(), "no flail for his class");
+            output.WriteLine(boss.Controller.Animation.Name + " " + boss.Controller.State);
+            Assert.Contains("flail", boss.Controller.Animation.Name);
+            Assert.Equal(AnimationState.Falling, boss.Controller.State);
+        }
+    }
+
     /// <summary>
     /// How long each boss lasts against a Konoko who keeps up plain blows, invincible, under both readings of the protect
     /// amount (hud.md §8, the numbers of the ruling): A is ours, the amount protects; B multiplies by it.

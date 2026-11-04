@@ -218,6 +218,35 @@ public class ParticleRealDataTests
     }
 
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void W12_ba2_beam_is_unbroken_from_the_muzzle_while_it_fires()
+    {
+        // IsContrailEmitter: the emitter's own Contrail display runs to the particle it last emitted. Without it nothing
+        // joined the muzzle to the chain, and with a target 40 units off (a particle dies there 3.4 ticks after it leaves,
+        // a new one every 2.4) the beam was hardly ever drawn at all.
+        foreach (var set in Sets())
+        {
+            var d = new CombatDriver(null, null, set.Library());
+            var shooter = d.Add(Vector3.Zero, 0);
+            d.Add(new Vector3(0, 0, 40), MathF.PI, team: Teams.Syndicate);
+            var emitter = Slot(d, "w12_ba2_e02", shooter);
+            d.World.Particles.Send(emitter, E.Start);
+            int drawn = 0, on = 0;
+            d.Run(60, _ =>
+            {
+                if (emitter.Hidden) return;
+                on++;
+                if (d.World.Particles.Look(emitter).LinkPosition is { } link)
+                {
+                    drawn++;
+                    Assert.Equal(emitter.Emitters[0].LastEmitted!.Position, link);
+                }
+            });
+            Assert.Equal(42, on);        // 0.71 s, then the Lifetime list hides it
+            Assert.InRange(drawn, 39, 42);   // from the first particle (tick 2) to the last
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
     public void W12_ba2_beam_every_2_4_ticks()
     {
         // w12_ba2_e02 Start: w12_ba2_p01 every 0.04 s = 2.4 ticks at 700 u/s for 0.71 s (42.6 ticks), each linked to the last.

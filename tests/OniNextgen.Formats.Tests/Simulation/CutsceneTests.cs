@@ -248,4 +248,28 @@ public class CutsceneTests
         var (other, _) = World("dprint(\"ok\")");
         Assert.Equal(other.StateHash(), before);
     }
+
+    [Theory]
+    [InlineData("begin_cutscene")]
+    [InlineData("input 0")]
+    public void No_blow_or_shot_hurts_her_without_control_but_scripts_and_falls_still_may(string lockCommand)
+    {
+        var (world, _) = World("");
+        world.Step();
+        var her = world.Player!;
+        her.Inventory.Shields = 20;
+        var shot = new ShotDamage(null, "test", 10, 0, 0, ParticleDamageType.Normal, Vector3.UnitZ);
+        world.Scripts.Execute(lockCommand);
+        int health = her.Health;
+        her.TakeShot(shot);
+        Assert.Equal(health, her.Health);
+        Assert.Equal(20, her.Inventory.Shields);
+        her.TakeScriptDamage(3);
+        Assert.Equal(health - 3, her.Health);
+        world.Scripts.Execute(lockCommand.StartsWith("begin") ? "end_cutscene" : "input 1");
+        her.Inventory.Shields = 0;
+        her.TakeShot(shot);
+        Assert.True(her.Health < health - 3, "hurt again once she has control");
+    }
+
 }

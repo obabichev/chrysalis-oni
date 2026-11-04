@@ -147,9 +147,10 @@ the victim's facing [R-Behind]), and the victim's stance.
 | Standing, walking, running, sidestepping, blocking, attacking, in a hit or stagger | hit length ≤ 20: the Hit type (Behind variant from behind); > 20: Stagger / StaggerBehind for max(30, hit length) ticks [W] | Knockdown type (Behind variant from behind) |
 | Crouching (Crouch, CrouchStart, crouch moves, crouch block) | HitCrouch (no behind variant exists) | Knockdown type, as if standing [R-CrouchKD] |
 | Fallen (FallenBack / FallenFront, getting up) | HitFallen from the current fallen state | HitFallen |
-| Airborne (Flying*, Falling*, jump attacks) | No reaction animation: damage and knockback only [R-AirHit] | Same, then the landing becomes a knockdown on touchdown [R-AirKD] |
+| Airborne (Flying*, Falling*, jump attacks) | No reaction animation: damage and knockback only [R-AirHit] | Same; she flails at once and the landing becomes a knockdown on touchdown [R-AirKD]. Still on the floor (a jump's start): a knockdown as if standing |
 | Being thrown / throwing | Damage only; the throw animation continues [R-ThrowHit] | Same |
 
+- **R-AirKD, the flail (playtest 4; ours).** Nothing in the data says what a knockdown does in the air. The first version showed nothing until the landing: Barabas, who hops in melee, took the blow in the air and collapsed 10 to 37 ticks later, about a quarter of his knockdowns in a long level 3 brawl, and read as falling for no reason. Now the blow shows when it lands: the class's flail plays (FallingFlail, or the None to Falling Fly: `STRIKEjump_flail` is typed Fly [D]; `CharacterController.Flail`). Blows and shots alike. A hit on a jump's start, still on the floor, is an ordinary knockdown. Not compared with the running original.
 - **Forced lookup [R-ForceReaction]:** the reaction is looked up from Standing (Crouch, FallenBack or FallenFront per
   the table), not from the victim's real current state, and it replaces the current animation through any atomic
   range. HitJewels/HitFootOuch fall back to HitBody/HitFoot if a class lacks them [R-HitFallback] (none does today).
@@ -249,7 +250,7 @@ parts, throws and hits from outside the block angle never reach the roll.
   variables [B] whose values nothing reads [L]; a body stays until the level's corpse ring
   (CRSA: level 1 keeps the 19 newest dead bodies) recycles it, and a `chr_death_lock`ed body stays for good
   (scripted-characters.md §10, R-Death there; our sparring "clear" key removes bodies sooner). ONCC death delete delay
-  (0xC92) is 0 except the Mad Bomber (190).
+  (0xC92) is 0 except the Mad Bomber (190; its countdown and blast: scripted-characters.md R-DeathParticle).
 - Unkillable characters stop at health 1 and are "defeated" (their defeated script, once); `chr_death_lock` and the
   revive by `chr_set_health` are milestone 5a (scripted-characters.md R-Hurt, R-Death).
 

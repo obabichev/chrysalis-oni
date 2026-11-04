@@ -65,6 +65,9 @@ public sealed class CombatClass
     /// <summary>The class's melee impacts and particles (CBPI, ONIA, ONCP; R-MeleeImpact, R-AnimParticles).</summary>
     public CharacterEffects Effects { get; init; } = CharacterEffects.None;
 
+    /// <summary>The class's death particle and body delete delay (R-DeathParticle).</summary>
+    public OnccDeath Death { get; init; } = OnccDeath.None;
+
     /// <summary>The class name without the ONCC prefix.</summary>
     public string Name => Character.ClassName;
 
@@ -93,6 +96,7 @@ public static class CombatClassLoader
             Screens = new AimingScreens(AimingScreenLoader.Load(files, oncc)),
             Ai = Oncc.ReadAi(oncc),
             Effects = CharacterEffects.Load(files, oncc),
+            Death = Oncc.ReadDeath(oncc),
         };
     }
 

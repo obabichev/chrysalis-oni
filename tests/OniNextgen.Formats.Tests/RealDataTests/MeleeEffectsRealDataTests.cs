@@ -99,6 +99,24 @@ public class MeleeEffectsRealDataTests
         Assert.InRange(contact.Point.Y, 5, 20);
     }
 
+    /// <summary>R-Shield: a force shield takes no blows, so a jab on it looks and sounds like a jab on her, and it stays whole.</summary>
+    [RealDataFact(RealData.AeVar)]
+    public void A_jab_on_a_force_shield_flashes_and_sounds_as_on_the_body()
+    {
+        var d = Duel();
+        d.Striker.Inventory.Shields = Inventory.FullShield;
+        var (hit, classes, sounds) = Strike(d, T.Punch);
+        Assert.Equal(HitOutcome.Hit, hit.Outcome);
+        Assert.Contains("h2h_flash_e01", classes);
+        Assert.DoesNotContain("hitshi_e01", classes);
+        Assert.DoesNotContain("ap_hit_shld", classes);
+        string material = hit.Victim.Setup.Shooter.BodyMaterials[hit.Contact!.Value.VictimBone];
+        Assert.Equal(material == "Flesh" ? "face_lite" : "punch_hvy", Assert.Single(sounds, s => s is "punch_hvy" or "face_lite"));
+        Assert.Equal(Inventory.FullShield, d.Striker.Inventory.Shields);
+        Assert.True(d.Striker.Health < d.Striker.MaxHealth);
+        Assert.Equal(int.MinValue, d.Striker.ShieldHitAt);
+    }
+
     [RealDataFact(RealData.AeVar)]
     public void A_blocked_jab_sparks_and_clacks()
     {

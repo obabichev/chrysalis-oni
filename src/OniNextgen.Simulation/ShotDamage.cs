@@ -58,7 +58,8 @@ internal static class ParticleDamage
     /// living character whose nearest bone sphere surface is within Radius of the particle (R-BlastDist), in fighter
     /// order; FallOff scales damage, stun and knockback by (Radius − d) / Radius; knockback away from the centre. No
     /// line-of-sight test unless <see cref="CombatSettings.BlastLineOfSight"/> (R-BlastLOS). With DamageEnvironment set
-    /// (read only when the world has an environment) every breakable pane within Radius breaks too (R-Glass).
+    /// (read only when the world has an environment) every breakable pane within Radius breaks too (R-Glass); so does the
+    /// blast of a placed particle's Explode list, the scripts' charges (R-ChargeGlass, inferred).
     /// </summary>
     public static void Blast(ParticleWorld w, Particle p, CompiledAction a)
     {
@@ -82,7 +83,19 @@ internal static class ParticleDamage
             f.TakeShot(new ShotDamage(p.Owner, p.Class.Name, damage, stun, knockback, type, away, p.Shooter is not null));
             HealthFlash.AfterShot(w, f, before, nearest, centre - nearest);
         }
-        if (w.Environment is { } environment && Read(w, p, a, 7) != 0) environment.Blast(centre, radius);
+        if (w.Environment is { } environment && (Read(w, p, a, 7) != 0 || IsCharge(p, a))) environment.Blast(centre, radius);
+    }
+
+    /// <summary>
+    /// R-ChargeGlass: the blast is on the Explode list of a particle the level placed. In the data these are exactly
+    /// <c>charge_small</c> and <c>charge_medium</c>, which the scripts set off to break glass and whose DamageEnvironment
+    /// input is empty (level-objects.md §6).
+    /// </summary>
+    private static bool IsCharge(Particle p, CompiledAction a)
+    {
+        if (!p.Placed) return false;
+        var (first, end) = p.Class.Range(ParticleEvent.Explode);
+        return a.Index >= first && a.Index < end;
     }
 
     /// <summary>The distance from <paramref name="point"/> to the nearest sphere surface (0 inside) and that sphere's centre.</summary>

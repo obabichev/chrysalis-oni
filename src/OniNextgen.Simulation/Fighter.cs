@@ -32,10 +32,14 @@ public sealed record FighterSetup
     /// <summary>The class's melee impacts and animation particles (R-MeleeImpact, R-AnimParticles).</summary>
     public CharacterEffects Effects { get; init; } = CharacterEffects.None;
 
+    /// <summary>The class's death particle and body delete delay (R-DeathParticle).</summary>
+    public OnccDeath Death { get; init; } = OnccDeath.None;
+
     public static FighterSetup From(CombatClass c) => new()
     {
         Name = c.Name, Moves = c.Moves, Stats = c.Stats, Settings = c.Settings, Shooter = c.Shooter, Screens = c.Screens,
         Ai = c.Ai, Shape = new PosedHitShape(c.Character.Body, c.Character.BodyScale), Effects = c.Effects,
+        Death = c.Death,
     };
 }
 
@@ -91,6 +95,13 @@ public sealed class Fighter
     /// <summary><c>chr_invincible</c>: hits, knockback and reactions as usual, but no damage and no hurt event (R-Hurt).</summary>
     public bool Invincible { get; set; }
 
+    /// <summary>
+    /// Ours (the user's decision, modern; level-completion.md §4): asked of every blow and shot before her shields; true: it
+    /// takes no health and wears no shield. The level world sets it on Konoko for while she has no control. Falls and
+    /// scripted damage are not asked: a script may still mean to hurt her. Reactions and knockback go on.
+    /// </summary>
+    public Func<bool>? Spared { get; set; }
+
     /// <summary><c>chr_unkillable</c>: lethal damage leaves 1 health and raises Defeated (once per character).</summary>
     public bool Unkillable { get; set; }
 
@@ -132,7 +143,7 @@ public sealed class Fighter
     /// </summary>
     public float MeleeDamageScale => SuperAmount is var amount && amount <= 0 ? 1 : OverhealthMinDamage + (OverhealthMaxDamage - OverhealthMinDamage) * amount;
 
-    /// <summary>The world tick a force or boss shield last took a blow, for the shield's flash (R-Shield, R-BossShield).</summary>
+    /// <summary>The world tick a force or boss shield last took something, for the shield's flash (R-Shield, R-BossShield).</summary>
     public int ShieldHitAt { get; private set; } = int.MinValue;
 
     /// <summary>
@@ -158,6 +169,9 @@ public sealed class Fighter
 
     /// <summary>R-Hurt: lethal damage while unkillable has raised Defeated (once per character).</summary>
     public bool DefeatedFired { get; private set; }
+
+    /// <summary>The tick of the last blow, block or shot that reached her, whatever it did (R-BarabasHeal's quiet clock).</summary>
+    public int LastStruck { get; internal set; } = -1_000_000;
 
     public int Health { get; internal set; }
     public int MaxHealth { get; }
@@ -748,19 +762,29 @@ public sealed class Fighter
     internal void TouchCloak() => CloakedFor = 0;
 
     /// <summary>
-    /// R-BossShield, R-Shield: what is left of a blow's or shot's <paramref name="damage"/> after her shields. The boss shield
-    /// takes its share (a blow always leaves at least 1), then the force shield absorbs what it can, point for point, and
-    /// wears off; what passes goes to her health. Reactions and knockback are not reduced. Falls and scripted
-    /// damage go straight to the health.
+    /// R-Shield (the user's ruling, hud.md §8): the force shield stops weapons only; blows and throws pass it, leave it as it
+    /// was and do not look like hits on it. Flip this one value for a shield that also absorbs them (the rule before).
     /// </summary>
-    private int Shielded(int damage)
+    public const bool ForceShieldStopsMelee = false;
+
+    private static bool ForceShieldTakes(bool weapon) => weapon || ForceShieldStopsMelee;
+
+    /// <summary>
+    /// R-BossShield, R-Shield: what is left of a blow's or shot's (<paramref name="weapon"/>) <paramref name="damage"/> after
+    /// her shields. The boss shield takes its share of both (a blow always leaves at least 1), then the force shield absorbs
+    /// what it can of a shot, point for point, and wears off; what passes goes to her health. Reactions and knockback are
+    /// not reduced. Falls and scripted damage go straight to the health.
+    /// </summary>
+    private int Shielded(int damage, bool weapon)
     {
         if (damage <= 0 || Invincible || !Alive) return damage;
+        if (Spared?.Invoke() == true) return 0;
         if (BossShieldUp)
         {
             damage = Math.Max(1, (int)MathF.Round(damage * (1 - Setup.Shooter.BossShieldProtect)));
             ShieldHitAt = World.Tick;
         }
+        if (!ForceShieldTakes(weapon)) return damage;
         int absorbed = Math.Min(damage, Inventory.Shields);
         if (absorbed <= 0) return damage;
         Inventory.Shields -= absorbed;
@@ -768,11 +792,20 @@ public sealed class Fighter
         return damage - absorbed;
     }
 
-    /// <summary>R-Shield, R-BossShield: the material a blow or shot meets at a body part of <paramref name="material"/>: her shield's (a super shield class's boss shield: Super_Shield), else the part's.</summary>
-    public string ImpactMaterial(string material) =>
-        BossShieldUp && Stats.SuperShield ? ImpactData.SuperShieldMaterial
-        : BossShieldUp || Inventory.Shields > 0 || ShieldHitAt == World.Tick ? ImpactData.ShieldMaterial
+    /// <summary>
+    /// R-Shield, R-BossShield: the material a shot or (<paramref name="weapon"/> false) a blow or throw meets at a body part of
+    /// <paramref name="material"/>: her shield's if that shield takes it (a super shield class's boss shield: Super_Shield), else the part's.
+    /// </summary>
+    public string ImpactMaterial(string material, bool weapon = true) =>
+        BossShieldUp ? Stats.SuperShield ? ImpactData.SuperShieldMaterial : ImpactData.ShieldMaterial
+        : ForceShieldTakes(weapon) && (Inventory.Shields > 0 || ShieldHitAt == World.Tick) ? ImpactData.ShieldMaterial
         : material;
+
+    /// <summary>R-BarabasHeal: one point of health, never above the maximum; a defeated or dead character takes none.</summary>
+    internal void HealPoint()
+    {
+        if (Alive && !DefeatedFired && Health < MaxHealth) Health++;
+    }
 
     /// <summary>One tick of hypo healing, and the slow fall of health above the maximum once nothing is pending (R-Hypo).</summary>
     private void StepHypo()
@@ -967,7 +1000,7 @@ public sealed class Fighter
         foreach (var entry in a.SelfDamage)
             if (entry.Frame == frame) total += entry.Damage;
         if (total == 0) return 0;
-        total = ApplyDamage(Shielded((int)MathF.Round(total * (ThrownBy?.MeleeDamageScale ?? 1))), ThrownBy);
+        total = ApplyDamage(Shielded((int)MathF.Round(total * (ThrownBy?.MeleeDamageScale ?? 1)), weapon: false), ThrownBy);
         TouchCloak();
         EnterCombat();
         if (!Alive)
@@ -988,6 +1021,7 @@ public sealed class Fighter
     /// </summary>
     private int ApplyDamage(int damage, Fighter? cause)
     {
+        LastStruck = World.Tick;
         if (damage <= 0 || Invincible || !Alive) return 0;
         if (!HurtFired)
         {
@@ -1141,7 +1175,7 @@ public sealed class Fighter
         var direction = new Vector2(shot.Direction.X, shot.Direction.Z);
         // R-Behind by the shot: travelling the way she faces, it hits her back.
         bool behind = direction.LengthSquared() > 1e-8f && Vector2.Dot(direction, Forward) > 0;
-        int damage = ApplyDamage(Shielded((int)MathF.Round(shot.Damage)), shot.Owner);
+        int damage = ApplyDamage(Shielded((int)MathF.Round(shot.Damage), weapon: true), shot.Owner);
         TouchCloak();
         EnterCombat();
         shot.Owner?.EnterCombat();
@@ -1168,8 +1202,8 @@ public sealed class Fighter
     /// class has none) and changes nothing else; MinorStun stuns for the stun ticks; MajorStun staggers for 30 ticks and
     /// then stuns for the rest; MinorKnockdown adds the knockback to the decaying sum (R-KDSum): from 2.2 a 22-tick
     /// stagger, from 4.1 a knockdown (which spends the sum); MajorKnockdown knocks down, Blownup blows up, both from
-    /// behind by the shot's direction. Lying down she only takes damage and knockback; in the air a knockdown or blow-up
-    /// becomes her landing (R-AirKD).
+    /// behind by the shot's direction. Lying down she only takes damage and knockback; in the air she flails at once and a
+    /// knockdown or blow-up becomes her landing (R-AirKD).
     /// </summary>
     private (T? Reaction, bool Overlay) ShotReaction(ParticleDamageType type, float stun, float knockback, bool behind, Stance stance)
     {
@@ -1201,7 +1235,10 @@ public sealed class Fighter
             case Stance.Fallen:
                 return (null, false);
             case Stance.Airborne:
-                if (fall is { } landing) Controller.LandAs = (behind ? Reactions.Behind(landing) : landing, S.Standing);
+                if (fall is null) return (null, false);
+                if (Controller.OnFloor) break;   // R-AirKD: a jump's start, as in TakeHit
+                Controller.LandAs = (behind ? Reactions.Behind(fall.Value) : fall.Value, S.Standing);
+                Controller.Flail();
                 return (null, false);
         }
         Attacks.Break();
@@ -1235,7 +1272,7 @@ public sealed class Fighter
     {
         var stance = Reactions.StanceOf(Controller);
         bool behind = Reactions.FromBehind(this, attacker);
-        int damage = ApplyDamage(Shielded((int)MathF.Round(part.Damage * attacker.MeleeDamageScale)), attacker);
+        int damage = ApplyDamage(Shielded((int)MathF.Round(part.Damage * attacker.MeleeDamageScale), weapon: false), attacker);
         TouchCloak();
         attacker.TouchCloak();
         EnterCombat();
@@ -1251,8 +1288,14 @@ public sealed class Fighter
         switch (stance)
         {
             case Stance.Airborne:
+                // R-AirKD: still on the floor (a jump's start) a knockdown is a knockdown; off it she flails and lands in it.
+                if (knockdown && Controller.OnFloor) break;
                 // R-AirHit / R-AirKD: no reaction in the air; a knockdown turns the landing into one.
-                if (knockdown) Controller.LandAs = (behind ? Reactions.Behind(type) : type, S.Standing);
+                if (knockdown)
+                {
+                    Controller.LandAs = (behind ? Reactions.Behind(type) : type, S.Standing);
+                    Controller.Flail();
+                }
                 return (damage, null);
             case Stance.Fallen:
                 DownHitTaken = true;
@@ -1272,7 +1315,7 @@ public sealed class Fighter
     /// </summary>
     internal (int Damage, T? Reaction) BlockHit(Fighter attacker, TramAttack part)
     {
-        int damage = ApplyDamage(Shielded((part.Flags & AttackFlags.HalfDamage) != 0 ? (int)MathF.Round(part.Damage * attacker.MeleeDamageScale) / 2 : 0), attacker);
+        int damage = ApplyDamage(Shielded((part.Flags & AttackFlags.HalfDamage) != 0 ? (int)MathF.Round(part.Damage * attacker.MeleeDamageScale) / 2 : 0, weapon: false), attacker);
         TouchCloak();
         attacker.TouchCloak();
         EnterCombat();

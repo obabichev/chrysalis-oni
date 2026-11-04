@@ -42,6 +42,9 @@ public sealed class Particle
     }
 
     public int Id { get; }
+
+    /// <summary>A particle the level placed (PART, ENVP, an object's particle; R-ChargeGlass), not a weapon's or an effect's.</summary>
+    public bool Placed { get; internal set; }
     public ParticleClass Class { get; }
     public Vector3 Position { get; internal set; }
 

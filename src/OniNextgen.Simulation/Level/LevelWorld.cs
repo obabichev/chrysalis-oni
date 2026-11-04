@@ -407,6 +407,7 @@ public sealed class LevelWorld
         _started = true;
         LevelItems.Populate(Combat, Data.Weapons, Data.PowerUps, Data.Armory);
         Player = SpawnPlayer();
+        if (Player is not null) Player.Spared = HasNoControl;
         if (!Options.Scripts || Data.Scripts is not { } load) return;
         if (Player is not null) Characters.CreateInitial();
         foreach (var d in load.Diagnostics) Log.Report(d);
@@ -414,6 +415,9 @@ public sealed class LevelWorld
         Scripts.Now = Tick;
         if (Scripts.HasFunction("main")) Scripts.RunMain();
     }
+
+    /// <summary>A cutscene holds, or a script has taken her input: no blow or shot hurts her (<see cref="Fighter.Spared"/>).</summary>
+    private bool HasNoControl() => Cutscene.InCutscene || !InputLock.InputEnabled;
 
     /// <summary>Konoko again at her start with full health (F5 in Play); her old body leaves the world.</summary>
     public Fighter? RespawnPlayer()
@@ -425,6 +429,7 @@ public sealed class LevelWorld
             _characters.Remove(old);
         }
         Player = SpawnPlayer();
+        if (Player is not null) Player.Spared = HasNoControl;
         return Player;
     }
 

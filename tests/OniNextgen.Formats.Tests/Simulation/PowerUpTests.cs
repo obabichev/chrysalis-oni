@@ -53,29 +53,56 @@ public class PowerUpTests
     }
 
     [Fact]
-    public void The_shield_absorbs_shots_and_blows_point_for_point_and_what_passes_hurts()
+    public void The_shield_absorbs_shots_point_for_point_and_what_passes_hurts()
     {
         var (_, attacker, victim) = CombatDriver.Duel(100);
         victim.Inventory.Shields = 30;
         int health = victim.Health;
         Assert.Equal(0, victim.TakeShot(Shot(attacker, 12))!.Damage);
         Assert.Equal((18, health), (victim.Inventory.Shields, victim.Health));
-        Assert.Equal(0, victim.TakeHit(attacker, Blow(10)).Damage);
+        Assert.Equal(0, victim.TakeShot(Shot(attacker, 10))!.Damage);
         Assert.Equal((8, health), (victim.Inventory.Shields, victim.Health));
         Assert.Equal(12, victim.TakeShot(Shot(attacker, 20))!.Damage);
         Assert.Equal((0, health - 12), (victim.Inventory.Shields, victim.Health));
     }
 
+    /// <summary>The user's rule (R-Shield): the shield stops weapons only; blows go straight to health and leave it as it was.</summary>
     [Fact]
-    public void A_blow_on_the_shield_raises_no_hurt_event_and_still_reacts()
+    public void A_blow_goes_straight_to_health_and_does_not_wear_the_shield()
     {
         var (d, attacker, victim) = CombatDriver.Duel(100);
         victim.Inventory.Shields = 100;
+        int health = victim.Health, flash = victim.ShieldHitAt;
         var (damage, reaction) = victim.TakeHit(attacker, Blow(10));
-        Assert.Equal(0, damage);
+        Assert.Equal(10, damage);
         Assert.NotNull(reaction);
+        Assert.Equal((100, health - 10), (victim.Inventory.Shields, victim.Health));
+        Assert.Equal(flash, victim.ShieldHitAt);   // no shield flash either
         d.Run(1);
-        Assert.DoesNotContain(d.World.CharacterEvents, e => e.Kind == CharacterEventKind.Hurt);
+        Assert.Contains(d.World.CharacterEvents, e => e.Kind == CharacterEventKind.Hurt);
+    }
+
+    [Fact]
+    public void A_blocked_blows_half_damage_goes_straight_to_health_too()
+    {
+        var (_, attacker, victim) = CombatDriver.Duel(100);
+        victim.Inventory.Shields = 100;
+        int health = victim.Health;
+        var (damage, _) = victim.BlockHit(attacker, Blow(10) with { Flags = AttackFlags.HalfDamage });
+        Assert.Equal(5, damage);
+        Assert.Equal((100, health - 5), (victim.Inventory.Shields, victim.Health));
+    }
+
+    [Fact]
+    public void The_boss_shield_still_cuts_a_blow_and_a_force_shield_under_it_stays_whole()
+    {
+        var (_, attacker, victim) = CombatDriver.Duel(100);
+        victim.Inventory.Shields = 100;
+        victim.BossShield = true;
+        int health = victim.Health;
+        int cut = (int)MathF.Round(10 * (1 - victim.Setup.Shooter.BossShieldProtect));
+        Assert.Equal(cut, victim.TakeHit(attacker, Blow(10)).Damage);
+        Assert.Equal((100, health - cut), (victim.Inventory.Shields, victim.Health));
     }
 
     [Fact]
@@ -92,15 +119,17 @@ public class PowerUpTests
     }
 
     [Fact]
-    public void Hits_on_a_shield_meet_the_shield_material_also_on_the_blow_that_ends_it()
+    public void Shots_on_a_shield_meet_the_shield_material_also_on_the_shot_that_ends_it_and_blows_never_do()
     {
         var (_, attacker, victim) = CombatDriver.Duel(100);
         Assert.Equal("Flesh", victim.ImpactMaterial("Flesh"));
         victim.Inventory.Shields = 5;
         Assert.Equal(ImpactData.ShieldMaterial, victim.ImpactMaterial("Flesh"));
+        Assert.Equal("Flesh", victim.ImpactMaterial("Flesh", weapon: false));
         victim.TakeShot(Shot(attacker, 10));
         Assert.Equal(0, victim.Inventory.Shields);
         Assert.Equal(ImpactData.ShieldMaterial, victim.ImpactMaterial("Flesh"));
+        Assert.Equal("Flesh", victim.ImpactMaterial("Flesh", weapon: false));   // a blow in the very tick a shot ended the shield
     }
 
     [Fact]

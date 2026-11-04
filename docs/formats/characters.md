@@ -32,7 +32,7 @@ the rest as raw bytes.
 | 0x128–0x433 | AI: options, aim prediction, 13 weapon-skill blocks of 24 bytes (0x15C–0x293), behaviour chances, vision, memory/alert timers, hearing |
 | 0x434–0x43F | links ONCV, ONCP, ONIA (below) |
 | 0x440–0xBF3 | impact modifier name (char[16] at 0x444) and 15 impact entries (128-byte name + 2 bytes runtime) |
-| 0xBF4–0xC3B | death particle name (char[64]), runtime pointers |
+| 0xBF4–0xC3B | death particle name (char[64]; `mad_bomber` `mad_e01`, else empty; R-DeathParticle), runtime pointers |
 | 0xC3C–0xC97 | body, timers, health, size, damage factors, animation links, flags (table below) |
 
 ### Fields
@@ -71,7 +71,7 @@ the rest as raw bytes.
 | 0xC88 | link | **TRAC** animation collection | **now** |
 | 0xC8C | link | TRSC aiming screens (see below) | **now** (link only) |
 | 0xC90 | uint16 | AI rate of fire | raw |
-| 0xC92 | uint16 | death delete delay (frames) | raw |
+| 0xC92 | uint16 | death delete delay (frames; `mad_bomber` 190, else 0; scripted-characters.md R-DeathParticle) | **now** |
 | 0xC94 | uint8 | weapon hand: 1 = left (only the `ninja*`, `super_ninja` and `ninjabot` classes), 0 = right | **4b** |
 | 0xC95 | uint8 | has Daodan powers (Konoko's classes, `muro_generic`; R-Daodan) | **now** |
 | 0xC96 | uint8 | has supershield (`mutantmuro` only; R-BossShield) | **now** |

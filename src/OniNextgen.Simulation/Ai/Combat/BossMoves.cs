@@ -10,7 +10,8 @@ namespace OniNextgen.Simulation;
 /// frame 28 starts w10_sni_e01) and teleport (NINCOMteleport_in, moved, NINCOMteleport_out, 31 ticks each as level 12's
 /// cutscenes play them). The animations, particles and damage are the data's; how often and how long the data does not
 /// say: <see cref="ThunderboltHold"/>, <see cref="ThunderboltRest"/>, <see cref="FireballRest"/>,
-/// <see cref="TeleportRest"/> and where a teleport lands are ours.
+/// <see cref="TeleportRest"/> and where a teleport lands are ours. Barabas's power-up (BARABpowerup_start, BARABpowerup) heals
+/// him when nothing has struck him for a while: that it heals and when are ours (R-BarabasHeal; he has no other use for it).
 /// </summary>
 public sealed class BossMoves(Random random)
 {
@@ -29,12 +30,21 @@ public sealed class BossMoves(Random random)
     /// <summary>How far above or below the target's feet a teleport may land.</summary>
     private const float TeleportStep = 12;
 
+    /// <summary>
+    /// R-BarabasHeal, ours: how long nothing must have struck him before he powers up, and from the end of one power-up to
+    /// the next. The data has the animations and no rule for them; the numbers are for a feel test.
+    /// </summary>
+    public const int HealQuietTicks = 600, HealRestTicks = 600;
+
+    /// <summary>R-BarabasHeal: how long the power-up lasts: the range BARABpowerup attaches its <c>powerup</c> particle over [D] (the loop is 124 frames).</summary>
+    public const int HealHoldTicks = 468;
+
     private const int MaxStandTicks = 30;
 
-    private enum Move { None, Thunderbolt, Fireball, TeleportIn, TeleportOut }
+    private enum Move { None, Thunderbolt, Fireball, TeleportIn, TeleportOut, Powerup }
 
     private Move _move;
-    private int _readyAt, _teleportAt, _moveAt, _waitingSince = -1;   // the thunderbolt or fireball, and the teleport, on clocks of their own
+    private int _readyAt, _teleportAt, _healAt, _moveAt, _waitingSince = -1;   // the thunderbolt or fireball, the teleport and the power-up, on clocks of their own
     private int _transitions;
 
     /// <summary>What it is doing, for the overlay.</summary>
@@ -44,6 +54,7 @@ public sealed class BossMoves(Random random)
     public int Thunderbolts { get; private set; }
     public int Fireballs { get; private set; }
     public int Teleports { get; private set; }
+    public int Powerups { get; private set; }
 
     /// <summary>Why the last teleport did not start: blocked by its clock, the line, or having nowhere to land (the check's status line).</summary>
     public string TeleportWhy { get; private set; } = "-";
@@ -60,8 +71,21 @@ public sealed class BossMoves(Random random)
             Move.Fireball => c.Animation.Type == T.NinjaFireball && c.Transitions == _transitions,
             Move.TeleportIn => c.Animation.Type == T.TeleportIn && c.Transitions == _transitions,
             Move.TeleportOut => c.Animation.Type == T.TeleportOut && c.Transitions == _transitions,
+            Move.Powerup => c.Animation.Type == T.Powerup && self.LastStruck < _moveAt && self.Alive,
             _ => false,
         };
+        if (_move == Move.Powerup)
+        {
+            int held = tick - _moveAt;
+            if (still && held > 0 && held % Fighter.HypoTicks == 0) self.HealPoint();
+            if (still && held < c.Animation.FrameCount + HealHoldTicks && self.Health < self.MaxHealth) return Stand(self, target);
+            // Done, or struck out of it: nothing in the data leaves the state Powerup, so he stands (a reaction has already taken over).
+            if (c.Animation.Type == T.Powerup) c.ForceStand();
+            c.Hold(0);
+            _move = Move.None;
+            _healAt = tick + HealRestTicks;
+            return null;
+        }
         if (_move == Move.TeleportIn && still && tick - _moveAt >= TeleportFrames)
         {
             // In and moved and out: it lands where the target's sight still reaches, or comes back where it stood.
@@ -127,6 +151,28 @@ public sealed class BossMoves(Random random)
         Teleports++;
         Activity = "teleport";
         return Stand(self, target);
+    }
+
+    /// <summary>
+    /// R-BarabasHeal (ai.md §4.6): the power-up when it is due: hurt, not defeated, with a Powerup animation in his set (Barabas
+    /// alone has one [D]), nothing having struck him for <see cref="HealQuietTicks"/>; he stops what he can stop and plays it. Null: not now.
+    /// </summary>
+    public CombatIntent? Powerup(Fighter self, Fighter target, int tick)
+    {
+        var c = self.Controller;
+        if (tick < _healAt || self.Health >= self.MaxHealth || self.DefeatedFired || tick - self.LastStruck < HealQuietTicks
+            || Standing(self, T.Powerup) is null || !c.OnFloor || Reactions.StanceOf(c) != Stance.Standing
+            || c.HoldTicks > 0 || !c.CanInterrupt || c.Animation.Attacks.Count > 0 || self.Weapon is { TriggerBusy: true })
+            return null;
+        if (c.State == AnimationState.Standing && c.TryStart(T.Powerup) is not null)
+        {
+            c.Hold(HealHoldTicks + c.Animation.FrameCount + 1, T.Powerup);
+            Begin(self, Move.Powerup, tick, 0);
+            Powerups++;
+            Activity = "powerup";
+            return Stand(self, target);
+        }
+        return Settle(self, target, tick, _healAt);
     }
 
     private void Begin(Fighter self, Move move, int tick, int rest)
@@ -199,10 +245,12 @@ public sealed class BossMoves(Random random)
         h.Add((int)_move);
         h.Add(_readyAt);
         h.Add(_teleportAt);
+        h.Add(_healAt);
         h.Add(_moveAt);
         h.Add(_waitingSince);
         h.Add(Thunderbolts);
         h.Add(Fireballs);
         h.Add(Teleports);
+        h.Add(Powerups);
     }
 }

@@ -111,6 +111,16 @@ public sealed record OnccAi(OnccAiFlags Flags, float RotationSpeed, int DodgeRea
         180, 900, 3600, 3600, 18000, 36000, 1);
 }
 
+/// <summary>
+/// What a character of the class leaves behind (scripted-characters.md §10.1, R-DeathParticle): the particle class created
+/// where it dies ("" none) and the ticks after which its body is deleted without a corpse (0: it stays). Only the Mad Bomber
+/// has either (<c>mad_e01</c>, 190), in both data sets.
+/// </summary>
+public sealed record OnccDeath(string Particle, int DeleteDelay)
+{
+    public static readonly OnccDeath None = new("", 0);
+}
+
 public static class Oncc
 {
     public static readonly Tag Id = Tag.Parse("ONCC");
@@ -210,6 +220,14 @@ public static class Oncc
             r.ReadInt32(0x2A4), r.ReadInt32(0x2A8), (short)r.ReadUInt16(0x2AC), (short)r.ReadUInt16(0x2AE),
             new OnccVocalisations(chances, lines), vision, r.ReadInt32(0x418), r.ReadInt32(0x41C), r.ReadInt32(0x420),
             r.ReadInt32(0x424), r.ReadInt32(0x428), r.ReadInt32(0x42C), r.ReadSingle(0x430));
+    }
+
+    /// <summary>The class's death particle (char[64] at 0xBF4) and body delete delay in ticks (uint16 at 0xC92), characters.md.</summary>
+    public static OnccDeath ReadDeath(InstanceRef instance)
+    {
+        var r = new InstanceReader(instance, Id);
+        if (r.Size < MinSize) throw r.Error(0, $"instance is {r.Size} bytes, expected at least 0x{MinSize:X}");
+        return new OnccDeath(r.ReadFixedString(0xBF4, 64), r.ReadUInt16(0xC92));
     }
 
     public static OnccCombat ReadCombat(InstanceRef instance)

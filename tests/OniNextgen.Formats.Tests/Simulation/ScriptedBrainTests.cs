@@ -1274,6 +1274,38 @@ public class ScriptedBrainTests
         Assert.True(guard.Position.Y > -1, $"at {guard.Position}, {brain.Activity}");
     }
 
+    /// <summary>A gunman 100 units from her and a friend of its standing between them.</summary>
+    private static (LevelWorld World, Fighter Guard, ScriptedBrain Brain) BlockedByFriend(BoxCollisionWorld? collision = null)
+    {
+        var (world, guard, brain) = AiFights.Gunman(CombatProfile.BuiltIn, new Vector3(0, 0, 100), collision: collision);
+        world.Player!.Controller.Teleport(Vector3.Zero);
+        var pal = world.Characters.Find(BslValue.Of("pal"))!.Fighter;
+        pal.Team = guard.Team;
+        pal.Controller.Teleport(new Vector3(0, 0, 50));
+        return (world, guard, brain);
+    }
+
+    [Fact]
+    public void A_gunman_blocked_by_a_friend_steps_aside_after_two_seconds_and_fires()
+    {
+        var (world, guard, brain) = BlockedByFriend();
+        AiFights.Run(world, ScriptedBrain.FriendSidestepAfter - 10);
+        Assert.Equal(0, guard.Position.X, 1);
+        Assert.Equal(0, brain.ShotsFired);
+        AiFights.RunUntil(world, () => brain.ShotsFired > 0, ScriptedBrain.FriendSidestepTicks * 3);
+        Assert.NotEqual(0, guard.Position.X, 0);
+    }
+
+    [Fact]
+    public void A_gunman_blocked_by_a_friend_on_a_catwalk_stays_on_it()
+    {
+        var boxes = new BoxCollisionWorld().Add(new Vector3(-400, -50, -400), new Vector3(400, -40, 400))
+            .Add(new Vector3(-6, -10, -400), new Vector3(6, 0, 400));
+        var (world, guard, _) = BlockedByFriend(boxes);
+        AiFights.Run(world, ScriptedBrain.FriendSidestepAfter + ScriptedBrain.FriendSidestepTicks * 2);
+        Assert.True(guard.Position.Y > -1, $"fell to {guard.Position}");
+    }
+
     [Fact]
     public void A_jump_attack_does_not_leave_a_ledge()
     {
