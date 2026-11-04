@@ -140,6 +140,9 @@ public static class LevelBuilder
 
     private const int SurfacesPerMesh = 200; // Godot allows at most 256 surfaces per mesh
 
+    /// <summary>Render layers of what a character's shadow falls on: the default one plus <see cref="FighterShadow.ReceiverLayer"/>.</summary>
+    public const uint ShadowReceivers = 1 | FighterShadow.ReceiverLayer;
+
     public static BuiltLevel Build(Level level)
     {
         var root = new Node3D { Name = $"Level{level.Number}" };
@@ -154,7 +157,7 @@ public static class LevelBuilder
             if (mesh is null || mesh.GetSurfaceCount() >= SurfacesPerMesh)
             {
                 mesh = new ArrayMesh();
-                root.AddChild(new MeshInstance3D { Mesh = mesh, Name = $"Environment{root.GetChildCount()}" });
+                root.AddChild(new MeshInstance3D { Mesh = mesh, Name = $"Environment{root.GetChildCount()}", Layers = ShadowReceivers });
             }
             AddSurface(level, mesh, group, textures, checker, slots, ref bounds);
         }
@@ -165,7 +168,7 @@ public static class LevelBuilder
         {
             var pieceMesh = new ArrayMesh();
             foreach (var group in groups) AddSurface(level, pieceMesh, group, textures, checker, slots, ref bounds);
-            var instance = new MeshInstance3D { Mesh = pieceMesh, Name = $"Piece {key}" };
+            var instance = new MeshInstance3D { Mesh = pieceMesh, Name = $"Piece {key}", Layers = ShadowReceivers };
             root.AddChild(instance);
             pieceMeshes[key] = instance;
         }
@@ -213,6 +216,7 @@ public static class LevelBuilder
         var vertices = new Vector3[group.Positions.Length];
         var uvs = new Vector2[group.Positions.Length];
         var colors = new Color[group.Positions.Length];
+        var normals = new Vector3[group.Positions.Length];
         for (int i = 0; i < vertices.Length; i++)
         {
             var p = group.Positions[i];
@@ -222,10 +226,28 @@ public static class LevelBuilder
             bounds = bounds is { } b ? b.Expand(vertices[i]) : new Aabb(vertices[i], Vector3.Zero);
         }
 
+        // Flat normals: the materials are unshaded, but a shadow decal reads them to stay off walls (FighterShadow). A
+        // quad's corners are its own vertices; Godot's front faces are clockwise, hence the order of the cross product. A
+        // degenerate triangle leaves its corners to its quad's other one. A decal does not flip a back face's normal,
+        // so a two-sided face points up, whichever side the data built it from.
+        for (int i = 0; i + 2 < group.Indices.Length; i += 3)
+        {
+            int a = group.Indices[i], b = group.Indices[i + 1], c = group.Indices[i + 2];
+            var normal = (vertices[c] - vertices[a]).Cross(vertices[b] - vertices[a]);
+            if (normal.LengthSquared() < 1e-12f) continue;
+            normal = normal.Normalized();
+            if (group.Material.TwoSided && normal.Y < 0) normal = -normal;
+            normals[a] = normals[b] = normals[c] = normal;
+        }
+
+        for (int i = 0; i < normals.Length; i++)
+            if (normals[i] == Vector3.Zero) normals[i] = Vector3.Up;   // a degenerate quad draws nothing; Godot wants a unit normal
+
         var arrays = new Godot.Collections.Array();
         using var release = GodotPin.Scope(arrays);
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = vertices;
+        arrays[(int)Mesh.ArrayType.Normal] = normals;
         arrays[(int)Mesh.ArrayType.TexUV] = uvs;
         arrays[(int)Mesh.ArrayType.Color] = colors;
         arrays[(int)Mesh.ArrayType.Index] = group.Indices;

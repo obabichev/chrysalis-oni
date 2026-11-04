@@ -78,6 +78,9 @@ public sealed class MoveAnimation
     /// </summary>
     public int ActionFrame { get; init; } = -1;
 
+    /// <summary>The class vocalisation the animation says (TRAM 0x56, an <see cref="OnccVocalisations"/> slot; R-Shout); −1 none (0xFFFF in the data).</summary>
+    public int Vocalization { get; init; } = -1;
+
     /// <summary>The type whose aiming screen bends this animation (weapons.md §3.2; None: no screen).</summary>
     public AnimationType AimingType { get; init; }
 
@@ -117,7 +120,7 @@ public sealed class MoveAnimation
     public float ToeHeightAt(int frame) => ToeHeights.Count == 0 ? 0 : ToeHeights[Math.Clamp(frame, 0, ToeHeights.Count - 1)];
 
     /// <summary>The stored action frame of an animation without one.</summary>
-    public const int NoActionFrame = 0xFFFF;
+    public const int NoActionFrame = 0xFFFF, NoVocalization = 0xFFFF;
 
     /// <param name="directLinks">Short names of the animation's direct links (the header stores raw links).</param>
     public static MoveAnimation FromAnimation(Animation animation, int weight, IReadOnlyList<string>? directLinks = null)
@@ -154,6 +157,7 @@ public sealed class MoveAnimation
             AttackRing = h.AttackRing,
             ToeHeights = animation.Gameplay.Positions.Select(p => p.YOffset).ToArray(),
             ActionFrame = h.ActionFrame == NoActionFrame ? -1 : h.ActionFrame,
+            Vocalization = h.Vocalization == NoVocalization ? -1 : h.Vocalization,
             AimingType = h.AimingType,
             UsedBones = h.UsedBones,
             ReplacedBones = h.ReplacedBones,

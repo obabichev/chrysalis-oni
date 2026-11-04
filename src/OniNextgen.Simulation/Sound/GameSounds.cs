@@ -8,7 +8,7 @@ namespace OniNextgen.Simulation;
 
 /// <summary>
 /// The game's own sounds, cued deterministically from the world (sound.md §7 and its character sound rules; spec
-/// §7.27; R-SndRng: every pick that needs chance is the sound player's):
+/// §7.27; R-SndRng: every pick that needs chance is the sound player's, but for the shouts' roll below):
 /// <list type="bullet">
 /// <item>Character animations [L]: each frame a character's main animation or overlay reaches plays the TRAM's own
 /// sounds of that frame; on its sound frame (that of a variant table's assignment to the TRAM by name, else frame 0) the
@@ -16,6 +16,9 @@ namespace OniNextgen.Simulation;
 /// else the entry for its sound type (<see cref="SoundType"/>) with the exact modifier (else the last Any entry), else
 /// the variant's <c>Any</c>-type entries the same way; Punch and Kick take the modifier from the animation's highest
 /// damage (≥ 15 heavy, ≥ 10 medium, > 0 light).</item>
+/// <item>Shouts (R-Shout): frame 0 of an animation whose TRAM names a super slot (heavy punches and kicks, the super ninja's
+/// fireball) says the class's line by its chance, as a callout (one voice per speaker; skipped while a script's line
+/// plays). The chance is rolled on this system's own numbers, which nothing else reads and no hash includes.</item>
 /// <item>Footsteps [L]: a TRAM footstep frame of a character on the floor plays the class's animation impact for the
 /// animation's family (<see cref="ImpactKind"/>; a sprint run uses the sprint impact) on the floor's material (the
 /// texture under the feet) with the class's impact modifier, through the impact table (<see cref="ImpactData.Sounds"/>),
@@ -51,6 +54,11 @@ public sealed class GameSounds : ILevelSystem
 
     /// <summary>The variant-table type for an assignment to a TRAM by name, and the all-types entries.</summary>
     public const string AnimationEntry = "Animation", AnyEntry = "Any", AnyModifier = "Any";
+
+    /// <summary>R-Shout's own random numbers: never the simulation's, so a shout cannot reshuffle a fight.</summary>
+    private readonly Random _shoutRolls = new(ShoutSeed);
+
+    private const int ShoutSeed = 0x0AC7;
 
     private readonly LevelWorld _world;
     private readonly Dictionary<string, SoundAnimationEntry> _assigned = new(StringComparer.OrdinalIgnoreCase);
@@ -322,9 +330,22 @@ public sealed class GameSounds : ILevelSystem
             if (s.Frame == frame) Sound.Impulse(s.Name, f.Position);
         int soundFrame = _assigned.TryGetValue(animation.ShortName, out var assigned) ? assigned.Frame : 0;
         if (frame == soundFrame && VariantSound(f, animation) is { } impulse) Sound.Impulse(impulse, f.Position);
+        if (frame == 0) Shout(f, animation);
         if (!main || !f.Controller.OnFloor) return;
         foreach (var step in animation.Footsteps)
             if (step.Frame == frame) Footstep(f, animation);
+    }
+
+    /// <summary>
+    /// R-Shout: the animation's super slot, by the class's chance. The other slots the data uses are taunts: the AI's taunt
+    /// technique says those itself, on its own numbers (R-Callouts).
+    /// </summary>
+    private void Shout(Fighter f, MoveAnimation animation)
+    {
+        if (animation.Vocalization is < (int)AiVocalisation.SuperPunch or >= Oncc.VocalisationCount) return;
+        var slot = (AiVocalisation)animation.Vocalization;
+        var lines = f.Setup.Ai.Vocalisations;
+        if (lines.Line(slot).Length > 0 && _shoutRolls.Next(100) < lines.Chance(slot)) Sound.Callout(lines.Line(slot), f.Position, f);
     }
 
     private void Footstep(Fighter f, MoveAnimation animation)

@@ -140,7 +140,7 @@ All three were fixed in D3 (each with a failing test first):
 ### 2.2 What did not block, but matters
 
 - **Stubs called on the way** [H]: after D3 (the script commands of `bsl.md` §12.1) only these remain, none of them
-  stalling a chain the harness reached: `chr_peace` (6, meaning unknown); the visual `cm_jello` (1, 4) and `chr_shadow` (18) (`env_shade` and `obj_shade`, called in 8, 10, 11, 12,
+  stalling a chain the harness reached: `chr_peace` (6, meaning unknown); the visual `cm_jello` (1, 4) (`env_shade` and `obj_shade`, called in 8, 10, 11, 12,
   18, 19 and AE 14, are done since D6, level-objects.md R-Shade). Before D3 the runs also called `chr_unstoppable`, `chr_poison`,
   `ai2_makeaware`, `ai2_kill`, `ai2_lookatme`, `ai2_neutralbehavior`, `ai2_makeblind`, `ai2_makedeaf`,
   `chr_weapon_immune`, `chr_facetoflag`, `killed_griffen`, `p3_removedangerous` and `did_kill_griffen`; their

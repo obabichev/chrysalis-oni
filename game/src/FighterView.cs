@@ -13,6 +13,7 @@ public sealed class FighterView
 {
     private readonly PowerEffects _powers;
     private readonly MotionBlurView _blur;
+    private readonly FighterShadow? _shadow;
 
     public FighterView(Fighter fighter, CharacterAssets assets, WeaponAssets weapons, Node parent)
     {
@@ -24,6 +25,7 @@ public sealed class FighterView
         Weapon = new WeaponView(fighter, weapons, Built);
         _powers = new PowerEffects(fighter, Built, Weapon);
         _blur = new MotionBlurView(fighter, Built, parent);
+        _shadow = FighterShadow.Create(fighter, assets, parent);
     }
 
     public Fighter Fighter { get; }
@@ -32,7 +34,11 @@ public sealed class FighterView
     public WeaponView Weapon { get; }
 
     /// <summary>Call after every world step: the pose of the new tick.</summary>
-    public void AfterTick() => Poser.Update(Fighter.Controller, Fighter.Aim);
+    public void AfterTick(ICollisionWorld level)
+    {
+        Poser.Update(Fighter.Controller, Fighter.Aim);
+        _shadow?.AfterTick(level);
+    }
 
     /// <summary>Places, poses and decorates the character between the previous tick (0) and the last one (1).</summary>
     public void Render(float alpha, double delta, Camera3D? camera, bool visible = true)
@@ -47,10 +53,12 @@ public sealed class FighterView
         if (visible) _blur.AfterPose();
         Weapon.Render();
         _powers.Render(delta);
+        _shadow?.Render(feet.X, feet.Y, feet.Z, visible ? _powers.BodySeen : 0);
     }
 
     public void Free()
     {
+        _shadow?.Free();
         _blur.Free();
         Built.Root.QueueFree();
     }

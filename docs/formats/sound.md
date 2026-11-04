@@ -522,7 +522,18 @@ Footsteps play only when the character is on the ground, at the foot (left/right
 - Its subtitle is shown like a dialogue line's (for the line's length + 60 ticks) when no dialogue subtitle shows and
   no cutscene runs.
 - Level 1's 18 classes name 29 distinct lines, all in its sound library (both sets). Lines said in 5b-1: startle,
-  alert, pursue, check body, cower.
+  alert, pursue, check body, cower (taunts in 5b-3).
+
+- **R-Shout** (demo D8): TRAM 0x56 (animations.md) names a vocalisation slot; a slot of SuperPunch, SuperKick, Super3 or
+  Super4 says the class's line (the ONCC above) by its chance, as a callout at the feet, for the player and the AIs alike. AE
+  level 0: slot 6 on `KON`/`STR`/`COM`/`RED`/`TAN` `COMpunch_heavy`, `TCTCOMpunch_fw`; slot 7 on the heavy kicks, `TCTCOMkick_fw`,
+  `TANKERrun_kick`; slot 8 on `NINCOMfireball`; no slot 9. 34 classes have a punch line, 31 a kick line, 1 a super3 line, all at chance 100 [M];
+  the lines are the `c18_79_*` ambients and have no subtitle.
+  **Inferred:** that the line starts on the animation's frame 0 (the data gives no frame; the docs and scripts do not say).
+  Slot 0 (taunts) is not said this way: the AI's taunt technique already says it, and a player's or scripted taunt stays
+  silent. The roll uses `GameSounds`' own seeded `Random`, not the simulation's and in no hash (`HeavyShoutTests` compares the
+  state hash at chances 0, 50 and 100). The player's sample closure now holds every class's vocalisations, so none decodes
+  during play.
 
 ### 10.5 As built (demo D6a, melee and item sounds)
 

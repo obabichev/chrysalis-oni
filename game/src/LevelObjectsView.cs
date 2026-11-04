@@ -273,7 +273,7 @@ public sealed partial class LevelObjectsView : Node3D
     {
         var node = new Node3D { Name = name, Visible = false };
         foreach (var mesh in obj.Geometry)
-            node.AddChild(new MeshInstance3D { Mesh = MeshOf(mesh), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            node.AddChild(new MeshInstance3D { Mesh = MeshOf(mesh), Layers = LevelBuilder.ShadowReceivers, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         AddChild(node);
         return new PosedNode(node, obj.Transform);
     }

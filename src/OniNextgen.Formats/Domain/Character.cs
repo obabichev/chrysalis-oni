@@ -21,6 +21,10 @@ public sealed class Character
     /// <summary>Uniform scale: the midpoint of the class's body size range (spec §8.9).</summary>
     public required float BodyScale { get; init; }
 
+    /// <summary>The class's blob shadow (characters.md "Shadow") and its decoded texture (null: it does not load).</summary>
+    public OnccShadow Shadow { get; init; } = OnccShadow.None;
+    public Texture? ShadowTexture { get; init; }
+
     public required IReadOnlyList<LoadIssue> Issues { get; init; }
     public required IReadOnlyList<string> UnresolvedPlaceholders { get; init; }
 
@@ -130,6 +134,20 @@ public static class CharacterLoader
             scale = 1;
         }
 
+        var shadow = Oncc.ReadShadow(classInstance);
+        Texture? shadowTexture = null;
+        if (files.Resolve(classInstance, shadow.Texture, unresolved) is { } blob)
+        {
+            try
+            {
+                shadowTexture = cache.Texture(blob);
+            }
+            catch (OniFormatException ex) when (!options.Strict)
+            {
+                issues.Add(new LoadIssue(ex.Message));
+            }
+        }
+
         return new Character
         {
             ClassName = className,
@@ -140,6 +158,8 @@ public static class CharacterLoader
             Animations = animations,
             Idle = idle,
             BodyScale = scale,
+            Shadow = shadow,
+            ShadowTexture = shadowTexture,
             Issues = issues,
             UnresolvedPlaceholders = unresolved.Distinct().ToList(),
         };

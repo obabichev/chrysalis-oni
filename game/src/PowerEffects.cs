@@ -55,6 +55,11 @@ public sealed class PowerEffects
         _weapon = weapon;
     }
 
+    /// <summary>How much of the body the phase cloak leaves to see, 1 (uncloaked or just touched) to 0 (R-CloakLook).</summary>
+    public float BodySeen => _fighter.Alive && _fighter.Inventory.Cloaks > 0
+        ? 1 - Mathf.Min(_fighter.CloakedFor / (float)Fighter.CloakHideTicks, 1)
+        : 1;
+
     /// <summary>Takes the fighter's state for this frame.</summary>
     public void Render(double delta)
     {
@@ -80,7 +85,7 @@ public sealed class PowerEffects
         Offer(shield > 0 ? 0.35f + 0.65f * shield + flash : 0, ShieldTint);
         if (f.BossShield) Offer(f.Stats.SuperShield ? 1.6f * flash : 1.3f * flash, f.Stats.SuperShield ? SuperShieldTint : ShieldTint);
         Offer(super > 0 ? 0.3f + 0.7f * super : 0, f.Setup.Effects.Particles.TryGetValue("super_glow", out var glow) && glow.ClassName.StartsWith("muro", StringComparison.Ordinal) ? MuroDaodan : KonokoDaodan);
-        float seen = !cloaked ? 1 : 1 - Mathf.Min(f.CloakedFor / (float)Fighter.CloakHideTicks, 1);
+        float seen = BodySeen;
         if (cloaked) Offer(0.25f + 0.6f * seen, InvisTint);
         Show(strength, tint);
 
