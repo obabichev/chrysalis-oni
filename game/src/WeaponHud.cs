@@ -2,6 +2,7 @@ using System;
 using Godot;
 using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
+using OniNextgen.Game.Menus;
 using OniNextgen.Simulation;
 using NVector2 = System.Numerics.Vector2;
 using NVector3 = System.Numerics.Vector3;
@@ -14,7 +15,8 @@ namespace OniNextgen.Game;
 /// crosshair where the drawn gun's barrel ray first meets the level or a character (projected to the screen, as in Oni;
 /// hidden when that point is behind the camera), its Locked texture while that ray is on a character, scaled with the
 /// distance for ScaleCrosshair weapons; the laser sight of HasLaserSight weapons (w1, w3) along the same ray from the
-/// muzzle to the first hit, at most LaserMaxLength. The ray is <see cref="Weapon.Barrel"/>, the one the player's shots
+/// muzzle to the first hit, at most LaserMaxLength. A weapon whose class names no crosshair (w4, w5, w6, w9, w11) draws
+/// our own reticle at the same point instead (R-OurSight: not the original's, the user's decision). The ray is <see cref="Weapon.Barrel"/>, the one the player's shots
 /// leave on, so the laser, the crosshair and the shots agree. The crosshair and the laser show while a weapon is drawn;
 /// the magazine, the spares and the ammo number are on the weapon dial (<see cref="HudDials"/>). The nodes are children
 /// of the parent and freed with it.
@@ -26,6 +28,12 @@ public sealed class WeaponHud
 
     /// <summary>ScaleCrosshair: the size is × (<see cref="CrosshairDistance"/> / distance)^<see cref="CrosshairPower"/>, clamped.</summary>
     public const float CrosshairDistance = 100, CrosshairPower = 0.3f, CrosshairMinScale = 0.5f, CrosshairMaxScale = 1.5f;
+
+    /// <summary>R-OurSight: the size of our reticle (a texture of <see cref="OurSightSize"/> pixels × this), as a data crosshair's Scale.</summary>
+    public const float OurSightScale = 0.75f;
+
+    private const int OurSightSize = 64;
+    private static Texture2D? _ourSight;
 
     private readonly CanvasLayer _layer = new() { Name = "WeaponHud" };
     private readonly TextureRect _crosshair = new()
@@ -76,13 +84,15 @@ public sealed class WeaponHud
         // Crosshair (R-Crosshair): where the barrel ray hits, projected with the view.
         var crosshair = locked && weapon.Class.CrosshairLocked is not null ? data.Locked : data.Normal;
         var texture = assets.TextureOf(locked ? weapon.Class.CrosshairLocked ?? weapon.Class.Crosshair : weapon.Class.Crosshair);
+        bool ours = BarrelFraming.DrawsOurSight(weapon.Class.Crosshair is not null);
+        if (ours) texture = OurSight;
         var local = camera.GlobalTransform.AffineInverse() * hit;
         var at = BarrelFraming.Project(new NVector3(local.X, local.Y, local.Z), camera.Fov, new NVector2(size.X, size.Y));
         _crosshair.Visible = player.Armed && texture is not null && at is not null;
         if (_crosshair.Visible)
         {
-            float scale = crosshair.Scale > 0 ? crosshair.Scale : 1;
-            if ((data.Flags & WeaponFlags.ScaleCrosshair) != 0)
+            float scale = ours ? OurSightScale : crosshair.Scale > 0 ? crosshair.Scale : 1;
+            if (ours || (data.Flags & WeaponFlags.ScaleCrosshair) != 0)
             {
                 float distance = MathF.Max(local.Length() / OniSpace.Scale, 1);
                 scale *= Math.Clamp(MathF.Pow(CrosshairDistance / distance, CrosshairPower), CrosshairMinScale, CrosshairMaxScale);
@@ -91,7 +101,7 @@ public sealed class WeaponHud
             _crosshair.Texture = texture;
             _crosshair.Size = extent;
             _crosshair.Position = new Vector2(at!.Value.X, at.Value.Y) - extent / 2;
-            _crosshair.Modulate = Argb(crosshair.Color);
+            _crosshair.Modulate = !ours ? Argb(crosshair.Color) : locked ? UiSkin.Danger : UiSkin.Accent;
         }
 
         // Laser (R-LaserSight): the barrel ray from the muzzle to the first hit, at most LaserMaxLength.
@@ -114,6 +124,32 @@ public sealed class WeaponHud
             new Basis(side * LaserWidth * OniSpace.Scale, axis * length, side.Cross(axis).Normalized()), (from + to) / 2);
         _laserMaterial.AlbedoColor = Argb(data.LaserColor);
         _laser.Visible = true;
+    }
+
+    /// <summary>
+    /// R-OurSight: a white ring, four ticks pointing in and a centre dot on transparency, tinted by the menus' accent
+    /// (Danger while on a character); drawn here, no art from the data.
+    /// </summary>
+    private static Texture2D OurSight
+    {
+        get
+        {
+            if (_ourSight is not null) return _ourSight;
+            var image = Image.CreateEmpty(OurSightSize, OurSightSize, false, Image.Format.Rgba8);
+            float c = (OurSightSize - 1) / 2f;
+            for (int y = 0; y < OurSightSize; y++)
+                for (int x = 0; x < OurSightSize; x++)
+                {
+                    float dx = Math.Abs(x - c), dy = Math.Abs(y - c), r = MathF.Sqrt(dx * dx + dy * dy);
+                    float ring = 1.5f - Math.Abs(r - 24);
+                    float along = Math.Max(dx, dy), across = Math.Min(dx, dy);
+                    float tick = along is > 14 and < 31 ? 1.5f - across : 0;
+                    float dot = 2.5f - r;
+                    float a = Math.Clamp(Math.Max(Math.Max(ring, tick), dot), 0, 1);
+                    image.SetPixel(x, y, new Color(1, 1, 1, a));
+                }
+            return _ourSight = ImageTexture.CreateFromImage(image);
+        }
     }
 
     public void Hide()

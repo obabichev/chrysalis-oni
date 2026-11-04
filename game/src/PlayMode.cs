@@ -1365,6 +1365,12 @@ public partial class PlayMode : Node3D
             _hud.Hide();
             return;
         }
+        // R-OurSight: a lobbed shot (the SBG's ball) lands well below the barrel ray: the sight marks where it lands.
+        if (barrel is { } b && _player.Weapon?.Class.Data.FiringModes is [{ ProjectileGravity: > 0 } mode, ..])
+        {
+            var (hit, character) = _world.AimArc(b.Ray, mode.ProjectileSpeed, mode.ProjectileGravity, _player);
+            barrel = (b.Ray, hit, character);
+        }
         _hud.Render(_player, barrel, _weaponAssets, _camera.View);
     }
 

@@ -230,6 +230,30 @@ public sealed class CombatWorld
         return (Vector3.Lerp(ray.Origin, end, best), character);
     }
 
+    /// <summary>
+    /// R-OurSight: <see cref="Aim"/> along a lobbed shot's arc: the firing mode's ProjectileSpeed (units a second) along
+    /// <paramref name="ray"/>, its ProjectileGravity × the particles' gravity pulling it down each tick, as the AI's lead
+    /// reckons it (GunAi). Where the shot first lands, walked in short chords; the end of its flight when it lands nowhere.
+    /// </summary>
+    public (Vector3 Point, Fighter? Character) AimArc(AimRay ray, float projectileSpeed, float projectileGravity, Fighter? ignore)
+    {
+        const int chordTicks = 5, chords = 60;
+        var velocity = ray.Direction * projectileSpeed / 60;
+        float pull = projectileGravity * Settings.ParticleGravity;
+        var from = ray.Origin;
+        for (int i = 1; i <= chords; i++)
+        {
+            float t = i * chordTicks;
+            var to = ray.Origin + velocity * t - new Vector3(0, pull * t * t / 2, 0);
+            var chord = to - from;
+            float length = chord.Length();
+            var hit = Aim(new AimRay(from, chord / length), ignore, length);
+            if (hit.Character is not null || Vector3.DistanceSquared(hit.Point, to) > 1e-4f) return hit;
+            from = to;
+        }
+        return (from, null);
+    }
+
     /// <summary>Advances every fighter by one 60 Hz tick: <see cref="Think"/>, then <see cref="Act"/>.</summary>
     public void Step()
     {

@@ -3,6 +3,7 @@ using OniNextgen.Formats.Container;
 using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
 using OniNextgen.Formats.Tests.Support;
+using OniNextgen.Game.Controls;
 using OniNextgen.Simulation;
 
 namespace OniNextgen.Formats.Tests.RealDataTests;
@@ -76,6 +77,48 @@ public class WeaponRealDataTests
                 Assert.Equal(w.Data.MaxShots, weapon.Magazine);
             }
             Assert.Equal(5, armory.Create("w1_tap", 50).Magazine);
+        }
+    }
+
+    /// <summary>R-OurSight: the five carried weapons whose class names no crosshair texture, in both sets; they draw our own.</summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void The_data_gives_five_weapons_no_crosshair()
+    {
+        foreach (var (set, armory) in Armories())
+        {
+            var none = Real.Where(name => armory.Create(name).Class.Crosshair is null).ToArray();
+            Assert.Equal(new[] { "w4_psm", "w5_sbg", "w6_vdg", "w9_scr", "w11_ba1" }, none);
+            foreach (string name in Real)
+                Assert.Equal(armory.Create(name).Class.Crosshair is null, BarrelFraming.DrawsOurSight(armory.Create(name).Class.Crosshair is not null));
+        }
+    }
+
+    /// <summary>R-OurSight: the SBG's arc sight marks where its ball first lands, not the straight barrel ray 30 units further on.</summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void The_arc_sight_marks_where_the_superball_lands()
+    {
+        foreach (var (set, armory) in Armories())
+        {
+            var (d, shooter, _, weapon) = Range(armory, "w5_sbg", distance: 4000);
+            Assert.Equal(new[] { "w5_sbg" }, Real.Where(n => armory.Create(n).Class.Data.FiringModes[0].ProjectileGravity > 0));
+            var mode = weapon.Class.Data.FiringModes[0];
+            var ray = weapon.Barrel(Grip)!.Value;
+            var (mark, _) = d.World.AimArc(ray, mode.ProjectileSpeed, mode.ProjectileGravity, shooter);
+            var straight = d.World.Aim(ray, shooter).Point;
+            Assert.Equal(0, mark.Y, 1);   // on the floor; the barrel ray never meets it
+            Assert.True(Vector3.Distance(straight, mark) > 1000, $"{set} straight {straight} arc {mark}");
+
+            Particle? ball = null;
+            float lowest = float.MaxValue, landedZ = 0;
+            for (int t = 0; t < 300; t++)
+            {
+                Fire(d, weapon, 1, tick => new WeaponInput(tick == 0 && t == 0));
+                ball ??= d.World.Particles.Particles.FirstOrDefault(p => p.Alive && p.Class.Name == "w5_sbg_p01");
+                if (ball is not { Alive: true } || ball.Position.Y >= lowest) break;   // it bounced
+                (lowest, landedZ) = (ball.Position.Y, ball.Position.Z);
+            }
+            Assert.True(ball is not null && lowest < 3, $"{set}: the ball's lowest {lowest}");
+            Assert.True(Math.Abs(mark.Z - landedZ) < 6, $"{set}: the mark at z {mark.Z}, the ball landed at z {landedZ}");
         }
     }
 
