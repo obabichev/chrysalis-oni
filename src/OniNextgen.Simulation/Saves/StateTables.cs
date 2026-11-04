@@ -169,6 +169,10 @@ public sealed class StateTables(LevelWorld world)
             foreach (char c in s) h = (h ^ c) * 16777619;
         }
         foreach (var a in _animations!) Add(a.Name);
+        Add(World.Doors.All.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Add(World.Consoles.All.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Add(World.Data.Placements.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Add(World.Data.Characters.LegacySetups.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
         if (World.Data.Scripts is { } load)
             foreach (var file in load.Files)
             {
@@ -195,14 +199,16 @@ public sealed class StateTables(LevelWorld world)
             health = v.Int(f?.Health ?? 0);
             position = v.Vec3(f?.Position ?? default);
             facing = v.Float(f?.Facing ?? 0);
+            if (v.Loading && (!float.IsFinite(facing) || MathF.Abs(facing) > 100 || !float.IsFinite(position.X + position.Y + position.Z)))
+                throw new SnapshotException($"fighter {id} has a position or facing that is not a place and an angle");
         }
         if (!v.Loading) return;
         var setup = World.Data.Setups.GetValueOrDefault(key) ?? throw new SnapshotException($"no fighter setup '{key}'");
         if (flip) setup = setup with { Settings = setup.Settings with { FlipLift = true } };
-        var made = World.Combat.Allocate(id, setup, seed, maxHealth, inWorld: !ghost);
+        var made = World.Combat.Allocate(id, setup, seed, maxHealth, inWorld: !ghost, position, facing);
         _fighters[id] = made;
         _pendingBrains[made] = brain;
-        if (ghost) made.Ghost(team, health, position, facing);
+        if (ghost) made.Ghost(team, health);
     }
 
     private readonly Dictionary<Fighter, int> _pendingBrains = new();
@@ -245,8 +251,11 @@ public sealed class StateTables(LevelWorld world)
         int? scriptId = v.OptInt(c?.ScriptId);
         bool legacy = v.Bool(c?.Setup is not null);
         if (!v.Loading) return null;
-        var setup = legacy && scriptId is { } sid ? World.Data.Characters.LegacySetups[sid] : null;
-        return _characters[index] = new ScriptCharacter(FighterById(fighter)!, name, index, placement >= 0 ? placements[placement] : null, setup, scriptId);
+        bool placed = StateVisit.InRange(placement, placements.Count, "placement");
+        LegacySetup? setup = null;
+        if (legacy && !(scriptId is { } sid && World.Data.Characters.LegacySetups.TryGetValue(sid, out setup)))
+            throw new SnapshotException($"no legacy setup {scriptId}");
+        return _characters[index] = new ScriptCharacter(FighterById(fighter)!, name, index, placed ? placements[placement] : null, setup, scriptId);
     }
 
     private void ItemRow(IStateVisitor v, WorldItem? item, bool ghost)

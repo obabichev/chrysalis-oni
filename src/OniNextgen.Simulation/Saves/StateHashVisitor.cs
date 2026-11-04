@@ -82,7 +82,7 @@ public sealed class StateHashVisitor(StateTables tables) : IStateVisitor
 
     public MoveAnimation? Animation(MoveAnimation? animation)
     {
-        _hash.Add(animation?.Name);
+        _hash.Add(animation is null ? -1 : Tables.AnimationPlace(animation));
         return animation;
     }
 

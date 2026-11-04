@@ -192,15 +192,19 @@ public static class StateVisit
     {
         var all = v.Tables.World.Doors.All;
         int at = v.Int(door is null ? -1 : v.Tables.PlaceOf(all, door));
-        return at < 0 ? null : all[at];
+        return InRange(at, all.Count, "door") ? all[at] : null;
     }
 
     public static ConsoleState? Console(this IStateVisitor v, ConsoleState? console)
     {
         var all = v.Tables.World.Consoles.All;
         int at = v.Int(console is null ? -1 : v.Tables.PlaceOf(all, console));
-        return at < 0 ? null : all[at];
+        return InRange(at, all.Count, "console") ? all[at] : null;
     }
+
+    /// <summary>False for -1 (none); a place the level's list lacks refuses the snapshot.</summary>
+    internal static bool InRange(int at, int count, string what) =>
+        at < 0 ? (at == -1 ? false : throw new SnapshotException($"no {what} {at}")) : at < count ? true : throw new SnapshotException($"no {what} {at}");
 }
 
 /// <summary>The canonical orders of keys: by the id they already have, never by reference or hash.</summary>

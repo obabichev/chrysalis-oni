@@ -48,6 +48,7 @@ public sealed class Snapshot
         w.Write(Sections.Count);
         foreach (var (tag, bytes) in Sections)
         {
+            if (tag.Length != 4 || tag.Any(c => c is < ' ' or > '~')) throw new SnapshotException($"the section tag '{tag}' is not four ASCII characters");
             w.Write(Encoding.ASCII.GetBytes(tag));
             w.Write(bytes.Length);
             w.Write(bytes);
@@ -76,15 +77,21 @@ public sealed class Snapshot
             var edition = (DataEdition)r.ReadInt32();
             int tick = r.ReadInt32();
             int count = r.ReadInt32();
+            // Each section takes at least 8 bytes, so a count the bytes cannot hold is a lie, and no list is sized by it.
+            if (count < 0 || count > (body - r.BaseStream.Position) / 8) throw new SnapshotException($"{count} sections in {body - r.BaseStream.Position} bytes");
             var sections = new List<(string, byte[])>();
             for (int i = 0; i < count; i++)
             {
-                string tag = Encoding.ASCII.GetString(r.ReadBytes(4));
-                sections.Add((tag, r.ReadBytes(r.ReadInt32())));
+                var tagBytes = r.ReadBytes(4);
+                if (tagBytes.Length != 4 || tagBytes.Any(b => b is < 32 or > 126)) throw new SnapshotException("a section tag is not four ASCII characters");
+                int length = r.ReadInt32();
+                if (length < 0 || length > body - r.BaseStream.Position) throw new SnapshotException($"a section of {length} bytes with {body - r.BaseStream.Position} left");
+                sections.Add((Encoding.ASCII.GetString(tagBytes), r.ReadBytes(length)));
             }
+            if (r.BaseStream.Position != body) throw new SnapshotException($"{body - r.BaseStream.Position} bytes after the last section");
             return new Snapshot { GameVersion = game, Level = level, Edition = edition, Tick = tick, Sections = sections };
         }
-        catch (Exception e) when (e is EndOfStreamException or ArgumentException or IOException or OverflowException)
+        catch (Exception e) when (e is EndOfStreamException or ArgumentException or IOException or OverflowException or FormatException or OutOfMemoryException)
         {
             throw new SnapshotException($"it does not read: {e.Message}");
         }

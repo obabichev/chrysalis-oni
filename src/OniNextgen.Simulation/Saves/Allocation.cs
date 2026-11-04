@@ -8,10 +8,10 @@ namespace OniNextgen.Simulation;
 public sealed partial class CombatWorld
 {
     /// <summary>A snapshot's fighter (<see cref="StateTables"/>): made as <see cref="Spawn"/> makes it, without placing it; <paramref name="inWorld"/> false: a ghost, in no list.</summary>
-    internal Fighter Allocate(int id, FighterSetup setup, int controllerSeed, int maxHealth, bool inWorld)
+    internal Fighter Allocate(int id, FighterSetup setup, int controllerSeed, int maxHealth, bool inWorld, Vector3 position = default, float facing = 0)
     {
         var settings = setup.Settings with { Seed = controllerSeed };
-        var controller = new CharacterController(setup.Moves, Vector3.Zero, 0, settings);
+        var controller = new CharacterController(setup.Moves, position, facing, settings);
         var fighter = new Fighter(this, id, setup, controller, IdleBrain.Instance, 0, maxHealth);
         if (inWorld) _fighters.Add(fighter);
         return fighter;
@@ -27,13 +27,11 @@ public sealed partial class CombatWorld
 
 public sealed partial class Fighter
 {
-    /// <summary>A ghost (plan, "The ghost rule"): what the code still reads through a reference to someone who left.</summary>
-    internal void Ghost(int team, int health, Vector3 position, float facing)
+    /// <summary>A ghost (plan, "The ghost rule"): what the code still reads through a reference to someone who left. Position and facing went to the controller's constructor in <see cref="CombatWorld.Allocate"/>: the constructor keeps a facing as given, where SetFacing would wrap it and change its bits.</summary>
+    internal void Ghost(int team, int health)
     {
         Team = team;
         Health = health;
-        Controller.Teleport(position);
-        Controller.SetFacing(facing);
     }
 }
 

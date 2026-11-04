@@ -134,6 +134,7 @@ public class StateVisitTests
         world.Start();
         var gone = world.Combat.Spawn(data.Setups[LevelWorlds.PlayerClass], new Vector3(50, 0, 0), 0, IdleBrain.Instance, team: 3);
         gone.SetHealth(41);
+        gone.Controller.SetFacing(4f);
         world.Combat.Remove(gone);
         var tables = new StateTables(world);
         var body = new StateWriter(tables);
@@ -151,6 +152,8 @@ public class StateVisitTests
         Assert.Equal(3, ghost.Team);
         Assert.Equal(41, ghost.Health);
         Assert.Equal(gone.Position, ghost.Position);
+        Assert.Equal(BitConverter.SingleToInt32Bits(gone.Controller.Facing), BitConverter.SingleToInt32Bits(ghost.Controller.Facing));
+        Assert.Equal(gone.MaxHealth, ghost.MaxHealth);
         Assert.DoesNotContain(ghost, fresh.Combat.Fighters);
         Assert.Contains(reader.Fighter(null)!, fresh.Combat.Fighters);
         Assert.Null(reader.Fighter(null));
@@ -201,5 +204,109 @@ public class StateVisitTests
         Assert.Equal(one.Value, two.Value);
         two.Int(2);
         Assert.NotEqual(one.Value, two.Value);
+    }
+
+    // ---- Section contents that lie (review round 1): a refusal, never a crash or a hang. ----
+
+    [Fact]
+    public void A_length_near_the_int_limit_is_a_snapshot_error()
+    {
+        var tables = Tables();
+        var w = new StateWriter(tables);
+        w.Int(0);
+        w.Int(int.MaxValue);
+        var r = new StateReader(w.ToArray(), tables);
+        r.Int(0);
+        Assert.Throws<SnapshotException>(() => r.Str(null));
+    }
+
+    [Fact]
+    public void A_door_or_console_place_out_of_range_is_a_snapshot_error()
+    {
+        var tables = Tables();
+        var w = new StateWriter(tables);
+        w.Int(999);
+        w.Int(999);
+        var r = new StateReader(w.ToArray(), tables);
+        Assert.Throws<SnapshotException>(() => r.Door(null));
+        Assert.Throws<SnapshotException>(() => r.Console(null));
+    }
+
+    /// <summary>The rows of a world with nothing in them, then what the test appends.</summary>
+    private static (StateTables Tables, StateWriter Rows) EmptyRows()
+    {
+        var tables = Tables();
+        var probe = new StateWriter(tables);
+        tables.Rows(probe);
+        var w = new StateWriter(tables);
+        w.UInt(BitConverter.ToUInt32(probe.ToArray(), 0));
+        return (tables, w);
+    }
+
+    private static void ReadRows(StateTables tables, StateWriter w)
+    {
+        var fresh = Tables();
+        fresh.Rows(new StateReader(w.ToArray(), fresh));
+    }
+
+    [Fact]
+    public void A_character_row_naming_a_placement_or_legacy_setup_that_is_not_there_is_a_snapshot_error()
+    {
+        foreach (var (placement, legacy, script) in new[] { (99, false, (int?)null), (-1, true, 99) })
+        {
+            var (tables, w) = EmptyRows();
+            w.Count(0);                                  // fighters
+            w.Count(0);                                  // ghost fighters
+            w.Count(1);                                  // characters
+            w.Int(0); w.Str("x"); w.Int(0); w.Int(placement); w.OptInt(script); w.Bool(legacy);
+            Assert.Throws<SnapshotException>(() => ReadRows(tables, w));
+        }
+    }
+
+    [Theory]
+    [InlineData(float.PositiveInfinity)]
+    [InlineData(float.NaN)]
+    [InlineData(1e30f)]
+    public void A_ghost_row_with_a_facing_that_is_not_an_angle_is_a_snapshot_error(float facing)
+    {
+        var (tables, w) = EmptyRows();
+        w.Count(0);
+        w.Count(1);
+        w.Int(5); w.Str(LevelWorlds.PlayerClass); w.Bool(false); w.Int(0); w.Int(100); w.Int(0);
+        w.Int(3); w.Int(40); w.Vec3(Vector3.Zero); w.Float(facing);
+        Assert.Throws<SnapshotException>(() => ReadRows(tables, w));
+    }
+
+    [Fact]
+    public void Data_with_another_count_of_placements_is_refused_as_an_older_version()
+    {
+        var one = LevelWorlds.World(LevelWorlds.Data(placements: new[] { LevelWorlds.Player() }));
+        var two = LevelWorlds.World(LevelWorlds.Data(placements: new[] { LevelWorlds.Player(), LevelWorlds.Player() }));
+        var tables = new StateTables(one);
+        var rows = new StateWriter(tables);
+        tables.Rows(rows);
+        var back = new StateTables(two);
+        Assert.Throws<SnapshotVersionException>(() => back.Rows(new StateReader(rows.ToArray(), back)));
+    }
+
+    /// <summary>Review round 1: the hasher and the writer agree on what an animation is, and on one the level lacks.</summary>
+    [Fact]
+    public void An_animation_the_level_does_not_have_is_refused_by_the_hasher_as_by_the_writer()
+    {
+        var data = LevelWorlds.Data();
+        var tables = new StateTables(LevelWorlds.World(data));
+        var own = data.Setups[LevelWorlds.PlayerClass].Moves.Animations[0];
+        var one = new StateHashVisitor(tables);
+        var two = new StateHashVisitor(tables);
+        one.Animation(own);
+        two.Animation(data.Setups[LevelWorlds.PlayerClass].Moves.Animations[1]);
+        Assert.NotEqual(one.Value, two.Value);
+        var foreign = new MoveAnimation
+        {
+            Name = own.Name, Type = own.Type, FromState = own.FromState, ToState = own.ToState,
+            FrameCount = 1, Velocities = new Vector2[1], Heights = new float[1],
+        };
+        Assert.Throws<SnapshotException>(() => new StateWriter(tables).Animation(foreign));
+        Assert.Throws<SnapshotException>(() => new StateHashVisitor(tables).Animation(foreign));
     }
 }

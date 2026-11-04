@@ -17,7 +17,7 @@ public sealed class StateReader(byte[] bytes, StateTables tables) : IStateVisito
 
     private ReadOnlySpan<byte> Take(int count)
     {
-        if (count < 0 || _at + count > bytes.Length) throw new SnapshotException($"the snapshot ends early ({count} bytes wanted at {_at} of {bytes.Length})");
+        if (count < 0 || count > bytes.Length - _at) throw new SnapshotException($"the snapshot ends early ({count} bytes wanted at {_at} of {bytes.Length})");
         var span = bytes.AsSpan(_at, count);
         _at += count;
         return span;
