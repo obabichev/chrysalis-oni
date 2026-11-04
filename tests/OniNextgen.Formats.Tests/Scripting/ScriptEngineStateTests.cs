@@ -19,12 +19,12 @@ public class ScriptEngineStateTests
     }
 
     /// <summary>An engine over <paramref name="source"/> with the commands the tests use; <c>say x</c> appends to <paramref name="said"/>.</summary>
-    private static ScriptEngine Engine(string source, List<string> said, Func<bool>? gate = null)
+    private static ScriptEngine Engine(string source, List<string> said, Func<bool>? gate = null, Func<int>? clock = null)
     {
         var commands = new CommandRegistry();
         commands.Register("say", "[x:string | x:int | x:float]", c =>
         {
-            said.Add(c.Args[0].Text);
+            said.Add(clock is null ? c.Args[0].Text : $"{clock()}:{c.Args[0].Text}");
             return CommandResult.Done();
         });
         commands.Register("hold", "x:int", c => gate?.Invoke() == true ? CommandResult.Done() : CommandResult.Stall);
@@ -37,11 +37,11 @@ public class ScriptEngineStateTests
         return engine;
     }
 
-    private static ScriptEngine Copy(ScriptEngine from, string source, List<string> said, Func<bool>? gate = null)
+    private static ScriptEngine Copy(ScriptEngine from, string source, List<string> said, Func<bool>? gate = null, Func<int>? clock = null)
     {
         var written = new ListVisitor();
         from.VisitState(written);
-        var to = Engine(source, said, gate);
+        var to = Engine(source, said, gate, clock);
         to.VisitState(new ListVisitor(written));
         return to;
     }
@@ -83,18 +83,21 @@ public class ScriptEngineStateTests
             }
             """;
         var baseline = new List<string>();
-        var run = Engine(source, baseline);
+        var run = default(ScriptEngine)!;
+        run = Engine(source, baseline, clock: () => run.Now);
         run.Start("main");
         Run(run, 0, 40);
         Assert.NotEmpty(baseline);
         for (int at = 0; at < 30; at++)
         {
             var saidBefore = new List<string>();
-            var a = Engine(source, saidBefore);
+            var a = default(ScriptEngine)!;
+            a = Engine(source, saidBefore, clock: () => a.Now);
             a.Start("main");
             Run(a, 0, at);
             var saidAfter = new List<string>();
-            var b = Copy(a, source, saidAfter);
+            var b = default(ScriptEngine)!;
+            b = Copy(a, source, saidAfter, clock: () => b.Now);
             Run(b, at, 40);
             Assert.Equal(baseline, saidBefore.Concat(saidAfter));
         }
