@@ -71,6 +71,15 @@ public sealed record ExpectObjectiveStep(int Line, bool Open) : MenuStep(Line);
 /// <summary><c>expect playing</c>: a level runs, no menu or Play screen is up and it is not paused.</summary>
 public sealed record ExpectPlayingStep(int Line) : MenuStep(Line);
 
+/// <summary><c>expect paused</c>: the world is frozen (a menu, the picker, the free camera).</summary>
+public sealed record ExpectPausedStep(int Line) : MenuStep(Line);
+
+/// <summary><c>expect nomenu</c>: no menu screen is up.</summary>
+public sealed record ExpectNoMenuStep(int Line) : MenuStep(Line);
+
+/// <summary><c>expect modal</c>: a Play screen owns the input (text console, splash, death screen, script console).</summary>
+public sealed record ExpectModalStep(int Line) : MenuStep(Line);
+
 /// <summary>
 /// The scripted menu run's step file (milestone 6, spec §4; the ruling "Scripted menu run"; <c>--menu-input=FILE</c>,
 /// <c>scripts/menu-check.sh</c>): our own words, one step per line, <c>#</c> starts a comment. The steps drive the menus
@@ -200,6 +209,15 @@ public sealed class MenuScript
             case "cutscene":
                 Count(words, 2, "expect cutscene");
                 return new ExpectCutsceneStep(n);
+            case "paused":
+                Count(words, 2, "expect paused");
+                return new ExpectPausedStep(n);
+            case "nomenu":
+                Count(words, 2, "expect nomenu");
+                return new ExpectNoMenuStep(n);
+            case "modal":
+                Count(words, 2, "expect modal");
+                return new ExpectModalStep(n);
             case "slot":
                 Count(words, 4, "expect slot N empty|ready|damaged");
                 int slot = Int(words[2]);
@@ -215,7 +233,7 @@ public sealed class MenuScript
                 Count(words, 3, "expect fps MINIMUM");
                 return new ExpectFpsStep(n, Positive(words[2]));
             default:
-                throw new FormatException($"unknown expectation '{what}' (screen, focus, absent, continue, play, cutscene, slot, fps)");
+                throw new FormatException($"unknown expectation '{what}' (screen, focus, absent, continue, play, cutscene, paused, nomenu, modal, slot, fps)");
         }
     }
 

@@ -221,7 +221,8 @@ public partial class PlayMode : Node3D
 
     /// <summary>What Play is doing, for <see cref="Menus.PauseGate"/> (Main adds whether a level is loading).</summary>
     public Menus.PlayState State => new(Active, Loading: false, SkipOffered: _levelWorld?.Cutscene.CanSkip == true, SkipRunning: SkipInProgress,
-        ScreenOpen: ScreenOpen, Dying: _levelWorld?.Outcome == LevelOutcome.Lost);
+        ScreenOpen: ScreenOpen, Dying: _levelWorld?.Outcome == LevelOutcome.Lost,
+        Cutscene: Kind == PlayModeKind.Movie || _levelWorld is { } world && (world.Cutscene.InCutscene || !world.InputLock.InputEnabled));
 
     public CombatWorld? World => _world;
 

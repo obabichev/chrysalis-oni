@@ -63,17 +63,44 @@ public class InputBindingsTests
         Assert.Equal(InputBinding.OfPadAxis(ActionCatalog.AxisLeftY, -1), bindings.Get("move_forward", BindingColumn.Pad));   // the pad family is untouched
     }
 
+    /// <summary>F1 is the info action's default, an ordinary key otherwise (hud.md §3.5).</summary>
+    [Fact]
+    public void F1_opens_the_info_screen_and_can_be_rebound_like_any_key()
+    {
+        var f1 = InputBinding.OfKey(ActionCatalog.KeyF1);
+        var bindings = InputBindings.Defaults();
+        Assert.Equal(f1, bindings.Get("info", BindingColumn.Primary));
+        Assert.DoesNotContain(ActionCatalog.KeyF1, ActionCatalog.ReservedKeys);
+
+        // To another key: F1 is free for another action; a swap when the other action held an input.
+        Assert.True(bindings.Bind("info", BindingColumn.Primary, InputBinding.OfKey('J')).Accepted);
+        Assert.Equal(InputBinding.OfKey('J'), bindings.Get("info", BindingColumn.Primary));
+        Assert.True(bindings.Bind("reload", BindingColumn.Secondary, f1).Accepted);
+        var stored = InputBindings.Load(bindings.Save());
+        Assert.Equal(f1, stored.Get("reload", BindingColumn.Secondary));
+        Assert.Equal(InputBinding.OfKey('J'), stored.Get("info", BindingColumn.Primary));
+
+        // A settings file from before the action keeps its bindings and gets the default.
+        var old = InputBindings.Load(new Dictionary<string, string>(InputBindings.Defaults().Save().Where(kv => kv.Key != "bind.info")));
+        Assert.Equal(f1, old.Get("info", BindingColumn.Primary));
+
+        // Not a required action: it may stay without any input.
+        bindings.Clear("info", BindingColumn.Primary);
+        Assert.DoesNotContain("info", bindings.RequiredUnbound());
+        Assert.Contains("info", bindings.Unbound(pad: false));
+    }
+
     [Fact]
     public void Escape_and_function_keys_are_refused()
     {
         var bindings = InputBindings.Defaults();
-        foreach (int code in new[] { ActionCatalog.KeyEscape, ActionCatalog.KeyF1, ActionCatalog.KeyF1 + 4, ActionCatalog.KeyF12 })
+        foreach (int code in new[] { ActionCatalog.KeyEscape, ActionCatalog.KeyF1 + 1, ActionCatalog.KeyF1 + 4, ActionCatalog.KeyF12 })
         {
             var key = InputBinding.OfKey(code);
             Assert.Equal(new BindResult(false, null, false, key.Encode()), bindings.Bind("jump", BindingColumn.Primary, key));
             Assert.Equal(Space, bindings.Get("jump", BindingColumn.Primary));
         }
-        Assert.Equal(27, ActionCatalog.ReservedKeys.Count);   // Esc, F1–F12, L, backquote, B, G, X, [, ], P, −, = and 1–4
+        Assert.Equal(26, ActionCatalog.ReservedKeys.Count);   // Esc, F2–F12, L, backquote, B, G, X, [, ], P, −, = and 1–4
         Assert.True(bindings.Bind("jump", BindingColumn.Primary, InputBinding.OfKey(ActionCatalog.KeyF12 + 1)).Accepted);   // F13 is an ordinary key
     }
 

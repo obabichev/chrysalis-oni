@@ -42,6 +42,12 @@ public sealed class PauseBook
     /// </summary>
     public IReadOnlyList<DiaryPage> DiaryUpTo(int level) => _diary.Where(d => d.Level <= level).OrderByDescending(d => d.Level).ThenBy(d => d.Number).ToList();
 
+    /// <summary>
+    /// The diary's page with <paramref name="picture"/> at any level, or null: each page teaching a move has its own picture,
+    /// the same in both sets, while the level a page is filed under differs (hud.md §3.4). The info screen's list of moves uses this.
+    /// </summary>
+    public PauseBookPage? MovePage(string picture) => _diary.FirstOrDefault(d => d.Content.Page.Picture == picture)?.Content;
+
     /// <summary>Reads the pages; a record that fails to read is left out (the pause screen then shows less).</summary>
     public static PauseBook Load(GameData data, Encoding encoding)
     {

@@ -319,7 +319,10 @@ public sealed partial class MenuList : MenuWidget
 
     public MenuList(string prefix, int row, int visibleRows) : base(prefix, row) => VisibleRows = visibleRows;
 
-    public int VisibleRows { get; }
+    public int VisibleRows { get; set; }
+
+    /// <summary>When above 0, a row's text keeps to this share of its width and its detail to the rest, shrinking to fit.</summary>
+    public float TextShare { get; set; }
 
     /// <summary>Left/Right on a row go to the screen's <see cref="MenuScreen.Adjusted"/> (a page beside the list scrolls).</summary>
     public bool RowsAdjustable { get; init; }
@@ -408,9 +411,15 @@ public sealed partial class MenuList : MenuWidget
             var look = !enabled ? UiSkin.ButtonLook.Disabled : focused ? UiSkin.ButtonLook.Focused : UiSkin.ButtonLook.Normal;
             UiSkin.DrawButton(this, rect, "", look, S);
             var color = !enabled ? UiSkin.TextDisabled : focused ? UiSkin.TextFocused : UiSkin.Text;
-            UiSkin.DrawTextIn(this, rect, text, UiSkin.FontSize(18, S), color, HorizontalAlignment.Left, bold: true, pad: 18 * S);
+            int textSize = UiSkin.FontSize(18, S), detailSize = UiSkin.FontSize(15, S);
+            if (TextShare > 0)
+            {
+                textSize = UiSkin.FitSize(text, textSize, Size.X * TextShare - 24 * S, bold: true);
+                if (detail is not null) detailSize = UiSkin.FitSize(detail, detailSize, Size.X * (1 - TextShare) - 30 * S);
+            }
+            UiSkin.DrawTextIn(this, rect, text, textSize, color, HorizontalAlignment.Left, bold: true, pad: 18 * S);
             if (detail is not null)
-                UiSkin.DrawTextIn(this, rect, detail, UiSkin.FontSize(15, S), enabled ? UiSkin.Accent : UiSkin.TextDisabled, HorizontalAlignment.Right,
+                UiSkin.DrawTextIn(this, rect, detail, detailSize, enabled ? UiSkin.Accent : UiSkin.TextDisabled, HorizontalAlignment.Right,
                     pad: 24 * S);
         }
         // The scroll position: a thin bar at the right when not every row fits.
