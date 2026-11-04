@@ -139,7 +139,7 @@ public sealed class Fighter
     /// </summary>
     public float MeleeDamageScale => SuperAmount is var amount && amount <= 0 ? 1 : OverhealthMinDamage + (OverhealthMaxDamage - OverhealthMinDamage) * amount;
 
-    /// <summary>The world tick a force or boss shield last took a blow, for the shield's flash (R-Shield, R-BossShield).</summary>
+    /// <summary>The world tick a force or boss shield last took something, for the shield's flash (R-Shield, R-BossShield).</summary>
     public int ShieldHitAt { get; private set; } = int.MinValue;
 
     /// <summary>
@@ -755,12 +755,20 @@ public sealed class Fighter
     internal void TouchCloak() => CloakedFor = 0;
 
     /// <summary>
-    /// R-BossShield, R-Shield: what is left of a blow's or shot's <paramref name="damage"/> after her shields. The boss shield
-    /// takes its share (a blow always leaves at least 1), then the force shield absorbs what it can, point for point, and
-    /// wears off; what passes goes to her health. Reactions and knockback are not reduced. Falls and scripted
-    /// damage go straight to the health.
+    /// R-Shield (the user's ruling, hud.md §8): the force shield stops weapons only; blows and throws pass it, leave it as it
+    /// was and do not look like hits on it. Flip this one value for a shield that also absorbs them (the rule before).
     /// </summary>
-    private int Shielded(int damage)
+    public const bool ForceShieldStopsMelee = false;
+
+    private static bool ForceShieldTakes(bool weapon) => weapon || ForceShieldStopsMelee;
+
+    /// <summary>
+    /// R-BossShield, R-Shield: what is left of a blow's or shot's (<paramref name="weapon"/>) <paramref name="damage"/> after
+    /// her shields. The boss shield takes its share of both (a blow always leaves at least 1), then the force shield absorbs
+    /// what it can of a shot, point for point, and wears off; what passes goes to her health. Reactions and knockback are
+    /// not reduced. Falls and scripted damage go straight to the health.
+    /// </summary>
+    private int Shielded(int damage, bool weapon)
     {
         if (damage <= 0 || Invincible || !Alive) return damage;
         if (Spared?.Invoke() == true) return 0;
@@ -769,6 +777,7 @@ public sealed class Fighter
             damage = Math.Max(1, (int)MathF.Round(damage * (1 - Setup.Shooter.BossShieldProtect)));
             ShieldHitAt = World.Tick;
         }
+        if (!ForceShieldTakes(weapon)) return damage;
         int absorbed = Math.Min(damage, Inventory.Shields);
         if (absorbed <= 0) return damage;
         Inventory.Shields -= absorbed;
@@ -776,10 +785,13 @@ public sealed class Fighter
         return damage - absorbed;
     }
 
-    /// <summary>R-Shield, R-BossShield: the material a blow or shot meets at a body part of <paramref name="material"/>: her shield's (a super shield class's boss shield: Super_Shield), else the part's.</summary>
-    public string ImpactMaterial(string material) =>
-        BossShieldUp && Stats.SuperShield ? ImpactData.SuperShieldMaterial
-        : BossShieldUp || Inventory.Shields > 0 || ShieldHitAt == World.Tick ? ImpactData.ShieldMaterial
+    /// <summary>
+    /// R-Shield, R-BossShield: the material a shot or (<paramref name="weapon"/> false) a blow or throw meets at a body part of
+    /// <paramref name="material"/>: her shield's if that shield takes it (a super shield class's boss shield: Super_Shield), else the part's.
+    /// </summary>
+    public string ImpactMaterial(string material, bool weapon = true) =>
+        BossShieldUp ? Stats.SuperShield ? ImpactData.SuperShieldMaterial : ImpactData.ShieldMaterial
+        : ForceShieldTakes(weapon) && (Inventory.Shields > 0 || ShieldHitAt == World.Tick) ? ImpactData.ShieldMaterial
         : material;
 
     /// <summary>One tick of hypo healing, and the slow fall of health above the maximum once nothing is pending (R-Hypo).</summary>
@@ -975,7 +987,7 @@ public sealed class Fighter
         foreach (var entry in a.SelfDamage)
             if (entry.Frame == frame) total += entry.Damage;
         if (total == 0) return 0;
-        total = ApplyDamage(Shielded((int)MathF.Round(total * (ThrownBy?.MeleeDamageScale ?? 1))), ThrownBy);
+        total = ApplyDamage(Shielded((int)MathF.Round(total * (ThrownBy?.MeleeDamageScale ?? 1)), weapon: false), ThrownBy);
         TouchCloak();
         EnterCombat();
         if (!Alive)
@@ -1149,7 +1161,7 @@ public sealed class Fighter
         var direction = new Vector2(shot.Direction.X, shot.Direction.Z);
         // R-Behind by the shot: travelling the way she faces, it hits her back.
         bool behind = direction.LengthSquared() > 1e-8f && Vector2.Dot(direction, Forward) > 0;
-        int damage = ApplyDamage(Shielded((int)MathF.Round(shot.Damage)), shot.Owner);
+        int damage = ApplyDamage(Shielded((int)MathF.Round(shot.Damage), weapon: true), shot.Owner);
         TouchCloak();
         EnterCombat();
         shot.Owner?.EnterCombat();
@@ -1243,7 +1255,7 @@ public sealed class Fighter
     {
         var stance = Reactions.StanceOf(Controller);
         bool behind = Reactions.FromBehind(this, attacker);
-        int damage = ApplyDamage(Shielded((int)MathF.Round(part.Damage * attacker.MeleeDamageScale)), attacker);
+        int damage = ApplyDamage(Shielded((int)MathF.Round(part.Damage * attacker.MeleeDamageScale), weapon: false), attacker);
         TouchCloak();
         attacker.TouchCloak();
         EnterCombat();
@@ -1280,7 +1292,7 @@ public sealed class Fighter
     /// </summary>
     internal (int Damage, T? Reaction) BlockHit(Fighter attacker, TramAttack part)
     {
-        int damage = ApplyDamage(Shielded((part.Flags & AttackFlags.HalfDamage) != 0 ? (int)MathF.Round(part.Damage * attacker.MeleeDamageScale) / 2 : 0), attacker);
+        int damage = ApplyDamage(Shielded((part.Flags & AttackFlags.HalfDamage) != 0 ? (int)MathF.Round(part.Damage * attacker.MeleeDamageScale) / 2 : 0, weapon: false), attacker);
         TouchCloak();
         attacker.TouchCloak();
         EnterCombat();
