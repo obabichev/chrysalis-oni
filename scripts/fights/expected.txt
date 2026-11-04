@@ -67,6 +67,7 @@ limit vanilla 14 fall 5
 limit vanilla 14 friendfire 11
 limit vanilla 14 idle 7
 limit vanilla 14 nopath 11
+limit vanilla 14 neutralfire 4
 limit vanilla 18 fall 5
 limit vanilla 18 friendfire 5
 limit vanilla 18 idle 7
