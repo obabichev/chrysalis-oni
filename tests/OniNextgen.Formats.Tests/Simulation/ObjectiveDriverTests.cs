@@ -116,6 +116,92 @@ public class ObjectiveDriverTests
         Assert.False(world.Characters.Find(BslValue.Of("boss"), includeDead: true)!.Fighter.Alive);
     }
 
+    private static CharacterPlacement Boss() => new(2, "thug", "boss", "", new Vector3(0, 0, -200), 180, CharacterFlags.None, CharacterTeam.Syndicate)
+    {
+        Scripts = new CharacterScripts("", "boss_down", "", "", "", "", "", ""),
+    };
+
+    /// <summary>Runs a sweep as Play does, until it is done, at most <paramref name="limit"/> ticks.</summary>
+    private static Playthrough Sweep(LevelWorld world, string step = "fights 20000", int limit = 20000)
+    {
+        var run = Playthrough.Parse(step);
+        for (int i = 0; i < limit && !run.Finished; i++)
+        {
+            var input = run.Next(world, 0);
+            if (run.Finished) break;
+            world.PlayerBrain.Input = input ?? new PlayerInput(0, 0, 0);
+            world.Step();
+        }
+        return run;
+    }
+
+    [Fact]
+    public void A_sweep_stands_before_it_kills_and_reports_the_stop()
+    {
+        var world = World("func void boss_down(string who)\n{\nwin\n}", Boss());
+        var run = Sweep(world);
+        var driver = run.Driver!;
+        Assert.True(driver.EndReached);
+        Assert.True(driver.Done);   // a sweep ends with the level: no next level
+        Assert.Equal(1, driver.Kills);
+        var lines = driver.Sweep!.Lines(world, driver);
+        var stop = Assert.Single(lines, l => l.StartsWith("fights stop ", StringComparison.Ordinal));
+        Assert.Contains(" focus=boss ", stop);
+        Assert.Contains($" ticks={FightSweep.StopTicks} ", stop);
+        Assert.Contains(lines, l => l.StartsWith("fights run ? 1 save=0: end=yes ", StringComparison.Ordinal));
+        Assert.True(driver.Ticks >= FightSweep.StopTicks);
+    }
+
+    [Fact]
+    public void The_same_sweep_gives_the_same_hash()
+    {
+        var one = Sweep(World("func void boss_down(string who)\n{\nwin\n}", Boss())).Driver!;
+        var two = Sweep(World("func void boss_down(string who)\n{\nwin\n}", Boss())).Driver!;
+        Assert.Equal(one.Hash, two.Hash);
+        Assert.Equal(one.Ticks, two.Ticks);
+    }
+
+    [Fact]
+    public void A_sweep_leaves_what_ends_the_level_for_last()
+    {
+        // Only the volume that wins is open: the plain drive goes at once, the sweep waits for anything else to turn up first.
+        LevelWorld Open()
+        {
+            var world = World();
+            world.System<TriggerVolumes>().Find("hall")!.Flags |= F.Disabled;
+            world.Scripts.Execute("trigvolume_enable exit 1");
+            return world;
+        }
+        Assert.True(Drive(Open()).Driver!.Ticks < ObjectiveDriver.RevisitAfter);
+        var swept = Sweep(Open()).Driver!;
+        Assert.True(swept.EndReached);
+        Assert.True(swept.Ticks >= ObjectiveDriver.RevisitAfter, $"{swept.Ticks} ticks");
+    }
+
+    [Fact]
+    public void A_stand_ends_when_she_dies_and_says_how_long_it_took()
+    {
+        var world = World("func void boss_down(string who)\n{\n}\nfunc void bite(void)\n{\nsleep 90\nchr_set_health konoko 0\n}", Boss());
+        var run = Playthrough.Parse("fights 20000 0");
+        bool forked = false;
+        for (int i = 0; i < 2000 && !run.Finished; i++)
+        {
+            var input = run.Next(world, 0);
+            if (run.Finished) break;
+            if (!forked && run.Driver?.Sweep?.Standing == true)
+            {
+                world.Scripts.Execute("fork bite");
+                forked = true;
+            }
+            world.PlayerBrain.Input = input ?? new PlayerInput(0, 0, 0);
+            world.Step();
+        }
+        Assert.True(forked);
+        var stand = Assert.Single(run.Driver!.Sweep!.Lines(world, run.Driver), l => l.StartsWith("fights stand ", StringComparison.Ordinal));
+        Assert.Contains(" died=yes ", stand);
+        Assert.Contains(" seconds=1.", stand);
+    }
+
     [Fact]
     public void A_stall_names_what_the_end_chain_waits_for()
     {

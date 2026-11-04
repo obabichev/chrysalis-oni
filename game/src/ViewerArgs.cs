@@ -76,6 +76,8 @@ namespace OniNextgen.Game;
 /// the start of every level of the data set in Load (a debug aid).
 /// Settings (milestone 6): --settings=FILE reads and writes the settings in FILE instead of the game's user://settings.cfg
 /// (checks use a throw-away file); a batch run without it reads the user's settings but never writes them.
+/// --fights=K [--fights-stand=N] (implies --play, unattended; scripts/fights-check.sh): the fight sweep (FightSweep) plays
+/// the level from save point K, stopping to let the AIs fight her; with --fights-stand she stands, hurtable, from stop N on.
 /// --menu-input=FILE (milestone 6 Task 11; unattended, starts on the main menu): our own step file (MenuScript) drives
 /// the menus and Play; the run prints its menu line and exits 0 (every step passed) or 10 (scripts/menu-check.sh).
 /// Pure C# (no Godot types) so the tests can compile it.
@@ -91,14 +93,14 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     bool HudHelp = false, bool KeepConsolesOnly = false, bool ClassicFont = false, bool HudMirror = false, bool AiDebug = false,
     bool ShowNavGrid = false, string? Language = null, string? Menu = null, bool Dev = false, Difficulty? Difficulty = null,
     string? SaveRoot = null, int? Slot = null, bool UnlockAll = false, string? SettingsFile = null, string? MenuInput = null,
-    string? Drive = null, int? RangeAiCombat = null, int? PartnerHealth = null, int ImpactStorm = 0)
+    string? Drive = null, int? RangeAiCombat = null, int? PartnerHealth = null, int ImpactStorm = 0, int? Fights = null, int? FightsStand = null)
 {
     /// <summary>--exec: BSL lines and the world tick before which each runs (never null after <see cref="Parse"/>).</summary>
     public IReadOnlyList<(int Tick, string Line)> Exec { get; init; } = Exec ?? Array.Empty<(int, string)>();
 
     /// <summary>Running unattended: never open dialogs, quit with an exit code instead.</summary>
     public bool Batch => ExitAfterLoad || PrintLevels || Screenshot is not null || ScriptedPlay || ScriptCheck is not null
-                         || Playthrough is not null || MenuInput is not null || Drive is not null;
+                         || Playthrough is not null || MenuInput is not null || Drive is not null || Fights is not null;
 
     /// <summary>
     /// The menus show at start: <c>--menu</c> or <c>--menu-input</c> is given, or nothing else starts the run (no
@@ -129,6 +131,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
         string? range = null, weapon = null, partnerWeapon = null, playthrough = null, language = null, menu = null, saveRoot = null;
         Difficulty? difficulty = null;
         string? settingsFile = null, menuInput = null, drive = null;
+        int? fights = null, fightsStand = null;
         float? aggression = null;
         var exec = new List<(int Tick, string Line)>();
         foreach (var arg in args)
@@ -254,17 +257,21 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 settingsFile = arg["--settings=".Length..];
             else if (arg.StartsWith("--menu-input=", StringComparison.Ordinal) && arg.Length > "--menu-input=".Length)
                 menuInput = arg["--menu-input=".Length..];
+            else if (arg.StartsWith("--fights=", StringComparison.Ordinal) && int.TryParse(arg["--fights=".Length..], out int fightsPoint) && fightsPoint >= 0)
+                fights = fightsPoint;
+            else if (arg.StartsWith("--fights-stand=", StringComparison.Ordinal) && int.TryParse(arg["--fights-stand=".Length..], out int fightsStop) && fightsStop >= 0)
+                fightsStand = fightsStop;
             else if (arg is "--drive=first" or "--drive=last")
                 drive = arg["--drive=".Length..];
             else if (arg.StartsWith("--partner-health=", StringComparison.Ordinal) && int.TryParse(arg["--partner-health=".Length..], out int partnerPercent) && partnerPercent is > 0 and <= 100)
                 partnerHealth = partnerPercent;
         }
         return new ViewerArgs(level, exitAfterLoad, printLevels, camera, screenshot, character, animation, frame, orbit, settle,
-            collision, play || range is not null || scriptCheck is not null || playthrough is not null || drive is not null, input, spawn, look, flipLift,
+            collision, play || range is not null || scriptCheck is not null || playthrough is not null || drive is not null || fights is not null, input, spawn, look, flipLift,
             duel, duelAi, aggression, passive,
             range, weapon, partnerWeapon, partners, freezeOrbit, weaponFade, layOutWeapons, noScripts, scriptTrace, fromSave, scriptCheck,
             exec.Count == 0 ? null : exec, mute, noIntro, keepModals, labels, playthrough, noOverlay, hudHelp, consolesOnly, classicFont, hudMirror,
-            aiDebug, navGrid, language, menu, dev, difficulty, saveRoot, slot, unlockAll, settingsFile, menuInput, drive, rangeAiCombat, partnerHealth, impactStorm);
+            aiDebug, navGrid, language, menu, dev, difficulty, saveRoot, slot, unlockAll, settingsFile, menuInput, drive, rangeAiCombat, partnerHealth, impactStorm, fights, fightsStand);
     }
 
     private static float[]? ParseFloats(string text, int count)

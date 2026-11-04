@@ -86,6 +86,7 @@ public sealed class ScriptedBrain : IBrain
     private Vector3? _retreatFrom, _retreatTo;
     private bool _currentIsJob, _restart, _arrived, _melee, _lockKept;
     private int _alarmUntil, _alarmRetryAt, _switchAt, _routeAt;
+    private bool _chargeDetour;
     private Fighter? _switchTarget;
     private PathMovementMode _mode;
     private PathFollower? _errand, _lead;
@@ -222,6 +223,16 @@ public sealed class ScriptedBrain : IBrain
 
     /// <summary>Shots it has fired in this world, whichever gun (for the scenario lines).</summary>
     public int ShotsFired { get; private set; }
+
+    /// <summary>How its alarm runs ended, for the fight sweep: at the console, out of time, without a route.</summary>
+    public int AlarmArrived { get; private set; }
+    public int AlarmGaveUp { get; private set; }
+    public int AlarmNoRoute { get; private set; }
+
+    /// <summary>Its runs for a gun, and those that ended out of time or without a route (the fight sweep).</summary>
+    public int GunRuns { get; private set; }
+    public int GunTimedOut { get; private set; }
+    public int GunNoRoute { get; private set; }
 
     /// <summary>The path errors of the alarm run in progress.</summary>
     public int AlarmErrors { get; private set; }
@@ -391,6 +402,7 @@ public sealed class ScriptedBrain : IBrain
         if (Alarm is not null && (Ai.State == AiState.Combat || Passive || _world.AiPassive)) _alarmUntil++;   // the give-up clock counts running only
         if (Alarm is not null && _world.Tick >= _alarmUntil)
         {
+            AlarmGaveUp++;
             EndAlarm();   // R-Alarm: too long, back to the job
             StartJob();
         }
@@ -644,7 +656,12 @@ public sealed class ScriptedBrain : IBrain
         if (Gun.Fire(self, target, _world.Tick) is not { } fire) return null;
         LeaveMelee();
         MovementIntent move;
-        if (distance > MeleeSwitch.RouteBeyond || !LineOfSight.Clear(world.Level, self, target))
+        var to = target.Ground - self.Ground;
+        var straight = new MovementIntent(to.LengthSquared() > 1e-6f ? Vector2.Normalize(to) : Vector2.Zero);
+        // The straight run needs ground ahead (the fight sweep: a gunman charged over the edge of a vat at her across it):
+        // where it has none it goes on by a route, as beyond the route distance, and stays on it until the charge stops.
+        _chargeDetour = _chargeDetour && _errand is not null || !GunAi.OnGround(self, new CombatIntent(straight), Melee.Ground!).Move.Moving && straight.Moving;
+        if (_chargeDetour || distance > MeleeSwitch.RouteBeyond || !LineOfSight.Clear(world.Level, self, target))
         {
             move = MovementIntent.None;
             if (_world.Tick >= _routeAt)
@@ -656,8 +673,7 @@ public sealed class ScriptedBrain : IBrain
         else
         {
             DropErrand();
-            var to = target.Ground - self.Ground;
-            move = new MovementIntent(to.LengthSquared() > 1e-6f ? Vector2.Normalize(to) : Vector2.Zero);
+            move = straight;
         }
         Activity = $"charge {name}";
         return fire with { Move = move };
@@ -675,7 +691,9 @@ public sealed class ScriptedBrain : IBrain
         if (Reactions.StanceOf(self.Controller) == Stance.Fallen) return FightHandToHand(world, self, target, name);
         if (Search.Item is { } item)
         {
-            if (item.Gone || !GunSearch.Usable(self, item.Weapon!) || _world.Tick - Search.Since > GunSearch.GiveUpTicks) EndGunRun();
+            bool late = _world.Tick - Search.Since > GunSearch.GiveUpTicks;
+            if (late && !item.Gone) GunTimedOut++;
+            if (item.Gone || !GunSearch.Usable(self, item.Weapon!) || late) EndGunRun();
             else if (self.PickingUp || Pickups.InReach(self, item))
             {
                 LeaveMelee();
@@ -686,7 +704,11 @@ public sealed class ScriptedBrain : IBrain
             else
             {
                 var move = GoTo(self, Pickups.HandlePoint(item), run: true, GunPath, GunArrive);
-                if (_arrived && !Pickups.InReach(self, item)) EndGunRun();   // a path error ended the errand
+                if (_arrived && !Pickups.InReach(self, item))
+                {
+                    GunNoRoute++;
+                    EndGunRun();   // a path error ended the errand
+                }
                 else
                 {
                     LeaveMelee();
@@ -700,6 +722,7 @@ public sealed class ScriptedBrain : IBrain
         {
             _world.Brains.Claim(found, self);
             Search.Take(found, _world.Tick);
+            GunRuns++;
             return NoGun(world, self, target, name);
         }
         switch (Ai.Profile.Combat.NoGun)
@@ -719,6 +742,7 @@ public sealed class ScriptedBrain : IBrain
         h.Add(_alarmRetryAt);
         h.Add(_switchAt);
         h.Add(_routeAt);
+        h.Add(_chargeDetour ? 1 : 0);
         h.Add(_switchTarget?.Id ?? -1);
         h.Add(_retreatFrom ?? new Vector3(float.NaN));
         h.Add(_retreatTo ?? new Vector3(float.NaN));
@@ -865,7 +889,8 @@ public sealed class ScriptedBrain : IBrain
                 _alarmRetryAt = _world.Tick + RouteRetryTicks;
                 return CombatIntent.None;
             }
-            _world.Brains.ReportPathError(Character, Current.Path, Current.Index);
+            _world.Brains.ReportPathError(Character, Current.Path, Current.Index, Current.Nav);
+            AlarmNoRoute++;
             EndAlarm();
             StartJob();
             Activity = Current?.Activity ?? "idle";
@@ -874,6 +899,7 @@ public sealed class ScriptedBrain : IBrain
         if (Current.Finished && Alarm is { } alarm)
         {
             // R-Alarm: arrived (or the point was skipped as stuck): use the console, then the job.
+            AlarmArrived++;
             EndAlarm();
             StartJob();
             _world.Consoles.Use(self, alarm);
@@ -926,7 +952,7 @@ public sealed class ScriptedBrain : IBrain
         var move = _errand.Step(_world, self);
         if (_errand.Nav is { State: NavMoveState.Failed } && !_errand.Finished)
         {
-            _world.Brains.ReportPathError(Character, _errand.Path, _errand.Index);
+            _world.Brains.ReportPathError(Character, _errand.Path, _errand.Index, _errand.Nav);
             _arrived = true;
             DropErrand();
             return MovementIntent.None;
@@ -985,7 +1011,7 @@ public sealed class ScriptedBrain : IBrain
         Activity = $"follow {name}";
         if (_lead.Nav is { State: NavMoveState.Failed } && !_lead.Finished)
         {
-            _world.Brains.ReportPathError(Character, _lead.Path, _lead.Index);
+            _world.Brains.ReportPathError(Character, _lead.Path, _lead.Index, _lead.Nav);
             DropLead();
             _leadRetry = _world.Tick + RouteRetryTicks;
             return CombatIntent.None;
@@ -1069,7 +1095,7 @@ public sealed class ScriptedBrain : IBrain
     private void Watch(PathFollower follower)
     {
         follower.Unstuck += (p, index) => _world.Brains.ReportUnstuck(Character, p, index);
-        follower.PathSkipped += (p, index) => _world.Brains.ReportPathError(Character, p, index);
+        follower.PathSkipped += (p, index) => _world.Brains.ReportPathError(Character, p, index, follower.Nav);
         follower.WallRun += () => _world.Brains.ReportWallRun(Character, follower.Activity);
     }
 }
@@ -1095,6 +1121,7 @@ public sealed class ScriptedBrains : ILevelSystem
     private readonly LevelWorld _world;
     private readonly List<string> _unsticks = new(), _pathErrors = new(), _wallRuns = new(), _friendlyFire = new();
     private readonly Dictionary<WorldItem, Fighter> _claims = new();
+    private readonly Dictionary<string, string> _pathErrorWhy = new(StringComparer.Ordinal);
     private readonly Dictionary<Fighter, (int Hits, int Damage)> _onPlayer = new();
     private readonly List<string> _gunStats = new();
 
@@ -1361,8 +1388,18 @@ public sealed class ScriptedBrains : ILevelSystem
         Report(_unsticks, $"unstick {character.Name} {path.Name} #{index}");
 
     /// <summary>The ruling "Path errors": a point skipped after four path errors, or a pursuit ended by one.</summary>
-    internal void ReportPathError(ScriptCharacter character, PatrolPath path, int index) =>
-        Report(_pathErrors, $"nopath {character.Name} {path.Name} #{index}");
+    internal void ReportPathError(ScriptCharacter character, PatrolPath path, int index, NavMover? nav = null)
+    {
+        string line = $"nopath {character.Name} {path.Name} #{index}";
+        var at = character.Fighter.Position;
+        if (nav is not null && !_pathErrorWhy.ContainsKey(line))
+            _pathErrorWhy[line] = string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"{nav.LastFailure} from {at.X:0},{at.Y:0},{at.Z:0} to {nav.Goal.X:0},{nav.Goal.Y:0},{nav.Goal.Z:0} tick {_world.Tick}");
+        Report(_pathErrors, line);
+    }
+
+    /// <summary>Why each <c>nopath</c> line first happened (the fight sweep's triage): the planner's failure, from where, to where.</summary>
+    public IReadOnlyDictionary<string, string> PathErrorWhy => _pathErrorWhy;
 
     /// <summary>The ruling "Wall runs": 60 ticks of moving into a wall without progress, once per point.</summary>
     internal void ReportWallRun(ScriptCharacter character, string activity) =>

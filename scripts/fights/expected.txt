@@ -1,0 +1,196 @@
+# Fight sweep expectations (scripts/fights-check.sh; findings in docs/formats/level-completion.md section 4).
+# limit SET LEVEL KIND N: at most N distinct facts of that kind over all the level's runs (no line: 0). Measured, then half as
+#   much again and two more: a small change to the simulation reshuffles who falls or stands blocked, a large rise is a regression.
+#   Triaged kinds: friendfire (a splash or a friend walking into a shot, the [L] rule), fall (living characters: mostly knocked
+#   back or strafing on a route), idle/silent (behind a friend in the line of fire; a slow gun's own cadence; no route to her),
+#   nopath (she is moved past doors the scripts have not opened), wallrun, needed-death (the scripts' own deaths and fodder;
+#   none loses the level), alarmnever/gunnever (doors shut by her skipping ahead), storyshot (level 9's intro AI).
+# shots SET LEVEL N: at least N shots from save point 0 (60 % of the measure): the guns still fire there.
+# stand SET LEVEL S: she stands at least S seconds at the hottest stop (a third of the measure, 1 to 5 s; which stop is hottest shifts).
+# anomaly SET LEVEL losing-death NAME by=WHO: a death that loses the level by an AI or a fall, allowed by name (none so far).
+limit vanilla 1 fall 5
+limit vanilla 1 needed-death 4
+limit vanilla 2 alarmnever 4
+limit vanilla 2 friendfire 4
+limit vanilla 2 needed-death 5
+limit vanilla 2 nopath 10
+limit vanilla 3 fall 4
+limit vanilla 3 friendfire 11
+limit vanilla 3 idle 5
+limit vanilla 3 needed-death 8
+limit vanilla 3 nopath 10
+limit vanilla 3 silent 4
+limit vanilla 3 wallrun 4
+limit vanilla 4 fall 4
+limit vanilla 4 friendfire 10
+limit vanilla 4 idle 4
+limit vanilla 4 needed-death 4
+limit vanilla 4 nopath 8
+limit vanilla 4 wallrun 5
+limit vanilla 6 fall 5
+limit vanilla 6 friendfire 10
+limit vanilla 6 nopath 16
+limit vanilla 6 wallrun 7
+limit vanilla 8 fall 4
+limit vanilla 8 friendfire 7
+limit vanilla 8 gunnever 4
+limit vanilla 8 idle 4
+limit vanilla 8 needed-death 25
+limit vanilla 8 nopath 17
+limit vanilla 9 fall 5
+limit vanilla 9 friendfire 11
+limit vanilla 9 idle 7
+limit vanilla 9 needed-death 5
+limit vanilla 9 nopath 5
+limit vanilla 9 storyshot 4
+limit vanilla 10 fall 10
+limit vanilla 10 friendfire 4
+limit vanilla 10 idle 4
+limit vanilla 10 needed-death 4
+limit vanilla 10 nopath 20
+limit vanilla 10 silent 4
+limit vanilla 11 friendfire 5
+limit vanilla 11 idle 8
+limit vanilla 11 nopath 5
+limit vanilla 11 wallrun 7
+limit vanilla 12 fall 4
+limit vanilla 12 friendfire 8
+limit vanilla 12 idle 4
+limit vanilla 12 needed-death 4
+limit vanilla 12 nopath 8
+limit vanilla 12 wallrun 4
+limit vanilla 13 nopath 7
+limit vanilla 14 fall 5
+limit vanilla 14 friendfire 11
+limit vanilla 14 idle 7
+limit vanilla 14 nopath 11
+limit vanilla 18 fall 5
+limit vanilla 18 friendfire 5
+limit vanilla 18 idle 7
+limit vanilla 18 nopath 4
+limit vanilla 18 silent 5
+limit vanilla 18 wallrun 4
+limit vanilla 19 friendfire 5
+limit vanilla 19 idle 8
+limit vanilla 19 nopath 5
+limit vanilla 19 silent 4
+limit ae 1 fall 5
+limit ae 1 needed-death 4
+limit ae 2 alarmnever 4
+limit ae 2 needed-death 5
+limit ae 2 nopath 10
+limit ae 3 fall 4
+limit ae 3 friendfire 11
+limit ae 3 idle 5
+limit ae 3 needed-death 8
+limit ae 3 nopath 10
+limit ae 3 silent 4
+limit ae 3 wallrun 4
+limit ae 4 fall 4
+limit ae 4 friendfire 10
+limit ae 4 idle 4
+limit ae 4 needed-death 4
+limit ae 4 nopath 8
+limit ae 4 wallrun 5
+limit ae 6 fall 5
+limit ae 6 friendfire 10
+limit ae 6 nopath 16
+limit ae 6 wallrun 7
+limit ae 8 fall 4
+limit ae 8 friendfire 7
+limit ae 8 gunnever 4
+limit ae 8 idle 4
+limit ae 8 needed-death 29
+limit ae 8 nopath 17
+limit ae 9 fall 5
+limit ae 9 friendfire 11
+limit ae 9 idle 7
+limit ae 9 needed-death 5
+limit ae 9 nopath 5
+limit ae 9 storyshot 4
+limit ae 10 fall 10
+limit ae 10 friendfire 4
+limit ae 10 idle 4
+limit ae 10 needed-death 4
+limit ae 10 nopath 20
+limit ae 10 silent 4
+limit ae 11 friendfire 5
+limit ae 11 idle 8
+limit ae 11 nopath 5
+limit ae 11 wallrun 7
+limit ae 12 friendfire 4
+limit ae 12 idle 7
+limit ae 12 nopath 7
+limit ae 12 silent 4
+limit ae 13 nopath 7
+limit ae 14 friendfire 14
+limit ae 14 idle 10
+limit ae 14 nopath 22
+limit ae 14 silent 5
+limit ae 18 fall 4
+limit ae 18 friendfire 5
+limit ae 18 idle 8
+limit ae 18 needed-death 4
+limit ae 18 nopath 5
+limit ae 18 silent 5
+limit ae 18 wallrun 5
+limit ae 19 friendfire 4
+limit ae 19 idle 8
+limit ae 19 nopath 5
+limit ae 19 silent 4
+shots vanilla 1 18
+shots vanilla 2 102
+shots vanilla 3 176
+shots vanilla 4 100
+shots vanilla 6 289
+shots vanilla 8 36
+shots vanilla 9 115
+shots vanilla 10 153
+shots vanilla 11 47
+shots vanilla 12 192
+shots vanilla 13 0
+shots vanilla 14 245
+shots vanilla 18 40
+shots vanilla 19 59
+shots ae 1 18
+shots ae 2 102
+shots ae 3 176
+shots ae 4 100
+shots ae 6 289
+shots ae 8 36
+shots ae 9 115
+shots ae 10 153
+shots ae 11 47
+shots ae 12 61
+shots ae 13 0
+shots ae 14 25
+shots ae 18 42
+shots ae 19 59
+stand vanilla 1 5.0
+stand vanilla 2 5.0
+stand vanilla 3 4.7
+stand vanilla 4 2.6
+stand vanilla 6 2.1
+stand vanilla 8 2.8
+stand vanilla 9 5.0
+stand vanilla 10 5.0
+stand vanilla 11 2.7
+stand vanilla 12 3.3
+stand vanilla 13 5.0
+stand vanilla 14 1.7
+stand vanilla 18 1.0
+stand vanilla 19 1.2
+stand ae 1 5.0
+stand ae 2 5.0
+stand ae 3 4.7
+stand ae 4 2.6
+stand ae 6 2.1
+stand ae 8 2.8
+stand ae 9 5.0
+stand ae 10 5.0
+stand ae 11 2.7
+stand ae 12 5.0
+stand ae 13 5.0
+stand ae 14 5.0
+stand ae 18 3.1
+stand ae 19 1.1
