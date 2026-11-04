@@ -229,11 +229,16 @@ internal static class ParticleEmitters
             EmitterLinkKind.Emitter when data.LinkTo.Emitter < p.Emitters.Count => p.Emitters[data.LinkTo.Emitter].LastEmitted,
             _ => null,
         };
-        if (link is { Alive: false }) link = null;
+        var gone = link is { Alive: false } ? link : null;
+        if (gone is not null) link = null;
         var child = w.Create(cls, position, ParticleMath.Frame(forward, up), velocity, cls.HasDamageOwner ? p.Owner : null,
             link, slot: false, parent: p, towards: target,
             tint: (data.Flags & EmitterFlags.InheritTint) != 0 ? p.Class.Tint.PeekColor(p) : null);
-        if (child is not null) s.LastEmitted = child;
+        if (child is not null)
+        {
+            s.LastEmitted = child;
+            child.BrokenLink = gone;   // R-BeamHold
+        }
         return child;
     }
 

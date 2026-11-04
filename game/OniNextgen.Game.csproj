@@ -7,7 +7,8 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <!-- No background GC: every hang seen under stress had background GC frames (a spin in background_sweep, its thread
-         stuck terminating). Costs a few 12-29 ms pauses a minute. Only exported builds read this: the godot-mono editor
+         stuck terminating). Costs a few longer pauses a minute (level 12's fight, release export: worst 32-35 ms against 8-22 ms) but
+         no more missed frames (18-80 frames over 16.7 ms against 31-249; total pause the same), load average 11-25. Only exported builds read this: the godot-mono editor
          binary starts .NET from GodotPlugins.runtimeconfig.json, so use DOTNET_gcConcurrent=0 to test it from the project. -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <!-- GodotPin pins Godot containers while they are disposed. -->

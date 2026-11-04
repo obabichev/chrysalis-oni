@@ -385,6 +385,7 @@ public sealed partial class Fighter
     private AnimationVarient _weaponVarient;
     private MoveAnimation? _reloadOverlay;
     private bool _reloadStarted, _reloadHeld, _pickUpHeld, _holsterHeld, _dropHeld, _hypoHeld, _heldEmpty, _tauntHeld;
+    private int _healthAtShoot;
     private int _hypoTimer;
     private WorldItem? _pickup;
     private MoveAnimation? _pickupAnimation, _holsterAnimation;
@@ -518,6 +519,8 @@ public sealed partial class Fighter
     /// </summary>
     internal void Shoot()
     {
+        bool hurt = Health < _healthAtShoot;
+        _healthAtShoot = Health;
         DropOnStart();
         if (!Alive) DropOnDeath();
         ServeActionFrames();
@@ -531,6 +534,7 @@ public sealed partial class Fighter
         if (Reloading && !Controller.OnFloor) InterruptReload();
         bool usable = CanUseWeapon();
         if (!usable) weapon.Interrupt();   // R-FireGate: a stun or hit cuts a burst or a warm-up at once
+        if (hurt && weapon.BeamOn) weapon.Interrupt();   // R-HeldBeam: any hit, even a shot's flinch R-FireGate lets through
         bool able = TriggerConnected(usable);
         Aim = Armed && AimPoint is { } point ? AnglesTo(point) : null;
         var input = able ? new WeaponInput(Intent.Fire, Intent.AltFire) : default;
@@ -538,11 +542,13 @@ public sealed partial class Fighter
         weapon.RecoilRaisesAim = player && (weapon.Class.Data.Flags & WeaponFlags.RecoilAffectsAiming) != 0;
         weapon.RecoilScale = player || weapon.Class.Data.FiringModes.Count == 0 ? 1
             : 1 - Math.Clamp(Setup.Shooter.SkillFor(weapon.Class.Data.FiringModes[0]).RecoilCompensation, 0, 1);   // R-Recoil: AI
+        weapon.HoldSustains = player && SustainedBeam.Applies(weapon.Class);
         LastFire = weapon.Step(input, Grip(), Armed && !player ? AimPoint : null, Inaccuracy);
         AimKick = weapon.RecoilRaisesAim ? weapon.RecoilKick : 0;
         if (LastFire.Shots > 0)
         {
-            Controller.StartOverlay(weapon.Class.Data.RecoilAnimation, OverlaySlot.Weapon);   // R-Recoil: restarts each shot
+            // R-Recoil: restarts each shot. R-HeldBeam: not for her beam, which leaves along the barrel (R-AimPoint) and would climb with it.
+            if (!(weapon.HoldSustains && LastFire.Mode == 0)) Controller.StartOverlay(weapon.Class.Data.RecoilAnimation, OverlaySlot.Weapon);
             EnterCombat();
         }
         if (able) OnEmptyMagazine(weapon);

@@ -392,6 +392,8 @@ Contrail/OrientedContrail display draws a ribbon from the particle to its link [
 **BrokenLink** (8 reached; usually FadeOut/Die). Children are otherwise independent: killing a parent does not kill
 its children [R-Orphans].
 
+**R-BeamHold (ours; drawing only).** A ribbon whose far end has just died (a link, or an emitter's last child, on a hit) still reaches where it died for 3 ticks (`ParticleWorld.RibbonHoldTicks`), one emission of the beam's 2.4 ticks and a bit. Close up, a `w12_ba2_p01` lives 3.4 ticks, and the far end fell back to the muzzle between one's hit and the next's birth: a flicker. It changes the drawing of every holder's ribbon, the AI's cannon and the stream projector too; nothing is simulated differently.
+
 **R-ContrailEmitter (playtest 4; inferred from the data).** All 51 classes flagged `IsContrailEmitter` link their first
 emitter's children in a chain (LinkTo 0) [D]; those that display a Contrail or OrientedContrail themselves (`w12_ba2_e02`,
 `w4_psm_e01`, `w4_psm_e04`, `w13_muro_p01`, the `env_*` sparks and arcs, ...) have no link of their own, so without a
@@ -747,3 +749,10 @@ PART object, ONLV ENVP element and OBOA object particle, plus `glass_shard`; lev
   sync under 1 ms but for single 8–16 ms frames, 76–120 FPS (windowed, machine load average 14–17, so only indicative). At 40 shots a second with
   a grenade in every five, 2900 particles made the physics tick take 50 ms and the frame rate spiral down; paused, the same scene drew at
   102 FPS, so the limit there is the particle step, not the decals.
+  Measured again on the release export (2026-11-04, M1 Max, headless, one tick a frame, load average 12-17 from a game being played, so
+  indicative; no GPU cost in these): at 30 shots a second about 1800 live particles, the tick 5-6 ms median, 11-15 ms at its worst each second;
+  at 90 a second about 2500-2900, 14-19 ms, up to 53 ms; the particle step is nearly the whole tick. Timed by class at 30 a second:
+  `w11_ba1_f03`, the grenade's 75 shrapnel, 3.7-4.4 ms of it, about 50 microseconds each and 40 KB a tick; 420 force field particles
+  0.23 ms. Shrapnel collides with walls every tick, so that is most likely the cost of a ray through Godot's physics (`GodotCollisionWorld.Cast`; inferred, the ray was not timed alone); bullets
+  mostly hit within a few ticks. Asking the world for its space state once did not change it. The view's frame (sorting and frames included)
+  0.7-1 ms. A firefight stays far below this: 476 shots in the busiest fight sweep run, 11 minutes of game time.

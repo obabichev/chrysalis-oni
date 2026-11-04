@@ -60,6 +60,12 @@ public sealed partial class Particle
     /// </summary>
     public Vector3 Offset { get; internal set; }
 
+    /// <summary>R-BeamHold: the world tick the particle died (only meaningful once it is not <see cref="Alive"/>).</summary>
+    public long DiedTick { get; internal set; }
+
+    /// <summary>R-BeamHold: the link this particle lost, whose last place its ribbon still reaches for a moment.</summary>
+    public Particle? BrokenLink { get; internal set; }
+
     /// <summary>The ambient sound the particle plays (AmbientSound; null: none); it stops with EndAmbientSound or the particle.</summary>
     public string? Ambient { get; internal set; }
 

@@ -235,6 +235,7 @@ public sealed partial class ParticleWorld
         }
         StopAmbient(particle);
         particle.Alive = false;
+        particle.DiedTick = Ticks;
         _live--;
         if (!_stepping)
         {
@@ -263,7 +264,7 @@ public sealed partial class ParticleWorld
         float yScale = (c.Data.Flags1 & ParticleFlags1.UseSeparateYScale) != 0 ? c.YScale.Peek(p) : scale;
         float alpha = c.Alpha.Peek(p);
         if (p.Fading && p.FadeTicks > 0) alpha *= Math.Clamp(p.LifeLeft / p.FadeTicks, 0, 1);
-        var link = p.Link is { Alive: true } l ? l.Position + l.Offset : EmittedLink(p);
+        var link = p.Link is { Alive: true } l ? l.Position + l.Offset : Held(p.Link ?? p.BrokenLink) ?? EmittedLink(p);
         return new ParticleLook(p.Position + p.Offset, p.Orientation, p.Velocity, c.Display, c.Data.TexGeom, scale, yScale,
             c.Rotation.Peek(p), alpha, c.Tint.PeekColor(p), c.XOffset.Peek(p), c.XShorten.Peek(p), link);
     }
@@ -286,14 +287,24 @@ public sealed partial class ParticleWorld
     /// particle its first emitter last emitted, while that emitter is on: the chain its children form then starts at it (the
     /// wave motion cannon's muzzle, the stream projector's).
     /// </summary>
-    private static Vector3? EmittedLink(Particle p)
+    private Vector3? EmittedLink(Particle p)
     {
         var c = p.Class;
         if ((c.Data.Flags2 & ParticleFlags2.IsContrailEmitter) == 0 || c.Display is not (ParticleDisplayType.Contrail or ParticleDisplayType.OrientedContrail)
-            || p.Emitters.Count == 0 || p.Emitters[0] is not { On: true, LastEmitted: { Alive: true } last })
+            || p.Emitters.Count == 0 || p.Emitters[0] is not { On: true, LastEmitted: { } last })
             return null;
-        return last.Position + last.Offset;
+        return last.Alive ? last.Position + last.Offset : Held(last);
     }
+
+    /// <summary>
+    /// R-BeamHold (ours; particles.md §5.3): a ribbon's far end that has just died, by a hit on a target or a wall, stays where it
+    /// died for this many ticks: long enough for the wave motion cannon's next particle (2.4 ticks), so a beam
+    /// on a near target does not go out between one's hit and the next's birth. Drawing only.
+    /// </summary>
+    public const int RibbonHoldTicks = 3;
+
+    private Vector3? Held(Particle? end) =>
+        end is { Alive: false } && Ticks - end.DiedTick <= RibbonHoldTicks ? end.Position + end.Offset : null;
 
     /// <summary>
     /// How an impact decal looks: half its rectangle's side (Scale) and its alpha, each fixed per decal inside the class's
@@ -363,6 +374,7 @@ public sealed partial class ParticleWorld
         p.Age++;
         if (p.Link is { Alive: false })
         {
+            p.BrokenLink = p.Link;
             p.Link = null;
             Send(p, ParticleEvent.BrokenLink);
             if (!p.Alive) return;
