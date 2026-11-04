@@ -8,7 +8,7 @@ namespace OniNextgen.Scripting;
 /// skips that call; any other run-time error ends its task only. Kept tasks sit in slots that <see cref="Step"/> visits
 /// once per game tick in ascending order (R-BslTask, R-BslSleep, R-BslStall, R-BslFork, R-BslEvents).
 /// </summary>
-public sealed class ScriptEngine(CommandRegistry commands, EngineVariables variables, IScriptLog log)
+public sealed partial class ScriptEngine(CommandRegistry commands, EngineVariables variables, IScriptLog log)
 {
     /// <summary>Frames per task (R-BslTask; the original allowed 6, the data needs 5).</summary>
     public const int MaxCallDepth = 16;
@@ -124,6 +124,7 @@ public sealed class ScriptEngine(CommandRegistry commands, EngineVariables varia
             var error = parsed.Diagnostics.First(d => d.Severity == BslSeverity.Error);
             return (false, error.Message);
         }
+        _consoleLines[parsed.File.Functions[0]] = line;
         var task = StartTask(parsed.File.Functions[0], Array.Empty<BslValue>(), EnginePos, "console", caller: null);
         return task?.State == ScriptTaskState.Failed ? (false, task.Error) : (true, null);
     }
@@ -301,7 +302,7 @@ public sealed class ScriptEngine(CommandRegistry commands, EngineVariables varia
     }
 
     /// <summary><c>schedule f(args) at N</c> / <c>repeat K every N</c> (bsl.md §5.4; unused by the data).</summary>
-    private sealed class ScheduledCall(FunctionDef function, IReadOnlyList<BslValue> args, int nextTick, int remaining, int every)
+    internal sealed class ScheduledCall(FunctionDef function, IReadOnlyList<BslValue> args, int nextTick, int remaining, int every)
     {
         public FunctionDef Function { get; } = function;
         public IReadOnlyList<BslValue> Args { get; } = args;
@@ -445,8 +446,9 @@ public sealed class ScriptEngine(CommandRegistry commands, EngineVariables varia
             case IfStmt i:
             {
                 // R-BslBranches: only the taken branch runs.
-                var branch = Truth(Eval(task, frame, i.Condition), i.Pos) ? i.Then : i.Else;
-                if (branch is not null) frame.Blocks.Add(new Cursor(branch is BlockStmt bb ? bb.Body : new[] { branch }));
+                bool truth = Truth(Eval(task, frame, i.Condition), i.Pos);
+                var branch = truth ? i.Then : i.Else;
+                if (branch is not null) frame.Blocks.Add(new Cursor(branch is BlockStmt bb ? bb.Body : new[] { branch }) { Otherwise = !truth });
                 return false;
             }
             case ExprStmt { Expr: Call call }:

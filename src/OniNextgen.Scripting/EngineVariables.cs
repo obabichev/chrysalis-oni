@@ -56,4 +56,26 @@ public sealed class EngineVariables
     public BslValue this[string name] => _variables[name].Value;
 
     public IReadOnlyCollection<string> Names => _variables.Keys;
+
+    /// <summary>
+    /// The values, in ordinal name order (mid-level saves): loading overwrites a defined variable's value and read-only
+    /// flag directly and never raises <see cref="Changed"/>, whose targets (the fog, the flags) are saved by their owners.
+    /// </summary>
+    public void VisitState(IScriptStateVisitor v)
+    {
+        int count = v.Count(_variables.Count);
+        var names = v.Loading ? null : _variables.Keys.Order(StringComparer.Ordinal).ToArray();
+        for (int i = 0; i < count; i++)
+        {
+            string name = v.Str(names?[i]) ?? throw new SnapshotException("a null variable name");
+            var current = v.Loading ? default : _variables[name];
+            var value = v.Bsl(current.Value);
+            bool readOnly = v.Bool(current.ReadOnly);
+            if (v.Loading)
+            {
+                if (!_variables.ContainsKey(name)) throw new SnapshotException($"no engine variable '{name}'");
+                _variables[name] = (value, readOnly);
+            }
+        }
+    }
 }
