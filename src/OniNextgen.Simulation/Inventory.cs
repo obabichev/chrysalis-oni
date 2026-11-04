@@ -22,7 +22,7 @@ public sealed class Inventory
     public int Cells { get; set; }
     public int Hypos { get; set; }
 
-    /// <summary>What is left of her force shield, 0 to <see cref="FullShield"/> (R-Shield); it wears off taking damage.</summary>
+    /// <summary>What is left of her force shield, 0 to <see cref="FullShield"/> (R-Shield); it wears off taking shots.</summary>
     public int Shields { get; set; }
 
     /// <summary>Ticks left of her phase cloak (R-Cloak): <see cref="FullCloak"/> when taken; a CHAR or a script may give more.</summary>

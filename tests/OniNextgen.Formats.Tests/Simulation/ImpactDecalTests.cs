@@ -270,6 +270,29 @@ public class ImpactDecalTests
         foreach (var p in many) flares.Visibility(p, p.Position, Vector3.Zero, 1);
         Assert.All(many, p => Assert.True(p.FlareTested));
     }
+
+    /// <summary>Level 3 has 390 flares, 297 in front of an eye in its top room: the ones late in the list must get their turn too.</summary>
+    [Fact]
+    public void However_many_flares_are_in_front_the_cap_starves_none_and_they_keep_being_retested()
+    {
+        var world = FlareWorld(0, 0, 0, out var level);
+        var flares = new LensFlares(level);
+        var many = Enumerable.Range(0, LensFlares.MaxTestsPerFrame * LensFlares.TestInterval * 3).Select(i => world.Spawn("flare", new Vector3(i, 10, 10))).ToList();
+        for (int frame = 0; frame < LensFlares.TestInterval * 3 + 2; frame++)
+        {
+            flares.BeginFrame();
+            foreach (var p in many) flares.Visibility(p, p.Position, Vector3.Zero, 1);
+            Assert.True(flares.Tests <= LensFlares.MaxTestsPerFrame);
+        }
+        Assert.All(many, p => Assert.True(p.FlareTested));
+        var next = many.Select(p => p.FlareNextTest).ToList();
+        for (int frame = 0; frame < LensFlares.TestInterval * 3 + 2; frame++)
+        {
+            flares.BeginFrame();
+            foreach (var p in many) flares.Visibility(p, p.Position, Vector3.Zero, 1);
+        }
+        Assert.All(many.Zip(next), pair => Assert.True(pair.First.FlareNextTest > pair.Second));
+    }
 }
 
 /// <summary>R-MotionBlur (animations.md).</summary>

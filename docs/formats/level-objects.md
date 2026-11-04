@@ -183,6 +183,9 @@ quads (6 per single panel, 12 per double door, textures `_DOOR _WH_1SIDE`…), L
 - **No lock indicator.** Nothing in the door code shows the lock state. The red/green lights are environment particles
   that the **scripts** switch (`particle lock1_locklight01 do start` right after `door_unlock 15/16` in L1's
   `unlock1`) — §5.2.
+  They are lens flares, so they also need their sight test to show (particles.md R-Flare). Level 3's top door (door 4,
+  `lock4a/b/c`, three lights a side, one per floor's console; `unlock_roof` opens it when `door_counter` reaches 0) and
+  its passage door (door 48, `lock69a/b/c`) are the many-lights doors of that level; levels 6, 11 and 14 have the same pattern (`lock5a/b/c`).
 
 ### 2.7 Script commands [L, B]
 

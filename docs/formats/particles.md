@@ -481,8 +481,7 @@ toward the particle, stopping LensFlareDistance units short (inferred: the wiki 
 this lets a flare sit inside its lamp). Visibility moves over LensFlareFadeIn/OutFrames, 0 at once; a new flare starts seen or
 hidden, without a fade in. Camera-facing flares (101 of 122) are drawn without the depth test, since the ray decides
 (inferred; the surfaces around a lamp no longer cut its glow); flares fixed in space (rotating beacon beams) keep it, or they
-would show through walls. Cost: one ray per flare every 4 frames, none behind the eye, at most 32 a frame, the leftovers first
-next frame. Level 1 has 234 `env_lensflare11d`.
+would show through walls. Cost: one ray per flare every 4 frames, none behind the eye, at most 32 a frame. With more than 128 flares in front of the eye, each waits proportionally longer (flares in front / 32 frames), so the cap starves none. Before this rule the flares early in the list took the whole budget and the rest were never tested and stayed hidden: from level 3's top room, 297 of its 390 flares in front, the lock lights above its door did not show (playtest: "only one green light"). Most levels have over 128 flares, so most could lose lock lights from some views. Level 1 has 234 `env_lensflare11d`.
 
 Other appearance bits reached: Invisible 37 (emitter shells: never draw), UseSeparateYScale 17, IsContrailEmitter 11, FadeOutOnEdge 7, ScaleToVelocity 6 [D]. All
 TexGeom names exist as `TXMP`/`M3GM` except `w4_psm_e02` ("case", missing; it is a shell anyway) and the

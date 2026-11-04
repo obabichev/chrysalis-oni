@@ -5,6 +5,7 @@ using OniNextgen.Formats.Templates;
 using OniNextgen.Formats.Tests.Support;
 using OniNextgen.Scripting;
 using OniNextgen.Simulation;
+using OniNextgen.Simulation.Presentation;
 using Xunit.Abstractions;
 
 namespace OniNextgen.Formats.Tests.RealDataTests;
@@ -75,6 +76,40 @@ public class DoorRealDataTests(ITestOutputHelper output)
             world.Step();
             Assert.All(lock1, p => Assert.Equal(Red, p.Live!.Color("color") | 0xFF000000));
             output.WriteLine($"{set}: {lights.Count} lock lights red at the start");
+        }
+    }
+
+    /// <summary>
+    /// Playtest ("only one green light works above the door"): level 3's top door has three lights a side, one per floor's
+    /// console. The lights are lens flares, so they show only once the sight test has seen them; every flare the eye can
+    /// face must get its turn however many are in front of it (R-Flare).
+    /// </summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Every_lock_light_above_level_3s_top_door_gets_its_sight_test_from_either_side()
+    {
+        foreach (var (set, world) in Worlds(3, scripts: false))
+        {
+            world.Start();
+            foreach (var tag in new[] { "lock4a", "lock4b", "lock4c" }) world.EnvironmentParticles.Send(tag + "_locklight01", "do", "start");
+            world.Step();
+            world.Step();
+            var lights = world.EnvironmentParticles.All.Where(p => p.Tag.StartsWith("lock4")).Select(p => p.Live!).ToList();
+            Assert.Equal(6, lights.Count);
+            var flares = world.Combat.Particles.Particles.Where(p => p.Alive && !p.Hidden && p.Class.IsLensFlare).ToList();
+            foreach (var eye in new[] { new Vector3(130, 170, -341), new Vector3(190, 170, -341), new Vector3(150, 170, -300), new Vector3(170, 170, -380) })
+            {
+                var side = lights.Where(l => (l.Position.X < 160) == (eye.X < 160)).ToList();
+                var forward = Vector3.Normalize(new Vector3(160, 191, -341) - eye);
+                var sight = new LensFlares(BoxCollisionWorld.Flat(-1000));
+                foreach (var p in flares) (p.FlareTested, p.FlareNextTest) = (false, 0);
+                foreach (var _ in Enumerable.Range(0, 300))
+                {
+                    sight.BeginFrame();
+                    foreach (var p in flares) sight.Visibility(p, p.Position, eye, 1, forward);
+                }
+                output.WriteLine($"{set} eye {eye}: {flares.Count} flares, {flares.Count(p => Vector3.Dot(p.Position - eye, forward) >= 0)} in front, door lights seen {side.Count(l => l.FlareTested)} of {side.Count}");
+                Assert.All(side, l => Assert.True(l.FlareTested));
+            }
         }
     }
 

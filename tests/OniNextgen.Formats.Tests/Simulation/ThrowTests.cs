@@ -51,6 +51,19 @@ public class ThrowTests
         Assert.Equal(200, k.Health);
     }
 
+    /// <summary>R-Shield: the force shield stops weapons only; a throw goes straight to health.</summary>
+    [Fact]
+    public void A_force_shield_takes_nothing_of_a_throw()
+    {
+        var (d, k, v) = Grab(10);
+        v.Inventory.Shields = 100;
+        var damage = new List<HitEvent>();
+        d.Run(200, w => damage.AddRange(w.Hits.Where(h => h.Outcome == HitOutcome.Thrown)));
+        Assert.Equal(20, Assert.Single(damage).Damage);
+        Assert.Equal((180, 100), (v.Health, v.Inventory.Shields));
+        Assert.Equal(int.MinValue, v.ShieldHitAt);
+    }
+
     [Fact]
     public void A_victim_killed_by_the_throw_damage_finishes_the_throw_and_stays_down()
     {
