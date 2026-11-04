@@ -29,6 +29,7 @@ public sealed class CharacterController
     private bool _sprintLatched;
     private bool _carryMomentum;
     private bool _jetpack;
+    private float? _freeFace;
 
     /// <summary>The original's air-frame counter on the first tick the hold-lift is checked (movement.md "Jump height").</summary>
     private const int JetpackCounterStart = 2;
@@ -208,6 +209,7 @@ public sealed class CharacterController
         PreviousFacing = Facing;
         if (ScriptLockLeft > 0 && --ScriptLockLeft == 0) EndScriptLock();
         if (ScriptLocked) intent = MovementIntent.None;
+        _freeFace = intent is { FreeMove: true, Face: { } free } ? MathF.Atan2(free.X, free.Y) : null;
         ReadInput(intent);
         if (!Driven) TakeOffIfReady();
         ChooseAnimation(WantedType(intent));
@@ -327,6 +329,18 @@ public sealed class CharacterController
     public void ReleaseAtomicAt(int frame) => _atomicRelease = frame;
 
     public void SetFacing(float radians) => Facing = Wrap(radians);
+
+    /// <summary>
+    /// <see cref="FightMovement"/>: turns her at once and keeps the speed being blended from going the same way in the
+    /// world, so an attack started after running elsewhere does not lurch the wrong way while it blends in.
+    /// </summary>
+    public void SnapFacing(float radians)
+    {
+        var world = Rotate(_lastVelocity);
+        Facing = Wrap(radians);
+        float sin = MathF.Sin(Facing), cos = MathF.Cos(Facing);
+        _lastVelocity = new Vector2(world.X * cos - world.Y * sin, world.X * sin + world.Y * cos);
+    }
 
     /// <summary>
     /// <c>chr_teleport</c>: the feet go to <paramref name="position"/> at once (no render interpolation, facing kept,
@@ -450,7 +464,8 @@ public sealed class CharacterController
     /// A wanted type. Passive requests (nothing pressed: Stand, the crouch idle, Fly) only choose what follows an animation
     /// that has ended; active ones may interrupt (R-Passive).
     /// </summary>
-    private readonly record struct Request(AnimationType Type, bool Passive = false)
+    /// <remarks><paramref name="From"/>: looked up from that state, through an atomic range. <paramref name="SnapToFace"/>: starts facing the camera heading.</remarks>
+    private readonly record struct Request(AnimationType Type, bool Passive = false, AnimationState? From = null, bool SnapToFace = false)
     {
         public static implicit operator Request(AnimationType type) => new(type);
     }
@@ -463,13 +478,22 @@ public sealed class CharacterController
         bool crouchPressed = _crouchBuffer > 0;
         if (!OnFloor)
         {
-            if (crouchPressed) return T.Flip;   // the jump flip (movement.md §1.2, throws-and-inputs.md §6): only from Falling*
+            if (crouchPressed)   // the jump flip (movement.md §1.2, throws-and-inputs.md §6): only from Falling*
+            {
+                if (_freeFace is not { } air) return T.Flip;
+                var flipFrom = FightMovement.StanceState(State, MoveDirections.Of(Momentum, air));
+                return flipFrom == State ? T.Flip : new Request(T.Flip, From: flipFrom, SnapToFace: true);
+            }
             return VerticalVelocity < 0 && ApexY - Position.Y > Settings.Air.SafeFallHeight
                 ? T.FallingFlail
                 : new Request(T.Fly, Passive: true);
         }
         if (HoldTicks > 0) return new Request(HoldType, Passive: true);
-        if (intent.Face is not null && FacingType(intent, jump, crouchPressed) is { } facing) return facing;
+        if (_freeFace is not null && move)
+        {
+            if (FreeMoveType(intent, jump, crouchPressed) is { } free) return free;
+        }
+        else if (intent.Face is not null && FacingType(intent, jump, crouchPressed) is { } facing) return facing;
         switch (Group(State))
         {
             case StateGroup.Standing:
@@ -612,6 +636,30 @@ public sealed class CharacterController
     }
 
     /// <summary>
+    /// <see cref="FightMovement"/>: moving in the fight stance is the milestone 3 movement (null) with Oni's stance moves
+    /// on top: crouch pressed with a direction from standing or in the first step is the roll, back cartwheel or side
+    /// escape toward that direction from the camera heading (forward in the first step is the ordinary roll), and the
+    /// back run and sidestep that a back or side attack ended in go straight into the run.
+    /// </summary>
+    private Request? FreeMoveType(MovementIntent intent, bool jump, bool crouchPressed)
+    {
+        var dir = MoveDirections.Of(intent.Direction, _freeFace!.Value);
+        switch (Group(State))
+        {
+            case StateGroup.Standing when !jump && crouchPressed:
+                return new Request(Escape(dir), SnapToFace: true);
+            case StateGroup.RunStart when !jump && crouchPressed && dir != MoveDirection.Forward:
+                return new Request(Escape(dir), From: S.Standing, SnapToFace: true);
+            case StateGroup.RunningBack:
+                return jump ? T.JumpBackward : T.RunStart;
+            case StateGroup.Sidestepping:
+                return jump ? T.Jump : T.Run;
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
     /// Lying down (throws-and-inputs.md §2.5): a direction relative to the facing gets up that way (forward = Run, back
     /// = RunBackwards, sides = the standing turns; with crouch held, forward and back get up crouched); nothing: lie still.
     /// </summary>
@@ -680,7 +728,9 @@ public sealed class CharacterController
         if (Frame >= Animation.FrameCount)
         {
             var settle = SettleType(State);
-            var next = Moves.Choose(State, wanted.Type, Varient, _random) ?? IgnoringState(wanted.Type)
+            var asked = Moves.Choose(wanted.From ?? State, wanted.Type, Varient, _random);
+            if (asked is not null && wanted.SnapToFace) SnapFacing(_freeFace!.Value);
+            var next = asked ?? IgnoringState(wanted.Type)
                        ?? Moves.Choose(State, settle, Varient, _random) ?? IgnoringState(settle);
             Start(next ?? new MoveChoice(Animation, null, false));
             return;
@@ -695,8 +745,10 @@ public sealed class CharacterController
             return;
         }
         if (wanted.Passive || wanted.Type == Animation.Type) return;
-        var candidate = Moves.Choose(State, wanted.Type, Varient, _random);
-        if (candidate is not null && (!AtomicNow || candidate.ReplaceAtomic)) Start(candidate);
+        var candidate = Moves.Choose(wanted.From ?? State, wanted.Type, Varient, _random);
+        if (candidate is null || !(!AtomicNow || candidate.ReplaceAtomic || wanted.From is not null)) return;
+        if (wanted.SnapToFace) SnapFacing(_freeFace!.Value);
+        Start(candidate);
     }
 
     /// <summary>R-Hole-Type: only the settle types fall back to an entry of the type from another state.</summary>
@@ -771,10 +823,11 @@ public sealed class CharacterController
     private void Turn(MovementIntent intent)
     {
         if (HoldTicks > 0) return;
-        if (intent.Face is { } face)
+        if (intent.Face is { } face && !(intent.FreeMove && intent.Moving))
         {
             // R-FaceTurn: with a facing she turns toward it in every idle, locomotion or block animation, moving or not.
             if (!OnFloor || !FaceSteers(Animation)) return;
+            if (intent.FreeMove && Animation.Type is T.RunStop or T.OneStepStop or T.WalkStop) return;   // the stop runs out as out of the stance
             float faceRate = Radians(Settings.FaceTurnRate);
             Facing = Wrap(Facing + Math.Clamp(AngleTo(face), -faceRate, faceRate));
             return;

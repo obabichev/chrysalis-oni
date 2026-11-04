@@ -9,9 +9,11 @@ namespace OniNextgen.Simulation;
 /// she then backs away and sidesteps with Oni's own back-run and sidestep animations instead of turning toward the
 /// move. Null: she turns toward where she moves (milestone 3). <see cref="MouseTurn"/>: standing with no direction, she
 /// turns toward <see cref="Face"/> with the standing-turn animations, as Oni's mouse turned her (R-MouseTurn).
+/// <see cref="FreeMove"/> (<see cref="FightMovement"/>, the player's unarmed fight stance): while a direction is held
+/// she moves as if there were no <see cref="Face"/>; attacks and crouch escapes still count from it and snap to it.
 /// </summary>
 public readonly record struct MovementIntent(Vector2 Direction, bool Walk = false, bool Sprint = false, bool Jump = false,
-    bool Crouch = false, Vector2? Face = null, bool MouseTurn = false)
+    bool Crouch = false, Vector2? Face = null, bool MouseTurn = false, bool FreeMove = false)
 {
     public static readonly MovementIntent None = default;
 

@@ -34,13 +34,17 @@ public readonly record struct PlayerInput(float Forward, float Right, float Came
 /// taken), and for as long as a weapon is drawn. Left mouse fires a drawn weapon and punches otherwise; F always
 /// punches (R-ArmedMelee); the weapon aims where the camera's centre ray first meets the level or a character (R-AimPoint).
 /// Q (swap) picks up the item in reach, else holsters or draws the weapon; E drops it (R-Pickup, R-Holster, R-Drop).
-/// Her <see cref="SemiAutomatic"/> weapons fire once per press (R-SemiAuto).
+/// Her <see cref="SemiAutomatic"/> weapons fire once per press (R-SemiAuto). <see cref="FightMovement"/>: in the unarmed
+/// stance she moves as outside it, facing the camera heading again when she stands and for every attack.
 /// </summary>
 public sealed class PlayerBrain : IBrain
 {
     private int _stanceUntil = int.MinValue;
     private bool _swapHeld, _fireHeld, _fireBuffered;
     private int _fireBlocked;
+
+    /// <summary><see cref="FightMovement.Enabled"/>, for this brain (the tests compare both).</summary>
+    public bool MoveFreelyInFight { get; set; } = FightMovement.Enabled;
 
     /// <summary>The controls of the next tick (the host sets them before each world step).</summary>
     public PlayerInput Input { get; set; }
@@ -91,7 +95,9 @@ public sealed class PlayerBrain : IBrain
         bool holster = swap && !pickUp && self.Weapon is not null;
         var direction = MovementIntent.FromCamera(i.Forward, i.Right, i.CameraYaw);
         Vector2? face = InStance || i.FaceCamera || i.MouseTurn ? MovementIntent.FromCamera(1, 0, i.CameraYaw) : null;
-        return new CombatIntent(new MovementIntent(direction, i.Walk, i.Sprint, i.Jump, i.Crouch, face, i.MouseTurn), punch, i.Kick,
+        // A drawn weapon keeps aiming along the camera, and films and locked keys turn her themselves.
+        bool freeMove = MoveFreelyInFight && InStance && !armed && !i.FaceCamera && !i.MouseTurn;
+        return new CombatIntent(new MovementIntent(direction, i.Walk, i.Sprint, i.Jump, i.Crouch, face, i.MouseTurn, freeMove), punch, i.Kick,
             Guard: i.Block, Fire: fire, AltFire: armed && i.AltFire, Reload: i.Reload, PickUp: pickUp, Holster: holster,
             Drop: i.DropWeapon, AimPoint: aimPoint, Use: i.Use, Hypo: i.Hypo);
     }

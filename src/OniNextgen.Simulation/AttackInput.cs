@@ -91,6 +91,10 @@ public sealed class AttackControl
     private int _attackTransitions = -1, _attackStart;
     private int _pauseUntil;
     private Vector2? _face;
+    private bool _freeMove;
+    private MoveDirection _heldDirection;
+    private AnimationState _stepState;
+    private int _stepTick = int.MinValue / 2;
 
     internal AttackControl(Fighter fighter) => _fighter = fighter;
 
@@ -123,9 +127,57 @@ public sealed class AttackControl
     internal void Update(CombatIntent intent, MovementIntent move)
     {
         _face = move.Face is { } f && f.LengthSquared() > 1e-8f ? f : null;
+        _freeMove = move.FreeMove && _face is not null;
+        TrackFirstStep(move);
         ReadPresses(intent, move);
         EndAttack();
         Serve();
+    }
+
+    /// <summary>
+    /// <see cref="FightMovement"/>: she no longer plays Oni's first back step or sidestep, so what forward + kick needs of
+    /// it (the Willow and Twister kicks) is remembered: the direction was pressed from standing, and how long ago.
+    /// </summary>
+    private void TrackFirstStep(MovementIntent move)
+    {
+        var held = _freeMove ? MoveDirections.Of(move.Direction, MathF.Atan2(_face!.Value.X, _face.Value.Y)) : MoveDirection.None;
+        if (held != _heldDirection && held is MoveDirection.Back or MoveDirection.Left or MoveDirection.Right
+            && CharacterController.Group(C.State) is G.Standing or G.RunStart)
+        {
+            _stepState = held switch
+            {
+                MoveDirection.Back => S.RunBackStart,
+                MoveDirection.Left => S.SidestepLeftStart,
+                _ => S.SidestepRightStart,
+            };
+            _stepTick = Tick;
+        }
+        _heldDirection = held;
+    }
+
+    /// <summary>The first step she would still be taking, or null: its length is that of Oni's own (R-DirFirst).</summary>
+    private AnimationState? FirstStep()
+    {
+        var type = _stepState switch
+        {
+            S.RunBackStart => T.RunBackwardsStart,
+            S.SidestepLeftStart => T.RunSidestepLeftStart,
+            _ => T.RunSidestepRightStart,
+        };
+        return C.Moves.Candidates(S.Standing, type, C.Varient) is { Count: > 0 } step && Tick - _stepTick <= step[0].Animation.FrameCount
+            ? _stepState : null;
+    }
+
+    /// <summary>The lookup state a press asks from: <see cref="CharacterController.State"/>, or in free movement the stance state it stands for.</summary>
+    private AnimationState StateFor(AttackPress p)
+    {
+        if (!_freeMove) return C.State;
+        if (p is { Kick: true, Direction: MoveDirection.Forward } && !C.Animation.IsAttack
+            && CharacterController.Group(C.State) is G.Standing or G.RunStart && FirstStep() is { } step)
+            return step;
+        float heading = MathF.Atan2(_face!.Value.X, _face.Value.Y);
+        // In the air what counts is where she flies, as the jump she would have made does in the stance.
+        return FightMovement.StanceState(C.State, C.OnFloor ? p.Direction : MoveDirections.Of(C.Momentum, heading));
     }
 
     private void ReadPresses(CombatIntent intent, MovementIntent move)
@@ -169,23 +221,45 @@ public sealed class AttackControl
         }
         var (from, blend) = (default(AnimationState?), default(int?));
         if (IsLink(type)) blend = Settings.LinkBlend;
+        var state = StateFor(p);
         // R-Throw: forward + punch/kick standing (or in the first run step), or punch/kick while running, throws when it can.
         bool standingThrow = type is AnimationType.PunchForward or AnimationType.KickForward
-                             && C.State is AnimationState.Standing or AnimationState.RunStart;
+                             && state is AnimationState.Standing or AnimationState.RunStart;
         bool runningThrow = type is AnimationType.RunPunch or AnimationType.RunKick;
-        if ((standingThrow || runningThrow) && Throws.TryThrow(_fighter, p.Kick, runningThrow))
+        float wasFacing = C.Facing;
+        void FaceHeading()   // FightMovement: she may be running elsewhere; every attack starts from the camera heading.
         {
-            Pending = null;
-            return;
+            if (_freeMove) C.SnapFacing(MathF.Atan2(_face!.Value.X, _face.Value.Y));
         }
+        // A victim she is running at, or one ahead of the camera.
+        if (standingThrow || runningThrow)
+        {
+            bool thrown = Throws.TryThrow(_fighter, p.Kick, runningThrow);
+            if (!thrown && _freeMove)
+            {
+                FaceHeading();
+                thrown = Throws.TryThrow(_fighter, p.Kick, runningThrow);
+            }
+            if (thrown)
+            {
+                Pending = null;
+                return;
+            }
+        }
+        FaceHeading();
         bool crouchTiming = p.Tick - _crouchPressTick <= Settings.CrouchTimingTicks && type is AnimationType.PunchLow or AnimationType.KickLow;
         if (crouchTiming) from = AnimationState.Standing;   // R-CrouchTiming: served as standing with crouch held
-        var started = C.TryStart(type, from, blend: blend);
-        if (started is null && from is null && UsesDirFirst(C.State) && C.Moves.Candidates(C.State, type, C.Varient).Count == 0
+        else if (state != C.State) from = state;
+        // The first step she is not playing: replaced at once by the kick it leads to (not an attack: StateFor).
+        bool firstStepKick = from is AnimationState.RunBackStart or AnimationState.SidestepLeftStart or AnimationState.SidestepRightStart
+                             && type == T.KickForward;
+        var started = C.TryStart(type, from, force: firstStepKick, blend: firstStepKick ? Settings.DirFirstBlend : blend);
+        if (started is null && !crouchTiming && UsesDirFirst(state) && C.Moves.Candidates(state, type, C.Varient).Count == 0
             && C.Moves.Candidates(AnimationState.Standing, type, C.Varient).Count > 0)
             started = C.TryStart(type, AnimationState.Standing, force: true, blend: Settings.DirFirstBlend);   // R-DirFirst
         if (started is null)
         {
+            if (_freeMove) C.SnapFacing(wasFacing);
             if (!C.CanInterrupt) return;   // busy in an atomic animation: the press waits for its end (R-ComboWindow)
             bool hole = C.Moves.Candidates(from ?? C.State, type, C.Varient).Count == 0;
             if (hole || ++_waited > C.Settings.InputBufferTicks) Pending = null;   // R-AttackHole, R-Buffer
@@ -210,7 +284,7 @@ public sealed class AttackControl
         if (LastAttack is { } last && C.State == AnimationState.Standing && InWindow(p)
             && AttackInput.ComboStep(last, p) is { } step && C.Moves.Candidates(AnimationState.Standing, step, C.Varient).Count > 0)
             return step;
-        var type = AttackInput.Basic(C.State, p);
+        var type = AttackInput.Basic(StateFor(p), p);
         if (type == T.Punch && _fighter is { Armed: true, Weapon.Class.IsRifle: true }
             && C.Moves.Candidates(C.State, T.PunchRifle, C.Varient).Count > 0)
             return T.PunchRifle;

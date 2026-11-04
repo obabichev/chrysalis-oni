@@ -121,14 +121,64 @@ public class PlayerBrainTests
     }
 
     [Fact]
-    public void In_the_stance_she_turns_to_the_camera_heading_and_S_backs_away_with_the_back_run()
+    public void With_free_fight_movement_off_she_turns_to_the_camera_heading_and_S_backs_away_with_the_back_run()
     {
         var (d, k, brain) = Player();
+        brain.MoveFreelyInFight = false;
         Play(d, brain, t => new PlayerInput(0, 0, LookEast, Punch: t == 1), 60);   // a jab, then let it end
         Play(d, brain, _ => new PlayerInput(-1, 0, LookEast), 40);
         Assert.InRange(k.Facing, MathF.PI / 2 - 0.05f, MathF.PI / 2 + 0.05f);
         Assert.StartsWith("KONOKOrun_bk", k.Controller.Animation.ShortName);
         Assert.True(k.Position.X < -5, $"she should back away along −X, at {k.Position}");
+    }
+
+    [Fact]
+    public void In_the_unarmed_stance_she_runs_where_she_is_told_and_turns_back_to_the_camera_heading_when_she_stands()
+    {
+        var (d, k, brain) = Player();
+        Play(d, brain, t => new PlayerInput(0, 0, LookEast, Punch: t == 1), 60);   // a jab, then let it end
+        var start = k.Ground;
+        Play(d, brain, _ => new PlayerInput(-1, 0, LookEast), 80);
+        Assert.StartsWith("KONOKOrun_", k.Controller.Animation.ShortName);
+        Assert.DoesNotContain("bk", k.Controller.Animation.ShortName);
+        Assert.Equal(-MathF.PI / 2, k.Facing, 2);                          // the back of the camera heading: she turned round
+        Assert.True(k.Ground.X < start.X - 20, $"she should run along −X, at {k.Position}");
+
+        Play(d, brain, _ => new PlayerInput(0, 0, LookEast), 2);
+        Assert.EndsWith("runstop", k.Controller.Animation.ShortName);
+        Assert.Equal(-MathF.PI / 2, k.Facing, 2);                          // the stop runs out as out of the stance
+        Play(d, brain, _ => new PlayerInput(0, 0, LookEast), 60);
+        Assert.Equal(MathF.PI / 2, k.Facing, 2);
+    }
+
+    [Fact]
+    public void An_attack_out_of_a_free_run_starts_from_the_camera_heading_with_her_stance_move()
+    {
+        var (d, k, brain) = Player();                                           // the camera looks along +Z
+        Play(d, brain, t => new PlayerInput(0, 0, LookNorth, Punch: t == 1), 60);
+        Play(d, brain, _ => new PlayerInput(0, -1, LookNorth), 60);
+        Assert.Equal(MathF.PI / 2, k.Facing, 2);                                // she runs sideways, facing that way
+        Play(d, brain, _ => new PlayerInput(0, -1, LookNorth, Punch: true), 1);
+        Assert.Equal("KONOKOss_lt_punch", k.Controller.Animation.ShortName);
+        Assert.Equal(0f, k.Facing, 3);
+    }
+
+    [Fact]
+    public void Only_the_unarmed_stance_moves_freely()
+    {
+        var (d, k, brain) = Player();
+        brain.Input = new PlayerInput(1, 0, LookNorth);
+        Assert.False(brain.Think(d.World, k).Move.FreeMove);                // out of a fight there is no facing to be free of
+        brain.Input = new PlayerInput(1, 0, LookNorth, Punch: true);
+        Assert.True(brain.Think(d.World, k).Move.FreeMove);
+        brain.Input = new PlayerInput(1, 0, LookNorth, FaceCamera: true);   // a film faces the camera
+        Assert.False(brain.Think(d.World, k).Move.FreeMove);
+        brain.Input = new PlayerInput(1, 0, LookNorth, MouseTurn: true);    // locked keys: the mouse turns her
+        Assert.False(brain.Think(d.World, k).Move.FreeMove);
+
+        var (d2, armed, brain2) = ArmedPlayer(WeaponClasses.Pistol());
+        brain2.Input = new PlayerInput(1, 0, LookNorth);
+        Assert.False(brain2.Think(d2.World, armed).Move.FreeMove);          // a drawn weapon keeps aiming along the camera
     }
 
     [Fact]

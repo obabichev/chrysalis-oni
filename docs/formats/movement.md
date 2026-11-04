@@ -564,3 +564,56 @@ data showed where they needed to be more precise; these are our rules, tagged **
   of them after take-off) peaks 16.5 units above the floor (feet −323.5 over −340). Walk checks: the longest fall is
   16.2–17.0 units in 13 levels; level 11's 28.6 is a jump off its stairs into the gap beside them
   (`docs/viewer-checklist.md`, milestone 3 findings).
+
+## 11. Ruling "Fight movement" (ours: the user's decision, modern, away from the original)
+
+**Original** [T, W]: in a fight the mouse keeps her facing where the camera looks, and W/A/S/D pick forward runs, back
+runs and sidesteps relative to it (R-FaceMove, throws-and-inputs.md §10). **Ours**: for the player, in the unarmed fight
+stance, moving is the same as out of it: she turns toward where she is told to go and runs, walks or sprints with the
+milestone 3 rules, and faces the camera heading again when she stands. Setting: `FightMovement.Enabled`
+(`src/OniNextgen.Simulation/FightMovement.cs`); false brings back the original's stance movement in full.
+
+Why, measured (Konoko, flat floor, camera north; first tick at which she has moved 1 unit that way / her motion is within
+15° of it / units per tick after 2 s, or "never" when her motion stays 45° off):
+
+| Moving, then pressed | Stance before | Now, and out of a fight |
+|---|---|---|
+| Sprint, A or D | 9 / 24 / 0.83 (a 22-tick atomic `run_ss`, then the sidestep's speed) | 3 / 7 / 1.25 |
+| Sprint, W+A or W+D | 2 / never / 0.88 ahead and 0.88 aside: she runs straight on, facing ahead | 1 / 3 / 1.25 |
+| Sprint, S | 26 / 12 / 0.80 (first step and back start) | 15 / 14 / 1.25 |
+| Sprint, S+A or S+D | 29 / never / 0.57 + 0.57 | 8 / 11 / 1.25 |
+| Run, A or D | 9 / 24 / 0.83 | 3 / 7 / 0.885 |
+| Run, S | 23 / 11 / 0.80 | 16 / 14 / 0.885 |
+| Walk, A or D | never: she goes on walking forward | 7 / 7 / 0.225 |
+| Standing, A or D (sprint) | 9 / 7 / 0.83 | 9 / 7 / 1.26 |
+| Standing, S (sprint) | **9 / 6** / 0.80 | **26 / 23** / 1.26: the one case that starts later, the turn-in-place of §7 |
+
+Sprint itself was never cut: the Sprint varient has run cycles only, and every side or back step in the stance dropped
+it. In a fight she keeps the Combat varient, so the first run steps, stops and idles are the KONCOM ones (the first step
+is up to 2 ticks quicker, the distance the same within 1.5 units); no animation was added, and root motion plays
+unchanged, so there is no new foot sliding. `FightMovementRealDataTests` pins all this.
+
+What stays as it was:
+
+- **A drawn weapon.** She aims along the camera, so armed movement remains R-FaceMove, sidesteps and all. So do films
+  (`FaceCamera`), locked keys (`MouseTurn`) and every AI: only `PlayerBrain` sets `MovementIntent.FreeMove`.
+- **Attacks** still commit her (atomic, R-Pause). A press still counts from the camera heading (R-StanceInput), and when
+  she has been moving elsewhere every attack starts facing the heading, side attacks too (`SnapFacing`, which keeps her
+  blend speed going the same way in the world). The press is served as if from the stance state its direction would have
+  put her in (`FightMovement.StanceState`), so the moves are the same keys: running that way counts as the back run or
+  sidestep (S + punch `run_bk_punch`, A + kick `ss_lt_kick`), the first step as the first back step or sidestep (A + punch
+  `punch_lt`), a crouch-run not forward as the crouch; in the air, flying sideways or back after a forward jump as the
+  side or back jump (`jump_lt_kick`, `jump_rt_crouch`), by where she flies. The Willow and Twister kicks (S or A or D,
+  then W + kick) are kept by remembering the direction pressed from standing, for the length of Oni's first step.
+- **Throws** try her real facing first (a victim she is running at), then the camera heading.
+- **Crouch** pressed with a direction from standing is the escape from the heading as before (W roll, S cartwheel, A/D
+  side escapes), now also in the first step for S, A and D. While running or sprinting it is the roll or slide where she
+  runs, in any direction, as out of a fight (the stance had none going sideways or back).
+
+What changes as a consequence, by the same ruling: she shows her back when running away (blows land as from behind,
+R-Behind, combat.md), the back-run stop's BlockHigh (`KONCOMrun_bk_stop`) is no longer reached, and after a stop the idle turns her to the
+camera heading at 15° per tick with no foot shuffle (the turn animations cannot block; the KONCOM idles can). Walking with
+A, D or S really walks now, and a walk takes the standing direction attacks (`punch_lt`, `kick_bk`). Her `jump_lt/rt/bk_start`
+and landing families are not played unarmed: she jumps forward where she runs, and only the air attacks and flips keep
+their side and back forms. After a back or side attack ends in its run or sidestep, a held direction leaves it at once
+(`run1stepa` through its RunningBack shortcut, `ss_lt_run`).

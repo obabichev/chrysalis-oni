@@ -457,14 +457,15 @@ the slide-in) are named constants for the feel sign-off.
 
 ## 10. Rules added while implementing (milestone 4)
 
-- **R-FaceMove.** With a facing to keep (the player's combat stance: the camera heading; an AI: its target) the move
+- **R-FaceMove.** (For the player unarmed, replaced by the ruling "Fight movement", movement.md §11: same keys, same moves, she runs freely between them.) With a facing to keep (the player's combat stance: the camera heading; an AI: its target) the move
   direction relative to the facing picks Oni's families: forward runs,
   back runs, sidesteps, their first steps and stops, `run_ss`, `run_bk_ss` and `ss_lt/rt_run` transitions, the back jump
   and the crouch escapes. The walk modifier walks forward only. Without a facing she finishes a back run or sidestep
   with its stop, then moves as in milestone 3.
 - **R-FaceTurn.** With a facing she turns toward it at 15° per tick (900°/s) in idles, locomotion, blocks and taunts,
   standing still too; attacks, throws and NoTurn animations keep their facing.
-- **R-FaceSnap.** An attack starts facing the facing she is turning to, except the NoTurn side attacks and the throws.
+- **R-FaceSnap.** An attack starts facing the facing she is turning to, except the NoTurn side attacks and the throws
+  (movement.md §11: in the player's free movement these snap too, a throw after trying her real facing).
 - **Combat stance (replaces the soft lock, spec §8).** There is no player target. A punch or kick press starts the
   stance, which lasts while her combat mode does (the class's fight-mode timer, 300 ticks for Konoko, renewed by every
   press and every hit dealt or taken). In it her facing is the camera heading.
