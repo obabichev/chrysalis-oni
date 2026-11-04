@@ -129,6 +129,9 @@ public sealed class CharacterController
     /// <summary>The landing to play instead of the normal one at the next touchdown, looked up from From (or the air state).</summary>
     public (AnimationType Type, AnimationState? From)? LandAs { get; set; }
 
+    /// <summary>She touched down this tick and her landing starts in the next step (<see cref="LandAs"/> or the normal one).</summary>
+    public bool LandingPending => _forced is not null;
+
     /// <summary>The facing change (radians) applied by the last transition: the ended animation's final rotation, else 0.</summary>
     public float TransitionTurn { get; private set; }
 

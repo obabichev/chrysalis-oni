@@ -245,7 +245,7 @@ parts, throws and hits from outside the block angle never reach the roll.
   crouching, force the knockdown matching the hit (Knockdown*/Behind; a light hit maps Head/Body/Foot to the
   knockdown of the same zone); if already fallen, play HitFallen; if airborne, LandDead on touchdown (its shortcuts
   from Falling/Flying exist). The body then stays in the fallen idle, never gets up, has no collision with other
-  characters and ignores hits. **Corrected in milestone 5a:** bodies never fade. `chr_death_fade_start` (default
+  characters and ignores hits. How the body gets there whatever it was doing: scripted-characters.md R-DeadStaysDown. **Corrected in milestone 5a:** bodies never fade. `chr_death_fade_start` (default
   7200 ticks = 60 × 60 × 2, two minutes) and `chr_death_fade_frames` (default 180 ticks, three seconds) are engine
   variables [B] whose values nothing reads [L]; a body stays until the level's corpse ring
   (CRSA: level 1 keeps the 19 newest dead bodies) recycles it, and a `chr_death_lock`ed body stays for good

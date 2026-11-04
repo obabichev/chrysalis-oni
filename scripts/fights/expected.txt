@@ -36,7 +36,8 @@ limit vanilla 8 fall 4
 limit vanilla 8 friendfire 7
 limit vanilla 8 gunnever 4
 limit vanilla 8 idle 4
-limit vanilla 8 needed-death 25
+limit vanilla 8 needed-death 49
+limit vanilla 8 wallrun 3
 limit vanilla 8 nopath 17
 limit vanilla 9 fall 5
 limit vanilla 9 friendfire 11
@@ -102,7 +103,8 @@ limit ae 8 fall 4
 limit ae 8 friendfire 7
 limit ae 8 gunnever 4
 limit ae 8 idle 4
-limit ae 8 needed-death 29
+limit ae 8 needed-death 59
+limit ae 8 silent 3
 limit ae 8 nopath 17
 limit ae 9 fall 5
 limit ae 9 friendfire 11

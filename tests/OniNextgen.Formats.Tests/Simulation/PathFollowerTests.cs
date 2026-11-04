@@ -275,10 +275,27 @@ public class PathFollowerTests
         Assert.Single(unstuck);
     }
 
+    [Fact]
+    public void A_fire_point_stands_faces_the_flag_for_its_frames_and_goes_on()
+    {
+        var path = Path("p", 1, new PathPoint(P.FaceToFlagAndFire, Flag: 1, Frames: 60, Angle: 10), new PathPoint(P.Pause, Frames: 100000));
+        var (world, walker, _) = World(new[] { Flag(1, 200, 50, facing: 90) }, new[] { path });
+        var follower = Follow(world, walker, path);
+        var start = walker.Fighter.Position;
+        Run(world, 40);
+        Assert.Equal(0, follower.Index);
+        Assert.NotNull(follower.Firing);
+        Assert.Equal(10, follower.Firing!.Value.Spread);
+        Assert.True(Vector3.Distance(start, walker.Fighter.Position) < 2, "it does not walk to the flag");
+        Assert.True(walker.Fighter.Forward.X > 0.99f, "it faces the flag's place");
+        Run(world, 30);
+        Assert.Equal(1, follower.Index);
+        Assert.Null(follower.Firing);
+    }
+
     [Theory]
     [InlineData(P.Guard, P.MoveToFlag)]
     [InlineData(P.MoveAndFaceFlag, P.Guard)]
-    [InlineData(P.FaceToFlagAndFire, P.MoveAndFaceFlag)]
     public void A_skipped_face_or_guard_point_does_not_count_the_next_point_as_arrived(P stuck, P next)
     {
         // Flag 1 behind a wall; flag 2 at (60, 20), away from it: after the skip the walker must walk to flag 2.
