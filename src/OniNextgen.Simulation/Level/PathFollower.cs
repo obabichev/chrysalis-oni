@@ -67,6 +67,9 @@ public sealed class PathFollower
     /// <summary>Ticks left of the current pause, guard or fire wait (−1: none running; a guard of 0 frames never starts one).</summary>
     public int WaitLeft => _wait;
 
+    /// <summary>R-FireFlag: this tick she aims at this point and fires, within this many degrees to either side (null: not at a fire point).</summary>
+    public (Vector3 At, float Spread)? Firing { get; private set; }
+
     /// <summary>For the labels: <c>path patrol_56 #3</c>.</summary>
     public string Activity => Finished ? $"path {Path.Name} done" : $"path {Path.Name} #{Index}";
 
@@ -88,6 +91,7 @@ public sealed class PathFollower
     /// </summary>
     public MovementIntent Step(LevelWorld world, Fighter self)
     {
+        Firing = null;
         for (int run = 0; !Finished; run++)
         {
             if (Ended(world, run)) break;
@@ -114,8 +118,18 @@ public sealed class PathFollower
                 case PathPointType.MoveThroughPoint:
                     if (Move(world, self, point.Point, Distance(point)) is { } throughPoint) return throughPoint;
                     continue;
+                case PathPointType.FaceToFlagAndFire:
+                    // R-FireFlag: from where she stands, towards the flag's place (not its rotation), for the frames.
+                    if (FlagFor(world, point) is { } aimed && Wait(point.Frames))
+                    {
+                        Firing = (aimed.Position + new Vector3(0, self.Controller.PelvisHeight, 0), point.Angle);
+                        var to = new Vector2(aimed.Position.X, aimed.Position.Z) - self.Ground;
+                        return new MovementIntent(Vector2.Zero, Face: to.LengthSquared() > 1e-4f ? Vector2.Normalize(to) : null);
+                    }
+                    Next();
+                    continue;
                 default:
-                    // MoveToFlag, MoveAndFaceFlag, Guard, MoveNearFlag, MoveThroughFlag, FaceToFlagAndFire.
+                    // MoveToFlag, MoveAndFaceFlag, Guard, MoveNearFlag, MoveThroughFlag.
                     if (FlagFor(world, point) is not { } flag)
                     {
                         Next();
@@ -212,7 +226,7 @@ public sealed class PathFollower
     /// <summary>A flag point: walk to the flag until within its distance; face and guard points then turn and wait.</summary>
     private MovementIntent? FlagPoint(LevelWorld world, Fighter self, PathPoint point, FlagObject flag)
     {
-        bool faces = point.Type is PathPointType.MoveAndFaceFlag or PathPointType.Guard or PathPointType.FaceToFlagAndFire;
+        bool faces = point.Type is PathPointType.MoveAndFaceFlag or PathPointType.Guard;
         float distance = point.Type is PathPointType.MoveNearFlag or PathPointType.MoveThroughFlag ? Distance(point) : ArriveDistance;
         if (!_arrived)
         {
@@ -233,7 +247,7 @@ public sealed class PathFollower
             Next();
             return null;
         }
-        // R-Guard: 0 frames guards for ever; FaceToFlagAndFire stands facing the flag for its frames (no firing in 5a).
+        // R-Guard: 0 frames guards for ever.
         if (point.Type == PathPointType.Guard && point.Frames == 0) return MovementIntent.None;
         if (Wait(point.Frames)) return MovementIntent.None;
         Next();

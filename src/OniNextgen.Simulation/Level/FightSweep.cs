@@ -213,6 +213,12 @@ public sealed class FightSweep
     }
 
     /// <summary>After every world tick (skips too): the tick's cost, then what the AIs did in it.</summary>
+    /// <summary>A body not lying down this long after its death is an "undead" anomaly (scripted-characters.md R-DeadStaysDown).</summary>
+    private const int UndeadTicks = 300;
+
+    private readonly Dictionary<Fighter, int> _deadSince = new();
+    private readonly SortedSet<string> _undead = new(StringComparer.Ordinal);
+
     private void Stepped(long cost)
     {
         var world = _world!;
@@ -223,6 +229,13 @@ public sealed class FightSweep
         foreach (var shot in world.Combat.Shots) Shot(world, her, shot, story);
         foreach (var e in world.Combat.CharacterEvents)
             if (e.Kind == CharacterEventKind.Died) Died(world, her, e);
+        foreach (var f in world.Combat.Fighters)
+        {
+            if (f.Alive || f == her) continue;
+            if (!_deadSince.TryGetValue(f, out int since)) _deadSince[f] = world.Tick;
+            else if (world.Tick - since > UndeadTicks && CharacterController.Group(f.Controller.State) != CharacterController.StateGroup.Fallen)
+                _undead.Add($"undead {world.NameOf(f)} {f.Controller.State}/{f.Controller.Animation.Type}");
+        }
         foreach (var c in world.Characters.All)
         {
             if (c.Index == 0 || c.Brain is not ScriptedBrain brain) continue;
@@ -440,6 +453,7 @@ public sealed class FightSweep
         foreach (var k in _kills.Select(k => k.Split(' ')))
             if (k.Contains("loses") && !k.Contains("by=script")) yield return $"losing-death {k[1]} {k[3]}";
             else if (k.Contains("ally") || k.Contains("wins") || k.Any(w => w.StartsWith("die=", StringComparison.Ordinal))) yield return $"needed-death {k[1]} {k[3]}";
+        foreach (var e in _undead) yield return e;
         foreach (var e in world.Brains.PathErrors.Distinct()) yield return e;
         foreach (var e in world.Brains.WallRuns.Select(w => string.Join(' ', w.Split(' ').Take(2))).Distinct()) yield return e;
         if (driver.Errors > 0) yield return $"scripterrors {driver.Errors}";

@@ -84,6 +84,10 @@ public sealed class ScriptedBrain : IBrain
     private readonly SparringBrain _fight;
     private readonly bool _panicAnimations;
     private readonly Random _gunRandom;
+
+    /// <summary>R-FireFlag: the trigger or reload key is down, and the current pull's angle from the flag (radians).</summary>
+    private bool _flagPull;
+    private float _flagAngle;
     private CombatRange? _band;
     private CombatMode? _fightMode;
     private Vector3? _retreatFrom, _retreatTo;
@@ -966,7 +970,33 @@ public sealed class ScriptedBrain : IBrain
             else EndInIdle();
         }
         Activity = Current?.Activity ?? "idle";
-        return new CombatIntent(move);
+        return Current?.Firing is { } firing ? FireAtFlag(self, move, firing.At, firing.Spread) : new CombatIntent(move);
+    }
+
+    /// <summary>
+    /// R-FireFlag: the path's fire point. Each pull aims anew within the point's spread (to either side of the flag, an
+    /// inferred reading of the number); automatic weapons hold the trigger, others press it whenever ready; it reloads as
+    /// a gunman does. Nothing is checked for friends in the way. Without a drawn weapon she only faces the flag.
+    /// </summary>
+    private CombatIntent FireAtFlag(Fighter self, MovementIntent move, Vector3 at, float spread)
+    {
+        var intent = new CombatIntent(move);
+        if (self.Weapon is not { } weapon || !self.Armed) return intent;
+        bool ready = weapon.Phase == WeaponPhase.Ready;
+        if (ready && !_flagPull) _flagAngle = (float)(_gunRandom.NextDouble() * 2 - 1) * spread * MathF.PI / 180;
+        var offset = at - self.Position;
+        var (sin, cos) = MathF.SinCos(_flagAngle);
+        var aim = self.Position + new Vector3(offset.X * cos + offset.Z * sin, offset.Y, offset.Z * cos - offset.X * sin);
+        intent = intent with { AimPoint = aim };
+        if (self.Reloading) return intent;
+        if (weapon.Empty)
+        {
+            if (!weapon.CanReload(self.Inventory.Spares(weapon.Class.UsesCells))) return intent;
+            _flagPull = !_flagPull;   // a press, then a release, until the reload begins
+            return intent with { Reload = _flagPull };
+        }
+        _flagPull = (weapon.Class.Data.Flags & WeaponFlags.Automatic) != 0 || ready && !_flagPull;
+        return intent with { Fire = _flagPull };
     }
 
     /// <summary>

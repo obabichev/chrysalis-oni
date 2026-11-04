@@ -394,6 +394,7 @@ public sealed class Fighter
     internal void Prepare(CombatIntent intent)
     {
         if (!Alive || Controller.ScriptLocked) intent = CombatIntent.None;   // R-Animate: a locked scripted animation overrides the brain
+        if (!Alive) StayDown();
         KnockdownSum *= World.Settings.KnockdownSumDecay;
         // R-Stagger: when the stagger (or stun) time is up she returns to standing, cutting a longer animation; a
         // MajorStun's stagger goes on into its stun (particles.md §6.2).
@@ -410,7 +411,7 @@ public sealed class Fighter
         // R-Heavy (spec §7.1): with a Heavy weapon drawn (w11_ba1) she walks; no run, sprint or jump.
         if (Armed && (Weapon!.Class.Data.Flags & WeaponFlags.Heavy) != 0) _move = _move with { Walk = true, Sprint = false, Jump = false };
         if (Target is { } target && _move.Face is null) _move = _move with { Face = Toward(target) };
-        Controller.InCombat = InCombat;
+        Controller.InCombat = InCombat || !Alive;   // the dead landing and the front-down hits are Combat varient animations
         AimPoint = intent.AimPoint;
         if (intent.Reload && !_reloadHeld) TryReload();   // R-Reload
         if (intent.Drop && !_dropHeld) Drop();   // R-Drop
@@ -1279,7 +1280,7 @@ public sealed class Fighter
         attacker.EnterCombat();
         if (Unstoppable && Alive) return (damage, null);   // no knockback, no reaction, nothing broken
         InterruptReload();   // R-ReloadCancel
-        if (stance == Stance.Thrown) return (damage, null);   // R-ThrowHit: the throw goes on
+        if (stance == Stance.Thrown) return (damage, Alive ? null : Die(part.HitType, behind, stance));   // R-ThrowHit: the throw goes on
         Knock(attacker, part.Knockback);
         Attacks.Break();
         var type = Stats.KnockdownResistant ? Reactions.Light(part.HitType) : part.HitType;
@@ -1356,24 +1357,47 @@ public sealed class Fighter
     }
 
     /// <summary>
-    /// R-Death: no melee death animation exists. Standing or crouching, the knockdown of the hit's zone plays; lying
-    /// down, the fallen hit; in the air, the dead landing. She then stays down for good, and her weapon drops (R-Drop).
+    /// R-Death: no melee death animation exists. Standing or crouching (or on the floor between a jump's start and its
+    /// landing, R-AirKD), the knockdown of the hit's zone plays; lying down, the fallen hit; off the floor, the dead landing.
+    /// She then stays down for good (<see cref="StayDown"/>), and her weapon drops (R-Drop).
     /// </summary>
     private T? Die(T type, bool behind, Stance stance)
     {
         Attacks.Break();
         DropOnDeath();   // R-Drop, from the hand where it is before she falls
+        Controller.InCombat = true;   // the dead landing is a Combat varient animation
+        bool inAir = stance == Stance.Airborne && !Controller.OnFloor;
         T? reaction = stance switch
         {
-            Stance.Airborne => null,
+            Stance.Airborne when inAir => null,
             Stance.Fallen => React(T.HitFallen, false, FallenState(), null),
             Stance.Thrown => null,
             _ => React(Reactions.Heavy(type), behind, S.Standing, null),
         };
-        if (stance == Stance.Airborne) Controller.LandAs = (T.LandDead, null);
+        if (inAir) Controller.LandAs = (T.LandDead, null);
         Controller.Hold(int.MaxValue);
         _knocks.Clear();
         return reaction;
+    }
+
+    /// <summary>
+    /// R-DeadStaysDown, each tick of a dead body: whatever she does when she leaves the floor (a knockdown carried over a
+    /// ledge or a step) the next touchdown is the dead landing, as the normal landing would stand her up; on the floor, once
+    /// a throw she was in has played out, a body that is not lying down and has no landing coming falls.
+    /// </summary>
+    private void StayDown()
+    {
+        var c = Controller;
+        if (c.Driven || c.Animation.Has(AnimationFlags.ThrowSource) || c.Animation.Has(AnimationFlags.ThrowTarget)) return;
+        if (!c.OnFloor)
+        {
+            c.LandAs ??= (T.LandDead, null);
+            return;
+        }
+        var group = CharacterController.Group(c.State);
+        if (group == CharacterController.StateGroup.Fallen || c.LandingPending) return;
+        React(T.KnockdownBody, false, S.Standing, null);
+        c.Hold(int.MaxValue);
     }
 
     /// <summary>The fallen state she lies in (or is getting up from).</summary>

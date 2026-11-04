@@ -116,6 +116,8 @@ in the same tick [L]. Counts are over all levels of either set [D]; level 1 / 2 
 | 22 | IgnorePlayer | bool byte (1) | **lock into the path**: while set, the AI does not react to anything it perceives (no startle, investigate, combat, alert change); not the same as `ai2_makeignoreplayer` | instant | 293 | 25 | 8 |
 | 23 | FaceToFlagAndFire | flag int16, frames int16, spread float (8) | aim at the flag and fire for N frames | frames elapsed | 34 | | |
 
+**R-FireFlag (playtest 4) [D for the standing, inferred for the rest].** A type 23 point does not walk: of its 34 uses, the ones with a movement point before them stand up to 480 units from the flag, on other floors and across halls (level 4 `Repair_Comguy_1`, level 8's roof patrols, level 19's `patrol_43`), and no walk leads there. She stays where she is, turns to the flag's place (not its rotation) and, with a drawn weapon, fires at it at pelvis height for the frames. The third number (0 to 90) is read as degrees to either side, a new angle per pull; automatic weapons hold the trigger, others press when ready; she reloads as a gunman does and checks for no friend in the line. Without a weapon she only faces it. Until now this point walked to the flag and turned to its rotation, with no shot: `mad_bomber_1`'s flag 1097 lies across a gap, so on the real level he walked off a ledge (35 to 15 health), and went on walking his route for ever, with the path's last point, the one that deletes him, never reached.
+
 Payload byte order [D]: `MoveToFlagLookAndWait` is frames first, then flag (`58 02 28 00 00 00 70 42` = 600 frames,
 flag 40, 60°); `GlanceAtFlagFor` and `FaceToFlagAndFire` are flag first. Movement modes (type 7) [L]: 0 by alert
 level, 1 stop, 2 crouch, 3 creep, 4 walk (no aim), 5 walk, 6 run (no aim), 7 run; the same names (`by_alert_level`,
@@ -186,7 +188,7 @@ are errands and 6 are unused; `patrol_48` is used in vanilla only, AE's level 12
 | 1 | `dum_train_throw` (`patrol_train_throw`, shooting lesson) | Syndicate | ignores the player since its spawn | none |
 | 2 | `extra_thug_1` (`backup_striker_2`) | Syndicate | no script spawns it | none |
 | 4 | `civ_victim_2/3` (`civ_victim_2/3`), `civ_victim_10/11` (`civ10s_flee1/2`) | Konoko / Neutral, non-combatant | Intro_Striker_3 is ordered at `civ_victim_2` | stand at their flag rather than panic once there |
-| 4 | `mad_bomber_1` (`bomber_fuse`) | Switzerland | `mad_bomber_bait` sends it on `bomber_flee` | stays at the fuse, not reacting, until the bait |
+| 4 | `mad_bomber_1` (`bomber_fuse`) | Switzerland | `mad_bomber_bait` sends it on `bomber_flee` (R-FireFlag: fires 2 s towards her, runs, `patrolscript0200` deletes it) | stays at the fuse, not reacting, until the bait |
 | 6 | `Start_Friend_2` (`start_friend2`) | Neutral | deleted by `room1_cleanup` | no reactions at its last guard point |
 | 10 | `ShinShin` (`shin_crouch`) | Switzerland | passive, blind and deaf from the intro | none from the level's start; from save point 3, where the intro does not run, no reactions |
 | 12 | vanilla `A_Sr9` (`patrol_48`, by `t57`) | Syndicate | `t58` sends it on `patrol_49`, which releases (its commented-out `ai2_makeignoreplayer` lines show the same idea) | **the one enemy**: until `t58` it does not join in |
@@ -416,6 +418,8 @@ on the ground and still for 120 ticks (or 15 s, or it fell too long: no corpse);
 turned into a static corpse and the character is deleted. A class death delete delay > 0 (only the Mad Bomber) deletes
 it after that many ticks without a corpse.
 
+**R-DeadStaysDown (playtest 4; ours, as the original's own rule is not in the data).** A body must end lying down, whatever it was doing. Each tick of a dead body (`Fighter.StayDown`): off the floor, its next touchdown is the dead landing; on the floor, after any throw it was in has played out (the thrower's ends standing), a body neither lying down nor about to land plays a body knockdown. `chr_envanim` bodies are left to the animation. Dying on the floor in an air state (a jump's start, the tick of a touchdown) is a normal knockdown (R-AirKD), and the dead always use the Combat varient, where the dead landing is, also when a script killed them out of fight mode. The bug this fixes: a killing blow near a ledge or on a step started the right knockdown, the knockback carried the body off the floor, and the plain landing (`None` to Standing) stood it up for good: alive to the eye, not attacking, not colliding and ignoring hits. Measured before the fix: `Roof_Striker_3` in level 3 (both sets); of 3632 deaths in the sweep, 348 stayed up (also a thrower killed mid-throw, a death on the tick of a touchdown, a script kill in the air). Checks: `DeathSweepRealDataTests` (every animation set × 24 states × 8 kinds of damage, both sets), and the fight sweep's `undead` anomaly on the real geometry (level-completion.md §4), which has no budget.
+
 **R-DeathParticle: the Mad Bomber's countdown [D; ONCC `mad_bomber`, 3RAP `mad_*`, both sets].** Only `mad_bomber` has a death
 particle (`mad_e01`, ONCC 0xBF4) and a delete delay (190 ticks, 0xC92). Any death of the class runs it (shots, blows, falls, `chr_set_health`;
 no script is involved): `mad_e01` → `mad_e02` → `mad_e03`, one second each, each showing a rising digit (`mad_p01`–`p03`: textures `count3`, `count2`, `count1`, the
@@ -423,7 +427,7 @@ no script is involved): `mad_e01` → `mad_e02` → `mad_e03`, one second each, 
 unowned, so it hurts everyone including other bombers (which chain) and Konoko (200 → 94 in the checked run), sound `sbg_explo`, fire and flying debris. Glass is not broken by it (R-ChargeGlass). Ten ticks
 later the body is deleted without a corpse. **Ours (inferred):** the particle appears at the pelvis, upright, and stays there, as its classes have no attachment or owner; the body may slide or fall away from it.
 `mad_p04` (invisible, 3.5 s, AI dodge and alert radii) is the blast's warning to AIs, but it has no owner (`mad_e01` passes none on), and our dodging needs one, so AIs do not run from it yet.
-Levels: 3 (`Vat_MB_1`, `backdoor_striker_3`; `Tower_MB_1` is Unkillable, so its defeat runs `bomber` and it never counts down: the ending's blast is the placed one) 4 (`mad_bomber_1`, `mad_bomber_2`) and 6 (`mad_bomber1`, `tarmac_tanker_2`, `compound_bomber_1`, `hangar1f_enemy_2`). No level script depends on the blast.
+A placed `Unkillable` without a defeated function: `Bay6_Neutral_2` (1), `a_v3` (8), `D2_f25` (10), `WindowNinjaRun` (11), `E_`, `D_`, `B_SuperNinja`, `NinjaZip` (12), `shinatama_3` (13), both sets; level 4 places no Unkillable. Levels: 3 (`Vat_MB_1`, `backdoor_striker_3`; `Tower_MB_1` is Unkillable, so its defeat runs `bomber` and it never counts down: the ending's blast is the placed one) 4 (`mad_bomber_1`, `mad_bomber_2`) and 6 (`mad_bomber1`, `tarmac_tanker_2`, `compound_bomber_1`, `hangar1f_enemy_2`). No level script depends on the blast.
 
 ### 10.2 Bodies do not fade [L, D]
 
