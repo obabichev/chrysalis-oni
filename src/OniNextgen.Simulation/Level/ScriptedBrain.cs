@@ -937,6 +937,12 @@ public sealed partial class ScriptedBrain : IBrain
             return CombatIntent.None;
         }
         var move = Current.Step(_world, self);
+        if (Current is null)
+        {
+            // A script of the path's ended the path (a missing film, say).
+            Activity = "idle";
+            return new CombatIntent(move);
+        }
         if (Alarm is not null && Current.Nav is { State: NavMoveState.Failed } nav)
         {
             if (++AlarmErrors <= AlarmRepaths)
