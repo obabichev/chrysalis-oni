@@ -6965,6 +6965,13 @@ git commit -m "Autosaves: when it is safe, after a fight won, at script save poi
 - `pause.quit_body` now says Continue brings her back here or to the last autosave.
 - The xUnit collection `StateManifestCollection` holds `FieldGuardTests`, `DeepCompareTests` and `RestoreTests`.
 
+**Amended in Task 11, fix round 1:**
+- `CanAutosave` also refuses while an active turret aims at her or fires. It also refuses for a damaging particle with no shooter that came from a turret's slot: turret slots have no owner, so their shots have none. It does not refuse for every damaging particle with no shooter: fire, power arcs and placed charges would refuse every save on levels 3, 8, 9, 10, 11 and 18 (measured). `ParticleClass.Damages`.
+- A bad restore is `RestoreChoice.BadRestore`: she dies within `QuickDeathTicks` (60) of it, or the level is lost within `ScheduledLossTicks` (480 + 60) with her alive or not. That covers a loss the saved world had already set going. `PlayMode.DiedAt` replaces `DownAt`. A file passed over is left out of every later "Death" and Restart order of the slot's session (`passedOver`; a Continue starts a new session).
+- The script's due stays `LevelFlow.SaveDue`, which is saved, until a save is taken, so a suspend save or a restore keeps it.
+- `FightWatch.Hash` adds `_quietFor`.
+- New step `expect restored K`: the last restore was of the K-th newest rolling save. `autosave-death.txt` uses it to check the quick death, the session's memory, and a loss with her alive.
+
 ### Task 12: `scripts/saves-check.sh`, harness tape, coverage table
 
 Real collision, one physics space, so no twin worlds: a stretch runs, its input is taped, the snapshot is restored, the tape replays, and hash and bytes are compared (spec §8.5). Then the same levels run end to end with a save and restore every N ticks (§8.6). A coverage table says what was live at save moments (§8.7).

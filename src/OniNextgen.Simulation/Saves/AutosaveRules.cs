@@ -28,9 +28,27 @@ public static class AutosaveRules
         if (world.Flow.TimerTicksLeft is not null) return false;
         foreach (var (character, brain) in world.Ai.Ais)
             if (Threat(character.Fighter, brain, her)) return false;
+        foreach (var turret in world.Turrets.All)
+            if (turret.Active && (turret.Target == her || turret.Firing)) return false;
         foreach (var p in world.Combat.Particles.Particles)
-            if (InFlight(p) && p.Shooter is { } shooter && shooter != her && Teams.Hostile(shooter.Team, her.Team)) return false;
+        {
+            if (!InFlight(p)) continue;
+            if (p.Shooter is { } shooter ? shooter != her && Teams.Hostile(shooter.Team, her.Team) : p.Class.Damages && FromTurret(world, p)) return false;
+        }
         return true;
+    }
+
+    /// <summary>
+    /// A turret's shot, or what one emitted: a turret's slot particles have no owner, so its shots have no shooter. Not every damaging particle with no
+    /// shooter: the levels' fire, power arcs and placed charges have none either, and would refuse every save on levels 3, 8, 9, 10, 11 and 18 (measured).
+    /// </summary>
+    private static bool FromTurret(LevelWorld world, Particle p)
+    {
+        for (var up = p.Parent; up is not null; up = up.Parent)
+            if (up.IsSlot)
+                foreach (var turret in world.Turrets.All)
+                    if (Array.IndexOf(turret.Slots, up) >= 0) return true;
+        return false;
     }
 
     /// <summary>
@@ -90,7 +108,11 @@ public sealed class FightWatch(LevelWorld world) : ILevelSystem
         _quietFor = 0;
     }
 
-    public void Hash(StateHasher hasher) => hasher.Add((_fighting ? 1 : 0) | (_earned ? 2 : 0) | (WonDue ? 4 : 0));
+    public void Hash(StateHasher hasher)
+    {
+        hasher.Add((_fighting ? 1 : 0) | (_earned ? 2 : 0) | (WonDue ? 4 : 0));
+        hasher.Add(_quietFor);
+    }
 
     public void VisitState(IStateVisitor v)
     {
@@ -138,14 +160,16 @@ public sealed class AutosavePolicy
     }
 
     /// <summary>
-    /// What <paramref name="world"/> should save after this tick: takes the script's due, asks, and spends a won fight's due on a yes.
+    /// What <paramref name="world"/> should save after this tick: notes the script's due, asks, and spends both dues on a yes.
     /// The host's one way in, and the tests': a fight won that the spacing refuses keeps its due, and saves at the next allowed moment.
     /// </summary>
     public AutosaveKind? Decide(LevelWorld world)
     {
-        if (world.Flow.TakeSaveDue()) ScriptDue();
+        // The script's due stays the world's, which is saved, until a save is taken: a suspend save or a restore in between keeps it.
+        if (world.Flow.SaveDue) ScriptDue();
         var watch = world.System<FightWatch>();
         if (Ask(world.Tick, AutosaveRules.CanAutosave(world), watch.WonDue) is not { } kind) return null;
+        world.Flow.TakeSaveDue();
         watch.TakeDue();
         return kind;
     }

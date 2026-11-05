@@ -1,7 +1,9 @@
 # Death goes back to the last autosave without a screen (spec §6): our own step file for scripts/menu-check.sh. She dies; level 1's
 # die script loses the level 480 ticks later, our fade follows, and she is back alive in the restored world; a death screen would
 # fail "expect playing". Killed again at once after that restore (Task 10's review, the death loop), she is not sent back to the
-# same file: the next older autosave is tried, and she is back again. "expect alive" passes on the first frame she is back.
+# same file: the next older autosave is tried, and she is back again. Killed a third time after a while, she goes to that older
+# one again: the file passed over stays passed over for the session. Then the level is lost at once with her alive (a loss the
+# saved world had set going, as vanilla level 12's kerr_died): that file is passed over as well, and the next older one restored. "expect alive" passes on the first frame she is back.
 expect screen main
 choose new_game
 expect screen slots
@@ -14,11 +16,22 @@ expect autosaves 1
 console chr_set_health 0 0
 wait 530                               # her die script loses the level 480 ticks after, our fade 60 more
 expect alive
+expect restored 1                      # the newest autosave
 expect playing
 expect slot 1 ready
 console chr_set_health 0 0
 wait 530                               # her die script loses the level 480 ticks after, our fade 60 more
 expect alive
+expect restored 2                      # not the newest again: it was passed over
 expect playing
+wait 120                               # past the quick-death limit: an ordinary death
+console chr_set_health 0 0
+wait 530
+expect alive
+expect restored 2
+console lose
+wait 60
+expect alive
+expect restored 3
 pause
 expect screen pause

@@ -238,8 +238,8 @@ public partial class PlayMode : Node3D
     private Snapshot? _restoring;
     private int _settleTicks;
 
-    /// <summary>The first tick after which this world found her dead or the level lost (null: not yet). A death soon after a restore says the file was a bad moment.</summary>
-    public int? DownAt { get; private set; }
+    /// <summary>The first tick after which this world found her dead (null: not yet). A death soon after a restore says the file was a bad moment.</summary>
+    public int? DiedAt { get; private set; }
 
     /// <summary>A snapshot was restored into the new world (<see cref="StartRestored"/>), which stands with her in it.</summary>
     public event Action? Restored;
@@ -638,7 +638,7 @@ public partial class PlayMode : Node3D
         _console.Close();
         _modalShown = _deathShown = _wonRaised = false;
         _restoring = null;   // a restore must not outlive the world it was for
-        DownAt = null;
+        DiedAt = null;
         _settleTicks = 0;
         StartCarry = null;
         _deathFading = _deathFadeDone = _holdBlack = false;
@@ -1164,7 +1164,7 @@ public partial class PlayMode : Node3D
                 world.InputLock.InputEnabled, world.Camera.Mode == CameraMode.Follow, world.Outcome == LevelOutcome.Playing)))
             EndMovie($"its opening ended at tick {world.Tick} ({opening.EndedBy})");
         if (Kind == PlayModeKind.Movie) return;   // a movie neither dies nor wins: it ends (above)
-        if (DownAt is null && (world.Outcome == LevelOutcome.Lost || world.Player is { Alive: false })) DownAt = world.Tick;
+        if (DiedAt is null && world.Player is { Alive: false }) DiedAt = world.Tick;
         if (world.Outcome == LevelOutcome.Lost && !_deathShown)
         {
             _deathShown = true;

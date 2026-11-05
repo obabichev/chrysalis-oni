@@ -102,6 +102,17 @@ public class AutosaveTests
             w.Combat.Particles.Allocate(99, cls, slot: false).Shooter = enemy;
         });
 
+        Refuses(w =>
+        {
+            // Thrown: her animation a throw's target one (her own set has them), the thrower an enemy.
+            var enemy = w.Combat.Spawn(w.Data.Setups[LevelWorlds.PlayerClass], new Vector3(50, 0, 0), 0, IdleBrain.Instance, team: Teams.Syndicate);
+            var her = w.Player!;
+            Set(her.Controller, "Animation", her.Moves.Animations.First(a => a.Has(AnimationFlags.ThrowTarget)));
+            Set(her, "_thrownBy", enemy);
+            Assert.Same(enemy, her.ThrownBy);
+            Assert.True(her.Controller.OnFloor && !her.Controller.ScriptLocked && her.Attacks.Pending is null);
+        });
+
         var (fight, _, brain) = AiFights.Brawler(AiFights.Brawl, new Vector3(0, 0, 30));
         for (int i = 0; i < 600 && brain.Ai.Awareness != AiAwareness.Alerted; i++) fight.Step();
         Assert.Equal(AiAwareness.Alerted, brain.Ai.Awareness);
@@ -109,6 +120,53 @@ public class AutosaveTests
         // The same guard made passive, with nothing else changed: it no longer refuses, so the refusal above was the threat's.
         Assert.True(fight.Scripts.Execute("ai2_passive guard 1").Ok);
         Assert.True(AutosaveRules.CanAutosave(fight));
+    }
+
+    /// <summary>An AI hunting her below Alerted (Pursuit, its focus on her, Suspicious): the threat's second branch. It comes about by itself when she leaves its sight.</summary>
+    [Fact]
+    public void An_ai_pursuing_her_below_alerted_refuses()
+    {
+        var (world, _, brain) = AiFights.Brawler(AiFights.Brawl, new Vector3(0, 0, 30));
+        AiFights.RunUntil(world, () => brain.State == AiState.Combat, 600);
+        world.Player!.Controller.Teleport(new Vector3(600, 0, -1400));
+        AiFights.RunUntil(world, () => brain.State == AiState.Pursuit, 1200);
+        Assert.Same(world.Player, brain.Ai.Focus?.Character);
+        Assert.NotEqual(AiAwareness.Alerted, brain.Ai.Awareness);
+        Assert.False(AutosaveRules.CanAutosave(world));
+        Assert.True(world.Scripts.Execute("ai2_passive guard 1").Ok);
+        Assert.True(AutosaveRules.CanAutosave(world));
+    }
+
+    /// <summary>Spec §5.1's "no hostile particle in flight" for turrets: their shots have no shooter, so an active turret on her refuses by itself.</summary>
+    [Fact]
+    public void A_turret_aiming_at_her_refuses()
+    {
+        var world = OniNextgen.Formats.Tests.Saves.State.SystemStateTests.Hazards("turret_activate 1");
+        var turret = world.Turrets.All[0];
+        AiFights.RunUntil(world, () => turret.Target == world.Player, 600);
+        Assert.False(AutosaveRules.CanAutosave(world));
+        // Each half alone: aimed at her not yet firing, and firing with no target of hers (at someone else, or a last burst).
+        bool firing = turret.Firing;
+        Set(turret, "Firing", false);
+        Assert.False(AutosaveRules.CanAutosave(world));
+        Set(turret, "Target", null);
+        Set(turret, "Firing", true);
+        Assert.False(AutosaveRules.CanAutosave(world));
+        // Its shot still in flight once it neither aims at her nor fires: a turret's shots have no shooter. A damaging particle with no shooter that
+        // is not a turret's (the levels' fire, a placed charge) does not refuse.
+        Set(turret, "Firing", false);
+        var hurts = ParticleClasses.Library(ParticleClasses.New("hurts").On(ParticleEvent.HitCharacter, ParticleActionType.DamageChar, ParticleClasses.I(10)).Build()).Find("hurts")!;
+        var shot = world.Combat.Particles.Allocate(99, hurts, slot: false);
+        Assert.Null(shot.Shooter);
+        Assert.True(AutosaveRules.CanAutosave(world));
+        Set(shot, "Parent", turret.Slots.First(p => p is not null));
+        Assert.False(AutosaveRules.CanAutosave(world));
+        Set(shot, "Parent", null);
+        Set(turret, "Target", world.Player);
+        Set(turret, "Firing", firing);
+        Assert.True(world.Scripts.Execute("turret_deactivate 1").Ok);
+        AiFights.RunUntil(world, () => AutosaveRules.CanAutosave(world), 600);
+        Assert.False(turret.Active);
     }
 
     /// <summary>A shot of her own, or of a friend, is no threat: only a hostile shooter's particle refuses.</summary>
@@ -243,11 +301,46 @@ public class AutosaveTests
         world.Step();
         Assert.Null(policy.Decide(world));
         Assert.True(policy.ScriptPending);
-        Assert.False(world.Flow.SaveDue);
+        Assert.True(world.Flow.SaveDue);   // still the world's, and saved, until a save is taken
         Assert.True(world.Scripts.Execute("end_cutscene").Ok);
         world.Step();
         Assert.Equal(AutosaveKind.Script, policy.Decide(world));
         Assert.False(policy.ScriptPending);
+    }
+
+    /// <summary>A script's save still waiting when the world is saved (a quit's suspend save) is made after the restore: the due is the world's, and saved.</summary>
+    [Fact]
+    public void A_script_save_pending_at_a_suspend_save_is_made_after_continue()
+    {
+        var world = Calm();
+        Assert.Equal(AutosaveKind.LevelStart, new AutosavePolicy().Decide(world));
+        Assert.True(world.Scripts.Execute("begin_cutscene").Ok);
+        world.Scripts.Execute("save_game 1");
+        world.Step();
+        var session = new AutosavePolicy();
+        session.Restored(0);
+        Assert.Null(session.Decide(world));   // refused: a cutscene
+        var suspend = Snapshot.Parse(world.Capture("test").ToBytes());
+        var continued = LevelWorlds.World(world.Data);
+        continued.Restore(suspend);
+        var policy = new AutosavePolicy();
+        policy.Restored(continued.Tick);
+        Assert.True(continued.Flow.SaveDue);
+        Assert.True(continued.Scripts.Execute("end_cutscene").Ok);
+        continued.InputLock.InputEnabled = true;
+        continued.Step();
+        Assert.Equal(AutosaveKind.Script, policy.Decide(continued));
+        Assert.False(continued.Flow.SaveDue);
+    }
+
+    /// <summary>The watch's quiet count is in the hash: two worlds apart only there must hash apart.</summary>
+    [Fact]
+    public void The_watch_s_quiet_count_is_hashed()
+    {
+        var a = Calm();
+        ulong before = a.StateHash();
+        Set(Watch(a), "_quietFor", 7);
+        Assert.NotEqual(before, a.StateHash());
     }
 
     // ---- A fight won (spec §5.2) ----
@@ -532,10 +625,37 @@ public class AutosaveTests
     [Fact]
     public void A_death_is_quick_within_the_limit_of_the_restored_tick()
     {
-        Assert.True(RestoreChoice.QuickDeath(1000, 1000));
-        Assert.True(RestoreChoice.QuickDeath(1000, 1000 + RestoreChoice.QuickDeathTicks));
-        Assert.False(RestoreChoice.QuickDeath(1000, 1001 + RestoreChoice.QuickDeathTicks));
-        Assert.False(RestoreChoice.QuickDeath(1000, 999));
+        int lostLater = 1000 + RestoreChoice.ScheduledLossTicks + 100;
+        Assert.True(RestoreChoice.BadRestore(1000, 1000, lostLater));
+        Assert.True(RestoreChoice.BadRestore(1000, 1000 + RestoreChoice.QuickDeathTicks, lostLater));
+        Assert.False(RestoreChoice.BadRestore(1000, 1001 + RestoreChoice.QuickDeathTicks, lostLater));
+        Assert.False(RestoreChoice.BadRestore(1000, 999, lostLater));
+    }
+
+    /// <summary>
+    /// A loss the saved world had already set going (vanilla level 12's <c>kerr_died</c>, level 19's health 0 that leaves her standing): the level is
+    /// lost within the die script's 480 ticks and a quick death's 60 of the restore, while she lives. The file is bad all the same.
+    /// </summary>
+    [Fact]
+    public void A_loss_soon_after_a_restore_with_her_alive_is_a_bad_restore()
+    {
+        Assert.Equal(480 + RestoreChoice.QuickDeathTicks, RestoreChoice.ScheduledLossTicks);
+        Assert.True(RestoreChoice.BadRestore(1000, null, 1000 + 481));
+        Assert.True(RestoreChoice.BadRestore(1000, null, 1000 + RestoreChoice.ScheduledLossTicks));
+        Assert.False(RestoreChoice.BadRestore(1000, null, 1001 + RestoreChoice.ScheduledLossTicks));
+        // Her death 61 ticks after the restore is hers, not the file's: its loss comes 480 ticks later, past the limit.
+        Assert.False(RestoreChoice.BadRestore(1000, 1061, 1061 + 480));
+    }
+
+    /// <summary>A file passed over after a bad restore is left out of every later order of the session, not tried first again at the next death.</summary>
+    [Fact]
+    public void A_file_passed_over_is_not_tried_again_in_the_session()
+    {
+        var all = new[] { Entry(SnapshotKind.Rolling, 8, 6), Entry(SnapshotKind.LevelStart, 8), Entry(SnapshotKind.Rolling, 8, 7) };
+        var bad = new HashSet<string> { all[2].Path };
+        Assert.Equal(new[] { all[0], all[1] }, RestoreChoice.ForDeath(all, 8, bad));
+        Assert.Equal(new[] { all[1] }, RestoreChoice.AfterQuickDeath(all, 8, all[0], bad));
+        Assert.Equal(new[] { all[0], all[1] }, RestoreChoice.ForContinue(all, 8, bad));
     }
 
     [Fact]

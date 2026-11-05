@@ -89,6 +89,9 @@ public sealed record ExpectModalStep(int Line) : MenuStep(Line);
 /// <summary><c>expect alive</c>: a level is played, she is alive in it and it is neither lost nor won (a death has been brought back).</summary>
 public sealed record ExpectAliveStep(int Line) : MenuStep(Line);
 
+/// <summary><c>expect restored K</c>: the last restore was of the K-th newest rolling autosave on disk (1: the newest).</summary>
+public sealed record ExpectRestoredStep(int Line, int Rank) : MenuStep(Line);
+
 /// <summary><c>expect suspend N yes|no</c>: slot N's folder holds a suspend save (spec §5.3), or none.</summary>
 public sealed record ExpectSuspendStep(int Line, int Slot, bool Present) : MenuStep(Line);
 
@@ -234,6 +237,9 @@ public sealed class MenuScript
             case "alive":
                 Count(words, 2, "expect alive");
                 return new ExpectAliveStep(n);
+            case "restored":
+                Count(words, 3, "expect restored K");
+                return new ExpectRestoredStep(n, Positive(words[2]));
             case "suspend":
             {
                 Count(words, 4, "expect suspend N yes|no");
@@ -264,7 +270,7 @@ public sealed class MenuScript
                 Count(words, 3, "expect autosaves N");
                 return new ExpectAutosavesStep(n, Positive(words[2]));
             default:
-                throw new FormatException($"unknown expectation '{what}' (screen, focus, absent, continue, play, cutscene, paused, nomenu, modal, slot, fps, autosaves, alive, suspend)");
+                throw new FormatException($"unknown expectation '{what}' (screen, focus, absent, continue, play, cutscene, paused, nomenu, modal, slot, fps, autosaves, alive, suspend, restored)");
         }
     }
 

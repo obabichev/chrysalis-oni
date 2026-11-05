@@ -77,11 +77,17 @@ public partial class Main : Node3D
     private RestoreMoment _restoreMoment;
     private CarryRecord? _restoreStartCarry;
 
-    /// <summary>The tick of the snapshot <see cref="_restoreTry"/> restored: a death soon after it is a quick death (<see cref="RestoreChoice.QuickDeath"/>).</summary>
+    /// <summary>The tick of the snapshot <see cref="_restoreTry"/> restored: a death or a loss soon after it makes it a bad restore (<see cref="RestoreChoice.BadRestore"/>).</summary>
     private int _restoredTick;
 
     /// <summary>The levels whose <c>level-NN</c> is queued in this session: the folder may not show it yet.</summary>
     private readonly HashSet<int> _levelStartsQueued = new();
+
+    /// <summary>Files a bad restore passed over (<see cref="RestoreChoice.BadRestore"/>): no later order of this slot's session tries them.</summary>
+    private readonly HashSet<string> _passedOver = new();
+
+    /// <summary>The last file restored, for the menu run's <c>expect restored</c>.</summary>
+    private SnapshotEntry? _lastRestored;
     private bool _blackAtStart;
     private CarryRecord? _nextCarry;
     private string? _nextNotice;
@@ -880,6 +886,7 @@ public partial class Main : Node3D
         _files?.Flush();
         _files = null;
         _levelStartsQueued.Clear();
+        _passedOver.Clear();
     }
 
     /// <summary>What is on disk now, the queued writes included; nothing without a slot.</summary>
@@ -1016,6 +1023,7 @@ public partial class Main : Node3D
     /// <summary>The world took the file (<see cref="PlayMode.Restored"/>): a suspend save is spent (spec §5.3).</summary>
     private void OnRestored()
     {
+        _lastRestored = _restoreTry;
         if (_restoreTry is not { Kind: SnapshotKind.Suspend } suspend || _files is null) return;
         _files.Delete(suspend);
         GD.Print($"restore: {Path.GetFileName(suspend.Path)} deleted");
@@ -1029,13 +1037,16 @@ public partial class Main : Node3D
     {
         if (!_play.Active) return;
         var all = SnapshotsNow();
-        if (_restoreTry is { } restored && _play.Level is { } world && RestoreChoice.QuickDeath(_restoredTick, _play.DownAt ?? world.Tick))
+        // The world stands still under the fade: its tick is the loss's.
+        if (_restoreTry is { } restored && _play.Level is { } world && RestoreChoice.BadRestore(_restoredTick, _play.DiedAt, world.Tick))
         {
-            GD.PushWarning($"{restored.Path}: she was down {(_play.DownAt ?? world.Tick) - _restoredTick} ticks after it was restored: passed over, kept on disk");
-            RunRestoreOrder(RestoreChoice.AfterQuickDeath(all, _levelNumber, restored), _levelNumber, RestoreMoment.Death);
+            GD.PushWarning($"{restored.Path}: {(_play.DiedAt is { } died ? $"she died {died - _restoredTick} ticks" : "she lived, but the level was lost")} " +
+                           $"after it was restored (lost {world.Tick - _restoredTick} after): passed over for this session, kept on disk");
+            _passedOver.Add(restored.Path);
+            RunRestoreOrder(RestoreChoice.AfterQuickDeath(all, _levelNumber, restored, _passedOver), _levelNumber, RestoreMoment.Death);
             return;
         }
-        RunRestoreOrder(RestoreChoice.ForDeath(all, _levelNumber), _levelNumber, RestoreMoment.Death);
+        RunRestoreOrder(RestoreChoice.ForDeath(all, _levelNumber, _passedOver), _levelNumber, RestoreMoment.Death);
     }
 
     /// <summary>A level of Chapter Select: its first autosave, else its start, in that slot's game.</summary>
@@ -1557,13 +1568,13 @@ public partial class Main : Node3D
         // No slot (the Training Room, a developer run) or no autosave of this level yet: nothing to go back to (spec §6).
         var all = SnapshotsNow();
         var rolling = all.Where(e => e.Kind == SnapshotKind.Rolling).ToList();
-        pause.SetItemEnabled("restart", RestoreChoice.ForDeath(all, _levelNumber).Count > 0);
+        pause.SetItemEnabled("restart", RestoreChoice.ForDeath(all, _levelNumber, _passedOver).Count > 0);
         pause.SetItemEnabled("earlier", rolling.Count > 1);
         pause.RestartFromAutosave += () =>
         {
             // As a death's order: a damaged newest file falls to the one before, then the level's first (Task 10's review).
             _menu.CloseAll();
-            RunRestoreOrder(RestoreChoice.ForDeath(SnapshotsNow(), _levelNumber), _levelNumber, RestoreMoment.Death);
+            RunRestoreOrder(RestoreChoice.ForDeath(SnapshotsNow(), _levelNumber, _passedOver), _levelNumber, RestoreMoment.Death);
         };
         pause.Earlier += () =>
         {
@@ -2007,6 +2018,13 @@ public partial class Main : Node3D
                 bool present = _slotFiles is { } slotFiles
                                && new SnapshotFiles(slotFiles.SnapshotFolder(expected.Slot), _ => { }).List().Any(e => e.Kind == SnapshotKind.Suspend);
                 return Expect(present == expected.Present, $"slot {expected.Slot} {(present ? "holds" : "holds no")} suspend save");
+            }
+            case ExpectRestoredStep expected:
+            {
+                _files?.Flush();
+                var rolling = _files?.Rolling() ?? Array.Empty<SnapshotEntry>();
+                int rank = _lastRestored is { Kind: SnapshotKind.Rolling } restored ? rolling.ToList().FindIndex(e => e.Path == restored.Path) + 1 : 0;
+                return Expect(rank == expected.Rank, _lastRestored is null ? "nothing was restored" : $"the last restore was {Path.GetFileName(_lastRestored.Path)}, rolling save {rank} of {rolling.Count}");
             }
             case ExpectAliveStep:
                 return Expect(_play.Player is { Alive: true } && _play.Level is { Outcome: LevelOutcome.Playing },

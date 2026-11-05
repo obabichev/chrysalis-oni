@@ -143,5 +143,7 @@ public class MenuScriptTests
         Assert.Equal(new MenuStep[] { new ExpectSuspendStep(1, 2, true), new ExpectSuspendStep(2, 1, false) }, MenuScript.Parse("expect suspend 2 yes\nexpect suspend 1 no").Steps);
         Assert.Throws<FormatException>(() => MenuScript.Parse("expect suspend 1 maybe"));
         Assert.Throws<FormatException>(() => MenuScript.Parse("expect suspend 4 yes"));
+        Assert.Equal(new MenuStep[] { new ExpectRestoredStep(1, 2) }, MenuScript.Parse("expect restored 2").Steps);
+        Assert.Throws<FormatException>(() => MenuScript.Parse("expect restored 0"));
     }
 }
