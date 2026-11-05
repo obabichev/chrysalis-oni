@@ -130,7 +130,7 @@ public sealed record LevelWorldOptions
 /// hurt, die and defeated scripts, then the CharacterEvents phase → Objects → Camera → Presentation → the tick count
 /// advances. <c>main</c> runs in <see cref="Start"/>, before tick 0, at game time 0.
 /// </summary>
-public sealed class LevelWorld
+public sealed partial class LevelWorld
 {
     /// <summary>How far below a spawn point the floor is looked for, in units.</summary>
     public const float SpawnSearch = 50f;

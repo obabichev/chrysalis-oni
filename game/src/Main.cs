@@ -42,6 +42,7 @@ public partial class Main : Node3D
     private FrameStats? _frameStats;
     private long _frameStamp = System.Diagnostics.Stopwatch.GetTimestamp();
     private bool _frameStatsPrinted;
+    private bool _benched;
 
     private readonly Settings _settings;
     // The player's bindings (milestone 6 Task 9): the input map follows them; the Controls tab edits them.
@@ -1865,6 +1866,22 @@ public partial class Main : Node3D
         if (done) PrintFrameStats();
     }
 
+    /// <summary>--restore-bench: at the asked tick the level starts again over the loaded data, timed up to the new world's first tick; quits once printed.</summary>
+    private void StepRestoreBench()
+    {
+        if (_args.RestoreBench is not { } ticks) return;
+        if (_benched)
+        {
+            if (_play.RestoreBenchClock is null) GetTree().Quit(0);
+            return;
+        }
+        if (_play.Level is not { Tick: var t } || t < ticks) return;
+        _benched = true;
+        var clock = Stopwatch.StartNew();
+        _play.RestoreBenchClock = clock;
+        StartPlay(_play.Level!.Data, 0);   // Stop() + Start() over the loaded level
+    }
+
     private void PrintFrameStats()
     {
         if (_frameStats is null || _frameStatsPrinted) return;
@@ -1886,6 +1903,7 @@ public partial class Main : Node3D
     public override void _Process(double delta)
     {
         StepFrameStats();
+        StepRestoreBench();
         // Real time, not game time: with --fixed-fps a slow load would otherwise use up the budget in a few seconds.
         double timeout = BatchTimeoutSeconds + (_args.ScriptCheck ?? 0)
                          + (_args.Playthrough is null && _args.MenuInput is null && _args.Drive is null && _args.Fights is null ? 0 : PlaythroughTimeoutSeconds)

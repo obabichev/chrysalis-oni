@@ -1,0 +1,142 @@
+using System.Numerics;
+using OniNextgen.Formats.Templates;
+using OniNextgen.Scripting;
+
+namespace OniNextgen.Simulation;
+
+public sealed partial class LevelWorld
+{
+    /// <summary>
+    /// The world at a tick boundary as a snapshot (spec §4.1). Only between <see cref="Step"/> calls. <paramref name="host"/> is the
+    /// host's own section (its camera), kept as it is.
+    /// </summary>
+    public Snapshot Capture(string gameVersion, byte[]? host = null)
+    {
+        var tables = new StateTables(this);
+        var sections = new List<(string, byte[])>();
+        foreach (var (tag, body) in Sections())
+        {
+            var writer = new StateWriter(tables);
+            body(writer);
+            sections.Add((tag, writer.ToArray()));
+        }
+        var rows = new StateWriter(tables);
+        tables.Rows(rows);
+        sections.Insert(0, (RowsTag, rows.ToArray()));
+        sections.Add((HostTag, host ?? Array.Empty<byte>()));
+        return new Snapshot { GameVersion = gameVersion, Level = Data.Number, Edition = Data.Edition, Tick = Tick, Sections = sections };
+    }
+
+    /// <summary>
+    /// Instead of <see cref="Start"/> (spec §4.2): this new world, its constructors having made every closure and system,
+    /// takes the snapshot's state. No event, cue or script fires. A snapshot of another level or other data throws and the
+    /// world must be dropped.
+    /// </summary>
+    public void Restore(Snapshot snapshot)
+    {
+        if (_started) throw new InvalidOperationException("the level has already started");
+        if (snapshot.Level != Data.Number || snapshot.Edition != Data.Edition) throw new SnapshotVersionException($"a snapshot of level {snapshot.Level}, this is level {Data.Number}");
+        _started = true;
+        if (Options.Scripts && Data.Scripts is { } load)
+        {
+            foreach (var d in load.Diagnostics) Log.Report(d);
+            Scripts.Load(load.Files);
+        }
+        var tables = new StateTables(this);
+        var rows = new StateReader(snapshot.Section(RowsTag), tables);
+        tables.Rows(rows);
+        tables.MakeBrains();
+        foreach (var (tag, body) in Sections())
+        {
+            var reader = new StateReader(snapshot.Section(tag), tables);
+            body(reader);
+            if (!reader.AtEnd) throw new SnapshotException($"section {tag} has bytes left: a State reads less than it writes");
+        }
+        if (Player is { } player)
+        {
+            player.Spared = HasNoControl;   // as Start does
+            player.ReloadRule = PlayerReloadRule;   // a setting: today's, not the save's
+        }
+        Pieces.MarkAllChanged();
+    }
+
+    /// <summary>The strict hash of everything a save keeps (spec §4.1).</summary>
+    public ulong FullHash() => FullWalk().Hash.Value;
+
+    /// <summary>The strict hash per section, for telling where two worlds parted (the Godot check has no deep compare).</summary>
+    public IReadOnlyList<(string Section, ulong Hash)> SectionHashes()
+    {
+        var tables = new StateTables(this);
+        var result = new List<(string, ulong)>();
+        foreach (var (tag, body) in Sections())
+        {
+            var hash = new StateHashVisitor(tables);
+            body(hash);
+            result.Add((tag, hash.Value));
+        }
+        return result;
+    }
+
+    /// <summary>The ghosts of this world right now (for the deep compare in tests).</summary>
+    internal IEnumerable<object> GhostsNow() => FullWalk().Tables.Ghosts;
+
+    private (StateTables Tables, StateHashVisitor Hash) FullWalk()
+    {
+        var tables = new StateTables(this);
+        var hash = new StateHashVisitor(tables);
+        foreach (var (_, body) in Sections()) body(hash);
+        tables.Rows(hash);
+        return (tables, hash);
+    }
+
+    private const string RowsTag = "ROWS", HostTag = "HOST";
+
+    /// <summary>The sections in reading order; each is one walk. The scripts come first, since the others name their tasks.</summary>
+    private IEnumerable<(string Tag, Action<IStateVisitor> Body)> Sections()
+    {
+        yield return ("SCRP", v =>
+        {
+            Scripts.VisitState(v);
+            Variables.VisitState(v);
+        });
+        yield return ("CORE", VisitState);
+        yield return ("COMB", Combat.VisitState);
+        for (int i = 0; i < _systems.Count; i++) yield return ($"S{i:000}", _systems[i].VisitState);
+        yield return ("LINK", VisitLinks);
+    }
+
+    /// <summary>What can only be linked once every system is loaded (Task 9: each fighter's driver).</summary>
+    private void VisitLinks(IStateVisitor v) => VisitDrivers(v);
+
+    /// <summary>Task 9.</summary>
+    partial void VisitDrivers(IStateVisitor v);
+
+    /// <summary>The world's own fields.</summary>
+    private void VisitState(IStateVisitor v)
+    {
+        Tick = v.Int(Tick);
+        Outcome = v.Enum(Outcome);
+        Letterbox = v.Bool(Letterbox);
+        AllPassive = v.Bool(AllPassive);
+        TakeControl = v.Bool(TakeControl);
+        Fog = StateCodecs.Fog(v, Fog);
+        _fogTarget = v.Float(_fogTarget);
+        _fogDelta = v.Float(_fogDelta);
+        _fogTicks = v.Int(_fogTicks);
+        _star = v.Fighter(_star);
+        Player = v.Fighter(Player);
+        DebugLine = v.Str(DebugLine) ?? "";
+        v.Map(_characters, static (s, f) => s.Fighter(f)!, static (s, c) => (s.Str(c.Name) ?? "", StateCodecs.Scripts(s, c.Scripts)), StateOrder.Fighters);
+        Pieces.VisitState(v);
+        InputLock.VisitState(v);
+        PlayerBrain.VisitState(v);
+        VisitModal(v);
+        VisitErrand(v);
+    }
+
+    /// <summary>Task 8.</summary>
+    partial void VisitModal(IStateVisitor v);
+
+    /// <summary>Task 9.</summary>
+    partial void VisitErrand(IStateVisitor v);
+}

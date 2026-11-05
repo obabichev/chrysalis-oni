@@ -81,7 +81,7 @@ public static class AttackInput
 /// A fighter's attack input over time (throws-and-inputs.md §3–4): finds punch and kick presses, keeps them buffered,
 /// follows the combo tree, applies the pauses after attacks, and starts the attack animations on the controller.
 /// </summary>
-public sealed class AttackControl
+public sealed partial class AttackControl
 {
     private readonly Fighter _fighter;
     private bool _punchHeld, _kickHeld, _crouchHeld;

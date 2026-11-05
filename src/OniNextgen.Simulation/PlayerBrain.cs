@@ -37,7 +37,7 @@ public readonly record struct PlayerInput(float Forward, float Right, float Came
 /// Her <see cref="SemiAutomatic"/> weapons fire once per press (R-SemiAuto). <see cref="FightMovement"/>: in the unarmed
 /// stance she moves as outside it, facing the camera heading again when she stands and for every attack.
 /// </summary>
-public sealed class PlayerBrain : IBrain
+public sealed partial class PlayerBrain : IBrain
 {
     private int _stanceUntil = int.MinValue;
     private bool _swapHeld, _fireHeld, _fireBuffered;

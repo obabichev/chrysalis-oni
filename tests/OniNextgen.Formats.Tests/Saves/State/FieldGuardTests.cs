@@ -207,7 +207,7 @@ public class FieldGuardTests
     [Fact]
     public void The_guard_judges_every_owner_of_a_small_world()
     {
-        using var scope = new ManifestScope()
+        using var scope = new ManifestScope().Cleared()
             .Add(StateManifest.Static, typeof(Fixed), "test")
             .Add(StateManifest.Ignored, Key(typeof(SampleRoot), "Cache"), "test")
             .Add(StateManifest.PendingTypes, typeof(Pending), "test");
@@ -217,7 +217,7 @@ public class FieldGuardTests
     [Fact]
     public void An_unlisted_type_the_walk_reaches_is_reported_and_a_pending_one_is_not()
     {
-        using var scope = new ManifestScope()
+        using var scope = new ManifestScope().Cleared()
             .Add(StateManifest.Static, typeof(Fixed), "test")
             .Add(StateManifest.PendingTypes, typeof(Pending), "test");
         var problems = FieldGuard.Problems(typeof(SampleRoot), Samples);
@@ -227,7 +227,7 @@ public class FieldGuardTests
     [Fact]
     public void Stale_lines_of_every_list_are_found_in_a_real_walk()
     {
-        using var scope = new ManifestScope()
+        using var scope = new ManifestScope().Cleared()
             .Add(StateManifest.Static, typeof(Fixed), "test")
             .Add(StateManifest.Ignored, Key(typeof(SampleRoot), "Cache"), "test")
             .Add(StateManifest.Ignored, Key(typeof(Leaf), "Gone"), "test")

@@ -1,3 +1,6 @@
+using System.Collections;
+using System.Reflection;
+
 namespace OniNextgen.Formats.Tests.Saves.State;
 
 /// <summary>A test's edit of <see cref="StateManifest"/>: holds the write lock, and puts every list back when disposed.</summary>
@@ -18,6 +21,38 @@ internal sealed class ManifestScope : IDisposable
     {
         list.Add(item);
         _undo.Add(() => list.Remove(item));
+        return this;
+    }
+
+    /// <summary>
+    /// Empties every list for the length of the scope, so a test over a small sample world sees only its own lines (the real lists
+    /// would all be stale there). Put back when disposed, after the lines added later are undone.
+    /// </summary>
+    public ManifestScope Cleared()
+    {
+        foreach (var field in typeof(StateManifest).GetFields(BindingFlags.Public | BindingFlags.Static))
+        {
+            if (field.GetValue(null) is IDictionary dictionary)
+            {
+                var entries = dictionary.Keys.Cast<object>().Select(k => (k, dictionary[k])).ToList();
+                dictionary.Clear();
+                _undo.Add(() =>
+                {
+                    dictionary.Clear();
+                    foreach (var (k, v) in entries) dictionary[k] = v;
+                });
+            }
+            else if (field.GetValue(null) is HashSet<Type> set)
+            {
+                var items = set.ToList();
+                set.Clear();
+                _undo.Add(() =>
+                {
+                    set.Clear();
+                    set.UnionWith(items);
+                });
+            }
+        }
         return this;
     }
 

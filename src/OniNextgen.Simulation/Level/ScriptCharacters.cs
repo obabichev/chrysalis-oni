@@ -63,7 +63,7 @@ public enum KeyGroups : uint
 /// groups (all at level load); it applies to buttons only, so mouse look (<see cref="PlayerInput.CameraYaw"/>) and the
 /// aim ray stay live; while movement is locked mouse look turns her (R-MouseTurn, <see cref="PlayerInput.MouseTurn"/>). <c>input 0</c> blocks everything, look included: the yaw stays where it was when input stopped.
 /// </summary>
-public sealed class InputLock
+public sealed partial class InputLock
 {
     private float _yaw;
 

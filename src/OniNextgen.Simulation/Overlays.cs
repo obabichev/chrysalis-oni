@@ -11,7 +11,7 @@ public enum OverlaySlot { Weapon, Hit }
 /// every tick; it ends after its last frame. <see cref="ActionNow"/> and <see cref="EndedNow"/> hold for the one tick
 /// on which the action frame is reached or the overlay ends.
 /// </summary>
-public sealed class OverlayPlayer
+public sealed partial class OverlayPlayer
 {
     public MoveAnimation? Animation { get; private set; }
 

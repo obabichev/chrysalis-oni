@@ -264,6 +264,8 @@ Decided here so the tasks agree. Each is cheap to reverse.
 - **Message text is saved as resolved (`ShownText.Text`, `Spans`).** Language lives in the data's `GameText`, not in our string table, so nothing changes between a save and its load on one install. The audit's "re-resolve" is not needed. Cost if wrong: a message in the old language for a few seconds.
 - **The harness's references become ids (Task 12)** rather than a rebind pass over objects: `ObjectiveDriver`'s and `FightSweep`'s `Fighter`, `WorldItem`, `ConsoleState` and `TriggerVolumeState` keys are the ids they already have.
 - **Restore time.** Death and "Restart from last autosave" within one level reuse the loaded `LevelData` and `BuiltLevel`; Continue and Chapter Select load the level first. Only the first is held to `RestoreTargetSeconds`; the other already shows a loading screen.
+  - **Measured in the slice** (load average 7-9, so indicative): level 8, both data sets. Simulation half: capture 6-7 ms, restore total 30-32 ms (new world 18-21 ms), 135 KB (slice owners only; particles, weapons, AI and systems still pending). Scene half, headless, a floor with no GPU uploads: `scene_ms=56`. Together about 0.09 s; doubled for Tasks 7 and 8 about 0.2 s against `RestoreTargetSeconds` = 3.0. The windowed scene number is unverified.
+  - **Amended in the slice:** `Fighter._healthAtShoot` (new on main since the brief) joins `Fighter.VisitState`. `ManifestScope.Cleared()` lets the three sample-world guard tests run on an empty manifest, since the real lists are now full.
 
 ## Spec coverage
 

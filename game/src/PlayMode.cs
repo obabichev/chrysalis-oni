@@ -656,6 +656,15 @@ public partial class PlayMode : Node3D
     /// below her start, <c>main</c> runs) once a floor is found there, or after <see cref="SpawnTicks"/> ticks (she then
     /// falls). False while it waits.
     /// </summary>
+    /// <summary>Ours (spec §6): a restore within a level should take at most this; above it a loading screen shows, and that is reported to the user.</summary>
+    public const double RestoreTargetSeconds = 3.0;
+
+    /// <summary>
+    /// <c>--restore-bench</c>: how long one rebuild of the scene over the loaded level takes, up to the first tick of the new world.
+    /// Set before <see cref="Start"/>; the line is printed from <see cref="BeginLevel"/>.
+    /// </summary>
+    public Stopwatch? RestoreBenchClock { get; set; }
+
     private bool BeginLevel()
     {
         if (_collision!.FindFloor(_startAt, 25, SpawnSearch) is null && ++_spawnTicks < SpawnTicks) return false;
@@ -685,6 +694,11 @@ public partial class PlayMode : Node3D
                      ? $"scripts {data.Scripts?.Files.Count ?? 0} files, {_levelWorld.Scripts.FunctionNames.Count} functions, " +
                        $"{_levelWorld.Scripts.Tasks.Count} tasks after main"
                      : "scripts off"));
+        if (RestoreBenchClock is { } bench)
+        {
+            GD.Print($"restore-bench level={data.Number} scene_ms={bench.Elapsed.TotalMilliseconds:0} fighters={_world!.Fighters.Count} target_s={RestoreTargetSeconds}");
+            RestoreBenchClock = null;
+        }
         return true;
     }
 

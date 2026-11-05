@@ -44,7 +44,7 @@ public interface IAiNoiseSink
 /// character. <see cref="Recent"/> keeps the last <see cref="RecentTicks"/> ticks of noises for the debug overlay
 /// (presentation only, not hashed).
 /// </summary>
-public sealed class AiNoiseChannel : ILevelSystem, IAiNoiseSink
+public sealed partial class AiNoiseChannel : ILevelSystem, IAiNoiseSink
 {
     public const float CrouchOrSlideRadius = 60, TauntRadius = 150, MeleeHitRadius = 150, ThrowRadius = 150, ShoutRadius = 120,
         MediumHitWeight = 1.5f, HeavyHitWeight = 2f;
