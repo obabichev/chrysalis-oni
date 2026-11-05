@@ -12,7 +12,8 @@
 
 | Topic | Ruling | Why |
 |---|---|---|
-| Data set for the demo | **Vanilla** recommended. AE stays supported. | In AE, levels 12 (roof) and 14 (neuro) are replaced by bundled mods with different scripts. |
+| Data set for the demo | **Vanilla**, decided by the user (2026-11-05). AE stays supported. | In AE, levels 12 (roof) and 14 (neuro) are replaced by bundled mods with different scripts. The data will be replaced later anyway. |
+| What "ready" means | A player can go through the whole game with no lock or crash. Ideally the experience isn't too bad: every combo works, moves are predictable, enemies are adequate. (User, 2026-11-05.) | Faithfulness to the original matters less than this for the demo. |
 | Data in the build | Not bundled. The first-start folder picker that already exists is used. | Sharing Bungie's files would be redistribution, even in private. |
 | Order of work | Packaging first, then whatever blocks finishing a level, then feel and polish. | Testers can only report what they can reach. |
 | Each item's process | Spec, plan and subagent-driven execution for big items (D3 guns, D6 effects). Short design and direct work for small ones. Every item ends merged, green and rebuilt. | Same flow as M1–M6. |
@@ -44,6 +45,12 @@ Things to try by hand (asked for by the user, 2026-11-04). The fight sweep can't
 Before sharing a build:
 
 - [ ] **Remove or gate the F9 test key** (full health, added for the user's own playtests; it works with the developer tools off).
+
+Asked for by the user, 2026-11-05:
+
+- [ ] **Falling forever:** characters who fall out of the level keep falling. Fix.
+- [ ] **Enemies that can't be killed:** nine with no script for being defeated. Fix.
+- [ ] **Accuracy to the original** (fog and draw distance, random costumes, how difficulty scales): plan it and discuss what matters now, before changing anything.
 
 ## Done when (the demo)
 
