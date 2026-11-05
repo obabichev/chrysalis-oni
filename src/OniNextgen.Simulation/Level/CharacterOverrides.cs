@@ -7,7 +7,7 @@ using OniNextgen.Scripting;
 namespace OniNextgen.Simulation;
 
 /// <summary>What the scripts impose on one character: its <c>chr_animate</c> animation, its <c>chr_envanim</c> and its film.</summary>
-public sealed class CharacterOverride
+public sealed partial class CharacterOverride
 {
     internal CharacterOverride(ScriptCharacter character) => Character = character;
 
@@ -67,7 +67,7 @@ public sealed class CharacterOverride
 /// her <c>ai2_movetoflag</c> errand (<see cref="LevelWorld.PlayerErrand"/>).</item>
 /// </list>
 /// </summary>
-public sealed class CharacterOverrides : ILevelSystem
+public sealed partial class CharacterOverrides : ILevelSystem
 {
     /// <summary>An environment animation starts at this frame [L].</summary>
     public const int EnvAnimFirstFrame = 2;

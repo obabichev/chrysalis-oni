@@ -76,7 +76,7 @@ public sealed class ConsoleState
 /// Used and restores the initial Active; every console with the id (65535: all); a missing id is a missing object.</item>
 /// </list>
 /// </summary>
-public sealed class Consoles : ILevelSystem
+public sealed partial class Consoles : ILevelSystem
 {
     public const int AllConsoles = 65535;
     public const float MaxHeight = 8, MinDistance = -2, MaxDistance = 10, MaxSideways = 8, ObstructionDistance = 3;

@@ -58,7 +58,11 @@ public sealed class StateReader(byte[] bytes, StateTables tables) : IStateVisito
         var r = random as SimRandom ?? throw new SnapshotException("a plain Random in the simulation: its state cannot be loaded");
         var words = r.SeedArray;
         for (int i = 0; i < words.Length; i++) words[i] = Int(0);
-        r.Inext = Int(0);
-        r.Inextp = Int(0);
+        int inext = Int(0), inextp = Int(0);
+        // Its draws index the words by the two cursors and add words that are never negative: a state that breaks either is no generator's.
+        if ((uint)inext >= (uint)words.Length || (uint)inextp >= (uint)words.Length || words.Any(w => w < 0))
+            throw new SnapshotException("a generator's state is out of range");
+        r.Inext = inext;
+        r.Inextp = inextp;
     }
 }

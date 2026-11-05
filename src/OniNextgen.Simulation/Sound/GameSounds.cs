@@ -44,7 +44,7 @@ namespace OniNextgen.Simulation;
 /// Particle sound actions and impact sounds come through <see cref="CombatWorld.Sounds"/>; script sounds are
 /// <see cref="SoundState"/>'s.
 /// </summary>
-public sealed class GameSounds : ILevelSystem
+public sealed partial class GameSounds : ILevelSystem
 {
     /// <summary>A hurt sound waits this many ticks (more hits meanwhile raise it) [L].</summary>
     public const int PainDelayTicks = 7;
@@ -132,9 +132,8 @@ public sealed class GameSounds : ILevelSystem
             if (hum != _humming.GetValueOrDefault(laser))
             {
                 string name = laser.Trigger.Class!.ActiveSound;
-                Sound.Cue(hum
-                    ? SoundCue.AmbientStart(name, laser.Transform.Translation, SoundCue.LaserSlotBase + index)
-                    : SoundCue.AmbientStop(name, SoundCue.LaserSlotBase + index));
+                if (hum) CueLaserHum(laser, index);
+                else Sound.Cue(SoundCue.AmbientStop(name, SoundCue.LaserSlotBase + index));
                 _humming[laser] = hum;
             }
             index++;
@@ -146,9 +145,8 @@ public sealed class GameSounds : ILevelSystem
             if (hum != _turretHum.GetValueOrDefault(turret))
             {
                 string name = turret.Class!.ActiveSound;
-                Sound.Cue(hum
-                    ? SoundCue.AmbientStart(name, turret.Transform.Translation, SoundCue.TurretSlotBase + index)
-                    : SoundCue.AmbientStop(name, SoundCue.TurretSlotBase + index));
+                if (hum) CueTurretHum(turret, index);
+                else Sound.Cue(SoundCue.AmbientStop(name, SoundCue.TurretSlotBase + index));
                 _turretHum[turret] = hum;
             }
             index++;
@@ -181,10 +179,43 @@ public sealed class GameSounds : ILevelSystem
     {
         if (_conditions[index] == on) return;
         _conditions[index] = on;
-        var names = _world.Data.GameSounds.Events.Conditions;
-        string name = index < names.Count ? names[index] : "";
+        string name = ConditionName(index);
         if (name.Length == 0) return;
-        Sound.Cue(on ? SoundCue.AmbientStart(name, null, ConditionSlotBase + index) : SoundCue.AmbientStop(name, ConditionSlotBase + index));
+        if (on) CueCondition(index);
+        else Sound.Cue(SoundCue.AmbientStop(name, ConditionSlotBase + index));
+    }
+
+    private string ConditionName(int index)
+    {
+        var names = _world.Data.GameSounds.Events.Conditions;
+        return index < names.Count ? names[index] : "";
+    }
+
+    private void CueCondition(int index) => Sound.Cue(SoundCue.AmbientStart(ConditionName(index), null, ConditionSlotBase + index));
+
+    private void CueLaserHum(LaserTriggerState laser, int index) =>
+        Sound.Cue(SoundCue.AmbientStart(laser.Trigger.Class!.ActiveSound, laser.Transform.Translation, SoundCue.LaserSlotBase + index));
+
+    private void CueTurretHum(TurretState turret, int index) =>
+        Sound.Cue(SoundCue.AmbientStart(turret.Class!.ActiveSound, turret.Transform.Translation, SoundCue.TurretSlotBase + index));
+
+    /// <summary>After a restore: the hums and conditions on now cue their start once; the new sound player has no voices (spec §4.2).</summary>
+    internal void Resync()
+    {
+        int index = 0;
+        foreach (var laser in _world.System<LaserTriggers>().All)
+        {
+            if (_humming.GetValueOrDefault(laser)) CueLaserHum(laser, index);
+            index++;
+        }
+        index = 0;
+        foreach (var turret in _world.Turrets.All)
+        {
+            if (_turretHum.GetValueOrDefault(turret)) CueTurretHum(turret, index);
+            index++;
+        }
+        for (int i = 0; i < _conditions.Length; i++)
+            if (_conditions[i] && ConditionName(i).Length > 0) CueCondition(i);
     }
 
     /// <summary>
@@ -397,7 +428,7 @@ public sealed class GameSounds : ILevelSystem
     }
 
     /// <summary>What was heard of a fighter: its animations' frames and its pain queue.</summary>
-    private sealed class Tracks
+    private sealed partial class Tracks
     {
         public int Transitions = -1, Frame = -1, PainLeft, PainKind, PainQuiet;
         public readonly (MoveAnimation? Animation, int Frame)[] Overlays = new (MoveAnimation?, int)[2];

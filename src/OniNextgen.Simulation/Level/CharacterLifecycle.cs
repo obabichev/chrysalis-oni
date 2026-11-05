@@ -9,7 +9,7 @@ namespace OniNextgen.Simulation;
 /// dies takes the newest place; when more than <c>dynamicSlots</c> bodies lie in the ring the oldest is recycled (its
 /// character leaves the world). A body that is alive again (revived) or died again is moved out of its old place first.
 /// </summary>
-public sealed class CorpseRing(int dynamicSlots)
+public sealed partial class CorpseRing(int dynamicSlots)
 {
     private readonly List<Fighter> _bodies = new();
 
@@ -46,7 +46,7 @@ public sealed class CorpseRing(int dynamicSlots)
 /// creates it where the character dies, and a class with a delete delay leaves no corpse: its body goes after that many
 /// ticks (R-DeathParticle: the Mad Bomber's three-second countdown and blast).
 /// </summary>
-public sealed class CharacterLifecycle(LevelWorld world) : ILevelSystem
+public sealed partial class CharacterLifecycle(LevelWorld world) : ILevelSystem
 {
     /// <summary>How far from the body the dropped power-ups appear, in units (the original deviated each by up to 1 at random).</summary>
     public const float DropSpread = 1f;

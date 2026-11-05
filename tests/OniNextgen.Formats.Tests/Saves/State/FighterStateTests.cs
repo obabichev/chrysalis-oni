@@ -113,13 +113,13 @@ public class FighterStateTests
     {
         var (world, other) = Pair();
         other.Inventory.Shields = 100;
-        other.DeathLocked = true;   // its body stays out of the corpse ring, whose state is the lifecycle system's (Task 8)
         other.SetHealth(0);
         StepUntil(world, () => world.Combat.Items.Any(i => i.PowerUp == PowerUpKind.Shield));
         TwinRun.Check(world, Fresh(world.Data), windows: 1, ticks: 300, maxGap: 1);
         var restored = Fresh(world.Data)();
         restored.Restore(Snapshot.Parse(world.Capture("test").ToBytes()));
         Assert.Contains(restored.Combat.Items, i => i.PowerUp == PowerUpKind.Shield);
+        Assert.Equal(new[] { other.Id }, restored.Lifecycle.Ring.Bodies.Select(b => b.Id));   // an ordinary body: it lies in the corpse ring, saved with the lifecycle system
     }
 
     [Fact]

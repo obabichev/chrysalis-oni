@@ -29,7 +29,7 @@ namespace OniNextgen.Simulation;
 /// Simplified (5a): the walk-up and give animations of give-items lines, the hail animation and the player's keys
 /// aborting a talk are left out; Uninterruptible therefore changes nothing.
 /// </summary>
-public sealed class NeutralTalk : ILevelSystem
+public sealed partial class NeutralTalk : ILevelSystem
 {
     public const int CheckTicks = 30, EnemyScareTicks = 300, EnemyCheckTicks = 10, DisableTicks = 180, GiveUpTicks = 600;
     public const float ManualRange = 35, ClosestRange = 25;

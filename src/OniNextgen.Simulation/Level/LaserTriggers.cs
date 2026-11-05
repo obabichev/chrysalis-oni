@@ -10,7 +10,7 @@ namespace OniNextgen.Simulation;
 /// animation and casts their beams. Each emitter has its own fractional animation frame; <see cref="Sweep"/> is the
 /// first one's.
 /// </summary>
-public sealed class LaserTriggerState
+public sealed partial class LaserTriggerState
 {
     internal readonly float[] Frames;
     internal readonly int[] Steps;
@@ -73,7 +73,7 @@ public sealed class LaserTriggerState
 /// <see cref="BeamLength"/> units against the level; only the player breaks a beam (her body nearer than the wall).
 /// Breaking it fires once (<see cref="Tripped"/>, the event list with the player) until no beam touches her.
 /// </summary>
-public sealed class LaserTriggers : ILevelSystem
+public sealed partial class LaserTriggers : ILevelSystem
 {
     public const float BeamLength = 500f;
     public const int MaxEmitters = 32;

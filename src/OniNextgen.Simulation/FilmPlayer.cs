@@ -22,7 +22,7 @@ public enum FilmMode { Snap, FromHere, Interp }
 /// frames have been given. Not reproduced: the Cutscene1/2 buttons' special TRAMs (no film of the data presses them)
 /// and turning by the TurnLeft/TurnRight keys (unused).
 /// </summary>
-public sealed class FilmPlayer
+public sealed partial class FilmPlayer
 {
     /// <summary><c>interp</c> without a tick count glides this many ticks [L].</summary>
     public const int DefaultInterpTicks = 30;

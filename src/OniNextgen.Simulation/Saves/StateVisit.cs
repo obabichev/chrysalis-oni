@@ -7,7 +7,7 @@ using OniNextgen.Scripting;
 namespace OniNextgen.Simulation;
 
 /// <summary>Composite values, built on the visitor's primitives, so the three visitors cannot disagree about them.</summary>
-public static class StateVisit
+public static partial class StateVisit
 {
     public static Vector2 Vec2(this IScriptStateVisitor v, Vector2 value)
     {

@@ -7,7 +7,7 @@ using E = OniNextgen.Formats.Templates.ParticleEvent;
 namespace OniNextgen.Simulation;
 
 /// <summary>A turret in play (level-objects.md §7.2): <see cref="Turrets"/> turns, aims and fires it.</summary>
-public sealed class TurretState
+public sealed partial class TurretState
 {
     internal readonly Particle?[] Slots;
     internal readonly Queue<Vector3> Seen = new();
@@ -72,7 +72,7 @@ public sealed class TurretState
 /// ActivateTurret and DeactivateTurret events act on every turret with the id. Turrets have no hit points: nothing
 /// damages them (the data has no such field; shots stop at the base, which is level geometry).
 /// </summary>
-public sealed class Turrets : ILevelSystem
+public sealed partial class Turrets : ILevelSystem
 {
     /// <summary>R-TurretTarget: an active turret without a target looks for one every this many ticks.</summary>
     public const int ScanInterval = 5;

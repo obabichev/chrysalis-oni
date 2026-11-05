@@ -49,7 +49,7 @@ public sealed record ShownText(string Key, string Text, IReadOnlyList<TextSpan> 
 /// left or right side, <c>ui_flash_element</c> makes an element (or <c>all</c>) flash.</item>
 /// </list>
 /// </summary>
-public sealed class TextState : ILevelSystem
+public sealed partial class TextState : ILevelSystem
 {
     public const int FadeTicks = 64;
     public const int MaxMessages = 10;

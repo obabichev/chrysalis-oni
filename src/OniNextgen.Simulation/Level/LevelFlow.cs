@@ -23,7 +23,7 @@ namespace OniNextgen.Simulation;
 /// ticks. <c>timer_stop</c> ends it (with the success sound while it runs) [L].</item>
 /// </list>
 /// </summary>
-public sealed class LevelFlow : ILevelSystem
+public sealed partial class LevelFlow : ILevelSystem
 {
     public const int MaxSavePoint = 9;
 
