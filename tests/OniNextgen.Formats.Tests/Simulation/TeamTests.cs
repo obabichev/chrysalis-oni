@@ -61,6 +61,39 @@ public class TeamTests
     }
 
     [Fact]
+    public void Her_blow_lands_on_an_armed_Switzerland_character_but_an_AIs_does_not_and_nor_on_an_invincible_or_unarmed_one()
+    {
+        var (d, konoko, bomber) = CombatDriver.Duel(12);
+        bomber.Team = Teams.Switzerland;
+        bomber.Arm(new Weapon(WeaponClasses.Pistol(), 3));
+        d.Press(konoko, punch: true).Run(30);
+        Assert.Empty(d.World.Hits);   // not the player: the friend rule
+
+        konoko.Brain = new PlayerBrain();
+        bomber.Invincible = true;
+        konoko.Controller.TryStart(OniNextgen.Formats.Templates.AnimationType.Punch, OniNextgen.Formats.Templates.AnimationState.Standing, force: true);
+        d.Run(40);
+        Assert.Empty(d.World.Hits);   // a protected one: the friend rule
+
+        bomber.Invincible = false;
+        konoko.Controller.TryStart(OniNextgen.Formats.Templates.AnimationType.Punch, OniNextgen.Formats.Templates.AnimationState.Standing, force: true);
+        d.Run(40);
+        Assert.Equal(196, bomber.Health);
+
+        bomber.Team = Teams.Konoko;
+        konoko.Controller.TryStart(OniNextgen.Formats.Templates.AnimationType.Punch, OniNextgen.Formats.Templates.AnimationState.Standing, force: true);
+        d.Run(40);
+        Assert.Equal(196, bomber.Health);   // a real friend's still does not land
+
+        var unarmed = CombatDriver.Duel(12);
+        unarmed.Item2.Brain = new PlayerBrain();
+        unarmed.Item3.Team = Teams.Switzerland;
+        unarmed.Item2.Controller.TryStart(OniNextgen.Formats.Templates.AnimationType.Punch, OniNextgen.Formats.Templates.AnimationState.Standing, force: true);
+        unarmed.Item1.Run(40);
+        Assert.Empty(unarmed.Item1.World.Hits);   // a story person: the friend rule
+    }
+
+    [Fact]
     public void A_shot_hits_a_friend()
     {
         var bolt = New("bolt").Life(30).Flags(ParticleFlags1.CollideWithWalls | ParticleFlags1.CollideWithChars | ParticleFlags1.HasDamageOwner)
