@@ -6953,6 +6953,18 @@ git commit -m "Autosaves: when it is safe, after a fight won, at script save poi
 
 ---
 
+**Amended in Task 11:**
+- `Snapshot.FormatVersion` is 2: `FightWatch` is a new system section, and `LevelFlow.SaveDue` and `CombatWorld.Removed` are new fields (the rule in "File format").
+- Her death does not end a level by itself: the levels' die script `you_lose` loses it 480 ticks after (scripted-characters.md §10.3). So `autosave-death.txt` waits 530 frames, not 120, and checks with the new step `expect alive` that she is back; as the brief had it, the run passed with her lying dead. It also kills her again at once after the restore, which must restore the next older file (the death loop, below).
+- The death loop guard: `RestoreChoice.QuickDeathTicks` = 60 (ours). `PlayMode.DownAt` is the first tick this world found her dead or the level lost; if that is within 60 ticks of the restored snapshot's tick, `Main` takes the "Death" order past that file (`RestoreChoice.AfterQuickDeath`). It counts her death, not the loss, because of the 480 ticks above. A new autosave clears it.
+- The pause menu's "Restart from last autosave" uses the "Death" order, so a damaged newest file falls to the older ones and then `level-NN`. A death's files (and Restart's) must be of this level: `NextRestore` passes over a snapshot of another level and keeps the file.
+- `CanSuspend` also refuses while her input is off or the letterbox is up (level 1's opening has no `begin_cutscene`), and when she is dead. New step `expect suspend N yes|no`; `quit-in-cutscene.txt` checks no suspend save is written there, and `suspend-continue.txt` and `new-game-continue.txt` use `wait autosave` before quitting. Level 1's save point 2 is inside the swing cutscene, which does not end until the script save at tick 29,081, so a quit at the save point writes no suspend save and Continue would go back to the autosave before it.
+- Every autosave writes a rolling one. The level's first also goes to `level-NN`, whatever its kind; a `level-NN` queued but not yet on disk counts.
+- Spec §6.1's message: from the main menu (Continue, Chapter Select) `Confirm.Ask` with `save.older_version` or `save.older_version_nothing` (questions); No returns to the main menu. In play (a death, Restart) Task 10's notice stays, under the keys `save.older_notice` and `save.older_notice_nothing`. A suspend save is deleted once restored (`PlayMode.Restored`), or once its older-version restart is accepted.
+- Continue on a slot with no snapshot at all (from before autosaves) starts at its last save point, as before. If every file fails, the level's start with the first carry record of that level.
+- `pause.quit_body` now says Continue brings her back here or to the last autosave.
+- The xUnit collection `StateManifestCollection` holds `FieldGuardTests`, `DeepCompareTests` and `RestoreTests`.
+
 ### Task 12: `scripts/saves-check.sh`, harness tape, coverage table
 
 Real collision, one physics space, so no twin worlds: a stretch runs, its input is taped, the snapshot is restored, the tape replays, and hash and bytes are compared (spec §8.5). Then the same levels run end to end with a save and restore every N ticks (§8.6). A coverage table says what was live at save moments (§8.7).

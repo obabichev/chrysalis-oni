@@ -333,4 +333,17 @@ public class SaveSlotTests
         Assert.Equal(new[] { new ChapterEntry(1, true, null), new ChapterEntry(3, false, "load.missing_level") }, slot.ChapterList(new[] { 1, 2 }, unlockAll: false));
         Assert.Equal(new[] { new ChapterEntry(1, true, null), new ChapterEntry(2, true, null), new ChapterEntry(3, false, "load.missing_level") }, slot.ChapterList(new[] { 1, 2 }, unlockAll: true));
     }
+
+    /// <summary>An autosave must not move Last: <c>until saved</c> and <c>expect continue</c> read it until Task 13.</summary>
+    [Fact]
+    public void Marking_a_level_reached_keeps_the_last_save_point()
+    {
+        var slot = SaveSlot.New(1, Difficulty.Normal, DateTimeOffset.UnixEpoch);
+        slot.Reach(1, 2, DateTimeOffset.UnixEpoch);
+        var later = DateTimeOffset.UnixEpoch.AddHours(1);
+        slot.MarkLevelReached(3, later);
+        Assert.Equal(new SavePointRef(1, 2), slot.Last);
+        Assert.Equal(later, slot.Written);
+        Assert.Contains(3, slot.Reached.Keys);
+    }
 }

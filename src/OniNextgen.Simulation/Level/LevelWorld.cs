@@ -199,6 +199,8 @@ public sealed partial class LevelWorld
         Add(Flow = new LevelFlow(this));
         // Last: a skip that stops in a tick gives its sound back only after every other system has cued.
         Add(Cutscene = new Cutscene(this));
+        // After everything: reads what the tick did (spec §5.2).
+        Add(new FightWatch(this));
     }
 
     public LevelData Data { get; }
@@ -417,6 +419,7 @@ public sealed partial class LevelWorld
     {
         if (_started) throw new InvalidOperationException("the level has already started");
         _started = true;
+        _ = Data.AnimationTable;   // built now, so the first capture costs no more than the others
         LevelItems.Populate(Combat, Data.Weapons, Data.PowerUps, Data.Armory);
         Player = SpawnPlayer();
         if (Player is not null) Player.Spared = HasNoControl;

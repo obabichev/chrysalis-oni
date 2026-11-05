@@ -132,4 +132,16 @@ public class MenuScriptTests
         Assert.IsType<ExpectModalStep>(steps[2]);
         Assert.Equal(MenuScreenId.PauseMoves, Assert.IsType<ExpectScreenStep>(steps[3]).Screen);
     }
+
+    [Fact]
+    public void Parses_the_autosave_steps()
+    {
+        Assert.Equal(new MenuStep[] { new WaitAutosaveStep(1), new ExpectAutosavesStep(2, 3) }, MenuScript.Parse("wait autosave\nexpect autosaves 3").Steps);
+        Assert.Throws<FormatException>(() => MenuScript.Parse("expect autosaves none"));
+        Assert.Equal(new MenuStep[] { new ExpectAliveStep(1) }, MenuScript.Parse("expect alive").Steps);
+        Assert.Throws<FormatException>(() => MenuScript.Parse("expect alive now"));
+        Assert.Equal(new MenuStep[] { new ExpectSuspendStep(1, 2, true), new ExpectSuspendStep(2, 1, false) }, MenuScript.Parse("expect suspend 2 yes\nexpect suspend 1 no").Steps);
+        Assert.Throws<FormatException>(() => MenuScript.Parse("expect suspend 1 maybe"));
+        Assert.Throws<FormatException>(() => MenuScript.Parse("expect suspend 4 yes"));
+    }
 }

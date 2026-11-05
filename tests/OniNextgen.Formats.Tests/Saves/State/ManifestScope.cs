@@ -63,3 +63,13 @@ internal sealed class ManifestScope : IDisposable
         StateManifest.Lock.ExitWriteLock();
     }
 }
+
+/// <summary>
+/// The test classes that edit <see cref="StateManifest"/>'s static lists (<see cref="ManifestScope"/>) or read them whole: one xUnit collection, so they never
+/// run in parallel. <c>RestoreTests.Nothing_is_pending</c> once failed in three runs when a scope of another class had added a pending line.
+/// </summary>
+[CollectionDefinition(Name)]
+public sealed class StateManifestCollection
+{
+    public const string Name = "State manifest";
+}

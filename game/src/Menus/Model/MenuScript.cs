@@ -56,6 +56,12 @@ public sealed record PauseStep(int Line) : MenuStep(Line);
 /// <summary><c>wait N</c>: N frames pass (one world tick each in a run at a fixed 60 ticks per frame).</summary>
 public sealed record WaitStep(int Line, int Ticks) : MenuStep(Line);
 
+/// <summary><c>wait autosave</c>: frames pass until no script save is waiting for a safe tick and the writes queued so far are on disk.</summary>
+public sealed record WaitAutosaveStep(int Line) : MenuStep(Line);
+
+/// <summary><c>expect autosaves N</c>: the story game's slot holds at least N rolling autosaves. "At least": the level's start save and a script's may be one save or two.</summary>
+public sealed record ExpectAutosavesStep(int Line, int Minimum) : MenuStep(Line);
+
 /// <summary><c>restart</c>: every slot is dropped from memory and read again from the save root, and the main menu shows, as a fresh start would.</summary>
 public sealed record RestartStep(int Line) : MenuStep(Line);
 
@@ -79,6 +85,12 @@ public sealed record ExpectNoMenuStep(int Line) : MenuStep(Line);
 
 /// <summary><c>expect modal</c>: a Play screen owns the input (text console, splash, death screen, script console).</summary>
 public sealed record ExpectModalStep(int Line) : MenuStep(Line);
+
+/// <summary><c>expect alive</c>: a level is played, she is alive in it and it is neither lost nor won (a death has been brought back).</summary>
+public sealed record ExpectAliveStep(int Line) : MenuStep(Line);
+
+/// <summary><c>expect suspend N yes|no</c>: slot N's folder holds a suspend save (spec §5.3), or none.</summary>
+public sealed record ExpectSuspendStep(int Line, int Slot, bool Present) : MenuStep(Line);
 
 /// <summary>
 /// The scripted menu run's step file (milestone 6, spec §4; the ruling "Scripted menu run"; <c>--menu-input=FILE</c>,
@@ -160,6 +172,7 @@ public sealed class MenuScript
                 Count(words, 1, "pause");
                 return new PauseStep(n);
             case "wait":
+                if (words is [_, "autosave"]) return new WaitAutosaveStep(n);
                 Count(words, 2, "wait FRAMES");
                 return new WaitStep(n, Positive(words[1]));
             case "restart":
@@ -218,6 +231,21 @@ public sealed class MenuScript
             case "modal":
                 Count(words, 2, "expect modal");
                 return new ExpectModalStep(n);
+            case "alive":
+                Count(words, 2, "expect alive");
+                return new ExpectAliveStep(n);
+            case "suspend":
+            {
+                Count(words, 4, "expect suspend N yes|no");
+                int number = Int(words[2]);
+                if (number is < 1 or > SaveSlots.Count) throw new FormatException($"bad slot '{words[2]}' (1–{SaveSlots.Count})");
+                return new ExpectSuspendStep(n, number, words[3] switch
+                {
+                    "yes" => true,
+                    "no" => false,
+                    _ => throw new FormatException($"expect suspend: '{words[3]}' is not yes or no"),
+                });
+            }
             case "slot":
                 Count(words, 4, "expect slot N empty|ready|damaged");
                 int slot = Int(words[2]);
@@ -232,8 +260,11 @@ public sealed class MenuScript
             case "fps":
                 Count(words, 3, "expect fps MINIMUM");
                 return new ExpectFpsStep(n, Positive(words[2]));
+            case "autosaves":
+                Count(words, 3, "expect autosaves N");
+                return new ExpectAutosavesStep(n, Positive(words[2]));
             default:
-                throw new FormatException($"unknown expectation '{what}' (screen, focus, absent, continue, play, cutscene, paused, nomenu, modal, slot, fps)");
+                throw new FormatException($"unknown expectation '{what}' (screen, focus, absent, continue, play, cutscene, paused, nomenu, modal, slot, fps, autosaves, alive, suspend)");
         }
     }
 

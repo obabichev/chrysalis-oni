@@ -89,6 +89,9 @@ public sealed partial class CombatWorld
     // Timer phase): they belong to the next tick's list, so the next Think does not drop them.
     private readonly List<CharacterEvent> _late = new();
     private bool _acted = true;
+
+    /// <summary>How many fighters <see cref="Remove"/> has taken out of this world (the save check's <c>removed-fighter</c> row, spec §8.7). Not in the hash.</summary>
+    public int Removed { get; private set; }
     private readonly Dictionary<Fighter, CombatIntent> _intents = new();
     private int _nextId = 1, _nextItemId = 1;
 
@@ -203,6 +206,7 @@ public sealed partial class CombatWorld
     {
         fighter.ReleaseWeapon();
         _fighters.Remove(fighter);
+        Removed++;
         Particles.ForgetOwner(fighter);
         MeleeTokens.Leave(fighter);
     }

@@ -74,7 +74,7 @@ item.lsi.body	A data chip she has to bring back. It does nothing by itself.	Чи
 pause.settings	Settings	Настройки
 pause.quit	Quit to main menu	Выйти в главное меню
 pause.quit_title	Quit to the main menu?	Выйти в главное меню?
-pause.quit_body	Progress since the last save point will be lost.	Всё, что сделано после последней точки\nсохранения, будет потеряно.
+pause.quit_body	Continue will bring her back here, or to the last autosave.	«Продолжить» вернёт её сюда\nили к последнему автосохранению.
 death.quit	Quit to main menu	Выйти в главное меню
 
 # The controls page (help) and the names of inputs.
@@ -175,8 +175,11 @@ save.earlier_title	Earlier autosave	Более раннее автосохран
 save.unknown_level	Autosave	Автосохранение
 save.older_row	From another version	Из другой версии
 save.older_title	A save from another version	Сохранение из другой версии
-save.older_version	This save is from another version of the game. She starts this level again with what she carried.	Это сохранение сделано в другой версии игры. Уровень начнётся сначала, но всё, что у неё было, останется при ней.
-save.older_version_nothing	This save is from another version of the game, and what she carried could not be read. She starts this level again.	Это сохранение сделано в другой версии игры, а данные о её снаряжении не читаются. Уровень начнётся сначала.
+save.older_version	This save is from another version of the game. Start this level again with what she carried?	Это сохранение сделано в другой версии игры. Начать уровень сначала с тем, что у неё было?
+save.older_version_nothing	This save is from another version of the game, and what she carried could not be read. Start this level again?	Это сохранение сделано в другой версии игры, а данные о её снаряжении не читаются. Начать уровень сначала?
+save.older_notice	This save is from another version of the game. She starts this level again with what she carried.	Это сохранение сделано в другой версии игры. Уровень начнётся сначала, но всё, что у неё было, останется при ней.
+save.older_notice_nothing	This save is from another version of the game, and what she carried could not be read. She starts this level again.	Это сохранение сделано в другой версии игры, а данные о её снаряжении не читаются. Уровень начнётся сначала.
+hud.saving	Saving	Сохранение
 level.unknown	Level {0}	Уровень {0}
 
 # Our own titles of the levels (descriptive words, never the data's level names).

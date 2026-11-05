@@ -1,5 +1,5 @@
 # Quit to the main menu during level 1's opening (Review Focus 3): the pause menu opens over the opening as the pad's
-# Start opens it, Quit stops Play and writes nothing, and after a fresh start Continue is still level 1's start on Easy,
+# Start opens it, Quit stops Play and writes nothing (no suspend save in a cutscene, spec §5.3), and after a fresh start Continue is still level 1's start on Easy,
 # New Game's own record of the slot.
 choose new_game
 choose slot0
@@ -13,6 +13,7 @@ expect focus no
 choose yes
 expect screen main
 restart
+expect suspend 1 no
 expect slot 1 ready
 expect slot 2 empty
 expect continue 1 0 easy

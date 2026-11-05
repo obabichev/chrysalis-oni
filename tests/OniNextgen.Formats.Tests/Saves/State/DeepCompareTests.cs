@@ -3,6 +3,7 @@ using System.Numerics;
 namespace OniNextgen.Formats.Tests.Saves.State;
 
 /// <summary>The oracle itself: it must find what it is there to find (spec §8.1).</summary>
+[Collection(StateManifestCollection.Name)]
 public class DeepCompareTests
 {
     private sealed class Inner { public int Value; public float Real; public Inner? Next; }

@@ -238,6 +238,29 @@ public partial class PlayMode : Node3D
     private Snapshot? _restoring;
     private int _settleTicks;
 
+    /// <summary>The first tick after which this world found her dead or the level lost (null: not yet). A death soon after a restore says the file was a bad moment.</summary>
+    public int? DownAt { get; private set; }
+
+    /// <summary>A snapshot was restored into the new world (<see cref="StartRestored"/>), which stands with her in it.</summary>
+    public event Action? Restored;
+
+    /// <summary>Spec §5: an autosave was captured after a tick of a story game (its kind says why). Main writes it on a task.</summary>
+    public event Action<Snapshot, AutosaveKind>? Autosaved;
+
+    /// <summary>One per world: <see cref="Start"/> makes a new one, so each level gets its start save.</summary>
+    private AutosavePolicy _autosave = new();
+
+    /// <summary>A script's save has not been taken yet (the menu run's <c>wait autosave</c>).</summary>
+    public bool AutosavePending => _levelWorld is { Flow.SaveDue: true } || _autosave.ScriptPending;
+
+    /// <summary>
+    /// Spec §5.3: the pause menu's quit may write a suspend save now: a story world she stands in alive, with no cutscene (as the pause gate sees one:
+    /// a cutscene, or her input off, as in level 1's opening; or the letterbox), modal screen, fade or skip, not lost or won, and not settling after a restore.
+    /// </summary>
+    public bool CanSuspend => Kind == PlayModeKind.Story && _started && _player is { Alive: true } && _settleTicks == 0 && !_deathFading && !SkipInProgress
+                              && _levelWorld is { Outcome: LevelOutcome.Playing, Modal: null } world && !world.Cutscene.InCutscene && !world.Cutscene.Fading
+                              && !world.Cutscene.LetterboxOn && world.InputLock.InputEnabled;
+
     /// <summary>Spec §6.1: applied to the player right after <see cref="LevelWorld.Start"/>, at her start. Set after <see cref="Start"/>, whose <see cref="Stop"/> clears it.</summary>
     public CarryRecord? StartCarry { get; set; }
 
@@ -423,6 +446,7 @@ public partial class PlayMode : Node3D
         float[]? orbit = null, BuiltLevel? level = null)
     {
         Stop();
+        _autosave = new AutosavePolicy();
         _setup = data.Player ?? throw new ArgumentException($"level {data.Number} has no usable player start", nameof(data));
         _textures = textures;
         _built = level;
@@ -614,6 +638,7 @@ public partial class PlayMode : Node3D
         _console.Close();
         _modalShown = _deathShown = _wonRaised = false;
         _restoring = null;   // a restore must not outlive the world it was for
+        DownAt = null;
         _settleTicks = 0;
         StartCarry = null;
         _deathFading = _deathFadeDone = _holdBlack = false;
@@ -733,6 +758,7 @@ public partial class PlayMode : Node3D
             if (_restoring is { } snapshot)
             {
                 _levelWorld!.Restore(snapshot);
+                _autosave.Restored(_levelWorld.Tick);
                 _restoring = null;
                 _levelWorld.ResyncSounds();
                 _settleTicks = RestoreSettleTicks;
@@ -787,6 +813,7 @@ public partial class PlayMode : Node3D
                        $"{_levelWorld.Scripts.Tasks.Count} tasks after main"
                      : "scripts off"));
         if (RestoreBenchClock is not null) BenchRestoreWork();
+        if (restored) Restored?.Invoke();
         return true;
     }
 
@@ -1137,6 +1164,7 @@ public partial class PlayMode : Node3D
                 world.InputLock.InputEnabled, world.Camera.Mode == CameraMode.Follow, world.Outcome == LevelOutcome.Playing)))
             EndMovie($"its opening ended at tick {world.Tick} ({opening.EndedBy})");
         if (Kind == PlayModeKind.Movie) return;   // a movie neither dies nor wins: it ends (above)
+        if (DownAt is null && (world.Outcome == LevelOutcome.Lost || world.Player is { Alive: false })) DownAt = world.Tick;
         if (world.Outcome == LevelOutcome.Lost && !_deathShown)
         {
             _deathShown = true;
@@ -1152,6 +1180,18 @@ public partial class PlayMode : Node3D
             _wonRaised = true;
             LevelWon?.Invoke();
         }
+        if (Kind == PlayModeKind.Story && ReferenceEquals(world, _levelWorld)) Autosave(world);
+    }
+
+    /// <summary>Spec §5: the moments that are due and the first safe tick. The capture is here, on the main thread; the write is Main's, on a task (§8.8).</summary>
+    private void Autosave(LevelWorld world)
+    {
+        if (_autosave.Decide(world) is not { } kind) return;
+        var clock = Stopwatch.StartNew();
+        var snapshot = CaptureNow();
+        GD.Print($"autosave: {kind} level {world.Data.Number} tick {world.Tick}, capture {clock.Elapsed.TotalMilliseconds:0.0} ms");
+        _hudLayer.ShowSaving();
+        Autosaved?.Invoke(snapshot, kind);
     }
 
     /// <summary>The movie is over (<see cref="CutsceneEnded"/>, once).</summary>

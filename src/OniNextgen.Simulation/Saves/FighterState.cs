@@ -14,6 +14,7 @@ public sealed partial class CombatWorld
         Tick = v.Int(Tick);
         DisableFade = v.Bool(DisableFade);
         _acted = v.Bool(_acted);
+        Removed = v.Int(Removed);
         foreach (var f in _fighters) f.VisitState(v);
         VisitItemsAndEvents(v);
         VisitParticles(v);

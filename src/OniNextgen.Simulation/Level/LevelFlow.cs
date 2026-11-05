@@ -57,6 +57,17 @@ public sealed partial class LevelFlow : ILevelSystem
     /// <summary>The continue <c>restore_game</c> applies: the one the level was entered with, then the last one saved.</summary>
     public Checkpoint? Continue { get; private set; }
 
+    /// <summary>A script called <c>save_game</c> since the host last took it (spec §5): the host saves at the first safe tick. Saved.</summary>
+    public bool SaveDue { get; private set; }
+
+    /// <summary>The host takes the due, after a tick: true once per <c>save_game</c>.</summary>
+    public bool TakeSaveDue()
+    {
+        bool due = SaveDue;
+        SaveDue = false;
+        return due;
+    }
+
     /// <summary>The countdown's ticks left (0 while 00:00 shows after it ran out); null when there is none.</summary>
     public int? TimerTicksLeft => _timer switch { TimerMode.On => _timerTicks, TimerMode.Expired => 0, _ => null };
 
@@ -194,6 +205,7 @@ public sealed partial class LevelFlow : ILevelSystem
             return;
         }
         if (point == 0) call.Warn("invalid save point 0");
+        SaveDue = true;
         if (Capture(point) is not { } checkpoint) return;
         Continue = checkpoint;
         _world.Options.Checkpoints.Put(checkpoint);

@@ -12,6 +12,7 @@ namespace OniNextgen.Formats.Tests.Saves.State;
 /// Spec §4.2, §8.3, §8.4 over whole worlds, with nothing pending. Each driver test holds her controls down, or has something for the driven fighter's own brain to do,
 /// so a load that dropped the driver would part the worlds: a quiet scene proves nothing here.
 /// </summary>
+[Collection(StateManifestCollection.Name)]
 public class RestoreTests
 {
     private static Func<LevelWorld> Fresh(LevelWorld world, List<string>? log = null, Func<BoxCollisionWorld>? collision = null) => () =>

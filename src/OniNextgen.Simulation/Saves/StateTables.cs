@@ -75,38 +75,9 @@ public sealed class StateTables(LevelWorld world)
         throw new SnapshotException($"a {typeof(T).Name} that is not in the level's list");
     }
 
-    private List<MoveAnimation>? _animations;
-    private Dictionary<MoveAnimation, int>? _animationPlace;
+    public int AnimationPlace(MoveAnimation animation) => World.Data.AnimationTable.Place(animation);
 
-    private void BuildAnimations()
-    {
-        if (_animations is not null) return;
-        _animations = new List<MoveAnimation>();
-        _animationPlace = new Dictionary<MoveAnimation, int>(ReferenceEqualityComparer.Instance);
-        void Add(MoveAnimation a)
-        {
-            if (_animationPlace.TryAdd(a, _animations.Count)) _animations.Add(a);
-        }
-        var data = World.Data;
-        foreach (var (_, setup) in data.Setups.OrderBy(e => e.Key, StringComparer.Ordinal))
-        {
-            foreach (var a in setup.Moves.Animations) Add(a);
-            foreach (var a in setup.Moves.Overlays) Add(a);
-        }
-        foreach (var (_, a) in data.ScriptAnimations.OrderBy(e => e.Key, StringComparer.Ordinal)) Add(a);
-    }
-
-    public int AnimationPlace(MoveAnimation animation)
-    {
-        BuildAnimations();
-        return _animationPlace!.TryGetValue(animation, out int at) ? at : throw new SnapshotException($"the animation {animation.Name} is not in the level's data");
-    }
-
-    public MoveAnimation AnimationAt(int place)
-    {
-        BuildAnimations();
-        return place >= 0 && place < _animations!.Count ? _animations[place] : throw new SnapshotException($"no animation {place}");
-    }
+    public MoveAnimation AnimationAt(int place) => World.Data.AnimationTable.At(place);
 
     // ---- The rows: one code path for all three visitors ----
 
@@ -117,7 +88,6 @@ public sealed class StateTables(LevelWorld world)
     /// </summary>
     internal void Rows(IStateVisitor v)
     {
-        BuildAnimations();
         uint fingerprint = v.UInt(DataFingerprint());
         if (v.Loading && fingerprint != DataFingerprint()) throw new SnapshotVersionException("the level's data or scripts changed since this snapshot");
         var combat = World.Combat;
@@ -170,7 +140,7 @@ public sealed class StateTables(LevelWorld world)
         {
             foreach (char c in s) h = (h ^ c) * 16777619;
         }
-        foreach (var a in _animations!) Add(a.Name);
+        foreach (var a in World.Data.AnimationTable.All) Add(a.Name);
         Add(World.Doors.All.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Add(World.Consoles.All.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Add(World.Data.Placements.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -293,3 +263,36 @@ public sealed class StateTables(LevelWorld world)
 
 /// <summary>A snapshot from another format version or other data: not damaged, but it cannot load (spec §6.1).</summary>
 public sealed class SnapshotVersionException(string message) : SnapshotException(message);
+
+/// <summary>
+/// Every animation of a level's data by place: its setups' moves and overlays by class name, then the scripts' animations by name.
+/// Built once per <see cref="LevelData"/> (<see cref="LevelData.AnimationTable"/>), at the level's start, so no capture pays for it.
+/// </summary>
+public sealed class AnimationTable
+{
+    private readonly List<MoveAnimation> _animations = new();
+    private readonly Dictionary<MoveAnimation, int> _place = new(ReferenceEqualityComparer.Instance);
+
+    public AnimationTable(LevelData data)
+    {
+        foreach (var (_, setup) in data.Setups.OrderBy(e => e.Key, StringComparer.Ordinal))
+        {
+            foreach (var a in setup.Moves.Animations) Add(a);
+            foreach (var a in setup.Moves.Overlays) Add(a);
+        }
+        foreach (var (_, a) in data.ScriptAnimations.OrderBy(e => e.Key, StringComparer.Ordinal)) Add(a);
+    }
+
+    private void Add(MoveAnimation a)
+    {
+        if (_place.TryAdd(a, _animations.Count)) _animations.Add(a);
+    }
+
+    /// <summary>In place order.</summary>
+    public IReadOnlyList<MoveAnimation> All => _animations;
+
+    public int Place(MoveAnimation animation) =>
+        _place.TryGetValue(animation, out int at) ? at : throw new SnapshotException($"the animation {animation.Name} is not in the level's data");
+
+    public MoveAnimation At(int place) => place >= 0 && place < _animations.Count ? _animations[place] : throw new SnapshotException($"no animation {place}");
+}

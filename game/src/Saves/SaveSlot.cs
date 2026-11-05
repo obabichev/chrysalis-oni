@@ -86,6 +86,13 @@ public sealed class SaveSlot
         Written = now;
     }
 
+    /// <summary>An autosave in <paramref name="level"/>: Chapter Select offers it. <see cref="Last"/> stays what it was.</summary>
+    public void MarkLevelReached(int level, DateTimeOffset now)
+    {
+        MarkReached(level, 0);
+        Written = now;
+    }
+
     /// <summary><c>save_game</c> stored <paramref name="checkpoint"/>: the slot keeps it and its save point is reached.</summary>
     public void Record(Checkpoint checkpoint, DateTimeOffset now)
     {

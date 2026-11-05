@@ -5,6 +5,7 @@ using System.Reflection;
 namespace OniNextgen.Formats.Tests.Saves.State;
 
 /// <summary>Spec §8.2. A failure prints every unsaved field and what to do about it.</summary>
+[Collection(StateManifestCollection.Name)]
 public class FieldGuardTests
 {
     private sealed class Pretend

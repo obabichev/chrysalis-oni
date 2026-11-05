@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Godot;
+using OniNextgen.Game.Localization;
 using OniNextgen.Game.Menus;
 using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
@@ -61,6 +62,10 @@ public sealed partial class HudLayer : CanvasLayer
     private float _targetSetDistance;
     private ulong _pulseFromMs;
     private int _objectiveChangedAt = -1;
+    private ulong? _savingFromMs;
+
+    /// <summary>Ours (spec §5): how long the saving mark shows, 90 ticks at 60 Hz, on the wall clock, so it outlives a new world after a level start.</summary>
+    public const ulong SavingMs = 1500;
 
     /// <summary>Subtitles, the target marker, the enemy bars, the awareness marks and the dials' size and sides.</summary>
     public Settings Settings { get; set; } = new();
@@ -167,6 +172,32 @@ public sealed partial class HudLayer : CanvasLayer
             _markView.DrawMarker(c, f, (Time.GetTicksMsec() - _pulseFromMs) / 1000.0, _dialView.TopY);
     }
 
+    /// <summary>An autosave was taken (spec §5): the small "Saving" mark shows in the top-right corner for <see cref="SavingMs"/>.</summary>
+    public void ShowSaving()
+    {
+        _savingFromMs = Time.GetTicksMsec();
+        _canvas.QueueRedraw();
+    }
+
+    /// <summary>The saving mark: the HUD's text with its outline, fading over its last third. Never in a skip (the canvas draws nothing then).</summary>
+    private void DrawSaving(CanvasItem c, Vector2 size, UiFont font)
+    {
+        if (_savingFromMs is not { } from) return;
+        ulong age = Time.GetTicksMsec() - from;
+        if (age >= SavingMs)
+        {
+            _savingFromMs = null;
+            return;
+        }
+        float alpha = Math.Min(1f, (SavingMs - age) / (SavingMs / 3f));
+        string label = Strings.Get("hud.saving");
+        float margin = size.Y * 0.03f;
+        var at = new Vector2(size.X - margin - font.Width(label), margin + font.Ascent);
+        float outline = Mathf.Max(1, font.Size / 16f);
+        c.DrawString(font.Font, at + new Vector2(outline, outline), label, HorizontalAlignment.Left, -1, font.Size, new Color(0, 0, 0, 0.8f * alpha));
+        c.DrawString(font.Font, at, label, HorizontalAlignment.Left, -1, font.Size, new Color(1, 1, 1, 0.85f * alpha));
+    }
+
     /// <summary>Forgets the level's uploads (a new level).</summary>
     public void Clear()
     {
@@ -256,6 +287,7 @@ public sealed partial class HudLayer : CanvasLayer
         if (fade.Alpha > 0)
             c.DrawRect(new Rect2(Vector2.Zero, size), new Color(fade.Color.X, fade.Color.Y, fade.Color.Z, Math.Clamp(fade.Alpha, 0, 1)));
         DrawInserts(c, world, size);
+        DrawSaving(c, size, text);
     }
 
     private static void DrawUsePrompt(CanvasItem c, LevelWorld world, Vector2 size, UiFont font)

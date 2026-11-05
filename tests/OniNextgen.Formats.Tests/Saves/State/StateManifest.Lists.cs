@@ -27,6 +27,7 @@ internal static partial class StateManifest
 
     private static void Core()
     {
+        Ignore("wiring the constructors make", "FightWatch.world");
         foreach (var t in new[]
                  {
                      typeof(LevelData), typeof(LevelWorldOptions), typeof(CombatSettings), typeof(FighterSetup), typeof(MovementSet), typeof(MoveAnimation),
