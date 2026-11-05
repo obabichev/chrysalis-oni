@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using OniNextgen.Formats.Templates;
 using OniNextgen.Game.Localization;
 using OniNextgen.Game.Saves;
 
@@ -18,12 +19,15 @@ public sealed partial class ChapterSelectScreen : MenuScreen
 
     private readonly SaveSlot _slot;
     private readonly IReadOnlyList<ChapterEntry> _entries;
+    private readonly Difficulty _difficulty;
     private readonly MenuList _list;
 
-    public ChapterSelectScreen(SaveSlot slot, IReadOnlyList<ChapterEntry> entries)
+    /// <param name="difficulty">The game's: the slot's, or the one just chosen for a new game in an empty slot.</param>
+    public ChapterSelectScreen(SaveSlot slot, IReadOnlyList<ChapterEntry> entries, Difficulty difficulty)
     {
         _slot = slot;
         _entries = entries;
+        _difficulty = difficulty;
         _list = Add(new MenuList("entry", 0, VisibleRows), new Rect2(PanelRect.Position.X + 60, PanelRect.Position.Y + 100, PanelRect.Size.X - 120, VisibleRows * 58));
         _list.Chosen += index => LevelChosen?.Invoke(_slot.Number, _entries[index].Level);
         Fill();
@@ -50,7 +54,7 @@ public sealed partial class ChapterSelectScreen : MenuScreen
         UiSkin.DrawPanel(this, panel, s);
         UiSkin.DrawText(this, panel.Position + new Vector2(PanelRect.Size.X / 2, 26) * s, Strings.Format("chapter.title", _slot.Number), UiSkin.FontSize(30, s), UiSkin.Text,
             HorizontalAlignment.Center, bold: true);
-        UiSkin.DrawText(this, panel.Position + new Vector2(PanelRect.Size.X / 2, 68) * s, SlotText.DifficultyName(_slot.Difficulty),
+        UiSkin.DrawText(this, panel.Position + new Vector2(PanelRect.Size.X / 2, 68) * s, SlotText.DifficultyName(_difficulty),
             UiSkin.FontSize(17, s), UiSkin.Accent, HorizontalAlignment.Center);
     }
 

@@ -1,6 +1,8 @@
 using OniNextgen.Formats.Templates;
+using OniNextgen.Formats.Tests.Saves.State;
 using OniNextgen.Formats.Tests.Support;
 using OniNextgen.Game.Saves;
+using OniNextgen.Simulation;
 
 namespace OniNextgen.Formats.Tests.Saves;
 
@@ -68,5 +70,40 @@ public class CarryRecordTests
         var slot = Assert.Single(carry.Weapons);
         Assert.Equal(("w1_tap", 12), (slot.Class, slot.Magazine));
         Assert.Empty((Sample with { Weapon = null }).AtStart(default, 0).Weapons);
+    }
+
+    [Theory]
+    [InlineData("level")]
+    [InlineData("health")]
+    [InlineData("maxHealth")]
+    [InlineData("gameVersion")]
+    [InlineData("formatVersion")]
+    [InlineData("written")]
+    public void Each_required_field_is_refused_when_missing(string field)
+    {
+        var json = System.Text.Json.Nodes.JsonNode.Parse(Sample.ToJson())!.AsObject();
+        Assert.True(json.Remove(field));   // the record really wrote it, under this name
+        Assert.Throws<FormatException>(() => CarryRecord.Parse(json.ToJsonString()));
+    }
+
+    /// <summary>Every field, each with its own value, so no two can be swapped: armed, with a hypo still healing her (<c>Health + PendingHypo</c>).</summary>
+    [Fact]
+    public void Of_takes_every_field_from_an_armed_player_with_a_hypo_pending()
+    {
+        var data = LevelWorlds.Data(new[] { "func void main(void) { }" }, particles: WeaponClasses.Library(), armory: WeaponClasses.Armory(),
+            setups: new Dictionary<string, FighterSetup> { [LevelWorlds.PlayerClass] = CombatDriver.KonokoArmed });
+        var world = LevelWorlds.World(data, null, BoxCollisionWorld.Flat());
+        world.Start();
+        TwinRun.Steps(world, 3);
+        var p = world.Player!;
+        p.Arm(new Weapon(data.Armory.Find("pistol")!, 10));
+        var i = p.Inventory;
+        (i.Clips, i.Cells, i.Hypos, i.Shields, i.Cloaks, i.Lsi) = (2, 3, 5, 6, 7, true);
+        p.SetHealth(40);
+        Assert.True(p.UseHypo());
+        Assert.True(p.PendingHypo > 0);
+        Assert.Equal(40, p.Health);
+        var carry = CarryRecord.Of(world, "v9", Difficulty.Hard, 12.5, DateTimeOffset.UnixEpoch);
+        Assert.Equal(new CarryRecord(data.Number, 40 + p.PendingHypo, p.MaxHealth, 2, 3, 4, 6, 7, true, "pistol", 10, "hard", 12.5, "v9", OniNextgen.Simulation.Snapshot.FormatVersion, 3, DateTimeOffset.UnixEpoch), carry);
     }
 }

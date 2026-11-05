@@ -8,6 +8,7 @@ console lose
 wait 30                                # within the fade: no screen has taken the keys
 expect playing
 wait 60
+expect play 1 0 easy                   # level 1, its start
 pause
 expect screen pause
 choose quit

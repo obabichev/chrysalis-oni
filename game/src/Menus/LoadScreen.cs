@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using OniNextgen.Formats.Templates;
 using OniNextgen.Game.Localization;
 using OniNextgen.Game.Saves;
 
@@ -21,14 +22,17 @@ public sealed partial class LoadScreen : MenuScreen
 
     private readonly SaveSlot _slot;
     private readonly IReadOnlyList<LoadEntry> _entries;
+    private readonly Difficulty _difficulty;
     private readonly int? _level;
     private readonly List<(int Level, int Point)> _rows = new();
     private readonly MenuList _list;
 
+    /// <param name="difficulty">The game's: the slot's, or the one just chosen for a new game in an empty slot.</param>
     /// <param name="level">Null: the slot's levels; a level: its save points.</param>
-    public LoadScreen(SaveSlot slot, IReadOnlyList<LoadEntry> entries, int? level = null)
+    public LoadScreen(SaveSlot slot, IReadOnlyList<LoadEntry> entries, Difficulty difficulty, int? level = null)
     {
         _slot = slot;
+        _difficulty = difficulty;
         _entries = entries;
         _level = level;
         _list = Add(new MenuList("entry", 0, VisibleRows), new Rect2(PanelRect.Position.X + 60, PanelRect.Position.Y + 100, PanelRect.Size.X - 120, VisibleRows * 58));
@@ -58,7 +62,7 @@ public sealed partial class LoadScreen : MenuScreen
         string title = _level is { } level ? Strings.Format("load.title_points", _slot.Number, SlotText.LevelTitle(level)) : Strings.Format("load.title", _slot.Number);
         UiSkin.DrawText(this, panel.Position + new Vector2(PanelRect.Size.X / 2, 26) * s, title, UiSkin.FontSize(30, s), UiSkin.Text,
             HorizontalAlignment.Center, bold: true);
-        UiSkin.DrawText(this, panel.Position + new Vector2(PanelRect.Size.X / 2, 68) * s, SlotText.DifficultyName(_slot.Difficulty),
+        UiSkin.DrawText(this, panel.Position + new Vector2(PanelRect.Size.X / 2, 68) * s, SlotText.DifficultyName(_difficulty),
             UiSkin.FontSize(17, s), UiSkin.Accent, HorizontalAlignment.Center);
     }
 
@@ -102,7 +106,7 @@ public sealed partial class LoadScreen : MenuScreen
             LoadChosen?.Invoke(_slot.Number, level, point);
             return;
         }
-        var points = new LoadScreen(_slot, _entries, level);
+        var points = new LoadScreen(_slot, _entries, _difficulty, level);
         points.LoadChosen += (slot, l, p) => LoadChosen?.Invoke(slot, l, p);
         Canvas?.Push(points);
     }

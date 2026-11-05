@@ -70,15 +70,44 @@ public sealed class SaveSlotFiles(string root, DataEdition edition, Action<strin
         }
     }
 
-    /// <summary>Renames slot <paramref name="number"/>'s file to <c>slot-N.damaged-yyyyMMdd-HHmmss.json</c> (<c>-2</c>, <c>-3</c>… when taken), keeping its bytes.</summary>
+    /// <summary>
+    /// Renames slot <paramref name="number"/>'s file to <c>slot-N.damaged-yyyyMMdd-HHmmss.json</c> and its snapshots' folder to the same name without the
+    /// extension (<c>-2</c>, <c>-3</c>… when taken), keeping their bytes. The folder first: a failure in between leaves the slot damaged, to be tried again.
+    /// </summary>
     public void SetAsideDamaged(int number, DateTimeOffset now)
     {
+        string stamp = now.ToUniversalTime().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        string folder = SnapshotFolder(number);
+        if (Directory.Exists(folder))
+        {
+            string asideFolder = Path.Combine(Folder, $"slot-{number}.damaged-{stamp}");
+            for (int k = 2; Directory.Exists(asideFolder); k++) asideFolder = Path.Combine(Folder, $"slot-{number}.damaged-{stamp}-{k}");
+            Directory.Move(folder, asideFolder);
+        }
         string path = PathOf(number);
         if (!File.Exists(path)) return;
-        string stamp = now.ToUniversalTime().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         string aside = Path.Combine(Folder, $"slot-{number}.damaged-{stamp}.json");
         for (int k = 2; File.Exists(aside); k++) aside = Path.Combine(Folder, $"slot-{number}.damaged-{stamp}-{k}.json");
         File.Move(path, aside);
+    }
+
+    /// <summary>
+    /// Before a new game in slot <paramref name="number"/>: a damaged slot's file and saves are set aside (the question asked said they are kept), any other's saves are
+    /// deleted, so she can not come back to the old game. False, with a warning, when that failed: the new game must not start over what is left.
+    /// </summary>
+    public bool TryClearForNewGame(int number, SlotState state, DateTimeOffset now)
+    {
+        try
+        {
+            if (state == SlotState.Damaged) SetAsideDamaged(number, now);
+            else DeleteSnapshots(number);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            warn($"slot {number}: not cleared for a new game: {e.Message}");
+            return false;
+        }
     }
 
     /// <summary>Deletes slot <paramref name="number"/>'s file and its snapshots (nothing there is no error).</summary>

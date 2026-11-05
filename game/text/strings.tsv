@@ -173,10 +173,10 @@ load.damaged	Damaged	Повреждено
 chapter.title	Chapter Select: slot {0}	Выбор главы: ячейка {0}
 save.earlier_title	Earlier autosave	Более раннее автосохранение
 save.unknown_level	Autosave	Автосохранение
-save.older_row	From an older version	Из более старой версии
-save.older_title	A save from an older version	Сохранение из старой версии
-save.older_version	This save is from an older version of the game. She starts this level again with what she carried.	Это сохранение сделано в более старой версии игры. Уровень начнётся сначала, но всё, что у неё было, останется при ней.
-save.older_version_nothing	This save is from an older version of the game, and what she carried could not be read. She starts this level again.	Это сохранение сделано в более старой версии игры, а данные о её снаряжении не читаются. Уровень начнётся сначала.
+save.older_row	From another version	Из другой версии
+save.older_title	A save from another version	Сохранение из другой версии
+save.older_version	This save is from another version of the game. She starts this level again with what she carried.	Это сохранение сделано в другой версии игры. Уровень начнётся сначала, но всё, что у неё было, останется при ней.
+save.older_version_nothing	This save is from another version of the game, and what she carried could not be read. She starts this level again.	Это сохранение сделано в другой версии игры, а данные о её снаряжении не читаются. Уровень начнётся сначала.
 level.unknown	Level {0}	Уровень {0}
 
 # Our own titles of the levels (descriptive words, never the data's level names).

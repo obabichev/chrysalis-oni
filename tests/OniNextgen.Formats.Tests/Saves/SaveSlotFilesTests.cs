@@ -148,4 +148,91 @@ public class SaveSlotFilesTests
         Assert.True(File.Exists(files.PathOf(3)));
         files.DeleteSnapshots(3);   // nothing there any more: no error
     }
+
+    private static void SaveIn(SaveSlotFiles files, int number, string name = "auto-0001.snap")
+    {
+        Directory.CreateDirectory(files.SnapshotFolder(number));
+        File.WriteAllBytes(Path.Combine(files.SnapshotFolder(number), name), new byte[] { (byte)number });
+    }
+
+    /// <summary>The dialog says a damaged slot's file is kept as a backup: its saves are kept beside it, under the same kind of name.</summary>
+    [Fact]
+    public void A_new_game_over_a_damaged_slot_sets_its_saves_aside()
+    {
+        using var dir = new TempDir();
+        var files = new SaveSlotFiles(dir.Path, DataEdition.AnniversaryEdition, _ => { });
+        Directory.CreateDirectory(files.Folder);
+        File.WriteAllText(files.PathOf(2), "{ damaged");
+        SaveIn(files, 1);
+        SaveIn(files, 2);
+        Assert.True(files.TryClearForNewGame(2, SlotState.Damaged, T0));
+        string aside = Path.Combine(files.Folder, $"slot-2.damaged-{T0.ToUniversalTime():yyyyMMdd-HHmmss}");
+        Assert.Equal(new byte[] { 2 }, File.ReadAllBytes(Path.Combine(aside, "auto-0001.snap")));
+        Assert.False(Directory.Exists(files.SnapshotFolder(2)));
+        Assert.False(File.Exists(files.PathOf(2)));
+        Assert.Equal("{ damaged", File.ReadAllText(aside + ".json"));
+        Assert.True(File.Exists(Path.Combine(files.SnapshotFolder(1), "auto-0001.snap")));   // another slot's stay
+
+        // Twice in one second: the first backup is not overwritten.
+        File.WriteAllText(files.PathOf(2), "{ damaged again");
+        SaveIn(files, 2, "auto-0009.snap");
+        Assert.True(files.TryClearForNewGame(2, SlotState.Damaged, T0));
+        Assert.True(File.Exists(Path.Combine(aside, "auto-0001.snap")));
+        Assert.True(File.Exists(Path.Combine(aside + "-2", "auto-0009.snap")));
+    }
+
+    /// <summary>A damaged slot with saves and no file left: they go aside all the same, since a later new game there would delete them.</summary>
+    [Fact]
+    public void A_damaged_slots_saves_go_aside_even_with_its_file_gone()
+    {
+        using var dir = new TempDir();
+        var files = new SaveSlotFiles(dir.Path, DataEdition.Vanilla, _ => { });
+        SaveIn(files, 3);
+        Assert.True(files.TryClearForNewGame(3, SlotState.Damaged, T0));
+        Assert.False(Directory.Exists(files.SnapshotFolder(3)));
+        Assert.Single(Directory.GetDirectories(files.Folder, "slot-3.damaged-*"));
+    }
+
+    [Theory]
+    [InlineData(SlotState.Ready)]
+    [InlineData(SlotState.Empty)]
+    public void A_new_game_over_a_used_or_empty_slot_deletes_its_saves(SlotState state)
+    {
+        using var dir = new TempDir();
+        var files = new SaveSlotFiles(dir.Path, DataEdition.AnniversaryEdition, _ => { });
+        files.Write(Played(1));
+        SaveIn(files, 1);
+        SaveIn(files, 2);
+        Assert.True(files.TryClearForNewGame(1, state, T0));
+        Assert.False(Directory.Exists(files.SnapshotFolder(1)));
+        Assert.Empty(Directory.GetDirectories(files.Folder, "slot-1.damaged-*"));
+        Assert.True(File.Exists(files.PathOf(1)));   // replaced by the new game's write, not removed here
+        Assert.True(File.Exists(Path.Combine(files.SnapshotFolder(2), "auto-0001.snap")));
+    }
+
+    /// <summary>A new game must not run over saves it could not clear: false, and the caller stops. Unix permissions make the failure.</summary>
+    [Theory]
+    [InlineData(SlotState.Ready)]
+    [InlineData(SlotState.Damaged)]
+    public void A_slot_that_cannot_be_cleared_says_so_and_loses_nothing(SlotState state)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var dir = new TempDir();
+        var warnings = new List<string>();
+        var files = new SaveSlotFiles(dir.Path, DataEdition.AnniversaryEdition, warnings.Add);
+        SaveIn(files, 1);
+        string save = Path.Combine(files.SnapshotFolder(1), "auto-0001.snap");
+        var mode = File.GetUnixFileMode(files.Folder);
+        File.SetUnixFileMode(files.Folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            Assert.False(files.TryClearForNewGame(1, state, T0));
+            Assert.NotEmpty(warnings);
+            Assert.True(File.Exists(save));
+        }
+        finally
+        {
+            File.SetUnixFileMode(files.Folder, mode);
+        }
+    }
 }

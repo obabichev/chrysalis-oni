@@ -74,6 +74,7 @@ public partial class Main : Node3D
     private readonly Queue<SnapshotEntry> _restoreTries = new();
     private SnapshotEntry? _restoreTry;
     private int _restoreLevel;
+    private bool _blackAtStart;
     private CarryRecord? _nextCarry;
     private string? _nextNotice;
     private bool _menuGame;
@@ -721,6 +722,9 @@ public partial class Main : Node3D
             _play.StartCarry = _nextCarry;
         }
         _nextCarry = null;
+        // She comes back out of the black, with no frames of the level without her.
+        if (_blackAtStart) _play.HoldBlack();
+        _blackAtStart = false;
         _play.SetClasses(data.Placements.Select(p => p.ClassName).Distinct(StringComparer.Ordinal)
             .Where(data.Classes.ContainsKey).Select(name => data.Classes[name]).ToList());
         if (fromArgs && _args.ScriptCheck is { } seconds)
@@ -889,6 +893,7 @@ public partial class Main : Node3D
     /// </summary>
     private void NextRestore()
     {
+        _blackAtStart = true;
         while (_restoreTries.TryDequeue(out var entry))
         {
             _restoreTry = entry;
@@ -926,6 +931,7 @@ public partial class Main : Node3D
     private void StartOlderVersion(SnapshotEntry entry, string why)
     {
         GD.PushWarning($"{entry.Path}: from another version, kept on disk: {why}");
+        _blackAtStart = true;
         _restoreTries.Clear();
         _restoreTry = null;
         var carry = entry.Carry is { } read && _data!.LevelNumbers.Contains(read.Level) ? read : null;
@@ -1340,7 +1346,7 @@ public partial class Main : Node3D
     private ChapterSelectScreen ChapterList(int number, Difficulty? newGame = null)
     {
         var slot = Slots[number];
-        var screen = new ChapterSelectScreen(slot, slot.ChapterList(_data!.LevelNumbers, UnlockAll));
+        var screen = new ChapterSelectScreen(slot, slot.ChapterList(_data!.LevelNumbers, UnlockAll), newGame ?? slot.Difficulty);
         screen.LevelChosen += (s, level) =>
         {
             if (newGame is { } difficulty) StartUnlockedGame(s, difficulty, level, 0);
@@ -1349,24 +1355,11 @@ public partial class Main : Node3D
         return screen;
     }
 
-    /// <summary>A new game must not come back to the saves of the one it replaces.</summary>
-    private void ForgetSnapshots(int number)
-    {
-        try
-        {
-            _slotFiles?.DeleteSnapshots(number);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            GD.PushWarning($"slot {number}: the old game's saves could not be deleted: {ex.Message}");
-        }
-    }
-
     /// <param name="newGame">The difficulty of a new game in an empty slot (Unlock all levels), made when a level is chosen.</param>
     private LoadScreen LoadList(int number, Difficulty? newGame = null)
     {
         var slot = Slots[number];
-        var screen = new LoadScreen(slot, slot.LoadList(_data!.LevelNumbers, UnlockAll));
+        var screen = new LoadScreen(slot, slot.LoadList(_data!.LevelNumbers, UnlockAll), newGame ?? slot.Difficulty);
         screen.LoadChosen += (s, level, point) =>
         {
             if (newGame is { } difficulty) StartUnlockedGame(s, difficulty, level, point);
@@ -1379,7 +1372,7 @@ public partial class Main : Node3D
     private void StartUnlockedGame(int number, Difficulty difficulty, int level, int savePoint)
     {
         var now = DateTimeOffset.UtcNow;
-        ForgetSnapshots(number);
+        if (_slotFiles?.TryClearForNewGame(number, Slots[number].State, now) == false) return;
         var slot = SaveSlot.New(number, difficulty, now);
         slot.Reach(level, savePoint, now);
         Slots.Set(slot);
@@ -1389,25 +1382,13 @@ public partial class Main : Node3D
 
     /// <summary>
     /// New Game in slot <paramref name="number"/> at <paramref name="difficulty"/> (an old game there was confirmed away; a
-    /// damaged file is set aside first): the new slot is written at once with level 1's start reached and last, so a quit
+    /// damaged file and its saves are set aside first, another game's saves deleted; if that fails nothing starts): the new slot is written at once with level 1's start reached and last, so a quit
     /// before the first save point still continues there; then level 1 starts.
     /// </summary>
     private void StartNewGame(int number, Difficulty difficulty)
     {
         var now = DateTimeOffset.UtcNow;
-        if (Slots[number].State == SlotState.Damaged)
-        {
-            try
-            {
-                _slotFiles?.SetAsideDamaged(number, now);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                GD.PushWarning($"slot {number}: the damaged file could not be set aside: {ex.Message}");
-                return;
-            }
-        }
-        ForgetSnapshots(number);
+        if (_slotFiles?.TryClearForNewGame(number, Slots[number].State, now) == false) return;
         var slot = SaveSlot.New(number, difficulty, now);
         slot.Reach(LevelOrder.Numbers[0], 0, now);
         Slots.Set(slot);
@@ -1611,6 +1592,7 @@ public partial class Main : Node3D
         _files = null;
         _restoreTries.Clear();
         _restoreTry = null;
+        _blackAtStart = false;
         _nextCarry = null;
         _nextNotice = null;
         _menuGame = false;

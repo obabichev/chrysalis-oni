@@ -226,7 +226,7 @@ public partial class PlayMode : Node3D
     /// <summary>A story game's death has faded to black (the world stood still meanwhile). Main brings her back: never the death screen, which only developer runs keep.</summary>
     public event Action? DeathFaded;
 
-    private bool _deathFading, _deathFadeDone;
+    private bool _deathFading, _deathFadeDone, _holdBlack;
     private float _deathFade;
 
     /// <summary>
@@ -480,6 +480,17 @@ public partial class PlayMode : Node3D
         _restoring = snapshot;
     }
 
+    /// <summary>
+    /// Set after <see cref="Start"/>: the view stays black until this world has begun and settled. <see cref="Stop"/> takes the black away, and <see cref="_Process"/>
+    /// draws nothing before she stands, so without it a few frames would show the level without her.
+    /// </summary>
+    public void HoldBlack()
+    {
+        _holdBlack = true;
+        _skipFade.Color = Colors.Black;
+        _skipFade.Visible = true;
+    }
+
     public Snapshot CaptureNow() => _levelWorld!.Capture(BuildInfo.Label, _camera.HostState());
 
     /// <summary>The classes a sparring partner can be (the level's placed classes, loaded with their animations).</summary>
@@ -605,7 +616,7 @@ public partial class PlayMode : Node3D
         _restoring = null;   // a restore must not outlive the world it was for
         _settleTicks = 0;
         StartCarry = null;
-        _deathFading = _deathFadeDone = false;
+        _deathFading = _deathFadeDone = _holdBlack = false;
         _deathFade = 0;
         _swallowed.Clear();
         _skip = SkipPhase.None;
@@ -734,6 +745,7 @@ public partial class PlayMode : Node3D
             else
             {
                 _levelWorld!.Start();
+                _holdBlack = false;
                 if (StartCarry is { } carry && _levelWorld.Player is { } carrier) _levelWorld.Flow.Apply(carry.AtStart(carrier.Position, carrier.Facing));
                 StartCarry = null;
             }
@@ -750,6 +762,8 @@ public partial class PlayMode : Node3D
         catch (Exception e)
         {
             GD.PushError(e.ToString());
+            _holdBlack = false;
+            _skipFade.Visible = false;   // the error shows over it
             _player = null;   // the world stays frozen (no player) until Main leaves the level
             StartFailed?.Invoke(e.Message);
             return false;
@@ -890,7 +904,7 @@ public partial class PlayMode : Node3D
                 SyncListener(1);
                 _sound.AfterTick();
             }
-            _settleTicks--;
+            if (--_settleTicks == 0) _holdBlack = false;
             return;
         }
         if (_deathFading)
@@ -1215,7 +1229,8 @@ public partial class PlayMode : Node3D
                 Input.GetActionRawStrength(PlayInput.Name(PlayInput.LookDown)) - Input.GetActionRawStrength(PlayInput.Name(PlayInput.LookUp))), delta);
         if (Range is { } check && _world is not null && !Paused && DisplayServer.GetName() != "headless")
             check.RecordFps(Engine.GetFramesPerSecond(), _world.Particles.Particles.Count);
-        Render(Paused ? 1 : (float)Engine.GetPhysicsInterpolationFraction(), delta);
+        // The world stands still under the death fade and while it settles, as when paused: no running fraction between two ticks that do not advance.
+        Render(Paused || _deathFading || _settleTicks > 0 ? 1 : (float)Engine.GetPhysicsInterpolationFraction(), delta);
     }
 
     /// <summary>
@@ -1476,6 +1491,7 @@ public partial class PlayMode : Node3D
             _ => world.Cutscene.Skipping ? 1 : 0,
         };
         if (_deathFading) black = Mathf.Max(black, _deathFade / DeathFadeSeconds);
+        if (_holdBlack) black = 1;
         black = Mathf.Clamp(black, 0, 1);
         _skipFade.Visible = black > 0;
         _skipFade.Color = new Color(0, 0, 0, black);
