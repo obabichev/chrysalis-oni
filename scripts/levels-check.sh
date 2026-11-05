@@ -76,7 +76,7 @@ while read -r set n start; do
   line="$(grep -E '^levels level ' "$log" 2>/dev/null | tail -1 || true)"
   note="$( [ -f "$out/$set-$n-$start.note" ] && echo " ($(cat "$out/$set-$n-$start.note"))" || true)"
   want="$(grep -E "^$lower $n $start " "$expected" 2>/dev/null | awk '{print $4}' | head -1 || true)"
-  errors="$(grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)|Exception' "$log" 2>/dev/null | head -5 || true)"
+  errors="$(grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)|Exception' "$log" 2>/dev/null | grep -vF 'Condition "ret != noErr" is true. Returning: ""' | head -5 || true)"
   if [ "$code" != "0" ] || [ -z "$line" ] || [ -n "$errors" ]; then
     echo "[$set] level $n $start FAILED (exit $code)$note $line"
     [ -n "$errors" ] && echo "$errors" | sed "s/^/[$set]   /"

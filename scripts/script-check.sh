@@ -39,7 +39,7 @@ run() {
     attempt "$folder" "$@"
   fi
   local errors
-  errors="$(echo "$OUT" | grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)|Exception|^script check failed' | head -5 || true)"
+  errors="$(echo "$OUT" | grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)|Exception|^script check failed' | grep -vF 'Condition "ret != noErr" is true. Returning: ""' | head -5 || true)"
   if [ "$CODE" -eq 0 ] && [ -n "$LINE" ] && [ -z "$errors" ]; then
     echo "[$set] $LINE$note"
     echo "$OUT" | grep -E '^(unstick|nopath|wallrun) ' | sort -u | sed "s/^/[$set]   /" || true

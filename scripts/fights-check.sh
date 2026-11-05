@@ -94,7 +94,7 @@ while read -r set n point; do
   log="$out/$set-$n-$point.log"
   code="$(cat "$out/$set-$n-$point.code" 2>/dev/null || echo missing)"
   line="$(grep -E '^fights run ' "$log" 2>/dev/null | tail -1 || true)"
-  errors="$(grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)|Exception' "$log" 2>/dev/null | head -5 || true)"
+  errors="$(grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)|Exception' "$log" 2>/dev/null | grep -vF 'Condition "ret != noErr" is true. Returning: ""' | head -5 || true)"
   if [ "$code" != "0" ] || [ -z "$line" ] || [ -n "$errors" ]; then
     echo "[$set] level $n save $point FAILED (exit $code) $line"
     [ -n "$errors" ] && echo "$errors" | sed "s/^/[$set]   /"

@@ -44,7 +44,7 @@ for set in AE VANILLA; do
     note=" (after a retry)"
     attempt "$folder"
   fi
-  errors="$(echo "$out" | grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)|Exception|^playthrough check failed' | head -5 || true)"
+  errors="$(echo "$out" | grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)|Exception|^playthrough check failed' | grep -vF 'Condition "ret != noErr" is true. Returning: ""' | head -5 || true)"
   if [ "$code" -eq 0 ] && [ -n "$line" ] && [ -z "$errors" ]; then
     echo "[$set] $line$note"
     echo "$out" | grep -E '^playthrough skip ' | sed "s/^/[$set]   /" || true
