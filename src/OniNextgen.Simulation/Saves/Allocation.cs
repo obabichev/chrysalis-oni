@@ -61,8 +61,8 @@ public sealed partial class Weapon
 
 public sealed partial class Particle
 {
-    internal static Particle Ghost(int id, ParticleClass cls, Vector3 position, Vector3 offset, Fighter? attractor) =>
-        new(id, cls, position, Quaternion.Identity, Vector3.Zero, null, null, false) { Alive = false, Offset = offset, Attractor = attractor };
+    internal static Particle Ghost(int id, ParticleClass cls, Vector3 position, Vector3 offset, Fighter? attractor, long diedTick) =>
+        new(id, cls, position, Quaternion.Identity, Vector3.Zero, null, null, false) { Alive = false, Offset = offset, Attractor = attractor, DiedTick = diedTick };
 }
 
 public sealed partial class ParticleWorld

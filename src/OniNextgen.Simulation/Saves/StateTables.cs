@@ -143,6 +143,8 @@ public sealed class StateTables(LevelWorld world)
         count = v.Count(_ghostItems.Count);
         var ghostItems = v.Loading ? null : _ghostItems.Values.ToArray();
         for (int i = 0; i < count; i++) ItemRow(v, ghostItems?[i], ghost: true);
+        // The constructors already made the level's environment particles (EnvironmentParticles); the rows are the whole world's, so those go first.
+        if (v.Loading) combat.Particles.Clear();
         var particles = combat.Particles.Particles;
         count = v.Count(particles.Count);
         for (int i = 0; i < count; i++) ParticleRow(v, v.Loading ? null : particles[i], ghost: false);
@@ -275,13 +277,15 @@ public sealed class StateTables(LevelWorld world)
     {
         int id = v.Int(p?.Id ?? 0);
         var cls = v.ParticleClass(p?.Class);
-        bool slot = v.Bool(p?.IsSlot ?? false);
+        // A ghost keeps only what the code reads through a reference to the dead (the ghost rule); IsSlot is for the cap on the living.
+        bool slot = !ghost && v.Bool(p?.IsSlot ?? false);
         if (ghost)
         {
             var at = v.Vec3(p?.Position ?? default);
             var offset = v.Vec3(p?.Offset ?? default);
             var attractor = v.Fighter(p?.Attractor);
-            if (v.Loading) _particles[id] = Simulation.Particle.Ghost(id, cls, at, offset, attractor);
+            int died = v.Int((int)(p?.DiedTick ?? 0));
+            if (v.Loading) _particles[id] = Simulation.Particle.Ghost(id, cls, at, offset, attractor, died);
         }
         else if (v.Loading) _particles[id] = World.Combat.Particles.Allocate(id, cls, slot);
     }

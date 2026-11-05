@@ -205,7 +205,7 @@ public static class HealthFlash
 /// every tick, and on leaving the range (or the animation, or dying) sent Stop and removed; what it emitted lives on.
 /// Overlays attach nothing. A name the class does not have, or a class the library lacks, attaches nothing.
 /// </summary>
-public sealed class AnimationParticles
+public sealed partial class AnimationParticles
 {
     private readonly SortedDictionary<Fighter, Track> _tracks = new(StateOrder.Fighters);
 
@@ -298,7 +298,7 @@ public sealed class AnimationParticles
         return Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(r));
     }
 
-    private sealed class Track
+    private sealed partial class Track
     {
         public int Transitions = -1;
         public readonly SortedDictionary<int, Particle> Live = new();
@@ -312,7 +312,7 @@ public sealed class AnimationParticles
 /// fists; Muro's own) are attached to their bones: created with Start, placed every tick, sent Stop and removed when the
 /// amount reaches 0 or she dies. What they emit lives on, and how much they emit follows the amount (R-SuperParticle).
 /// </summary>
-public sealed class DaodanParticles
+public sealed partial class DaodanParticles
 {
     private readonly SortedDictionary<Fighter, List<(int Bone, Particle Particle)>> _live = new(StateOrder.Fighters);
 

@@ -19,19 +19,25 @@ internal static class TwinRun
         for (int window = 0; window < windows; window++)
         {
             Steps(world, random.Next(1, maxGap), input);
-            var snapshot = Snapshot.Parse(world.Capture("test").ToBytes());
-            var twin = fresh();
-            twin.Restore(snapshot);
-            Assert.True(snapshot.ToBytes().SequenceEqual(twin.Capture("test").ToBytes()), $"tick {world.Tick}: saving the restored world gave other bytes ({Parts(snapshot, twin)})");
-            Same(world, twin, "right after the restore");
-            for (int t = 0; t < ticks; t++)
-            {
-                Steps(world, 1, input);
-                Steps(twin, 1, input);
-                if (world.StateHash() != twin.StateHash()) Same(world, twin, $"the hash parted at tick {world.Tick}, {t + 1} after the restore");
-            }
-            Assert.True(world.Capture("test").ToBytes().SequenceEqual(twin.Capture("test").ToBytes()), $"tick {world.Tick}: other bytes after {ticks} ticks ({Parts(world.Capture("test"), twin)})");
+            CheckNow(world, fresh, input, ticks);
         }
+    }
+
+    /// <summary>The check from the world's current tick, without stepping first: for a state that exists only between two ticks.</summary>
+    public static void CheckNow(LevelWorld world, Func<LevelWorld> fresh, InputAt? input = null, int ticks = 600)
+    {
+        var snapshot = Snapshot.Parse(world.Capture("test").ToBytes());
+        var twin = fresh();
+        twin.Restore(snapshot);
+        Assert.True(snapshot.ToBytes().SequenceEqual(twin.Capture("test").ToBytes()), $"tick {world.Tick}: saving the restored world gave other bytes ({Parts(snapshot, twin)})");
+        Same(world, twin, "right after the restore");
+        for (int t = 0; t < ticks; t++)
+        {
+            Steps(world, 1, input);
+            Steps(twin, 1, input);
+            if (world.StateHash() != twin.StateHash()) Same(world, twin, $"the hash parted at tick {world.Tick}, {t + 1} after the restore");
+        }
+        Assert.True(world.Capture("test").ToBytes().SequenceEqual(twin.Capture("test").ToBytes()), $"tick {world.Tick}: other bytes after {ticks} ticks ({Parts(world.Capture("test"), twin)})");
     }
 
     public static void Steps(LevelWorld world, int ticks, InputAt? input = null)

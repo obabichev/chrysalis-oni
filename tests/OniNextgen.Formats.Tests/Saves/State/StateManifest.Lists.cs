@@ -41,7 +41,6 @@ internal static partial class StateManifest
         StaticKeys[typeof(FunctionDef)] = o => ((FunctionDef)o).Name;
         StaticKeys[typeof(CommandInfo)] = o => ((CommandInfo)o).Name;
 
-        Pending("Task 6", "CombatWorld.Particles", "CombatWorld.AnimationParticles", "CombatWorld.DaodanParticles");
         Pending("Task 7", "CombatWorld.MeleeTokens");
         Pending("Task 8", "LevelWorld.Modal");
         Pending("Task 9", "LevelWorld.PlayerErrand", "Fighter.Driver", "LevelWorld._errandDriver");
@@ -100,6 +99,6 @@ internal static partial class StateManifest
 
         GhostFields[typeof(Fighter)] = new[] { "Id", "Team", "Health", "MaxHealth" };
         GhostFields[typeof(WorldItem)] = new[] { "Id", "PowerUp", "Position", "Gone" };
-        GhostFields[typeof(Particle)] = new[] { "Id", "Class", "Alive", "Position", "Offset", "Attractor" };
+        GhostFields[typeof(Particle)] = new[] { "Id", "Class", "Alive", "Position", "Offset", "Attractor", "DiedTick" };
     }
 }

@@ -35,7 +35,12 @@ public class SliceRealDataTests(ITestOutputHelper output)
                 double ctorMs = restore.Elapsed.TotalMilliseconds;
                 b.Restore(Snapshot.Parse(bytes));
                 double restoreMs = restore.Elapsed.TotalMilliseconds;
-                Assert.DoesNotContain(snapshot.DifferingSections(b.Capture("test")), tag => tag != "ROWS");
+                var again = b.Capture("test");
+                Assert.Empty(snapshot.DifferingSections(again));   // the rows too, now that the particles are in
+                var rowsA = snapshot.Section("ROWS");
+                var rowsB = again.Section("ROWS");
+                int first = Enumerable.Range(0, Math.Min(rowsA.Length, rowsB.Length)).FirstOrDefault(i => rowsA[i] != rowsB[i], -1);
+                output.WriteLine($"{set} level {number}: ROWS {rowsA.Length} / {rowsB.Length} bytes, first difference at {first}");
                 output.WriteLine($"{set} level {number}: load {loadMs:0} ms, fighters {world.Combat.Fighters.Count}, particles {world.Combat.Particles.Particles.Count}, capture {captureMs:0.0} ms, {bytes.Length / 1024} KB (slice owners only), new world {ctorMs:0} ms, restore total {restoreMs:0} ms");
             }
         }

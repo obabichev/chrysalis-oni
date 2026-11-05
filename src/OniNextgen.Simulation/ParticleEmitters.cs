@@ -4,7 +4,7 @@ using OniNextgen.Formats.Templates;
 namespace OniNextgen.Simulation;
 
 /// <summary>The state of one emitter of a particle (docs/formats/particles.md §5).</summary>
-public sealed class EmitterState
+public sealed partial class EmitterState
 {
     /// <summary>Rate-driven emission runs (InitiallyOn, EmitActivate; off by EmitDeactivate or the threshold).</summary>
     public bool On { get; internal set; }
