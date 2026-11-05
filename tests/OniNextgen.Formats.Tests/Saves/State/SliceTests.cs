@@ -250,4 +250,19 @@ public class SliceTests
         Assert.Contains(typeof(Doors), owners);
         Assert.Contains(typeof(Fighter), owners);
     }
+
+    /// <summary>A rows section longer than the rows read is as corrupt as a state section with bytes left.</summary>
+    [Fact]
+    public void A_rows_section_with_bytes_left_is_refused()
+    {
+        var data = Data();
+        var a = New(data);
+        a.Start();
+        Steps(a, 5);
+        var s = a.Capture("test");
+        var sections = s.Sections.Select(x => x.Tag == "ROWS" ? (x.Tag, x.Bytes.Concat(new byte[] { 0 }).ToArray()) : (x.Tag, x.Bytes)).ToList();
+        var bad = new Snapshot { GameVersion = "test", Level = s.Level, Edition = s.Edition, Tick = s.Tick, Sections = sections };
+        var ex = Assert.Throws<OniNextgen.Scripting.SnapshotException>(() => New(data).Restore(Snapshot.Parse(bad.ToBytes())));
+        Assert.Contains("ROWS", ex.Message);
+    }
 }

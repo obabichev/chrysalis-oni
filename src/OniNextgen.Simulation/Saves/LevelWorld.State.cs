@@ -45,6 +45,7 @@ public sealed partial class LevelWorld
         var tables = new StateTables(this);
         var rows = new StateReader(snapshot.Section(RowsTag), tables);
         tables.Rows(rows);
+        if (!rows.AtEnd) throw new SnapshotException($"section {RowsTag} has bytes left: the rows read less than they write");
         tables.MakeBrains();
         foreach (var (tag, body) in Sections())
         {

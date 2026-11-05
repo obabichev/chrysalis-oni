@@ -661,7 +661,7 @@ public partial class PlayMode : Node3D
 
     /// <summary>
     /// <c>--restore-bench</c>: how long one rebuild of the scene over the loaded level takes, up to the first tick of the new world.
-    /// Set before <see cref="Start"/>; the line is printed from <see cref="BeginLevel"/>.
+    /// Set before <see cref="Start"/>; the line is printed after the new world's first tick and its first <see cref="SyncViews"/>.
     /// </summary>
     public Stopwatch? RestoreBenchClock { get; set; }
 
@@ -694,12 +694,37 @@ public partial class PlayMode : Node3D
                      ? $"scripts {data.Scripts?.Files.Count ?? 0} files, {_levelWorld.Scripts.FunctionNames.Count} functions, " +
                        $"{_levelWorld.Scripts.Tasks.Count} tasks after main"
                      : "scripts off"));
-        if (RestoreBenchClock is { } bench)
-        {
-            GD.Print($"restore-bench level={data.Number} scene_ms={bench.Elapsed.TotalMilliseconds:0} fighters={_world!.Fighters.Count} target_s={RestoreTargetSeconds}");
-            RestoreBenchClock = null;
-        }
+        if (RestoreBenchClock is not null) BenchRestoreWork();
         return true;
+    }
+
+    /// <summary>
+    /// <c>--restore-bench</c>: what a restore adds to the plain start, as far as it can be done without a snapshot: every placed
+    /// character spawned in the new world (their views and classes are made by the first <see cref="SyncViews"/>), and every
+    /// piece given to the Godot collision and the built level, as <c>PieceSwitch.MarkAllChanged</c> and the drain will.
+    /// </summary>
+    private void BenchRestoreWork()
+    {
+        foreach (var p in _levelWorld!.Data.Placements.Where(p => !p.IsPlayer)) _levelWorld.Characters.Spawn(p.Name, force: true);
+        var pieces = _levelWorld.Pieces;
+        _benchPieces = 0;
+        foreach (var piece in pieces.Pieces.All)
+        {
+            _collision!.SetPiece(piece.Key, pieces.Visible(piece.Key), pieces.Solid(piece.Key));
+            _built?.SetPiece(piece.Key, pieces.Visible(piece.Key), pieces.Solid(piece.Key));
+            _benchPieces++;
+        }
+    }
+
+    private int _benchPieces;
+
+    /// <summary>After the first views are made: the bench's line.</summary>
+    private void PrintRestoreBench()
+    {
+        if (RestoreBenchClock is not { } bench) return;
+        GD.Print($"restore-bench level={_levelWorld!.Data.Number} scene_ms={bench.Elapsed.TotalMilliseconds:0} fighters={_world!.Fighters.Count} views={_views.Count} " +
+                 $"classes_prepared={_assets.Count} pieces={_benchPieces} target_s={RestoreTargetSeconds} (no GPU uploads headless: a floor)");
+        RestoreBenchClock = null;
     }
 
     /// <summary>F9: the trigger-volume boxes with the collision view (Play only).</summary>
@@ -981,6 +1006,7 @@ public partial class PlayMode : Node3D
         _sound.AfterTick();
         SyncPieces();
         SyncViews();
+        PrintRestoreBench();
         foreach (var view in _views) view.AfterTick(_collision!);
         if (!ReferenceEquals(world.Flow.Continue, _lastContinue))
         {

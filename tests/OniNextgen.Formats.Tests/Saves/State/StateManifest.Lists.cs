@@ -45,7 +45,7 @@ internal static partial class StateManifest
         Pending("Task 6", "CombatWorld.Particles", "CombatWorld.AnimationParticles", "CombatWorld.DaodanParticles");
         Pending("Task 7", "CombatWorld.MeleeTokens");
         Pending("Task 8", "LevelWorld.Modal");
-        Pending("Task 9", "LevelWorld.PlayerErrand", "Fighter.Driver");
+        Pending("Task 9", "LevelWorld.PlayerErrand", "Fighter.Driver", "LevelWorld._errandDriver");
 
         Ignore("level data or options: the constructors bring them", "LevelWorld.Data", "LevelWorld.Options", "LevelWorld.Difficulty", "CombatWorld.Settings", "CharacterController.Moves",
             "DoorState._blockingFrames", "DoorState.Door", "DoorState.Piece", "DoorState.BoundsMin", "DoorState.BoundsMax", "DoorState.Normal", "PieceSwitch._pieces");
@@ -58,7 +58,6 @@ internal static partial class StateManifest
         Ignore("the host's drain queue: a restore fills it with every piece", "PieceSwitch._changed", "PieceSwitch._pending");
         Ignore("rebuilt from the frame's function and each parent's Next: ScriptEngine.ChildBody", "Cursor.Body");
         Ignore("parse results of console lines: written as text beside the function", "ScriptEngine._consoleLines");
-        Ignore("made lazily by MovePlayerTo; Task 9 links it", "LevelWorld._errandDriver");
 
         Elsewhere("saved in its own section: LevelWorld.Sections", "LevelWorld.Combat", "LevelWorld.Variables", "LevelWorld.Scripts");
         // Walked and compared, not ignored: TriggerVolumes, LaserTriggers and FightWatch have no LevelWorld property, so this list is the only way the guard and the compare reach them.

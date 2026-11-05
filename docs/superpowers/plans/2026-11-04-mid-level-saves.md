@@ -133,7 +133,7 @@ A saved reference can name someone who has left the world: `Particle.Struck`, `P
   |---|---|---|
   | `Fighter` | `Id`, setup, max health, `Team`, `Health`, `Position`, `Facing` | Team and aliveness checks, positions in events |
   | `WorldItem` | `Id`, `PowerUp`, `Position`; `Gone` is true; no weapon | The pickup and gun-search checks ask `Gone` |
-  | `Particle` | `Id`, class, `Position`, `Offset`, `Attractor`; `Alive` is false | `ParticleActions` reads `p.Parent?.Attractor`; emitter links read `Alive` and `Position + Offset` |
+  | `Particle` | `Id`, class, `Position`, `Offset`, `Attractor`, `DiedTick`; `Alive` is false | `ParticleActions` reads `p.Parent?.Attractor`; emitter links read `Alive` and `Position + Offset`; `ParticleWorld.Held` (R-BeamHold) reads `DiedTick` of a dead end reached through `Link`, `BrokenLink` or `EmittedLink`, so a held beam keeps its end after a load |
   | `ScriptCharacter` | The same row as a living one, its fighter a ghost | `NeutralTalk._memory` keys, `AiSystem._scripts` |
 
 - **Where it stays:** in the rows and every reference, never in a list of the world.
@@ -264,7 +264,7 @@ Decided here so the tasks agree. Each is cheap to reverse.
 - **Message text is saved as resolved (`ShownText.Text`, `Spans`).** Language lives in the data's `GameText`, not in our string table, so nothing changes between a save and its load on one install. The audit's "re-resolve" is not needed. Cost if wrong: a message in the old language for a few seconds.
 - **The harness's references become ids (Task 12)** rather than a rebind pass over objects: `ObjectiveDriver`'s and `FightSweep`'s `Fighter`, `WorldItem`, `ConsoleState` and `TriggerVolumeState` keys are the ids they already have.
 - **Restore time.** Death and "Restart from last autosave" within one level reuse the loaded `LevelData` and `BuiltLevel`; Continue and Chapter Select load the level first. Only the first is held to `RestoreTargetSeconds`; the other already shows a loading screen.
-  - **Measured in the slice** (load average 7-9, so indicative): level 8, both data sets. Simulation half: capture 6-7 ms, restore total 30-32 ms (new world 18-21 ms), 135 KB (slice owners only; particles, weapons, AI and systems still pending). Scene half, headless, a floor with no GPU uploads: `scene_ms=56`. Together about 0.09 s; doubled for Tasks 7 and 8 about 0.2 s against `RestoreTargetSeconds` = 3.0. The windowed scene number is unverified.
+  - **Measured in the slice** (fix round 1; load 5-7, indicative). Simulation half, level 8, slice owners only (particles, weapons, AI and systems pending): capture 6-7 ms, restore total 30-32 ms, 135 KB. Scene half, `--restore-bench`, headless: `Stop()`, `Start()`, every placed character spawned, every piece given to the Godot collision and the built level, the clock stopped after the new world's first tick and its first `SyncViews`. Level 8: `scene_ms` 223 (AE), 208 (vanilla), with 139 views, 38 classes prepared (`CharacterBuilder.Prepare`), 197 pieces. Level 12: 111 and 93 ms (58 views, 25 classes, 10 pieces); level 1: 124 and 125 ms (58 views, 19 classes, 134 pieces). **What the number means:** it is a floor for the scene's CPU work only. Still excluded: GPU uploads (textures, meshes, materials, shader compiles on first draw, which headless never does), the first rendered frame, the snapshot's file read, the parts of the simulation still pending, and the sound and HUD rebuilds. Sum on level 8 so far is about 0.25 s, but no verdict against `RestoreTargetSeconds` (3.0) is given: the missing GPU cost is the part most likely to be large, and only the windowed run (command in the Task 0 report) can show it.
   - **Amended in the slice:** `Fighter._healthAtShoot` (new on main since the brief) joins `Fighter.VisitState`. `ManifestScope.Cleared()` lets the three sample-world guard tests run on an empty manifest, since the real lists are now full.
 
 ## Spec coverage
@@ -4436,7 +4436,7 @@ internal static partial class StateManifest
         Pending("Task 6", "CombatWorld.Particles", "CombatWorld.AnimationParticles", "CombatWorld.DaodanParticles");
         Pending("Task 7", "CombatWorld.MeleeTokens");
         Pending("Task 8", "LevelWorld.Modal");
-        Pending("Task 9", "LevelWorld.PlayerErrand", "Fighter.Driver");
+        Pending("Task 9", "LevelWorld.PlayerErrand", "Fighter.Driver", "LevelWorld._errandDriver");
 
         Ignore("level data or options: the constructors bring them", "LevelWorld.Data", "LevelWorld.Options", "LevelWorld.Difficulty", "CombatWorld.Settings", "CharacterController.Moves",
             "DoorState._blockingFrames", "DoorState.Door", "DoorState.Piece", "DoorState.BoundsMin", "DoorState.BoundsMax", "DoorState.Normal", "PieceSwitch._pieces");
@@ -4449,7 +4449,6 @@ internal static partial class StateManifest
         Ignore("the host's drain queue: a restore fills it with every piece", "PieceSwitch._changed", "PieceSwitch._pending");
         Ignore("rebuilt from the frame's function and each parent's Next: ScriptEngine.ChildBody", "Cursor.Body");
         Ignore("parse results of console lines: written as text beside the function", "ScriptEngine._consoleLines");
-        Ignore("made lazily by MovePlayerTo; Task 9 links it", "LevelWorld._errandDriver");
 
         Elsewhere("saved in its own section: LevelWorld.Sections", "LevelWorld.Combat", "LevelWorld.Variables", "LevelWorld.Scripts");
         // Walked and compared, not ignored: TriggerVolumes, LaserTriggers and FightWatch have no LevelWorld property, so this list is the only way the guard and the compare reach them.
@@ -4493,7 +4492,7 @@ internal static partial class StateManifest
 
         GhostFields[typeof(Fighter)] = new[] { "Id", "Team", "Health", "MaxHealth" };
         GhostFields[typeof(WorldItem)] = new[] { "Id", "PowerUp", "Position", "Gone" };
-        GhostFields[typeof(Particle)] = new[] { "Id", "Class", "Alive", "Position", "Offset", "Attractor" };
+        GhostFields[typeof(Particle)] = new[] { "Id", "Class", "Alive", "Position", "Offset", "Attractor" };   // Task 6 adds "DiedTick" (R-BeamHold), with Particle.Ghost
     }
 }
 ```
@@ -4665,7 +4664,7 @@ The slice saved `Fighter` (but for three fields), `CharacterController`, `Overla
 |---|---|---|
 | `Fighter` (finish) | `Fighter.cs` | `Weapon`: inline, see below; `LastHit`, `LastShot`: `v.Ref` with a codec. `Driver` stays pending for Task 9 |
 | `CombatWorld` (finish) | `CombatWorld.cs` | `_hits`, `_shots`, `_events`, `_itemEvents`, `_late`: **per-tick lists, state at a boundary**: `AiSystem`'s Perception phase and `MeleeAi` read last tick's next tick. `_items`: list order is in `ROWS`; here visit each item. `_hitTest` |
-| `Weapon` | `Weapon.cs` | **Get-only:** `Class`, `InfiniteAmmo` come from `Weapon.Allocate` (`SavedElsewhere`). **References:** `_slots` by `v.Particle`, in place. `_particles` is a bool: attached means `Tables.World.Combat.Particles`; it is the one field not to `Attach()`, which would make new slot particles. `_started` by `v.Bools`. No id: a weapon lives inline in its one holder |
+| `Weapon` | `Weapon.cs` | **Get-only:** `Class`, `InfiniteAmmo` come from `Weapon.Allocate` (`SavedElsewhere`). **References:** `_slots` by `v.Particle`, in place. `_particles` is a bool: attached means `Tables.World.Combat.Particles`; it is the one field not to `Attach()`, which would make new slot particles. `_started` by `v.Bools`. No id: a weapon lives inline in its one holder  **Held beam (R-HeldBeam, merged from main):** `HoldSustains` is set on every `Fighter.Shoot` from the class and who holds it: derived, `Ignored` with that reason, only if the twin proves it (a save between two `Shoot`s of a held beam); `_sustaining` (the `SustainedBeam` it holds, with that class's own fields) is state: save it, and give the class a `VisitState` or an `InlinedIn` line. Add a twin-run row with the wave motion cannon held down across a save. |
 | `WorldItem` | `Items.cs` | **Get-only:** `Id`, `PowerUp` from `ROWS` (`SavedElsewhere`); `Weapon` from `ROWS`, then its state here. `FadeLeft` may be `+∞`: `Float` keeps it. A gone item is a ghost, not visited |
 | `HitTest` | `HitTest.cs` | `_done`: **a dictionary of a tuple with a set**, see below. `_attacker`, `_victim`: scratch filled per call: `Ignored` |
 | `HitEvent` | `HitTest.cs` | Record, **shared between fields** (`attacker.LastHit = victim.LastHit = hit`; `_hits`): `CopiedByValue`. `Part` is a `TramAttack`: **inline, because `CombatWorld.Act` makes a synthetic one for throws** |
@@ -4865,8 +4864,8 @@ Expected of `unit`: only the three armed tests fail, and the scripts exit 0. Say
 
 | Owner | File | Fields needing care |
 |---|---|---|
-| `ParticleWorld` | `ParticleWorld.cs` | `_particles`: order and existence from `ROWS`; here `foreach (var p in _particles) p.VisitState(v)`. `_withAiRadius`, `_impactDecals`: lists of `v.Particle`. `Random`: **one generator for all particles,** `v.Rng`. `_live`, `_depth`, `_nextId`, `_stopList`, `Dropped`, `Created`: ints and a bool. **`Ticks` is a `long` and the visitor has no long: `Ticks = v.Int((int)Ticks);`.** An int lasts over a year at 60 Hz. It is not `Ignored`: the host's animated textures run by it, so unsaved it restarts every video wall and blinking console at each restore. `_stepping`: `Ignored`, false between ticks. `_warnings`, `Library`, `Level`, `Fighters`, `Settings`, `Environment`, `Sounds`, `Noise`: `Ignored`, wired by constructors |
-| `Particle` | `Particle.cs`, by symbol | `TextureTickAge`: `v.Int`. **Get-only:** `Id`, `Class`, `IsSlot` from `ROWS`; `Floats`, `Colors`, `Off`, `EnableBelow`, `DisableBelow` in place by `v.Floats`, `v.UInts`, `v.Bools`, whose length the constructor fixes from the class; `Emitters` in place, one `VisitState` each. **References:** `Owner`, `Shooter`, `Attractor`, `EmittedTowards` by `v.Fighter`; `Link`, `Parent` by `v.Particle`. `Struck`: **null until the first hit,** see below. `LastHit`: `v.Opt` with a codec. `DecalPiece`: `v.Opt` with `Piece`. `StartSweepAt`, `SweepOrigin`: `v.OptVec3`. `LifeLeft` may be `+∞`. **`Flare*` four fields:** written by the host, read by nothing in the simulation: `Ignored`. New fields from the texture and blend work: the guard will say |
+| `ParticleWorld` | `ParticleWorld.cs` | `_particles`: order and existence from `ROWS`; here `foreach (var p in _particles) p.VisitState(v)`. `_withAiRadius`, `_impactDecals`: lists of `v.Particle`. `Random`: **one generator for all particles,** `v.Rng`. `_live`, `_depth`, `_nextId`, `_stopList`, `Dropped`, `Created`: ints and a bool. **`Ticks` is a `long` and the visitor has no long: `Ticks = v.Int((int)Ticks);`.** An int lasts over a year at 60 Hz. It is not `Ignored`: the host's animated textures run by it, so unsaved it restarts every video wall and blinking console at each restore. `_stepping`: `Ignored`, false between ticks. `_warnings`, `Library`, `Level`, `Fighters`, `Settings`, `Environment`, `Sounds`, `Noise`: `Ignored`, wired by constructors  **R-BeamHold:** the world's tick counter `Ticks` (`DiedTick` is compared with it by `Held`) is state: save it. |
+| `Particle` | `Particle.cs`, by symbol | `TextureTickAge`: `v.Int`. **Get-only:** `Id`, `Class`, `IsSlot` from `ROWS`; `Floats`, `Colors`, `Off`, `EnableBelow`, `DisableBelow` in place by `v.Floats`, `v.UInts`, `v.Bools`, whose length the constructor fixes from the class; `Emitters` in place, one `VisitState` each. **References:** `Owner`, `Shooter`, `Attractor`, `EmittedTowards` by `v.Fighter`; `Link`, `Parent` by `v.Particle`. `Struck`: **null until the first hit,** see below. `LastHit`: `v.Opt` with a codec. `DecalPiece`: `v.Opt` with `Piece`. `StartSweepAt`, `SweepOrigin`: `v.OptVec3`. `LifeLeft` may be `+∞`. **`Flare*` four fields:** written by the host, read by nothing in the simulation: `Ignored`. New fields from the texture and blend work: the guard will say  **R-BeamHold:** `DiedTick` (long) and `BrokenLink` (`v.Particle`, may be a ghost) are state; `Particle.Ghost` takes `DiedTick`, the ghost row and `GhostFields[typeof(Particle)]` (`StateManifest.Lists.cs`) gain `"DiedTick"`. |
 | `EmitterState` | `ParticleEmitters.cs` | `LastEmitted` by `v.Particle`, may be a dead one (a ghost). `NextInterval` may be NaN: `Float` keeps its bits |
 | `ParticleHit` | `ParticleCollision.cs` | Struct. `Victim` may be a ghost. `Piece` nullable |
 | `AnimationParticles`, its `Track` | `MeleeEffects.cs` | `_tracks`, `Track.Live` are `SortedDictionary` since Task 3. `Track.Tried`: `v.Set`, `LookupOnly` |
@@ -4950,6 +4949,7 @@ Create `ParticleStateTests.cs`, with `ParticleClasses` and `WeaponClasses.Librar
 [Fact] public void A_shot_in_flight_lands_on_the_same_tick_with_the_same_numbers() { /* fire, save after 3 ticks */ }
 [Fact] public void An_emitter_between_two_emissions_emits_on_the_same_tick() { /* a Continuous and a Random-rate emitter class */ }
 [Fact] public void A_particle_whose_parent_has_died_still_inherits_its_attractor() { /* the ghost: ParticleActions' p.Parent?.Attractor */ }
+[Fact] public void A_held_beam_whose_end_has_just_died_keeps_it_across_a_save() { /* R-BeamHold: a ribbon with a dead Link / BrokenLink / LastEmitted; save within RibbonHoldTicks of the death, twin-run past it; the end must be a ghost with DiedTick, and the ribbon must reach the same place on the same ticks */ }
 [Fact] public void A_link_to_a_dead_particle_clears_as_before() { /* Link to a killed one; save before StepParticle clears it */ }
 [Fact] public void A_weapons_slot_particles_are_the_same_objects_the_weapon_and_the_world_hold() { /* deep compare's identity check */ }
 [Fact] public void Struck_keeps_a_character_who_has_left_the_world() { /* R-OncePerChar + Combat.Remove */ }
@@ -5547,7 +5547,7 @@ In `Level/CharacterOverrides.cs`, `Play`'s delegate moves to `FilmDriverOf(f)`, 
 
 **Order in the file:** `LINK` comes after every system (the slice's `Sections`), so `Overrides._all` and `Neutrals._session` exist when it reads.
 
-**Manifest:** empty `PendingTypes` and `PendingFields`. `Fighter.Driver` goes in `SavedElsewhere` ("the LINK section: LevelWorld.VisitDrivers"); `NeutralTalk.Session.NeutralDriver`, `PlayerDriver` and `CharacterOverride.Driver` in `Ignored` ("made again by the LINK section").
+**Manifest:** empty `PendingTypes` and `PendingFields`. `Fighter.Driver` goes in `SavedElsewhere` ("the LINK section: LevelWorld.VisitDrivers"); `LevelWorld._errandDriver` (made lazily by `MovePlayerTo`; `DropPlayerErrand` compares `player.Driver == _errandDriver`) leaves `PendingFields` here too: `VisitDrivers` must link `Driver` to the world's own `_errandDriver` (made on load when a fighter's kind is `DriverErrand`), and a test must show `DropPlayerErrand` clears it after a load, then it is `Ignored` ("the one closure, made by ErrandDriver()"); `NeutralTalk.Session.NeutralDriver`, `PlayerDriver` and `CharacterOverride.Driver` in `Ignored` ("made again by the LINK section").
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -5663,7 +5663,7 @@ public class RestoreRealDataTests(ITestOutputHelper output)
 - [ ] **Step 2: Run them to verify they fail**
 
 Run: `unit --filter "FullyQualifiedName~RestoreTests"`
-Expected: `Nothing_is_pending` fails on `Fighter.Driver`, `LevelWorld.PlayerErrand`.
+Expected: `Nothing_is_pending` fails on `Fighter.Driver`, `LevelWorld.PlayerErrand`, `LevelWorld._errandDriver`.
 
 - [ ] **Step 3: Implement** the code above and the extractions; empty the manifest's pending lists. With nothing pending, tighten the slice's real-data test: in `SliceRealDataTests.cs`, replace `Assert.DoesNotContain(snapshot.DifferingSections(b.Capture("test")), tag => tag != "ROWS");` with `Assert.Equal(bytes, b.Capture("test").ToBytes());`.
 
