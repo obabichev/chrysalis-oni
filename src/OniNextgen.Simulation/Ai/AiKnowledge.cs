@@ -19,7 +19,7 @@ public enum ContactPriority { Friendly, Hostile, HostileThreat, Forced }
 /// What an AI knows about one character, or (<see cref="Character"/> null) about the source of sounds without a cause
 /// (R-Knowledge, ai.md §2.3). Times are on the AI's clock.
 /// </summary>
-public sealed class AiContact
+public sealed partial class AiContact
 {
     internal AiContact(Fighter? character, int clock)
     {
@@ -75,7 +75,7 @@ public sealed record AiTimers(int ContactDefinite, int ContactStrong, int Contac
 /// Forgotten and dead contacts are kept (the AI has met them). <see cref="Contacts"/> is sorted by priority, strength,
 /// hurt-us (all descending), then the character's <see cref="Fighter.Id"/> (the anonymous contact last), then age.
 /// </summary>
-public sealed class AiKnowledge
+public sealed partial class AiKnowledge
 {
     /// <summary>A melee or gunshot noise this close to the hearer's eye is a definite contact [L].</summary>
     public const float DefiniteSoundDistance = 40;

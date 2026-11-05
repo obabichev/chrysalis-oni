@@ -18,7 +18,7 @@ namespace OniNextgen.Simulation;
 /// flag the level lacks is skipped with a missing-object warning. Looks, glances and scans are instant no-ops (no head
 /// aim exists in 5a): a guard turns to its flag's facing and waits.
 /// </summary>
-public sealed class PathFollower
+public sealed partial class PathFollower
 {
     /// <summary>R-Arrive: MoveTo, MoveAndFace, Guard and a 0 distance arrive within this many units (ours).</summary>
     public const float ArriveDistance = 4f;

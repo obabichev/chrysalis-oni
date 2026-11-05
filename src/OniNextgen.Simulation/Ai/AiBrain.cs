@@ -77,7 +77,7 @@ public readonly record struct AiDecision(AiState State, Vector3? MoveTo, bool Ru
 /// <see cref="LookAt"/> (<c>ai2_lookatchar</c>) turns it to a character while it stands on its job; leaving the job
 /// ends it.</para>
 /// </summary>
-public sealed class AiBrain
+public sealed partial class AiBrain
 {
     /// <summary>The look-around on reaching a contact; the combat target check period; a Look mode's scan direction lasts this long [L].</summary>
     public const int LookAroundTicks = 600, CombatCheckPeriod = 5, LookMinTicks = 100, LookMaxTicks = 200;

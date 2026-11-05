@@ -13,7 +13,7 @@ namespace OniNextgen.Simulation;
 /// An AI in no fight, or with spacing switched off (<see cref="Enabled"/>, <c>ai2_spacing_enable</c>), always may attack.
 /// Characters that do not fight hand to hand (gunmen, the player) never join.
 /// </summary>
-public sealed class MeleeTokens
+public sealed partial class MeleeTokens
 {
     /// <summary>A token lasts this many ticks from when it is taken (the original's 180 [L]).</summary>
     public const int InitialTicks = 180;

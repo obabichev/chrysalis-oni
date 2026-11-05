@@ -34,7 +34,7 @@ namespace OniNextgen.Simulation;
 /// again in a tick is dropped. Deleted and revived characters drop their request, hint and stamps.
 /// Graph searches and path distances are not budgeted.
 /// </summary>
-public sealed class NavSystem : ILevelSystem, INavOverlay
+public sealed partial class NavSystem : ILevelSystem, INavOverlay
 {
     public const int RefreshTicks = 20, ExpansionsPerTick = 6000;
 

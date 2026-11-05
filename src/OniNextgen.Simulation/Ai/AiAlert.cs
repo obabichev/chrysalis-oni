@@ -12,7 +12,7 @@ namespace OniNextgen.Simulation;
 /// to medium or more since it was last below medium (the startle window counts from it [L]; −1 while below medium or
 /// before any rise). Every change restarts the decay. Times are on the AI's clock.
 /// </summary>
-public sealed class AiAlert
+public sealed partial class AiAlert
 {
     private readonly CharacterAlert _minimum;
     private readonly AiTimers _timers;

@@ -2,6 +2,7 @@ using System.Collections;
 using System.Numerics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using OniNextgen.Scripting;
 
 namespace OniNextgen.Formats.Tests.Saves.State;
 
@@ -44,12 +45,20 @@ internal sealed class DeepCompare
         if (_diffs.Count >= _limit) return;
         if (a is null || b is null)
         {
+            // The ghost rule's last line: a task no longer alive reads back as null, since a dead task's only use is Alive.
+            if ((a ?? b) is ScriptTask { Alive: false }) return;
             if (a is not null || b is not null) Report(path, $"{Show(a)} != {Show(b)}");
             return;
         }
         var type = a.GetType();
         if (type != b.GetType())
         {
+            // A field typed IReadOnlyList<T> holds an array or a List by how it was made; the code behind that type cannot tell which, so a list by value may come back as the other.
+            if (declared.IsGenericType && declared.GetGenericTypeDefinition() == typeof(IReadOnlyList<>) && a is IEnumerable sa && b is IEnumerable sb)
+            {
+                Sequences(path, sa, sb, false);
+                return;
+            }
             Report(path, $"{type.Name} != {b.GetType().Name}");
             return;
         }

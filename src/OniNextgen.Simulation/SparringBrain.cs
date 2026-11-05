@@ -37,7 +37,7 @@ public sealed record SparringSettings
 /// or for the switcher weapons' fight timer; unarmed it picks up a gun it stands next to. Deterministic: its choices
 /// come from a seeded random generator; its armed part is a <see cref="GunAi"/> on the same generator (5b-4).
 /// </summary>
-public sealed class SparringBrain : IBrain
+public sealed partial class SparringBrain : IBrain
 {
     /// <summary>A body this wide is added to an attack's reach when judging whether it can hit (units).</summary>
     public const float TargetRadius = 3f;

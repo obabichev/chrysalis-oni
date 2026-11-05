@@ -96,7 +96,7 @@ public sealed partial class Fighter
         _slideTicks = v.Int(_slideTicks);
         _selfDamageTransitions = v.Int(_selfDamageTransitions);
         _selfDamageFrame = v.Int(_selfDamageFrame);
-        _handBone = v.Int(_handBone);
+        _handBone = v.Index(_handBone, Bones.Count, "a hand bone");
         _weaponVarient = v.Enum(_weaponVarient);
         _reloadOverlay = v.Animation(_reloadOverlay);
         _reloadStarted = v.Bool(_reloadStarted);
@@ -163,16 +163,16 @@ public sealed partial class CharacterController
         _sprintLatched = v.Bool(_sprintLatched);
         _carryMomentum = v.Bool(_carryMomentum);
         _jetpack = v.Bool(_jetpack);
-        _freeFace = v.OptFloat(_freeFace);
+        _freeFace = v.Bool(_freeFace.HasValue) ? v.Angle(_freeFace.GetValueOrDefault(), "a free facing") : null;
         _airTicks = v.Int(_airTicks);
         _flipLifted = v.Bool(_flipLifted);
         foreach (var overlay in _overlays) overlay.VisitState(v);
-        Position = v.Vec3(Position);
-        Facing = v.Float(Facing);
-        PreviousPosition = v.Vec3(PreviousPosition);
-        PreviousFacing = v.Float(PreviousFacing);
-        Animation = v.Animation(Animation)!;
-        Frame = v.Int(Frame);
+        Position = v.Spot(Position, "a position");
+        Facing = v.Angle(Facing, "a facing");
+        PreviousPosition = v.Spot(PreviousPosition, "a previous position");
+        PreviousFacing = v.Angle(PreviousFacing, "a previous facing");
+        Animation = v.Animation(Animation) ?? (v.Loading ? throw new SnapshotException("a controller without an animation") : Animation!);
+        Frame = v.Within(Frame, 0, int.MaxValue, "an animation's frame");   // an ended animation may count on (PoseFrame clamps it)
         OnFloor = v.Bool(OnFloor);
         VerticalVelocity = v.Float(VerticalVelocity);
         Momentum = v.Vec2(Momentum);
@@ -198,7 +198,7 @@ public sealed partial class CharacterController
             LandAs = (t, v.OptEnum(from));
         }
         else LandAs = null;
-        TransitionTurn = v.Float(TransitionTurn);
+        TransitionTurn = v.Angle(TransitionTurn, "a transition's turn");
         ScriptLockLeft = v.Int(ScriptLockLeft);
         Driven = v.Bool(Driven);
         _wedgedTicks = v.Int(_wedgedTicks);
@@ -210,7 +210,7 @@ public sealed partial class OverlayPlayer
     internal void VisitState(IStateVisitor v)
     {
         Animation = v.Animation(Animation);
-        Frame = v.Int(Frame);
+        Frame = v.Within(Frame, 0, Animation?.FrameCount ?? int.MaxValue, "an overlay's frame");
         ActionNow = v.Bool(ActionNow);
         EndedNow = v.Bool(EndedNow);
     }

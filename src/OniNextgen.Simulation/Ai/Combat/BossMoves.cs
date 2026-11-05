@@ -13,7 +13,7 @@ namespace OniNextgen.Simulation;
 /// <see cref="TeleportRest"/> and where a teleport lands are ours. Barabas's power-up (BARABpowerup_start, BARABpowerup) heals
 /// him when nothing has struck him for a while: that it heals and when are ours (R-BarabasHeal; he has no other use for it).
 /// </summary>
-public sealed class BossMoves(Random random)
+public sealed partial class BossMoves(Random random)
 {
     /// <summary>Ours: how long the thunderbolt's idle loop plays (3 loops; the data gives a bolt 15 damage but no length).</summary>
     public const int ThunderboltHold = 30;

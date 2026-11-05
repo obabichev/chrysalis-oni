@@ -41,7 +41,6 @@ internal static partial class StateManifest
         StaticKeys[typeof(FunctionDef)] = o => ((FunctionDef)o).Name;
         StaticKeys[typeof(CommandInfo)] = o => ((CommandInfo)o).Name;
 
-        Pending("Task 7", "CombatWorld.MeleeTokens");
         Pending("Task 9", "LevelWorld.PlayerErrand", "Fighter.Driver", "LevelWorld._errandDriver");
 
         Ignore("level data or options: the constructors bring them", "LevelWorld.Data", "LevelWorld.Options", "LevelWorld.Difficulty", "CombatWorld.Settings", "CharacterController.Moves",

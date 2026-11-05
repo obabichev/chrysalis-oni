@@ -24,7 +24,7 @@ public enum GunSecondary { Never, Alternate, Always }
 /// the opponent to the melee body for a switcher weapon's fight timer. Unarmed next to a gun it picks it up. Its draws
 /// come from the generator its owner gives it (a sparring brain's own, so the 4b numbers stay).
 /// </summary>
-public sealed class GunAi
+public sealed partial class GunAi
 {
     /// <summary>Automatic weapons whose shot delay is at most this (w1, w2, w4) fire bursts of 1 to <see cref="MaxBurst"/> shots per pull.</summary>
     public const int BurstShotDelay = 15;

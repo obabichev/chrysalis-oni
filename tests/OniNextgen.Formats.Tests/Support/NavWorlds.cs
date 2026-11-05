@@ -243,10 +243,9 @@ public static class NavWorlds
         LevelWorldOptions? options = null, float doorHalfWidth = 10, IReadOnlyList<Box>? boxes = null,
         IReadOnlyList<LevelConsole>? consoles = null)
     {
-        var box = Walls(nav, RoomHeight);
-        foreach (var b in boxes ?? Array.Empty<Box>()) box.Add(b.Min, b.Max, b.Texture, b.SeeThrough);
         var faces = new Dictionary<PieceKey, PieceFaces>();
         var levelPieces = new List<LevelPiece>();
+        var panels = new List<(PieceKey Key, Box Box)>();
         int quad = 0;
         foreach (var d in doors ?? Array.Empty<LevelDoor>())
         {
@@ -255,25 +254,38 @@ public static class NavWorlds
             bool alongX = MathF.Abs(MathF.Sin(d.Object.Rotation.Y * MathF.PI / 180)) < 0.5f;   // facing ±Z: the panel runs along x
             var half = alongX ? new Vector3(doorHalfWidth, 0, 0.5f) : new Vector3(0.5f, 0, doorHalfWidth);
             var panel = new Box(at - half, at + half + new Vector3(0, 30, 0));
-            box.AddPiece(key, panel);
+            panels.Add((key, panel));
             faces[key] = new PieceFaces(Sides(panel), new string?[8]);
             levelPieces.Add(new LevelPiece(key, new[] { quad++ }, null, true));
         }
         foreach (var (piece, shape) in pieces ?? Array.Empty<(LevelPiece, Box)>())
         {
-            box.AddPiece(piece.Key, shape);
+            panels.Add((piece.Key, shape));
             faces[piece.Key] = new PieceFaces(Sides(shape), new string?[8]);
             levelPieces.Add(piece);
+        }
+        BoxCollisionWorld Collision()
+        {
+            var made = Walls(nav, RoomHeight);
+            foreach (var b in boxes ?? Array.Empty<Box>()) made.Add(b.Min, b.Max, b.Texture, b.SeeThrough);
+            foreach (var (key, box) in panels) made.AddPiece(key, box);
+            return made;
         }
         string spawns = string.Concat((others ?? Array.Empty<CharacterPlacement>()).Select(o => $"ai2_spawn {o.Name}\n"));
         var data = LevelWorlds.Data(new[] { $"func void main(void)\n{{\n{spawns}{main}\n}}\n" },
             placements: new[] { LevelWorlds.Player() with { Position = player } }.Concat(others ?? Array.Empty<CharacterPlacement>()).ToList(),
             objects: LevelWorlds.Objects(doors: doors, flags: flags, consoles: consoles), pieces: new LevelPieces(levelPieces),
             collision: new LevelCollision(Array.Empty<Vector3>(), 0) { Pieces = faces }, characters: characters, navigation: nav);
-        var world = LevelWorlds.World(data, options, box);
+        var world = LevelWorlds.World(data, options, Collision());
+        Collisions.Add(world, Collision);
         world.Start();
         return world;
     }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<LevelWorld, Func<BoxCollisionWorld>> Collisions = new();
+
+    /// <summary>The same collision <see cref="World"/> gave <paramref name="world"/>, new (a twin run's second world: pieces move, so it cannot share it).</summary>
+    public static BoxCollisionWorld FreshCollision(LevelWorld world) => Collisions.TryGetValue(world, out var make) ? make() : throw new InvalidOperationException("not a NavWorlds world");
 
     /// <summary>A box's four upright sides as triangles in engine metres (what the loader gives a piece's collision).</summary>
     public static Vector3[] Sides(Box b)

@@ -7,6 +7,20 @@ public class DeepCompareTests
 {
     private sealed class Inner { public int Value; public float Real; public Inner? Next; }
 
+    private sealed class Lists
+    {
+        public IReadOnlyList<int> Behind = Array.Empty<int>();
+        public object Boxed = Array.Empty<int>();
+    }
+
+    [Fact]
+    public void A_list_behind_its_interface_may_be_an_array_on_one_side_but_not_other_contents_or_an_object_field()
+    {
+        Assert.Empty(DeepCompare.Diff(new Lists { Behind = new[] { 1, 2 } }, new Lists { Behind = new List<int> { 1, 2 } }));
+        Assert.Contains("Behind[1]: 2 != 3", DeepCompare.Diff(new Lists { Behind = new[] { 1, 2 } }, new Lists { Behind = new List<int> { 1, 3 } }));
+        Assert.Contains("Boxed: Int32[] != List`1", DeepCompare.Diff(new Lists { Boxed = new[] { 1 } }, new Lists { Boxed = new List<int> { 1 } }));
+    }
+
     private sealed class Outer
     {
         public int Number { get; set; }

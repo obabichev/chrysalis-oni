@@ -37,7 +37,7 @@ namespace OniNextgen.Simulation;
 /// one-point errand like <c>ai2_dopath</c>; an alarm run goes to the console chosen by route length
 /// (<see cref="ScriptedBrains.NearestAlarm"/>) and re-planned after a path error, three times a while apart; the fourth gives it up. It survives a fight-back (<see cref="AiBrain.TookDamage"/>).
 /// </summary>
-public sealed class ScriptedBrain : IBrain
+public sealed partial class ScriptedBrain : IBrain
 {
     /// <summary>R-Alarm: an alarm run that has not reached its console after this many ticks is given up.</summary>
     public const int AlarmGiveUpTicks = 1200;
@@ -1194,7 +1194,7 @@ public sealed class ScriptedBrain : IBrain
 /// every path error that skips a point or ends a pursuit as <c>nopath &lt;character&gt; &lt;path&gt; #&lt;point&gt;</c>
 /// and every wall run (R-Nav, ruling "Wall runs") as <c>wallrun &lt;character&gt; &lt;activity&gt;</c>.
 /// </summary>
-public sealed class ScriptedBrains : ILevelSystem
+public sealed partial class ScriptedBrains : ILevelSystem
 {
     /// <summary>The <c>ai2_setmovementmode</c> names, in <see cref="PathMovementMode"/> order [L].</summary>
     public static readonly IReadOnlyList<string> ModeNames =

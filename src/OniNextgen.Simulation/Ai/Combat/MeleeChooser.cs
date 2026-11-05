@@ -73,7 +73,7 @@ public readonly record struct MeleeSituation(float Distance, float Bearing, floa
 /// again (its repeat delay after a start, 60 ticks after an abort) and an action's repeat penalty (+0.4 per use up to
 /// 0.8, × 0.6 at every pick).
 /// </summary>
-public sealed class MeleeMemory
+public sealed partial class MeleeMemory
 {
     private readonly SortedDictionary<int, int> _usableAt = new();
     private readonly SortedDictionary<int, float> _penalty = new();

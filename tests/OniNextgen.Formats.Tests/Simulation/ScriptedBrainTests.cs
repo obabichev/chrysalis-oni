@@ -1220,7 +1220,7 @@ public class ScriptedBrainTests
     // ---- Review M5: a gunman at a ledge ----
 
     /// <summary>A platform (top at 0) for z above 40, a floor 40 below it elsewhere; navigation has no way down. Konoko below at the origin.</summary>
-    private static (BoxCollisionWorld Boxes, LevelNavigation Nav) Ledge()
+    internal static (BoxCollisionWorld Boxes, LevelNavigation Nav) Ledge()
     {
         var boxes = new BoxCollisionWorld().Add(new Vector3(-400, -50, -400), new Vector3(400, -40, 400))
             .Add(new Vector3(-400, -10, 40), new Vector3(400, 0, 400));
