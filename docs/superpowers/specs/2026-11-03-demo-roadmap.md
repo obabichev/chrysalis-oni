@@ -50,7 +50,9 @@ Asked for by the user, 2026-11-05:
 
 - [ ] **Falling forever:** characters who fall out of the level keep falling. Fix.
 - [ ] **Enemies that can't be killed:** nine with no script for being defeated. Fix.
-- [ ] **Accuracy to the original** (fog and draw distance, random costumes, how difficulty scales): plan it and discuss what matters now, before changing anything.
+- [ ] **Fog and draw distance:** after saves, before the demo. The user checks how it looks.
+- [ ] **Hard's class upgrades and random costumes:** after saves, before the demo. One piece of code. Testers choose their difficulty; Normal is the one the user expects them to play, so check Hard's fights before and after.
+  Whether costumes vary on every difficulty: the docs disagree and the user doesn't mind. Settle it from the data if it's cheap; if not, vary them on every difficulty and record that as ours.
 
 ## Done when (the demo)
 
