@@ -6,6 +6,7 @@ using Godot;
 using OniNextgen.Formats.Domain;
 using OniNextgen.Game.Menus;
 using OniNextgen.Game.Saves;
+using OniNextgen.Scripting;
 using OniNextgen.Simulation;
 using OniTexture = OniNextgen.Formats.Domain.Texture;
 
@@ -51,6 +52,15 @@ public partial class PlayMode : Node3D
 
     /// <summary>R-SKIP-BUDGET: wall time spent running skipped ticks per physics tick (milliseconds).</summary>
     public const double SkipBudgetMs = 12;
+
+    /// <summary>Ours (spec §6): a story game's death fades to black over this long, then she comes back (<see cref="DeathFaded"/>).</summary>
+    public const float DeathFadeSeconds = 1f;
+
+    /// <summary>
+    /// Ticks the world stands still after a restore, so the shapes the pieces switched reach the physics space. A guess until
+    /// <c>saves-check</c> measures it (Task 12): a mismatch in the first ticks after a restore means more settling.
+    /// </summary>
+    public const int RestoreSettleTicks = 2;
 
     private enum SkipPhase { None, FadeOut, Running, FadeIn }
 
@@ -212,6 +222,24 @@ public partial class PlayMode : Node3D
 
     private OpeningWatch? _opening;
     private bool _movieEnded;
+
+    /// <summary>A story game's death has faded to black (the world stood still meanwhile). Main brings her back: never the death screen, which only developer runs keep.</summary>
+    public event Action? DeathFaded;
+
+    private bool _deathFading, _deathFadeDone;
+    private float _deathFade;
+
+    /// <summary>
+    /// A snapshot could not be restored into the world built for it (<see cref="StartRestored"/>): its bytes are wrong, or it is of another version. The world
+    /// stays frozen with no player until Main starts another; the file is kept.
+    /// </summary>
+    public event Action<SnapshotException>? RestoreFailed;
+
+    private Snapshot? _restoring;
+    private int _settleTicks;
+
+    /// <summary>Spec §6.1: applied to the player right after <see cref="LevelWorld.Start"/>, at her start. Set after <see cref="Start"/>, whose <see cref="Stop"/> clears it.</summary>
+    public CarryRecord? StartCarry { get; set; }
 
     /// <summary>The death screen offers "Quit to main menu" (<see cref="DeathQuitChosen"/>): Play started from the menus.</summary>
     public bool OffersQuit { get; set; }
@@ -441,6 +469,19 @@ public partial class PlayMode : Node3D
         SyncPieces();
     }
 
+    /// <summary>
+    /// As <see cref="Start"/>, then the first physics tick restores <paramref name="snapshot"/> instead of starting the level (spec §4.2):
+    /// the pieces are pushed, the doors snapped, the camera put back and what was sounding cued. <see cref="RestoreSettleTicks"/> ticks
+    /// then pass with the world still, so the shapes the pieces switched reach the physics space.
+    /// </summary>
+    public void StartRestored(LevelData data, LevelWorldOptions options, Dictionary<OniTexture, ImageTexture> textures, BuiltLevel? level, Snapshot snapshot)
+    {
+        Start(data, options, textures, null, null, level);
+        _restoring = snapshot;
+    }
+
+    public Snapshot CaptureNow() => _levelWorld!.Capture(BuildInfo.Label, _camera.HostState());
+
     /// <summary>The classes a sparring partner can be (the level's placed classes, loaded with their animations).</summary>
     public void SetClasses(IReadOnlyList<CombatClass> classes)
     {
@@ -561,6 +602,11 @@ public partial class PlayMode : Node3D
         _deathScreen.Hide();
         _console.Close();
         _modalShown = _deathShown = _wonRaised = false;
+        _restoring = null;   // a restore must not outlive the world it was for
+        _settleTicks = 0;
+        StartCarry = null;
+        _deathFading = _deathFadeDone = false;
+        _deathFade = 0;
         _swallowed.Clear();
         _skip = SkipPhase.None;
         _skipRequested = false;
@@ -670,11 +716,36 @@ public partial class PlayMode : Node3D
         if (_collision!.FindFloor(_startAt, 25, SpawnSearch) is null && ++_spawnTicks < SpawnTicks) return false;
         // Set first: a start that throws must not be retried every tick (the world refuses a second start).
         _started = true;
+        bool restored = false;
         try
         {
-            _levelWorld!.Start();
+            if (_restoring is { } snapshot)
+            {
+                _levelWorld!.Restore(snapshot);
+                _restoring = null;
+                _levelWorld.ResyncSounds();
+                _settleTicks = RestoreSettleTicks;
+                _player = _levelWorld.Player ?? throw new SnapshotException($"level {_levelWorld.Data.Number}: a snapshot without a player");
+                // The pivot is where she stands, not at the player start Start put it: it must not glide across the level.
+                _camera.Reset(Target((_levelWorld.CameraStar ?? _player).Position), _player.Facing);
+                _camera.RestoreHost(snapshot.Section("HOST"));
+                restored = true;
+            }
+            else
+            {
+                _levelWorld!.Start();
+                if (StartCarry is { } carry && _levelWorld.Player is { } carrier) _levelWorld.Flow.Apply(carry.AtStart(carrier.Position, carrier.Facing));
+                StartCarry = null;
+            }
             _lastContinue = _levelWorld.Flow.Continue;
             _player = _levelWorld.Player ?? throw new InvalidOperationException($"level {_levelWorld.Data.Number}: no player spawned");
+        }
+        catch (SnapshotException e)
+        {
+            // A damaged file or another version: Main goes on to the next in its order. Not a failure of the level.
+            _player = null;
+            RestoreFailed?.Invoke(e);
+            return false;
         }
         catch (Exception e)
         {
@@ -685,6 +756,13 @@ public partial class PlayMode : Node3D
         }
         AddView(_player, _setup!.Character);
         SyncPieces();
+        if (restored)
+        {
+            // Everything shows as it was at once: a save with a modal up runs no tick, so nothing would make the other fighters' views until it closes.
+            SyncViews();
+            _objects?.SnapAll();
+            foreach (var view in _views) view.Snap(_collision!);
+        }
         var start = _player.Controller;
         var data = _levelWorld.Data;
         GD.Print($"play: {_setup.Character.ClassName} at {start.Position} facing {Mathf.RadToDeg(start.Facing):0.#}°, " +
@@ -803,6 +881,23 @@ public partial class PlayMode : Node3D
         if (_levelWorld is null || _world is null || _collision is null || Paused) return;
         if (!_started && !BeginLevel()) return;
         if (_player is null) return;
+        if (_settleTicks > 0)
+        {
+            // What was sounding is cued (LevelWorld.ResyncSounds); the sound player reads it once, here, with the listener where she is. A modal may keep
+            // the first step away for as long as the player likes, and a resync's cues are gone by the first step's reader.
+            if (_settleTicks == RestoreSettleTicks)
+            {
+                SyncListener(1);
+                _sound.AfterTick();
+            }
+            _settleTicks--;
+            return;
+        }
+        if (_deathFading)
+        {
+            StepDeathFade(delta);
+            return;
+        }
         if (_pendingDuel is { } duel)
         {
             _pendingDuel = null;
@@ -992,10 +1087,21 @@ public partial class PlayMode : Node3D
         _skipFrames = 0;
     }
 
+    /// <summary>The world stands still under the fade (as under a modal); at its end <see cref="DeathFaded"/> is raised, once.</summary>
+    private void StepDeathFade(double delta)
+    {
+        if (_deathFadeDone) return;
+        _deathFade += (float)delta;
+        if (_deathFade < DeathFadeSeconds) return;
+        _deathFadeDone = true;
+        GD.Print($"death: faded at tick {_levelWorld!.Tick}");
+        DeathFaded?.Invoke();
+    }
+
     /// <summary>
     /// After one or more world ticks: the views and the sound player read the world (the sound player follows the
     /// ambients itself after a skipped span), the pieces and character views follow it, a stored continue raises
-    /// <see cref="CheckpointSaved"/>, a lost level opens the death screen, a won one raises <see cref="LevelWon"/>.
+    /// <see cref="CheckpointSaved"/>, a lost level starts the death fade in a story game (<see cref="DeathFaded"/>) and opens the death screen elsewhere, a won one raises <see cref="LevelWon"/>.
     /// </summary>
     private void AfterTicks()
     {
@@ -1020,8 +1126,12 @@ public partial class PlayMode : Node3D
         if (world.Outcome == LevelOutcome.Lost && !_deathShown)
         {
             _deathShown = true;
-            _deathScreen.Open(() => Choose(true), () => Choose(false), OffersQuit ? ChooseQuit : null);
-            ScreensChanged?.Invoke();
+            if (Kind == PlayModeKind.Story) _deathFading = true;
+            else
+            {
+                _deathScreen.Open(() => Choose(true), () => Choose(false), OffersQuit ? ChooseQuit : null);
+                ScreensChanged?.Invoke();
+            }
         }
         if (world.Outcome == LevelOutcome.Won && !_wonRaised)
         {
@@ -1365,6 +1475,7 @@ public partial class PlayMode : Node3D
             SkipPhase.FadeIn => 1 - (_skipFrames + (float)Engine.GetPhysicsInterpolationFraction()) / SkipFadeTicks,
             _ => world.Cutscene.Skipping ? 1 : 0,
         };
+        if (_deathFading) black = Mathf.Max(black, _deathFade / DeathFadeSeconds);
         black = Mathf.Clamp(black, 0, 1);
         _skipFade.Visible = black > 0;
         _skipFade.Color = new Color(0, 0, 0, black);

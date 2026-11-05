@@ -6,13 +6,13 @@ namespace OniNextgen.Game.Menus;
 
 /// <summary>
 /// The main menu (milestone 6, spec §3.2): Continue (on top and focused when there is something to continue — the
-/// modern convention), New Game, Load, Movies, Training Room, Settings, Quit, in a panel at the left of the safe area
+/// modern convention), New Game, Load, Chapter Select, Movies, Training Room, Settings, Quit, in a panel at the left of the safe area
 /// under our title, with the data set named at the bottom right and the build's version label at the bottom left (demo D1). Back never closes it. Continue, Load, Movies,
 /// Training Room and Settings stay disabled until their tasks enable them (<see cref="SetAvailable"/>).
 /// </summary>
 public sealed partial class MainMenu : MenuScreen
 {
-    private static readonly Rect2 PanelRect = new(72, 168, 440, 470);
+    private static readonly Rect2 PanelRect = new(72, 168, 440, 528);
     private const float ButtonX = 102, ButtonTop = 196, ButtonStep = 58, ButtonWidth = 380, ButtonHeight = 46;
 
     private readonly string _dataKey, _version;
@@ -27,20 +27,22 @@ public sealed partial class MainMenu : MenuScreen
         Button("continue", "menu.main.continue", 0, () => ContinueChosen?.Invoke(), enabled: false);
         Button("new_game", "menu.main.new_game", 1, () => NewGameChosen?.Invoke());
         Button("load", "menu.main.load", 2, () => LoadChosen?.Invoke(), enabled: false);
-        Button("movies", "menu.main.movies", 3, () => MoviesChosen?.Invoke(), enabled: false);
-        Button("training", "menu.main.training", 4, () => TrainingChosen?.Invoke(), enabled: false);
-        Button("settings", "menu.main.settings", 5, () => SettingsChosen?.Invoke(), enabled: false);
-        Button("quit", "menu.main.quit", 6, () => QuitChosen?.Invoke());
+        Button("chapter", "menu.main.chapter", 3, () => ChapterChosen?.Invoke(), enabled: false);
+        Button("movies", "menu.main.movies", 4, () => MoviesChosen?.Invoke(), enabled: false);
+        Button("training", "menu.main.training", 5, () => TrainingChosen?.Invoke(), enabled: false);
+        Button("settings", "menu.main.settings", 6, () => SettingsChosen?.Invoke(), enabled: false);
+        Button("quit", "menu.main.quit", 7, () => QuitChosen?.Invoke());
     }
 
-    public event Action? NewGameChosen, ContinueChosen, LoadChosen, MoviesChosen, TrainingChosen, SettingsChosen, QuitChosen;
+    public event Action? NewGameChosen, ContinueChosen, LoadChosen, ChapterChosen, MoviesChosen, TrainingChosen, SettingsChosen, QuitChosen;
 
-    /// <summary>Enables Continue (with its one-line summary under the panel), Load and Movies.</summary>
-    public void SetAvailable(bool canContinue, string? continueSummary, bool canLoad, bool hasMovies)
+    /// <summary>Enables Continue (with its one-line summary under the panel), Load, Chapter Select and Movies.</summary>
+    public void SetAvailable(bool canContinue, string? continueSummary, bool canLoad, bool canChapter, bool hasMovies)
     {
         _continueSummary = canContinue ? continueSummary : null;
         SetItemEnabled("continue", canContinue);
         SetItemEnabled("load", canLoad);
+        SetItemEnabled("chapter", canChapter);
         SetItemEnabled("movies", hasMovies);
     }
 

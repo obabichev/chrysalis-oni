@@ -7,14 +7,14 @@ using OniNextgen.Game.Saves;
 
 namespace OniNextgen.Game.Menus;
 
-/// <summary>What the slot list is for: choosing the slot of a new game, or the slot to load from.</summary>
-public enum SlotPurpose { NewGame, Load }
+/// <summary>What the slot list is for: choosing the slot of a new game, the slot to load from, or the slot whose levels Chapter Select lists.</summary>
+public enum SlotPurpose { NewGame, Load, Chapter }
 
 /// <summary>
 /// The three save slots (milestone 6, spec §3.3): each row names the slot, where its game stands (our level title and
 /// the save point), its difficulty, play time and when it was written; an empty slot says so, a damaged one shows
 /// "Damaged". For a new game every slot can be chosen — a used one asks to be overwritten, a damaged one to be replaced
-/// (its file is set aside) — before <see cref="Chosen"/>; for Load only the slots Load can use (those with a game; with
+/// (its file is set aside) — before <see cref="Chosen"/>; for Load and Chapter Select only the slots Load can use (those with a game; with
 /// Unlock all levels also the empty ones, demo D3). Each used or damaged slot has
 /// a Delete button that asks first (<see cref="DeleteConfirmed"/>). Back returns.
 /// </summary>
@@ -79,7 +79,7 @@ public sealed partial class SlotScreen : MenuScreen
         var panel = ToWindow(PanelRect);
         UiSkin.DrawPanel(this, panel, s);
         UiSkin.DrawText(this, panel.Position + new Vector2(PanelRect.Size.X / 2, 26) * s,
-            Strings.Get(_purpose == SlotPurpose.NewGame ? "slot.title_new" : "slot.title_load"), UiSkin.FontSize(30, s), UiSkin.Text,
+            Strings.Get(_purpose switch { SlotPurpose.NewGame => "slot.title_new", SlotPurpose.Chapter => "slot.title_chapter", _ => "slot.title_load" }), UiSkin.FontSize(30, s), UiSkin.Text,
             HorizontalAlignment.Center, bold: true);
     }
 
@@ -98,7 +98,7 @@ public sealed partial class SlotScreen : MenuScreen
     private void Choose(int number)
     {
         var slot = _slots[number];
-        if (_purpose == SlotPurpose.Load || slot.State == SlotState.Empty) Chosen?.Invoke(number);
+        if (_purpose != SlotPurpose.NewGame || slot.State == SlotState.Empty) Chosen?.Invoke(number);
         else if (slot.State == SlotState.Ready)
             Canvas?.Push(Confirm.Ask("slot.overwrite_title", "slot.overwrite_body", () => Chosen?.Invoke(number), null, number, SlotText.Where(slot)));
         else Canvas?.Push(Confirm.Ask("slot.damaged_title", "slot.damaged_body", () => Chosen?.Invoke(number), null, number));

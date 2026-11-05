@@ -533,15 +533,85 @@ public class RestoreTests
         // The next ticks are the original's again: the resync is one tick's output and changes no state; a positioned cue left among the events would be heard by the AIs.
         Assert.Equal(world.Capture("test").ToBytes(), twin.Capture("test").ToBytes());
         Assert.Equal(world.Sound.Events, twin.Sound.Events);
-        var resync = twin.Sound.Cues.ToList();
         for (int t = 0; t < 30; t++)
         {
             world.Step();
             twin.Step();
-            // Like any cue made between two ticks, they stay for the first tick's reader (the host reads after the step), and only for it.
-            Assert.Equal(world.Sound.Cues, t == 0 ? twin.Sound.Cues.Skip(resync.Count) : twin.Sound.Cues);
-            if (t == 0) Assert.Equal(resync, twin.Sound.Cues.Take(resync.Count));
+            // The host read them while the world settled (Task 10): the first tick's reader hears only that tick.
+            Assert.Equal(world.Sound.Cues, twin.Sound.Cues);
             Assert.Equal(world.StateHash(), twin.StateHash());
         }
+    }
+
+    /// <summary>
+    /// What <c>SoundPlayer.AfterTick</c> does with the cues, without Godot: it reads once per world tick and starts a voice per start. A voice
+    /// started twice restarts its hum. The world holds no modal here; the next test does.
+    /// </summary>
+    private sealed class HostReader(LevelWorld world)
+    {
+        private int _lastTick = -1;
+
+        public List<int> Started { get; } = new();
+
+        public void AfterTick()
+        {
+            if (world.Tick == _lastTick) return;
+            _lastTick = world.Tick;
+            Started.AddRange(world.Sound.Cues.Where(c => c.Kind == SoundCueKind.AmbientStart).Select(c => c.Slot));
+        }
+    }
+
+    [Fact]
+    public void A_resync_read_while_the_world_settles_is_not_heard_again_after_the_first_step()
+    {
+        var world = SystemStateTests.Everything();
+        var twin = Restored(world);
+        var host = new HostReader(twin);
+        twin.ResyncSounds();
+        host.AfterTick();
+        host.AfterTick();   // the second settle tick: the same world tick
+        var heard = host.Started.ToList();
+        Assert.Contains(SoundCue.LaserSlotBase, heard);   // the hum was live
+        Assert.Contains(SoundCue.TurretSlotBase, heard);
+        for (int t = 0; t < 5; t++)
+        {
+            twin.Step();
+            host.AfterTick();
+        }
+        Assert.Equal(heard.Count, heard.Distinct().Count());
+        Assert.Equal(host.Started.Count, host.Started.Distinct().Count());   // no voice was started twice
+    }
+
+    /// <summary>
+    /// Carry-over: a save with a modal up. With <c>AutoDismissModals</c>, as batch runs have, a resumed task can open the next modal, so
+    /// <c>Step</c> returns early and PlayMode still calls <c>AfterTicks</c> at the same tick; the next, real step must not hear them again.
+    /// </summary>
+    [Fact]
+    public void A_resync_read_at_an_early_returning_step_is_not_heard_again_either()
+    {
+        var data = SystemStateTests.HumsAndConsoles("trig_activate 1\nturret_activate 1\nsleep 5\ntext_console level_1a\ntext_console level_1b");
+        var world = LevelWorlds.World(data);
+        world.DebugPrinted += _ => { };
+        world.Start();
+        TwinRun.Steps(world, 20);
+        Assert.Equal("level_1a", world.Modal!.Name);
+        var twin = LevelWorlds.World(data, new LevelWorldOptions { AutoDismissModals = true });
+        twin.Restore(Snapshot.Parse(world.Capture("test").ToBytes()));
+        Assert.Equal("level_1a", twin.Modal!.Name);
+        var host = new HostReader(twin);
+        twin.ResyncSounds();
+        Assert.Contains(twin.Sound.Cues, c => c.Slot == SoundCue.LaserSlotBase);   // a hum to hear
+        host.AfterTick();
+        int tick = twin.Tick;
+        twin.Step();   // dismisses the first; the task opens the second: no tick ran
+        Assert.Equal(tick, twin.Tick);
+        Assert.Equal("level_1b", twin.Modal!.Name);
+        host.AfterTick();
+        int heard = host.Started.Count;
+        Assert.True(heard > 0);
+        twin.Step();
+        Assert.True(twin.Tick > tick);
+        host.AfterTick();
+        Assert.Equal(heard, host.Started.Count);
     }
 }

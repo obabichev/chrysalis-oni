@@ -142,6 +142,25 @@ public partial class PlayCamera : Node3D
         UpdateArm();
     }
 
+    /// <summary>What only the camera knows and the simulation depends on (spec §3): its orbit and framing.</summary>
+    public byte[] HostState()
+    {
+        var o = new System.IO.MemoryStream();
+        var w = new System.IO.BinaryWriter(o);
+        foreach (float value in new[] { Yaw, Pitch, Distance, _aimBlend, _side }) w.Write(value);
+        return o.ToArray();
+    }
+
+    public void RestoreHost(byte[] state)
+    {
+        if (state.Length < 20) return;
+        var r = new System.IO.BinaryReader(new System.IO.MemoryStream(state));
+        float yaw = r.ReadSingle(), pitch = r.ReadSingle(), distance = r.ReadSingle();
+        _aimBlend = r.ReadSingle();
+        _side = r.ReadSingle();
+        Orbit(yaw, pitch, distance);
+    }
+
     public void Orbit(float yaw, float pitch, float distance)
     {
         Yaw = Mathf.Wrap(yaw, -Mathf.Pi, Mathf.Pi);

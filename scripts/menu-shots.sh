@@ -21,7 +21,7 @@ SHOTS="${SHOTS:-$HOME/dev/oni-legal-data/screenshots/m6}"
 mkdir -p "$SHOTS"
 
 # Every screen this script photographs (MenuScreenIdTests reads this line: every screen id must be in it).
-ALL_SCREENS="main new-game slots load movies training settings-controls settings-audio settings-gameplay settings-video pause pause-items pause-weapons pause-diary pause-moves help confirm-delete test loading death"
+ALL_SCREENS="main new-game slots load chapter movies training settings-controls settings-audio settings-gameplay settings-video pause pause-items pause-weapons pause-diary pause-moves help confirm-delete test loading death"
 screens="${SCREENS:-$ALL_SCREENS}"
 shapes="${SHAPES:-1280x720 1920x1080 1024x768 2560x1080}"
 langs="${LANGS:-en ru}"

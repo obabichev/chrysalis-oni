@@ -1,0 +1,18 @@
+# Chapter Select beside Load (spec §6): a slot that reached level 1 offers level 1 alone, and with no autosave yet the level
+# starts from its start. Our own step file for scripts/menu-check.sh.
+choose new_game
+choose slot0
+choose hard
+wait 60
+pause
+choose quit
+choose yes
+expect screen main
+choose chapter
+expect screen slots
+choose slot0
+expect screen chapter
+expect focus entry0
+expect absent entry1
+choose entry0
+expect play 1 0 hard

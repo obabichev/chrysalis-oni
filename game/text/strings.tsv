@@ -37,6 +37,7 @@ menu.main.subtitle	A remaster of the 2001 action game	Ремастер боев�
 menu.main.continue	Continue	Продолжить
 menu.main.new_game	New game	Новая игра
 menu.main.load	Load	Загрузить
+menu.main.chapter	Chapter Select	Выбор главы
 menu.main.movies	Movies	Видеоролики
 menu.main.training	Training room	Тренировочный зал
 menu.main.settings	Settings	Настройки
@@ -47,7 +48,8 @@ menu.main.data_vanilla	Game data: original release	Данные игры: ори
 # The pause menu and the death screen's way out.
 pause.title	Paused	Пауза
 pause.resume	Resume	Продолжить
-pause.restart	Restart from last save point	С последней точки сохранения
+pause.restart	Restart from last autosave	С последнего автосохранения
+pause.earlier	Earlier autosave	Более раннее автосохранение
 pause.objectives	Objectives	Задание
 pause.items	Items	Предметы
 pause.weapons	Weapons	Оружие
@@ -138,6 +140,7 @@ menu.back	Back	Назад
 menu.main.continue_summary	Slot {0}: {1} · {2} · {3}	Ячейка {0}: {1} · {2} · {3}
 slot.title_new	New game: choose a slot	Новая игра: выберите ячейку
 slot.title_load	Load: choose a slot	Загрузка: выберите ячейку
+slot.title_chapter	Chapter Select: choose a slot	Выбор главы: выберите ячейку
 slot.row	Slot {0}: {1}	Ячейка {0}: {1}
 slot.where	{0}, {1}	{0}, {1}
 slot.detail	{0} · {1} · {2}	{0} · {1} · {2}
@@ -166,6 +169,14 @@ load.level_detail	Level {0} · save points: {1}	Уровень {0} · точек
 load.start	Level start	Начало уровня
 load.point	Save point {0}	Точка сохранения {0}
 load.missing_level	Not in this data set	Нет в этих данных игры
+load.damaged	Damaged	Повреждено
+chapter.title	Chapter Select: slot {0}	Выбор главы: ячейка {0}
+save.earlier_title	Earlier autosave	Более раннее автосохранение
+save.unknown_level	Autosave	Автосохранение
+save.older_row	From an older version	Из более старой версии
+save.older_title	A save from an older version	Сохранение из старой версии
+save.older_version	This save is from an older version of the game. She starts this level again with what she carried.	Это сохранение сделано в более старой версии игры. Уровень начнётся сначала, но всё, что у неё было, останется при ней.
+save.older_version_nothing	This save is from an older version of the game, and what she carried could not be read. She starts this level again.	Это сохранение сделано в более старой версии игры, а данные о её снаряжении не читаются. Уровень начнётся сначала.
 level.unknown	Level {0}	Уровень {0}
 
 # Our own titles of the levels (descriptive words, never the data's level names).

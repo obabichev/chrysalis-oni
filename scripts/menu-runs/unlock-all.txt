@@ -56,3 +56,15 @@ expect screen load
 choose entry1                          # level 2, unlocked
 choose entry0                          # its start
 expect play 2 0 normal
+pause
+choose quit
+choose yes
+expect screen main
+choose chapter                         # the same for Chapter Select: an empty slot asks for the difficulty, then lists every level
+choose slot2                           # slot 3, empty
+expect screen new-game
+choose easy
+expect screen chapter
+choose entry1                          # level 2
+expect play 2 0 easy
+expect slot 3 ready

@@ -23,6 +23,9 @@ public sealed class SaveSlotFiles(string root, DataEdition edition, Action<strin
 
     public string PathOf(int number) => Path.Combine(Folder, $"slot-{number}.json");
 
+    /// <summary>The folder of slot <paramref name="number"/>'s snapshots (<see cref="SnapshotFiles"/>).</summary>
+    public string SnapshotFolder(int number) => Path.Combine(Folder, $"slot-{number}");
+
     /// <summary>
     /// The three slots: temporary files left by an interrupted write are deleted, the legacy file is migrated into slot 1
     /// the first time (<see cref="SlotMigration"/>), then each slot file is read (missing = empty, unreadable = damaged,
@@ -78,11 +81,19 @@ public sealed class SaveSlotFiles(string root, DataEdition edition, Action<strin
         File.Move(path, aside);
     }
 
-    /// <summary>Deletes slot <paramref name="number"/>'s file (nothing there is no error).</summary>
+    /// <summary>Deletes slot <paramref name="number"/>'s file and its snapshots (nothing there is no error).</summary>
     public void Delete(int number)
     {
         string path = PathOf(number);
         if (File.Exists(path)) File.Delete(path);
+        DeleteSnapshots(number);
+    }
+
+    /// <summary>Deletes slot <paramref name="number"/>'s snapshots only: a new game over a used slot must not come back to the old game's saves.</summary>
+    public void DeleteSnapshots(int number)
+    {
+        string folder = SnapshotFolder(number);
+        if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
     }
 
     private SaveSlot Read(int number)

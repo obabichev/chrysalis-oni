@@ -114,4 +114,38 @@ public class SaveSlotFilesTests
         Assert.Equal(SlotState.Ready, ae.LoadAll(T0)[1].State);
         Assert.Equal(SlotState.Empty, vanilla.LoadAll(T0)[1].State);
     }
+
+    [Fact]
+    public void A_slots_snapshots_live_in_its_own_folder_and_go_with_it()
+    {
+        using var dir = new TempDir();
+        var files = new SaveSlotFiles(dir.Path, DataEdition.Vanilla, _ => { });
+        files.Write(Played(1));
+        files.Write(Played(2));
+        Assert.Equal(Path.Combine(files.Folder, "slot-1"), files.SnapshotFolder(1));
+        foreach (int n in new[] { 1, 2 })
+        {
+            Directory.CreateDirectory(files.SnapshotFolder(n));
+            File.WriteAllBytes(Path.Combine(files.SnapshotFolder(n), "auto-0001.snap"), new byte[] { 1 });
+        }
+        files.Delete(1);
+        Assert.False(Directory.Exists(files.SnapshotFolder(1)));
+        Assert.True(File.Exists(Path.Combine(files.SnapshotFolder(2), "auto-0001.snap")));
+        files.Delete(1);   // nothing there any more: no error
+    }
+
+    /// <summary>A new game over a used slot must not die back into the old game: its saves go, its slot file is replaced.</summary>
+    [Fact]
+    public void Deleting_only_the_snapshots_keeps_the_slot_file()
+    {
+        using var dir = new TempDir();
+        var files = new SaveSlotFiles(dir.Path, DataEdition.AnniversaryEdition, _ => { });
+        files.Write(Played(3));
+        Directory.CreateDirectory(files.SnapshotFolder(3));
+        File.WriteAllBytes(Path.Combine(files.SnapshotFolder(3), "level-01.snap"), new byte[] { 1 });
+        files.DeleteSnapshots(3);
+        Assert.False(Directory.Exists(files.SnapshotFolder(3)));
+        Assert.True(File.Exists(files.PathOf(3)));
+        files.DeleteSnapshots(3);   // nothing there any more: no error
+    }
 }

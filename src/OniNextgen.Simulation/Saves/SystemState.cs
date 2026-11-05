@@ -624,12 +624,15 @@ public sealed partial class SoundState
     /// <summary>
     /// What <paramref name="cues"/> cues reaches the host only: a voice that has been sounding since before the save is no new sound to hear, so it makes no
     /// <see cref="SoundEvent"/>. The events are saved state the AIs read: one more would part this world from the one that was saved.
+    /// The cues are stamped as the tick before: the host reads them once before the next step, whose <see cref="LevelPhase.Timer"/> then drops them. Stamped
+    /// with this tick they would stay for the first step's reader too, and every hum would start twice.
     /// </summary>
     internal void OutputOnly(Action cues)
     {
-        int events = _events.Count;
+        int first = _cues.Count, events = _events.Count;
         cues();
         _events.RemoveRange(events, _events.Count - events);
+        for (int i = first; i < _cues.Count; i++) _cues[i] = _cues[i] with { Tick = _world.Tick - 1 };
     }
 
     public void VisitState(IStateVisitor v)

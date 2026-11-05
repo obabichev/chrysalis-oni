@@ -288,6 +288,11 @@ public class SystemStateTests
         return Started(data);
     }
 
+    /// <summary>A humming laser and turret, and the two text consoles; nothing started.</summary>
+    internal static LevelData HumsAndConsoles(string main) => LevelWorlds.Data(new[] { $"func void main(void)\n{{\n{main}\n}}\nfunc void tripped(string who) {{ dprint(who); }}" },
+        objects: WithTurrets(LevelWorlds.Objects(lasers: new[] { Laser(1, "hum") }), Turret(1, "hum")), particles: Library(TurretGun, TurretBolt),
+        sounds: TextStateTests.Sounds(), gameSounds: CheckpointTests.GameSounds(), text: TextStateTests.Text());
+
     [Fact]
     public void A_laser_cycle_and_a_turrets_aim_and_shots_are_the_same()
     {

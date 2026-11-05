@@ -40,6 +40,14 @@ public sealed class FighterView
         _shadow?.AfterTick(level);
     }
 
+    /// <summary>After a restore: the pose and the shadow of this tick, with nothing to blend from.</summary>
+    public void Snap(ICollisionWorld level)
+    {
+        Poser.Update(Fighter.Controller, Fighter.Aim);
+        Poser.Update(Fighter.Controller, Fighter.Aim);
+        _shadow?.AfterTick(level);
+    }
+
     /// <summary>Places, poses and decorates the character between the previous tick (0) and the last one (1).</summary>
     public void Render(float alpha, double delta, Camera3D? camera, bool visible = true)
     {

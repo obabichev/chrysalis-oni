@@ -322,4 +322,15 @@ public class SaveSlotTests
         Assert.False(none.Loadable(SaveSlot.Damaged(3, "bad"), AllLevels, unlockAll: true));
         Assert.Equal(new[] { 1, 2 }, SaveSlot.Empty(1).LoadList(new[] { 2, 1 }, unlockAll: true).Select(e => e.Level));
     }
+
+    /// <summary>Review Focus 5: a slot's level the data set lacks is listed greyed out, and a chosen row must be Available.</summary>
+    [Fact]
+    public void A_level_the_data_set_lacks_is_not_offered()
+    {
+        var slot = SaveSlot.New(1, Difficulty.Normal, DateTimeOffset.UnixEpoch);
+        slot.Reach(1, 0, DateTimeOffset.UnixEpoch);
+        slot.Reach(3, 0, DateTimeOffset.UnixEpoch);
+        Assert.Equal(new[] { new ChapterEntry(1, true, null), new ChapterEntry(3, false, "load.missing_level") }, slot.ChapterList(new[] { 1, 2 }, unlockAll: false));
+        Assert.Equal(new[] { new ChapterEntry(1, true, null), new ChapterEntry(2, true, null), new ChapterEntry(3, false, "load.missing_level") }, slot.ChapterList(new[] { 1, 2 }, unlockAll: true));
+    }
 }

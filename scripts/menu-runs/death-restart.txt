@@ -1,0 +1,15 @@
+# A story game's death (spec §6): no death screen, a fade, and with no autosave yet the level starts again. The pause menu opens
+# at the end only if she has come back: PauseGate refuses it while the level stays lost. Our own step file for scripts/menu-check.sh.
+choose new_game
+choose slot0
+choose easy
+wait 120
+console lose
+wait 30                                # within the fade: no screen has taken the keys
+expect playing
+wait 60
+pause
+expect screen pause
+choose quit
+choose yes
+expect screen main

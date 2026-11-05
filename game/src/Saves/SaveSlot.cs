@@ -18,6 +18,9 @@ public enum SlotState { Empty, Ready, Damaged }
 /// </summary>
 public sealed record LoadEntry(int Level, int SavePoint, bool Available, string? UnavailableKey);
 
+/// <summary>One row of Chapter Select: a level reached in the slot; <paramref name="Available"/> false, with the string key saying why, when the data set lacks it (Review Focus 5).</summary>
+public sealed record ChapterEntry(int Level, bool Available, string? UnavailableKey);
+
 /// <summary>
 /// A save slot (milestone 6, spec §3.3; the ruling "Slots are the checkpoint store"): its difficulty, fixed at New Game;
 /// the save points reached in each level (save point 0 of every level entered); the last one reached (what Continue
@@ -111,6 +114,16 @@ public sealed class SaveSlot
             .SelectMany(kv => kv.Value.Select(point => levelsInData.Contains(kv.Key)
                 ? new LoadEntry(kv.Key, point, true, null)
                 : new LoadEntry(kv.Key, point, false, "load.missing_level")))
+            .ToList();
+    }
+
+    /// <summary>Chapter Select's rows: every level reached, in the game's order; <paramref name="unlockAll"/> adds every level of the data set.</summary>
+    public IReadOnlyList<ChapterEntry> ChapterList(IReadOnlyCollection<int> levelsInData, bool unlockAll)
+    {
+        var levels = new SortedSet<int>(_reached.Keys);
+        if (unlockAll) levels.UnionWith(LevelOrder.Numbers.Where(levelsInData.Contains));
+        return levels.OrderBy(Order)
+            .Select(level => levelsInData.Contains(level) ? new ChapterEntry(level, true, null) : new ChapterEntry(level, false, "load.missing_level"))
             .ToList();
     }
 
