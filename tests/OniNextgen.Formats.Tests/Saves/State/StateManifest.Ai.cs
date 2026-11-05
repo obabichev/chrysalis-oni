@@ -50,6 +50,8 @@ internal static partial class StateManifest
         CopiedByValue.Add(typeof(PatrolPath));
         // An immutable record every character without scripts of its own shares (CharacterScripts.None): LevelWorld._characters holds it by value.
         CopiedByValue.Add(typeof(OniNextgen.Formats.Templates.CharacterScripts));
+        // An attack part of level data: two hits by one part in a tick share it, and StateCodecs.Part brings each back as its own copy. Only its values are read.
+        CopiedByValue.Add(typeof(TramAttack));
 
         LookupOnly["ScriptedBrains._claims"] = "looked up; its loops only remove, and the hash sorts it";
         LookupOnly["ScriptedBrains._onPlayer"] = "looked up by shooter";

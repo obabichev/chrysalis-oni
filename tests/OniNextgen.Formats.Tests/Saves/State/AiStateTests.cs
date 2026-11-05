@@ -615,6 +615,66 @@ public class AiStateTests
         Assert.Equal(world.StateHash(), twin.StateHash());
     }
 
+    /// <summary>An L of corridors with a wall across its second arm that the grid does not know: the walker turns the corner (waypoint 1) and stalls on the wall.</summary>
+    private static LevelWorld Elbow(CharacterPlacement walker, PatrolPath path)
+    {
+        var rows = new string[20];
+        for (int z = 0; z < 20; z++) rows[z] = z < 4 ? new string('.', 30) : new string('#', 26) + "....";
+        return NavWorlds.World(NavWorlds.FromMap(4, rows), new Vector3(-400, 0, -400), new[] { walker }, characters: PathFollowerTests.Paths(path),
+            boxes: new[] { new Box(new Vector3(100, 0, 44), new Vector3(120, 40, 46)) }, main: $"ai2_dopath {walker.Name} {path.Name}");
+    }
+
+    [Fact]
+    public void A_mover_that_failed_past_its_first_waypoint_can_be_saved_with_the_stale_index()
+    {
+        // NavMover.Fail clears the waypoints and leaves Waypoint: a legal state, until the next Refine or Reset. It is in the hash.
+        var path = PathFollowerTests.Path("p", 1, PathFollowerTests.Mode(PathMovementMode.Run), new PathPoint(P.MoveToPoint, Point: new Vector3(110, 0, 70)), new PathPoint(P.Pause, Frames: 100000));
+        var walker = SpawnTests.Placement(2, "walker", team: CharacterTeam.TCTF) with { Position = new Vector3(8, 0, 8), Scripts = CharacterScripts.None };
+        var world = Elbow(walker, path);
+        var brain = BrainOf(world, "walker");
+        AiFights.RunUntil(world, () => brain.Current?.Nav is { State: NavMoveState.Failed, Waypoint: > 0, Waypoints.Count: 0 }, 900);
+        var mover = brain.Current!.Nav!;
+        Assert.Null(mover.Route);
+        Assert.False(Field<bool>(mover, "_refined"));
+        var theirs = BrainOf(Restored(world, FreshNav(world)), "walker").Current!.Nav!;
+        Assert.Equal((mover.Waypoint, mover.State, mover.PathErrors), (theirs.Waypoint, theirs.State, theirs.PathErrors));
+        TwinRun.CheckNow(world, FreshNav(world), ticks: 300);
+    }
+
+    [Fact]
+    public void A_waypoint_past_the_list_of_a_refined_route_is_still_refused()
+    {
+        // The bound the stale case must not lose: refined, MoveEnd indexes by it unguarded. A refined route's Waypoint may reach the count, never pass it.
+        var (world, fresh) = Busy();
+        var mover = BrainOf(world, "walker").Current!.Nav!;
+        Assert.True(Field<bool>(mover, "_refined"));
+        var route = Written(world, w => StateCodecs.Route(w, mover.Route));
+        Assert.Contains("a route's waypoint", RefuseIn("COMB", Written(world, mover.VisitState), world, fresh, bytes =>
+            BitConverter.TryWriteBytes(bytes.AsSpan(bytes.AsSpan().IndexOf(route) + route.Length + 4), mover.Waypoints.Count + 1)));
+    }
+
+    [Fact]
+    public void A_fighter_fallen_as_far_as_a_fall_can_go_can_be_saved()
+    {
+        // No kill plane: falling caps near -4 a tick, and a float stops moving by that near -6.7e7 (its step passes 8). Every later save in such a session must still load.
+        var (world, guard, _) = AiFights.Brawler(AiFights.Brawl, new Vector3(0, 0, 500), forced: false);
+        var far = new Vector3(0, -6.8e7f, 500);
+        guard.Controller.Teleport(far);
+        AiFights.Run(world, 5);
+        Assert.False(guard.Controller.OnFloor);
+        Assert.True(guard.Position.Y < -6e7f, $"at {guard.Position}");
+        TwinRun.CheckNow(world, Fresh(world), ticks: 30);
+        // Past what any fall reaches is still no place.
+        var c = guard.Controller;
+        var at = new[] { c.Position.X, c.Position.Y, c.Position.Z, c.Facing }.SelectMany(BitConverter.GetBytes).ToArray();
+        Assert.Contains("a position", Refuse(world, Fresh(world), "COMB", bytes =>
+        {
+            int place = bytes.AsSpan().IndexOf(at);
+            Assert.True(place >= 0);
+            BitConverter.TryWriteBytes(bytes.AsSpan(place + 4), -1e10f);
+        }));
+    }
+
     [Fact]
     public void A_brain_constructor_during_a_restore_leaves_no_trace()
     {

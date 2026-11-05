@@ -21,14 +21,17 @@ public static partial class StateVisit
         return v.Loading && !(MathF.Abs(value) <= MaxAngle) ? throw new SnapshotException($"{what} is {value}") : value;
     }
 
-    /// <summary>A position loops and casts walk towards: the reader refuses what is no place (no level comes near this, and a ray over it would not end).</summary>
+    /// <summary>
+    /// A position loops and casts walk towards: the reader refuses what is no place. Fighters have no kill plane, so one that left the level falls for ever at
+    /// about -4 a tick; a float stops moving by that near -6.7e7, where its step passes 8. The limit is beyond that, so no fall reaches it.
+    /// </summary>
     internal static Vector3 Spot(this IStateVisitor v, Vector3 value, string what)
     {
         value = v.Vec3(value);
         return v.Loading && !(MathF.Abs(value.X) <= MaxSpot && MathF.Abs(value.Y) <= MaxSpot && MathF.Abs(value.Z) <= MaxSpot) ? throw new SnapshotException($"{what} is {value}") : value;
     }
 
-    private const float MaxAngle = 1000, MaxSpot = 1e6f;
+    private const float MaxAngle = 1000, MaxSpot = 1e9f;
 
     /// <summary>A place in a list of <paramref name="count"/>: the reader refuses one outside it.</summary>
     internal static int Index(this IStateVisitor v, int value, int count, string what) => v.Within(value, 0, count - 1, what);
@@ -590,7 +593,8 @@ public sealed partial class NavMover
         Route = v.Ref(Route, StateCodecs.Route);
         Leg = v.Index(Leg, Route?.Legs.Count ?? int.MaxValue, "a route's leg");
         if (v.Loading && Route is not null && _goalRoom < 0) throw new SnapshotException("a route without its goal's room");
-        Waypoint = v.Within(Waypoint, 0, _waypoints.Count, "a route's waypoint");
+        // Only a refined route indexes by it without a guard (MoveEnd). A failed one has no waypoints and keeps the old number until the next Refine or Reset.
+        Waypoint = v.Within(Waypoint, 0, _refined ? _waypoints.Count : int.MaxValue, "a route's waypoint");
         PathErrors = v.Int(PathErrors);
         Plans = v.Int(Plans);
         LastFailure = v.Enum(LastFailure);
