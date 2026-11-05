@@ -25,11 +25,6 @@ internal static partial class StateManifest
         foreach (string key in keys) SavedElsewhere[key] = reason;
     }
 
-    private static void Pending(string task, params string[] keys)
-    {
-        foreach (string key in keys) PendingFields[key] = task;
-    }
-
     private static void Core()
     {
         foreach (var t in new[]
@@ -40,8 +35,6 @@ internal static partial class StateManifest
             Static[t] = "level data: made by the loader, never changed in play";
         StaticKeys[typeof(FunctionDef)] = o => ((FunctionDef)o).Name;
         StaticKeys[typeof(CommandInfo)] = o => ((CommandInfo)o).Name;
-
-        Pending("Task 9", "LevelWorld.PlayerErrand", "Fighter.Driver", "LevelWorld._errandDriver");
 
         Ignore("level data or options: the constructors bring them", "LevelWorld.Data", "LevelWorld.Options", "LevelWorld.Difficulty", "CombatWorld.Settings", "CharacterController.Moves",
             "DoorState._blockingFrames", "DoorState.Door", "DoorState.Piece", "DoorState.BoundsMin", "DoorState.BoundsMax", "DoorState.Normal", "PieceSwitch._pieces");
@@ -55,6 +48,9 @@ internal static partial class StateManifest
         Ignore("rebuilt from the frame's function and each parent's Next: ScriptEngine.ChildBody", "Cursor.Body");
         Ignore("parse results of console lines: written as text beside the function", "ScriptEngine._consoleLines");
 
+        Ignore("the one closure, made by ErrandDriver(): DropPlayerErrand only compares a driver with it, and only a fighter it drives can match", "LevelWorld._errandDriver");
+        Ignore("made again by the LINK section", "NeutralTalk.Session.NeutralDriver", "NeutralTalk.Session.PlayerDriver", "CharacterOverride.Driver");
+        Elsewhere("the LINK section: LevelWorld.VisitDrivers", "Fighter.Driver");
         Elsewhere("saved in its own section: LevelWorld.Sections", "LevelWorld.Combat", "LevelWorld.Variables", "LevelWorld.Scripts");
         // Walked and compared, not ignored: TriggerVolumes, LaserTriggers and FightWatch have no LevelWorld property, so this list is the only way the guard and the compare reach them.
         Elsewhere("each system is a section of its own: LevelWorld.Sections", "LevelWorld._systems");

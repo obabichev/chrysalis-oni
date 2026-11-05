@@ -48,6 +48,9 @@ internal static partial class StateManifest
         Values[typeof(PathPoint)] = (typeof(StateCodecs), nameof(StateCodecs.Point));
         // Job and Current.Path are one object until a Retarget; by value they come back as copies, and nothing asks whether they are the same.
         CopiedByValue.Add(typeof(PatrolPath));
+        // A path's points with it: a level's path is shared by every character on it in the original, and read-only (PathFollower.Retarget makes a new list).
+        CopiedByValue.Add(typeof(List<PathPoint>));
+        CopiedByValue.Add(typeof(PathPoint[]));
         // An immutable record every character without scripts of its own shares (CharacterScripts.None): LevelWorld._characters holds it by value.
         CopiedByValue.Add(typeof(OniNextgen.Formats.Templates.CharacterScripts));
         // An attack part of level data: two hits by one part in a tick share it, and StateCodecs.Part brings each back as its own copy. Only its values are read.

@@ -193,17 +193,10 @@ public sealed partial class CharacterLifecycle
 
 public sealed partial class CharacterOverrides
 {
-    /// <summary>The brain a film's input goes through, as <see cref="Play"/> makes it (Task 9 links drivers; the reader of this class does it for films).</summary>
-    internal DelegateBrain FilmDriver(CharacterOverride o) => new((world, self) => ThinkFilm(o, world, self));
-
     public void VisitState(IStateVisitor v)
     {
         _lessonTick = v.Int(_lessonTick);
         v.Map(_all, static (s, f) => s.Fighter(f) ?? throw new SnapshotException("an override for no fighter"), static (s, o) => CharacterOverride.Item(s, o), StateOrder.Fighters);
-        if (!v.Loading) return;
-        // A film's driver is the brain its input goes through (Play made it): the film is state, so the brain is made again.
-        foreach (var (fighter, o) in _all)
-            if (o.Film is not null) fighter.Driver = FilmDriver(o);
     }
 }
 
@@ -628,6 +621,17 @@ public sealed partial class LevelFlow
 
 public sealed partial class SoundState
 {
+    /// <summary>
+    /// What <paramref name="cues"/> cues reaches the host only: a voice that has been sounding since before the save is no new sound to hear, so it makes no
+    /// <see cref="SoundEvent"/>. The events are saved state the AIs read: one more would part this world from the one that was saved.
+    /// </summary>
+    internal void OutputOnly(Action cues)
+    {
+        int events = _events.Count;
+        cues();
+        _events.RemoveRange(events, _events.Count - events);
+    }
+
     public void VisitState(IStateVisitor v)
     {
         int slots = v.Count(_slots.Length);

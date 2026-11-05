@@ -133,7 +133,7 @@ public class SystemStateTests
         var marker = state.Console.Marker;
         ConsoleTests.Place(konoko, new Vector3(marker.X + 1, 0, marker.Z - 6), 0.3f);
         ConsoleTests.Step(world);
-        TwinRun.InputAt press = w => new PlayerInput(0, 0, 0, Use: w.Tick < 4);   // the key goes up before the save: her driver (Task 9's) is what would ignore it
+        TwinRun.InputAt press = w => new PlayerInput(0, 0, 0, Use: w.Tick < 4);   // RestoreTests.A_console_hold_comes_back has the keys down across the save
         TwinRun.Steps(world, 1, press);
         StepUntil(world, () => world.Consoles.Using(konoko));
         TwinRun.Steps(world, 3, press);
@@ -280,7 +280,7 @@ public class SystemStateTests
         Films = o.Films, Issues = o.Issues,
     };
 
-    private static LevelWorld Hazards(string main, string hum = "", GameSoundSources? gameSounds = null)
+    internal static LevelWorld Hazards(string main, string hum = "", GameSoundSources? gameSounds = null)
     {
         var objects = WithTurrets(LevelWorlds.Objects(lasers: new[] { Laser(1, hum, timeOn: 40, timeOff: 25) }), Turret(1, hum));
         var data = LevelWorlds.Data(new[] { $"func void main(void)\n{{\n{main}\n}}\nfunc void tripped(string who) {{ dprint(who); }}" },
@@ -703,7 +703,7 @@ public class SystemStateTests
     // ---- A corrupt file ----
 
     /// <summary>A world with something alive in every system: scenery with a particle, a laser, a turret, text, a cutscene, a camera orbit, a countdown, sound.</summary>
-    private static LevelWorld Everything()
+    internal static LevelWorld Everything()
     {
         var particle = new EnvParticle("amb", "tagO", Matrix4x4.CreateTranslation(0, 4, 0), Vector2.Zero, 0);
         var objects = WithTurrets(LevelWorlds.Objects(scenery: new[] { SceneryTests.Object(0, 5, SceneryTests.Slide("slide", 60, ObanFlags.Loop), particle), SceneryTests.Object(1, 6) },

@@ -61,6 +61,13 @@ public sealed partial class LevelWorld
         Pieces.MarkAllChanged();
     }
 
+    /// <summary>After a restore: the cues a new sound player needs to hear what is already sounding (spec §4.2).</summary>
+    public void ResyncSounds() => Sound.OutputOnly(() =>
+    {
+        GameSounds.Resync();
+        Combat.Particles.ResyncSounds();
+    });
+
     /// <summary>The strict hash of everything a save keeps (spec §4.1).</summary>
     public ulong FullHash() => FullWalk().Hash.Value;
 
@@ -106,11 +113,43 @@ public sealed partial class LevelWorld
         yield return ("LINK", VisitLinks);
     }
 
-    /// <summary>What can only be linked once every system is loaded (Task 9: each fighter's driver).</summary>
+    private const int DriverNone = 0, DriverHold = 1, DriverFilm = 2, DriverNeutral = 3, DriverTalk = 4, DriverErrand = 5;
+
+    /// <summary>What can only be linked once every system is loaded: each fighter's driver.</summary>
     private void VisitLinks(IStateVisitor v) => VisitDrivers(v);
 
-    /// <summary>Task 9.</summary>
-    partial void VisitDrivers(IStateVisitor v);
+    private void VisitDrivers(IStateVisitor v)
+    {
+        // Before the fighters: a conversation asks by identity whether its neutral still has its driver, also when the fighter let go of it just before the save.
+        if (v.Loading) Neutrals.RelinkSession();
+        foreach (var f in Combat.Fighters)
+        {
+            int kind = v.Int(v.Loading ? 0 : DriverKind(f));
+            if (!v.Loading) continue;
+            f.Driver = kind switch
+            {
+                DriverNone => null,
+                DriverHold => Consoles.HoldBrain,
+                DriverFilm => Overrides.FilmDriverOf(f),
+                DriverNeutral => Neutrals.RelinkNeutral(),
+                DriverTalk => Neutrals.RelinkPlayer(),
+                DriverErrand => ErrandDriver(),
+                _ => throw new SnapshotException($"driver kind {kind}"),
+            };
+        }
+    }
+
+    /// <summary>What drives <paramref name="f"/>. A sixth kind added later refuses to save rather than coming back driverless.</summary>
+    private int DriverKind(Fighter f)
+    {
+        if (f.Driver is not { } driver) return DriverNone;
+        if (driver == Consoles.HoldBrain) return DriverHold;
+        if (Overrides.IsFilmDriver(f, driver)) return DriverFilm;
+        if (Neutrals.IsNeutralDriver(driver)) return DriverNeutral;
+        if (Neutrals.IsPlayerDriver(driver)) return DriverTalk;
+        if (driver == _errandDriver) return DriverErrand;
+        throw new SnapshotException($"{f.Name} #{f.Id} has a driver of an unknown kind ({driver.GetType().Name}): add it to LevelWorld.DriverKind");
+    }
 
     /// <summary>The world's own fields.</summary>
     private void VisitState(IStateVisitor v)
@@ -138,6 +177,7 @@ public sealed partial class LevelWorld
     /// <summary>Task 8.</summary>
     partial void VisitModal(IStateVisitor v);
 
-    /// <summary>Task 9.</summary>
-    partial void VisitErrand(IStateVisitor v);
+    /// <summary>Only <see cref="MovePlayerTo"/> makes an errand, on a player there is; a respawn drops it first. So an errand with no player is a damaged file.</summary>
+    private void VisitErrand(IStateVisitor v) =>
+        PlayerErrand = v.Ref(PlayerErrand, (s, e) => PathFollower.Item(s, e, this, Player ?? throw new SnapshotException("an errand with no player"), WatchErrand));
 }

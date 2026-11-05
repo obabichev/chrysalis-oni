@@ -23,13 +23,13 @@ internal static class TwinRun
         }
     }
 
-    /// <summary>The check from the world's current tick, without stepping first: for a state that exists only between two ticks.</summary>
-    public static void CheckNow(LevelWorld world, Func<LevelWorld> fresh, InputAt? input = null, int ticks = 600)
+    /// <summary>The check from the world's current tick, without stepping first: for a state that exists only between two ticks. Returns the twin, stepped as far as the world, for what a test wants to ask both.</summary>
+    public static LevelWorld CheckNow(LevelWorld world, Func<LevelWorld> fresh, InputAt? input = null, int ticks = 600)
     {
         var snapshot = Snapshot.Parse(world.Capture("test").ToBytes());
         var twin = fresh();
         twin.Restore(snapshot);
-        Assert.True(snapshot.ToBytes().SequenceEqual(twin.Capture("test").ToBytes()), $"tick {world.Tick}: saving the restored world gave other bytes ({Parts(snapshot, twin)})");
+        Assert.True(snapshot.ToBytes().SequenceEqual(twin.Capture("test").ToBytes()), $"tick {world.Tick}: saving the restored world gave other bytes ({Parts(snapshot, twin)})\n{string.Join("\n", DeepCompare.Diff(world, twin, world.GhostsNow()))}");
         Same(world, twin, "right after the restore");
         for (int t = 0; t < ticks; t++)
         {
@@ -38,6 +38,7 @@ internal static class TwinRun
             if (world.StateHash() != twin.StateHash()) Same(world, twin, $"the hash parted at tick {world.Tick}, {t + 1} after the restore");
         }
         Assert.True(world.Capture("test").ToBytes().SequenceEqual(twin.Capture("test").ToBytes()), $"tick {world.Tick}: other bytes after {ticks} ticks ({Parts(world.Capture("test"), twin)})");
+        return twin;
     }
 
     public static void Steps(LevelWorld world, int ticks, InputAt? input = null)
@@ -59,6 +60,11 @@ internal static class TwinRun
     private static string Parts(Snapshot s, LevelWorld twin)
     {
         var other = twin.Capture("test");
-        return string.Join(", ", s.DifferingSections(other));
+        return string.Join(", ", s.DifferingSections(other).Select(tag =>
+        {
+            byte[] a = s.Section(tag), b = other.Section(tag);
+            int first = Enumerable.Range(0, Math.Min(a.Length, b.Length)).FirstOrDefault(i => a[i] != b[i], -1);
+            return $"{tag}: {a.Length} / {b.Length} bytes, first difference at {first}";
+        }));
     }
 }

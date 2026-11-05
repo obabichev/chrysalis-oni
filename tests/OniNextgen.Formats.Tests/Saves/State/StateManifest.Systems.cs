@@ -24,7 +24,6 @@ internal static partial class StateManifest
             "EnvironmentParticle.Owner");
         Ignore("a change counter the host compares with the version it applied last: the reader moves it so every shade is applied again (spec §3)", "Scenery.ShadeVersion");
         Ignore("the host's output for the tick just stepped: a restored world starts with none (SoundState.VisitState clears what its constructors cued)", "SoundState._cues");
-        Ignore("the sound player's: Task 9 links the neutral's and the player's drivers (LINK section)", "NeutralTalk.Session.NeutralDriver", "NeutralTalk.Session.PlayerDriver");
 
         Elsewhere("a constructor argument: made by CharacterOverride.Item from the character the map's value codec reads", "CharacterOverride.Character");
         Elsewhere("constructor arguments: made by FilmPlayer.Item from the film's name, the mode and the glide's length", "FilmPlayer.Film", "FilmPlayer.Mode", "FilmPlayer.InterpTicks");

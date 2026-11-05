@@ -362,14 +362,23 @@ public sealed partial class LevelWorld
         DropPlayerErrand();
         if (Player is not { } player || player.Driver is not null) return;
         var errand = new PathFollower(ScriptedBrain.FlagPath(flag, face), Data.Objects.Flags);
-        if (Characters.Of(player) is { } character)
+        WatchErrand(errand);
+        PlayerErrand = errand;
+        player.Driver = ErrandDriver();
+    }
+
+    /// <summary>The player's errand reports to the brains' logs (also for one a load makes).</summary>
+    private void WatchErrand(PathFollower errand)
+    {
+        if (Player is { } player && Characters.Of(player) is { } character)
         {
             errand.PathSkipped += (path, index) => Brains.ReportPathError(character, path, index);
             errand.WallRun += () => Brains.ReportWallRun(character, errand.Activity);
         }
-        PlayerErrand = errand;
-        player.Driver = _errandDriver ??= new DelegateBrain((_, self) => PlayerErrandIntent(self));
     }
+
+    /// <summary>The one closure that drives her on an errand; <see cref="DropPlayerErrand"/> knows it by identity.</summary>
+    private IBrain ErrandDriver() => _errandDriver ??= new DelegateBrain((_, self) => PlayerErrandIntent(self));
 
     /// <summary>Ends the player's errand (<c>ai2_takecontrol 0</c>, a respawn); she stands until her controls move her.</summary>
     internal void DropPlayerErrand()

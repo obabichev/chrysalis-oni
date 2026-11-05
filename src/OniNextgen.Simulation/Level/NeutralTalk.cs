@@ -185,7 +185,7 @@ public sealed partial class NeutralTalk : ILevelSystem
         var b = BehaviorOf(neutral)!;
         var s = new Session(neutral, b, neutral.Fighter.Ground);
         _session = s;
-        neutral.Fighter.Driver = s.NeutralDriver = new DelegateBrain((_, self) => NeutralIntent(s, self));
+        neutral.Fighter.Driver = RelinkNeutral();
         if (b.TriggerSpeech.Length > 0) _world.Sound.Say(b.TriggerSpeech, neutral.Fighter.Position);
     }
 
@@ -259,8 +259,7 @@ public sealed partial class NeutralTalk : ILevelSystem
         {
             if (player.Driver is not null) return;   // she is busy (a console, a film): wait
             if ((s.Behavior.Flags & NeutralFlags.NoResume) != 0) memory.Done = true;
-            player.Driver = s.PlayerDriver = new DelegateBrain((_, self) =>
-                new CombatIntent(new MovementIntent(Vector2.Zero, Face: s.Neutral.Fighter.Ground - self.Ground)));
+            player.Driver = RelinkPlayer();
             s.Line = memory.ResumeLine;
             s.LinePlayed = false;
             return;
@@ -277,6 +276,38 @@ public sealed partial class NeutralTalk : ILevelSystem
         }
         else if (distance > 1.5f * s.Behavior.TriggerRange) End(abort: false, hostile: false, completed: false);
     }
+
+    /// <summary>The running interaction's driver of the neutral, made once per interaction, kept in it.</summary>
+    /// <exception cref="SnapshotException">No interaction runs: only a damaged snapshot asks that.</exception>
+    internal IBrain RelinkNeutral()
+    {
+        var s = _session ?? throw new SnapshotException("a neutral's driver without a conversation");
+        return s.NeutralDriver ??= new DelegateBrain((_, self) => NeutralIntent(s, self));
+    }
+
+    /// <summary>The running conversation's driver of the player: she stands and faces the neutral. Made once per interaction, kept in it.</summary>
+    /// <exception cref="SnapshotException">No interaction runs: only a damaged snapshot asks that.</exception>
+    internal IBrain RelinkPlayer()
+    {
+        var s = _session ?? throw new SnapshotException("a player's conversation driver without a conversation");
+        return s.PlayerDriver ??= new DelegateBrain((_, self) =>
+            new CombatIntent(new MovementIntent(Vector2.Zero, Face: s.Neutral.Fighter.Ground - self.Ground)));
+    }
+
+    /// <summary>
+    /// After a load: the running interaction's drivers, whoever holds them now. A session keeps them from the moment it makes them (the neutral's in
+    /// <see cref="Begin"/>, the player's as its first line is chosen) and compares them with what the fighters hold.
+    /// </summary>
+    internal void RelinkSession()
+    {
+        if (_session is not { } s) return;
+        RelinkNeutral();
+        if (s.Line >= 0) RelinkPlayer();
+    }
+
+    internal bool IsNeutralDriver(IBrain driver) => _session?.NeutralDriver == driver;
+
+    internal bool IsPlayerDriver(IBrain driver) => _session?.PlayerDriver == driver;
 
     /// <summary>What the neutral does during its interaction: run to the player, then stand facing her.</summary>
     private CombatIntent NeutralIntent(Session s, Fighter self)

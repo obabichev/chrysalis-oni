@@ -36,6 +36,9 @@ public sealed partial class CharacterOverride
 
     /// <summary>The private player brain the film's input goes through (R-FILM-INPUT).</summary>
     internal PlayerBrain FilmBrain { get; } = new();
+
+    /// <summary>The driver its film goes through, while it has a film (<see cref="CharacterOverrides.FilmDriverOf"/>).</summary>
+    internal IBrain? Driver { get; set; }
 }
 
 /// <summary>
@@ -158,9 +161,20 @@ public sealed partial class CharacterOverrides : ILevelSystem
         var o = For(c.Fighter);
         o.Film = player;
         o.FilmBrain.Reset();
-        c.Fighter.Driver = new DelegateBrain((world, self) => ThinkFilm(o, world, self));
+        c.Fighter.Driver = FilmDriverOf(c.Fighter);
         return true;
     }
+
+    /// <summary>A new driver for the film of <paramref name="fighter"/>, kept in its override so <see cref="IsFilmDriver"/> can know it.</summary>
+    /// <exception cref="SnapshotException">It has no film: only a damaged snapshot asks that.</exception>
+    internal IBrain FilmDriverOf(Fighter fighter)
+    {
+        if (Find(fighter) is not { Film: not null } o) throw new SnapshotException($"{fighter.Name} #{fighter.Id} is driven by a film it does not have");
+        return o.Driver = new DelegateBrain((world, self) => ThinkFilm(o, world, self));
+    }
+
+    /// <summary>Whether <paramref name="driver"/> is the driver of the film of <paramref name="fighter"/>.</summary>
+    internal bool IsFilmDriver(Fighter fighter, IBrain driver) => Find(fighter)?.Driver == driver;
 
     /// <summary>Whether a film still has frames to give the fighter.</summary>
     public bool FilmPlaying(Fighter fighter) => _all.TryGetValue(fighter, out var o) && o.Film is { Finished: false };
@@ -170,6 +184,7 @@ public sealed partial class CharacterOverrides : ILevelSystem
     {
         if (!_all.TryGetValue(fighter, out var o) || o.Film is null) return;
         o.Film = null;
+        o.Driver = null;
         fighter.Driver = null;
     }
 

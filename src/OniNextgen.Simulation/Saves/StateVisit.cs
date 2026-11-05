@@ -73,7 +73,7 @@ public static partial class StateVisit
 
     /// <summary>A nullable object through its codec. In the reader the codec gets null and makes it.</summary>
     public static T? Ref<T>(this IStateVisitor v, T? value, Func<IStateVisitor, T?, T> item) where T : class =>
-        v.Bool(value is not null) ? item(v, value) : null;
+        v.Bool(value is not null) ? item(v, v.Loading ? default : value) : null;
 
     /// <summary>A list in its order: the reader clears it and adds. The item codec gets <c>default</c> in the reader.</summary>
     public static void List<T>(this IStateVisitor v, List<T> list, Func<IStateVisitor, T, T> item)

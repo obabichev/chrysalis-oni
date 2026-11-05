@@ -29,7 +29,22 @@ internal sealed class DeepCompare
         {
             var compare = new DeepCompare(limit);
             foreach (var g in ghostsOfA ?? Array.Empty<object>()) compare._ghosts.Add(g);
-            compare.Visit("", a, b, a.GetType());
+            // On a stack of its own: the walk goes as deep as the graph's longest chain of references, and a real level with every character spawned overflows a test thread's.
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo? failed = null;
+            var walk = new Thread(() =>
+            {
+                try
+                {
+                    compare.Visit("", a, b, a.GetType());
+                }
+                catch (Exception e)
+                {
+                    failed = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e);
+                }
+            }, 512 * 1024 * 1024);
+            walk.Start();
+            walk.Join();
+            failed?.Throw();
             return compare._diffs;
         }
         finally { StateManifest.Lock.ExitReadLock(); }
