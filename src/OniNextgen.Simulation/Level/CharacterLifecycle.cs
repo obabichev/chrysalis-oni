@@ -63,8 +63,52 @@ public sealed class CharacterLifecycle(LevelWorld world) : ILevelSystem
 
     public void Register(CommandRegistry commands) { }
 
+    /// <summary>
+    /// R-VoidFall: how far under the level's own bounding box (AKEV, <see cref="Level.BoundsMin"/>) and its lowest trigger
+    /// volume a character is lost. Every floor lies inside the box, so nothing below this has a floor to land on.
+    /// </summary>
+    public const float VoidMargin = 100f;
+
+    /// <summary>The height under which anything is in the void (R-VoidFall); null for a level without bounds (box-world tests).</summary>
+    public float? VoidY => _voidY ??= ComputeVoidY();
+
+    private float? _voidY;   // derived from the level's data, never saved
+
+    private float? ComputeVoidY()
+    {
+        var level = world.Data.Level;
+        if (level.BoundsMin == level.BoundsMax) return null;
+        // Some levels put a trigger volume under their box (AE level 12's death falls): the line lies under those too.
+        float lowest = level.BoundsMin.Y;
+        foreach (var v in world.Data.Objects.Records.TriggerVolumes) lowest = MathF.Min(lowest, MathF.Min(v.Corner.Y, v.Corner.Y + v.Size.Y));
+        return lowest - VoidMargin;
+    }
+
+    /// <summary>
+    /// R-VoidFall: a character under <see cref="VoidY"/> has fallen out of the level and no landing will ever come. A living
+    /// one dies through the usual death path (die event and script once, the player's death flow), unless a film drives
+    /// her or a cutscene holds the player (the script ends its own scene) or she is invincible (held at the line: the
+    /// harness's player is, and the level scripts go on); a body is retired as a deleted one is (R-Delete), except the
+    /// player's (the death flow ends the level), which is held at the line. Items there go.
+    /// </summary>
+    private void Void()
+    {
+        if (VoidY is not { } floor) return;
+        foreach (var f in world.Combat.Fighters.ToList())
+        {
+            if (f.Position.Y >= floor || f.Controller.Driven) continue;
+            if (f.Alive && f.Spared?.Invoke() == true) continue;   // a cutscene or a script owns her (level 13's dream lab drops her in one)
+            if (f.Alive && !f.Invincible) f.SetHealth(0);
+            else if (f.Alive || f == world.Player) f.Controller.Teleport(new Vector3(f.Position.X, floor, f.Position.Z));   // held at the line: invincible, or the player's body waiting for the death flow
+            else world.Characters.Delete(f);
+        }
+        foreach (var item in world.Combat.Items.ToList())
+            if (item.Position.Y < floor) world.Combat.RemoveItem(item);
+    }
+
     public void Step(LevelPhase phase)
     {
+        if (phase == LevelPhase.Volumes) Void();
         if (phase != LevelPhase.CharacterEvents) return;
         foreach (var e in world.Combat.CharacterEvents)
         {

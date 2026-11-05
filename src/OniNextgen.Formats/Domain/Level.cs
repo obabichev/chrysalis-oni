@@ -43,6 +43,10 @@ public sealed class Level
     /// <summary>The raw environment arrays (decals are projected onto them: <see cref="DecalProjector"/>).</summary>
     public EnvironmentData? Environment { get; init; }
 
+    /// <summary>The level's own bounding box (AKEV 0x4C / 0x58, Oni units); zero for a level the loader did not read.</summary>
+    public System.Numerics.Vector3 BoundsMin { get; init; }
+    public System.Numerics.Vector3 BoundsMax { get; init; }
+
     /// <summary>The sky the level names (<see cref="SkyBoxLoader"/>); null for none.</summary>
     public SkyBox? Sky { get; init; }
 

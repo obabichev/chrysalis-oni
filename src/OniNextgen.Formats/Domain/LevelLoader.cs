@@ -118,6 +118,8 @@ public static class LevelLoader
             Pieces = pieces,
             Navigation = navigation,
             Environment = env.Data,
+            BoundsMin = env.Akev.BoundsMin,
+            BoundsMax = env.Akev.BoundsMax,
             Sky = sky,
         };
     }
