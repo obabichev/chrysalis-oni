@@ -147,11 +147,11 @@ public sealed partial class ScriptEngine
     private static IReadOnlyList<BslValue> ValuesState(IScriptStateVisitor v, IReadOnlyList<BslValue>? values)
     {
         int count = v.Count(values?.Count ?? 0);
-        var result = v.Loading ? new BslValue[count] : null;
+        var result = v.Loading ? new List<BslValue>(count) : null;
         for (int i = 0; i < count; i++)
         {
             var value = v.Bsl(v.Loading ? default : values![i]);
-            if (result is not null) result[i] = value;
+            result?.Add(value);
         }
         return result ?? values!;
     }

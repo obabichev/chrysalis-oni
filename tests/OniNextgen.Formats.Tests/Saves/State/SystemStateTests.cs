@@ -457,6 +457,18 @@ public class SystemStateTests
     }
 
     [Fact]
+    public void A_negative_objective_page_a_script_set_is_a_legal_state()
+    {
+        var (world, _) = TextStateTests.World("objective_set -1 silent");
+        world.Start();
+        Run(world, 3);
+        Assert.Null(world.Text.Objective);   // (the page is -1: none)
+        var twin = Restored(world);
+        Assert.Equal(world.StateHash(), twin.StateHash());
+        TwinRun.CheckNow(world, Fresh(world), ticks: 20);
+    }
+
+    [Fact]
     public void A_lesson_wait_keeps_the_controls_the_lessons_use()
     {
         var world = WithMain("chr_wait_animation 0 nosuchanimation");
@@ -464,8 +476,7 @@ public class SystemStateTests
         Assert.True(world.Overrides.PlayerLesson);   // a script waits on her animation: the next tick's controls are Oni's
         var twin = Restored(world);
         Assert.True(twin.Overrides.PlayerLesson);   // right after the load, before the stalled wait asks again
-        // (not TwinRun.CheckNow: the deep compare reports the stalled wildcard command's matched values as a list in the restored world and an array in the original: the script state's, not this system's)
-        LockStep(world, twin, 20, w => w.StateHash(), "the state hash");
+        TwinRun.CheckNow(world, Fresh(world), ticks: 20);   // the stalled wildcard command's matched values compare too
     }
 
     private static (LevelWorld World, List<string> Log) CameraWorld(string main)
@@ -718,11 +729,11 @@ public class SystemStateTests
         var s = world.Capture("test");
         var random = new Random(8);
         int refused = 0, loaded = 0;
-        // The sections of the systems this task saves (the others' are their tasks').
+        // The sections of the systems this task saves, and the characters' (a set of placements by place).
         var mine = new ILevelSystem[]
         {
             world.Lifecycle, world.Sound, world.EnvironmentParticles, world.Scenery, world.Overrides, world.System<TriggerVolumes>(), world.System<LaserTriggers>(),
-            world.Turrets, world.Consoles, world.Neutrals, world.Use, world.Camera, world.GameSounds, world.Text, world.Flow, world.Cutscene,
+            world.Characters, world.Turrets, world.Consoles, world.Neutrals, world.Use, world.Camera, world.GameSounds, world.Text, world.Flow, world.Cutscene,
         }.Select(system => SectionName(world, system)).ToHashSet();
         foreach (var section in s.Sections.Where(x => mine.Contains(x.Tag)))
         {

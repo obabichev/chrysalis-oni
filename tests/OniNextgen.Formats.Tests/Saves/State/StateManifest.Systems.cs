@@ -19,7 +19,7 @@ internal static partial class StateManifest
         Ignore("empty between ticks: every volume's pass ends with RunCalls, and trigvolume_trigger runs them before it returns", "TriggerVolumes._calls");
         Ignore("per tick: Step copies the saved _cut into it in the Camera phase, only the host reads it, and it blends to nothing after a restore",
             "CameraDirector.CutThisTick");
-        Ignore("the same record the constructor makes from the level's data, or from the owning object's record (Scenery.VisitState makes those again in creation order)",
+        Elsewhere("made by the constructor from the level's data, or for an object's particle by EnvironmentParticles.VisitOwned (a copy of Add's expression): compared, so a drift in Add fails a test",
             "EnvironmentParticle.Tag", "EnvironmentParticle.ClassName", "EnvironmentParticle.DecalScale", "EnvironmentParticle.CreatedAtStart", "EnvironmentParticle.Local",
             "EnvironmentParticle.Owner");
         Ignore("a change counter the host compares with the version it applied last: the reader moves it so every shade is applied again (spec §3)", "Scenery.ShadeVersion");

@@ -522,7 +522,8 @@ public sealed partial class TextState
         VisitSwitches(v, _flashing, FlashElements);
         _modalTask = v.Task(_modalTask);
         _calloutShown = v.Bool(_calloutShown);
-        _objective = v.Within(_objective, 0, Pages?.Pages.Count ?? 0, "the objective page");
+        _objective = v.Int(_objective);   // objective_set clamps above only: -1 is a legal page (none)
+        if (v.Loading && _objective > (Pages?.Pages.Count ?? 0)) throw new SnapshotException($"the objective page {_objective}");
         _promptPending = v.Bool(_promptPending);
         _promptImmediate = v.Bool(_promptImmediate);
         _lastPrompt = v.Int(_lastPrompt);

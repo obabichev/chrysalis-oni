@@ -282,11 +282,11 @@ public sealed partial class ScriptCharacters
     public void VisitState(IStateVisitor v)
     {
         _nextIndex = v.Int(_nextIndex);
-        v.List(_all, static (s, c) => s.Character(c)!);
-        v.List(_startScripts, static (s, c) => s.Character(c)!);
+        v.List(_all, static (s, c) => s.Character(c) ?? throw new SnapshotException("a character list names no character"));
+        v.List(_startScripts, static (s, c) => s.Character(c) ?? throw new SnapshotException("a character list names no character"));
         var placements = _world.Data.Placements;
         var tables = v.Tables;
-        v.Set(_created, (s, p) => placements[s.Int(p is null ? -1 : s.Tables.PlaceOf(placements, p))],
+        v.Set(_created, (s, p) => s.Place(placements, p, "placement") ?? throw new SnapshotException("a created placement that is none"),
             Comparer<CharacterPlacement>.Create((a, b) => tables.PlaceOf(placements, a).CompareTo(tables.PlaceOf(placements, b))));
     }
 }
