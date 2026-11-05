@@ -575,7 +575,7 @@ public class AiStateTests
     }
 
     [Fact]
-    public void A_routed_walker_s_wall_run_and_path_skip_reach_the_log_after_a_load()
+    public void A_routed_walker_s_path_skip_reaches_the_log_after_a_load()
     {
         // The door locks while it waits: each plan fails, and the fourth skips the point: PathSkipped of a follower made by the load.
         var path = PathFollowerTests.Path("p", 5, new PathPoint(P.MoveToFlag, Flag: 1), new PathPoint(P.Pause, Frames: 100000));
@@ -591,6 +591,27 @@ public class AiStateTests
         }
         Assert.Equal(new[] { "nopath walker p #0" }, world.Brains.PathErrors);
         Assert.Equal(world.Brains.PathErrors, twin.Brains.PathErrors);
+        Assert.Equal(world.StateHash(), twin.StateHash());
+    }
+
+    [Fact]
+    public void A_routed_walker_s_wall_run_reaches_the_log_after_a_load()
+    {
+        // Through both links a load makes: the mover's WallRun to its follower's, the follower's to the brains' log.
+        var (world, brain, _) = NavMoverTests.Blocked();
+        AiFights.RunUntil(world, () => brain.Current?.Nav?.Route is not null, 30);
+        Assert.Empty(world.Brains.WallRuns);
+        var twin = Restored(world, FreshNav(world));
+        var lines = new List<string>();
+        twin.Log.Output = lines.Add;
+        for (int i = 0; i < 600 && world.Brains.WallRuns.Count == 0; i++)
+        {
+            world.Step();
+            twin.Step();
+        }
+        Assert.Equal(new[] { "wallrun walker path errand #1" }, world.Brains.WallRuns);
+        Assert.Equal(world.Brains.WallRuns, twin.Brains.WallRuns);
+        Assert.Contains("wallrun walker path errand #1", lines);
         Assert.Equal(world.StateHash(), twin.StateHash());
     }
 
