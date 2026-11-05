@@ -1,3 +1,4 @@
+using OniNextgen.Scripting;
 using System.Numerics;
 using OniNextgen.Formats.Templates;
 
@@ -106,4 +107,67 @@ public static partial class StateCodecs
         var center = v.Vec3(s.Center);
         return new Sphere(center, v.Float(s.Radius));
     }
+
+    public static TramAttack Part(IStateVisitor v, TramAttack? p)
+    {
+        var bones = v.Enum(p?.Bones ?? default);
+        float knockback = v.Float(p?.Knockback ?? 0);
+        var flags = v.Enum(p?.Flags ?? default);
+        ushort U(ushort? x) => (ushort)v.Int(x ?? 0);
+        ushort damage = U(p?.Damage), start = U(p?.Start), end = U(p?.End);
+        var hitType = v.Enum(p?.HitType ?? default);
+        ushort hit = U(p?.HitLength), stun = U(p?.StunLength), stagger = U(p?.StaggerLength), precedence = U(p?.Precedence), extent = U(p?.ExtentIndex);
+        return new TramAttack(bones, knockback, flags, damage, start, end, hitType, hit, stun, stagger, precedence, extent);
+    }
+
+    public static HitEvent Hit(IStateVisitor v, HitEvent? e)
+    {
+        int tick = v.Int(e?.Tick ?? 0);
+        var attacker = Need(v.Fighter(e?.Attacker), "fighter");
+        var victim = Need(v.Fighter(e?.Victim), "fighter");
+        var attack = Need(v.Animation(e?.Attack), "animation");
+        var part = Part(v, e?.Part);
+        int frame = v.Int(e?.Frame ?? 0);
+        var outcome = v.Enum(e?.Outcome ?? default);
+        int damage = v.Int(e?.Damage ?? 0);
+        var reaction = v.OptEnum(e?.Reaction);
+        var contact = v.Opt(e?.Contact, Contact);
+        return new HitEvent(tick, attacker, victim, attack, part, frame, outcome, damage, reaction, contact);
+    }
+
+    public static MeleeContact Contact(IStateVisitor v, MeleeContact c)
+    {
+        int attacker = v.Int(c.AttackerBone), victim = v.Int(c.VictimBone);
+        return new MeleeContact(attacker, victim, v.Vec3(c.Point));
+    }
+
+    public static ShotEvent Shot(IStateVisitor v, ShotEvent? e)
+    {
+        int tick = v.Int(e?.Tick ?? 0);
+        var owner = v.Fighter(e?.Owner);
+        var victim = Need(v.Fighter(e?.Victim), "fighter");
+        string cls = v.Str(e?.ParticleClass) ?? "";
+        var type = v.Enum(e?.Type ?? default);
+        int damage = v.Int(e?.Damage ?? 0);
+        var reaction = v.OptEnum(e?.Reaction);
+        bool overlay = v.Bool(e?.Overlay ?? false);
+        return new ShotEvent(tick, owner, victim, cls, type, damage, reaction, overlay);
+    }
+
+    public static CharacterEvent CharEvent(IStateVisitor v, CharacterEvent e)
+    {
+        var fighter = Need(v.Fighter(e.Fighter), "fighter");
+        var kind = v.Enum(e.Kind);
+        return new CharacterEvent(fighter, kind, v.Fighter(e.Cause));
+    }
+
+    public static ItemEvent ItemEvent(IStateVisitor v, ItemEvent e)
+    {
+        var fighter = Need(v.Fighter(e.Fighter), "fighter");
+        var kind = v.Enum(e.Kind);
+        return new ItemEvent(fighter, kind, v.OptEnum(e.PowerUp));
+    }
+
+    /// <summary>A reference the record cannot do without: a file that names none is corrupt.</summary>
+    private static T Need<T>(T? value, string what) where T : class => value ?? throw new SnapshotException($"a record without its {what}");
 }

@@ -24,7 +24,7 @@ public sealed record HitEvent(int Tick, Fighter Attacker, Fighter Victim, MoveAn
 /// (§8). With a level, a touch counts only when the line between the two pelvises is clear (R-ClearLine): no hits
 /// through walls or shut doors.
 /// </summary>
-public sealed class HitTest
+public sealed partial class HitTest
 {
     private readonly Dictionary<Fighter, (int Transitions, HashSet<(int Victim, int Part)> Done)> _done = new();
     private readonly Sphere[] _attacker = new Sphere[Bones.Count];

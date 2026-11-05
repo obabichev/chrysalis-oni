@@ -1,3 +1,4 @@
+using OniNextgen.Scripting;
 using System.Numerics;
 using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
@@ -19,8 +20,19 @@ public sealed partial class CombatWorld
         VisitTokens(v);
     }
 
-    /// <summary>Task 5.</summary>
     partial void VisitItemsAndEvents(IStateVisitor v);
+
+    /// <summary>Items, and last tick's lists: state at a boundary, because the next tick's Perception and MeleeAi read them.</summary>
+    partial void VisitItemsAndEvents(IStateVisitor v)
+    {
+        foreach (var item in _items) item.VisitState(v);
+        v.List(_hits, static (s, e) => StateCodecs.Hit(s, e));
+        v.List(_shots, static (s, e) => StateCodecs.Shot(s, e));
+        v.List(_events, StateCodecs.CharEvent);
+        v.List(_itemEvents, StateCodecs.ItemEvent);
+        v.List(_late, StateCodecs.CharEvent);
+        _hitTest.VisitState(v);
+    }
 
     /// <summary>Task 6.</summary>
     partial void VisitParticles(IStateVisitor v);
@@ -112,8 +124,20 @@ public sealed partial class Fighter
         VisitBrain(v);
     }
 
-    /// <summary>Task 5.</summary>
     partial void VisitWeaponAndHits(IStateVisitor v);
+
+    /// <summary>The weapon is inline: it lives in its one holder. The hit and shot records are shared with the lists of the world, and come back as copies.</summary>
+    partial void VisitWeaponAndHits(IStateVisitor v)
+    {
+        Weapon = v.Ref(Weapon, static (s, w) =>
+        {
+            var held = Weapon.Allocate(s, w);
+            held.VisitState(s);
+            return held;
+        });
+        LastHit = v.Ref(LastHit, StateCodecs.Hit);
+        LastShot = v.Ref(LastShot, StateCodecs.Shot);
+    }
 
     /// <summary>Task 7.</summary>
     partial void VisitBrain(IStateVisitor v);
@@ -319,4 +343,71 @@ public sealed partial class AiNoiseChannel
         v.Map(_halfway, static (s, f) => s.Fighter(f)!, static (s, n) => s.Int(n), StateOrder.Fighters);
         v.Map(_thrown, static (s, f) => s.Fighter(f)!, static (s, f) => s.Fighter(f)!, StateOrder.Fighters);
     }
+}
+
+public sealed partial class Weapon
+{
+    internal void VisitState(IStateVisitor v)
+    {
+        bool attached = v.Bool(_particles is not null);
+        if (v.Loading) _particles = attached ? v.Tables.World.Combat.Particles : null;
+        for (int i = 0; i < _slots.Length; i++) _slots[i] = v.Particle(_slots[i]);
+        v.Bools(_started);
+        _wantLive = v.Bool(_wantLive);
+        _live = v.Bool(_live);
+        _delay = v.Bool(_delay);
+        _shotThisPull = v.Bool(_shotThisPull);
+        _putAway = v.Bool(_putAway);
+        _wasFire = v.Bool(_wasFire);
+        _wasAltFire = v.Bool(_wasAltFire);
+        _mode = v.Int(_mode);
+        _cooldown = v.Int(_cooldown);
+        _firingTicks = v.Int(_firingTicks);
+        _releaseLeft = v.Int(_releaseLeft);
+        _phaseTicks = v.Int(_phaseTicks);
+        _pullTicks = v.Int(_pullTicks);
+        _sustaining = v.Bool(_sustaining);
+        _beamTicks = v.Float(_beamTicks);
+        _paidUntil = v.Float(_paidUntil);
+        Magazine = v.Int(Magazine);
+        Recoil = v.Float(Recoil);
+        RecoilScale = v.Float(RecoilScale);
+        RecoilRaisesAim = v.Bool(RecoilRaisesAim);
+        RecoilKick = v.Float(RecoilKick);
+        HoldSustains = v.Bool(HoldSustains);
+        Phase = v.Enum(Phase);
+        ShotsFired = v.Int(ShotsFired);
+    }
+}
+
+public sealed partial class WorldItem
+{
+    internal void VisitState(IStateVisitor v)
+    {
+        _fallSpeed = v.Float(_fallSpeed);
+        Position = v.Vec3(Position);
+        PreviousPosition = v.Vec3(PreviousPosition);
+        Facing = v.Float(Facing);
+        Age = v.Int(Age);
+        Landed = v.Bool(Landed);
+        FadeLeft = v.Float(FadeLeft);
+        Gone = v.Bool(Gone);
+        if (v.Bool(Weapon is not null)) Weapon!.VisitState(v);
+    }
+}
+
+public sealed partial class HitTest
+{
+    internal void VisitState(IStateVisitor v) =>
+        v.Map(_done, static (s, f) => s.Fighter(f) ?? throw new SnapshotException("a hit record for no fighter"), static (s, d) =>
+        {
+            int transitions = s.Int(d.Transitions);
+            var done = d.Done ?? new HashSet<(int Victim, int Part)>();
+            s.Set(done, static (t, x) =>
+            {
+                int victim = t.Int(x.Victim);
+                return (victim, t.Int(x.Part));
+            }, Comparer<(int Victim, int Part)>.Default);
+            return (transitions, done);
+        }, StateOrder.Fighters);
 }

@@ -41,7 +41,6 @@ internal static partial class StateManifest
         StaticKeys[typeof(FunctionDef)] = o => ((FunctionDef)o).Name;
         StaticKeys[typeof(CommandInfo)] = o => ((CommandInfo)o).Name;
 
-        Pending("Task 5", "Fighter.Weapon", "Fighter.LastHit", "Fighter.LastShot", "CombatWorld._hits", "CombatWorld._shots", "CombatWorld._events", "CombatWorld._itemEvents", "CombatWorld._late", "CombatWorld._items", "CombatWorld._hitTest");
         Pending("Task 6", "CombatWorld.Particles", "CombatWorld.AnimationParticles", "CombatWorld.DaodanParticles");
         Pending("Task 7", "CombatWorld.MeleeTokens");
         Pending("Task 8", "LevelWorld.Modal");
