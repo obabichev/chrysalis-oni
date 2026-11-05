@@ -102,7 +102,7 @@ public sealed class Fighter
     /// </summary>
     public Func<bool>? Spared { get; set; }
 
-    /// <summary><c>chr_unkillable</c>: lethal damage leaves 1 health and raises Defeated (once per character).</summary>
+    /// <summary><c>chr_unkillable</c>, or the placement's flag unless R-NoEndlessFight frees it: lethal damage leaves 1 health and raises Defeated (once per character).</summary>
     public bool Unkillable { get; set; }
 
     /// <summary>

@@ -217,7 +217,7 @@ public class DeathSweepRealDataTests(ITestOutputHelper output)
 
     /// <summary>
     /// The placed Unkillable characters: level 4 has none; those without a defeated function are story characters the
-    /// scripts remove or end by other means (reported, as "alive at 1 health with no script response" is by design there).
+    /// scripts remove or end by other means, or fall under R-NoEndlessFight (<see cref="UnkillableRealDataTests"/>).
     /// </summary>
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
     public void Level_4_has_no_unkillable_character_and_the_others_are_known()

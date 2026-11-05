@@ -90,9 +90,19 @@ public class SpawnTests
     }
 
     [Fact]
+    public void An_unkillable_enemy_nothing_can_end_is_an_ordinary_mortal_and_a_friend_keeps_the_flag()
+    {
+        var enemy = Placement(2, "enemy", F.NotInitiallyPresent | F.Unkillable);
+        var friend = Placement(3, "friend", F.NotInitiallyPresent | F.Unkillable, team: CharacterTeam.Konoko);
+        var (world, _) = World("ai2_spawn enemy\nai2_spawn friend", new[] { enemy, friend });
+        Assert.False(world.Characters.Find(BslValue.Of("enemy"))!.Fighter.Unkillable);   // R-NoEndlessFight
+        Assert.True(world.Characters.Find(BslValue.Of("friend"))!.Fighter.Unkillable);
+    }
+
+    [Fact]
     public void A_spawned_character_gets_its_class_health_plus_extra_its_team_inventory_and_flags()
     {
-        var thug = Placement(2, "thug", F.NotInitiallyPresent | F.HasLSI | F.Unkillable, extraHealth: 10) with { SpareHypos = 2, SpareClips = 30 };
+        var thug = Placement(2, "thug", F.NotInitiallyPresent | F.HasLSI | F.Unkillable, extraHealth: 10) with { SpareHypos = 2, SpareClips = 30, Scripts = CharacterScripts.None with { Defeated = "beaten" } };
         var weak = Placement(3, "weak", extraHealth: -500, team: CharacterTeam.TCTF);
         var (world, _) = World("ai2_spawn thug\nai2_spawn weak", new[] { thug, weak });
         var t = world.Characters.Find(BslValue.Of("thug"))!.Fighter;

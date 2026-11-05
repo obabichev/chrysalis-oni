@@ -9,8 +9,8 @@ public enum TeamRelation { Friend, Neutral, Hostile }
 /// RogueKonoko hostile; Syndicate: SyndicateAccessory friend, everyone else hostile; SyndicateAccessory: Syndicate
 /// friend; SecurityGuard: Syndicate and RogueKonoko hostile; RogueKonoko: Syndicate and TCTF hostile; Neutral and every
 /// pair not named: neutral. The table is not symmetric (Syndicate → Neutral is hostile, Neutral → Syndicate neutral).
-/// Melee lands only on non-friends (throw targets excepted), shots and blasts hit everyone, the stand-in brain fights
-/// the nearest hostile.
+/// Melee lands only on non-friends (throw targets excepted; hers also on an armed Switzerland, R-NoEndlessFight), shots and blasts
+/// hit everyone, the stand-in brain fights the nearest hostile.
 /// </summary>
 public static class Teams
 {
