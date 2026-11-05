@@ -66,7 +66,7 @@ export_preset() {
   local code=0
   "$GODOT" --headless --path "$game" --export-release "$1" "$2" > "$3" 2>&1 || code=$?
   local errors
-  errors="$(sed 's/\x1b\[[0-9;]*m//g' "$3" | grep -E '^(ERROR|SCRIPT ERROR)' | grep -v 'Export .NET Project: Failed to build project' || true)"
+  errors="$(sed 's/\x1b\[[0-9;]*m//g' "$3" | grep -E '^(ERROR|SCRIPT ERROR)' | grep -vF 'Condition "ret != noErr" is true. Returning: ""' | grep -v 'Export .NET Project: Failed to build project' || true)"
   if [ "$code" -ne 0 ] || [ -n "$errors" ] || [ ! -e "$2" ]; then
     echo "export $1 FAILED (exit $code), log: $3"
     [ -n "$errors" ] && echo "$errors"

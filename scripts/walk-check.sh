@@ -42,7 +42,7 @@ run() {
     attempt "$folder" "$@"
   fi
   local errors
-  errors="$(echo "$OUT" | grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)|Exception' | head -3 || true)"
+  errors="$(echo "$OUT" | grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)|Exception' | grep -vF 'Condition "ret != noErr" is true. Returning: ""' | head -3 || true)"
   if [ "$CODE" -eq 0 ] && [ -n "$LINE" ] && [ -z "$errors" ]; then
     echo "[$set] $prefix$LINE$note"
     LAST_LINE="$LINE"

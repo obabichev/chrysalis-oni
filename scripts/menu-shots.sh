@@ -79,7 +79,7 @@ for shape in $shapes; do
         count=$((count + 1))
       else
         echo "FAILED: $screen $taken $lang: $size"
-        grep -E '^(ERROR|SCRIPT ERROR)|Exception' "$work/run.log" | head -5 || true
+        grep -E '^(ERROR|SCRIPT ERROR)|Exception' "$work/run.log" | grep -vF 'Condition "ret != noErr" is true. Returning: ""' | head -5 || true
         status=1
       fi
     done

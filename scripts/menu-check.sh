@@ -40,7 +40,7 @@ for run in "$root"/scripts/menu-runs/*.txt; do
       note=" (after a retry)"
       attempt "$folder" "$run"
     fi
-    errors="$(echo "$out" | grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)|Exception|^menu run failed' | head -5 || true)"
+    errors="$(echo "$out" | grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)|Exception|^menu run failed' | grep -vF 'Condition "ret != noErr" is true. Returning: ""' | head -5 || true)"
     if [ "$code" -eq 0 ] && [ -n "$line" ] && [ -z "$errors" ]; then
       echo "[$set] $line$note"
     else

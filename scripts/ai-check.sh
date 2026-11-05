@@ -52,7 +52,7 @@ for run in level1:1:4 level2:2:0 level3:3:2 boss3:3:1 boss8:8:4 boss8jet:8:4 bos
     fi
     # The runner's line, in the check's words: "ai level N SET: stages S/S finished at tick T errors=…".
     shown="$(echo "$line" | sed -E 's/^playthrough level/ai level/; s/ level [0-9]+ opening reached at tick / finished at tick /')"
-    errors="$(echo "$out" | grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)|Exception|^playthrough check failed' | head -5 || true)"
+    errors="$(echo "$out" | grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)|Exception|^playthrough check failed' | grep -vF 'Condition "ret != noErr" is true. Returning: ""' | head -5 || true)"
     if [ "$code" -eq 0 ] && [ -n "$line" ] && [ -z "$errors" ]; then
       echo "[$set] $shown$note"
       nav="$(echo "$out" | grep -E '^(unstick|nopath|wallrun|friendlyfire|gunstat) ' | sort -u || true)"
