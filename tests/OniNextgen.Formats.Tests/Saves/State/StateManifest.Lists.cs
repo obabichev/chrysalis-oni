@@ -29,6 +29,7 @@ internal static partial class StateManifest
     {
         Ignore("wiring the constructors make", "FightWatch.world");
         Ignore("the check's tape: only a check sets it, and no save holds it", "LevelWorld.Tape");
+        Ignore("derived from the level's bounds and trigger volumes on first use (R-VoidFall), never changed in play", "CharacterLifecycle._voidY");
         foreach (var t in new[]
                  {
                      typeof(LevelData), typeof(LevelWorldOptions), typeof(CombatSettings), typeof(FighterSetup), typeof(MovementSet), typeof(MoveAnimation),
