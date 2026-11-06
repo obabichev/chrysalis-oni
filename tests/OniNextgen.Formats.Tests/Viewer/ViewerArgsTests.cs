@@ -361,4 +361,15 @@ public class ViewerArgsTests
         Assert.Null(ViewerArgs.Parse(Array.Empty<string>()).MenuInput);
         Assert.Null(ViewerArgs.Parse(new[] { "--menu-input=" }).MenuInput);
     }
+    [Fact]
+    public void Quit_after_counts_frames_from_a_level_start_of_any_or_one_level()
+    {
+        var any = ViewerArgs.Parse(new[] { "--level=2", "--play", "--quit-after=3" });
+        Assert.Equal((3, (int?)null), (any.QuitAfter, any.QuitAfterLevel));
+        Assert.True(any.Batch);
+        var third = ViewerArgs.Parse(new[] { "--level=2", "--play", "--quit-after=3:1" });
+        Assert.Equal((1, (int?)3), (third.QuitAfter, third.QuitAfterLevel));
+        Assert.Null(ViewerArgs.Parse(new[] { "--quit-after=0" }).QuitAfter);
+        Assert.Null(ViewerArgs.Parse(new[] { "--quit-after=a:1" }).QuitAfter);
+    }
 }

@@ -80,6 +80,10 @@ namespace OniNextgen.Game;
 /// the level from save point K, stopping to let the AIs fight her; with --fights-stand she stands, hurtable, from stop N on.
 /// --frame-stats=S (a measuring tool, unattended, with --input or --fights): after --settle frames of Play, S real seconds of
 /// frame times (FrameStats); prints "frame-stats window" lines, then the "frame-stats" line, and quits 0.
+/// --quit-after=FRAMES, --quit-after=LEVEL:FRAMES (a test tool, unattended): the game quits that many rendered frames after the
+/// first level began (its world started, she stands in it), or after level LEVEL's Play started (e.g. the one a win loads; its world
+/// made, not begun yet), while what the level start set going in the background may still run: a quit at a bad moment, as a player
+/// closing the window may make.
 /// --menu-input=FILE (milestone 6 Task 11; unattended, starts on the main menu): our own step file (MenuScript) drives
 /// the menus and Play; the run prints its menu line and exits 0 (every step passed) or 10 (scripts/menu-check.sh).
 /// Pure C# (no Godot types) so the tests can compile it.
@@ -95,14 +99,15 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     bool HudHelp = false, bool KeepConsolesOnly = false, bool ClassicFont = false, bool HudMirror = false, bool AiDebug = false,
     bool ShowNavGrid = false, string? Language = null, string? Menu = null, bool Dev = false, Difficulty? Difficulty = null,
     string? SaveRoot = null, int? Slot = null, bool UnlockAll = false, string? SettingsFile = null, string? MenuInput = null,
-    string? Drive = null, int? RangeAiCombat = null, int? PartnerHealth = null, int ImpactStorm = 0, int? Fights = null, int? FightsStand = null, double? FrameStats = null)
+    string? Drive = null, int? RangeAiCombat = null, int? PartnerHealth = null, int ImpactStorm = 0, int? Fights = null, int? FightsStand = null, double? FrameStats = null,
+    int? QuitAfter = null, int? QuitAfterLevel = null)
 {
     /// <summary>--exec: BSL lines and the world tick before which each runs (never null after <see cref="Parse"/>).</summary>
     public IReadOnlyList<(int Tick, string Line)> Exec { get; init; } = Exec ?? Array.Empty<(int, string)>();
 
     /// <summary>Running unattended: never open dialogs, quit with an exit code instead.</summary>
     public bool Batch => ExitAfterLoad || PrintLevels || Screenshot is not null || ScriptedPlay || ScriptCheck is not null
-                         || Playthrough is not null || MenuInput is not null || Drive is not null || Fights is not null || FrameStats is not null;
+                         || Playthrough is not null || MenuInput is not null || Drive is not null || Fights is not null || FrameStats is not null || QuitAfter is not null;
 
     /// <summary>
     /// The menus show at start: <c>--menu</c> or <c>--menu-input</c> is given, or nothing else starts the run (no
@@ -135,6 +140,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
         Difficulty? difficulty = null;
         string? settingsFile = null, menuInput = null, drive = null;
         int? fights = null, fightsStand = null;
+        int? quitAfter = null, quitAfterLevel = null;
         float? aggression = null;
         var exec = new List<(int Tick, string Line)>();
         foreach (var arg in args)
@@ -264,6 +270,10 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 menuInput = arg["--menu-input=".Length..];
             else if (arg.StartsWith("--fights=", StringComparison.Ordinal) && int.TryParse(arg["--fights=".Length..], out int fightsPoint) && fightsPoint >= 0)
                 fights = fightsPoint;
+            else if (arg.StartsWith("--quit-after=", StringComparison.Ordinal) && arg["--quit-after=".Length..].Split(':') is var quitParts && quitParts.Length <= 2
+                     && int.TryParse(quitParts[^1], NumberStyles.None, CultureInfo.InvariantCulture, out int quitFrames) && quitFrames > 0
+                     && (quitParts.Length == 1 || int.TryParse(quitParts[0], NumberStyles.None, CultureInfo.InvariantCulture, out _)))
+                (quitAfter, quitAfterLevel) = (quitFrames, quitParts.Length == 2 ? int.Parse(quitParts[0], CultureInfo.InvariantCulture) : null);
             else if (arg.StartsWith("--fights-stand=", StringComparison.Ordinal) && int.TryParse(arg["--fights-stand=".Length..], out int fightsStop) && fightsStop >= 0)
                 fightsStand = fightsStop;
             else if (arg is "--drive=first" or "--drive=last")
@@ -276,7 +286,8 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
             duel, duelAi, aggression, passive,
             range, weapon, partnerWeapon, partners, freezeOrbit, weaponFade, layOutWeapons, noScripts, scriptTrace, fromSave, scriptCheck,
             exec.Count == 0 ? null : exec, mute, noIntro, keepModals, labels, playthrough, noOverlay, hudHelp, consolesOnly, classicFont, hudMirror,
-            aiDebug, navGrid, language, menu, dev, difficulty, saveRoot, slot, unlockAll, settingsFile, menuInput, drive, rangeAiCombat, partnerHealth, impactStorm, fights, fightsStand, frameStats);
+            aiDebug, navGrid, language, menu, dev, difficulty, saveRoot, slot, unlockAll, settingsFile, menuInput, drive, rangeAiCombat, partnerHealth, impactStorm, fights, fightsStand, frameStats,
+            quitAfter, quitAfterLevel);
     }
 
     private static float[]? ParseFloats(string text, int count)

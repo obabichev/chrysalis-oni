@@ -351,7 +351,7 @@ public static class LevelBuilder
 
     private static ImageTexture Upload(OniTexture source)
     {
-        var image = Image.CreateFromData(source.Width, source.Height, false, Image.Format.Rgba8, source.Rgba);
+        using var image = Image.CreateFromData(source.Width, source.Height, false, Image.Format.Rgba8, source.Rgba);   // the texture keeps its own copy: let go of ours now, not at the garbage collector's leisure (a quit soon after a level start left them)
         image.GenerateMipmaps();
         return ImageTexture.CreateFromImage(image);
     }
@@ -397,7 +397,7 @@ public static class LevelBuilder
 
     public static ImageTexture Checkerboard()
     {
-        var image = Image.CreateEmpty(64, 64, false, Image.Format.Rgba8);
+        using var image = Image.CreateEmpty(64, 64, false, Image.Format.Rgba8);
         for (int y = 0; y < 64; y++)
         for (int x = 0; x < 64; x++)
             image.SetPixel(x, y, (x / 8 + y / 8) % 2 == 0 ? new Color(1, 0, 1) : new Color(0, 0, 0));
