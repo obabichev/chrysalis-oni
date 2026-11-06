@@ -1235,7 +1235,7 @@ public partial class Main : Node3D
         int? next = LevelOrder.Next(_levelNumber);
         GD.Print($"level {_levelNumber} won at tick {_play.Level?.Tick ?? 0}; next: {(next is { } n ? $"level {n}" : "none")}");
         // The fight sweep (and saves-check, which rides it) ends with its level: loading the next one would still be under way when the run
-        // quits, and two of saves-check's 131 runs crashed on quitting so (Task 12).
+        // quits, and two runs of the first whole saves-check crashed on quitting so (Task 12).
         if (_playthrough?.Driver is { Sweep: not null }) return;
         if (next is null && _playthrough?.Driver is not null)
         {

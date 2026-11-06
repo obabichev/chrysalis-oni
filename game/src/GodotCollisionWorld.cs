@@ -109,8 +109,8 @@ public sealed class GodotCollisionWorld : ICollisionWorld, ILevelPieces
     {
         if (_space.IsValid)
         {
-            // The level's bodies go back to the scene's space for the next world (and the free viewer). Found by the check's runs: two of
-            // 131 crashed on quitting when the level won had been freed already; each body is asked whether it is still there.
+            // The level's bodies go back to the scene's space for the next world (and the free viewer). Each is asked whether it is still
+            // there: a level the host has freed already (a win's next level loading as the game quits) has none to give back.
             foreach (var body in LevelBodies()) PhysicsServer3D.BodySetSpace(body, _worldSpace);
             if (GodotObject.IsInstanceValid(_body)) PhysicsServer3D.BodySetSpace(_body.GetRid(), _worldSpace);
             PhysicsServer3D.FreeRid(_space);
