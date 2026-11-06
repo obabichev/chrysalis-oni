@@ -15,6 +15,8 @@ public sealed class SaveCheck(int seed, int windowTicks)
 {
     public const int RowTarget = 2;
 
+    private const string RemovedFighter = "removed-fighter";
+
     /// <summary>
     /// Ours, beside spec §8.7's rows: states the carried review items ask to see live at a save on a real level, counted and
     /// judged as the rows are. <c>player-talk</c>: her conversation with a neutral is running (lines, she is driven);
@@ -77,12 +79,14 @@ public sealed class SaveCheck(int seed, int windowTicks)
         if (Tape is null && last) return null;
         if (Tape is null)
         {
-            var live = Live(world).ToList();
+            // removed-fighter: not "a fighter has ever left" (that stays true for the rest of the level), but the save wrote a ghost of one.
+            var live = Live(world).Where(r => r != RemovedFighter).ToList();
             bool wanted = live.Any(r => _cover[r] < RowTarget) || world.Tick >= _nextAt;
             if (!wanted || !AutosaveFree(world)) return null;
+            _saved = capture();
+            if (_saved.GhostFighters > 0) live.Add(RemovedFighter);
             foreach (string row in live) _cover[row]++;
             print($"saves open window={_windows + 1} tick={world.Tick} live={(live.Count == 0 ? "-" : string.Join(",", live))}");
-            _saved = capture();
             Tape = new SaveTape();
             world.Tape = Tape;
             _hashes.Clear();
@@ -164,6 +168,9 @@ public sealed class SaveCheck(int seed, int windowTicks)
         Replaying = false;
         return true;
     }
+
+    /// <summary>A part of the restore the host checks itself (its camera) came back otherwise: a mismatch the host has printed.</summary>
+    public void CountMismatch() => _mismatches++;
 
     /// <summary>
     /// The window cannot be finished: the restore failed, or the run left the world (the level ended). A failed restore is a

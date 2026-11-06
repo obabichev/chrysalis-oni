@@ -21,6 +21,12 @@ public sealed class Snapshot
     public required DataEdition Edition { get; init; }
     public required int Tick { get; init; }
 
+    /// <summary>
+    /// Ghost rows of fighters the capture wrote (gone from the world, still named by something saved). Not in the file: a parsed snapshot says
+    /// 0. saves-check counts its <c>removed-fighter</c> row by it.
+    /// </summary>
+    public int GhostFighters { get; init; }
+
     /// <summary>In file order; the tags are four characters.</summary>
     public required IReadOnlyList<(string Tag, byte[] Bytes)> Sections { get; init; }
 

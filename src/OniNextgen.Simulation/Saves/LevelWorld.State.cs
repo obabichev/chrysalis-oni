@@ -19,12 +19,14 @@ public sealed partial class LevelWorld
             var writer = new StateWriter(tables);
             body(writer);
             sections.Add((tag, writer.ToArray()));
+            writer.Release();
         }
         var rows = new StateWriter(tables);
         tables.Rows(rows);
         sections.Insert(0, (RowsTag, rows.ToArray()));
+        rows.Release();
         sections.Add((HostTag, host ?? Array.Empty<byte>()));
-        return new Snapshot { GameVersion = gameVersion, Level = Data.Number, Edition = Data.Edition, Tick = Tick, Sections = sections };
+        return new Snapshot { GameVersion = gameVersion, Level = Data.Number, Edition = Data.Edition, Tick = Tick, Sections = sections, GhostFighters = tables.GhostFighters };
     }
 
     /// <summary>

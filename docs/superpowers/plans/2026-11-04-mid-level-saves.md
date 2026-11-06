@@ -7394,6 +7394,13 @@ git commit -m "scripts/saves-check.sh: save, restore and replay under real colli
 - Each in-place restore reports what the real sound player started (`SoundPlayer.Starts`, `saves sound ... resync=N next=M again=A stale=S`); the check fails on `again` or `stale` above 0.
 - **Measured in Task 12:** `RestoreSettleTicks`: 0 settle ticks gave no first-tick parting in 109 windows of vanilla levels 3 and 8 (21 saved with a door moving); 4 changed nothing; but with 0 the sound resync is never read. Kept at 2 (option: 1). Her death to the level's loss: 480 or 481 ticks on every level of both sets in free play (`DeathLossRealDataTests`).
 
+**Amended in Task 12, fix round 1:**
+- The end-to-end runs are judged as the check runs are: an exit other than 0, an error or exception line, or a `saves bad` line fails.
+- A quit soon after a level start: every texture upload disposes its `Image`; `Main._ExitTree` cancels the level load's background work and waits up to 5 s for it. `--quit-after=[LEVEL:]FRAMES` quits at such a moment (a test tool). `Main.OnLevelWon` loads the next level for a sweep run again, as before Task 12. Its own commit.
+- The check's in-place restores first make every piece of the built level the opposite of the world left behind, then check that every piece shows and collides as the restored world says (`saves bad ... reason=pieces`), and that the camera says back its saved state (`reason=host`: yaw, pitch, distance, aim blend exactly; the side offset no more than saved). A restore syncs the pieces before it puts the camera back.
+- `removed-fighter` is live at a save that wrote a ghost row of a fighter (`Snapshot.GhostFighters`, not in the file), not whenever one ever left.
+- Spec §8.8: `PlayMode.WarmCapture` at a level's start behind the loading screen and once more on the begun world's first frame; `StateWriter` keeps one spare buffer per thread (`Release`).
+
 ### Gate: the user plays (spec §9)
 
 - [ ] **Step 1: The full round**, with `saves-check` in full, on both data sets. Everything green; the coverage table has no empty row without a written reason.

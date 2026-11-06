@@ -521,6 +521,18 @@ public partial class PlayMode : Node3D
 
     public Snapshot CaptureNow() => _levelWorld!.Capture(BuildInfo.Label, _camera.HostState());
 
+    /// <summary>
+    /// Spec §8.8: one throw-away capture of the world just made, while the loading screen is still up, so the first autosave of the level does
+    /// not pay for compiling the capture's code and growing the writers' buffer. Prints what it cost.
+    /// </summary>
+    public void WarmCapture()
+    {
+        if (_levelWorld is null) return;
+        var clock = Stopwatch.StartNew();
+        _levelWorld.Capture(BuildInfo.Label, _camera.HostState());
+        GD.Print($"capture: warmed in {clock.Elapsed.TotalMilliseconds:0.0} ms");
+    }
+
     /// <summary>The check's capture: timed (the capture alone, on the main thread, as an autosave's), and its size noted.</summary>
     private Snapshot TimedCapture()
     {
@@ -567,6 +579,11 @@ public partial class PlayMode : Node3D
         var clock = Stopwatch.StartNew();
         _replayIndex = 0;
         var world = _levelWorld!;
+        // The check's restores reuse the built level, whose pieces already show the world being left: every one is made the opposite of
+        // what that world has (shown and solid becomes hidden and passable), so the restore must push each piece itself, or the replay
+        // parts at once (Task 12's fix round: a restore without PieceSwitch.MarkAllChanged otherwise passed).
+        if (_built is { } built)
+            foreach (var key in built.PieceShapes.Keys) built.SetPiece(key, !world.Pieces.Visible(key), !world.Pieces.Solid(key));
         StartRestored(world.Data, world.Options, _textures, _built, snapshot);
         _inPlace = why;
         _restoreMs = clock.Elapsed.TotalMilliseconds;   // the rest is BeginLevel's, on the next frame
@@ -845,6 +862,9 @@ public partial class PlayMode : Node3D
     private double _restoreMs;
     private int _soundWatch = -1;
 
+    // The begun world's warm-up capture is made once per game: what it warms is the code, which stays warm.
+    private bool _warmedBegun;
+
     private bool BeginLevel()
     {
         if (_collision!.FindFloor(_startAt, 25, SpawnSearch) is null && ++_spawnTicks < SpawnTicks) return false;
@@ -864,7 +884,18 @@ public partial class PlayMode : Node3D
                 _player = _levelWorld.Player ?? throw new SnapshotException($"level {_levelWorld.Data.Number}: a snapshot without a player");
                 // The pivot is where she stands, not at the player start Start put it: it must not glide across the level.
                 _camera.Reset(Target((_levelWorld.CameraStar ?? _player).Position), _player.Facing);
+                // The pieces first: the camera's arm sweeps the level as it is put back, and the built level may still show the world left behind.
+                SyncPieces();
                 _camera.RestoreHost(snapshot.Section("HOST"));
+                // The check's restores: the camera must say back what it was given (a broken restore of it shows nowhere else): its yaw, pitch,
+                // distance and aim blend exactly. Its side offset only as far as its arm then fits: the arm is swept from where she stands, not
+                // from the pivot the follow lag had at the save, so a wall beside her may hold it shorter (vanilla level 18: 0.44 saved, 0.40 back).
+                if (_inPlace != InPlace.None && !PlayCamera.SameHost(snapshot.Section("HOST"), _camera.HostState()))
+                {
+                    static string Floats(byte[] b) => string.Join(",", Enumerable.Range(0, b.Length / 4).Select(i => BitConverter.ToSingle(b, i * 4).ToString("R", System.Globalization.CultureInfo.InvariantCulture)));
+                    GD.Print($"saves bad tick={_levelWorld.Tick} at=restore reason=host saved={Floats(snapshot.Section("HOST"))} now={Floats(_camera.HostState())}");
+                    SaveCheck?.CountMismatch();
+                }
                 restored = true;
             }
             else
@@ -906,6 +937,18 @@ public partial class PlayMode : Node3D
         AddView(_player, _setup!.Character);
         SyncPieces();
         if (restored) _collision!.ResetSpace();   // a space of its own, as saves-check's run has from its save on (GodotCollisionWorld.ResetSpace)
+        // The check's restores: the built level (reused, its pieces made the opposite of the world left behind: RestoreInPlace) must now
+        // show and collide as the restored world's pieces say, every one.
+        if (restored && _inPlace != InPlace.None && _built is { } shown)
+        {
+            var pieces = _levelWorld!.Pieces;
+            var wrong = shown.PieceShapes.Keys.Concat(shown.PieceMeshes.Keys).Distinct().Where(k => !shown.Shows(k, pieces.Visible(k), pieces.Solid(k))).ToList();
+            if (wrong.Count > 0)
+            {
+                GD.Print($"saves bad tick={_levelWorld.Tick} at=restore reason=pieces count={wrong.Count} first={wrong[0]}");
+                SaveCheck?.CountMismatch();
+            }
+        }
         if (restored)
         {
             // Everything shows as it was at once: a save with a modal up runs no tick, so nothing would make the other fighters' views until it closes.
@@ -923,6 +966,14 @@ public partial class PlayMode : Node3D
                        $"{_levelWorld.Scripts.Tasks.Count} tasks after main"
                      : "scripts off"));
         if (RestoreBenchClock is not null) BenchRestoreWork();
+        // Spec §8.8: the world has begun, with its fighters and particles: one more throw-away capture on this frame, which builds the level
+        // anyway, so the code of every part of a capture is ready before the first autosave (the loading screen's warms only what an unbegun
+        // world has).
+        if (!_warmedBegun)
+        {
+            _warmedBegun = true;
+            WarmCapture();
+        }
         if (_inPlace != InPlace.None)
         {
             SaveCosts.RestoreMs.Add(_restoreMs + beginClock.Elapsed.TotalMilliseconds);

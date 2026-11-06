@@ -151,6 +151,17 @@ public partial class PlayCamera : Node3D
         return o.ToArray();
     }
 
+    /// <summary>
+    /// <paramref name="back"/> is what <see cref="HostState"/> says after <see cref="RestoreHost"/>(<paramref name="saved"/>): the yaw, pitch,
+    /// distance and aim blend as saved, the side offset no more than saved (the arm may be held shorter where it now fits less).
+    /// </summary>
+    public static bool SameHost(byte[] saved, byte[] back)
+    {
+        if (saved.Length < 20) return true;   // none saved: nothing to say back
+        if (back.Length != saved.Length || !System.MemoryExtensions.SequenceEqual(new System.ReadOnlySpan<byte>(saved, 0, 16), new System.ReadOnlySpan<byte>(back, 0, 16))) return false;
+        return System.BitConverter.ToSingle(back, 16) <= System.BitConverter.ToSingle(saved, 16) + 1e-6f;
+    }
+
     public void RestoreHost(byte[] state)
     {
         if (state.Length < 20) return;

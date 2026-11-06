@@ -55,6 +55,9 @@ public sealed class StateTables(LevelWorld world)
         if (!_liveCharacters.Contains(character)) _ghostCharacters[character.Index] = character;
     }
 
+    /// <summary>The fighters gone from the world that rows were written for (saves-check's <c>removed-fighter</c> row).</summary>
+    internal int GhostFighters => _ghostFighters.Count;
+
     /// <summary>The ghosts noted so far (the deep compare looks only at their ghost fields).</summary>
     public IEnumerable<object> Ghosts => _ghostFighters.Values.Cast<object>().Concat(_ghostItems.Values).Concat(_ghostParticles.Values);
 

@@ -169,11 +169,29 @@ $set-$n-fights-every $set $n --fights=0 --save-every=$every
   done; done
   run_all "$e2e"
   field() { echo "$1" | sed -E "s/.* $2=([^ ]*).*/\1/"; }
+  # A run's exit and log, judged as the check runs are: nothing when clean, else its exit, its error and exception lines, its
+  # "saves bad" lines (a restore's camera that came back otherwise).
+  problems() {
+    local code
+    code="$(cat "$out/$1.code" 2>/dev/null || echo missing)"
+    [ "$code" = 0 ] || echo "exit $code$( [ -f "$out/$1.note" ] && echo " ($(cat "$out/$1.note"))" )"
+    grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)|Exception|^saves bad ' "$out/$1.log" 2>/dev/null | grep -vF 'Condition "ret != noErr" is true. Returning: ""' | head -5 || true
+  }
   for set in $sets; do for n in $levels; do for what in drive:levels\ level fights:fights\ run; do
     kind="${what%%:*}"; pattern="${what#*:}"
     plain="$(grep -E "^$pattern " "$out/$set-$n-$kind.log" 2>/dev/null | tail -1 || true)"
     cut="$(grep -E "^$pattern " "$out/$set-$n-$kind-every.log" 2>/dev/null | tail -1 || true)"
-    if [ -z "$plain" ] || [ -z "$cut" ]; then
+    bad=""
+    for run in "$set-$n-$kind" "$set-$n-$kind-every"; do
+      found="$(problems "$run")"
+      [ -n "$found" ] && bad="$bad$(echo "$found" | sed "s/^/[$run]   /")
+"
+    done
+    if [ -n "$bad" ]; then
+      echo "[$set] level $n $kind FAILED: a run exited badly or logged an error"
+      printf '%s' "$bad"
+      status=1
+    elif [ -z "$plain" ] || [ -z "$cut" ]; then
       echo "[$set] level $n $kind FAILED: a run printed no line"
       status=1
     elif [ "$(field "$plain" ticks)" != "$(field "$cut" ticks)" ] || [ "$(field "$plain" hash)" != "$(field "$cut" hash)" ]; then

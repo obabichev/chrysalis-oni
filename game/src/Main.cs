@@ -779,6 +779,7 @@ public partial class Main : Node3D
             _play.StartCarry = _nextCarry;
         }
         _nextCarry = null;
+        _play.WarmCapture();   // behind the loading screen (spec §8.8)
         // She comes back out of the black, with no frames of the level without her.
         if (_blackAtStart) _play.HoldBlack();
         _blackAtStart = false;
@@ -1257,9 +1258,6 @@ public partial class Main : Node3D
         if (!_play.Active || _data is null) return;
         int? next = LevelOrder.Next(_levelNumber);
         GD.Print($"level {_levelNumber} won at tick {_play.Level?.Tick ?? 0}; next: {(next is { } n ? $"level {n}" : "none")}");
-        // The fight sweep (and saves-check, which rides it) ends with its level: loading the next one would still be under way when the run
-        // quits, and two runs of the first whole saves-check crashed on quitting so (Task 12).
-        if (_playthrough?.Driver is { Sweep: not null }) return;
         if (next is null && _playthrough?.Driver is not null)
         {
             // The harness drove the last level to its end: the game is over (from the menus, the main menu would follow).

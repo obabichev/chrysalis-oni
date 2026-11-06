@@ -1,4 +1,3 @@
-using System.Linq;
 using Godot;
 using OniNextgen.Formats.Domain;
 using OniNextgen.Simulation;
@@ -88,10 +87,7 @@ public sealed class GodotCollisionWorld : ICollisionWorld, ILevelPieces
         _space = space;
     }
 
-    /// <summary>The level's bodies still there: a level the host freed first (a level won and the next loading as the game quits) has none.</summary>
-    private Rid[] LevelBodies() => Level is { } level
-        ? new StaticBody3D[] { level.Collision, level.ShotCollision, level.SightCollision }.Where(GodotObject.IsInstanceValid).Select(b => b.GetRid()).ToArray()
-        : System.Array.Empty<Rid>();
+    private Rid[] LevelBodies() => Level is { } level ? new[] { level.Collision.GetRid(), level.ShotCollision.GetRid(), level.SightCollision.GetRid() } : System.Array.Empty<Rid>();
 
     public CharacterBody3D Body => _body;
 
@@ -109,10 +105,10 @@ public sealed class GodotCollisionWorld : ICollisionWorld, ILevelPieces
     {
         if (_space.IsValid)
         {
-            // The level's bodies go back to the scene's space for the next world (and the free viewer). Each is asked whether it is still
-            // there: a level the host has freed already (a win's next level loading as the game quits) has none to give back.
+            // The level's bodies go back to the scene's space for the next world (and the free viewer). Play stops before the host lets go of a
+            // level (a win's next level, a reload), so they are always there here.
             foreach (var body in LevelBodies()) PhysicsServer3D.BodySetSpace(body, _worldSpace);
-            if (GodotObject.IsInstanceValid(_body)) PhysicsServer3D.BodySetSpace(_body.GetRid(), _worldSpace);
+            PhysicsServer3D.BodySetSpace(_body.GetRid(), _worldSpace);
             PhysicsServer3D.FreeRid(_space);
             _space = default;
         }

@@ -261,4 +261,62 @@ public class SaveCheckTests
         Assert.Equal(armed, gunfight.Capture("test").ToBytes());
         Assert.Equal(predicted, GunAi.Predicted(guard, target, guard.Weapon!));
     }
+
+    /// <summary>Runs a check's first window (opening at the seeded tick 300) on <paramref name="world"/>, and returns the check.</summary>
+    private static SaveCheck FirstWindow(LevelWorld world)
+    {
+        var check = new SaveCheck(1, 10);
+        while (check.Tape is null && world.Tick < 400)
+        {
+            TwinRun.Steps(world, 1);
+            check.AfterRunTick(world, () => world.Capture("test"), _ => { });
+        }
+        Assert.NotNull(check.Tape);
+        return check;
+    }
+
+    [Fact]
+    public void The_removed_fighter_row_counts_a_save_that_wrote_a_ghost_of_one()
+    {
+        // A partner spawned and removed with nothing naming it: a fighter has left, but the save holds no ghost of it.
+        var plain = KillConsoleWin();
+        TwinRun.Steps(plain, 1);
+        var partner = plain.Combat.Spawn(plain.Player!.Setup, new Vector3(30, 0, 30), 0, new SparringBrain(new SparringSettings()), 2);
+        plain.Combat.Remove(partner);   // before any tick: nothing has seen it
+        Assert.True(plain.Combat.Removed > 0);
+        Assert.Equal(0, plain.Capture("test").GhostFighters);
+        Assert.Equal(0, FirstWindow(plain).Cover["removed-fighter"]);
+
+        // The thug removed while the level still knows it by name: the save writes its ghost row.
+        var named = KillConsoleWin();
+        TwinRun.Steps(named, 1);
+        named.Combat.Remove(named.Characters.Find(BslValue.Of("boss"))!.Fighter);
+        Assert.Equal(1, named.Capture("test").GhostFighters);
+        Assert.Equal(1, FirstWindow(named).Cover["removed-fighter"]);
+    }
+
+    [Fact]
+    public void A_capture_after_the_first_gives_the_same_bytes_from_the_spare_buffer()
+    {
+        // The writers share one spare buffer (spec §8.8): a capture after another must not carry anything of the one before.
+        var world = KillConsoleWin();
+        TwinRun.Steps(world, 30);
+        var first = world.Capture("test").ToBytes();
+        var big = KillConsoleWin();
+        TwinRun.Steps(big, 200);
+        big.Capture("test");   // another world's, larger, through the same buffer
+        Assert.Equal(first, world.Capture("test").ToBytes());
+        var twin = Fresh(world);
+        twin.Restore(Snapshot.Parse(first));
+        Assert.Equal(first, twin.Capture("test").ToBytes());
+
+        // Two writers at once (the spare is there after a capture): each has its own buffer.
+        var tables = new StateTables(world);
+        var a = new StateWriter(tables);
+        var b = new StateWriter(tables);
+        a.Int(1);
+        b.Int(2);
+        Assert.Equal(new byte[] { 1, 0, 0, 0 }, a.ToArray());
+        Assert.Equal(new byte[] { 2, 0, 0, 0 }, b.ToArray());
+    }
 }

@@ -92,13 +92,17 @@ check rides along:
    directly (moving her, a shot, a console line, a skip, arming her, her invincibility). The hash of the world is kept
    after every frame.
 3. **The snapshot is restored in place**, as a death's restore is: a new world and a new collision world over the same
-   built level, the pieces pushed, the settle ticks waited.
+   built level, the pieces pushed, the settle ticks waited. Before it, every piece of the built level is made the opposite
+   of what the world being left has, so the restore must push each one; after it, every piece must show and collide as the
+   restored world says, and the camera must say back what it was given (its yaw, pitch, distance and aim blend exactly; its
+   side offset no more than saved, since its arm is swept from where she stands and a wall may hold it shorter).
 4. **The tape replays** frame by frame, the harness waiting. Each frame's hash must equal the run's, and at the end the
    bytes of both worlds must be equal; a difference prints the tick and the sections that parted.
 5. **The run goes on** from the restored world: the harness takes it over (`Rebind`) as if nothing happened.
 
 It also runs each level from its start with the plain drive and the fight sweep, once plainly and once with a capture and
-an in-place restore every `SAVES_EVERY` ticks (default 3,600), and the final tick count and hash must be the same. Each
+an in-place restore every `SAVES_EVERY` ticks (default 3,600), and the final tick count and hash must be the same; each of
+these runs must also exit 0 and log no error, exception or `saves bad` line. Each
 restore's sound resync is counted at the real sound player: what was sounding starts once, on the restored tick, and none
 of it starts again on the ticks after.
 
@@ -120,7 +124,7 @@ check unless `scripts/saves/expected.txt` gives a reason.
 | cutscene | a cutscene runs |
 | countdown | a countdown runs |
 | particle-with-shooter | a shot whose shooter is a fighter is in flight |
-| removed-fighter | a fighter has left the world (ghosts may be saved) |
+| removed-fighter | the save wrote a ghost row of a fighter that has left the world |
 | player-talk | her conversation with a neutral is running (ours) |
 | console-hold | a console's hold drives her (ours) |
 | turret-aiming | an active turret aims at someone (ours) |
@@ -148,6 +152,11 @@ check unless `scripts/saves/expected.txt` gives a reason.
 - **The query capsule remembered the one before.** Godot keeps a capsule's height at least twice its radius by moving
   the other value, so a shape shorter than its width came out differently by what was asked before. Making room first
   gives the same capsule every time.
+- **A quit soon after a level start crashed.** Two runs of the first whole check quit right after the next level began
+  and crashed on the way out (exit 139), Godot reporting leaked references to images. Every texture upload now lets go of
+  its image at once, and quitting stops the level load's background work and waits for it. Made to happen at will it was
+  not: 150 quits at such moments before the fix and 96 after all exited cleanly. Over whole checks it was 2 crashes in 126
+  runs that went on to a next level before the fix, 0 in 128 after.
 - **A warning named an exception.** A file the world refuses is warned about with its stack, and the stack's method took
   the exception: every check fails a log line naming an exception type. The warning's method now takes the message.
 
@@ -199,6 +208,11 @@ median and largest restore.
 | AE 14 | 3.4 | 68.4 | 16.2 | 455 | 32 | 41 |
 | AE 18 | 4.4 | 64.9 | 28.5 | 449 | 58 | 69 |
 | AE 19 | 4.9 | 82.1 | 16.9 | 689 | 75 | 98 |
+
+The table is from before the capture was warmed. Since Task 12's fix round a level's start makes two throw-away captures:
+one of the world just built, behind the loading screen, and one of the begun world on its first frame (which builds the
+level anyway). The writers keep one buffer between captures. On AE level 8 the largest capture in play went from 72.8 ms
+(the first) and 15.9 ms (the others) to 12.2 ms; on level 18 the others still reach 22 to 24 ms.
 
 What these say: a capture usually costs 2 to 6 ms, but the first of a run costs 58 to 191 ms and later ones reach 11 to
 29 ms, above a 60 Hz frame (16.6 ms) on 9 of the 28 levels of both sets. Whether that drops a frame on the player's machine is spec §8.8's

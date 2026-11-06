@@ -64,6 +64,11 @@ public sealed class BuiltLevel : ILevelPieces
         Pieces.DrainChanged();
     }
 
+    /// <summary>Whether the piece's mesh shows and its shapes collide as <paramref name="visible"/> and <paramref name="solid"/> say (a piece without a mesh or a shape agrees on that part).</summary>
+    public bool Shows(PieceKey key, bool visible, bool solid) =>
+        (!PieceMeshes.TryGetValue(key, out var mesh) || mesh.Visible == visible)
+        && (!PieceShapes.TryGetValue(key, out var shapes) || System.Linq.Enumerable.All(new[] { shapes.Character, shapes.Shot, shapes.Sight }, s => s is null || s.Disabled == !solid));
+
     /// <summary>Shows or hides a piece's mesh and enables or disables its collision shapes.</summary>
     public void SetPiece(PieceKey key, bool visible, bool solid)
     {

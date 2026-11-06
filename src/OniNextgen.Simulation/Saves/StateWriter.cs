@@ -7,8 +7,19 @@ namespace OniNextgen.Simulation;
 /// <summary>Writes state to bytes: little-endian, floats by their bits, references by id (0 or −1: none).</summary>
 public sealed class StateWriter(StateTables tables) : IStateVisitor
 {
-    private byte[] _bytes = new byte[4096];
+    // Task 12, spec §8.8: the buffer is the thread's spare one when there is one (a capture writes its sections one after another), grown
+    // as needed and handed back by Release, so a capture after the first allocates only the sections' own arrays.
+    [ThreadStatic] private static byte[]? _spare;
+    private byte[] _bytes = Interlocked.Exchange(ref _spare, null) ?? new byte[64 * 1024];
     private int _length;
+
+    /// <summary>Done with this writer: its buffer is kept for the next (the bytes already taken by <see cref="ToArray"/> are copies).</summary>
+    public void Release()
+    {
+        if (_bytes.Length > (_spare?.Length ?? 0)) _spare = _bytes;
+        _bytes = Array.Empty<byte>();
+        _length = 0;
+    }
 
     public bool Loading => false;
     public StateTables Tables { get; } = tables;
