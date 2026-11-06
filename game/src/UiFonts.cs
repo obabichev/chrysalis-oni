@@ -162,7 +162,7 @@ public static class UiFonts
                 pixels[at] = 255;
                 pixels[at + 1] = g.Alpha[py / factor * g.Width + px2 / factor];
             }
-        file.SetTextureImage(0, cache, 0, Image.CreateFromData(atlasWidth, atlasHeight, false, Image.Format.La8, pixels));
+        using (var atlas = Image.CreateFromData(atlasWidth, atlasHeight, false, Image.Format.La8, pixels)) file.SetTextureImage(0, cache, 0, atlas);
         var encoding = _encoding ?? Encoding.Latin1;
         var mapped = new HashSet<int>();
         foreach (var (g, gx, gy) in places)

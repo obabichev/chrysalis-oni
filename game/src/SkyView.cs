@@ -106,7 +106,7 @@ public static class SkyView
     /// <summary>The texture as a Godot texture; a 1×1 black one for none.</summary>
     private static ImageTexture Upload(OniTexture? source)
     {
-        var image = source is null
+        using var image = source is null
             ? Image.CreateFromData(1, 1, false, Image.Format.Rgba8, new byte[] { 0, 0, 0, 255 })
             : Image.CreateFromData(source.Width, source.Height, false, Image.Format.Rgba8, source.Rgba);
         return ImageTexture.CreateFromImage(image);

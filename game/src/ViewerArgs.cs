@@ -89,6 +89,10 @@ namespace OniNextgen.Game;
 /// --saves-seed=S (default 1) seeds the moments. --save-every=N (with --drive or --fights): the world is captured and restored
 /// in place every N ticks, with no replay (spec §8.6: the run must end as the plain one does). --saves-check: the same check riding
 /// a --playthrough run (saves-check's scenes: the AI scenarios that bring the bosses' moves about).
+/// --quit-after=FRAMES, --quit-after=LEVEL:FRAMES (a test tool, unattended): the game quits that many rendered frames after the
+/// first level began (its world started, she stands in it), or after level LEVEL's Play started (e.g. the one a win loads; its world
+/// made, not begun yet), while what the level start set going in the background may still run: a quit at a bad moment, as a player
+/// closing the window may make.
 /// --menu-input=FILE (milestone 6 Task 11; unattended, starts on the main menu): our own step file (MenuScript) drives
 /// the menus and Play; the run prints its menu line and exits 0 (every step passed) or 10 (scripts/menu-check.sh).
 /// Pure C# (no Godot types) so the tests can compile it.
@@ -105,14 +109,14 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     bool ShowNavGrid = false, string? Language = null, string? Menu = null, bool Dev = false, Difficulty? Difficulty = null,
     string? SaveRoot = null, int? Slot = null, bool UnlockAll = false, string? SettingsFile = null, string? MenuInput = null,
     string? Drive = null, int? RangeAiCombat = null, int? PartnerHealth = null, int ImpactStorm = 0, int? Fights = null, int? FightsStand = null, double? FrameStats = null, int? RestoreBench = null,
-    int? Saves = null, int SavesSeed = 1, int SavesWindow = 900, int? SaveEvery = null, bool SavesCheck = false)
+    int? Saves = null, int SavesSeed = 1, int SavesWindow = 900, int? SaveEvery = null, bool SavesCheck = false, int? QuitAfter = null, int? QuitAfterLevel = null)
 {
     /// <summary>--exec: BSL lines and the world tick before which each runs (never null after <see cref="Parse"/>).</summary>
     public IReadOnlyList<(int Tick, string Line)> Exec { get; init; } = Exec ?? Array.Empty<(int, string)>();
 
     /// <summary>Running unattended: never open dialogs, quit with an exit code instead.</summary>
     public bool Batch => ExitAfterLoad || PrintLevels || Screenshot is not null || ScriptedPlay || ScriptCheck is not null
-                         || Playthrough is not null || MenuInput is not null || Drive is not null || Fights is not null || FrameStats is not null || RestoreBench is not null;
+                         || Playthrough is not null || MenuInput is not null || Drive is not null || Fights is not null || FrameStats is not null || RestoreBench is not null || QuitAfter is not null;
 
     /// <summary>
     /// The menus show at start: <c>--menu</c> or <c>--menu-input</c> is given, or nothing else starts the run (no
@@ -148,6 +152,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
         int? fights = null, fightsStand = null, saves = null, saveEvery = null;
         int savesSeed = 1, savesWindow = 900;
         bool savesCheck = false;
+        int? quitAfter = null, quitAfterLevel = null;
         float? aggression = null;
         var exec = new List<(int Tick, string Line)>();
         foreach (var arg in args)
@@ -285,6 +290,10 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 savesSeed = seed;
             else if (arg.StartsWith("--saves-window=", StringComparison.Ordinal) && int.TryParse(arg["--saves-window=".Length..], NumberStyles.None, CultureInfo.InvariantCulture, out int window) && window > 0)
                 savesWindow = window;
+            else if (arg.StartsWith("--quit-after=", StringComparison.Ordinal) && arg["--quit-after=".Length..].Split(':') is var quitParts && quitParts.Length <= 2
+                     && int.TryParse(quitParts[^1], NumberStyles.None, CultureInfo.InvariantCulture, out int quitFrames) && quitFrames > 0
+                     && (quitParts.Length == 1 || int.TryParse(quitParts[0], NumberStyles.None, CultureInfo.InvariantCulture, out _)))
+                (quitAfter, quitAfterLevel) = (quitFrames, quitParts.Length == 2 ? int.Parse(quitParts[0], CultureInfo.InvariantCulture) : null);
             else if (arg == "--saves-check")
                 savesCheck = true;
             else if (arg.StartsWith("--save-every=", StringComparison.Ordinal) && int.TryParse(arg["--save-every=".Length..], NumberStyles.None, CultureInfo.InvariantCulture, out int everyTicks) && everyTicks > 0)
@@ -302,7 +311,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
             range, weapon, partnerWeapon, partners, freezeOrbit, weaponFade, layOutWeapons, noScripts, scriptTrace, fromSave, scriptCheck,
             exec.Count == 0 ? null : exec, mute, noIntro, keepModals, labels, playthrough, noOverlay, hudHelp, consolesOnly, classicFont, hudMirror,
             aiDebug, navGrid, language, menu, dev, difficulty, saveRoot, slot, unlockAll, settingsFile, menuInput, drive, rangeAiCombat, partnerHealth, impactStorm, fights, fightsStand, frameStats, restoreBench,
-            saves, savesSeed, savesWindow, saveEvery, savesCheck);
+            saves, savesSeed, savesWindow, saveEvery, savesCheck, quitAfter, quitAfterLevel);
     }
 
     private static float[]? ParseFloats(string text, int count)
