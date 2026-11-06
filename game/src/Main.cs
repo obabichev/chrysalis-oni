@@ -102,6 +102,14 @@ public partial class Main : Node3D
     private bool _argsApplied;
     // --playthrough: parsed with its level; it drives every level Play loads until it ends.
     private Playthrough? _playthrough;
+
+    // The level load's background work and its cancellation (a quit waits for it: _ExitTree).
+    private Task? _loadWork;
+    private System.Threading.CancellationTokenSource? _loadCancel;
+
+    /// <summary><c>--quit-after</c>: rendered frames since the level began (its world started, she stands in it).</summary>
+    private int _framesRun;
+
     private string? _playthroughLine;
     private IReadOnlyList<string> _playthroughFailures = Array.Empty<string>();
     private int _playthroughCountdown = -1;
@@ -474,14 +482,22 @@ public partial class Main : Node3D
         {
             var armory = _weapons?.Armory;
             var armoryArt = _weapons?.ParticleArt;
-            (Level, LevelData?, LevelCharacters, (Armory Armory, IReadOnlyDictionary<string, ParticleArt> Art)?,
-                IReadOnlyDictionary<string, ParticleArt>?) loadedAll = await Task.Run(() =>
+            var cancel = new System.Threading.CancellationTokenSource();
+            _loadCancel = cancel;
+            var work = Task.Run(() =>
             {
                 // Play loads the data set's armory once, then the level with everything its level world reads (objects,
                 // placements and their classes with animations, also the sparring partners', text, sounds and the
                 // scripts; milestone 5a); the viewer loads the level only.
                 (Armory Armory, IReadOnlyDictionary<string, ParticleArt> Art)? weapons = play && armory is null ? LoadArmory(data) : null;
-                var progress = new LoadOptions { Progress = p => _loading.Report(0.8f * p) };
+                var progress = new LoadOptions
+                {
+                    Progress = p =>
+                    {
+                        cancel.Token.ThrowIfCancellationRequested();   // the game is quitting (_ExitTree): stop decoding
+                        _loading.Report(0.8f * p);
+                    },
+                };
                 var forPlay = play
                     ? LevelDataLoader.Load(data, number, weapons?.Armory ?? armory!, new LevelDataOptions(Scripts: !_args.NoScripts, TextEncoding: _settings.TextEncoding, Load: progress))
                     : null;
@@ -495,9 +511,12 @@ public partial class Main : Node3D
                     var looks = (weapons?.Armory ?? armory)?.PowerUps ?? Array.Empty<PowerUpLook>();
                     foreach (var (key, value) in WeaponAssets.DecodePowerUpArt(data, looks, number, known)) levelArt.TryAdd(key, value);
                 }
+                cancel.Token.ThrowIfCancellationRequested();
                 return (forPlay?.Level ?? LevelLoader.Load(data, number, progress), forPlay, LoadLevelCharacters(data, number), weapons,
                     levelArt);
-            });
+            }, cancel.Token);
+            _loadWork = work;
+            var loadedAll = await work;
             var (level, loadedData, characters, loadedArmory, loadedLevelArt) = loadedAll;
             levelData = loadedData;
             if (loadedArmory is { } fresh && ReferenceEquals(data, _data)) _weapons = new WeaponAssets(fresh.Armory, fresh.Art);
@@ -536,6 +555,10 @@ public partial class Main : Node3D
             if (_args.ExitAfterLoad) GetTree().Quit(issues == 0 ? 0 : 3);
             else if (_args.ScriptedPlay || _args.Playthrough is not null || _args.Drive is not null || _args.Fights is not null) { }   // the screenshot or the check follows when the run ends
             else if (_args.Screenshot is not null) _screenshotCountdown = _args.SettleFrames; // let rendering settle first
+        }
+        catch (OperationCanceledException)
+        {
+            levelData?.Dispose();   // the game quits: nothing to show
         }
         catch (Exception ex)
         {
@@ -1881,10 +1904,32 @@ public partial class Main : Node3D
                  $"editor={OS.HasFeature("editor")} latency={System.Runtime.GCSettings.LatencyMode}");
     }
 
-    public override void _ExitTree() => PrintFrameStats();   // a run that ends before its span has been measured
+    public override void _ExitTree()
+    {
+        // A quit while a level loads: its decoding stops at its next step and is waited for, so no load thread makes Godot objects while
+        // the engine shuts down (Task 12's fix round: two runs of the first whole saves-check crashed quitting right after a level start).
+        _loadCancel?.Cancel();
+        try
+        {
+            _loadWork?.Wait(TimeSpan.FromSeconds(5));
+        }
+        catch (AggregateException)
+        {
+            // cancelled or failed: either way it has stopped
+        }
+        PrintFrameStats();
+    }   // a run that ends before its span has been measured
 
     public override void _Process(double delta)
     {
+        // --quit-after=F: F frames after the first level began; --quit-after=L:F: F frames after level L's Play started (its world
+        // made, not yet begun: the start waits a frame or more for the floor).
+        bool counting = _args.QuitAfterLevel is { } quitLevel ? _play.Active && _levelNumber == quitLevel && !_loading.Visible : _play.Active && _play.Player is not null;
+        if (_args.QuitAfter is { } quitAfter && counting && ++_framesRun == quitAfter)
+        {
+            GD.Print($"quit-after: quitting at frame {_framesRun} ({(_loading.Visible ? "a level loading" : _play.Active ? $"playing, tick {_play.Level?.Tick}" : "no level")})");
+            GetTree().Quit(0);
+        }
         StepFrameStats();
         // Real time, not game time: with --fixed-fps a slow load would otherwise use up the budget in a few seconds.
         double timeout = BatchTimeoutSeconds + (_args.ScriptCheck ?? 0)

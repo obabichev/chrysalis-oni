@@ -186,7 +186,7 @@ public sealed partial class HudLayer : CanvasLayer
     private Texture2D Upload(OniTexture texture)
     {
         if (_uploads.TryGetValue(texture, out var uploaded)) return uploaded;
-        var image = Image.CreateFromData(texture.Width, texture.Height, false, Image.Format.Rgba8, texture.Rgba);
+        using var image = Image.CreateFromData(texture.Width, texture.Height, false, Image.Format.Rgba8, texture.Rgba);   // the texture keeps its own copy: let go of ours now, not at the garbage collector's leisure (a quit soon after a level start left them)
         image.GenerateMipmaps();
         return _uploads[texture] = ImageTexture.CreateFromImage(image);
     }

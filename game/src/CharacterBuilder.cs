@@ -159,7 +159,7 @@ public static class CharacterBuilder
     internal static ImageTexture Upload(Dictionary<OniTexture, ImageTexture> cache, OniTexture source)
     {
         if (cache.TryGetValue(source, out var existing)) return existing;
-        var image = Image.CreateFromData(source.Width, source.Height, false, Image.Format.Rgba8, source.Rgba);
+        using var image = Image.CreateFromData(source.Width, source.Height, false, Image.Format.Rgba8, source.Rgba);   // the texture keeps its own copy: let go of ours now, not at the garbage collector's leisure (a quit soon after a level start left them)
         image.GenerateMipmaps();
         return cache[source] = ImageTexture.CreateFromImage(image);
     }

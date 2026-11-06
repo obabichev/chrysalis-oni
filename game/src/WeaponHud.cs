@@ -135,7 +135,7 @@ public sealed class WeaponHud
         get
         {
             if (_ourSight is not null) return _ourSight;
-            var image = Image.CreateEmpty(OurSightSize, OurSightSize, false, Image.Format.Rgba8);
+            using var image = Image.CreateEmpty(OurSightSize, OurSightSize, false, Image.Format.Rgba8);
             float c = (OurSightSize - 1) / 2f;
             for (int y = 0; y < OurSightSize; y++)
                 for (int x = 0; x < OurSightSize; x++)

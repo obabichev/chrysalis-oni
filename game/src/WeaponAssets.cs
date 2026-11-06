@@ -117,15 +117,18 @@ public sealed class WeaponAssets
         {
             var images = new Godot.Collections.Array();
             using var release = GodotPin.Scope(images);
+            var made = new List<Image>();
             for (int i = 0; i < animation.FrameCount; i++)
             {
                 var frame = source.Frame(i);
                 var image = Image.CreateFromData(frame.Width, frame.Height, false, Image.Format.Rgba8, frame.Rgba);
                 image.GenerateMipmaps();
                 images.Add(image);
+                made.Add(image);
             }
             var layers = new Texture2DArray();
             layers.CreateFromImages(new Godot.Collections.Array<Image>(images));
+            foreach (var image in made) image.Dispose();   // the array keeps its own copy (see CharacterBuilder.Upload)
             result = new ParticleFrameArray(layers, animation);
         }
         return _frameArrays[key] = result;
