@@ -59,7 +59,8 @@ public sealed class FightSweep
     }
 
     private readonly Dictionary<string, Stat> _stats = new(StringComparer.Ordinal);
-    private readonly HashSet<Fighter> _fought = new();
+    // Fighters by Id (Task 12): a restored world is a new one, and the sweep goes on in it.
+    private readonly HashSet<int> _fought = new();
     private readonly SortedDictionary<string, int> _teamShots = new(StringComparer.Ordinal);
     private readonly List<string> _kills = new(), _stops = new(), _falls = new(), _displaced = new(), _storyLog = new();
     private readonly SortedDictionary<string, int> _herBy = new(StringComparer.Ordinal);
@@ -72,7 +73,7 @@ public sealed class FightSweep
     private IReadOnlySet<string> _loses = new HashSet<string>(), _wins = new HashSet<string>();
     private int _stopIndex = -1, _stopTick, _stopHitsBefore, _stopDamageBefore, _hitsHer, _damageHer, _standStart = -1, _standHits, _shotAt, _storyHitsHer, _storyShots;
     private string _focusName = "";
-    private Fighter? _focus;
+    private int _focus = -1;
     private Vector3 _spot;
     private int _fallDeaths;
     private int _lastHealth;
@@ -98,26 +99,34 @@ public sealed class FightSweep
         world.Stepped = Stepped;
     }
 
+    /// <summary>A restored world takes the place of the one being played (<see cref="ObjectiveDriver.Rebind"/>): the sweep watches it from now on.</summary>
+    public void Rebind(LevelWorld world)
+    {
+        _world = world;
+        world.Stepped = Stepped;
+    }
+
     /// <summary>The driver is about to kill <paramref name="victim"/>: true when she should fight it first (the stop has begun).</summary>
     public bool Begin(LevelWorld world, Fighter her, Fighter victim, Func<Vector3, bool> safe)
     {
-        if (_fought.Contains(victim)) return false;
+        if (_fought.Contains(victim.Id)) return false;
         _stopIndex++;
-        _focus = victim;
+        _focus = victim.Id;
         _focusName = world.NameOf(victim);
         _stopTick = 0;
         (_stopHitsBefore, _stopDamageBefore) = (_hitsHer, _damageHer);
         _spot = Spot(world, her, victim, safe) ?? her.Position;
+        var hands = HarnessActions.On(world);
         if (_spot != her.Position)
         {
-            her.Controller.Teleport(_spot + Vector3.UnitY);
-            her.Moved();
+            hands.Teleport(her, _spot + Vector3.UnitY);
+            hands.Moved(her);
         }
         Stopping = true;
         if (_stopIndex == StandAt)
         {
-            her.Unstoppable = false;
-            her.SetHealth(her.MaxHealth);
+            hands.Unstoppable(her, false);
+            hands.SetHealth(her, her.MaxHealth);
             _standStart = world.Tick;
             _lastHealth = her.Health;
         }
@@ -161,8 +170,9 @@ public sealed class FightSweep
         {
             _displaced.Add(string.Create(CultureInfo.InvariantCulture,
                 $"displaced tick={world.Tick} stop={_stopIndex} at={her.Position.X:0},{her.Position.Y:0},{her.Position.Z:0} anim={her.Controller.Animation.ShortName} floor={her.Controller.OnFloor}"));
-            her.Controller.Teleport(_spot + Vector3.UnitY);
-            her.Moved();
+            var hands = HarnessActions.On(world);
+            hands.Teleport(her, _spot + Vector3.UnitY);
+            hands.Moved(her);
         }
         var enemies = world.Characters.All.Where(c => c.Index != 0 && c.Fighter.Alive && c.Fighter != her
                                                       && (Teams.Hostile(c.Fighter.Team, her.Team) || Teams.Hostile(her.Team, c.Fighter.Team))
@@ -176,7 +186,7 @@ public sealed class FightSweep
         var target = enemies.OrderBy(c => Vector3.DistanceSquared(c.Fighter.Position, her.Position)).ThenBy(c => c.Index).Select(c => c.Fighter).FirstOrDefault();
         if (target is null) return idle;
         if (world.Data.Armory.Find(Pistol) is null) return idle;
-        if (her.Weapon?.InfiniteAmmo != true || !her.Armed) her.Arm(world.Data.Armory.Create(Pistol, infiniteAmmo: true));
+        if (her.Weapon?.InfiniteAmmo != true || !her.Armed) HarnessActions.On(world).Arm(her, Pistol);
         var eye = her.Position + new Vector3(0, Playthrough.EyeHeight, 0);
         var line = LineOfSight.Pelvis(target) - eye;
         if (line.LengthSquared() < 1) return idle;
@@ -189,9 +199,9 @@ public sealed class FightSweep
     {
         Stopping = false;
         // Whoever was near has had its fight, and the one she came for even if it ran.
-        if (_focus is not null) _fought.Add(_focus);
+        if (_focus >= 0) _fought.Add(_focus);
         foreach (var c in world.Characters.All)
-            if (c.Index != 0 && Vector3.Distance(c.Fighter.Position, her.Position) < StopRadius) _fought.Add(c.Fighter);
+            if (c.Index != 0 && Vector3.Distance(c.Fighter.Position, her.Position) < StopRadius) _fought.Add(c.Fighter.Id);
         int hits = _hitsHer - _stopHitsBefore, damage = _damageHer - _stopDamageBefore;
         _stops.Add(string.Create(CultureInfo.InvariantCulture,
             $"stop {_stopIndex} tick={world.Tick} at={_spot.X:0},{_spot.Y:0},{_spot.Z:0} focus={_focusName} ticks={_stopTick} hits={hits} damage={damage}"));
@@ -216,7 +226,8 @@ public sealed class FightSweep
     /// <summary>A body on a floor, not lying down, this long after its death is an "undead" anomaly (scripted-characters.md R-DeadStaysDown); one still falling down a pit is not.</summary>
     private const int UndeadTicks = 300;
 
-    private readonly Dictionary<Fighter, int> _deadSince = new();
+    // By Id (Task 12): keyed by the object, a restored world would start each body's clock again, and runs with a restore more often than UndeadTicks never reported one.
+    private readonly Dictionary<int, int> _deadSince = new();
     private readonly SortedSet<string> _undead = new(StringComparer.Ordinal);
 
     private void Stepped(long cost)
@@ -232,7 +243,7 @@ public sealed class FightSweep
         foreach (var f in world.Combat.Fighters)
         {
             if (f.Alive || f == her) continue;
-            if (!_deadSince.TryGetValue(f, out int since)) _deadSince[f] = world.Tick;
+            if (!_deadSince.TryGetValue(f.Id, out int since)) _deadSince[f.Id] = world.Tick;
             else if (world.Tick - since > UndeadTicks && f.Controller.OnFloor && !f.Controller.LandingPending && CharacterController.Group(f.Controller.State) != CharacterController.StateGroup.Fallen)
                 _undead.Add($"undead {world.NameOf(f)} {f.Controller.State}/{f.Controller.Animation.Type}");
         }
@@ -393,7 +404,7 @@ public sealed class FightSweep
     {
         var from = f.Grip().Translation;
         if (f.Weapon is not { } weapon) return "-";
-        var to = GunAi.Predicted(f, her, weapon);
+        var to = GunAi.Predicted(f, her, weapon, look: true);   // a look: the sweep watches, it must not pose her spheres (Task 12)
         if (GunSafety.WallInLine(world.Combat, from, to))
             return $"wall@{from.X:0},{from.Y:0},{from.Z:0}>{to.X:0},{to.Y:0},{to.Z:0}";
         return GunSafety.FriendInLine(world.Combat, f, her, from, to, GunSafety.ShotCone(world.Combat, f)) is { } friend ? world.NameOf(friend) : "clear";

@@ -57,8 +57,10 @@ public partial class PlayMode : Node3D
     public const float DeathFadeSeconds = 1f;
 
     /// <summary>
-    /// Ticks the world stands still after a restore, so the shapes the pieces switched reach the physics space. A guess until
-    /// <c>saves-check</c> measures it (Task 12): a mismatch in the first ticks after a restore means more settling.
+    /// Ticks the world stands still after a restore, so the shapes the pieces switched reach the physics space, and the sound player hears the
+    /// resync once (on the first of them). Measured in Task 12 with <c>saves-check</c>: with 0, 109 windows of vanilla levels 3 and 8 (21 of them
+    /// saved with a door moving) replayed with no parting on the first ticks, so the physics needs none; but with 0 the resync is never read and
+    /// what was sounding stays silent, so the sound needs 1. 4 changed nothing. Kept at 2 (an option: 1).
     /// </summary>
     public const int RestoreSettleTicks = 2;
 
@@ -455,6 +457,8 @@ public partial class PlayMode : Node3D
         if (level is not null) foreach (var key in level.PieceMeshes.Keys) level.SetPieceShade(key, null);
         _collision = new GodotCollisionWorld(this, level);
         _camera.IgnoreBody(_collision.Body);
+        _camera.Space = () => _collision?.Direct;
+        _hudLayer.Space = () => _collision?.Direct;
         _levelWorld = new LevelWorld(data, _collision, _collision, options);
         _levelWorld.Log.Output = line => GD.Print(line);
         if (options.Trace) _levelWorld.DebugPrinted += line => GD.Print($"dprint {line}");
@@ -516,6 +520,75 @@ public partial class PlayMode : Node3D
     }
 
     public Snapshot CaptureNow() => _levelWorld!.Capture(BuildInfo.Label, _camera.HostState());
+
+    /// <summary>The check's capture: timed (the capture alone, on the main thread, as an autosave's), and its size noted.</summary>
+    private Snapshot TimedCapture()
+    {
+        var clock = Stopwatch.StartNew();
+        var snapshot = CaptureNow();
+        SaveCosts.CaptureMs.Add(clock.Elapsed.TotalMilliseconds);
+        SaveCosts.Bytes.Add(snapshot.Sections.Sum(s => s.Bytes.Length));
+        return snapshot;
+    }
+
+    /// <summary>
+    /// After a stepped frame: the check's moment (a window opens or closes; a closed one restores in place for its replay), or
+    /// <c>--save-every</c>'s. Only while the level plays: a won or lost world is never restored (Main moves on from it).
+    /// </summary>
+    private void AfterSaveCheck()
+    {
+        var world = _levelWorld!;
+        if (SaveCheck is { Replaying: false } check)
+        {
+            // A won or lost world takes no new window; an open one closes with this tick (its replay ends won or lost as the run did).
+            bool open = check.Tape is not null;
+            if (check.AfterRunTick(world, TimedCapture, line => GD.Print(line), last: world.Outcome != LevelOutcome.Playing) is { } saved)
+                RestoreInPlace(saved, InPlace.Check);
+            else if (!open && check.Tape is not null)
+            {
+                // The save is taken: from here the run goes on in a new physics space, as its restore will, after as many of the space's own steps
+                // (the restore's reset comes on its BeginLevel frame, which is a settle tick).
+                _collision!.ResetSpace();
+                _settleTicks = RestoreSettleTicks - 1;
+            }
+            return;
+        }
+        if (SaveEvery is not { } every || world.Outcome != LevelOutcome.Playing || world.Cutscene.Skipping) return;
+        if (_nextSaveAt < 0) _nextSaveAt = every;
+        if (world.Tick < _nextSaveAt) return;
+        _nextSaveAt = world.Tick + every;
+        // Through the bytes, as a file would be.
+        RestoreInPlace(Snapshot.Parse(TimedCapture().ToBytes()), InPlace.Every);
+    }
+
+    /// <summary>The world being played is taken over by <paramref name="snapshot"/> restored into a new one, over the same level, as a death's restore is.</summary>
+    private void RestoreInPlace(Snapshot snapshot, InPlace why)
+    {
+        var clock = Stopwatch.StartNew();
+        _replayIndex = 0;
+        var world = _levelWorld!;
+        StartRestored(world.Data, world.Options, _textures, _built, snapshot);
+        _inPlace = why;
+        _restoreMs = clock.Elapsed.TotalMilliseconds;   // the rest is BeginLevel's, on the next frame
+    }
+
+    /// <summary>One frame of the check's replay: the tape's ticks of that frame, then what the host does after ticks.</summary>
+    private void StepReplay(SaveCheck check)
+    {
+        var world = _levelWorld!;
+        check.ReplayFrame(world, _replayIndex);
+        // The run's camera followed her input's yaw and the recoil (RunPlaythrough, after Step): so does the replay's, for the run to go on from.
+        _camera.Orbit(world.PlayerBrain.Input.CameraYaw, _camera.Pitch, _camera.Distance);
+        if (_player is { AimKick: > 0 } p) _camera.Turn(0, -p.AimKick);
+        AfterTicks();
+        if (!check.AfterReplayTick(world, _replayIndex, TimedCapture, line => GD.Print(line)))
+        {
+            _replayIndex++;
+            return;
+        }
+        _replayIndex = 0;
+        Playthrough?.Rebind(world);
+    }
 
     /// <summary>The classes a sparring partner can be (the level's placed classes, loaded with their animations).</summary>
     public void SetClasses(IReadOnlyList<CombatClass> classes)
@@ -638,6 +711,7 @@ public partial class PlayMode : Node3D
         _console.Close();
         _modalShown = _deathShown = _wonRaised = false;
         _restoring = null;   // a restore must not outlive the world it was for
+        _inPlace = InPlace.None;
         DiedAt = null;
         _settleTicks = 0;
         StartCarry = null;
@@ -747,11 +821,36 @@ public partial class PlayMode : Node3D
     /// </summary>
     public Stopwatch? RestoreBenchClock { get; set; }
 
+    /// <summary>
+    /// <c>--saves</c> (Task 12, spec §8.5): the check rides along the run. At its save moments the world is captured and a window
+    /// runs taped; then the snapshot is restored in place (<see cref="StartRestored"/>, a new collision world over the same built
+    /// level) and the tape replays frame by frame, the harness waiting; then the harness goes on in the restored world.
+    /// </summary>
+    public SaveCheck? SaveCheck { get; set; }
+
+    /// <summary><c>--save-every</c> (spec §8.6): the world is captured and restored in place every this many ticks, with no replay; the harness goes on in it.</summary>
+    public int? SaveEvery { get; set; }
+
+    /// <summary>The restores <see cref="SaveEvery"/> made.</summary>
+    public int SaveEveryRestores { get; private set; }
+
+    /// <summary>What the check's captures and restores cost: milliseconds on the main thread, and the snapshots' sizes in bytes.</summary>
+    public (List<double> CaptureMs, List<int> Bytes, List<double> RestoreMs) SaveCosts { get; } = (new(), new(), new());
+
+    private enum InPlace { None, Check, Every }
+
+    // Why the restore under way is one (none: a game's restore, Main's); the replay's next frame; the next --save-every tick.
+    private InPlace _inPlace;
+    private int _replayIndex, _nextSaveAt = -1, _physicsFrame;
+    private double _restoreMs;
+    private int _soundWatch = -1;
+
     private bool BeginLevel()
     {
         if (_collision!.FindFloor(_startAt, 25, SpawnSearch) is null && ++_spawnTicks < SpawnTicks) return false;
         // Set first: a start that throws must not be retried every tick (the world refuses a second start).
         _started = true;
+        var beginClock = Stopwatch.StartNew();
         bool restored = false;
         try
         {
@@ -778,6 +877,16 @@ public partial class PlayMode : Node3D
             _lastContinue = _levelWorld.Flow.Continue;
             _player = _levelWorld.Player ?? throw new InvalidOperationException($"level {_levelWorld.Data.Number}: no player spawned");
         }
+        catch (SnapshotException e) when (_inPlace != InPlace.None)
+        {
+            // The check's own restore failed: that is the check failing, not a damaged file to pass over.
+            _player = null;
+            SaveCheck?.Abandon(_levelWorld, e.Message.Replace(' ', '_'), line => GD.Print(line));
+            GD.PushError($"saves: a restore in place failed at tick {_levelWorld?.Tick}: {e.Message}");
+            _inPlace = InPlace.None;
+            StartFailed?.Invoke(e.Message);
+            return false;
+        }
         catch (SnapshotException e)
         {
             // A damaged file or another version: Main goes on to the next in its order. Not a failure of the level.
@@ -796,6 +905,7 @@ public partial class PlayMode : Node3D
         }
         AddView(_player, _setup!.Character);
         SyncPieces();
+        if (restored) _collision!.ResetSpace();   // a space of its own, as saves-check's run has from its save on (GodotCollisionWorld.ResetSpace)
         if (restored)
         {
             // Everything shows as it was at once: a save with a modal up runs no tick, so nothing would make the other fighters' views until it closes.
@@ -813,6 +923,20 @@ public partial class PlayMode : Node3D
                        $"{_levelWorld.Scripts.Tasks.Count} tasks after main"
                      : "scripts off"));
         if (RestoreBenchClock is not null) BenchRestoreWork();
+        if (_inPlace != InPlace.None)
+        {
+            SaveCosts.RestoreMs.Add(_restoreMs + beginClock.Elapsed.TotalMilliseconds);
+            // The resync's starts are heard on the settle frame's read, at the restored tick; none of them again on the next (carried item 11).
+            _sound.Starts = new List<(int, string)>();
+            _soundWatch = _levelWorld.Tick;
+            if (_inPlace == InPlace.Every)
+            {
+                SaveEveryRestores++;
+                Playthrough?.Rebind(_levelWorld);   // the check's replay rebinds when it is done
+            }
+            _inPlace = InPlace.None;
+            return true;
+        }
         if (restored) Restored?.Invoke();
         return true;
     }
@@ -919,9 +1043,11 @@ public partial class PlayMode : Node3D
 
     public override void _PhysicsProcess(double delta)
     {
+        _physicsFrame++;
         if (_levelWorld is null || _world is null || _collision is null || Paused) return;
         if (!_started && !BeginLevel()) return;
         if (_player is null) return;
+        if (_levelWorld.Tape is { } tape) tape.Frame = _physicsFrame;
         if (_settleTicks > 0)
         {
             // What was sounding is cued (LevelWorld.ResyncSounds); the sound player reads it once, here, with the listener where she is. A modal may keep
@@ -937,6 +1063,11 @@ public partial class PlayMode : Node3D
         if (_deathFading)
         {
             StepDeathFade(delta);
+            return;
+        }
+        if (SaveCheck is { Replaying: true } replaying)
+        {
+            StepReplay(replaying);
             return;
         }
         if (_pendingDuel is { } duel)
@@ -1041,7 +1172,7 @@ public partial class PlayMode : Node3D
         foreach (var (tick, line) in ExecLines)
             if (tick == _levelWorld.Tick)
             {
-                var (ok, error) = _levelWorld.Scripts.Execute(line);
+                var (ok, error) = HarnessActions.On(_levelWorld).Console(line);   // taped: a check's replay does it again
                 GD.Print($"exec tick {tick}: {line}{(ok ? "" : $": {error}")}");
             }
         if (Playthrough is { } run && !RunPlaythrough(run, aimRay)) return;
@@ -1059,6 +1190,7 @@ public partial class PlayMode : Node3D
             if (scripted && ++_scriptTick == _script!.TotalTicks) ScriptFinished?.Invoke();
             return;
         }
+        var world0 = _levelWorld;
         _levelWorld.Step();
         // R-Recoil: a RecoilAffectsAiming weapon's shots raise her aim for good, as if the mouse had moved up.
         if (_player.AimKick > 0) _camera.Turn(0, -_player.AimKick);
@@ -1075,6 +1207,7 @@ public partial class PlayMode : Node3D
                 if (f.Brain is GunBrain gun) gun.HoldFire = false;
         }
         if (_script is not null && ++_scriptTick == _script.TotalTicks) ScriptFinished?.Invoke();
+        if (ReferenceEquals(_levelWorld, world0)) AfterSaveCheck();
     }
 
     /// <summary>
@@ -1181,6 +1314,24 @@ public partial class PlayMode : Node3D
             LevelWon?.Invoke();
         }
         if (Kind == PlayModeKind.Story && ReferenceEquals(world, _levelWorld)) Autosave(world);
+        if (_sound.Starts is { } starts && world.Tick > _soundWatch) ReportResync(starts, world);
+    }
+
+    /// <summary>
+    /// After an in-place restore's first ticks (carried item 11): what the sound player started on the restored tick (the resync: what was sounding
+    /// at the save) and on the ticks after, up to now. Two things would make a sound heard twice: a resync cue still in the world after the first
+    /// step (<c>stale</c>: its cues are stamped the tick before, and that step drops them), or a sound the player holds itself (a script slot, a
+    /// placed volume) started again (<c>again</c>). Both must be 0. A cued slot restarted on the next tick is the world's own cue, as in the run.
+    /// </summary>
+    private void ReportResync(List<(int Tick, string Name)> starts, LevelWorld world)
+    {
+        _sound.Starts = null;
+        var resync = starts.Where(s => s.Tick == _soundWatch).Select(s => s.Name).ToList();
+        var next = starts.Where(s => s.Tick > _soundWatch).Select(s => s.Name).ToList();
+        int again = next.Count(n => resync.Contains(n) && (n.StartsWith("script:", StringComparison.Ordinal) || n.StartsWith("placed:", StringComparison.Ordinal)));
+        int stale = world.Sound.Cues.Count(c => c.Tick < _soundWatch);
+        GD.Print($"saves sound tick={_soundWatch} to={world.Tick} resync={resync.Count} next={next.Count} again={again} stale={stale}" +
+                 (next.Count > 0 ? $" names={string.Join(",", next.Distinct())}" : ""));
     }
 
     /// <summary>Spec §5: the moments that are due and the first safe tick. The capture is here, on the main thread; the write is Main's, on a task (§8.8).</summary>
@@ -1578,7 +1729,7 @@ public partial class PlayMode : Node3D
         // R-OurSight: a lobbed shot (the SBG's ball) lands well below the barrel ray: the sight marks where it lands.
         if (barrel is { } b && _player.Weapon?.Class.Data.FiringModes is [{ ProjectileGravity: > 0 } mode, ..])
         {
-            var (hit, character) = _world.AimArc(b.Ray, mode.ProjectileSpeed, mode.ProjectileGravity, _player);
+            var (hit, character) = _world.AimArc(b.Ray, mode.ProjectileSpeed, mode.ProjectileGravity, _player, look: true);
             barrel = (b.Ray, hit, character);
         }
         _hud.Render(_player, barrel, _weaponAssets, _camera.View);
@@ -1603,7 +1754,7 @@ public partial class PlayMode : Node3D
         }
         else ray = player.Barrel();
         if (ray is not { } r) return null;
-        var (hit, character) = _world.Aim(r, player);
+        var (hit, character) = _world.Aim(r, player, look: true);   // a look: it poses nobody (the snapshot holds the spheres)
         return (r, hit, character);
     }
 

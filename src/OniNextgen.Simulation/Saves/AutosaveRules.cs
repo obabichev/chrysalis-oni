@@ -197,7 +197,8 @@ public static class SaveCoverage
         if (world.Neutrals.Partner is not null) yield return "neutral-talk";
         if (world.Ai.Ais.Any(a => a.Brain.State == AiState.Alarm)) yield return "alarm-run";
         if (world.Ai.Ais.Any(a => a.Brain.Search.Item is not null)) yield return "gun-run";
-        if (world.Ai.Ais.Any(a => a.Brain.Boss.Activity is { Length: > 0 })) yield return "boss-move";
+        // Activity names the last move begun and never goes back to "idle": a move under way is the row (found in Task 12, every AI counted).
+        if (world.Ai.Ais.Any(a => a.Brain.Boss.Moving)) yield return "boss-move";
         if (world.Doors.All.Any(d => d.Phase is DoorPhase.Opening or DoorPhase.Closing)) yield return "door-moving";
         if (world.Scripts.Tasks.Any(t => t.State == ScriptTaskState.Stalled)) yield return "stalled-task";
         if (world.Modal is not null) yield return "modal";

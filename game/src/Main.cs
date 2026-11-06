@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -71,6 +72,9 @@ public partial class Main : Node3D
     // The story game's snapshot files (null: no slot, or the slots are in memory only); what is left to try of the order running now, the file being tried, the level
     // whose start comes after the last; the carry record and message for the next level's start (spec §6.1).
     private SnapshotFiles? _files;
+
+    /// <summary>The snapshot folder of the last slot played (the menu steps <c>damage</c> and <c>expect autosave</c> reach it from the main menu too).</summary>
+    private string? _lastSnapshotFolder;
     private readonly Queue<SnapshotEntry> _restoreTries = new();
     private SnapshotEntry? _restoreTry;
     private int _restoreLevel;
@@ -127,6 +131,9 @@ public partial class Main : Node3D
     private bool _argsApplied;
     // --playthrough: parsed with its level; it drives every level Play loads until it ends.
     private Playthrough? _playthrough;
+
+    /// <summary>Levels loaded in this run (the menu step <c>expect loads</c>: a restore within the level loads nothing).</summary>
+    private int _levelLoads;
     private string? _playthroughLine;
     private IReadOnlyList<string> _playthroughFailures = Array.Empty<string>();
     private int _playthroughCountdown = -1;
@@ -218,7 +225,11 @@ public partial class Main : Node3D
         _play.DeathFaded += () => Callable.From(OnDeathFaded).CallDeferred();
         _play.Autosaved += OnAutosaved;
         _play.Restored += OnRestored;
-        _play.RestoreFailed += failure => Callable.From(() => OnRestoreFailed(failure)).CallDeferred();
+        _play.RestoreFailed += failure =>
+        {
+            (string why, bool other) = (failure.Message, failure is SnapshotVersionException);
+            Callable.From(() => OnRestoreFailed(why, other)).CallDeferred();
+        };
         _play.DeathChosen += retry => _ = LoadLevelAsync(_levelNumber, play: true, retry ? ActiveCheckpoints.Latest(_levelNumber) ?? 0 : 0);
         _play.DeathQuitChosen += () => Callable.From(() => QuitToMainMenu()).CallDeferred();
         _play.PauseRequested += OpenPauseMenu;
@@ -499,6 +510,7 @@ public partial class Main : Node3D
         if (_data is not { } data || _loading.Visible) return;
         _picker.Hide();
         StopPlay();
+        _levelLoads++;
         _loading.Begin(Strings.Format("loading.level", number));
         var clock = Stopwatch.StartNew();
         LevelData? levelData = null;
@@ -664,6 +676,8 @@ public partial class Main : Node3D
     /// <param name="snapshot">Restored into the new world instead of starting the level (<see cref="PlayMode.StartRestored"/>).</param>
     private void StartPlay(LevelData data, int savePoint, Snapshot? snapshot = null)
     {
+        // A new level (a win, a reload) ends any window the check had open in the world left behind: it cannot be replayed.
+        _play.SaveCheck?.Abandon(_play.Level, null, line => GD.Print(line));
         // The per-run flags belong to the level --level names, the first time it starts (not to a level reached by win,
         // a retry or the picker).
         bool fromArgs = !_argsApplied && _args.Level == data.Number;
@@ -767,6 +781,25 @@ public partial class Main : Node3D
             _play.StartRange(range, weapon, _args.PartnerWeapon, _args.Partners, _args.RangeAiCombat);
         }
         _play.Playthrough = _playthrough;
+        if (fromArgs)
+        {
+            // Task 12: saves-check's run (--saves: the check rides along the sweep, and she accepts a neutral's talk), --save-every.
+            _play.SaveCheck = _args.Saves is not null || _args.SavesCheck ? new SaveCheck(_args.SavesSeed, _args.SavesWindow) : null;
+            // Developer's aids: ONI_SAVES_DUMP=DIR keeps both snapshots of a window that parted, to compare in a test (the deep compare says
+            // where); ONI_SAVES_TRACE_TICK=T keeps both worlds after tick T too.
+            if (_play.SaveCheck is { } traced && int.TryParse(System.Environment.GetEnvironmentVariable("ONI_SAVES_TRACE_TICK"), out int traceTick))
+                traced.TraceTick = traceTick;
+            if (_play.SaveCheck is { } check && System.Environment.GetEnvironmentVariable("ONI_SAVES_DUMP") is { Length: > 0 } dump)
+                check.Mismatched = (window, run, replay) =>
+                {
+                    Directory.CreateDirectory(dump);
+                    string name = $"level{data.Number}-{(data.Edition == DataEdition.AnniversaryEdition ? "ae" : "vanilla")}-s{_args.Saves}-{window}";
+                    File.WriteAllBytes(Path.Combine(dump, name + "-run.snap"), run);
+                    File.WriteAllBytes(Path.Combine(dump, name + "-replay.snap"), replay);
+                };
+            _play.SaveEvery = _args.SaveEvery;
+            if (_playthrough is not null && _args.Saves is not null) _playthrough.AcceptTalks = true;
+        }
         _play.ScriptedLook = fromArgs && _args.Look is [var lookX, var lookY] ? new Vector2(lookX, lookY) : null;
         _play.ExecLines = fromArgs ? _args.Exec : Array.Empty<(int, string)>();
         _play.KeepConsolesOnly = _args.KeepConsolesOnly;
@@ -877,6 +910,7 @@ public partial class Main : Node3D
         _slotStore.Changed += WriteSlot;
         DropFiles();
         _files = _slotFiles is null ? null : new SnapshotFiles(_slotFiles.SnapshotFolder(number), m => GD.PushWarning(m));
+        _lastSnapshotFolder = _files?.Folder;
         _files?.CleanUp();
     }
 
@@ -1008,15 +1042,18 @@ public partial class Main : Node3D
         UpdatePlayFocus();
     }
 
-    /// <summary>The world refused the file (<see cref="PlayMode.RestoreFailed"/>): as any other damaged file, or spec §6.1.</summary>
-    private void OnRestoreFailed(SnapshotException failure)
+    /// <summary>
+    /// The world refused the file (<see cref="PlayMode.RestoreFailed"/>): as any other damaged file, or spec §6.1. It takes the message, not the
+    /// exception: the warning prints its stack, and the checks fail a log line naming an exception type (found by Task 12's chapter-damaged run).
+    /// </summary>
+    private void OnRestoreFailed(string why, bool otherVersion)
     {
-        if (failure is SnapshotVersionException && _restoreTry is { } entry)
+        if (otherVersion && _restoreTry is { } entry)
         {
-            OlderVersion(entry, failure.Message);
+            OlderVersion(entry, why);
             return;
         }
-        GD.PushWarning($"{_restoreTry?.Path ?? "a snapshot"}: damaged, kept on disk: {failure.Message}");
+        GD.PushWarning($"{_restoreTry?.Path ?? "a snapshot"}: damaged, kept on disk: {why}");
         NextRestore();
     }
 
@@ -1130,7 +1167,14 @@ public partial class Main : Node3D
             // The harness's run: its line and what a stall found; the check script judges them (exit 0).
             foreach (var detail in driver.Details) GD.Print($"levels detail {detail}");
             if (driver is { Sweep: { } sweep, World: { } swept })
-                foreach (var line in sweep.Lines(swept, driver)) GD.Print(line);
+                foreach (var line in sweep.Lines(swept, driver))
+                {
+                    GD.Print(line);
+                    // saves-check runs the later save points the sweep names, under the check's own name.
+                    if (_args.Saves is not null && line.StartsWith("fights saves ", StringComparison.Ordinal)) GD.Print("saves points " + line["fights saves ".Length..]);
+                }
+            if (_play.SaveCheck is { } check) PrintSaveCheck(check, driver.DataSet, driver.Level, driver.StartPoint, driver.Ticks, driver.Errors);
+            if (_args.SaveEvery is { } every) GD.Print($"saves every {every}: restores={_play.SaveEveryRestores}");
             _playthroughFailures = run.Failed ? new[] { run.Status } : Array.Empty<string>();
             _playthroughLine = driver.Line;
             _playthroughCountdown = DisplayServer.GetName() == "headless" ? 1 : _args.SettleFrames;
@@ -1152,7 +1196,22 @@ public partial class Main : Node3D
         }
         _playthroughLine = run.Line;
         foreach (var skip in run.Skips) GD.Print($"playthrough skip {skip}");
+        // saves-check's scenes: the check rode a playthrough (--saves-check).
+        if (_play.SaveCheck is { } scene) PrintSaveCheck(scene, run.DataSet, run.FirstLevel, _args.FromSave ?? 0, run.Ticks, run.Errors);
         _playthroughCountdown = DisplayServer.GetName() == "headless" ? 1 : _args.SettleFrames;
+    }
+
+    /// <summary>The check's lines (Task 12): what was live at its save moments, what capture and restore cost, and the run's totals.</summary>
+    private void PrintSaveCheck(SaveCheck check, string set, int level, int start, int ticks, int errors)
+    {
+        foreach (var line in check.CoverLines(set, level, start)) GD.Print(line);
+        var (capture, bytes, restore) = _play.SaveCosts;
+        static double Median(List<double> values) => values.Count == 0 ? 0 : values.Order().ElementAt(values.Count / 2);
+        GD.Print(string.Create(CultureInfo.InvariantCulture,
+            $"saves frame {set} {level} start={start} capturemed={Median(capture):0.0} capturemax={(capture.Count == 0 ? 0 : capture.Max()):0.0} " +
+            $"capturelater={(capture.Count < 2 ? 0 : capture.Skip(1).Max()):0.0} " +   // the first capture of a run pays for warming up
+            $"maxkb={(bytes.Count == 0 ? 0 : bytes.Max() / 1024)} restoremed={Median(restore):0} restoremax={(restore.Count == 0 ? 0 : restore.Max()):0} captures={capture.Count} restores={restore.Count}"));
+        GD.Print($"saves run {set} {level} start={start}: windows={check.Windows} ticks={ticks} mismatches={check.Mismatches} errors={errors} replayed={check.ReplayedTicks}");
     }
 
     /// <summary>Prints the playthrough line (with the FPS when windowed) and its failures, and quits: 0 passed, 9 failed.</summary>
@@ -1175,6 +1234,9 @@ public partial class Main : Node3D
         if (!_play.Active || _data is null) return;
         int? next = LevelOrder.Next(_levelNumber);
         GD.Print($"level {_levelNumber} won at tick {_play.Level?.Tick ?? 0}; next: {(next is { } n ? $"level {n}" : "none")}");
+        // The fight sweep (and saves-check, which rides it) ends with its level: loading the next one would still be under way when the run
+        // quits, and two of saves-check's 131 runs crashed on quitting so (Task 12).
+        if (_playthrough?.Driver is { Sweep: not null }) return;
         if (next is null && _playthrough?.Driver is not null)
         {
             // The harness drove the last level to its end: the game is over (from the menus, the main menu would follow).
@@ -2024,7 +2086,51 @@ public partial class Main : Node3D
                 _files?.Flush();
                 var rolling = _files?.Rolling() ?? Array.Empty<SnapshotEntry>();
                 int rank = _lastRestored is { Kind: SnapshotKind.Rolling } restored ? rolling.ToList().FindIndex(e => e.Path == restored.Path) + 1 : 0;
+                if (expected.Rank == 0)
+                    return Expect(_lastRestored is { Kind: SnapshotKind.LevelStart }, _lastRestored is null ? "nothing was restored" : $"the last restore was {Path.GetFileName(_lastRestored.Path)}");
                 return Expect(rank == expected.Rank, _lastRestored is null ? "nothing was restored" : $"the last restore was {Path.GetFileName(_lastRestored.Path)}, rolling save {rank} of {rolling.Count}");
+            }
+            case DamageStep damage:
+            {
+                _files?.Flush();
+                if (FileOf(damage.Kind, damage.Number) is not { } entry) return (false, $"no such save: {DescribeFile(damage.Kind, damage.Number)}");
+                SnapshotDamages.Apply(entry.Path, damage.How);
+                GD.Print($"menu run: {Path.GetFileName(entry.Path)} damaged ({damage.How})");
+                return (true, null);
+            }
+            case DamageSlotStep damage:
+            {
+                _ = Slots;
+                if (_slotFiles is null) return (false, "no save root");
+                File.WriteAllText(_slotFiles.PathOf(damage.Slot), "{ not a slot");
+                return (true, null);
+            }
+            case ExpectEnabledStep expected:
+            {
+                var found = _menu.Navigator.Top?.Find(expected.ItemId);
+                return Expect(found is not null && found.Enabled == expected.Enabled,
+                    found is null ? $"no item '{expected.ItemId}' on {MenuRunScreen()}" : $"'{expected.ItemId}' is {(found.Enabled ? "enabled" : "disabled")} on {MenuRunScreen()}");
+            }
+            case ExpectHealthStep expected:
+            {
+                int? has = expected.Hypos ? _play.Player?.Inventory.Hypos : _play.Player?.Health;
+                return Expect(has == expected.Health, $"she has {(has?.ToString() ?? "nothing: no player")} {(expected.Hypos ? "hypos" : "health")}");
+            }
+            case ExpectFileStep expected:
+            {
+                _files?.Flush();
+                var entry = FileOf(expected.Kind, expected.Number);
+                var condition = entry is null ? (SnapshotCondition?)null : SnapshotFiles.Examine(entry.Path);
+                return Expect(condition == expected.Condition, $"{DescribeFile(expected.Kind, expected.Number)} is {(condition?.ToString() ?? "not on disk")}");
+            }
+            case ExpectLoadsStep expected:
+                return Expect(_levelLoads == expected.Loads, $"{_levelLoads} level loads");
+            case ExpectSavesStep expected:
+            {
+                _files?.Flush();
+                _ = Slots;
+                int files = _slotFiles is { } slotFiles ? new SnapshotFiles(slotFiles.SnapshotFolder(expected.Slot), _ => { }).List().Count : -1;
+                return Expect(files == expected.Files, $"slot {expected.Slot} holds {files} saves");
             }
             case ExpectAliveStep:
                 return Expect(_play.Player is { Alive: true } && _play.Level is { Outcome: LevelOutcome.Playing },
@@ -2041,6 +2147,26 @@ public partial class Main : Node3D
                 return (false, $"unknown step {step}");
         }
     }
+
+    /// <summary>The story game's K-th newest rolling autosave, level K's first, or the suspend save (the menu steps <c>damage</c> and <c>expect autosave</c>).</summary>
+    private SnapshotEntry? FileOf(SnapshotKind kind, int number)
+    {
+        var files = _files ?? (_lastSnapshotFolder is { } folder ? new SnapshotFiles(folder, _ => { }) : null);
+        var all = files?.List() ?? Array.Empty<SnapshotEntry>();
+        return kind switch
+        {
+            SnapshotKind.Rolling => all.Where(e => e.Kind == SnapshotKind.Rolling).ElementAtOrDefault(number - 1),
+            SnapshotKind.LevelStart => all.FirstOrDefault(e => e.Kind == SnapshotKind.LevelStart && Path.GetFileName(e.Path) == $"level-{number:00}.snap"),
+            _ => all.FirstOrDefault(e => e.Kind == SnapshotKind.Suspend),
+        };
+    }
+
+    private static string DescribeFile(SnapshotKind kind, int number) => kind switch
+    {
+        SnapshotKind.Rolling => $"rolling autosave {number} (newest first)",
+        SnapshotKind.LevelStart => $"level {number}'s first autosave",
+        _ => "the suspend save",
+    };
 
     /// <summary>An expectation: met, or not yet (the next frame looks again), or failed after <see cref="MenuExpectFrames"/> frames.</summary>
     private (bool Done, string? Failure) Expect(bool met, string otherwise) =>
@@ -2258,7 +2384,8 @@ public partial class Main : Node3D
         // Real time, not game time: with --fixed-fps a slow load would otherwise use up the budget in a few seconds.
         double timeout = BatchTimeoutSeconds + (_args.ScriptCheck ?? 0)
                          + (_args.Playthrough is null && _args.MenuInput is null && _args.Drive is null && _args.Fights is null ? 0 : PlaythroughTimeoutSeconds)
-                         + (_args.Fights is null ? 0 : FightsTimeoutSeconds);
+                         + (_args.Fights is null ? 0 : FightsTimeoutSeconds)
+                         + (_args.Saves is null && _args.SaveEvery is null ? 0 : FightsTimeoutSeconds);   // the check's windows run twice
         if (_args.Batch && _batchClock.Elapsed.TotalSeconds > timeout)
         {
             GD.PushError($"batch run did not finish within {timeout} s");

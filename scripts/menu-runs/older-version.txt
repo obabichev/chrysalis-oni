@@ -1,0 +1,61 @@
+# Saves of another format version (spec §6.1; mid-level saves Task 12, carried item 6): our own step file for scripts/menu-check.sh.
+# In play, a death whose newest autosave is of another version starts the level with its carry record (health and hypos come
+# back) and says so once she stands there; OK closes the notice and Play goes on. With the carry record spoiled too, the notice
+# says nothing came back. A spoiled carry record beside a good snapshot costs nothing: the snapshot restores. From the main
+# menu, Continue on a suspend save of another version asks first: No goes back to the main menu, Yes starts with what she carried.
+choose new_game
+choose slot0
+choose normal
+wait 1560
+expect autosaves 1
+console chr_set_health 0 77
+console chr_givepowerup 0 hypo 2
+console save_game 1
+wait autosave
+expect autosaves 2
+damage autosave 1 older
+expect autosave 1 older
+console chr_set_health 0 0
+wait 530
+expect screen confirm-delete           # the notice, once she stands in the level
+expect health 77
+expect hypos 2
+choose ok
+expect playing
+expect autosave 1 older                # kept on disk
+wait 1500                              # the level's opening again
+console save_game 1
+wait autosave
+damage autosave 1 older
+damage autosave 1 carry
+console chr_set_health 0 0
+wait 530
+expect screen confirm-delete           # nothing came back, and it says so
+choose ok
+expect playing
+wait 1500
+console save_game 1
+wait autosave
+damage autosave 1 carry
+console chr_set_health 0 0
+wait 530
+expect alive
+expect restored 1                      # the snapshot needs no carry record
+console chr_set_health 0 55
+wait 30
+pause
+choose quit
+choose yes
+expect suspend 1 yes
+damage suspend older
+restart
+choose continue
+expect screen confirm-delete           # asked first, from the main menu
+choose no
+expect screen main
+choose continue
+expect screen confirm-delete
+choose yes
+expect health 55
+wait 60
+expect alive

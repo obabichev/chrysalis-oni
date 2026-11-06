@@ -1,0 +1,55 @@
+# A slot's saves on disk (mid-level saves Task 12, carried item 12): our own step file for scripts/menu-check.sh. New Game over a
+# used slot removes that slot's saves and no other's; over a damaged slot its saves are set aside (not in the slot's folder any
+# more, not deleted); Delete takes a slot's saves and leaves the other's.
+choose new_game
+choose slot0
+choose normal
+wait 1560
+expect autosaves 1
+pause
+choose quit
+choose yes
+expect saves 1 3                       # its start (rolling), the level's first, the suspend save
+choose new_game
+choose slot1
+choose easy
+wait 1560
+expect autosaves 1
+pause
+choose quit
+choose yes
+expect saves 2 3
+choose new_game
+choose slot0
+choose yes                             # over the used slot
+choose hard
+wait 60
+expect saves 1 0
+expect saves 2 3
+wait 1500
+expect autosaves 1
+pause
+choose quit
+choose yes
+expect saves 1 3
+damage slot 2
+restart
+expect slot 2 damaged
+choose new_game
+choose slot1
+choose yes                             # over the damaged slot
+choose normal
+wait 60
+expect saves 2 0                       # set aside, not in the slot's folder
+expect saves 1 3
+wait 1500
+expect autosaves 1
+pause
+choose quit
+choose yes
+expect saves 2 3
+choose load
+choose delete1
+choose yes
+expect saves 1 0                       # only that slot's
+expect saves 2 3

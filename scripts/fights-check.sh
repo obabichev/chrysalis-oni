@@ -14,7 +14,8 @@
 # prove nothing on a loaded machine).
 # Pass: exit 0. FIGHTS_HEADLESS=1 runs headless; otherwise windowed (no FPS judgement). FIGHTS_LEVELS="3 8",
 # FIGHTS_SETS="VANILLA" narrow the runs; FIGHTS_JOBS (default 4) runs that many at once; FIGHTS_OUT=DIR keeps every log.
-# FIGHTS_STAND=0 skips the second pass. A run that Godot aborts (exit 134) is retried once, and says so. Works with macOS's bash 3.2.
+# FIGHTS_STAND=0 skips the second pass. FIGHTS_SAVE_EVERY=N captures and restores the world in place every N ticks
+# (--save-every; mid-level saves spec §8.6). A run that Godot aborts (exit 134) is retried once, and says so. Works with macOS's bash 3.2.
 set -euo pipefail
 GODOT="${GODOT:-$(command -v godot-mono || echo /Applications/Godot_mono.app/Contents/MacOS/Godot)}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -24,6 +25,7 @@ if [ "${1:-}" = "--one" ]; then
   set_name="$2" level="$3" point="$4" stop="${5:-}" dir="$FIGHTS_RUN_DIR"
   var="ONI_DATA_$set_name"
   folder="${!var}"
+  every=(); [ -n "${FIGHTS_SAVE_EVERY:-}" ] && every=(--save-every="$FIGHTS_SAVE_EVERY")
   display=()
   [ "${FIGHTS_HEADLESS:-0}" = "1" ] && display=(--headless)
   stand=()
@@ -36,7 +38,7 @@ if [ "${1:-}" = "--one" ]; then
   for try in 1 2; do
     code=0
     ONI_DATA="$folder" "$GODOT" ${display[@]+"${display[@]}"} --fixed-fps 60 --path "$root/game" -- --level="$level" \
-      --fights="$point" ${stand[@]+"${stand[@]}"} --no-intro > "$log" 2>&1 || code=$?
+      --fights="$point" ${stand[@]+"${stand[@]}"} ${every[@]+"${every[@]}"} --no-intro > "$log" 2>&1 || code=$?
     if [ "$code" -eq 134 ] && [ "$try" = 1 ]; then
       echo "aborted (exit 134), retried once" > "$dir/$name.note"
       continue

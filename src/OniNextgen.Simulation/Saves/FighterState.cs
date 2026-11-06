@@ -125,6 +125,17 @@ public sealed partial class Fighter
         VisitBrain(v);
     }
 
+    /// <summary>
+    /// The bone spheres as <see cref="HitSpheres"/> gives them, for a host's look (the crosshair): when they are not posed this tick they are posed
+    /// into <paramref name="scratch"/>, and the fighter's own stay as they were. The snapshot holds them, so a look must not pose them (Task 12).
+    /// </summary>
+    internal ReadOnlySpan<Sphere> LookSpheres(Span<Sphere> scratch)
+    {
+        if (_spheresPosed) return _spheres;
+        Shape.Spheres(Controller, scratch);
+        return scratch;
+    }
+
     partial void VisitWeaponAndHits(IStateVisitor v);
 
     /// <summary>The weapon is inline: it lives in its one holder. The hit and shot records are shared with the lists of the world, and come back as copies.</summary>

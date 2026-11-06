@@ -72,8 +72,13 @@ public static partial class StateVisit
     public static T? OptEnum<T>(this IScriptStateVisitor v, T? value) where T : struct, Enum => v.Bool(value.HasValue) ? v.Enum(value.GetValueOrDefault()) : null;
 
     /// <summary>A nullable object through its codec. In the reader the codec gets null and makes it.</summary>
-    public static T? Ref<T>(this IStateVisitor v, T? value, Func<IStateVisitor, T?, T> item) where T : class =>
-        v.Bool(value is not null) ? item(v, v.Loading ? default : value) : null;
+    public static T? Ref<T>(this IStateVisitor v, T? value, Func<IStateVisitor, T?, T> item) where T : class
+    {
+        if (!v.Bool(value is not null)) return null;
+        var made = item(v, v.Loading ? default : value);
+        // Writing and hashing hand back the object itself: a record's codec makes an equal copy, and a capture must not swap what the world holds (Task 12).
+        return v.Loading ? made : value;
+    }
 
     /// <summary>A list in its order: the reader clears it and adds. The item codec gets <c>default</c> in the reader.</summary>
     public static void List<T>(this IStateVisitor v, List<T> list, Func<IStateVisitor, T, T> item)

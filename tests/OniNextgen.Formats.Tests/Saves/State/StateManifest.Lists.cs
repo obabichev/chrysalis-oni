@@ -28,6 +28,7 @@ internal static partial class StateManifest
     private static void Core()
     {
         Ignore("wiring the constructors make", "FightWatch.world");
+        Ignore("the check's tape: only a check sets it, and no save holds it", "LevelWorld.Tape");
         foreach (var t in new[]
                  {
                      typeof(LevelData), typeof(LevelWorldOptions), typeof(CombatSettings), typeof(FighterSetup), typeof(MovementSet), typeof(MoveAnimation),

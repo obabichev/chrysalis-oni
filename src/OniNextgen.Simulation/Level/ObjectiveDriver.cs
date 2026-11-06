@@ -83,25 +83,29 @@ public sealed class ObjectiveDriver
     private Phase _phase;
     private int _startTick, _gap, _idle, _busy, _pendingTicks, _nextStart;
     private Pending _pending;
-    private ConsoleState? _console;
-    private TriggerVolumeState? _volume;
+    // The harness's references are ids, so a restored world (a new one) keeps them (Task 12): consoles and volumes by their
+    // place in the level's list (a console id may name several), fighters and items by Id.
+    private int _console = -1, _volume = -1;
     // Where she stood before she was moved into a volume with an exit function (she goes back there to leave it).
     private Vector3 _before;
     private bool _leaving;
-    private readonly Dictionary<Fighter, int> _firstSeen = new();
-    private readonly HashSet<Fighter> _spent = new();
+    private readonly Dictionary<int, int> _firstSeen = new();
+    private readonly HashSet<int> _spent = new();
     private readonly HashSet<string> _visited = new(StringComparer.Ordinal);
     // A volume's visits: how many, and the progress count when she was last there (she goes back after progress).
     private readonly Dictionary<string, (int Count, int Progress)> _visits = new(StringComparer.Ordinal);
     private readonly HashSet<string> _seenNames = new(StringComparer.Ordinal);
     private int _progress;
-    private WorldItem? _item;
+    private int _item = -1;
     // The functions started last (tick, name), and the start of the current span without her input with those before it.
     private readonly Queue<(int Tick, string Name)> _recent = new();
     private int _inputOffSince = -1;
     private string _inputOffAfter = "";
-    private readonly Dictionary<ConsoleState, int> _consoleTries = new();
-    private readonly HashSet<WorldItem> _triedItems = new();
+    private readonly Dictionary<int, int> _consoleTries = new();
+    private readonly HashSet<int> _triedItems = new();
+    // Script errors and stubs of the worlds before a restore (Rebind): a restored world's log starts again.
+    private int _errorsBefore, _knownBefore;
+    private readonly SortedSet<string> _stubsBefore = new(StringComparer.Ordinal);
     private readonly HashSet<string> _fellInto = new(StringComparer.Ordinal);
     private readonly SortedSet<string> _avoided = new(StringComparer.Ordinal), _unenterable = new(StringComparer.Ordinal), _unlandable = new(StringComparer.Ordinal),
         _noRoute = new(StringComparer.Ordinal), _unhurt = new(StringComparer.Ordinal);
@@ -215,13 +219,14 @@ public sealed class ObjectiveDriver
         }
         if (_phase == Phase.Won) return null;
         if (world.Player is not { } her) return Stop(world, "no player");
-        her.Invincible = Sweep is not { Standing: true };
-        if (Sweep is { Standing: false }) her.Unstoppable = true;
+        var hands = HarnessActions.On(world);
+        hands.Invincible(her, Sweep is not { Standing: true });
+        if (Sweep is { Standing: false }) hands.Unstoppable(her, true);
         if (Sweep is { StandOver: true }) return Stop(world, "the stand ended");
         foreach (var f in world.Combat.Fighters)
-            if (f != her && !_firstSeen.ContainsKey(f))
+            if (f != her && !_firstSeen.ContainsKey(f.Id))
             {
-                _firstSeen[f] = world.Tick;
+                _firstSeen[f.Id] = world.Tick;
                 _seenNames.Add(world.NameOf(f));
             }
         switch (world.Outcome)
@@ -248,7 +253,7 @@ public sealed class ObjectiveDriver
         if (_pending != Pending.None) return Continue(world, her, idle);
         if (world.Cutscene.CanSkip)
         {
-            world.Cutscene.RequestSkip();
+            hands.Skip();
             int budget = SkipTicks;
             world.RunSkip(() => budget-- > 0);
             if (world.Cutscene.Skipping)
@@ -274,6 +279,7 @@ public sealed class ObjectiveDriver
             return idle;
         }
         _busy = 0;
+        if (AcceptTalks && Talk(world, her, idle) is { } talk) return talk;
         if (Sweep is { Stopping: true } sweep)
         {
             _idle = 0;
@@ -316,6 +322,58 @@ public sealed class ObjectiveDriver
         Sweep?.Attach(world, _graph);
     }
 
+    /// <summary>
+    /// A restored world (Task 12: saves-check's restores, <c>--save-every</c>) takes the place of the one being played: the run
+    /// goes on in it as if nothing happened. Unlike a new level, nothing starts again; the script errors and stubs of the
+    /// world it leaves are kept (a restored world's log starts again, with its load's diagnostics).
+    /// </summary>
+    public void Rebind(LevelWorld world)
+    {
+        if (_world is { } old && !ReferenceEquals(old, world))
+        {
+            _errorsBefore += old.Log.Errors - world.Log.Errors;
+            _knownBefore += KnownCount(old) - KnownCount(world);
+            _stubsBefore.UnionWith(old.Log.StubsUsed.Keys);
+        }
+        _world = world;
+        world.Scripts.FunctionEntered += name =>
+        {
+            if (!ReferenceEquals(_world, world)) return;
+            _recent.Enqueue((world.Tick, name));
+            while (_recent.Count > RecentFunctions) _recent.Dequeue();
+        };
+        Sweep?.Rebind(world);
+    }
+
+    /// <summary>
+    /// saves-check only (<c>--saves</c>): she accepts a neutral's conversation, as a player would with the use key, so one is live
+    /// at a save on a real level. Off for every other run: the harness's runs stay as they were.
+    /// </summary>
+    public bool AcceptTalks { get; init; }
+
+    /// <summary>How long she waits for a neutral that comes to talk before she goes on without it (ticks).</summary>
+    public const int TalkWaitTicks = 600;
+
+    private int _talkWaited;
+    private string? _talkPartner;
+
+    /// <summary>
+    /// A neutral comes to talk: she waits for it (at most <see cref="TalkWaitTicks"/> per neutral), faces it once it is near and presses the use
+    /// key; while the talk runs she waits. Null: no talk to wait for.
+    /// </summary>
+    private PlayerInput? Talk(LevelWorld world, Fighter her, PlayerInput idle)
+    {
+        if (world.Neutrals.Talking) return idle;
+        if (world.Neutrals.Partner is not { Fighter: { Alive: true } neutral } partner) return null;
+        if (partner.Name != _talkPartner) (_talkPartner, _talkWaited) = (partner.Name, 0);
+        if (++_talkWaited > TalkWaitTicks) return null;
+        var d = neutral.Position - her.Position;
+        if (d.LengthSquared() > NeutralTalk.ManualRange * NeutralTalk.ManualRange) return idle;
+        float facing = MathF.Atan2(d.X, d.Z);
+        if (MathF.Abs(Consoles.Wrap(facing - her.Facing)) > NeutralTalk.ManualAngle / 2) HarnessActions.On(world).Face(her, facing);
+        return world.Tick % 4 < 2 ? idle with { Use = true } : idle;
+    }
+
     /// <summary>How far the report looks for the scripted AIs near her (units).</summary>
     public const float NearbyDistance = 200;
 
@@ -352,15 +410,13 @@ public sealed class ObjectiveDriver
             // She shoots from where she stands (moving her next to it got her knocked off roofs into deadly falls).
             var to = victim.Fighter.Position - her.Position;
             bool shielded = victim.Fighter.Inventory.Shields > 0;
-            var shot = new ShotDamage(her, "harness", victim.Fighter.Health + 1, 0, 0, ParticleDamageType.Normal,
-                to.LengthSquared() > 1e-6f ? Vector3.Normalize(to) : Vector3.UnitZ, FromWeapon: true);
-            victim.Fighter.TakeShot(shot);
+            HarnessActions.On(world).Shot(victim.Fighter, victim.Fighter.Health + 1, to.LengthSquared() > 1e-6f ? Vector3.Normalize(to) : Vector3.UnitZ);
             Activity = $"kill {victim.Name}";
             if (victim.Fighter.Alive && (shielded || WornDown(victim.Fighter))) _progress++;   // a shield: she keeps shooting
             else if (victim.Fighter.Alive)
             {
                 // Unkillable (left at 1 health, its defeated function ran), invincible or weapon-immune: she leaves it be.
-                _spent.Add(victim.Fighter);
+                _spent.Add(victim.Fighter.Id);
                 if (victim.Fighter.Invincible || victim.Fighter.WeaponImmune) _unhurt.Add(victim.Name);
             }
             else
@@ -371,28 +427,32 @@ public sealed class ObjectiveDriver
             Acted();
             return true;
         }
-        if (Pick(world, her, world.Combat.Items.Where(i => i is { Gone: false, PowerUp: PowerUpKind.Lsi } && !_triedItems.Contains(i)),
+        var hands = HarnessActions.On(world);
+        if (Pick(world, her, world.Combat.Items.Where(i => i is { Gone: false, PowerUp: PowerUpKind.Lsi } && !_triedItems.Contains(i.Id)),
                 i => i.Position, i => $"item {i}") is { } item)
         {
             // The LSI (the one item the story asks for): she stands on it and presses the pickup key.
-            _triedItems.Add(item);
+            _triedItems.Add(item.Id);
             Activity = $"pick up {item}";
-            her.Controller.Teleport(item.Position + Vector3.UnitY);
-            her.Moved();
-            (_pending, _item, _pendingTicks) = (Pending.Item, item, 0);
+            hands.Teleport(her, item.Position + Vector3.UnitY);
+            hands.Moved(her);
+            (_pending, _item, _pendingTicks) = (Pending.Item, item.Id, 0);
             Acted();
             return true;
         }
-        if (Pick(world, her, world.Consoles.All.Where(c => c.Ready && !c.IsAlarm && _consoleTries.GetValueOrDefault(c) < ConsoleTries && !Deferred(c)), c => c.Console.Marker, c => $"console {c.Id}")
-            is { } console)
+        var consoles = world.Consoles.All;
+        if (PickIndex(world, her, Enumerable.Range(0, consoles.Count).Where(i => consoles[i] is { Ready: true, IsAlarm: false } c && _consoleTries.GetValueOrDefault(i) < ConsoleTries && !Deferred(c)),
+                i => consoles[i].Console.Marker, i => $"console {consoles[i].Id}")
+            is { } index)
         {
-            _consoleTries[console] = _consoleTries.GetValueOrDefault(console) + 1;
+            var console = consoles[index];
+            _consoleTries[index] = _consoleTries.GetValueOrDefault(index) + 1;
             Activity = $"console {console.Id}";
             float facing = console.Console.MarkerFacing;
-            her.Controller.Teleport(console.Console.Marker - new Vector3(MathF.Sin(facing), 0, MathF.Cos(facing)) * Playthrough.ConsoleDistance);
-            her.Controller.SetFacing(facing);
-            her.Moved();
-            (_pending, _console, _pendingTicks) = (Pending.Console, console, 0);
+            hands.Teleport(her, console.Console.Marker - new Vector3(MathF.Sin(facing), 0, MathF.Cos(facing)) * Playthrough.ConsoleDistance);
+            hands.Face(her, facing);
+            hands.Moved(her);
+            (_pending, _console, _pendingTicks) = (Pending.Console, index, 0);
             Acted();
             return true;
         }
@@ -416,9 +476,9 @@ public sealed class ObjectiveDriver
             _visited.Add(Key(volume));
             Activity = $"volume {volume.Name}";
             (_before, _leaving) = (her.Position, false);
-            her.Controller.Teleport(landing);
-            her.Moved();
-            (_pending, _volume, _pendingTicks) = (Pending.Volume, volume, 0);
+            hands.Teleport(her, landing);
+            hands.Moved(her);
+            (_pending, _volume, _pendingTicks) = (Pending.Volume, IndexOf(volumes.All, volume), 0);
             Acted();
             return true;
         }
@@ -444,7 +504,8 @@ public sealed class ObjectiveDriver
         switch (_pending)
         {
             case Pending.Item:
-                if (_item!.Gone)
+                var item = world.Combat.Items.FirstOrDefault(i => i.Id == _item);
+                if (item is not { Gone: false })
                 {
                     if (her.Inventory.Lsi) _progress++;
                     _pending = Pending.None;
@@ -452,13 +513,14 @@ public sealed class ObjectiveDriver
                 }
                 if (_pendingTicks > ConsoleTicks)
                 {
-                    _details.Add($"item {_item} could not be picked up from where it lies");
+                    _details.Add($"item {item} could not be picked up from where it lies");
                     _pending = Pending.None;
                     return idle;
                 }
                 return her.Controller.OnFloor && _pendingTicks % 4 < 2 ? idle with { Swap = true } : idle;
             case Pending.Console:
-                if (_console!.Used)
+                var console = world.Consoles.All[_console];
+                if (console.Used)
                 {
                     ConsolesUsed++;
                     _progress++;
@@ -467,29 +529,31 @@ public sealed class ObjectiveDriver
                 }
                 if (_pendingTicks > ConsoleTicks)
                 {
-                    if (_consoleTries[_console] >= ConsoleTries) _details.Add($"console {_console.Id} could not be used from in front of it");
+                    if (_consoleTries[_console] >= ConsoleTries) _details.Add($"console {console.Id} could not be used from in front of it");
                     _pending = Pending.None;
                     return idle;
                 }
                 return her.Controller.OnFloor && !world.Consoles.Using(her) && _pendingTicks % 4 < 2 ? idle with { Use = true } : idle;
             default:
                 var volumes = world.System<TriggerVolumes>();
-                bool inside = volumes.VolumesOf(her).Contains(_volume!);
+                var volume = volumes.All[_volume];
+                bool inside = volumes.VolumesOf(her).Contains(volume);
                 if (_leaving)
                 {
                     // An exit function: done once she is out (or after a while).
                     if (!inside || _pendingTicks > TryTicks) _pending = Pending.None;
                     return idle;
                 }
-                if (inside || !_volume!.Enabled)
+                if (inside || !volume.Enabled)
                 {
                     Volumes++;
-                    if (inside && ExitFunctions(_volume!).Any())
+                    if (inside && ExitFunctions(volume).Any())
                     {
                         _leaving = true;
                         _pendingTicks = 0;
-                        her.Controller.Teleport(_before);
-                        her.Moved();
+                        var hands = HarnessActions.On(world);
+                        hands.Teleport(her, _before);
+                        hands.Moved(her);
                         return idle;
                     }
                     _pending = Pending.None;
@@ -497,7 +561,7 @@ public sealed class ObjectiveDriver
                 }
                 if (_pendingTicks > TryTicks)
                 {
-                    _unenterable.Add(_volume.Name);
+                    _unenterable.Add(volume.Name);
                     _pending = Pending.None;
                 }
                 return idle;
@@ -510,8 +574,8 @@ public sealed class ObjectiveDriver
         var candidates = world.Characters.All.Where(c =>
         {
             var f = c.Fighter;
-            if (c.Index == 0 || !f.Alive || f == her || _spent.Contains(f) || (f.Invincible || f.WeaponImmune) && _unhurt.Contains(c.Name)) return false;
-            if (!_firstSeen.TryGetValue(f, out int seen) || world.Tick - seen < SettleTicks) return false;
+            if (c.Index == 0 || !f.Alive || f == her || _spent.Contains(f.Id) || (f.Invincible || f.WeaponImmune) && _unhurt.Contains(c.Name)) return false;
+            if (!_firstSeen.TryGetValue(f.Id, out int seen) || world.Tick - seen < SettleTicks) return false;
             bool hostile = Teams.Hostile(f.Team, her.Team) || Teams.Hostile(her.Team, f.Team)
                            || c.Brain is ScriptedBrain b && (b.Melee.Target == her || b.ForcedTarget == her);
             if (!hostile) return false;
@@ -584,14 +648,28 @@ public sealed class ObjectiveDriver
     /// <summary>The nearest target: among the nearest few in a straight line, the first with a walking route, else the nearest.</summary>
     private T? Pick<T>(LevelWorld world, Fighter her, IEnumerable<T> targets, Func<T, Vector3> at, Func<T, string> name) where T : class
     {
+        var list = targets.ToList();
+        return PickIndex(world, her, Enumerable.Range(0, list.Count), i => at(list[i]), i => name(list[i])) is { } i ? list[i] : null;
+    }
+
+    /// <summary>As <see cref="Pick{T}"/>, over indices (in the order the targets were: that order breaks ties).</summary>
+    private int? PickIndex(LevelWorld world, Fighter her, IEnumerable<int> targets, Func<int, Vector3> at, Func<int, string> name)
+    {
         var near = targets.Select((t, i) => (t, i, d: Vector3.DistanceSquared(at(t), her.Position)))
             .OrderBy(x => x.d).ThenBy(x => x.i).Take(RouteCandidates).ToList();
         if (near.Count == 0) return null;
         var routed = near.Select(x => (x.t, route: world.Nav.PathDistance(her.Position, at(x.t), RouteLimit, her)))
-            .Where(x => x.route is not null).OrderBy(x => x.route).FirstOrDefault();
-        if (routed.t is { } chosen) return chosen;
+            .Where(x => x.route is not null).OrderBy(x => x.route).Select(x => (int?)x.t).FirstOrDefault();
+        if (routed is { } chosen) return chosen;
         _noRoute.Add(name(near[0].t));
         return near[0].t;
+    }
+
+    private static int IndexOf<T>(IReadOnlyList<T> list, T item) where T : class
+    {
+        for (int i = 0; i < list.Count; i++)
+            if (ReferenceEquals(list[i], item)) return i;
+        throw new InvalidOperationException("not in the list");
     }
 
     /// <summary>
@@ -645,9 +723,9 @@ public sealed class ObjectiveDriver
     private void Finish(LevelWorld world)
     {
         Ticks = world.Tick - _startTick;
-        KnownErrors = KnownCount(world);
-        Errors = world.Log.Errors - KnownErrors;
-        Stubs = world.Log.StubsUsed.Keys.Order(StringComparer.Ordinal).ToList();
+        KnownErrors = _knownBefore + KnownCount(world);
+        Errors = _errorsBefore + world.Log.Errors - KnownErrors;
+        Stubs = _stubsBefore.Union(world.Log.StubsUsed.Keys).Order(StringComparer.Ordinal).ToList();
         Hash = world.StateHash();
     }
 
@@ -700,7 +778,7 @@ public sealed class ObjectiveDriver
                          .OrderBy(c => Vector3.Distance(c.Fighter.Position, her.Position)).Take(5))
                 _details.Add($"near her: {c.Name} ({Describe(world, c)})");
         if (_inputOffSince >= 0)
-            foreach (var c in world.Characters.All.Where(c => c.Index != 0 && _firstSeen.TryGetValue(c.Fighter, out int t) && t >= _inputOffSince - 60))
+            foreach (var c in world.Characters.All.Where(c => c.Index != 0 && _firstSeen.TryGetValue(c.Fighter.Id, out int t) && t >= _inputOffSince - 60))
                 _details.Add($"created around when her input went off: {c.Name} ({Describe(world, c)})");
         foreach (var stub in world.Log.StubsUsed.Keys.Order(StringComparer.Ordinal)) _details.Add($"stub called: {stub}");
         var parts = new List<string>();

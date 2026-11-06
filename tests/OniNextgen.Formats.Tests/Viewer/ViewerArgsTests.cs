@@ -361,4 +361,33 @@ public class ViewerArgsTests
         Assert.Null(ViewerArgs.Parse(Array.Empty<string>()).MenuInput);
         Assert.Null(ViewerArgs.Parse(new[] { "--menu-input=" }).MenuInput);
     }
+
+    [Fact]
+    public void Saves_runs_the_fight_sweep_with_the_check_and_save_every_restores_in_place()
+    {
+        var args = ViewerArgs.Parse(new[] { "--level=8", "--saves=2", "--saves-seed=7", "--saves-window=600" });
+        // --saves=K is a fight sweep from save point K (unattended Play) with the save check on.
+        Assert.Equal(2, args.Saves);
+        Assert.Equal(2, args.Fights);
+        Assert.True(args.Play);
+        Assert.True(args.Batch);
+        Assert.Equal(7, args.SavesSeed);
+        Assert.Equal(600, args.SavesWindow);
+        // The check's defaults; and no check without --saves.
+        var plain = ViewerArgs.Parse(new[] { "--level=8", "--saves=0" });
+        Assert.Equal((0, 1, 900), (plain.Saves, plain.SavesSeed, plain.SavesWindow));
+        Assert.Null(ViewerArgs.Parse(new[] { "--level=8", "--fights=0" }).Saves);
+        Assert.Null(ViewerArgs.Parse(new[] { "--saves=-1" }).Saves);
+        Assert.Null(ViewerArgs.Parse(new[] { "--saves=x" }).Saves);
+        Assert.Equal(900, ViewerArgs.Parse(new[] { "--saves-window=0" }).SavesWindow);
+        // --save-every=N: with --drive or --fights, a capture and a restore in place every N ticks.
+        var every = ViewerArgs.Parse(new[] { "--level=8", "--drive=first", "--save-every=3600" });
+        Assert.Equal(3600, every.SaveEvery);
+        Assert.Equal("first", every.Drive);
+        Assert.Null(ViewerArgs.Parse(new[] { "--save-every=0" }).SaveEvery);
+        Assert.Null(ViewerArgs.Parse(Array.Empty<string>()).SaveEvery);
+        // --saves-check: the check on a --playthrough run (saves-check's scenes).
+        Assert.True(ViewerArgs.Parse(new[] { "--level=12", "--from-save=4", "--playthrough=x.txt", "--saves-check" }).SavesCheck);
+        Assert.False(ViewerArgs.Parse(new[] { "--level=12", "--playthrough=x.txt" }).SavesCheck);
+    }
 }

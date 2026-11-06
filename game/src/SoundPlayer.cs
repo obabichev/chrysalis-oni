@@ -73,6 +73,13 @@ public sealed partial class SoundPlayer : Node
     public Settings Settings { get; set; } = new();
 
     /// <summary>
+    /// When set, every ambient started, as <c>SOURCE:NAME</c> (the world's cues: <c>dialogue</c>, <c>callout</c>, <c>slot</c> for lasers, particles and
+    /// the game's sounds; <c>script</c> for the script slots; <c>placed</c> for the level's sound volumes, which follow the listener), with the world tick
+    /// it started on: saves-check counts a restore's resync with it (Task 12).
+    /// </summary>
+    public List<(int Tick, string Name)>? Starts { get; set; }
+
+    /// <summary>
     /// The world stands still (Esc's level picker, F8's free camera, a modal screen the scripts opened): every voice,
     /// music included, pauses where it is and no track is fed, so a dialogue line and its subtitle resume together.
     /// A cutscene skip is not a freeze (it silences its own span, R-SKIP-SOUND).
@@ -202,7 +209,7 @@ public sealed partial class SoundPlayer : Node
                     break;
                 case SoundCueKind.DialogueStart:
                     _dialogue?.Stop(hard: true);
-                    _dialogue = StartAmbient(cue.Name, cue.Position, SoundBus.Dialogue, SoundPriority.Highest, cue.Volume);
+                    _dialogue = StartAmbient(cue.Name, cue.Position, SoundBus.Dialogue, SoundPriority.Highest, cue.Volume, source: "dialogue");
                     if (_dialogue is not null) _lines++;
                     break;
                 case SoundCueKind.DialogueStop:
@@ -212,7 +219,7 @@ public sealed partial class SoundPlayer : Node
                 case SoundCueKind.Callout:
                     // R-Callouts: an AI's line in its own voice per speaker, beside the dialogue line (never replacing it).
                     if (_callouts.Remove(cue.Slot, out var said)) said.Stop(hard: true);
-                    if (StartAmbient(cue.Name, cue.Position, SoundBus.Dialogue, SoundPriority.High, cue.Volume) is { } callout)
+                    if (StartAmbient(cue.Name, cue.Position, SoundBus.Dialogue, SoundPriority.High, cue.Volume, source: "callout") is { } callout)
                     {
                         _callouts[cue.Slot] = callout;
                         _lines++;
@@ -220,7 +227,7 @@ public sealed partial class SoundPlayer : Node
                     break;
                 case SoundCueKind.AmbientStart when cue.Slot >= SoundCue.ScriptSlots:
                     if (_slots.Remove(cue.Slot, out var replaced)) replaced.Stop(hard: false);
-                    if (StartAmbient(cue.Name, cue.Position, cue.Bus, null, cue.Volume) is { } started) _slots[cue.Slot] = started;
+                    if (StartAmbient(cue.Name, cue.Position, cue.Bus, null, cue.Volume, source: "slot") is { } started) _slots[cue.Slot] = started;
                     break;
                 case SoundCueKind.AmbientStop when cue.Slot >= SoundCue.ScriptSlots:
                     if (_slots.Remove(cue.Slot, out var stopped)) stopped.Stop(hard: false);
@@ -276,7 +283,7 @@ public sealed partial class SoundPlayer : Node
             else if (start)
             {
                 // Kept voices: nothing steals a slot's voice (a stolen one would not restart).
-                _scriptSlots[a.Slot] = (a.Name, StartAmbient(a.Name, null, a.Bus, SoundPriority.Highest, a.Volume, keep: true));
+                _scriptSlots[a.Slot] = (a.Name, StartAmbient(a.Name, null, a.Bus, SoundPriority.Highest, a.Volume, keep: true, source: "script"));
             }
         }
     }
@@ -298,7 +305,7 @@ public sealed partial class SoundPlayer : Node
             if (!_placed.TryGetValue(name, out var ambient))
             {
                 var at = sound.Shape == SoundVolumeShape.Sphere ? sound.Position : (NVector3?)null;
-                if (StartAmbient(name, at, SoundBus.Effects, SoundPriority.Low, 1, distance: false, pitch: sound.Pitch) is not { } started)
+                if (StartAmbient(name, at, SoundBus.Effects, SoundPriority.Low, 1, distance: false, pitch: sound.Pitch, source: "placed") is not { } started)
                     continue;
                 _placed[name] = ambient = started;
             }
@@ -338,7 +345,7 @@ public sealed partial class SoundPlayer : Node
     /// (sound.md §6.5) or gets no voice. <paramref name="priority"/> null = the record's.
     /// </summary>
     private Ambient? StartAmbient(string name, NVector3? at, SoundBus bus, SoundPriority? priority, float volume, bool distance = true,
-        float pitch = 1, bool keep = false)
+        float pitch = 1, bool keep = false, string source = "")
     {
         var library = _world!.Data.Sounds;
         if (library.Ambient(name) is not { } record) return null;
@@ -350,6 +357,7 @@ public sealed partial class SoundPlayer : Node
         if (!ambient.Begin()) return null;
         _ambients.Add(ambient);
         _started++;
+        Starts?.Add((_world.Tick, source + ":" + name));
         return ambient;
     }
 

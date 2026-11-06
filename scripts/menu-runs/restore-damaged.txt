@@ -1,0 +1,66 @@
+# Damaged autosaves at a death and at the pause menu's Restart (mid-level saves Task 12, carried items 2, 3, 5, 9, 10): our own
+# step file for scripts/menu-check.sh. Three rolling autosaves are made at once (the level's start, then two script saves from the
+# console). The newest is spoiled: a death goes to the next one, with no level loaded (no loading screen), and the spoiled file
+# stays on disk as it was. The next one is cut short by a byte inside a good container: Restart tries it, the world refuses
+# it, and the one after is restored. That one is then made a save of another level with its carry record lost: a death, then
+# Restart, pass it over and restore the level's first autosave, still with no load. With that spoiled too, the level starts again.
+choose new_game
+choose slot0
+choose normal
+wait 60
+pause
+expect disabled restart                # no autosave of this level yet
+expect disabled earlier
+choose resume
+wait 1500                              # level 1's opening: its start is saved at the first safe tick after
+expect autosaves 1
+pause
+expect enabled restart
+expect disabled earlier                # one autosave: none earlier
+choose resume
+console save_game 1
+wait autosave
+console save_game 2
+wait autosave
+expect autosaves 3
+expect loads 1
+damage autosave 1 garbage
+console chr_set_health 0 0
+wait 530                               # her die script loses the level 480 ticks after, our fade 60 more
+expect alive
+expect restored 2                      # the newest does not read: the one before it
+expect autosave 1 damaged              # kept on disk
+expect loads 1                         # within the level: nothing loaded
+wait 120                               # past the quick-death limits
+damage autosave 2 section
+pause
+expect enabled restart
+choose restart
+wait 30
+expect alive
+expect restored 3                      # the newest is garbage, the next refused by the world
+expect autosave 2 good                 # its container reads: kept as it was
+expect loads 1
+wait 120
+damage autosave 3 otherlevel
+console chr_set_health 0 0
+wait 530
+expect alive
+expect restored level                  # every rolling save fails or is of another level: the level's first
+expect autosave 3 good                 # the other level's save is kept
+expect loads 1
+wait 120
+pause
+choose restart                         # Restart takes the same order: the other level's save is passed over again
+wait 30
+expect alive
+expect restored level
+expect loads 1
+wait 120
+damage level 1 garbage
+console chr_set_health 0 0
+wait 530
+expect play 1 0 normal                 # nothing left: the level's start
+expect loads 2
+wait 1500
+expect alive

@@ -1,0 +1,44 @@
+# "Earlier autosave" with damaged files (mid-level saves Task 12, carried items 8 and 9): our own step file for
+# scripts/menu-check.sh. With three rolling autosaves and the second newest spoiled, the screen lists that one disabled and
+# the oldest enabled, with the focus on it, and choosing it restores it. With every earlier one spoiled, Back is still there.
+# Then the Training Room: no autosaves there, so Restart is disabled.
+choose new_game
+choose slot0
+choose normal
+wait 1560
+expect autosaves 1
+console save_game 1
+wait autosave
+console save_game 2
+wait autosave
+expect autosaves 3
+damage autosave 2 garbage
+pause
+expect enabled earlier
+choose earlier
+expect screen load
+expect disabled entry0                 # the second newest does not read
+expect enabled entry1
+expect focus entry1
+choose entry1
+wait 30
+expect alive
+expect restored 3
+expect loads 1
+damage autosave 3 garbage
+pause
+choose earlier
+expect disabled entry0
+expect disabled entry1
+expect focus back
+choose back
+expect screen pause
+choose quit
+choose yes
+expect screen main
+choose training
+choose entry0                          # the first level to train in
+wait 120
+pause
+expect disabled restart                # the Training Room keeps no autosaves
+expect disabled earlier

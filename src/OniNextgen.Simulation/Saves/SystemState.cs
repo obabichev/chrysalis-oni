@@ -587,6 +587,9 @@ public sealed partial class Cutscene
 
 public sealed partial class CameraDirector
 {
+    /// <summary>The host's last follow pose (<see cref="ReportFollowPose"/>): saves-check tapes it as an input (Task 12).</summary>
+    internal CameraPose FollowPose => _follow;
+
     public void VisitState(IStateVisitor v)
     {
         _follow = StateCodecs.Pose(v, _follow);

@@ -229,4 +229,43 @@ public class SnapshotFilesTests
         File.WriteAllBytes(Path.Combine(dir.Path, name + ".snap"), new byte[] { 1 });
         Assert.Empty(new SnapshotFiles(dir.Path, _ => { }).List());
     }
+
+    /// <summary>The menu runs' <c>damage</c> (Task 12): each way a file goes bad reads as the game must see it.</summary>
+    [Fact]
+    public void Each_damage_reads_as_it_should()
+    {
+        using var dir = new TempDir();
+        var good = new OniNextgen.Simulation.Snapshot
+        {
+            GameVersion = "test", Level = 1, Edition = OniNextgen.Formats.Container.DataEdition.AnniversaryEdition, Tick = 5,
+            Sections = new[] { ("ROWS", new byte[] { 1, 2 }), ("SCRP", new byte[] { 3, 4, 5 }) },
+        }.ToBytes();
+        string Fresh(string name)
+        {
+            string path = Path.Combine(dir.Path, name + ".snap");
+            File.WriteAllBytes(path, good);
+            File.WriteAllText(SnapshotDamages.CarryPath(path), Carry().ToJson());
+            return path;
+        }
+        var garbage = Fresh("auto-0001");
+        SnapshotDamages.Apply(garbage, SnapshotDamage.Garbage);
+        Assert.Equal(SnapshotCondition.Damaged, SnapshotFiles.Examine(garbage));
+        var section = Fresh("auto-0002");
+        SnapshotDamages.Apply(section, SnapshotDamage.Section);
+        Assert.Equal(SnapshotCondition.Good, SnapshotFiles.Examine(section));   // the container is good: the world refuses it
+        Assert.Equal(new byte[] { 3, 4 }, OniNextgen.Simulation.Snapshot.Parse(File.ReadAllBytes(section)).Section("SCRP"));
+        var older = Fresh("auto-0003");
+        SnapshotDamages.Apply(older, SnapshotDamage.Older);
+        Assert.Equal(SnapshotCondition.OlderVersion, SnapshotFiles.Examine(older));
+        var other = Fresh("auto-0004");
+        SnapshotDamages.Apply(other, SnapshotDamage.OtherLevel);
+        Assert.Equal(2, OniNextgen.Simulation.Snapshot.Parse(File.ReadAllBytes(other)).Level);
+        Assert.False(File.Exists(SnapshotDamages.CarryPath(other)));
+        var carry = Fresh("auto-0005");
+        SnapshotDamages.Apply(carry, SnapshotDamage.Carry);
+        Assert.Equal(SnapshotCondition.Good, SnapshotFiles.Examine(carry));
+        var listed = new SnapshotFiles(dir.Path, _ => { }).List();
+        Assert.Null(listed.Single(e => e.Path == carry).Carry);
+        Assert.Equal(0, listed.Single(e => e.Path == other).Level);   // a lost carry record lists as level 0
+    }
 }

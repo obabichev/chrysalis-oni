@@ -529,6 +529,9 @@ public sealed class HudFrame
     public required LevelWorld World { get; init; }
     public required Fighter? Player { get; init; }
     public required Camera3D? Camera { get; init; }
+
+    /// <summary>The physics space the level's bodies are in (the HUD's occlusion rays), or null: the camera's scene's.</summary>
+    public PhysicsDirectSpaceState3D? Space { get; init; }
     public required Vector2 Size { get; init; }
     public required Settings Settings { get; init; }
     public required InterfaceData Ui { get; init; }

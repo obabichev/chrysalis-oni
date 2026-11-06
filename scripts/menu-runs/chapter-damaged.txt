@@ -1,0 +1,26 @@
+# Chapter Select with a damaged level save (mid-level saves Task 12, carried item 4): our own step file for scripts/menu-check.sh.
+# The level's first autosave is cut short by a byte inside a good container. Chapter Select loads the level for it, the world
+# refuses it after the load, and the level starts from its start instead (a second load); the file stays on disk.
+choose new_game
+choose slot0
+choose hard
+wait 1560
+expect autosaves 1
+expect level 1 good
+damage level 1 section
+expect loads 1
+pause
+choose quit
+choose yes
+expect screen main
+choose chapter
+expect screen slots
+choose slot0
+expect screen chapter
+choose entry0
+expect play 1 0 hard
+expect loads 3                         # the load for the snapshot, then the level's start
+wait 60
+expect level 1 good                    # its container reads: kept as it was
+wait 1500
+expect alive

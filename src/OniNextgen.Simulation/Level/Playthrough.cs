@@ -375,7 +375,7 @@ public sealed class Playthrough
                 case Kind.Skip:
                     if (!world.Cutscene.CanSkip) return Tick(step, world);
                     int before = world.Tick;
-                    world.Cutscene.RequestSkip();
+                    HarnessActions.On(world).Skip();
                     world.RunSkip(() => true);
                     _ticks += world.Tick - before;
                     _skips.Add($"line {step.Line}: {world.Tick - before} ticks, stopped by {world.Cutscene.SkipStoppedBy}");
@@ -395,7 +395,7 @@ public sealed class Playthrough
                     Advance();
                     break;
                 case Kind.Console:
-                    var (ok, error) = world.Scripts.Execute(step.Args[0]);
+                    var (ok, error) = HarnessActions.On(world).Console(step.Args[0]);
                     if (!ok) return Fail(step, $"console line failed: {error}");
                     Advance();
                     break;
@@ -410,13 +410,14 @@ public sealed class Playthrough
                     else return Tick(step, world);
                     break;
                 case Kind.Dismiss:
-                    world.DismissModal();
+                    HarnessActions.On(world).Dismiss();
                     Advance();
                     break;
                 case Kind.Drive:
                     Driver ??= new ObjectiveDriver(step.Timeout)
                     {
                         DataSet = DataSet,
+                        AcceptTalks = AcceptTalks,
                         Sweep = step.Args is ["sweep", ..] ? new FightSweep { StandAt = step.Args is [_, var stand] ? Int(stand) : null } : null,
                     };
                     int start = world.Tick;
@@ -440,7 +441,7 @@ public sealed class Playthrough
                     break;
                 case Kind.Place:
                     if (world.Characters.Find(BslValue.Of(step.Args[0])) is not { } placed) return Fail(step, $"no character {step.Args[0]}");
-                    placed.Fighter.Controller.Teleport(new Vector3(float.Parse(step.Args[1], CultureInfo.InvariantCulture),
+                    HarnessActions.On(world).Teleport(placed.Fighter, new Vector3(float.Parse(step.Args[1], CultureInfo.InvariantCulture),
                         float.Parse(step.Args[2], CultureInfo.InvariantCulture), float.Parse(step.Args[3], CultureInfo.InvariantCulture)));
                     Advance();
                     break;
@@ -457,7 +458,7 @@ public sealed class Playthrough
                     if (foe.Position.Y - brawler.Position.Y > BrawlFall && brawler.Controller.OnFloor)
                     {
                         _brawlFalls++;
-                        brawler.Controller.Teleport(foe.Position + new Vector3(foe.Forward.X, 0, foe.Forward.Y) * BrawlReach);
+                        HarnessActions.On(world).Teleport(brawler, foe.Position + new Vector3(foe.Forward.X, 0, foe.Forward.Y) * BrawlReach);
                     }
                     var toFoe = foe.Ground - brawler.Ground;
                     _yaw = MathF.Atan2(-toFoe.X, -toFoe.Y);
@@ -496,6 +497,27 @@ public sealed class Playthrough
             Status = "finished";
         }
         return null;
+    }
+
+    /// <summary>A drive's player accepts a neutral's conversation (<see cref="ObjectiveDriver.AcceptTalks"/>: saves-check only).</summary>
+    public bool AcceptTalks { get; set; }
+
+    /// <summary>
+    /// A restored world takes the place of the one being played (Task 12: saves-check, <c>--save-every</c>): the steps go on in
+    /// it where they were, as with no restore. The script errors, stubs and missing objects of the world it leaves are kept
+    /// (a restored world's log starts again, with its load's diagnostics).
+    /// </summary>
+    public void Rebind(LevelWorld world)
+    {
+        if (_world is { } old && !ReferenceEquals(old, world))
+        {
+            _errors += old.Log.Errors - world.Log.Errors;
+            _stubs.UnionWith(old.Log.StubsUsed.Keys);
+            _missing.UnionWith(old.Log.MissingObjects.Keys);
+        }
+        _world = world;
+        world.Scripts.FunctionEntered += name => _entered[name] = _index;
+        Driver?.Rebind(world);
     }
 
     /// <summary>A new world (the first, or the level <c>win</c> loaded): its log's counts are kept, its function starts watched.</summary>
@@ -819,8 +841,9 @@ public sealed class Playthrough
                 at = console.Console.Marker - new Vector3(MathF.Sin(facing), 0, MathF.Cos(facing)) * ConsoleDistance;
                 break;
         }
-        player.Controller.Teleport(at);
-        player.Controller.SetFacing(facing);
+        var hands = HarnessActions.On(world);
+        hands.Teleport(player, at);
+        hands.Face(player, facing);
         return null;
     }
 }

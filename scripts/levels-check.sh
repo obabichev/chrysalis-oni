@@ -13,7 +13,8 @@
 # LEVELS_HEADLESS=1 runs headless (several minutes per set); otherwise windowed (no FPS judgement). LEVELS_LEVELS="3 8",
 # LEVELS_STARTS="last", LEVELS_SETS="VANILLA" narrow the runs; LEVELS_JOBS (default 4) runs that many at once;
 # LEVELS_OUT=DIR keeps every run's log there (default: a temporary folder, removed at the end). A run that Godot aborts
-# (exit 134) after printing its line is retried once (as script-check.sh does). Works with macOS's bash 3.2.
+# (exit 134) after printing its line is retried once (as script-check.sh does). LEVELS_SAVE_EVERY=N captures and restores
+# the world in place every N ticks (--save-every; mid-level saves spec §8.6). Works with macOS's bash 3.2.
 set -euo pipefail
 GODOT="${GODOT:-$(command -v godot-mono || echo /Applications/Godot_mono.app/Contents/MacOS/Godot)}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -23,13 +24,14 @@ if [ "${1:-}" = "--one" ]; then
   set_name="$2" level="$3" start="$4" dir="$LEVELS_RUN_DIR"
   var="ONI_DATA_$set_name"
   folder="${!var}"
+  every=(); [ -n "${LEVELS_SAVE_EVERY:-}" ] && every=(--save-every="$LEVELS_SAVE_EVERY")
   display=()
   [ "${LEVELS_HEADLESS:-0}" = "1" ] && display=(--headless)
   log="$dir/$set_name-$level-$start.log"
   for try in 1 2; do
     code=0
     ONI_DATA="$folder" "$GODOT" ${display[@]+"${display[@]}"} --fixed-fps 60 --path "$root/game" -- --level="$level" \
-      --drive="$start" --no-intro > "$log" 2>&1 || code=$?
+      --drive="$start" ${every[@]+"${every[@]}"} --no-intro > "$log" 2>&1 || code=$?
     if [ "$code" -eq 134 ] && grep -q '^levels level ' "$log" && [ "$try" = 1 ]; then
       echo "aborted (exit 134) after the line, retried once" > "$dir/$set_name-$level-$start.note"
       continue

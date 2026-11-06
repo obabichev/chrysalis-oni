@@ -146,4 +146,27 @@ public class MenuScriptTests
         Assert.Equal(new MenuStep[] { new ExpectRestoredStep(1, 2) }, MenuScript.Parse("expect restored 2").Steps);
         Assert.Throws<FormatException>(() => MenuScript.Parse("expect restored 0"));
     }
+
+    [Fact]
+    public void Parses_the_damage_and_file_steps()
+    {
+        Assert.Equal(new MenuStep[]
+        {
+            new DamageStep(1, SnapshotKind.Rolling, 2, SnapshotDamage.Garbage), new DamageStep(2, SnapshotKind.LevelStart, 1, SnapshotDamage.Section),
+            new DamageStep(3, SnapshotKind.Suspend, 1, SnapshotDamage.Older), new DamageStep(4, SnapshotKind.Rolling, 1, SnapshotDamage.OtherLevel),
+            new DamageStep(5, SnapshotKind.Rolling, 3, SnapshotDamage.Carry), new DamageSlotStep(6, 2),
+        }, MenuScript.Parse("damage autosave 2 garbage\ndamage level 1 section\ndamage suspend older\ndamage autosave 1 otherlevel\ndamage autosave 3 carry\ndamage slot 2").Steps);
+        Assert.Throws<FormatException>(() => MenuScript.Parse("damage autosave 0 garbage"));
+        Assert.Throws<FormatException>(() => MenuScript.Parse("damage autosave 1 burnt"));
+        Assert.Throws<FormatException>(() => MenuScript.Parse("damage slot 4"));
+        Assert.Equal(new MenuStep[]
+        {
+            new ExpectEnabledStep(1, "restart", true), new ExpectEnabledStep(2, "entry0", false), new ExpectHealthStep(3, 77, false), new ExpectHealthStep(4, 2, true),
+            new ExpectFileStep(5, SnapshotKind.Rolling, 1, SnapshotCondition.Damaged), new ExpectFileStep(6, SnapshotKind.LevelStart, 1, SnapshotCondition.Good),
+            new ExpectLoadsStep(7, 1), new ExpectSavesStep(8, 2, 0),
+        }, MenuScript.Parse("expect enabled restart\nexpect disabled entry0\nexpect health 77\nexpect hypos 2\nexpect autosave 1 damaged\nexpect level 1 good\nexpect loads 1\nexpect saves 2 0").Steps);
+        Assert.Throws<FormatException>(() => MenuScript.Parse("expect autosave 1 fine"));
+        Assert.Equal(new MenuStep[] { new ExpectRestoredStep(1, 0) }, MenuScript.Parse("expect restored level").Steps);
+        Assert.Throws<FormatException>(() => MenuScript.Parse("expect saves 0 1"));
+    }
 }

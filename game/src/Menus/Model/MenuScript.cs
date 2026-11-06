@@ -89,11 +89,39 @@ public sealed record ExpectModalStep(int Line) : MenuStep(Line);
 /// <summary><c>expect alive</c>: a level is played, she is alive in it and it is neither lost nor won (a death has been brought back).</summary>
 public sealed record ExpectAliveStep(int Line) : MenuStep(Line);
 
-/// <summary><c>expect restored K</c>: the last restore was of the K-th newest rolling autosave on disk (1: the newest).</summary>
+/// <summary><c>expect restored K</c>: the last restore was of the K-th newest rolling autosave on disk (1: the newest); <c>expect restored level</c> (rank 0): of the level's first autosave.</summary>
 public sealed record ExpectRestoredStep(int Line, int Rank) : MenuStep(Line);
 
 /// <summary><c>expect suspend N yes|no</c>: slot N's folder holds a suspend save (spec §5.3), or none.</summary>
 public sealed record ExpectSuspendStep(int Line, int Slot, bool Present) : MenuStep(Line);
+
+/// <summary>
+/// <c>damage autosave K HOW</c>, <c>damage level L HOW</c>, <c>damage suspend HOW</c> (Task 12): the K-th newest rolling autosave of the story
+/// game's slot (1: the newest), its level L's first autosave, or its suspend save is spoiled on disk (<see cref="SnapshotDamage"/>:
+/// <c>garbage</c>, <c>section</c>, <c>older</c>, <c>otherlevel</c>, <c>carry</c>), after the writes queued so far.
+/// </summary>
+public sealed record DamageStep(int Line, SnapshotKind Kind, int Number, SnapshotDamage How) : MenuStep(Line);
+
+/// <summary><c>damage slot N</c>: slot N's own file does not read any more (the slot shows as damaged once read again).</summary>
+public sealed record DamageSlotStep(int Line, int Slot) : MenuStep(Line);
+
+/// <summary><c>expect enabled ITEM</c>, <c>expect disabled ITEM</c>: the top screen's item can, or cannot, be chosen.</summary>
+public sealed record ExpectEnabledStep(int Line, string ItemId, bool Enabled) : MenuStep(Line);
+
+/// <summary><c>expect health N</c>, <c>expect hypos N</c>: what she has in the level played.</summary>
+public sealed record ExpectHealthStep(int Line, int Health, bool Hypos) : MenuStep(Line);
+
+/// <summary>
+/// <c>expect autosave K good|damaged|older</c>, <c>expect level L good|damaged|older</c>: the story game's K-th newest rolling autosave (or level
+/// L's first) is on disk and reads so (<see cref="SnapshotFiles.Examine"/>): a damaged file is kept, as it was.
+/// </summary>
+public sealed record ExpectFileStep(int Line, SnapshotKind Kind, int Number, SnapshotCondition Condition) : MenuStep(Line);
+
+/// <summary><c>expect loads N</c>: levels were loaded N times in this run (a restore within the level loads nothing: no loading screen).</summary>
+public sealed record ExpectLoadsStep(int Line, int Loads) : MenuStep(Line);
+
+/// <summary><c>expect saves N M</c>: slot N's folder holds M snapshot files (autosaves, level starts, the suspend save).</summary>
+public sealed record ExpectSavesStep(int Line, int Slot, int Files) : MenuStep(Line);
 
 /// <summary>
 /// The scripted menu run's step file (milestone 6, spec §4; the ruling "Scripted menu run"; <c>--menu-input=FILE</c>,
@@ -187,6 +215,8 @@ public sealed class MenuScript
             case "key":
                 Count(words, 2, "key ACTION");
                 return new KeyStep(n, ItemId(words[1]));
+            case "damage":
+                return Damage(n, words);
             default:
                 throw new FormatException($"unknown step '{string.Join(' ', words)}'");
         }
@@ -238,8 +268,8 @@ public sealed class MenuScript
                 Count(words, 2, "expect alive");
                 return new ExpectAliveStep(n);
             case "restored":
-                Count(words, 3, "expect restored K");
-                return new ExpectRestoredStep(n, Positive(words[2]));
+                Count(words, 3, "expect restored K|level");
+                return new ExpectRestoredStep(n, words[2] == "level" ? 0 : Positive(words[2]));
             case "suspend":
             {
                 Count(words, 4, "expect suspend N yes|no");
@@ -269,9 +299,59 @@ public sealed class MenuScript
             case "autosaves":
                 Count(words, 3, "expect autosaves N");
                 return new ExpectAutosavesStep(n, Positive(words[2]));
+            case "enabled" or "disabled":
+                Count(words, 3, $"expect {what} ITEM");
+                return new ExpectEnabledStep(n, ItemId(words[2]), what == "enabled");
+            case "health" or "hypos":
+                Count(words, 3, $"expect {what} N");
+                return new ExpectHealthStep(n, Int(words[2]) is >= 0 and var amount ? amount : throw new FormatException($"bad number '{words[2]}'"), what == "hypos");
+            case "autosave" or "level" when words.Length == 4:
+                return new ExpectFileStep(n, what == "autosave" ? SnapshotKind.Rolling : SnapshotKind.LevelStart, Positive(words[2]), words[3] switch
+                {
+                    "good" => SnapshotCondition.Good,
+                    "damaged" => SnapshotCondition.Damaged,
+                    "older" => SnapshotCondition.OlderVersion,
+                    _ => throw new FormatException($"expected good, damaged or older, not '{words[3]}'"),
+                });
+            case "loads":
+                Count(words, 3, "expect loads N");
+                return new ExpectLoadsStep(n, Int(words[2]) is >= 0 and var loads ? loads : throw new FormatException($"bad number '{words[2]}'"));
+            case "saves":
+            {
+                Count(words, 4, "expect saves N M");
+                int number = Int(words[2]);
+                if (number is < 1 or > SaveSlots.Count) throw new FormatException($"bad slot '{words[2]}' (1–{SaveSlots.Count})");
+                return new ExpectSavesStep(n, number, Int(words[3]) is >= 0 and var files ? files : throw new FormatException($"bad number '{words[3]}'"));
+            }
             default:
-                throw new FormatException($"unknown expectation '{what}' (screen, focus, absent, continue, play, cutscene, paused, nomenu, modal, slot, fps, autosaves, alive, suspend, restored)");
+                throw new FormatException($"unknown expectation '{what}' (screen, focus, absent, continue, play, cutscene, paused, nomenu, modal, slot, fps, autosaves, alive, suspend, restored, enabled, disabled, health, hypos, autosave, level, loads, saves)");
         }
+    }
+
+    /// <summary><c>damage autosave K HOW</c>, <c>damage level L HOW</c>, <c>damage suspend HOW</c>, <c>damage slot N</c>.</summary>
+    private static MenuStep Damage(int n, string[] words)
+    {
+        if (words is ["damage", "slot", var slotWord])
+        {
+            int slot = Int(slotWord);
+            return slot is >= 1 and <= SaveSlots.Count ? new DamageSlotStep(n, slot) : throw new FormatException($"bad slot '{slotWord}' (1–{SaveSlots.Count})");
+        }
+        static SnapshotDamage How(string word) => word switch
+        {
+            "garbage" => SnapshotDamage.Garbage,
+            "section" => SnapshotDamage.Section,
+            "older" => SnapshotDamage.Older,
+            "otherlevel" => SnapshotDamage.OtherLevel,
+            "carry" => SnapshotDamage.Carry,
+            _ => throw new FormatException($"unknown damage '{word}' (garbage, section, older, otherlevel, carry)"),
+        };
+        return words switch
+        {
+            ["damage", "autosave", var k, var how] => new DamageStep(n, SnapshotKind.Rolling, Positive(k), How(how)),
+            ["damage", "level", var l, var how] => new DamageStep(n, SnapshotKind.LevelStart, Level(l), How(how)),
+            ["damage", "suspend", var how] => new DamageStep(n, SnapshotKind.Suspend, 1, How(how)),
+            _ => throw new FormatException("expected 'damage autosave K HOW', 'damage level L HOW', 'damage suspend HOW' or 'damage slot N'"),
+        };
     }
 
     /// <summary>Exactly <paramref name="count"/> words, as <paramref name="form"/> says.</summary>

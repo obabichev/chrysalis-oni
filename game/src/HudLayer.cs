@@ -57,6 +57,9 @@ public sealed partial class HudLayer : CanvasLayer
     private readonly HudDials _dialView = new();
     private readonly HudMarks _markView = new();
     private LevelWorld? _world;
+    /// <summary>The physics space the level's bodies are in (Play's collision world's); null: the scene's.</summary>
+    public Func<PhysicsDirectSpaceState3D?>? Space { get; set; }
+
     private HudFrame? _frame;
     private System.Numerics.Vector3? _target;
     private float _targetSetDistance;
@@ -135,7 +138,7 @@ public sealed partial class HudLayer : CanvasLayer
 
     private HudFrame Frame(LevelWorld world) => new()
     {
-        World = world, Player = world.Player, Camera = GetViewport().GetCamera3D(), Size = GetViewport().GetVisibleRect().Size,
+        World = world, Player = world.Player, Camera = GetViewport().GetCamera3D(), Space = Space?.Invoke(), Size = GetViewport().GetVisibleRect().Size,
         Settings = Settings, Ui = world.Data.Interface, Upload = UploadOrArt, TargetSetDistance = _targetSetDistance,
     };
 

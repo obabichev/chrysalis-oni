@@ -348,6 +348,9 @@ public partial class PlayCamera : Node3D
         UpdateArm();
     }
 
+    /// <summary>The physics space the arm sweeps in (Play's collision world's, which may be its own: <see cref="GodotCollisionWorld.ResetSpace"/>); null: the scene's.</summary>
+    public System.Func<PhysicsDirectSpaceState3D?>? Space { get; set; }
+
     /// <summary>
     /// Sweeps the arm's sphere from the orbit point sideways toward the shoulder point (+X of the rotated pivot, the
     /// wanted offset by the aim blend; R-ShoulderCam), then from the free shoulder point toward the wanted camera position
@@ -361,7 +364,7 @@ public partial class PlayCamera : Node3D
         float wanted = ShoulderOffset * blend;
         float distance = Mathf.Lerp(Distance, Mathf.Min(Distance, AimDistance), blend);
         float back = distance, free = wanted;
-        if (IsInsideTree() && GetWorld3D()?.DirectSpaceState is { } space)
+        if (IsInsideTree() && (Space?.Invoke() ?? GetWorld3D()?.DirectSpaceState) is { } space)
         {
             var pivot = GlobalTransform;
             var right = pivot.Basis.X.Normalized();

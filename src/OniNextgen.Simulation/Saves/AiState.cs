@@ -496,6 +496,9 @@ public sealed partial class FireDodge
 
 public sealed partial class BossMoves
 {
+    /// <summary>A special move is under way (the check's <c>boss-move</c> row, Task 12). <see cref="Activity"/> says the last one begun, and stays after it.</summary>
+    internal bool Moving => _move != Move.None;
+
     internal void VisitState(IStateVisitor v)
     {
         v.Rng(random);   // its own: nobody else draws from it

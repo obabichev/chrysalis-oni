@@ -451,6 +451,7 @@ public sealed partial class LevelWorld
     /// <summary>R-LevelOrder: one tick (nothing while a modal screen is open, unless modals are dismissed automatically).</summary>
     public void Step()
     {
+        Tape?.Record(Tick, PlayerBrain.Input, Camera.FollowPose);
         long began = Stepped is null ? 0 : global::System.Diagnostics.Stopwatch.GetTimestamp();
         if (Modal is not null)
         {
@@ -484,6 +485,12 @@ public sealed partial class LevelWorld
         Stepped?.Invoke(global::System.Diagnostics.Stopwatch.GetTimestamp() - began);
     }
 
+    /// <summary>
+    /// Spec §8.5: while a check tapes a stretch, every tick's input and the harness's own changes (<see cref="HarnessActions"/>).
+    /// Null otherwise; no save holds it.
+    /// </summary>
+    public SaveTape? Tape { get; set; }
+
     /// <summary>After every tick, with what it cost (<see cref="System.Diagnostics.Stopwatch"/> ticks): the fight sweep's eyes. Never changes the world.</summary>
     public Action<long>? Stepped { get; set; }
 
@@ -500,6 +507,7 @@ public sealed partial class LevelWorld
             if (Modal is not null)
             {
                 Cutscene.StopSkipAtModal();
+                Tape?.Log(new HarnessAction(Tick, HarnessKind.Skip, 0, default, 0, "modal"));   // no tick ran: the replay must do it too
                 break;
             }
             Step();
