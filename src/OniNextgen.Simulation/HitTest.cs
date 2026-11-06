@@ -31,6 +31,14 @@ public sealed partial class HitTest
     private readonly Sphere[] _victim = new Sphere[Bones.Count];
 
     /// <summary>The hits of this tick, in fighter order (attacker, then victim, then part).</summary>
+    /// <summary>
+    /// R-NoEndlessFight (ours; scripted-characters.md §10.4): Switzerland is the friend of every AI, but a blow of the
+    /// player's, not a film's, lands on such a character with a gun unless a script made it invincible. Level 4's bomber is
+    /// one: he shoots at her, and her fists passed through him for ever. The unarmed ones are story people (Shinatama).
+    /// </summary>
+    private static bool HerBlowOnSwitzerland(Fighter attacker, Fighter victim) =>
+        attacker.Brain is PlayerBrain && attacker.Driver is null && victim.Team == Teams.Switzerland && victim.Weapon is not null && !victim.Invincible;
+
     public List<(Fighter Attacker, Fighter Victim, MoveAnimation Attack, TramAttack Part, int Frame, MeleeContact Contact)> Find(
         IReadOnlyList<Fighter> fighters, ICollisionWorld? level = null)
     {
@@ -53,7 +61,7 @@ public sealed partial class HitTest
                 foreach (var victim in fighters)
                 {
                     if (victim == attacker || !victim.Alive || victim.Controller.Invulnerable) continue;
-                    if (!thrown && Teams.Friendly(attacker.Team, victim.Team)) continue;   // R-Teams
+                    if (!thrown && Teams.Friendly(attacker.Team, victim.Team) && !HerBlowOnSwitzerland(attacker, victim)) continue;   // R-Teams
                     if (record.Done.Contains((victim.Id, key))) continue;
                     if (!computed)
                     {

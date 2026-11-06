@@ -56,7 +56,7 @@ not using a console), she takes the first action that applies:
    in the world for 60 ticks, is killed: a shot of hers, fired from where she stands, takes all its health (moving her
    next to it got her knocked off roofs into deadly falls). It is damage, so its hurt, defeated and die
    functions run. An invincible character takes nothing and is left; an unkillable one is left at 1 health after its
-   defeated function. A character whose death runs `lose` is left alone.
+   defeated function (one nothing ends is not unkillable, scripted-characters.md §10.4). A character whose death runs `lose` is left alone.
 3. The LSI lying in the level is picked up: she stands on it and presses the pickup key.
 4. The nearest console that is ready and not an alarm console is used: she is moved in front of it and presses the
    use key (three tries).

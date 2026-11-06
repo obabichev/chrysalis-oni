@@ -12,7 +12,8 @@
 
 | Topic | Ruling | Why |
 |---|---|---|
-| Data set for the demo | **Vanilla** recommended. AE stays supported. | In AE, levels 12 (roof) and 14 (neuro) are replaced by bundled mods with different scripts. |
+| Data set for the demo | **Vanilla**, decided by the user (2026-11-05). AE stays supported. | In AE, levels 12 (roof) and 14 (neuro) are replaced by bundled mods with different scripts. The data will be replaced later anyway. |
+| What "ready" means | A player can go through the whole game with no lock or crash. Ideally the experience isn't too bad: every combo works, moves are predictable, enemies are adequate. (User, 2026-11-05.) | Faithfulness to the original matters less than this for the demo. |
 | Data in the build | Not bundled. The first-start folder picker that already exists is used. | Sharing Bungie's files would be redistribution, even in private. |
 | Order of work | Packaging first, then whatever blocks finishing a level, then feel and polish. | Testers can only report what they can reach. |
 | Each item's process | Spec, plan and subagent-driven execution for big items (D3 guns, D6 effects). Short design and direct work for small ones. Every item ends merged, green and rebuilt. | Same flow as M1–M6. |
@@ -44,6 +45,20 @@ Things to try by hand (asked for by the user, 2026-11-04). The fight sweep can't
 Before sharing a build:
 
 - [ ] **Remove or gate the F9 test key** (full health, added for the user's own playtests; it works with the developer tools off).
+
+Asked for by the user, 2026-11-05:
+
+- [x] **Falling forever:** characters who fall out of the level keep falling. Fixed (merged 2026-11-05).
+- [x] **Enemies that can't be killed:** fixed (merged 2026-11-05): the level 4 bomber takes her blows; Unkillables nothing ends are mortal; allies and scene characters stay protected.
+
+For the user to do later (2026-11-05):
+
+- [ ] **Re-test two fights and a fall:** punch the level 4 bomber near the fuse until he goes down; fight the SWAT in level 10's crossfire; walk off a ledge with no floor below and see her die and come back.
+- [ ] **Windowed FPS checks:** say "run FPS". Each run needs one approval, because Godot can't open a window inside the sandbox.
+- [ ] **NuGet's vulnerability check:** it's off for sandboxed commands (`NuGetAudit=false` in `.claude/settings.local.json`), since the sandbox's network filter blocks it. Run it now and then outside the sandbox, for example with `dotnet restore` in a normal terminal, before sharing a build.
+- [ ] **Fog and draw distance:** after saves, before the demo. The user checks how it looks.
+- [ ] **Hard's class upgrades and random costumes:** after saves, before the demo. One piece of code. Testers choose their difficulty; Normal is the one the user expects them to play, so check Hard's fights before and after.
+  Whether costumes vary on every difficulty: the docs disagree and the user doesn't mind. Settle it from the data if it's cheap; if not, vary them on every difficulty and record that as ours.
 
 ## Done when (the demo)
 

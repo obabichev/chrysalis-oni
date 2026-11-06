@@ -397,8 +397,21 @@ public sealed partial class ScriptCharacters : ILevelSystem
         var fighter = _world.Combat.Spawn(setup, placement.Position, placement.FacingDegrees * MathF.PI / 180f, IdleBrain.Instance,
             (int)placement.Team, EnemyHealth((int)placement.Team, Math.Max(1, setup.Stats.Health + placement.AdditionalHealth)), LevelWorld.SpawnSearch);
         _world.Data.Armory.Equip(fighter, placement, player: false);
-        fighter.Unkillable = placement.Unkillable;
+        fighter.Unkillable = placement.Unkillable && !NothingEndsIt(placement);
         return Add(fighter, placement.Name, placement, null, null, placement.Scripts);
+    }
+
+    /// <summary>
+    /// R-NoEndlessFight (ours; scripted-characters.md §10.4): an Unkillable placement she fights must have an end. With no
+    /// defeated function, hostile to her either way, and with no script deleting it, nothing ever would: it is an ordinary
+    /// mortal. Friends and neutrals keep the flag, as do the scripted scenes' characters, which their scripts delete.
+    /// </summary>
+    private bool NothingEndsIt(CharacterPlacement placement)
+    {
+        if (!placement.Unkillable || placement.Scripts.Defeated.Length > 0 || _world.Data.Scripts is not { } scripts) return false;
+        int team = (int)placement.Team, her = _world.Player?.Team ?? Teams.Konoko;
+        if (!Teams.Hostile(team, her) && !Teams.Hostile(her, team)) return false;
+        return ScriptGraph.Of(scripts.Files).Using("chr_delete", placement.Name).Count == 0;
     }
 
     /// <summary>R-Difficulty: a character hostile to the player is created with the enemy health factor.</summary>

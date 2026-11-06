@@ -399,6 +399,29 @@ the landing animation's root motion takes over.
 - How the original picks the moment to flail is not in the data. The threshold is a named constant to be tuned at the
   feel sign-off.
 
+### 5.5 Falling out of the level [R-VoidFall, ours]
+
+Fall damage is applied on landing, so a character with no floor under her never lands. Found in playtest 4: the player
+who left the level by a gap fell on with no death and no way back, and bodies fell until a float position stopped
+changing (about −6.7e7). **The original is not in the data or the docs**: its levels put script volumes under their deadly
+pits (`chr_set_health … 0`, level-completion.md), and nothing says what it does for a pit without one. **Ours:** the level
+file's own bounding box (AKEV 0x4C, `Level.BoundsMin`; every placement of every level lies inside it, every floor too)
+gives the void: **100 units under its lowest point or under its lowest trigger volume** if that is lower (`CharacterLifecycle.VoidMargin`, checked before the characters move). AE level 12 puts its death-fall volumes under its box (measured: the first version of this rule, box only, killed the level 12 harness's player on her way into one of them, which then never fired its script); other levels were not checked.
+There is no floor to land on below that line, so a long legal fall onto a floor inside the level is untouched (it takes
+R-FallDamage as above). Under the line:
+- a living character dies (not while a film drives her, or a cutscene or a script holds the player's input: the script finishes its scene first. Measured: level 13's dream lab drops the player from a platform during `laser_cutscene` and the scripts go on, so killing her there lost the level) through `Fighter.SetHealth(0)`, whatever her flags (invincible, unkillable): the Died event, the
+  die function and the death drop run once, and the player's death flow follows (death screen, retry);
+- an invincible character is not killed (the flag means it cannot be hurt, and the playthrough harness's player has it: it is moved about the levels and sometimes ends over no floor, level 12 and 13) but is held at the line instead, so it does not fall on (inferred; a script that makes the player invincible and drops her would hold her there);
+- a body, or a character left dead by the above, is retired as `Delete` retires one (R-Delete: no scripts, no drop; the
+  corpse ring, the volumes and the registry forget it) one tick later;
+- the player's own body is not retired (the level ends on her death); it is held on the line so it does not fall on;
+- items (dropped weapons, power-ups) under the line are removed.
+No state is added: the line is derived from the level, the rest is the fighters' own. A level with no bounds (zero box: box
+worlds in tests) has no line. Measured with real data (tests `VoidFallRealDataTests`): the player in level 1 with the floor gone, once the opening has given her control, dies at the line (556 ticks later the level is lost through the usual die flow).
+**Original vs modern:** the original's tool is the level designer's kill volume; a global kill plane is the modern
+convention. We built the plane under the level's own bounds because a missing kill volume strands the player, and kept the
+original's volumes untouched (they still fire first, as they sit higher).
+
 ## 6. Crouch and slide
 
 ### 6.1 Crouch enter / exit [D]

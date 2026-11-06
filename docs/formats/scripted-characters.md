@@ -40,7 +40,7 @@ Layout: `characters.md` "CHAR object". What each field means at run time [L], an
 | 0x10 CanSpawnMultiple | `ai2_spawn` may create it again while a previous copy exists or after it died | yes |
 | 0x20 Spawned | **run-time bookkeeping**, cleared for every placement when the level starts and set when the placement is created. The stored bit (112 placements) is stale editor state: ignore it | ignore |
 | 0x2 RandomCostume / 0x800 UpgradeDifficulty | pick a random class of the same variant / of the variant's harder upgrade | R-Class |
-| 0x40 Unkillable | damage that would kill leaves 1 health and fires the defeated script once | yes |
+| 0x40 Unkillable | damage that would kill leaves 1 health and fires the defeated script once (ours: not if nothing could end the fight, §10.4) | yes |
 | 0x8 NonCombatant, 0x100 Omniscient | AI flags | 5b |
 | 0x80 InfiniteAmmo, 0x200 HasLSI, 0x1000 NoAutoDrop | weapons.md | yes (4b) |
 | 0x400 Boss | boss handling | 5b |
@@ -427,7 +427,7 @@ no script is involved): `mad_e01` → `mad_e02` → `mad_e03`, one second each, 
 unowned, so it hurts everyone including other bombers (which chain) and Konoko (200 → 94 in the checked run), sound `sbg_explo`, fire and flying debris. Glass is not broken by it (R-ChargeGlass). Ten ticks
 later the body is deleted without a corpse. **Ours (inferred):** the particle appears at the pelvis, upright, and stays there, as its classes have no attachment or owner; the body may slide or fall away from it.
 `mad_p04` (invisible, 3.5 s, AI dodge and alert radii) is the blast's warning to AIs, but it has no owner (`mad_e01` passes none on), and our dodging needs one, so AIs do not run from it yet.
-A placed `Unkillable` without a defeated function: `Bay6_Neutral_2` (1), `a_v3` (8), `D2_f25` (10), `WindowNinjaRun` (11), `E_`, `D_`, `B_SuperNinja`, `NinjaZip` (12), `shinatama_3` (13), both sets; level 4 places no Unkillable. Levels: 3 (`Vat_MB_1`, `backdoor_striker_3`; `Tower_MB_1` is Unkillable, so its defeat runs `bomber` and it never counts down: the ending's blast is the placed one) 4 (`mad_bomber_1`, `mad_bomber_2`) and 6 (`mad_bomber1`, `tarmac_tanker_2`, `compound_bomber_1`, `hangar1f_enemy_2`). No level script depends on the blast.
+A placed `Unkillable` without a defeated function: `Bay6_Neutral_2` (1), `a_v3` (8), `D2_f25` (10), `WindowNinjaRun` (11), `E_`, `D_`, `B_SuperNinja`, `NinjaZip` (12), `shinatama_3` (13), both sets; level 4 places no Unkillable (§10.4 says which of them stay so). Levels: 3 (`Vat_MB_1`, `backdoor_striker_3`; `Tower_MB_1` is Unkillable, so its defeat runs `bomber` and it never counts down: the ending's blast is the placed one) 4 (`mad_bomber_1`, `mad_bomber_2`) and 6 (`mad_bomber1`, `tarmac_tanker_2`, `compound_bomber_1`, `hangar1f_enemy_2`). No level script depends on the blast.
 
 ### 10.2 Bodies do not fade [L, D]
 
@@ -451,6 +451,16 @@ becomes a corpse or is deleted; `chr_set_health c n` (n > 0) brings it back. Lev
 Both levels give the player the die script `you_lose`: `sleep 240`, `fade_out 0 0 0 180`, `sleep 240`, `lose`
 [D]. The `lose` command ends the level as failed (level flow survey).
 
+### 10.4 No endless fight (R-NoEndlessFight, ours)
+
+Not the original: the user's rule that a player must not be left with an enemy she cannot beat (2026-11-05). Two conditions, each in one place.
+
+**A placed Unkillable with nothing to end it dies** (`ScriptCharacters.NothingEndsIt`, at creation): no defeated function, hostile to her either way by the team table, and no `chr_delete` of it in the level's scripts. It is then an ordinary mortal: any damage can kill it, its die function runs once. `chr_unkillable` still sets the flag for anyone. Reach, measured by `UnkillableRealDataTests`: vanilla `D2_f25` (10), a TCTF swat with a gun that `cross_fire` spawns against a Syndicate tanker (that tanker can now kill him too, so she may find him dead); AE also the mod's `E_`, `D_`, `B_SuperNinja` (12), the fake Mukades with guns it sends at her. No script names any of them after that fight except the AE mod's `chr_set_health`, which reaches the dead too.
+
+Those keeping the flag (flag 0x40 with no defeated function otherwise, 9 names per set minus those above): friends and neutrals nobody fights, `Bay6_Neutral_2` (1; the warehouse's door and alarm scripts need him), `a_v3` (8; a bystander, Neutral in vanilla and TCTF in AE), `shinatama_3` (13; her ghost path's end deletes it). And scripted scenes the scripts delete: `WindowNinjaRun` (11), vanilla `B_`, `D_`, `E_SuperNinja`, `NinjaZip` (12). With a defeated function, whose scripts end the fight at 1 health and delete him: `Barabus`, `Tower_MB_1` (3), `IntroMuro`, `griffin` (13); `OutroNinja` (12) wins the level.
+
+**Her blows land on an armed Switzerland character** (`HitTest.HerBlowOnSwitzerland`), unless a script made it invincible or she is playing a film. Melee between friends does not land [L] (§11), and every team is Switzerland's friend, so level 4's `mad_bomber_1` (not Unkillable: a Switzerland gunman by his fuse who then flees, `patrolscript0200` deleting him) took no blow at all: unarmed, she hit him for ever. Shots always hit him. AIs keep the friend rule. The team's unarmed members keep it too, so she cannot kill a story person: `ShinShin` (10, invincible only when the level starts at point 0), `Honey` (10), `ZomShin` (18), `OutroMuro`, `OutroComguy` (3); the armed others (`OutroTCTF0x`, `LoseTCTF0x` in 1, `BombTCTF1`, `BombTCTF2`, `BombComguy` in 3) stand in her cutscenes only and are deleted there. Not the team, but also out of the rule: level 8's `LSI`, team Konoko, invincible by script with no end, hands over the LSI by talk and nobody fights him.
+
 ## 11. Teams [L]
 
 Friend-or-foe of (team, target team): same team or either Switzerland → friend. Otherwise: Konoko: TCTF friend,
@@ -459,7 +469,7 @@ Accessory friend, **everyone else hostile**. SyndicateAccessory: Syndicate frien
 all. SecurityGuard: Syndicate and RogueKonoko hostile. RogueKonoko: Syndicate and TCTF hostile. The relation is not
 symmetric (Syndicate is hostile to Neutral, Neutral is neutral to Syndicate).
 
-Melee hits between **friends** do not land (except throw targets); projectiles hit everyone. Level 1 relies on
+Melee hits between **friends** do not land (except throw targets, and her blows on an armed Switzerland, §10.4); projectiles hit everyone. Level 1 relies on
 this: the shooting-range targets `dum_train_shoot(2)` are team Konoko (shot, never punched), and after the range
 `droid2_gone` switches the player to Syndicate until the swing cutscene sets her back to Konoko.
 
