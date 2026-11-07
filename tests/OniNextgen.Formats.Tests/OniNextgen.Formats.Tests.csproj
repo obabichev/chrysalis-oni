@@ -21,6 +21,7 @@
     <Compile Include="..\..\game\src\FrameStats.cs" Link="Viewer\FrameStats.cs" />
     <Compile Include="..\..\game\src\IntroConversion.cs" Link="Viewer\IntroConversion.cs" />
     <Compile Include="..\..\game\src\FontChoice.cs" Link="Viewer\FontChoice.cs" />
+    <Compile Include="..\..\game\src\FogModel.cs" Link="Viewer\FogModel.cs" />
     <Compile Include="..\..\game\src\Localization\StringTable.cs" Link="Localization\StringTable.cs" />
     <Compile Include="..\..\game\src\Menus\Model\**\*.cs" Link="Menus\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\..\game\src\Saves\**\*.cs" Link="Saves\%(RecursiveDir)%(Filename)%(Extension)" />

@@ -18,7 +18,8 @@ namespace OniNextgen.Game;
 /// 0.75–1.5); the video settings (<c>[video]</c>: <c>mode</c> windowed / borderless / fullscreen, <c>width</c> and
 /// <c>height</c> of the window, 0 = the project's 1600 × 900, <c>vsync</c>, <c>max_fps</c>, 0 = no limit, and <c>fov</c>,
 /// the gameplay camera's vertical field of view, 50–100°), applied in interactive runs only (VideoApplier), and
-/// <c>show_holstered_weapons</c> (R-HolsterView, demo D6: off by default, the user's milestone 4b choice; no menu entry yet).
+/// <c>show_holstered_weapons</c> (R-HolsterView, demo D6: off by default, the user's milestone 4b choice; no menu entry yet),
+/// <c>fog</c> (original / modern / off) and <c>draw_distance</c> (1–4 × the level's far plane; both no menu entry yet).
 /// The controls (<c>[controls]</c>): <c>mouse_sensitivity</c> (0.25–4 × the base mouse look), <c>invert_y</c>,
 /// <c>barrel_camera</c> (R-BarrelFraming, on by default; no menu entry yet),
 /// <c>pad_look_sensitivity</c> (the right stick's turn at full deflection, 0.5–6 rad/s) and the bindings
@@ -95,6 +96,18 @@ public sealed class Settings
 
     /// <summary>R-HolsterView: draw a holstered weapon on the body (pistol at the right hip, rifle on the back); off = hidden.</summary>
     public bool ShowHolsteredWeapons { get; set; }
+
+    /// <summary>
+    /// The level's fog (<c>[video] fog</c>: <c>original</c>, the default, <c>modern</c> or <c>off</c>; FogMode, docs/formats/environment.md
+    /// "Fog and draw distance"; no menu entry yet, Shift+F3 in Play tries them for the run).
+    /// </summary>
+    public FogMode Fog { get; set; }
+
+    /// <summary>
+    /// The draw distance × the level's far plane (<c>[video] draw_distance</c>, 1–4; 1 = the original's, the default; the fog
+    /// moves out with it; no menu entry yet, Ctrl+F3 in Play tries 1, 2 and 4 for the run).
+    /// </summary>
+    public float DrawDistance { get; set; } = 1;
 
     /// <summary>The ruling "Mouse and pad look": the mouse look × this, the vertical look inverted (mouse and stick), the stick's speed in rad/s.</summary>
     public float MouseSensitivity { get; set; } = 1;
@@ -179,6 +192,8 @@ public sealed class Settings
             settings.MaxFps = Math.Clamp(config.GetValue("video", "max_fps", 0).AsInt32(), 0, 1000);
             settings.FieldOfView = VideoOptions.ClampFov((float)config.GetValue("video", "fov", VideoOptions.DefaultFov).AsDouble());
             settings.ShowHolsteredWeapons = config.GetValue("video", "show_holstered_weapons", false).AsBool();
+            settings.Fog = DepthFog.ParseMode(config.GetValue("video", "fog", "original").AsString());
+            settings.DrawDistance = DepthFog.ClampDrawDistance(config.GetValue("video", "draw_distance", 1f).AsDouble());
             settings.MouseSensitivity = Clamped(config.GetValue("controls", "mouse_sensitivity", 1f).AsDouble(), MinMouseSensitivity, MaxMouseSensitivity, 1);
             settings.InvertY = config.GetValue("controls", "invert_y", false).AsBool();
             settings.BarrelCamera = config.GetValue("controls", "barrel_camera", true).AsBool();
@@ -222,6 +237,8 @@ public sealed class Settings
         config.SetValue("video", "max_fps", MaxFps);
         config.SetValue("video", "fov", FieldOfView);
         config.SetValue("video", "show_holstered_weapons", ShowHolsteredWeapons);
+        config.SetValue("video", "fog", DepthFog.ModeName(Fog));
+        config.SetValue("video", "draw_distance", DrawDistance);
         config.SetValue("controls", "mouse_sensitivity", MouseSensitivity);
         config.SetValue("controls", "invert_y", InvertY);
         config.SetValue("controls", "barrel_camera", BarrelCamera);

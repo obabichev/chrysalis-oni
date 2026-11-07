@@ -548,8 +548,8 @@ script_id:int]`. **Blk** = blocking (§7). **Needs** = data owned by another sur
 | `sound_music_start` / `_stop` / `_volume` | 6 / 6 / 10 | 7 / 10 / 7 | `name [volume]` / `name` / `name volume [seconds]` | music by sound name, fades | sound | | sound survey |
 | `sound_ambient_start` / `_stop` / `_volume` | 9 / 1 / 0 | 5 / 5 / 4 | same pattern | ambient loops | sound | | sound survey |
 | `sound_impulse_play` | 2 | 0 | `name [volume]` | one-shot sound | sound | | sound survey |
-| `gs_farclipplane_set` | 1 | 1 | `plane:float` | far clip distance | graphics | | — |
-| `gl_fog_start_changeto` | 0 | 1 | `start_val [frames]` | smooth fog change | graphics | | — |
+| `gs_farclipplane_set` | 1 | 1 | `plane:float` | far clip distance (environment.md "Fog and draw distance") | graphics | | — |
+| `gl_fog_start_changeto` | 0 | 1 | `start_val [frames]` | smooth fog change (environment.md "Fog and draw distance") | graphics | | — |
 
 Level 1 uses **92** distinct commands in **1,429** calls; level 2 **70** in **791** (AE: 73 in 799, adding
 `ai2_takecontrol`, `chr_focus`, `cm_orbit`). Script-function calls: level 1 54 (45 old style), level 2 29 [D].

@@ -53,7 +53,7 @@ public sealed partial class AiDebugOverlay : Node3D
             MaterialOverride = new StandardMaterial3D
             {
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, NoDepthTest = true,
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha, DisableFog = true,   // a debug view: never fogged
             },
         });
     }

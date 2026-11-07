@@ -192,6 +192,11 @@ public partial class Main : Node3D
         // Holstered weapons on the body (R-HolsterView): in every run, so a screenshot run's --settings can show them.
         _settings.Changed += () => WeaponView.ShowHolstered = _settings.ShowHolsteredWeapons;
         WeaponView.ShowHolstered = _settings.ShowHolsteredWeapons;
+        // The level's fog and draw distance (docs/formats/environment.md "Fog and draw distance"): in every run too, so a
+        // screenshot run's --settings can compare them.
+        _play.WorldEnvironment = _environment;
+        _settings.Changed += ApplyFog;
+        ApplyFog();
         _play.Hud.HelpShown = _args.HudHelp;
         _play.ScreensChanged += UpdatePlayFocus;
         // The death screen: retry from the level's latest save point, or restart it (a new level world either way).
@@ -296,6 +301,14 @@ public partial class Main : Node3D
                     : Viewport.DebugDrawEnum.Wireframe;
                 break;
             }
+            case Key.F3 when key.ShiftPressed && _play.Active:
+                _play.FogMode = DepthFog.Next(_play.FogMode);   // for this run (the setting stays)
+                GD.Print($"fog: {DepthFog.ModeName(_play.FogMode)}");
+                break;
+            case Key.F3 when key.CtrlPressed && _play.Active:
+                _play.DrawDistance = DepthFog.NextDrawDistance(_play.DrawDistance);
+                GD.Print($"draw distance: x{_play.DrawDistance:0.#} (far plane {_play.Fog?.Far ?? 0:0} units)");
+                break;
             case Key.F3:
                 _mode = MaterialModes.Next(_mode);
                 if (_level is not null) MaterialModes.Apply(_level.Slots, _mode);
@@ -1363,6 +1376,13 @@ public partial class Main : Node3D
         var bindings = InputBindings.Load(_settings.Bindings, message => GD.PushWarning(message));
         foreach (var action in bindings.RestoreRequired()) GD.PushWarning($"controls: {action} had no key or mouse button; its defaults are back");
         return bindings;
+    }
+
+    /// <summary>The fog mode and the draw distance from the settings (Shift+F3 and Ctrl+F3 change them for the run only).</summary>
+    private void ApplyFog()
+    {
+        _play.FogMode = _settings.Fog;
+        _play.DrawDistance = _settings.DrawDistance;
     }
 
     /// <summary>The AutoReload switch applies at once to the level being played (the final review, Minor 4).</summary>
