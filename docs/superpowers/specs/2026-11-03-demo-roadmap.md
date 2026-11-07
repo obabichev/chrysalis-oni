@@ -56,6 +56,8 @@ For the user to do later (2026-11-05):
 - [ ] **Re-test two fights and a fall:** punch the level 4 bomber near the fuse until he goes down; fight the SWAT in level 10's crossfire; walk off a ledge with no floor below and see her die and come back.
 - [ ] **Windowed FPS checks:** say "run FPS". Each run needs one approval, because Godot can't open a window inside the sandbox.
 - [ ] **NuGet's vulnerability check:** it's off for sandboxed commands (`NuGetAudit=false` in `.claude/settings.local.json`), since the sandbox's network filter blocks it. Run it now and then outside the sandbox, for example with `dotnet restore` in a normal terminal, before sharing a build.
+- [ ] **AE level 12's autosaves:** its countdown runs the whole level, and no save is made while a countdown runs, so after the start it never autosaves. Option: allow saves while more than 60 s are left. The user plays it and decides (2026-11-07). The demo uses vanilla, where this doesn't arise.
+- [ ] **Better saves tests:** the user signed off the autosaves on 2026-11-07 and asked for better tests later, e.g. the save moments themselves (where each level autosaves, what a death returns to), not only exact restores.
 - [ ] **Fog and draw distance:** after saves, before the demo. The user checks how it looks.
 - [ ] **Hard's class upgrades and random costumes:** after saves, before the demo. One piece of code. Testers choose their difficulty; Normal is the one the user expects them to play, so check Hard's fights before and after.
   Whether costumes vary on every difficulty: the docs disagree and the user doesn't mind. Settle it from the data if it's cheap; if not, vary them on every difficulty and record that as ours.
