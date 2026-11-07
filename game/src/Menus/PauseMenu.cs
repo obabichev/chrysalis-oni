@@ -6,7 +6,7 @@ namespace OniNextgen.Game.Menus;
 
 /// <summary>
 /// The pause menu (milestone 6, the ruling "Pause, Esc and Start"): over the frozen, dimmed game, a centred panel with
-/// Resume, Restart from last autosave, Earlier autosave (Main disables them with nothing to go back to), Objectives, the pages (Items, Weapons, Diary, Moves and Help: <see cref="PauseTabsScreen"/>),
+/// Resume, Restart from last autosave (with how long ago that autosave was taken), Earlier autosave (Main disables them with nothing to go back to), Objectives, the pages (Items, Weapons, Diary, Moves and Help: <see cref="PauseTabsScreen"/>),
 /// Settings (disabled until Task 7) and Quit to main menu. Back (Esc, the pad's B) resumes: the page closes the menu; the pad's Start, which opened it, resumes too
 /// (the modern convention; the final review).
 /// </summary>
@@ -31,6 +31,12 @@ public sealed partial class PauseMenu : MenuScreen
     private static float PanelHeight => Top + Ids.Length * Step + 30;
 
     private static float PanelTop => (MenuLayout.Height - PanelHeight) / 2;
+
+    /// <summary>How long ago the autosave Restart goes back to was taken ("2 min ago", <see cref="Saves.SaveAge"/>), shown at the button's right end; null: nothing.</summary>
+    public void SetRestartAge(string? age)
+    {
+        if (WidgetOf("restart") is MenuButton restart) restart.Detail = age;
+    }
 
     public event Action? Resume, RestartFromAutosave, Earlier, Objectives, Help, Settings, QuitToMenu, Items, Weapons, Diary, Moves;
 

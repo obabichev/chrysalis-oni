@@ -1393,8 +1393,7 @@ public partial class PlayMode : Node3D
         var clock = Stopwatch.StartNew();
         var snapshot = CaptureNow();
         GD.Print($"autosave: {kind} level {world.Data.Number} tick {world.Tick}, capture {clock.Elapsed.TotalMilliseconds:0.0} ms");
-        _hudLayer.ShowSaving();
-        Autosaved?.Invoke(snapshot, kind);
+        Autosaved?.Invoke(snapshot, kind);   // Main writes it and shows the checkpoint message (Hud.ShowCheckpoint)
     }
 
     /// <summary>The movie is over (<see cref="CutsceneEnded"/>, once).</summary>

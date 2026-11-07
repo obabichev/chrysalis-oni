@@ -5,6 +5,7 @@ using System.Text;
 using Godot;
 using OniNextgen.Game.Localization;
 using OniNextgen.Game.Menus;
+using OniNextgen.Game.Saves;
 using OniNextgen.Formats.Domain;
 using OniNextgen.Formats.Templates;
 using TextParagraph = OniNextgen.Formats.Templates.TextParagraph;
@@ -65,10 +66,7 @@ public sealed partial class HudLayer : CanvasLayer
     private float _targetSetDistance;
     private ulong _pulseFromMs;
     private int _objectiveChangedAt = -1;
-    private ulong? _savingFromMs;
-
-    /// <summary>Ours (spec §5): how long the saving mark shows, 90 ticks at 60 Hz, on the wall clock, so it outlives a new world after a level start.</summary>
-    public const ulong SavingMs = 1500;
+    private ulong? _checkpointFromMs;
 
     /// <summary>Subtitles, the target marker, the enemy bars, the awareness marks and the dials' size and sides.</summary>
     public Settings Settings { get; set; } = new();
@@ -175,30 +173,60 @@ public sealed partial class HudLayer : CanvasLayer
             _markView.DrawMarker(c, f, (Time.GetTicksMsec() - _pulseFromMs) / 1000.0, _dialView.TopY);
     }
 
-    /// <summary>An autosave was taken (spec §5): the small "Saving" mark shows in the top-right corner for <see cref="SavingMs"/>.</summary>
-    public void ShowSaving()
+    /// <summary>
+    /// A retry point was saved (spec §5; <see cref="CheckpointNotice"/>): "Checkpoint saved" shows in the top-right corner for
+    /// <see cref="CheckpointNotice.HoldSeconds"/>, on the wall clock, so it outlives a new world after a level start.
+    /// </summary>
+    public void ShowCheckpoint()
     {
-        _savingFromMs = Time.GetTicksMsec();
+        _checkpointFromMs = Time.GetTicksMsec();
         _canvas.QueueRedraw();
     }
 
-    /// <summary>The saving mark: the HUD's text with its outline, fading over its last third. Never in a skip (the canvas draws nothing then).</summary>
-    private void DrawSaving(CanvasItem c, Vector2 size, UiFont font)
+    /// <summary>The checkpoint message is on screen (for the log and the menu runs).</summary>
+    public bool CheckpointShown => _checkpointFromMs is { } from && CheckpointNotice.Shown((Time.GetTicksMsec() - from) / 1000.0);
+
+    /// <summary>
+    /// The checkpoint message, at the top right, out of the way of the dials, messages, subtitles and portraits: a dark
+    /// plate with an orange edge, a ring that sweeps round in the skin's orange (its text colour) and then holds a tick (with one pulse), and
+    /// the words in the HUD's bold font a third larger than the messages, outlined. It fades in and out
+    /// (<see cref="CheckpointNotice.Alpha"/>). Never in a skip (the canvas draws nothing then) or a cutscene (letterbox, input off):
+    /// its time runs on unseen.
+    /// </summary>
+    private void DrawCheckpoint(CanvasItem c, LevelWorld world, Vector2 size)
     {
-        if (_savingFromMs is not { } from) return;
-        ulong age = Time.GetTicksMsec() - from;
-        if (age >= SavingMs)
+        if (_checkpointFromMs is not { } from) return;
+        double age = (Time.GetTicksMsec() - from) / 1000.0;
+        if (!CheckpointNotice.Shown(age))
         {
-            _savingFromMs = null;
+            _checkpointFromMs = null;
             return;
         }
-        float alpha = Math.Min(1f, (SavingMs - age) / (SavingMs / 3f));
-        string label = Strings.Get("hud.saving");
-        float margin = size.Y * 0.03f;
-        var at = new Vector2(size.X - margin - font.Width(label), margin + font.Ascent);
+        if (world.Cutscene.InCutscene || world.Cutscene.LetterboxOn || !world.InputLock.InputEnabled) return;
+        float alpha = CheckpointNotice.Alpha(age);
+        var font = UiSkin.Hud.Get(16, true, TextScaleOf(size.Y));
+        string label = Strings.Get(CheckpointNotice.MessageKey);
+        float margin = size.Y * 0.03f, pad = font.Size * 0.45f, ring = font.Size * 1.1f, gap = font.Size * 0.5f;
+        float height = Mathf.Max(ring, font.Height) + 2 * pad, width = pad + ring + gap + font.Width(label) + pad;
+        var plate = new Rect2(size.X - margin - width, margin, width, height);
+        c.DrawRect(plate, new Color(0, 0.01f, 0.03f, 0.55f * alpha));
+        c.DrawRect(new Rect2(plate.Position, new Vector2(Mathf.Max(2, font.Size / 8f), height)), UiSkin.Text with { A = alpha });
+        // The ring: a dim full circle, the orange arc sweeping round (and spinning) over it, then the tick.
+        var centre = new Vector2(plate.Position.X + pad + ring / 2, plate.Position.Y + height / 2);
+        float radius = ring / 2 * 0.82f * CheckpointNotice.Pulse(age), line = Mathf.Max(1.5f, ring * 0.12f);
+        c.DrawArc(centre, radius, 0, Mathf.Tau, 48, new Color(1, 1, 1, 0.22f * alpha), line, true);
+        float start = -Mathf.Pi / 2 + CheckpointNotice.Spin(age) * Mathf.Tau, sweep = CheckpointNotice.Sweep(age) * Mathf.Tau;
+        if (sweep > 0) c.DrawArc(centre, radius, start, start + sweep, 48, UiSkin.Text with { A = alpha }, line, true);
+        if (CheckpointNotice.Ticked(age))
+        {
+            float r = radius * 0.55f;
+            var tick = new[] { centre + new Vector2(-r * 0.9f, 0.05f * r), centre + new Vector2(-r * 0.25f, r * 0.65f), centre + new Vector2(r * 0.95f, -r * 0.6f) };
+            c.DrawPolyline(tick, new Color(1, 1, 1, alpha), line, true);
+        }
+        var at = new Vector2(centre.X + ring / 2 + gap, plate.Position.Y + (height - font.Height) / 2 + font.Ascent);
         float outline = Mathf.Max(1, font.Size / 16f);
         c.DrawString(font.Font, at + new Vector2(outline, outline), label, HorizontalAlignment.Left, -1, font.Size, new Color(0, 0, 0, 0.8f * alpha));
-        c.DrawString(font.Font, at, label, HorizontalAlignment.Left, -1, font.Size, new Color(1, 1, 1, 0.85f * alpha));
+        c.DrawString(font.Font, at, label, HorizontalAlignment.Left, -1, font.Size, new Color(1, 1, 1, 0.95f * alpha));
     }
 
     /// <summary>Forgets the level's uploads (a new level).</summary>
@@ -290,7 +318,7 @@ public sealed partial class HudLayer : CanvasLayer
         if (fade.Alpha > 0)
             c.DrawRect(new Rect2(Vector2.Zero, size), new Color(fade.Color.X, fade.Color.Y, fade.Color.Z, Math.Clamp(fade.Alpha, 0, 1)));
         DrawInserts(c, world, size);
-        DrawSaving(c, size, text);
+        DrawCheckpoint(c, world, size);
     }
 
     private static void DrawUsePrompt(CanvasItem c, LevelWorld world, Vector2 size, UiFont font)

@@ -10,7 +10,7 @@ using OniNextgen.Game.Saves;
 namespace OniNextgen.Game.Menus;
 
 /// <summary>
-/// "Earlier autosave" (spec §6), from the pause menu: the rolling autosaves but the newest, by level and time, so a bad moment can not trap her. Each file is
+/// "Earlier autosave" (spec §6), from the pause menu: the rolling autosaves but the newest, by level and how long ago (in play time), so a bad moment can not trap her. Each file is
 /// tried as the screen opens (<see cref="SnapshotFiles.Examine"/>): one that does not read shows as damaged and can not be chosen, and stays on disk. One of
 /// another format version can be chosen, and is spec §6.1's. Back returns to the pause menu.
 /// </summary>
@@ -19,10 +19,13 @@ public sealed partial class EarlierAutosaveScreen : MenuScreen
     private static readonly Rect2 PanelRect = new(240, 150, 800, 420);
 
     private readonly IReadOnlyList<SnapshotEntry> _entries;
+    private readonly Func<SnapshotEntry, string> _age;
 
-    public EarlierAutosaveScreen(IReadOnlyList<SnapshotEntry> entries)
+    /// <param name="age">How long ago an entry was taken ("2 min ago"; <see cref="SaveAge"/>); default: its date and time.</param>
+    public EarlierAutosaveScreen(IReadOnlyList<SnapshotEntry> entries, Func<SnapshotEntry, string>? age = null)
     {
         _entries = entries;
+        _age = age ?? When;
         var list = Add(new MenuList("entry", 0, Math.Max(1, entries.Count)), new Rect2(PanelRect.Position.X + 50, PanelRect.Position.Y + 90, PanelRect.Size.X - 100, entries.Count * 58));
         list.Rows = entries.Select(Row).ToList();
         list.Chosen += index => Chosen?.Invoke(_entries[index]);
@@ -46,7 +49,7 @@ public sealed partial class EarlierAutosaveScreen : MenuScreen
             HorizontalAlignment.Center, bold: true);
     }
 
-    private static (string, string?, bool) Row(SnapshotEntry entry)
+    private (string, string?, bool) Row(SnapshotEntry entry)
     {
         var condition = SnapshotFiles.Examine(entry.Path);
         string title = entry.Level > 0 ? SlotText.LevelTitle(entry.Level) : Strings.Get("save.unknown_level");
@@ -54,7 +57,7 @@ public sealed partial class EarlierAutosaveScreen : MenuScreen
         {
             SnapshotCondition.Damaged => Strings.Get("load.damaged"),
             SnapshotCondition.OlderVersion => Strings.Get("save.older_row"),
-            _ => When(entry),
+            _ => _age(entry),
         };
         return (title, detail, condition != SnapshotCondition.Damaged);
     }

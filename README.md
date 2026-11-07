@@ -92,8 +92,10 @@ In a game, Esc opens the **pause menu** (the world, sound and films stop; the mo
 autosave, Earlier autosave, Objectives (as O), the pages (Items, Weapons, Diary, Moves, Help), Settings and Quit to main
 menu (it asks; quitting saves where she stands when it is safe, the suspend save). While a cutscene can be
 skipped Esc skips it instead, as before; the gamepad's Start pauses and resumes, and Back skips. A gamepad unplugged while
-you play with it pauses the game. When Konoko dies the screen fades and she comes back at the level's newest autosave
-(older ones, then the level's start, if one does not restore). A level that cannot be loaded in a game from the menus
+you play with it pauses the game. Each autosave shows "Checkpoint saved" with a small spinning ring at the top right
+for 3 s, and Restart from last autosave says how long ago (in play time) that autosave was taken. When Konoko dies the
+screen fades and she comes back at the level's newest autosave (older ones, then the level's start, if one does not
+restore). A level that cannot be loaded in a game from the menus
 returns to the main menu with a short message (nothing is written to the slot).
 
 Gamepad (Xbox names; all rebindable but Start): left stick move (gently: walk), right stick look, A jump, B crouch,

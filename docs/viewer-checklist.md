@@ -892,3 +892,27 @@ zips (each with docs/TESTERS.md as README.txt and TESTERS.ru.md as README-ru.txt
 3. Unlock all levels on: Load lists every level's start (in a slot with a save). (Since mid-level saves Task 13:
    Chapter Select lists every level, also from an empty slot.)
 4. The Windows build on a Windows PC: SmartScreen → More info → Run anyway; the picker, the menu, level 1.
+
+# Viewer checklist: mid-level saves, the original saves removed (Task 13) and the checkpoint message
+
+## Checked by the agent (headless)
+- `scripts/menu-check.sh`: 16 step files × 2 data sets, every step passed; `unlock-all.txt` now runs on Chapter Select,
+  `load-and-delete.txt` is gone, `play … until saved 1` counts the level's `save_game` calls.
+- A story run's log: "autosave: checkpoint message shown (Rolling, level 1)" after each autosave, none after
+  "suspend: level 1 tick … written".
+- Not seen (no window): the checkpoint message's look and the pause menu's age. Layout in `docs/formats/hud.md` §9.
+
+## Pending the user (needs a person at the keyboard)
+1. **The main menu:** Continue, New game, Chapter Select, Movies, Training room, Settings, Quit; no Load. The panel ends
+   under Quit with no gap.
+2. **Continue from an old slot file:** a slot written before this change (version 1) still shows its level and
+   difficulty; Continue goes to that level (its autosaves if any, else its start). Autosaves made before this change are
+   of the previous format version: she starts the level again with what she carried, and the game says so.
+3. **The Griffin choice, level 18 to 19:** finish level 18 either way, then check level 19's final enemy matches; quit and
+   Continue in level 19: still the same.
+4. **The checkpoint message:** play level 1 past the training's end: "Checkpoint saved" appears at the top right with an
+   orange ring that sweeps round, then a tick; it fades after about 3 s and covers nothing important. Quit from the pause
+   menu: no message. In Russian: «Контрольная точка сохранена» fits its plate.
+5. **The age in the pause menu:** Esc soon after an autosave: "Restart from last autosave" ends with "just now"; play two
+   more minutes without a save: "2 min ago". Pause for a while: the age does not grow. Earlier autosave lists ages too.
+6. **Screenshots** (needs a display): `SCREENS="main earlier pause" bash scripts/menu-shots.sh`.

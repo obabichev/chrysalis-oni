@@ -1145,13 +1145,22 @@ public partial class Main : Node3D
         bool first = !_levelStartsQueued.Contains(level) && !_files.List().Any(e => e.Kind == SnapshotKind.LevelStart && e.Level == level);
         if (first)
         {
-            _files.Write(SnapshotKind.LevelStart, level, bytes, carry, AutosaveRules.RollingCount);
+            WriteSnapshot(SnapshotKind.LevelStart, level, bytes, carry);
             _levelStartsQueued.Add(level);
         }
-        _files.Write(SnapshotKind.Rolling, level, bytes, carry, AutosaveRules.RollingCount);
+        WriteSnapshot(SnapshotKind.Rolling, level, bytes, carry);
         // A new retry point: a death from here on is not a quick death after the restore.
         _restoreTry = null;
         GD.Print($"autosave: {kind} queued, {bytes.Length / 1024} KiB{(first ? ", and as the level's first" : "")}");
+    }
+
+    /// <summary>Queues a snapshot file of the story game; a new retry point shows the checkpoint message (<see cref="CheckpointNotice.ShowsFor"/>: not the suspend save).</summary>
+    private void WriteSnapshot(SnapshotKind kind, int level, byte[] bytes, CarryRecord carry)
+    {
+        _files!.Write(kind, level, bytes, carry, AutosaveRules.RollingCount);
+        if (!CheckpointNotice.ShowsFor(kind)) return;
+        _play.Hud.ShowCheckpoint();
+        GD.Print($"autosave: checkpoint message shown ({kind}, level {level})");
     }
 
     /// <summary>Spec §5.3: the pause menu's quit writes a suspend save when <see cref="PlayMode.CanSuspend"/>, and waits for it; the slot is written with it.</summary>
@@ -1167,8 +1176,7 @@ public partial class Main : Node3D
         slot.Reach(world.Data.Number, now);
         WriteSlot(slot);
         var snapshot = _play.CaptureNow();
-        _files.Write(SnapshotKind.Suspend, world.Data.Number, snapshot.ToBytes(),
-            CarryRecord.Of(world, BuildInfo.Label, slot.Difficulty, slot.PlaySeconds, now), AutosaveRules.RollingCount);
+        WriteSnapshot(SnapshotKind.Suspend, world.Data.Number, snapshot.ToBytes(), CarryRecord.Of(world, BuildInfo.Label, slot.Difficulty, slot.PlaySeconds, now));
         _files.Flush();
         GD.Print($"suspend: level {world.Data.Number} tick {world.Tick} written");
     }
@@ -1643,7 +1651,9 @@ public partial class Main : Node3D
         // No slot (the Training Room, a developer run) or no autosave of this level yet: nothing to go back to (spec §6).
         var all = SnapshotsNow();
         var rolling = all.Where(e => e.Kind == SnapshotKind.Rolling).ToList();
-        pause.SetItemEnabled("restart", RestoreChoice.ForDeath(all, _levelNumber, _passedOver).Count > 0);
+        var restart = RestoreChoice.ForDeath(all, _levelNumber, _passedOver);
+        pause.SetItemEnabled("restart", restart.Count > 0);
+        pause.SetRestartAge(restart.Count > 0 ? AgeText(restart[0]) : null);
         pause.SetItemEnabled("earlier", rolling.Count > 1);
         pause.RestartFromAutosave += () =>
         {
@@ -1669,10 +1679,21 @@ public partial class Main : Node3D
         UpdatePlayFocus();   // the world, its sound and films freeze; the mouse is freed
     }
 
+    /// <summary>
+    /// How long ago <paramref name="entry"/> was taken, in the story game's play time (<see cref="SaveAge"/>: the slot's play seconds and the session's
+    /// not yet written, less the carry record's): "just now", "2 min ago".
+    /// </summary>
+    private string AgeText(SnapshotEntry entry)
+    {
+        double playSeconds = (_slot?.PlaySeconds ?? 0) + (_session?.PendingSeconds ?? 0);
+        var (key, count) = SaveAge.Of(SaveAge.SecondsOf(entry, playSeconds, DateTimeOffset.UtcNow));
+        return key == SaveAge.Now ? Strings.Get(key) : Strings.Format(key, count);
+    }
+
     /// <summary>"Earlier autosave": the rolling autosaves but the newest; the chosen one is restored.</summary>
     private EarlierAutosaveScreen EarlierPage()
     {
-        var screen = new EarlierAutosaveScreen(_files?.Earlier() ?? Array.Empty<SnapshotEntry>());
+        var screen = new EarlierAutosaveScreen(_files?.Earlier() ?? Array.Empty<SnapshotEntry>(), AgeText);
         screen.Chosen += entry =>
         {
             _menu.CloseAll();

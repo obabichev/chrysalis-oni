@@ -36,6 +36,9 @@ public sealed class PlaySession(PlayModeKind kind, int? slotNumber, Difficulty d
         if (counting && WritesSlot && seconds > 0 && double.IsFinite(seconds)) _pending += seconds;
     }
 
+    /// <summary>The play time counted since the last write, not taken yet (the slot's play time now is its own plus this).</summary>
+    public double PendingSeconds => _pending;
+
     /// <summary>The play time counted since the last call (added to the slot with each write).</summary>
     public double TakePlaySeconds()
     {

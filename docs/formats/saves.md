@@ -99,6 +99,12 @@ Since the user's sign-off (the gate, 2026-11-07) the autosaves are the only save
   `levels-check`, `fights-check` and `saves-check` reach a level's late parts. A developer run (`--level`) keeps the death
   screen, since no autosave system runs there.
 
+### 3.2 What the player sees
+
+Each rolling autosave shows "Checkpoint saved" with a small animated ring in the top-right corner for 3 s; the suspend
+save shows nothing. The pause menu's "Restart from last autosave" and each Earlier autosave row say how long ago, in
+play time, that save was taken. Layout and timing: `docs/formats/hud.md` §9.
+
 ## 4. What the check checks (`scripts/saves-check.sh`)
 
 Real collision means one physics space per game, so the check cannot step two worlds side by side. Instead, for every
