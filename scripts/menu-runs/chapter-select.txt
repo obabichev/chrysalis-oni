@@ -1,9 +1,9 @@
-# Chapter Select beside Load (spec §6): a slot that reached level 1 offers level 1 alone and starts it from the level's first
+# Chapter Select (spec §6): a slot that reached level 1 offers level 1 alone and starts it from the level's first
 # autosave, kept for good, even after another slot was played. Our own step file for scripts/menu-check.sh.
 choose new_game
 choose slot0
 choose hard
-play ../playthroughs/level1.txt until saved 2
+play ../playthroughs/level1.txt until saved 1
 wait autosave
 expect autosaves 1
 pause

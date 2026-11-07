@@ -10,7 +10,7 @@ expect screen slots
 choose slot0
 expect screen new-game
 choose normal
-play ../playthroughs/level1.txt until saved 2
+play ../playthroughs/level1.txt until saved 1
 wait autosave
 expect autosaves 1
 console chr_set_health 0 0

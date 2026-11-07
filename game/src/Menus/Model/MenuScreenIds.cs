@@ -3,10 +3,10 @@ using System;
 namespace OniNextgen.Game.Menus;
 
 /// <summary>The menu screens (<c>--menu</c> names in <see cref="MenuScreenIds"/>).</summary>
-public enum MenuScreenId { Main, NewGame, Slots, Load, Chapter, Movies, Training, Settings, Pause, PauseItems, PauseWeapons, PauseDiary, PauseMoves, Help, Confirm, Test, Loading }
+public enum MenuScreenId { Main, NewGame, Slots, Earlier, Chapter, Movies, Training, Settings, Pause, PauseItems, PauseWeapons, PauseDiary, PauseMoves, Help, Confirm, Test, Loading }
 
 /// <summary>
-/// The <c>--menu=SCREEN</c> names (screenshots and debugging): <c>main</c>, <c>new-game</c>, <c>slots</c>, <c>load</c>, <c>chapter</c>,
+/// The <c>--menu=SCREEN</c> names (screenshots and debugging): <c>main</c>, <c>new-game</c>, <c>slots</c>, <c>earlier</c> (the pause menu's Earlier autosave, over Play), <c>chapter</c>,
 /// <c>movies</c>, <c>training</c>, <c>settings-controls</c> / <c>-audio</c> / <c>-gameplay</c> / <c>-video</c> (the
 /// tab), <c>pause</c>, <c>pause-items</c>, <c>pause-weapons</c>, <c>pause-diary</c>, <c>pause-moves</c> (its pages over Play), <c>help</c>, <c>confirm-delete</c>, <c>test</c> (every widget) and <c>loading</c> (the loading
 /// screen with a fixed line and bar; milestone 6 Task 12, for <c>scripts/menu-shots.sh</c>). Pure C# (no Godot types).
@@ -32,7 +32,7 @@ public static class MenuScreenIds
             "main" => (true, MenuScreenId.Main),
             "new-game" => (true, MenuScreenId.NewGame),
             "slots" => (true, MenuScreenId.Slots),
-            "load" => (true, MenuScreenId.Load),
+            "earlier" => (true, MenuScreenId.Earlier),
             "chapter" => (true, MenuScreenId.Chapter),
             "movies" => (true, MenuScreenId.Movies),
             "training" => (true, MenuScreenId.Training),
@@ -55,7 +55,7 @@ public static class MenuScreenIds
         MenuScreenId.Main => "main",
         MenuScreenId.NewGame => "new-game",
         MenuScreenId.Slots => "slots",
-        MenuScreenId.Load => "load",
+        MenuScreenId.Earlier => "earlier",
         MenuScreenId.Chapter => "chapter",
         MenuScreenId.Movies => "movies",
         MenuScreenId.Training => "training",

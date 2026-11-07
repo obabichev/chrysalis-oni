@@ -5,19 +5,22 @@ namespace OniNextgen.Simulation;
 
 /// <summary>
 /// Save points, the level's end and the countdown (R-BslSave, bsl.md §6, §8; spec §7.17, §7.30, §7.31; the ruling
-/// "Checkpoints and level flow"):
+/// "Checkpoints and level flow"; mid-level saves spec §7):
 /// <list type="bullet">
-/// <item>The level starts with the continue stored for (level, <see cref="LevelWorldOptions.SavePoint"/>) in
-/// <see cref="LevelWorldOptions.Checkpoints"/> (level 1's save point 1 has a built-in one that restores nothing).
-/// <c>save_game K [autosave]</c> makes the player's continue for K (position, facing, health with the pending hypo,
-/// inventory, her weapon with its magazine), stores it as the level's latest and sets <c>save_point</c> to K;
-/// <c>autosave</c> also plays the autosave sound and shows the <c>autosave</c> message for 120 ticks. Save points are
-/// 0–9 (0 warns, as the original did). <c>restore_game</c> applies the current continue to the player (health scaled
-/// when her maximum differs, the weapon rebuilt; nothing for an ignore continue or none) and always counts as a
-/// restore for the objective prompt (<see cref="TextState.RestoredAt"/>). Nothing else is saved: a retry reloads the
-/// level, whose scripts rebuild the world from <c>save_point</c>.</item>
+/// <item><c>save_game K [autosave]</c> means "autosave here": it sets <see cref="SaveDue"/> (the host saves at the first safe
+/// tick) and counts <see cref="SavesMade"/>; <c>autosave</c> also plays the autosave sound and shows the <c>autosave</c> message
+/// for 120 ticks. Save points are 0–9 (0 warns, as the original did). <c>save_point</c> stays 0 in play, so <c>main</c> takes the
+/// level's start branch.</item>
+/// <item>Development only (<see cref="LevelWorldOptions.ScriptSavePoints"/>: <c>--from-save</c>, <c>--drive</c>, <c>--fights</c>,
+/// <c>--saves</c>): the level starts with the continue stored for (level, <see cref="LevelWorldOptions.SavePoint"/>) in
+/// <see cref="LevelWorldOptions.Checkpoints"/> (level 1's save point 1 has a built-in one that restores nothing), and
+/// <c>save_game K</c> makes the player's continue for K (position, facing, health with the pending hypo, inventory, her weapon
+/// with its magazine), stores it as the level's latest and sets <c>save_point</c> to K. <c>restore_game</c> applies the current
+/// continue to the player (health scaled when her maximum differs, the weapon rebuilt; nothing for an ignore continue or none)
+/// and always counts as a restore for the objective prompt (<see cref="TextState.RestoredAt"/>).</item>
+/// <item><c>killed_griffen</c> and <c>did_kill_griffen</c> write and read <see cref="LevelWorldOptions.StoryFlags"/>.</item>
 /// <item><c>win</c> and <c>lose</c> end the level (<see cref="LevelWorld.Outcome"/>, the first one counts); the host loads
-/// <see cref="LevelOrder.Next"/> at save point 0 or shows the death screen.</item>
+/// <see cref="LevelOrder.Next"/> at save point 0 or brings her back.</item>
 /// <item><c>timer_start s f</c>: a countdown of round(s × 60) ticks (at most an hour) in the Timer phase; the tick
 /// sound every second until the last ten; at 0 the function <c>f</c> starts (no argument) and 00:00 stays for 300
 /// ticks. <c>timer_stop</c> ends it (with the success sound while it runs) [L].</item>
@@ -54,11 +57,14 @@ public sealed partial class LevelFlow : ILevelSystem
         Continue = point > 0 ? world.Options.Checkpoints.Get(level, point) ?? Checkpoint.BuiltIn(level, point) : null;
     }
 
-    /// <summary>The continue <c>restore_game</c> applies: the one the level was entered with, then the last one saved.</summary>
+    /// <summary>The continue <c>restore_game</c> applies: the one the level was entered with, then the last one saved. Null in play (no <see cref="LevelWorldOptions.ScriptSavePoints"/>).</summary>
     public Checkpoint? Continue { get; private set; }
 
     /// <summary>A script called <c>save_game</c> since the host last took it (spec §5): the host saves at the first safe tick. Saved.</summary>
     public bool SaveDue { get; private set; }
+
+    /// <summary>How many times <c>save_game</c> has run in this level (a menu run's <c>until saved N</c>: the slot no longer records a save point). Saved.</summary>
+    public int SavesMade { get; private set; }
 
     /// <summary>The host takes the due, after a tick: true once per <c>save_game</c>.</summary>
     public bool TakeSaveDue()
@@ -141,13 +147,13 @@ public sealed partial class LevelFlow : ILevelSystem
             return CommandResult.Done();
         });
         // The Griffin choice: level 18's two outros set it (grifdies 1, t35 0); level 19's restore and intro read it to pick
-        // the final enemy (Mutant Muro or Griffin). It outlives the level, so it lives with the continues; never set: 0.
+        // the final enemy (Mutant Muro or Griffin). It outlives the level, so it lives with the game (the slot); never set: 0.
         commands.Register("killed_griffen", "killed:int{0 | 1}", c =>
         {
-            _world.Options.Checkpoints.SetStoryFlag(GriffinFlag, c.Int(0) != 0 ? 1 : 0);
+            _world.Options.StoryFlags.SetStoryFlag(GriffinFlag, c.Int(0) != 0 ? 1 : 0);
             return CommandResult.Done();
         });
-        commands.Register("did_kill_griffen", "", _ => CommandResult.Done(BslValue.Of(_world.Options.Checkpoints.StoryFlag(GriffinFlag))),
+        commands.Register("did_kill_griffen", "", _ => CommandResult.Done(BslValue.Of(_world.Options.StoryFlags.StoryFlag(GriffinFlag))),
             BslType.Int);
         commands.Register("timer_start", "duration:float script:string", c =>
         {
@@ -205,7 +211,9 @@ public sealed partial class LevelFlow : ILevelSystem
             return;
         }
         if (point == 0) call.Warn("invalid save point 0");
-        SaveDue = true;
+        SaveDue = true;   // spec §7: it now means "autosave here"
+        SavesMade++;      // the menu runs' "until saved": the slot no longer records a save point
+        if (!_world.Options.ScriptSavePoints) return;   // save_point stays 0 in play: main takes the level's start branch
         if (Capture(point) is not { } checkpoint) return;
         Continue = checkpoint;
         _world.Options.Checkpoints.Put(checkpoint);

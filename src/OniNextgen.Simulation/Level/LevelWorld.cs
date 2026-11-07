@@ -110,8 +110,18 @@ public sealed record LevelWorldOptions
     /// <summary>Where the player starts instead of her placement (feet in Oni units, facing in radians; <c>--spawn</c>).</summary>
     public (Vector3 Position, float Facing)? PlayerStart { get; init; }
 
-    /// <summary>The stored continues (R-BslSave): what <c>save_game</c> writes and the level is entered with (the game's JSON file in Play).</summary>
+    /// <summary>
+    /// <c>save_game</c> stores a continue and sets <c>save_point</c>, as the original did (R-BslSave): only for the development runs that
+    /// enter a level's late parts through its save points (<c>--from-save</c>, <c>--drive</c>, <c>--fights</c>, <c>--saves</c>). False
+    /// (default, and every story game): <c>save_game</c> only means "autosave here" (mid-level saves spec §7), <c>save_point</c> stays 0.
+    /// </summary>
+    public bool ScriptSavePoints { get; init; }
+
+    /// <summary>The stored continues (R-BslSave): what <c>save_game</c> writes with <see cref="ScriptSavePoints"/> and the level is entered with. In memory.</summary>
     public ICheckpointStore Checkpoints { get; init; } = new MemoryCheckpointStore();
+
+    /// <summary>The story flags (<see cref="IStoryFlags"/>): a story game's slot, written at once; else in memory.</summary>
+    public IStoryFlags StoryFlags { get; init; } = new MemoryCheckpointStore();
 
     /// <summary>
     /// The difficulty column the world plays at (milestone 6, R-Difficulty; the save slot's, or <c>--difficulty</c>):

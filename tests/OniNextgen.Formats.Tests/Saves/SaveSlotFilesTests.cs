@@ -13,7 +13,7 @@ public class SaveSlotFilesTests
     private static SaveSlot Played(int number, Difficulty difficulty = Difficulty.Normal)
     {
         var slot = SaveSlot.New(number, difficulty, T0);
-        slot.Record(Point(1, 2), T0.AddMinutes(number));
+        slot.Reach(1, T0.AddMinutes(number));
         return slot;
     }
 
@@ -27,7 +27,7 @@ public class SaveSlotFilesTests
         files.Write(again);   // over the existing file
         Assert.Equal(new[] { "slot-2.json" }, Directory.GetFiles(files.Folder).Select(Path.GetFileName));
         Assert.Equal(SlotJson.Write(again), File.ReadAllText(Path.Combine(files.Folder, "slot-2.json")));
-        Assert.Equal(Difficulty.Hard, files.LoadAll(T0)[2].Difficulty);
+        Assert.Equal(Difficulty.Hard, files.LoadAll()[2].Difficulty);
         Assert.Throws<InvalidOperationException>(() => files.Write(SaveSlot.Empty(3)));
     }
 
@@ -41,7 +41,7 @@ public class SaveSlotFilesTests
         string temp = Path.Combine(files.Folder, "slot-1.json.0123456789abcdef0123456789abcdef.tmp");
         File.WriteAllText(temp, "{\"version\":1,\"diffi");
         File.WriteAllText(Path.Combine(files.Folder, "slot-3.json.ffff.tmp"), SlotJson.Write(Played(3)));
-        var slots = files.LoadAll(T0);
+        var slots = files.LoadAll();
         Assert.Equal(SlotState.Ready, slots[1].State);
         Assert.Equal(SlotState.Empty, slots[3].State);   // a finished temporary file is not a slot either
         Assert.Empty(Directory.GetFiles(files.Folder, "*.tmp"));
@@ -57,14 +57,14 @@ public class SaveSlotFilesTests
         string path = Path.Combine(files.Folder, "slot-3.json");
         Directory.CreateDirectory(files.Folder);
         File.WriteAllText(path, json[..(json.Length / 2)]);
-        var slots = files.LoadAll(T0);
+        var slots = files.LoadAll();
         Assert.Equal(SlotState.Damaged, slots[3].State);
         Assert.Contains("JSON", slots[3].DamageReason);
         Assert.Throws<InvalidOperationException>(() => files.Write(SaveSlot.New(3, Difficulty.Easy, T0)));
         Assert.Equal(json[..(json.Length / 2)], File.ReadAllText(path));
         files.SetAsideDamaged(3, T0);
         files.Write(SaveSlot.New(3, Difficulty.Easy, T0));
-        Assert.Equal(Difficulty.Easy, files.LoadAll(T0)[3].Difficulty);
+        Assert.Equal(Difficulty.Easy, files.LoadAll()[3].Difficulty);
     }
 
     [Fact]
@@ -75,12 +75,12 @@ public class SaveSlotFilesTests
         Directory.CreateDirectory(files.Folder);
         byte[] garbage = Encoding.UTF8.GetBytes("{\"version\":7}");
         File.WriteAllBytes(Path.Combine(files.Folder, "slot-2.json"), garbage);
-        Assert.Equal(SlotState.Damaged, files.LoadAll(T0)[2].State);
+        Assert.Equal(SlotState.Damaged, files.LoadAll()[2].State);
         files.SetAsideDamaged(2, T0);
         string aside = Path.Combine(files.Folder, "slot-2.damaged-20261024-093000.json");
         Assert.Equal(garbage, File.ReadAllBytes(aside));
         Assert.False(File.Exists(Path.Combine(files.Folder, "slot-2.json")));
-        Assert.Equal(SlotState.Empty, files.LoadAll(T0)[2].State);
+        Assert.Equal(SlotState.Empty, files.LoadAll()[2].State);
         // A second damaged file in the same second does not replace the first one set aside.
         File.WriteAllBytes(Path.Combine(files.Folder, "slot-2.json"), Encoding.UTF8.GetBytes("x"));
         files.SetAsideDamaged(2, T0);
@@ -96,7 +96,7 @@ public class SaveSlotFilesTests
         foreach (int n in new[] { 1, 2, 3 }) files.Write(Played(n));
         files.Delete(2);
         files.Delete(2);   // nothing there any more: no error
-        var slots = files.LoadAll(T0);
+        var slots = files.LoadAll();
         Assert.Equal(new[] { SlotState.Ready, SlotState.Empty, SlotState.Ready }, slots.All.Select(s => s.State));
     }
 
@@ -108,11 +108,25 @@ public class SaveSlotFilesTests
         var vanilla = new SaveSlotFiles(dir.Path, DataEdition.Vanilla, _ => { });
         Assert.Equal(Path.Combine(dir.Path, "saves-ae"), ae.Folder);
         Assert.Equal(Path.Combine(dir.Path, "saves-vanilla"), vanilla.Folder);
-        Assert.Equal(Path.Combine(dir.Path, "checkpoints-ae.json"), ae.LegacyPath);
-        Assert.Equal(Path.Combine(dir.Path, "checkpoints-vanilla.json"), vanilla.LegacyPath);
         ae.Write(Played(1, Difficulty.Hard));
-        Assert.Equal(SlotState.Ready, ae.LoadAll(T0)[1].State);
-        Assert.Equal(SlotState.Empty, vanilla.LoadAll(T0)[1].State);
+        Assert.Equal(SlotState.Ready, ae.LoadAll()[1].State);
+        Assert.Equal(SlotState.Empty, vanilla.LoadAll()[1].State);
+    }
+
+    [Fact]
+    public void The_old_continue_file_is_left_unread_and_untouched()
+    {
+        // Spec §7: the original save points are gone, so 5a's continue file no longer becomes slot 1 (the milestone 6 migration);
+        // it and the migration's marker stay as they are.
+        using var dir = new TempDir();
+        var files = new SaveSlotFiles(dir.Path, DataEdition.AnniversaryEdition, _ => { });
+        string legacy = Path.Combine(dir.Path, "checkpoints-ae.json");
+        const string text = "{\"version\":1,\"latest\":{\"1\":2},\"checkpoints\":[]}";
+        File.WriteAllText(legacy, text);
+        var slots = files.LoadAll();
+        Assert.All(slots.All, s => Assert.Equal(SlotState.Empty, s.State));
+        Assert.Equal(text, File.ReadAllText(legacy));
+        Assert.False(File.Exists(Path.Combine(files.Folder, "migrated")));
     }
 
     [Fact]

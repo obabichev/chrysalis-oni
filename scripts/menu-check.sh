@@ -2,9 +2,9 @@
 # Menu check (milestone 6 spec §4, Task 11). Each of our own step files in scripts/menu-runs/ (the step language is
 # documented on OniNextgen.Game.Menus.MenuScript) drives the game from its main menu with --menu-input in each data set,
 # with a fresh throw-away save root and settings file (the player's saves and settings are never read or written): New
-# Game, a save point reached by the playthrough route, Quit to main menu and Continue; a quit during level 1's opening;
-# Load and Delete over two slots; the objective page's keys (R-ObjectiveClose). One line per run and set: "menu RUN SET: steps S/S slot=N level=L point=K
-# difficulty=D" (the slot Continue would start at the end). Pass: exit 0 (every run's every step passed: Godot exits 0,
+# Game, a script save reached by the playthrough route, Quit to main menu and Continue; a quit during level 1's opening;
+# autosaves, deaths, restores and damaged files; slots and their files; the objective page's keys (R-ObjectiveClose). One line
+# per run and set: "menu RUN SET: steps S/S slot=N level=L difficulty=D" (the slot Continue would start at the end). Pass: exit 0 (every run's every step passed: Godot exits 0,
 # never 10) and no exception or ERROR line. MENU_HEADLESS=1 runs headless (about 3 min); otherwise windowed (the mouse is
 # never captured), both at a fixed 60 ticks per frame. A run that Godot aborts (exit 134) after printing its line is
 # retried once (as playthrough-check.sh does). Works with macOS's bash 3.2.

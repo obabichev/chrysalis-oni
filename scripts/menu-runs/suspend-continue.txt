@@ -4,7 +4,7 @@
 choose new_game
 choose slot0
 choose normal
-play ../playthroughs/level1.txt until saved 2
+play ../playthroughs/level1.txt until saved 1
 wait autosave
 pause
 choose quit

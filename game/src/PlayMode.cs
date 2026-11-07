@@ -27,7 +27,8 @@ namespace OniNextgen.Game;
 /// as the view outside follow mode (the camera follows <see cref="LevelWorld.CameraStar"/>), the skip (R-SKIP-RUN,
 /// R-SKIP-BUDGET: a fade to black over <see cref="SkipFadeTicks"/> ticks, then whole ticks for at most
 /// <see cref="SkipBudgetMs"/> of wall time per physics tick until the span ends, then a fade back in), and the events
-/// Main turns into checkpoint files and level transitions (<see cref="CheckpointSaved"/>, <see cref="LevelWon"/>).
+/// Main turns into autosave files and level transitions (<see cref="Autosaved"/>, <see cref="LevelWon"/>; <see cref="CheckpointSaved"/> for the
+/// development runs' continues).
 /// Milestone 6 Task 10: what Play is for (<see cref="Kind"/>): the sandbox keys (the sparring keys, B, F5) work only in
 /// the Training Room and developer runs; a level opening shown by Movies ignores the player's game input, ends when its
 /// opening is over (<see cref="OpeningWatch"/>) or on Esc, Enter or the pad's Start or Back, and raises
@@ -365,7 +366,7 @@ public partial class PlayMode : Node3D
         set => _aiDebug.Visible = value;
     }
 
-    /// <summary>Raised after a tick in which <c>save_game</c> stored a continue (<see cref="LevelFlow.Continue"/>; Main writes the file).</summary>
+    /// <summary>Raised after a tick in which <c>save_game</c> stored a continue (<see cref="LevelFlow.Continue"/>; development runs only, <see cref="LevelWorldOptions.ScriptSavePoints"/>).</summary>
     public event Action<Checkpoint>? CheckpointSaved;
 
     /// <summary>Raised when the level world fails to start (a bug or unexpected data; Main shows the error).</summary>
@@ -395,7 +396,7 @@ public partial class PlayMode : Node3D
     /// <summary>Raised when a screen opens or closes (the mouse is freed or captured again).</summary>
     public event Action? ScreensChanged;
 
-    /// <summary>The death screen's choice: true = retry from the last save point, false = restart the level.</summary>
+    /// <summary>The death screen's choice (developer runs): true = retry from the last save point stored, false = restart the level.</summary>
     public event Action<bool>? DeathChosen;
 
     /// <summary>The level's sounds (milestone 5a): attached while a level world plays.</summary>

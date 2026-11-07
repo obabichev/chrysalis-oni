@@ -48,7 +48,7 @@ pause
 choose quit
 choose yes
 expect saves 2 3
-choose load
+choose chapter                         # the slot list, with its Delete buttons
 choose delete1
 choose yes
 expect saves 1 0                       # only that slot's

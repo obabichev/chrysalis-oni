@@ -16,7 +16,7 @@ damage autosave 2 garbage
 pause
 expect enabled earlier
 choose earlier
-expect screen load
+expect screen earlier
 expect disabled entry0                 # the second newest does not read
 expect enabled entry1
 expect focus entry1

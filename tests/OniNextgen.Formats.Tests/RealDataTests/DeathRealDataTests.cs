@@ -22,7 +22,7 @@ public class DeathRealDataTests(ITestOutputHelper output)
                 using var level = LevelDataLoader.Load(data, number, Armory.Load(data));
                 var floor = BoxCollisionWorld.Flat(level.Player!.Placement.Position.Y);
                 var world = new LevelWorld(level, floor, floor,
-                    new LevelWorldOptions { AutoDismissModals = true, Checkpoints = new MemoryCheckpointStore() });
+                    new LevelWorldOptions { AutoDismissModals = true, ScriptSavePoints = true, Checkpoints = new MemoryCheckpointStore() });
                 world.Start();
                 for (int i = 0; i < 700; i++) world.Step();
                 Assert.Equal(LevelOutcome.Playing, world.Outcome);

@@ -7,7 +7,8 @@ using OniNextgen.Game.Menus;
 namespace OniNextgen.Game;
 
 /// <summary>
-/// The death screen (spec §7.17; the ruling "Checkpoints and level flow"): shown when the level is lost (after the
+/// The death screen (spec §7.17; the ruling "Checkpoints and level flow"), in developer runs only (a story game's death brings her back,
+/// mid-level saves spec §6, §7): shown when the level is lost (after the
 /// scripts' own fade), it offers "Retry from last save point" and "Restart level" (and "Quit to main menu" in Play from
 /// the menus, milestone 6); Enter retries, R restarts.
 /// Milestone 6: drawn from our own skin (<see cref="UiSkin"/>, PT Sans) with our own text (<see cref="Strings"/>),

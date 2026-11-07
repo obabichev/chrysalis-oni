@@ -502,19 +502,21 @@ public class SystemStateTests
         var world = LevelWorlds.World(LevelWorlds.Data(new[]
         {
             "func void main(void)\n{\ntimer_start 3.0 boom\nsave_game 2\n}\nfunc void boom(void) { dprint(\"boom\"); }",
-        }, sounds: CheckpointTests.Sounds(), gameSounds: CheckpointTests.GameSounds()));
+        }, sounds: CheckpointTests.Sounds(), gameSounds: CheckpointTests.GameSounds()), new LevelWorldOptions { ScriptSavePoints = true });   // a continue: --from-save's runs
         var log = new List<string>();
         world.DebugPrinted += line => log.Add($"{line} {world.Tick}");
         world.Start();
         Run(world, 60);
         Assert.NotNull(world.Flow.TimerTicksLeft);
         Assert.NotNull(world.Flow.Continue);   // the continue save_game made
+        Assert.Equal(1, world.Flow.SavesMade);
         var twinLog = new List<string>();
         var twin = Restored(world, Fresh(world, twinLog));
         Assert.Equal(world.Flow.TimerTicksLeft, twin.Flow.TimerTicksLeft);
         Assert.Equal(world.Flow.TimerFunction, twin.Flow.TimerFunction);
         Assert.Equal(world.Flow.Continue, twin.Flow.Continue);
         Assert.Equal(world.Flow.Continue!.Weapons, twin.Flow.Continue!.Weapons);
+        Assert.Equal(1, twin.Flow.SavesMade);   // saved: a menu run's "until saved" counts on after a restore
         Run(world, 200);
         Run(twin, 200);
         Assert.Equal(new[] { "boom 179" }, log);

@@ -618,6 +618,7 @@ public sealed partial class LevelFlow
         TimerFunction = v.Str(TimerFunction);
         Continue = v.Ref(Continue, static (s, c) => StateCodecs.Checkpoint(s, c));
         SaveDue = v.Bool(SaveDue);
+        SavesMade = v.Int(SavesMade);
     }
 }
 

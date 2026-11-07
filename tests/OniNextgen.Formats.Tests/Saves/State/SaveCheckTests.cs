@@ -226,7 +226,8 @@ public class SaveCheckTests
     {
         // Found by saves-check: a capture swapped the stored continue for an equal copy, so Play took every capture for a new
         // save point. A capture must not change the world, not even which object a field holds.
-        var world = KillConsoleWin();
+        var world = LevelWorlds.World(KillConsoleWin().Data, new LevelWorldOptions { ScriptSavePoints = true });   // a check's run: it stores continues
+        world.Start();
         world.Scripts.Execute("save_game 3");
         var saved = world.Flow.Continue;
         Assert.NotNull(saved);

@@ -79,6 +79,26 @@ A death fades for a second and restores this level's newest autosave, then older
 start. A restore she dies within a second of, or one whose level is lost within nine seconds, is taken as a bad moment:
 that file is passed over for the session and the next is tried, so no file can trap her.
 
+### 3.1 The original save points are gone (spec §7)
+
+Since the user's sign-off (the gate, 2026-11-07) the autosaves are the only saves a player has:
+
+- `save_game K` stays a command, since level data calls it, but means "autosave here": it marks a save due and counts
+  `LevelFlow.SavesMade` (saved in the snapshot; a menu run's `play FILE until saved N` waits for it). In play it stores no
+  continue and `save_point` reads 0, so a level's `main` always takes its start branch. The death screen, the Load list,
+  "Retry from last save point", the continues in the slot file, the 5a continue file and its migration are gone.
+- The Griffin choice (`killed_griffen` in level 18, `did_kill_griffen` in level 19) is a story flag of the slot
+  (`IStoryFlags`, `LevelWorldOptions.StoryFlags`), written at once when it changes.
+- The slot file is version 2: `{"version":2,"difficulty":…,"created":…,"written":…,"playSeconds":…,"last":L,"reached":[…],
+  "flags":{…}}`. `last` is the level Continue goes back to; an autosave, the suspend save, a won level and a new game set
+  it. A version 1 file (milestone 6) still reads: its levels, last level and flags stay, its save points and continues are
+  dropped, and the next write makes it version 2.
+- **Kept, for development only:** `--from-save=K`, `--drive`, `--fights` and `--saves` set
+  `LevelWorldOptions.ScriptSavePoints`, under which `save_game` stores a continue in memory and sets `save_point` as the
+  original did, and `restore_game` applies it (`ObjectiveDriver.SaveContinue` makes one where none is stored). That is how
+  `levels-check`, `fights-check` and `saves-check` reach a level's late parts. A developer run (`--level`) keeps the death
+  screen, since no autosave system runs there.
+
 ## 4. What the check checks (`scripts/saves-check.sh`)
 
 Real collision means one physics space per game, so the check cannot step two worlds side by side. Instead, for every

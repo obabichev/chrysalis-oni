@@ -680,6 +680,7 @@ stay outside the repository. Rules: docs/formats/hud.md R-MenuSkin and R-HudSkin
   a Delete button per slot (greyed for the empty one); the delete question over it with No focused.
 - New game: Easy / Normal (focused) / Hard, a line about the focused one, "The difficulty stays with the slot".
 - Load: four levels by our own titles (Warehouse, Assembly line, Research wing, Airfield) with their save-point counts.
+  (Load went in mid-level saves Task 13; Chapter Select lists the levels.)
 - Movies: Prologue (video) and four "…: the opening" rows ("Level N · on the game engine"); Training room: four
   levels and the two lines of sandbox keys.
 - Settings: Controls (seven of the 26 actions at a time with a scroll bar, three columns of cells, the sensitivity
@@ -698,11 +699,12 @@ Start with `godot-mono --path game` (your own settings and saves) or, to keep th
 1. **Start and Continue (Done-when 1).** A fresh start plays the intro once (vanilla), then the main menu. New game →
    slot 1 → Hard → level 1. Play past the first autosave (the training's end), Esc → Quit to main menu (it asks),
    quit the game, start it again: Continue names slot 1, the level and Hard, and starts at that save point.
+   (Since mid-level saves Task 13: Continue names the level only and brings her back where the quit saved.)
 2. **Load (Done-when 2).** Load → slot 1 → level 1 lists "Level start" and every save point reached; each starts
-   there. With `-- --unlock-all` every level's start is listed.
+   there. With `-- --unlock-all` every level's start is listed. (Gone in mid-level saves Task 13: see its section.)
 3. **Slots (Done-when 3).** Games in two slots stay independent; Delete asks and empties only that slot; your 5a
    continue file (`checkpoints-ae.json` / `checkpoints-vanilla.json`, if you had one) appears as slot 1 at the first
-   start and is still in the user folder afterwards.
+   start and is still in the user folder afterwards. (Since mid-level saves Task 13 the 5a file is no longer read.)
 4. **Controls (Done-when 4).** Settings → Controls: rebind jump to a free key, then to the key of another action (the
    two swap and the notice names it); a gamepad cell takes a button, a stick or a trigger; Reset all; quit and start
    again: your bindings are kept. Play level 1 with the new keys.
@@ -717,7 +719,8 @@ Start with `godot-mono --path game` (your own settings and saves) or, to keep th
    re-fits at once and stays readable; mouse, keyboard and pad work in each. The FPS in Play (the overlay's first line, top left) stays ≥ 60.
 8. **The pause menu and the death screen.** Esc during level 1's opening (no skip offered) and the pad's Start open
    the pause menu with the world frozen; Resume takes the mouse back; Restart from last save point; Objectives;
-   die and use Quit to main menu.
+   die and use Quit to main menu. (Since mid-level saves: Restart from last autosave; a story game's death brings her
+   back, the death screen is a developer run's.)
 9. **With a real gamepad** (no pad was connected while the milestone was built; note the pad's model and your OS):
    - The menus: D-pad and left stick move the focus one step per push, A accepts, B goes back, LB / RB change the
      settings tab.
@@ -886,5 +889,6 @@ zips (each with docs/TESTERS.md as README.txt and TESTERS.ru.md as README-ru.txt
 1. Unzip the macOS zip, double-click the app from Finder: Gatekeeper blocks it; Privacy & Security → Open Anyway works.
 2. Choose the Oni folder in the picker; the main menu shows "v0.1.0 (commit)"; Settings → Gameplay → Open log folder
    opens the folder holding godot.log, whose first game line names the same version.
-3. Unlock all levels on: Load lists every level's start (in a slot with a save).
+3. Unlock all levels on: Load lists every level's start (in a slot with a save). (Since mid-level saves Task 13:
+   Chapter Select lists every level, also from an empty slot.)
 4. The Windows build on a Windows PC: SmartScreen → More info → Run anyway; the picker, the menu, level 1.

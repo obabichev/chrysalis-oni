@@ -8,7 +8,7 @@ expect screen slots
 choose slot0
 expect screen new-game
 choose normal
-play ../playthroughs/level1.txt until saved 2
+play ../playthroughs/level1.txt until saved 1
 expect playing
 console objective_set 1 silent
 key objective

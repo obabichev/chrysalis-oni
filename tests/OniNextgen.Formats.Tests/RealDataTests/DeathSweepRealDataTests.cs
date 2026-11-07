@@ -197,7 +197,7 @@ public class DeathSweepRealDataTests(ITestOutputHelper output)
             var placement = level.Placements.Single(p => p.Name == "mad_bomber_1");
             Assert.Equal((CharacterTeam.Switzerland, false), (placement.Team, placement.Unkillable));
             var floor = BoxCollisionWorld.Flat(placement.Position.Y);
-            var world = new LevelWorld(level, floor, floor, new LevelWorldOptions { AutoDismissModals = true, Checkpoints = new MemoryCheckpointStore() });
+            var world = new LevelWorld(level, floor, floor, new LevelWorldOptions { AutoDismissModals = true, ScriptSavePoints = true, Checkpoints = new MemoryCheckpointStore() });
             world.Start();
             Assert.True(world.Scripts.Execute("ai2_spawn mad_bomber_1").Ok);
             var bomber = world.Characters.Find(BslValue.Of("mad_bomber_1"))!;

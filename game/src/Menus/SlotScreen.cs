@@ -7,14 +7,13 @@ using OniNextgen.Game.Saves;
 
 namespace OniNextgen.Game.Menus;
 
-/// <summary>What the slot list is for: choosing the slot of a new game, the slot to load from, or the slot whose levels Chapter Select lists.</summary>
-public enum SlotPurpose { NewGame, Load, Chapter }
+/// <summary>What the slot list is for: choosing the slot of a new game, or the slot whose levels Chapter Select lists.</summary>
+public enum SlotPurpose { NewGame, Chapter }
 
 /// <summary>
-/// The three save slots (milestone 6, spec §3.3): each row names the slot, where its game stands (our level title and
-/// the save point), its difficulty, play time and when it was written; an empty slot says so, a damaged one shows
+/// The three save slots (milestone 6, spec §3.3): each row names the slot, where its game stands (our level title), its difficulty, play time and when it was written; an empty slot says so, a damaged one shows
 /// "Damaged". For a new game every slot can be chosen — a used one asks to be overwritten, a damaged one to be replaced
-/// (its file is set aside) — before <see cref="Chosen"/>; for Load and Chapter Select only the slots Load can use (those with a game; with
+/// (its file is set aside) — before <see cref="Chosen"/>; for Chapter Select only the slots it can use (those with a game; with
 /// Unlock all levels also the empty ones, demo D3). Each used or damaged slot has
 /// a Delete button that asks first (<see cref="DeleteConfirmed"/>). Back returns.
 /// </summary>
@@ -26,14 +25,14 @@ public sealed partial class SlotScreen : MenuScreen
     private readonly SaveSlots _slots;
     private readonly SlotPurpose _purpose;
     private readonly MenuList _list;
-    private readonly Func<SaveSlot, bool> _loadable;
+    private readonly Func<SaveSlot, bool> _selectable;
 
-    /// <param name="loadable">For Load: the slots that can be chosen (default: those with a game).</param>
-    public SlotScreen(SaveSlots slots, SlotPurpose purpose, Func<SaveSlot, bool>? loadable = null)
+    /// <param name="selectable">For Chapter Select: the slots that can be chosen (default: those with a game).</param>
+    public SlotScreen(SaveSlots slots, SlotPurpose purpose, Func<SaveSlot, bool>? selectable = null)
     {
         _slots = slots;
         _purpose = purpose;
-        _loadable = loadable ?? (slot => slot.State == SlotState.Ready);
+        _selectable = selectable ?? (slot => slot.State == SlotState.Ready);
         _list = Add(new MenuList("slot", 0, SaveSlots.Count), new Rect2(ListX, ListY, ListWidth, SaveSlots.Count * RowHeight));
         _list.Chosen += index => Choose(index + 1);
         for (int i = 0; i < SaveSlots.Count; i++)
@@ -79,7 +78,7 @@ public sealed partial class SlotScreen : MenuScreen
         var panel = ToWindow(PanelRect);
         UiSkin.DrawPanel(this, panel, s);
         UiSkin.DrawText(this, panel.Position + new Vector2(PanelRect.Size.X / 2, 26) * s,
-            Strings.Get(_purpose switch { SlotPurpose.NewGame => "slot.title_new", SlotPurpose.Chapter => "slot.title_chapter", _ => "slot.title_load" }), UiSkin.FontSize(30, s), UiSkin.Text,
+            Strings.Get(_purpose == SlotPurpose.NewGame ? "slot.title_new" : "slot.title_chapter"), UiSkin.FontSize(30, s), UiSkin.Text,
             HorizontalAlignment.Center, bold: true);
     }
 
@@ -89,7 +88,7 @@ public sealed partial class SlotScreen : MenuScreen
         foreach (var slot in _slots.All)
         {
             var (text, detail) = SlotText.Row(slot);
-            rows[slot.Number - 1] = (text, detail, _purpose == SlotPurpose.NewGame || _loadable(slot));
+            rows[slot.Number - 1] = (text, detail, _purpose == SlotPurpose.NewGame || _selectable(slot));
             WidgetOf("delete" + slot.Number)?.SetEnabled("delete" + slot.Number, slot.State != SlotState.Empty);
         }
         _list.Rows = rows;
@@ -112,9 +111,6 @@ public static class SlotText
     public static string LevelTitle(int level) =>
         Strings.Table.Has($"level.{level}.title") ? Strings.Get($"level.{level}.title") : Strings.Format("level.unknown", level);
 
-    /// <summary>"Level start" for save point 0, else "Save point K".</summary>
-    public static string PointName(int savePoint) => savePoint == 0 ? Strings.Get("load.start") : Strings.Format("load.point", savePoint);
-
     public static string DifficultyName(Difficulty difficulty) => difficulty switch
     {
         Difficulty.Easy => Strings.Get("difficulty.easy"),
@@ -129,10 +125,8 @@ public static class SlotText
         return Strings.Format("slot.play_time", minutes / 60, minutes % 60);
     }
 
-    /// <summary>Where the slot's game stands: "Warehouse, Save point 2" (a slot with nothing reached yet stands at level 1's start).</summary>
-    public static string Where(SaveSlot slot) => slot.Last is { } last
-        ? Strings.Format("slot.where", LevelTitle(last.Level), PointName(last.SavePoint))
-        : Strings.Format("slot.where", LevelTitle(1), PointName(0));
+    /// <summary>Where the slot's game stands: its last level's title, "Warehouse" (a slot with nothing reached yet stands in level 1).</summary>
+    public static string Where(SaveSlot slot) => LevelTitle(slot.Last ?? 1);
 
     /// <summary>A slot row: "Slot N: where" and "difficulty · play time · written", or "Empty" / "Damaged".</summary>
     public static (string Text, string? Detail) Row(SaveSlot slot) => slot.State switch

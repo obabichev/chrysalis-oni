@@ -26,8 +26,8 @@ public sealed record ExpectFocusStep(int Line, string ItemId) : MenuStep(Line);
 /// <summary><c>expect absent ITEM</c>: the top screen has no such item (a list's length).</summary>
 public sealed record ExpectAbsentStep(int Line, string ItemId) : MenuStep(Line);
 
-/// <summary><c>expect continue LEVEL POINT DIFFICULTY</c>: what the main menu's Continue starts.</summary>
-public sealed record ExpectContinueStep(int Line, int Level, int SavePoint, Difficulty Difficulty) : MenuStep(Line);
+/// <summary><c>expect continue LEVEL DIFFICULTY</c>: what the main menu's Continue starts (the slot's last level; spec §7: no save point).</summary>
+public sealed record ExpectContinueStep(int Line, int Level, Difficulty Difficulty) : MenuStep(Line);
 
 /// <summary><c>expect play LEVEL POINT DIFFICULTY</c>: a story game plays that level, entered at that save point, at that difficulty.</summary>
 public sealed record ExpectPlayStep(int Line, int Level, int SavePoint, Difficulty Difficulty) : MenuStep(Line);
@@ -45,8 +45,9 @@ public sealed record ExpectSlotStep(int Line, int Slot, SlotState State) : MenuS
 public sealed record ExpectFpsStep(int Line, int Minimum) : MenuStep(Line);
 
 /// <summary>
-/// <c>play FILE until saved K</c>: the playthrough FILE (path relative to the step file) drives the story game until its
-/// slot records save point K of the level it started in.
+/// <c>play FILE until saved K</c>: the playthrough FILE (path relative to the step file) drives the story game until
+/// <c>save_game</c> has run K times in the level it started in (the level's <c>SavesMade</c>; the slot no longer records a
+/// save point, mid-level saves spec §7).
 /// </summary>
 public sealed record PlayStep(int Line, string PlaythroughFile, int UntilSaved) : MenuStep(Line);
 
@@ -126,8 +127,8 @@ public sealed record ExpectSavesStep(int Line, int Slot, int Files) : MenuStep(L
 /// <summary>
 /// The scripted menu run's step file (milestone 6, spec §4; the ruling "Scripted menu run"; <c>--menu-input=FILE</c>,
 /// <c>scripts/menu-check.sh</c>): our own words, one step per line, <c>#</c> starts a comment. The steps drive the menus
-/// by their item ids (the ids of <c>MainMenu</c>, <c>SlotScreen</c>, <c>NewGameScreen</c>, <c>LoadScreen</c>,
-/// <c>PauseMenu</c>, <c>Confirm</c>…), play a level with a playthrough until a save point, and check the screens, the
+/// by their item ids (the ids of <c>MainMenu</c>, <c>SlotScreen</c>, <c>NewGameScreen</c>, <c>ChapterSelectScreen</c>,
+/// <c>PauseMenu</c>, <c>Confirm</c>…), play a level with a playthrough until its scripts have saved, and check the screens, the
 /// focus, Continue, Play and the slots. Pure C# (no Godot types).
 /// </summary>
 public sealed class MenuScript
@@ -198,7 +199,7 @@ public sealed class MenuScript
                 return Expect(n, words);
             case "play":
                 if (words.Length != 5 || words[2] != "until" || words[3] != "saved") throw new FormatException("expected 'play FILE until saved K'");
-                return new PlayStep(n, words[1], SavePoint(words[4]));
+                return new PlayStep(n, words[1], Positive(words[4]));
             case "pause":
                 Count(words, 1, "pause");
                 return new PauseStep(n);
@@ -239,8 +240,8 @@ public sealed class MenuScript
                 Count(words, 3, "expect absent ITEM");
                 return new ExpectAbsentStep(n, ItemId(words[2]));
             case "continue":
-                Count(words, 5, "expect continue LEVEL POINT DIFFICULTY");
-                return new ExpectContinueStep(n, Level(words[2]), SavePoint(words[3]), DifficultyOf(words[4]));
+                Count(words, 4, "expect continue LEVEL DIFFICULTY");
+                return new ExpectContinueStep(n, Level(words[2]), DifficultyOf(words[3]));
             case "play":
                 Count(words, 5, "expect play LEVEL POINT DIFFICULTY");
                 return new ExpectPlayStep(n, Level(words[2]), SavePoint(words[3]), DifficultyOf(words[4]));

@@ -21,7 +21,7 @@ SHOTS="${SHOTS:-$HOME/dev/oni-legal-data/screenshots/m6}"
 mkdir -p "$SHOTS"
 
 # Every screen this script photographs (MenuScreenIdTests reads this line: every screen id must be in it).
-ALL_SCREENS="main new-game slots load chapter movies training settings-controls settings-audio settings-gameplay settings-video pause pause-items pause-weapons pause-diary pause-moves help confirm-delete test loading death"
+ALL_SCREENS="main new-game slots earlier chapter movies training settings-controls settings-audio settings-gameplay settings-video pause pause-items pause-weapons pause-diary pause-moves help confirm-delete test loading death"
 screens="${SCREENS:-$ALL_SCREENS}"
 shapes="${SHAPES:-1280x720 1920x1080 1024x768 2560x1080}"
 langs="${LANGS:-en ru}"
@@ -30,18 +30,18 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 for sub in saves-ae saves-vanilla; do
   mkdir -p "$work/saves/$sub"
-  : > "$work/saves/$sub/migrated"
   cat > "$work/saves/$sub/slot-1.json" <<'JSON'
-{"version":1,"difficulty":"hard","created":"2026-10-24T03:00:00Z","written":"2026-10-24T05:30:00Z","playSeconds":5025,
- "last":{"level":4,"savePoint":0},"reached":{"1":[0,2,5],"2":[0,1],"3":[0],"4":[0]},"latest":{},"checkpoints":[]}
+{"version":2,"difficulty":"hard","created":"2026-10-24T03:00:00Z","written":"2026-10-24T05:30:00Z","playSeconds":5025,
+ "last":4,"reached":[1,2,3,4]}
 JSON
-  printf '{"version":1,"difficulty":"normal","created":"2026-10-2' > "$work/saves/$sub/slot-2.json"
+  printf '{"version":2,"difficulty":"normal","created":"2026-10-2' > "$work/saves/$sub/slot-2.json"
 done
 
 # args SCREEN: the game's arguments for that screen.
 args() {
   case "$1" in
     pause) echo "--level=1 --play --menu=pause --no-overlay --settle=120" ;;
+    earlier) echo "--level=1 --play --menu=earlier --no-overlay --settle=120" ;;
     pause-items|pause-weapons|pause-diary|pause-moves) echo "--level=2 --from-save=1 --play --menu=$1 --no-overlay --settle=120" ;;
     death) echo "--level=1 --play --exec=0:lose --no-overlay --settle=200" ;;
     *) echo "--menu=$1" ;;

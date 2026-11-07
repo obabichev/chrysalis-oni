@@ -36,7 +36,6 @@ menu.main.title	ONI NEXTGEN	ONI NEXTGEN
 menu.main.subtitle	A remaster of the 2001 action game	Ремастер боевика 2001 года
 menu.main.continue	Continue	Продолжить
 menu.main.new_game	New game	Новая игра
-menu.main.load	Load	Загрузить
 menu.main.chapter	Chapter Select	Выбор главы
 menu.main.movies	Movies	Видеоролики
 menu.main.training	Training room	Тренировочный зал
@@ -139,10 +138,8 @@ input.pad_axis_n	Pad axis {0}	Ось геймпада {0}
 menu.back	Back	Назад
 menu.main.continue_summary	Slot {0}: {1} · {2} · {3}	Ячейка {0}: {1} · {2} · {3}
 slot.title_new	New game: choose a slot	Новая игра: выберите ячейку
-slot.title_load	Load: choose a slot	Загрузка: выберите ячейку
 slot.title_chapter	Chapter Select: choose a slot	Выбор главы: выберите ячейку
 slot.row	Slot {0}: {1}	Ячейка {0}: {1}
-slot.where	{0}, {1}	{0}, {1}
 slot.detail	{0} · {1} · {2}	{0} · {1} · {2}
 slot.play_time	{0} h {1:00} min	{0} ч {1:00} мин
 slot.empty	empty	пусто
@@ -163,11 +160,6 @@ difficulty.easy_body	Konoko has more health.\nEnemies are slower to react\nand m
 difficulty.normal_body	The game as it was meant to be played.	Игра в том виде, в каком она задумана.
 difficulty.hard_body	Enemies take more punishment,\nreact faster and shoot straighter.	Враги выносливее,\nбыстрее реагируют и метче стреляют.
 difficulty.note	The difficulty stays with the slot.	Сложность закрепляется за ячейкой.
-load.title	Load: slot {0}	Загрузка: ячейка {0}
-load.title_points	Slot {0}: {1}	Ячейка {0}: {1}
-load.level_detail	Level {0} · save points: {1}	Уровень {0} · точек сохранения: {1}
-load.start	Level start	Начало уровня
-load.point	Save point {0}	Точка сохранения {0}
 load.missing_level	Not in this data set	Нет в этих данных игры
 load.damaged	Damaged	Повреждено
 chapter.title	Chapter Select: slot {0}	Выбор главы: ячейка {0}

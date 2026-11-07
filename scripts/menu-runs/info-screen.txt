@@ -13,7 +13,7 @@ expect cutscene
 key info
 wait 5
 expect nomenu
-play ../playthroughs/level1.txt until saved 2
+play ../playthroughs/level1.txt until saved 1
 key info                               # a film runs when the save point is reached: still shut
 wait 5
 expect nomenu

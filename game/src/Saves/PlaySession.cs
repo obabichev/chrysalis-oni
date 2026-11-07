@@ -24,7 +24,7 @@ public sealed class PlaySession(PlayModeKind kind, int? slotNumber, Difficulty d
     /// <summary>The session was abandoned (<see cref="Abandon"/>).</summary>
     public bool Ended { get; private set; }
 
-    /// <summary>A story session with a slot that has not ended: its save points and won levels write the slot.</summary>
+    /// <summary>A story session with a slot that has not ended: its autosaves, story flags and won levels write the slot.</summary>
     public bool WritesSlot => Kind == PlayModeKind.Story && SlotNumber is not null && !Ended;
 
     /// <summary>A developer run (<c>--level</c>, <c>--dev</c>): no slot, nothing written.</summary>

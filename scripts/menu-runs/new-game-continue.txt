@@ -1,9 +1,9 @@
-# New Game, the first save point, Quit to main menu, Continue (milestone 6 spec Done-when 1, mid-level saves spec §5.3): our
-# own step file for scripts/menu-check.sh (the step language is documented on OniNextgen.Game.Menus.MenuScript). A new game on
-# Hard in slot 1 plays level 1 with the playthrough route until the slot records save point 2 (the first the route reaches,
-# after the swing cutscene), waits for the safe tick after it (no suspend save is written in a cutscene), quits from the pause
-# menu, and after a fresh start (the slots read again from the save root) Continue restores what the quit saved, on Hard. A
-# restored world is entered at no save point, so "expect play" says 0.
+# New Game, the first script save, Quit to main menu, Continue (milestone 6 spec Done-when 1, mid-level saves spec §5.3, §7):
+# our own step file for scripts/menu-check.sh (the step language is documented on OniNextgen.Game.Menus.MenuScript). A new game
+# on Hard in slot 1 plays level 1 with the playthrough route until save_game has run once (the level's save point 2, the first
+# the route reaches, after the swing cutscene), waits for the autosave at the safe tick after it (no suspend save is written in
+# a cutscene), quits from the pause menu, and after a fresh start (the slots read again from the save root) Continue names level
+# 1 on Hard and restores what the quit saved. A restored world is entered at no save point, so "expect play" says 0.
 expect screen main
 expect focus new_game                  # a fresh save root: nothing to continue
 choose new_game
@@ -12,7 +12,7 @@ choose slot0
 expect screen new-game
 expect focus normal
 choose hard
-play ../playthroughs/level1.txt until saved 2
+play ../playthroughs/level1.txt until saved 1
 wait autosave
 pause
 expect screen pause
@@ -23,7 +23,7 @@ choose yes
 expect screen main
 expect focus continue
 restart
-expect continue 1 2 hard
+expect continue 1 hard
 expect focus continue
 choose continue
 expect play 1 0 hard

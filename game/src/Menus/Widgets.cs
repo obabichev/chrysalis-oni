@@ -309,7 +309,7 @@ public sealed partial class KeyBindRow : MenuWidget
 }
 
 /// <summary>
-/// A scrolling list of rows (slots, levels, save points): one item per row (<c>prefix + index</c>), <see cref="VisibleRows"/>
+/// A scrolling list of rows (slots, levels, autosaves): one item per row (<c>prefix + index</c>), <see cref="VisibleRows"/>
 /// shown at a time; the focused row is kept in view and the mouse wheel scrolls.
 /// </summary>
 public sealed partial class MenuList : MenuWidget

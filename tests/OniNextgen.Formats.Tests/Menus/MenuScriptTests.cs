@@ -18,11 +18,11 @@ public class MenuScriptTests
             "expect screen main",
             "expect focus bind.jump.0",
             "expect absent entry1",
-            "expect continue 1 2 hard",
+            "expect continue 1 hard",
             "expect play 3 0 easy",
             "expect cutscene",
             "expect slot 2 empty",
-            "play ../playthroughs/level1.txt until saved 2",
+            "play ../playthroughs/level1.txt until saved 1",
             "pause",
             "wait 120",
             "restart",
@@ -40,11 +40,11 @@ public class MenuScriptTests
             new ExpectScreenStep(5, MenuScreenId.Main, 0),
             new ExpectFocusStep(6, "bind.jump.0"),
             new ExpectAbsentStep(7, "entry1"),
-            new ExpectContinueStep(8, 1, 2, Difficulty.Hard),
+            new ExpectContinueStep(8, 1, Difficulty.Hard),
             new ExpectPlayStep(9, 3, 0, Difficulty.Easy),
             new ExpectCutsceneStep(10),
             new ExpectSlotStep(11, 2, SlotState.Empty),
-            new PlayStep(12, "../playthroughs/level1.txt", 2),
+            new PlayStep(12, "../playthroughs/level1.txt", 1),
             new PauseStep(13),
             new WaitStep(14, 120),
             new RestartStep(15),
@@ -79,7 +79,7 @@ public class MenuScriptTests
     [InlineData("wait soon", 1, "bad number 'soon'")]
     [InlineData("expect slot 4 empty", 1, "bad slot '4'")]
     [InlineData("expect slot 1 full", 1, "unknown slot state 'full'")]
-    [InlineData("expect continue 1 10 hard", 1, "bad save point '10'")]
+    [InlineData("expect play 1 10 hard", 1, "bad save point '10'")]
     [InlineData("expect play 0 0 hard", 1, "bad level '0'")]
     [InlineData("play level1.txt until 2", 1, "play FILE until saved K")]
     [InlineData("pause now", 1, "unexpected 'now'")]
@@ -105,11 +105,21 @@ public class MenuScriptTests
     [Fact]
     public void Expect_continue_parses_the_difficulty_name()
     {
-        Assert.Equal(new ExpectContinueStep(1, 1, 0, Difficulty.Easy), MenuScript.Parse("expect continue 1 0 easy").Steps[0]);
-        Assert.Equal(new ExpectContinueStep(1, 19, 9, Difficulty.Normal), MenuScript.Parse("expect continue 19 9 Normal").Steps[0]);
-        Assert.Equal(new ExpectContinueStep(1, 2, 3, Difficulty.Hard), MenuScript.Parse("expect continue 2 3 HARD").Steps[0]);
-        var ex = Assert.Throws<FormatException>(() => MenuScript.Parse("expect continue 1 0 nightmare"));
+        // Spec §7: Continue names a level, no save point.
+        Assert.Equal(new ExpectContinueStep(1, 1, Difficulty.Easy), MenuScript.Parse("expect continue 1 easy").Steps[0]);
+        Assert.Equal(new ExpectContinueStep(1, 19, Difficulty.Normal), MenuScript.Parse("expect continue 19 Normal").Steps[0]);
+        Assert.Equal(new ExpectContinueStep(1, 2, Difficulty.Hard), MenuScript.Parse("expect continue 2 HARD").Steps[0]);
+        var ex = Assert.Throws<FormatException>(() => MenuScript.Parse("expect continue 1 nightmare"));
         Assert.Contains("unknown difficulty 'nightmare'", ex.Message);
+        Assert.Contains("expect continue LEVEL DIFFICULTY", Assert.Throws<FormatException>(() => MenuScript.Parse("expect continue 1 2 hard")).Message);
+    }
+
+    [Fact]
+    public void Until_saved_counts_the_script_saves()
+    {
+        // play FILE until saved N: save_game has run N times in the level (the slot no longer records a save point).
+        Assert.Equal(new PlayStep(1, "a.txt", 3), MenuScript.Parse("play a.txt until saved 3").Steps[0]);
+        Assert.Contains("bad number '0'", Assert.Throws<FormatException>(() => MenuScript.Parse("play a.txt until saved 0")).Message);
     }
 
     [Fact]

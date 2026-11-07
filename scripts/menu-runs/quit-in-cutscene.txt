@@ -16,4 +16,4 @@ restart
 expect suspend 1 no
 expect slot 1 ready
 expect slot 2 empty
-expect continue 1 0 easy
+expect continue 1 easy
