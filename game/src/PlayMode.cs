@@ -933,7 +933,7 @@ public partial class PlayMode : Node3D
         // Set first: a start that throws must not be retried every tick (the world refuses a second start).
         _started = true;
         var beginClock = Stopwatch.StartNew();
-        bool restored = false;
+        bool restored = false, restoring = _restoring is not null;
         try
         {
             if (_restoring is { } snapshot)
@@ -980,11 +980,13 @@ public partial class PlayMode : Node3D
             StartFailed?.Invoke(e.Message);
             return false;
         }
-        catch (SnapshotException e)
+        catch (Exception e) when (RestoreChoice.OnFailure(e, restoring, _inPlace != InPlace.None) == StartFailure.PassOver)
         {
-            // A damaged file or another version: Main goes on to the next in its order. Not a failure of the level.
+            // A damaged file, another version, or a restore that threw anything else (a build skew in some State): Main passes the file over and goes on
+            // to the next in its order, then the level's start. Not a failure of the level. The unexpected kinds keep their stack in the log.
+            if (e is not SnapshotException) GD.PushError($"saves: a restore threw {e}");
             _player = null;
-            RestoreFailed?.Invoke(e);
+            RestoreFailed?.Invoke(e as SnapshotException ?? new SnapshotException($"the restore threw {e.GetType().Name}: {e.Message}"));
             return false;
         }
         catch (Exception e)

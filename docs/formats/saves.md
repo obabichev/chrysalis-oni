@@ -26,7 +26,7 @@ on any field that is neither saved nor listed with a reason.
 |---|---|
 | Magic | `ONISNAP` and a newline (8) |
 | Format version | int32 (`Snapshot.FormatVersion`) |
-| Game version | length-prefixed UTF-8 (the build label) |
+| Game version | UTF-8 with .NET's 7-bit variable-length prefix (`BinaryWriter.Write(string)`; the build label) |
 | Level, data set, tick | int32 each (AE or vanilla by number) |
 | Sections | a count, then each: 4 ASCII characters, an int32 length, the bytes |
 | Checksum | FNV-1a 64 over everything before it |
@@ -39,12 +39,14 @@ Sections, in reading order:
 | `SCRP` | The script engine: tasks, frames, locals, cursors, globals, the schedule; the engine variables |
 | `CORE` | The world's own fields, the piece switches, the input lock, the player's input |
 | `COMB` | The fight: fighters, items, last tick's events, particles, melee tokens |
-| `S000`… | One per level system, by its place in the world's list |
+| `S000`… | One per level system, by its place in the world's list; each starts with its system's type name, so systems reordered between builds refuse by name |
 | `LINK` | What can only be linked last: each fighter's driver (a console's hold, a film, a neutral's talk, an errand) |
 | `HOST` | The host's own bytes (the camera); the simulation never reads them |
 
-No compression. Writes are atomic (a temporary file, then a move); a file that does not read is shown as damaged and is
-never overwritten. Beside each snapshot a small carry record (`*.carry.json`: level, health, inventory, weapon, difficulty,
+No compression. Writes are atomic (a temporary file, then a move); a file that does not read is shown as damaged and kept
+on disk, with two exceptions: the next suspend save replaces a damaged `suspend.snap`, and a damaged rolling autosave is
+deleted when it rolls off. A level's first autosave (`level-LL`) that is damaged is never replaced; one of another format
+version is replaced by the level's next first autosave. Beside each snapshot a small carry record (`*.carry.json`: level, health, inventory, weapon, difficulty,
 play time, versions) stays readable across game versions.
 
 Folders, under a slot's `saves-ae/` or `saves-vanilla/`: `slot-N/auto-NNNN.snap` (the last three rolling autosaves),
@@ -63,7 +65,8 @@ world. A dead task reads back as nothing.
 
 When what any owner writes changes (a field added, removed, retyped or moved), raise `Snapshot.FormatVersion`.
 `StateFormatTests.Format_version_moves_with_the_field_list` hashes the saved field list with the version and fails with the
-new value to paste when the list moves without it. A file of another version does not load: the game restarts the level
+new value to paste when the list moves without it. `StateGoldenTests.Format_version_moves_with_the_bytes_of_a_capture` does the same for the bytes of a capture of one
+synthetic fight (an order, an encoding or the systems' order changed without a bump). A file of another version does not load: the game restarts the level
 she was on with its carry record's health and inventory, and says so (spec §6.1).
 
 ## 3. When it saves
@@ -182,7 +185,7 @@ check unless `scripts/saves/expected.txt` gives a reason.
 - **A quit soon after a level start crashed.** Two runs of the first whole check quit right after the next level began
   and crashed on the way out (exit 139), Godot reporting leaked references to images. Every texture upload now lets go of
   its image at once, and quitting stops the level load's background work and waits for it. Made to happen at will it was
-  not: 150 quits at such moments before the fix and 96 after all exited cleanly. Over whole checks it was 2 crashes in 126
+  not: 179 quits at such moments before the fix and 96 after all exited cleanly. Over whole checks it was 2 crashes in 126
   runs that went on to a next level before the fix, 0 in 128 after.
 - **A warning named an exception.** A file the world refuses is warned about with its stack, and the stack's method took
   the exception: every check fails a log line naming an exception type. The warning's method now takes the message.
@@ -239,7 +242,7 @@ median and largest restore.
 The table is from before the capture was warmed. Since Task 12's fix round a level's start makes two throw-away captures:
 one of the world just built, behind the loading screen, and one of the begun world on its first frame (which builds the
 level anyway). The writers keep one buffer between captures. On AE level 8 the largest capture in play went from 72.8 ms
-(the first) and 15.9 ms (the others) to 12.2 ms; on level 18 the others still reach 22 to 24 ms.
+(the first) and 15.9 ms (the others) to 17.3 ms (the largest of the run, headless on a loaded machine); on level 18 the others still reach 22 to 24 ms.
 
 What these say: a capture usually costs 2 to 6 ms, but the first of a run costs 58 to 191 ms and later ones reach 11 to
 29 ms, above a 60 Hz frame (16.6 ms) on 9 of the 28 levels of both sets. Whether that drops a frame on the player's machine is spec §8.8's

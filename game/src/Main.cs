@@ -628,7 +628,7 @@ public partial class Main : Node3D
         }
         catch (OperationCanceledException)
         {
-            levelData?.Dispose();   // the game quits: nothing to show
+            // The game quits: nothing to show (the load's task let its level data go itself).
         }
         catch (Exception ex)
         {
@@ -1118,6 +1118,8 @@ public partial class Main : Node3D
             return;
         }
         GD.PushWarning($"{_restoreTry?.Path ?? "a snapshot"}: damaged, kept on disk: {why}");
+        // Passed over for the rest of this slot's session too (final review I1): a death's or Restart's order does not try it again.
+        if (_restoreTry is { } refused) _passedOver.Add(refused.Path);
         NextRestore();
     }
 
@@ -1170,7 +1172,8 @@ public partial class Main : Node3D
         WriteSlot(slot);
         var carry = CarryRecord.Of(world, BuildInfo.Label, slot.Difficulty, slot.PlaySeconds, now);
         byte[] bytes = snapshot.ToBytes();
-        bool first = !_levelStartsQueued.Contains(level) && !_files.List().Any(e => e.Kind == SnapshotKind.LevelStart && e.Level == level);
+        bool first = !_levelStartsQueued.Contains(level) && RestoreChoice.NeedsLevelStart(_files.List(), level, SnapshotFiles.Examine);
+        if (!first) _levelStartsQueued.Add(level);   // a good (or damaged) one is there: not looked at again this session
         if (first)
         {
             WriteSnapshot(SnapshotKind.LevelStart, level, bytes, carry);
@@ -1196,7 +1199,7 @@ public partial class Main : Node3D
     /// <summary>A retry point is on disk: the message, unless that story game has ended meanwhile (a quit, another session).</summary>
     private void OnCheckpointWritten(SnapshotFiles files, SnapshotKind kind, int level)
     {
-        if (!ReferenceEquals(files, _files) || !_play.Active) return;
+        if (!ReferenceEquals(files, _files) || !_play.Active || _play.Level?.Data.Number != level) return;
         _play.Hud.ShowCheckpoint();
         GD.Print($"autosave: checkpoint message shown ({kind}, level {level}, written)");
     }

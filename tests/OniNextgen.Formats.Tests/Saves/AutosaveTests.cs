@@ -647,6 +647,22 @@ public class AutosaveTests
         Assert.False(RestoreChoice.BadRestore(1000, 1061, 1061 + 480));
     }
 
+    /// <summary>
+    /// Final review minor 4: a suspend save of another level, left from before Chapter Select took her to an earlier one (and an autosave there made
+    /// it her last level), is not what Continue restores: Continue names the last level and goes there. One whose carry record was lost (level 0) is
+    /// still tried; the try finds out.
+    /// </summary>
+    [Fact]
+    public void Continue_passes_over_a_suspend_save_of_another_level()
+    {
+        var all = new[] { Entry(SnapshotKind.Suspend, 9), Entry(SnapshotKind.Rolling, 3, 4), Entry(SnapshotKind.LevelStart, 3) };
+        Assert.Equal(new[] { all[1], all[2] }, RestoreChoice.ForContinue(all, 3));
+        var same = all.Select(e => e.Kind == SnapshotKind.Suspend ? e with { Level = 3 } : e).ToArray();
+        Assert.Equal(same, RestoreChoice.ForContinue(same, 3));
+        var lost = all[0] with { Level = 0 };
+        Assert.Equal(lost, RestoreChoice.ForContinue(new[] { lost, all[1] }, 3)[0]);
+    }
+
     /// <summary>A file passed over after a bad restore is left out of every later order of the session, not tried first again at the next death.</summary>
     [Fact]
     public void A_file_passed_over_is_not_tried_again_in_the_session()

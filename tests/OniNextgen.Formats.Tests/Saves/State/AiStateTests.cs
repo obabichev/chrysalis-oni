@@ -965,10 +965,11 @@ public class AiStateTests
         Assert.NotEmpty(world.Nav.Stamped);
         string nav = SectionName(world, world.Nav);
         // The first stamp's room: after the fixed arrays, the changed rooms, the queue and the hints comes the stamps' count, then each stamp begins with its room.
+        int named = Written(world, w => w.Str(world.Nav.GetType().Name)).Length;   // a system's section starts with its name (final review I2)
         Assert.Contains("a stamp's room", Refuse(world, fresh, nav, bytes =>
         {
-            int count = BitConverter.ToInt32(bytes, 0);
-            int at = 4 + count;                                                  // the lets (bools are one byte each)
+            int count = BitConverter.ToInt32(bytes, named);
+            int at = named + 4 + count;                                          // the lets (bools are one byte each)
             at += 4 + 4 * BitConverter.ToInt32(bytes, at);                       // the rooms' versions
             at += 4 + 4 * BitConverter.ToInt32(bytes, at);                       // the changed rooms
             Assert.Equal(0, BitConverter.ToInt32(bytes, at));                    // the queue, empty

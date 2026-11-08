@@ -48,12 +48,23 @@ public sealed class SnapshotFiles(string folder, Action<string> warn)
         }
     }
 
-    /// <summary>Everything on disk, newest rolling first. A missing folder is no saves.</summary>
+    /// <summary>Everything on disk, newest rolling first. A missing folder, or one that cannot be listed (with a warning), is no saves.</summary>
     public IReadOnlyList<SnapshotEntry> List()
     {
         if (!Directory.Exists(Folder)) return Array.Empty<SnapshotEntry>();
+        string[] paths;
+        try
+        {
+            paths = Directory.GetFiles(Folder, "*" + Extension);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // A synced or external folder, a permissions change: as no saves (a death then goes to the level's start), never a stuck fade (final review minor 7).
+            warn($"{Folder}: {e.Message}; listed as no saves");
+            return Array.Empty<SnapshotEntry>();
+        }
         var result = new List<SnapshotEntry>();
-        foreach (string path in Directory.GetFiles(Folder, "*" + Extension))
+        foreach (string path in paths)
         {
             string name = Path.GetFileNameWithoutExtension(path);
             var carry = ReadCarry(path);

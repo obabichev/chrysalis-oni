@@ -10,7 +10,7 @@ namespace OniNextgen.Formats.Tests.Saves.State;
 public class StateFormatTests
 {
     /// <summary>When this fails: the state's fields changed. Raise Snapshot.FormatVersion and set this to the value the test prints.</summary>
-    private const string Expected = "3:9e85f05a68458c55";
+    private const string Expected = "4:9e85f05a68458c55";
 
     [Fact]
     public void Format_version_moves_with_the_field_list()

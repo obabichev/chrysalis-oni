@@ -111,8 +111,28 @@ public sealed partial class LevelWorld
         });
         yield return ("CORE", VisitState);
         yield return ("COMB", Combat.VisitState);
-        for (int i = 0; i < _systems.Count; i++) yield return ($"S{i:000}", _systems[i].VisitState);
+        for (int i = 0; i < _systems.Count; i++)
+        {
+            var system = _systems[i];
+            string tag = $"S{i:000}";
+            yield return (tag, v =>
+            {
+                SystemName(v, tag, system);
+                system.VisitState(v);
+            });
+        }
         yield return ("LINK", VisitLinks);
+    }
+
+    /// <summary>
+    /// A system's section starts with its type's name (final review I2): sections are bound by place, so systems reordered between two builds
+    /// refuse by name instead of reading one system's bytes as another's.
+    /// </summary>
+    private static void SystemName(IStateVisitor v, string tag, ILevelSystem system)
+    {
+        string name = system.GetType().Name;
+        string? read = v.Str(name);
+        if (v.Loading && read != name) throw new SnapshotException($"section {tag} holds the system {read}, this game has {name} there");
     }
 
     private const int DriverNone = 0, DriverHold = 1, DriverFilm = 2, DriverNeutral = 3, DriverTalk = 4, DriverErrand = 5;

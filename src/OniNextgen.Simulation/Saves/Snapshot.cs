@@ -12,7 +12,7 @@ namespace OniNextgen.Simulation;
 public sealed class Snapshot
 {
     /// <summary>Raise it whenever what any State writes changes (<c>Format_version_moves_with_the_field_list</c> reminds you). Older files then load by their carry record (spec §6.1).</summary>
-    public const int FormatVersion = 3;
+    public const int FormatVersion = 4;
 
     private static readonly byte[] Magic = "ONISNAP\n"u8.ToArray();
 
