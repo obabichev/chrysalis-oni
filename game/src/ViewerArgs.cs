@@ -59,10 +59,13 @@ namespace OniNextgen.Game;
 /// through the level and on into the next one; the run prints the playthrough line and exits 0 (finished, no script
 /// error, only allow-listed stubs, 60+ FPS with a window) or 9; with --screenshot a finished run saves the picture of
 /// where it stopped instead (a route cut short is a way to picture a moment of the level).
-/// --drive=first|last (demo roadmap D2, implies --play, unattended; scripts/levels-check.sh): the level completion
-/// harness's player (ObjectiveDriver) plays the level from its start (first) or from its highest save_game point (last;
-/// without a stored continue she starts where the scripts save it) to its end and through the next level's opening; the
-/// run prints the "levels level" line and the stall details and exits 0 (the check script judges the line).
+/// --drive=first|last|N (demo roadmap D2, implies --play, unattended; scripts/levels-check.sh): the level completion
+/// harness's player (ObjectiveDriver) plays the level from its start (first), from its highest save_game point (last;
+/// without a stored continue she starts where the scripts save it) or from save point N, to its end and through the next level's opening; the
+/// run prints the "levels level" line and the stall details and exits 0 (the check script judges the line). With --walk
+/// (scripts/walk-levels-check.sh) she walks to each target with the player's controls instead of being moved there, and the
+/// run also prints the "walk start", "walk gap" and "walk level" lines (ObjectiveDriver.Walk); --walk-trace adds a "walk
+/// trace" line every 30 ticks of a walk; --walk-start ends the run once the level's start is checked.
 /// Menus (milestone 6): --language=en|ru shows our own text in that language for this run (not saved); --menu=SCREEN
 /// opens that menu screen at start (MenuScreenIds: main, help, confirm-delete, test…; pause and help with --level=N --play
 /// open over Play), e.g. for --screenshot; --dev starts on the developer level picker (Esc in Play toggles it), as every
@@ -109,7 +112,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     bool ShowNavGrid = false, string? Language = null, string? Menu = null, bool Dev = false, Difficulty? Difficulty = null,
     string? SaveRoot = null, int? Slot = null, bool UnlockAll = false, string? SettingsFile = null, string? MenuInput = null,
     string? Drive = null, int? RangeAiCombat = null, int? PartnerHealth = null, int ImpactStorm = 0, int? Fights = null, int? FightsStand = null, double? FrameStats = null, int? RestoreBench = null,
-    int? Saves = null, int SavesSeed = 1, int SavesWindow = 900, int? SaveEvery = null, bool SavesCheck = false, int? QuitAfter = null, int? QuitAfterLevel = null)
+    int? Saves = null, int SavesSeed = 1, int SavesWindow = 900, int? SaveEvery = null, bool SavesCheck = false, int? QuitAfter = null, int? QuitAfterLevel = null, bool Walk = false, bool WalkTrace = false, bool WalkStartOnly = false)
 {
     /// <summary>--exec: BSL lines and the world tick before which each runs (never null after <see cref="Parse"/>).</summary>
     public IReadOnlyList<(int Tick, string Line)> Exec { get; init; } = Exec ?? Array.Empty<(int, string)>();
@@ -151,7 +154,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
         string? settingsFile = null, menuInput = null, drive = null;
         int? fights = null, fightsStand = null, saves = null, saveEvery = null;
         int savesSeed = 1, savesWindow = 900;
-        bool savesCheck = false;
+        bool savesCheck = false, walk = false, walkTrace = false, walkStart = false;
         int? quitAfter = null, quitAfterLevel = null;
         float? aggression = null;
         var exec = new List<(int Tick, string Line)>();
@@ -300,8 +303,15 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 saveEvery = everyTicks;
             else if (arg.StartsWith("--fights-stand=", StringComparison.Ordinal) && int.TryParse(arg["--fights-stand=".Length..], out int fightsStop) && fightsStop >= 0)
                 fightsStand = fightsStop;
-            else if (arg is "--drive=first" or "--drive=last")
+            else if (arg is "--drive=first" or "--drive=last"
+                     || arg.StartsWith("--drive=", StringComparison.Ordinal) && int.TryParse(arg["--drive=".Length..], NumberStyles.None, CultureInfo.InvariantCulture, out _))
                 drive = arg["--drive=".Length..];
+            else if (arg == "--walk")
+                walk = true;
+            else if (arg == "--walk-trace")
+                walkTrace = true;
+            else if (arg == "--walk-start")
+                walkStart = true;
             else if (arg.StartsWith("--partner-health=", StringComparison.Ordinal) && int.TryParse(arg["--partner-health=".Length..], out int partnerPercent) && partnerPercent is > 0 and <= 100)
                 partnerHealth = partnerPercent;
         }
@@ -311,7 +321,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
             range, weapon, partnerWeapon, partners, freezeOrbit, weaponFade, layOutWeapons, noScripts, scriptTrace, fromSave, scriptCheck,
             exec.Count == 0 ? null : exec, mute, noIntro, keepModals, labels, playthrough, noOverlay, hudHelp, consolesOnly, classicFont, hudMirror,
             aiDebug, navGrid, language, menu, dev, difficulty, saveRoot, slot, unlockAll, settingsFile, menuInput, drive, rangeAiCombat, partnerHealth, impactStorm, fights, fightsStand, frameStats, restoreBench,
-            saves, savesSeed, savesWindow, saveEvery, savesCheck, quitAfter, quitAfterLevel);
+            saves, savesSeed, savesWindow, saveEvery, savesCheck, quitAfter, quitAfterLevel, walk, walkTrace, walkStart);
     }
 
     private static float[]? ParseFloats(string text, int count)

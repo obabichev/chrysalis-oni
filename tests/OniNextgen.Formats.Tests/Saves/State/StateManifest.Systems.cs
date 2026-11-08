@@ -16,6 +16,7 @@ internal static partial class StateManifest
             "TurretState.Turret", "Scenery._glass", "GameSounds._assigned", "ConsoleState.Console");
         Ignore("derived from the volume's record by the constructor", "TriggerVolumeState._toLocal", "TriggerVolumeState.BoxToWorld");
         Ignore("the constructor links it from the record's parent id", "TriggerVolumeState.Parent");
+        Ignore("a count of R-EndRecheck's rechecks for the logs and tests: play never reads it", "TriggerVolumes.EndRechecks");
         Ignore("empty between ticks: every volume's pass ends with RunCalls, and trigvolume_trigger runs them before it returns", "TriggerVolumes._calls");
         Ignore("per tick: Step copies the saved _cut into it in the Camera phase, only the host reads it, and it blends to nothing after a restore",
             "CameraDirector.CutThisTick");

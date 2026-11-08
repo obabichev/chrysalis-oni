@@ -1345,6 +1345,12 @@ public partial class PlayMode : Node3D
     {
         var world = _levelWorld!;
         int before = world.Tick;
+        if (run.Driver is { Walk: true, CameraProbe: null } walker)
+        {
+            walker.CameraProbe = CameraProbe;
+            walker.TraceWalks = WalkTrace;
+            walker.StartOnly = WalkStartOnly;
+        }
         var input = run.Next(world, _camera.Yaw);
         if (world.Tick != before) AfterTicks();   // a skip ran ticks unseen
         if (run.Status != _playthroughStatus)
@@ -1363,6 +1369,37 @@ public partial class PlayMode : Node3D
         // The route's camera is the view's (its turns and the camera behind her after a goto), as the mouse would be.
         if (input is { } given) _camera.Orbit(given.CameraYaw, _camera.Pitch, _camera.Distance);
         return true;
+    }
+
+    /// <summary>
+    /// The walk harness's camera check at a start (ObjectiveDriver.Walk): the arm's length against the wanted distance, whether the
+    /// segment from her chest to the orbit point and from there to the camera crosses level geometry (a view from inside a wall),
+    /// in Oni units against the play collision world.
+    /// </summary>
+    /// <summary>--walk-trace: the walk harness traces its walks (ObjectiveDriver.TraceWalks).</summary>
+    public bool WalkTrace { get; set; }
+
+    /// <summary>--walk-start: the walk harness checks the level's start and ends (ObjectiveDriver.StartOnly).</summary>
+    public bool WalkStartOnly { get; set; }
+
+    private string CameraProbe(Fighter her)
+    {
+        if (_collision is null) return "camera=-";
+        var scale = OniSpace.Scale;
+        var pivot = _camera.GlobalPosition / scale;
+        var eye = _camera.View.GlobalPosition / scale;
+        var p = new System.Numerics.Vector3(pivot.X, pivot.Y, pivot.Z);
+        var e = new System.Numerics.Vector3(eye.X, eye.Y, eye.Z);
+        var chest = her.Position + new System.Numerics.Vector3(0, her.Controller.Shape.Top * 0.6f, 0);
+        ICollisionWorld level = _collision;
+        var toPivot = level.Cast(chest, p);
+        var toEye = level.Cast(p, e);
+        static string What(SurfaceHit hit, System.Numerics.Vector3 from, System.Numerics.Vector3 to) =>
+            string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{hit.Texture ?? "?"} {System.Numerics.Vector3.Distance(from, to) * hit.Fraction:0.0} along");
+        string arm = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{_camera.ArmLength / scale:0.0}/{_camera.Distance / scale:0.0}");
+        return $"camera={(toPivot is null && toEye is null ? "clear" : "blocked")} arm={arm}" +
+               (toPivot is { } a ? $" (her chest to the orbit point crosses {What(a, chest, p)})" : "") +
+               (toEye is { } b ? $" (the orbit point to the camera crosses {What(b, p, e)})" : "");
     }
 
     /// <summary>

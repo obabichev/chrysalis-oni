@@ -754,7 +754,7 @@ public partial class Main : Node3D
             if (savePoint > 0 && ActiveCheckpoints.Get(data.Number, savePoint) is null
                 && ObjectiveDriver.SaveContinue(data, savePoint) is { } saved)
                 ActiveCheckpoints.Put(saved);
-            _playthrough = Playthrough.Parse("stage drive\ndrive");
+            _playthrough = Playthrough.Parse(_args.Walk ? "stage drive\ndrive walk" : "stage drive\ndrive");
             _playthrough.DataSet = data.Edition == DataEdition.AnniversaryEdition ? "ae" : "vanilla";
         }
         if (fromArgs && _args.Fights is { } fightsPoint)
@@ -839,6 +839,8 @@ public partial class Main : Node3D
             _play.StartRange(range, weapon, _args.PartnerWeapon, _args.Partners, _args.RangeAiCombat);
         }
         _play.Playthrough = _playthrough;
+        _play.WalkTrace = _args.WalkTrace;
+        _play.WalkStartOnly = _args.WalkStartOnly;
         if (fromArgs)
         {
             // Task 12: saves-check's run (--saves: the check rides along the sweep, and she accepts a neutral's talk), --save-every.
@@ -1251,6 +1253,8 @@ public partial class Main : Node3D
         {
             // The harness's run: its line and what a stall found; the check script judges them (exit 0).
             foreach (var detail in driver.Details) GD.Print($"levels detail {detail}");
+            if (driver.Walk)
+                foreach (var line in driver.WalkLines) GD.Print(line);
             if (driver is { Sweep: { } sweep, World: { } swept })
                 foreach (var line in sweep.Lines(swept, driver))
                 {

@@ -95,6 +95,22 @@ public sealed partial class NavMover
 
     private readonly MeleeGround _ground;
 
+    /// <summary>
+    /// A Manual door on the route opens for it once within the door's radius (ruling "Manual doors", AIs) [L]. Off for the
+    /// level walk harness's player (<see cref="HarnessWalker"/>), who presses the use key as a player does.
+    /// </summary>
+    public bool OpensManualDoors { get; init; } = true;
+
+    /// <summary>
+    /// The walk harness's player only: a door linked to the exit's connection that lies more than <see cref="OtherFloor"/> units
+    /// above or below her is not waited at. Doors are linked within half a connection's width in 3-D [L], so on a wide
+    /// connection a door stacked on the floor above (level 8's doors 9 over 8) can be the one linked; AIs keep the rule.
+    /// </summary>
+    public bool IgnoresOtherFloorDoors { get; init; }
+
+    /// <summary>How far above or below a linked door is on another floor (units).</summary>
+    public const float OtherFloor = 30;
+
     public NavMoveState State { get; private set; }
     public NavRoute? Route { get; private set; }
 
@@ -276,7 +292,8 @@ public sealed partial class NavMover
     private MovementIntent? AtDoor(int tick, Vector2 ground, bool walk, bool crouch)
     {
         int exit = Route!.Legs[Leg].Exit;
-        if (exit < 0 || _world.Nav.Graph.DoorOn(exit) is not { Closed: true } door)
+        if (exit < 0 || _world.Nav.Graph.DoorOn(exit) is not { Closed: true } door
+            || IgnoresOtherFloorDoors && MathF.Abs(door.Door.Object.Position.Y - _self.Position.Y) > OtherFloor)
         {
             WaitingFor = null;
             return null;
@@ -300,7 +317,7 @@ public sealed partial class NavMover
             return Stand();
         }
         // Ruling "Manual doors": a Manual door on the route opens for an AI within its radius, no use key [L].
-        if (near && door.Manual && door.Phase == DoorPhase.Closed) _world.Doors.Open(door, _self);
+        if (OpensManualDoors && near && door.Manual && door.Phase == DoorPhase.Closed) _world.Doors.Open(door, _self);
         State = NavMoveState.WaitingForDoor;
         ResetProgress();
         // There: within reach of the wait point, or already nearer the door plane than it (a stop slides on).

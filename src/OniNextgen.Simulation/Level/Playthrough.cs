@@ -51,7 +51,8 @@ namespace OniNextgen.Simulation;
 /// (<see cref="Cutscene.RequestSkip"/>, <see cref="LevelWorld.RunSkip"/>). <c>dismiss</c>: closes a modal screen.</item>
 /// <item><c>drive [within TICKS]</c> (demo roadmap D2, the level completion harness): the <see cref="ObjectiveDriver"/>
 /// plays the level toward its end (default limit <see cref="DriveTimeout"/> ticks), then the next level's opening;
-/// a stall ends the step too (the run finishes; <see cref="Driver"/> says how it went).</item>
+/// a stall ends the step too (the run finishes; <see cref="Driver"/> says how it went). <c>drive walk [within TICKS]</c>:
+/// the same with <see cref="ObjectiveDriver.Walk"/> (she walks to each target; scripts/walk-levels-check.sh).</item>
 /// </list>
 /// The host calls <see cref="Next"/> before every world step (a level reached by <c>win</c> is a new world; the run
 /// goes on in it) and uses the input it returns (null: none).
@@ -296,6 +297,9 @@ public sealed class Playthrough
                         // fights TICKS [STOP]: the fight sweep (scripts/fights-check.sh) for that many ticks, standing from stop STOP on.
                         steps.Add(new Step(n, stage, Kind.Drive, words.Length > 2 ? new[] { "sweep", words[2] } : new[] { "sweep" }, Int(words[1])));
                         break;
+                    case "drive" when words.Length > 1 && words[1] == "walk":
+                        steps.Add(new Step(n, stage, Kind.Drive, new[] { "walk" }, words.Length == 2 ? DriveTimeout : TimeoutOf(words, 2)));
+                        break;
                     case "drive":
                         steps.Add(new Step(n, stage, Kind.Drive, Array.Empty<string>(), words.Length == 1 ? DriveTimeout : TimeoutOf(words, 1)));
                         break;
@@ -418,6 +422,7 @@ public sealed class Playthrough
                     {
                         DataSet = DataSet,
                         AcceptTalks = AcceptTalks,
+                        Walk = step.Args is ["walk"],
                         Sweep = step.Args is ["sweep", ..] ? new FightSweep { StandAt = step.Args is [_, var stand] ? Int(stand) : null } : null,
                     };
                     int start = world.Tick;

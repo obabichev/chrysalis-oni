@@ -148,7 +148,13 @@ public sealed partial class TriggerVolumes : ILevelSystem
     public void Register(CommandRegistry commands)
     {
         commands.Register("trigvolume_enable", "name:string enable:int{0 | 1} [type:string{\"all\" | \"entry\" | \"inside\" | \"exit\"} | ]",
-            c => Each(c, v => Enable(v, c.Int(1) > 0, c.Has(2) ? c.Str(2) : "all")));
+            c => Each(c, v =>
+            {
+                bool was = v.Enabled;
+                string type = c.Has(2) ? c.Str(2) : "all";
+                Enable(v, c.Int(1) > 0, type);
+                if (was && !v.Enabled && type == "all") RecheckEnd(v, c.Function);
+            }));
         commands.Register("trigvolume_reset", "name:string", c => Each(c, v => v.Reset()));
         commands.Register("trigvolume_setscript", "name:string script:string type:string{\"entry\" | \"inside\" | \"exit\"}",
             c => Each(c, v =>
