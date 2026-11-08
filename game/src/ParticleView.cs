@@ -39,7 +39,7 @@ public sealed class ParticleView
     {
         Code = $$"""
             shader_type spatial;
-            render_mode unshaded, {{(blend == ParticleBlendMode.Additive ? "blend_add" : "blend_mix")}}, cull_disabled{{(overWalls ? ", depth_test_disabled" : "")}};
+            render_mode unshaded, {{(blend == ParticleBlendMode.Additive ? "blend_add" : "blend_mix")}}, cull_disabled{{(overWalls ? ", depth_test_disabled, fog_disabled" : "")}};
             uniform sampler2DArray frames : source_color, filter_linear_mipmap, repeat_enable;
             varying flat float layer;
             void vertex() { layer = INSTANCE_CUSTOM.x; }
@@ -287,6 +287,7 @@ public sealed class ParticleView
                 VertexColorUseAsAlbedo = true,
                 AlbedoTexture = texture,
                 NoDepthTest = overWalls,
+                DisableFog = overWalls,   // lens flares: the original draws them with fog off (environment.md "Fog and draw distance")
             };
         }
         batch = new Batch(geometry ? mesh ?? Box : UnitQuad, material, _root, $"{(geometry ? "M3GM" : "TXMP")}{texGeom}",

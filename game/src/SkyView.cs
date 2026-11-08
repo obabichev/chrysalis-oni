@@ -13,7 +13,7 @@ namespace OniNextgen.Game;
 /// front; the horizon is the middle row of the side faces (the eye level). The bottom slot is empty in all data: below
 /// the horizon the sides are dark and the bottom face takes the colour of the front face's bottom row. Planets
 /// (R-SkyPlanet): additive quads at their azimuth (0 = the back face) and elevation, half a tangent of
-/// <see cref="PlanetScale"/> × width (height) wide. No fog (the level's fog is not drawn either), stars or sun flare (no
+/// <see cref="PlanetScale"/> × width (height) wide. Never fogged (the original draws it with fog off; FogView), no stars or sun flare (no
 /// level uses them: star count 0, no flare texture).
 /// </summary>
 public static class SkyView

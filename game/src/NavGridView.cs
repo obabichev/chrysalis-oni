@@ -51,6 +51,7 @@ public static class NavGridView
             VertexColorUseAsAlbedo = true,
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
             CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            DisableFog = true,   // a debug view: never fogged
         };
         foreach (var room in navigation.Rooms)
         {
@@ -150,6 +151,7 @@ public static class NavGridView
         {
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
             VertexColorUseAsAlbedo = true,
+            DisableFog = true,
         });
         return mesh;
     }
@@ -193,7 +195,7 @@ public sealed partial class NavLiveView : Node3D
             Name = "Live lines", Mesh = _mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             MaterialOverride = new StandardMaterial3D
             {
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, DisableFog = true,
             },
         });
     }

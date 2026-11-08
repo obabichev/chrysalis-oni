@@ -228,6 +228,12 @@ public partial class Main : Node3D
         // Holstered weapons on the body (R-HolsterView): in every run, so a screenshot run's --settings can show them.
         _settings.Changed += () => WeaponView.ShowHolstered = _settings.ShowHolsteredWeapons;
         WeaponView.ShowHolstered = _settings.ShowHolsteredWeapons;
+        // The level's fog and draw distance (docs/formats/environment.md "Fog and draw distance"): in every run too, so a
+        // screenshot run's --settings can compare them.
+        _play.WorldEnvironment = _environment;
+        _ = System.Threading.Tasks.Task.Run(() => DepthFog.Shape(1));   // the fog fit's table, off the first level's start
+        _settings.Changed += ApplyFog;
+        ApplyFog();
         _play.Hud.HelpShown = _args.HudHelp;
         _play.ScreensChanged += UpdatePlayFocus;
         // A story game's death brings her back (spec §6); a developer run's death screen retries from the level's latest save point
@@ -341,6 +347,16 @@ public partial class Main : Node3D
                     : Viewport.DebugDrawEnum.Wireframe;
                 break;
             }
+            // Page Up / Page Down (no Play action uses them by default): the fog mode and the draw distance, for this run
+            // (the settings stay; a settings change keeps them unless it is a change of those two settings).
+            case Key.Pageup when _play.Active:
+                _play.FogMode = DepthFog.Next(_play.FogMode);
+                GD.Print($"fog: {DepthFog.ModeName(_play.FogMode)}");
+                break;
+            case Key.Pagedown when _play.Active:
+                _play.DrawDistance = DepthFog.NextDrawDistance(_play.DrawDistance);
+                GD.Print($"draw distance: x{_play.DrawDistance:0.#} (far plane {_play.Fog?.Far ?? 0:0} units)");
+                break;
             case Key.F3:
                 _mode = MaterialModes.Next(_mode);
                 if (_level is not null) MaterialModes.Apply(_level.Slots, _mode);
@@ -524,12 +540,12 @@ public partial class Main : Node3D
         _loading.Begin(Strings.Format("loading.level", number));
         var clock = Stopwatch.StartNew();
         LevelData? levelData = null;
+        var cancel = new System.Threading.CancellationTokenSource();
+        _loadCancel = cancel;
         try
         {
             var armory = _weapons?.Armory;
             var armoryArt = _weapons?.ParticleArt;
-            var cancel = new System.Threading.CancellationTokenSource();
-            _loadCancel = cancel;
             var work = Task.Run(() =>
             {
                 // Play loads the data set's armory once, then the level with everything its level world reads (objects,
@@ -547,19 +563,27 @@ public partial class Main : Node3D
                 var forPlay = play
                     ? LevelDataLoader.Load(data, number, weapons?.Armory ?? armory!, new LevelDataOptions(Scripts: !_args.NoScripts, TextEncoding: _settings.TextEncoding, Load: progress))
                     : null;
-                // The level's environment particle classes (forcefields, lock lights…) need their art too (milestone 5a).
-                var known = weapons?.Art ?? armoryArt;
-                Dictionary<string, ParticleArt>? levelArt = null;
-                if (forPlay?.Particles is { } library)
+                try
                 {
-                    levelArt = new Dictionary<string, ParticleArt>(WeaponAssets.DecodeParticleArt(data, library, number, known), StringComparer.Ordinal);
-                    // Power-up models the level file holds (level 1's LSI).
-                    var looks = (weapons?.Armory ?? armory)?.PowerUps ?? Array.Empty<PowerUpLook>();
-                    foreach (var (key, value) in WeaponAssets.DecodePowerUpArt(data, looks, number, known)) levelArt.TryAdd(key, value);
+                    // The level's environment particle classes (forcefields, lock lights…) need their art too (milestone 5a).
+                    var known = weapons?.Art ?? armoryArt;
+                    Dictionary<string, ParticleArt>? levelArt = null;
+                    if (forPlay?.Particles is { } library)
+                    {
+                        levelArt = new Dictionary<string, ParticleArt>(WeaponAssets.DecodeParticleArt(data, library, number, known), StringComparer.Ordinal);
+                        // Power-up models the level file holds (level 1's LSI).
+                        var looks = (weapons?.Armory ?? armory)?.PowerUps ?? Array.Empty<PowerUpLook>();
+                        foreach (var (key, value) in WeaponAssets.DecodePowerUpArt(data, looks, number, known)) levelArt.TryAdd(key, value);
+                    }
+                    cancel.Token.ThrowIfCancellationRequested();
+                    return (forPlay?.Level ?? LevelLoader.Load(data, number, progress), forPlay, LoadLevelCharacters(data, number), weapons,
+                        levelArt);
                 }
-                cancel.Token.ThrowIfCancellationRequested();
-                return (forPlay?.Level ?? LevelLoader.Load(data, number, progress), forPlay, LoadLevelCharacters(data, number), weapons,
-                    levelArt);
+                catch
+                {
+                    forPlay?.Dispose();   // cancelled or failed: nobody gets the level data, so it is let go here
+                    throw;
+                }
             }, cancel.Token);
             _loadWork = work;
             var loadedAll = await work;
@@ -614,6 +638,8 @@ public partial class Main : Node3D
         }
         finally
         {
+            _loadCancel = null;   // before the dispose: _ExitTree must not cancel a disposed source
+            cancel.Dispose();
             _loading.End();
         }
     }
@@ -1757,6 +1783,21 @@ public partial class Main : Node3D
         return bindings;
     }
 
+    private (FogMode Mode, float Distance)? _appliedFog;
+
+    /// <summary>
+    /// The fog mode and the draw distance from the settings, at start and when either setting changes; another setting's
+    /// change (a volume slider) keeps what Page Up / Page Down chose for the run (review M4).
+    /// </summary>
+    private void ApplyFog()
+    {
+        var stored = (_settings.Fog, _settings.DrawDistance);
+        if (_appliedFog == stored) return;
+        _appliedFog = stored;
+        _play.FogMode = stored.Fog;
+        _play.DrawDistance = stored.DrawDistance;
+    }
+
     /// <summary>The AutoReload switch applies at once to the level being played (the final review, Minor 4).</summary>
     private void ApplyGameplay()
     {
@@ -1978,6 +2019,7 @@ public partial class Main : Node3D
         double? fps = DisplayServer.GetName() == "headless" ? null : Engine.GetFramesPerSecond();
         var failures = _scriptFailures.ToList();
         if (fps < 60) failures.Add($"fps {fps:0} below 60");
+        if (_play.FogMismatch() is { } fog) failures.Add($"fog not drawn as the world says: {fog}");
         GD.Print(_scriptLine + (fps is { } f ? $" fps={f:0}" : ""));
         foreach (var failure in failures) GD.Print($"script check failed: {failure}");
         GetTree().Quit(failures.Count == 0 ? 0 : 8);

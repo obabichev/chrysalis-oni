@@ -111,7 +111,7 @@ public sealed partial class LevelObjectsView : Node3D
             MaterialOverride = new StandardMaterial3D
             {
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true,
-                NoDepthTest = false,
+                NoDepthTest = false, DisableFog = true,   // a debug view: never fogged
             },
         };
         AddChild(_volumes);

@@ -39,7 +39,8 @@ public sealed partial class AiDebugOverlay : Node3D
         new(0.7f, 0.7f, 0.7f), new(0.4f, 0.9f, 1f), new(1f, 0.85f, 0.2f), new(1f, 0.5f, 0.15f), new(1f, 0.2f, 0.2f),
     };
 
-    private readonly Dictionary<Fighter, Label3D> _labels = new();
+    private readonly Dictionary<Fighter, PinnedLabel> _labels = new();
+    private readonly CanvasLayer _layer = new() { Name = "AI labels", Layer = 1 };
     private ImmediateMesh _mesh = null!;
     private int _tick = -1;
     private LevelWorld? _world;
@@ -47,13 +48,14 @@ public sealed partial class AiDebugOverlay : Node3D
     public override void _Ready()
     {
         _mesh = new ImmediateMesh();
+        AddChild(_layer);
         AddChild(new MeshInstance3D
         {
             Name = "AI debug lines", Mesh = _mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             MaterialOverride = new StandardMaterial3D
             {
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, NoDepthTest = true,
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha, DisableFog = true,   // a debug view: never fogged
             },
         });
     }
@@ -81,18 +83,13 @@ public sealed partial class AiDebugOverlay : Node3D
             var fighter = character.Fighter;
             if (!_labels.TryGetValue(fighter, out var label))
             {
-                _labels[fighter] = label = new Label3D
-                {
-                    Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, NoDepthTest = true, FixedSize = true, FontSize = 24,
-                    PixelSize = 0.0012f, Font = UiFonts.Default, OutlineSize = 8, OutlineModulate = new Color(0, 0, 0, 0.8f),
-                    VerticalAlignment = VerticalAlignment.Top, Modulate = Central,
-                };
-                AddChild(label);
+                _labels[fighter] = label = new PinnedLabel(18, Central);
+                _layer.AddChild(label);
                 newTick = true;
             }
             if (newTick) label.Text = Line(world, brain);
             var feet = OniSpace.ToEngine(fighter.Controller.InterpolatedPosition(alpha));
-            label.Position = new Vector3(feet.X, feet.Y - 0.05f, feet.Z);   // under the feet, clear of the L labels
+            label.Place(new Vector3(feet.X, feet.Y - 0.05f, feet.Z));   // under the feet, clear of the L labels
         }
         if (newTick) Draw(world, ais.Select(a => a.Character.Fighter));
     }
