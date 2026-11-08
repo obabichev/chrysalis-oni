@@ -50,6 +50,42 @@ public class SnapshotFilesTests
     }
 
     [Fact]
+    public void Written_is_told_only_once_the_files_are_on_disk()
+    {
+        // The checkpoint message waits for this (fix round 1): a save that is only queued is no retry point yet.
+        using var dir = new TempDir();
+        var files = new SnapshotFiles(dir.Path, _ => { });
+        int written = 0;
+        files.Write(SnapshotKind.Rolling, 1, new byte[] { 1 }, Carry(), 3, () => written++);
+        files.Flush();
+        Assert.Equal(1, written);
+        Assert.Single(files.Rolling());
+    }
+
+    [Fact]
+    public void A_failed_write_never_tells_written()
+    {
+        // A full disk or an unwritable folder: no "Checkpoint saved" for a save that does not exist.
+        using var dir = new TempDir();
+        var warnings = new List<string>();
+        var files = new SnapshotFiles(dir.Path, warnings.Add);
+        files.Write(SnapshotKind.Rolling, 1, new byte[] { 1 }, Carry(), 3);
+        files.Flush();
+        Directory.CreateDirectory(Path.Combine(dir.Path, "auto-0002.snap"));   // the next save's name is taken by something it cannot replace
+        int written = 0;
+        files.Write(SnapshotKind.Rolling, 1, new byte[] { 2 }, Carry(), 3, () => written++);
+        files.Flush();
+        Assert.NotEmpty(warnings);
+        Assert.Equal(0, written);
+        // A folder that cannot be made at all: the same.
+        string blocked = dir.Write("blocked", new byte[] { 0 });
+        var nowhere = new SnapshotFiles(Path.Combine(blocked, "slot-1"), warnings.Add);
+        nowhere.Write(SnapshotKind.Rolling, 1, new byte[] { 3 }, Carry(), 3, () => written++);
+        nowhere.Flush();
+        Assert.Equal(0, written);
+    }
+
+    [Fact]
     public void A_missing_folder_is_no_autosaves()
     {
         using var dir = new TempDir();

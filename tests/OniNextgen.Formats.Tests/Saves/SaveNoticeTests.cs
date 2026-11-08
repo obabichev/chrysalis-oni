@@ -65,13 +65,27 @@ public class SaveNoticeTests
     [Fact]
     public void An_age_is_counted_in_play_time_from_the_carry_record()
     {
-        // Saved at 600 s of play, 754 s of play now: 2 minutes, whatever the wall clock says (a pause, a night away).
-        var carry = Carry(playSeconds: 600, written: T0.AddDays(-2));
+        // Another level's save at 600 s of play, 754 s of play now: 2 minutes, whatever the wall clock says (a pause, a night away).
+        var carry = Carry(playSeconds: 600, written: T0.AddDays(-2), level: 1, tick: 600);
         var entry = new SnapshotEntry(SnapshotKind.Rolling, "/nowhere/auto-0001.snap", carry, 1, 1);
-        Assert.Equal(154, SaveAge.SecondsOf(entry, 754, T0), 6);
-        Assert.Equal((SaveAge.Minutes, 2), SaveAge.Of(SaveAge.SecondsOf(entry, 754, T0)));
+        Assert.Equal(154, SaveAge.SecondsOf(entry, level: 2, tick: 0, 754, T0), 6);
+        Assert.Equal((SaveAge.Minutes, 2), SaveAge.Of(SaveAge.SecondsOf(entry, level: 2, tick: 0, 754, T0)));
         // A carry record ahead of the slot's play time (time a quit dropped) falls back to its real age.
-        Assert.Equal(2 * 86400, SaveAge.SecondsOf(entry, 500, T0), 6);
+        Assert.Equal(2 * 86400, SaveAge.SecondsOf(entry, level: 2, tick: 0, 500, T0), 6);
+    }
+
+    [Fact]
+    public void A_restored_autosave_is_just_now_however_long_she_played_before_dying()
+    {
+        // Fix round 1: saved at tick 18000 (10 min of play), she plays 5 more minutes, dies and is brought back to it. The slot's
+        // play time never goes back, but the world's tick does: the save she stands on is "just now", and 2 minutes on it is 2 min.
+        var carry = Carry(playSeconds: 600, written: T0.AddMinutes(-5), level: 1, tick: 18000);
+        var entry = new SnapshotEntry(SnapshotKind.Rolling, "/nowhere/auto-0001.snap", carry, 1, 1);
+        Assert.Equal(0, SaveAge.SecondsOf(entry, level: 1, tick: 18000, playSecondsNow: 900, T0));
+        Assert.Equal((SaveAge.Now, 0), SaveAge.Of(SaveAge.SecondsOf(entry, 1, 18000, 900, T0)));
+        Assert.Equal(120, SaveAge.SecondsOf(entry, level: 1, tick: 18000 + 120 * 60, playSecondsNow: 1020, T0), 6);
+        // A world behind the save (the level started again from its start) is not on its timeline: play time, as for other levels.
+        Assert.Equal(300, SaveAge.SecondsOf(entry, level: 1, tick: 600, playSecondsNow: 900, T0), 6);
     }
 
     [Fact]
@@ -81,8 +95,8 @@ public class SaveNoticeTests
         string path = dir.Write("auto-0001.snap", new byte[] { 1 });
         File.SetLastWriteTimeUtc(path, T0.AddMinutes(-5).UtcDateTime);
         var entry = new SnapshotEntry(SnapshotKind.Rolling, path, null, 0, 1);
-        Assert.Equal(300, SaveAge.SecondsOf(entry, 1000, T0), 0);
-        Assert.Equal(0, SaveAge.SecondsOf(entry with { Path = Path.Combine(dir.Path, "gone.snap") }, 1000, T0));
+        Assert.Equal(300, SaveAge.SecondsOf(entry, 1, 5000, 1000, T0), 0);
+        Assert.Equal(0, SaveAge.SecondsOf(entry with { Path = Path.Combine(dir.Path, "gone.snap") }, 1, 5000, 1000, T0));
     }
 
     [Fact]
@@ -103,8 +117,8 @@ public class SaveNoticeTests
         Assert.False(table.Has("hud.saving"));   // the old word went with the old mark
     }
 
-    private static CarryRecord Carry(double playSeconds, DateTimeOffset written) =>
-        new(1, 100, 200, 0, 0, 0, 0, 0, false, null, 0, "normal", playSeconds, "v-test", OniNextgen.Simulation.Snapshot.FormatVersion, 600, written);
+    private static CarryRecord Carry(double playSeconds, DateTimeOffset written, int level = 1, int tick = 600) =>
+        new(level, 100, 200, 0, 0, 0, 0, 0, false, null, 0, "normal", playSeconds, "v-test", OniNextgen.Simulation.Snapshot.FormatVersion, tick, written);
 
     private static string RepoPath(params string[] parts) =>
         Path.GetFullPath(Path.Combine(new[] { Here(), "..", "..", ".." }.Concat(parts).ToArray()));

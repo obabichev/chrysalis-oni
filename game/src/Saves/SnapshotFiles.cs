@@ -90,11 +90,17 @@ public sealed class SnapshotFiles(string folder, Action<string> warn)
         }
     }
 
-    /// <summary>Queues a write and returns at once; the capture was already made on the main thread (spec §8.8).</summary>
-    public void Write(SnapshotKind kind, int level, byte[] snapshot, CarryRecord carry, int keepRolling)
+    /// <summary>
+    /// Queues a write and returns at once; the capture was already made on the main thread (spec §8.8). <paramref name="written"/>
+    /// is called once both files are on disk, on the writing task (never after a failure): the checkpoint message waits for it.
+    /// </summary>
+    public void Write(SnapshotKind kind, int level, byte[] snapshot, CarryRecord carry, int keepRolling, Action? written = null)
     {
         lock (_gate)
-            _writing = _writing.ContinueWith(_ => WriteNow(kind, level, snapshot, carry, keepRolling), TaskScheduler.Default);
+            _writing = _writing.ContinueWith(_ =>
+            {
+                if (WriteNow(kind, level, snapshot, carry, keepRolling)) written?.Invoke();
+            }, TaskScheduler.Default);
     }
 
     /// <summary>Waits for the writes queued so far (quitting, and the tests).</summary>
@@ -119,7 +125,8 @@ public sealed class SnapshotFiles(string folder, Action<string> warn)
         }
     }
 
-    private void WriteNow(SnapshotKind kind, int level, byte[] snapshot, CarryRecord carry, int keepRolling)
+    /// <returns>Whether both files were written.</returns>
+    private bool WriteNow(SnapshotKind kind, int level, byte[] snapshot, CarryRecord carry, int keepRolling)
     {
         try
         {
@@ -134,10 +141,12 @@ public sealed class SnapshotFiles(string folder, Action<string> warn)
             Atomic(CarryPath(path), f => File.WriteAllText(f, carry.ToJson()));
             if (kind == SnapshotKind.Rolling)
                 foreach (var old in Rolling().Skip(keepRolling)) Delete(old);
+            return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             warn($"a save could not be written: {e.Message}; the older ones stay");
+            return false;
         }
     }
 

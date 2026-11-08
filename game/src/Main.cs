@@ -762,7 +762,9 @@ public partial class Main : Node3D
         {
             SavePoint = savePoint, Scripts = !_args.NoScripts && kind != PlayModeKind.Training, Trace = _args.ScriptTrace, Checkpoints = ActiveCheckpoints,
             // Spec §7: save_game stores a continue only for the runs that reach a level's late parts through its save points.
-            ScriptSavePoints = _args.FromSave is not null || _args.Drive is not null || _args.Fights is not null || _args.Saves is not null,
+            // Never in a story game, even one a developer flag launched (--slot=K).
+            ScriptSavePoints = kind != PlayModeKind.Story
+                && (_args.FromSave is not null || _args.Drive is not null || _args.Fights is not null || _args.Saves is not null),
             StoryFlags = _slot ?? (IStoryFlags)ActiveCheckpoints,
             // Modal screens are shown and dismissed by the player; unattended runs dismiss them (unless --keep-modals).
             AutoDismissModals = _args.Batch && !_args.KeepModals || kind == PlayModeKind.Movie,
@@ -1154,13 +1156,23 @@ public partial class Main : Node3D
         GD.Print($"autosave: {kind} queued, {bytes.Length / 1024} KiB{(first ? ", and as the level's first" : "")}");
     }
 
-    /// <summary>Queues a snapshot file of the story game; a new retry point shows the checkpoint message (<see cref="CheckpointNotice.ShowsFor"/>: not the suspend save).</summary>
+    /// <summary>
+    /// Queues a snapshot file of the story game. A new retry point (<see cref="CheckpointNotice.ShowsFor"/>: not the suspend save) shows the
+    /// checkpoint message once it is on disk: the writing task's callback is deferred to the main thread; a failed write shows nothing (its warning stays).
+    /// </summary>
     private void WriteSnapshot(SnapshotKind kind, int level, byte[] bytes, CarryRecord carry)
     {
-        _files!.Write(kind, level, bytes, carry, AutosaveRules.RollingCount);
-        if (!CheckpointNotice.ShowsFor(kind)) return;
+        var files = _files!;
+        Action? written = CheckpointNotice.ShowsFor(kind) ? () => Callable.From(() => OnCheckpointWritten(files, kind, level)).CallDeferred() : null;
+        files.Write(kind, level, bytes, carry, AutosaveRules.RollingCount, written);
+    }
+
+    /// <summary>A retry point is on disk: the message, unless that story game has ended meanwhile (a quit, another session).</summary>
+    private void OnCheckpointWritten(SnapshotFiles files, SnapshotKind kind, int level)
+    {
+        if (!ReferenceEquals(files, _files) || !_play.Active) return;
         _play.Hud.ShowCheckpoint();
-        GD.Print($"autosave: checkpoint message shown ({kind}, level {level})");
+        GD.Print($"autosave: checkpoint message shown ({kind}, level {level}, written)");
     }
 
     /// <summary>Spec §5.3: the pause menu's quit writes a suspend save when <see cref="PlayMode.CanSuspend"/>, and waits for it; the slot is written with it.</summary>
@@ -1653,7 +1665,9 @@ public partial class Main : Node3D
         var rolling = all.Where(e => e.Kind == SnapshotKind.Rolling).ToList();
         var restart = RestoreChoice.ForDeath(all, _levelNumber, _passedOver);
         pause.SetItemEnabled("restart", restart.Count > 0);
-        pause.SetRestartAge(restart.Count > 0 ? AgeText(restart[0]) : null);
+        // The age of what Restart restores; one of another format version says so, as Earlier autosave's rows do.
+        pause.SetRestartAge(restart.Count == 0 ? null
+            : SnapshotFiles.Examine(restart[0].Path) == SnapshotCondition.OlderVersion ? Strings.Get("save.older_row") : AgeText(restart[0]));
         pause.SetItemEnabled("earlier", rolling.Count > 1);
         pause.RestartFromAutosave += () =>
         {
@@ -1680,13 +1694,14 @@ public partial class Main : Node3D
     }
 
     /// <summary>
-    /// How long ago <paramref name="entry"/> was taken, in the story game's play time (<see cref="SaveAge"/>: the slot's play seconds and the session's
-    /// not yet written, less the carry record's): "just now", "2 min ago".
+    /// How long ago <paramref name="entry"/> was taken, in play time on her timeline (<see cref="SaveAge"/>: this level's saves by the world's ticks since
+    /// theirs, so the one she was just brought back to is "just now"; another level's by the slot's play seconds): "just now", "2 min ago".
     /// </summary>
     private string AgeText(SnapshotEntry entry)
     {
         double playSeconds = (_slot?.PlaySeconds ?? 0) + (_session?.PendingSeconds ?? 0);
-        var (key, count) = SaveAge.Of(SaveAge.SecondsOf(entry, playSeconds, DateTimeOffset.UtcNow));
+        var (key, count) = SaveAge.Of(SaveAge.SecondsOf(entry, _play.Level?.Data.Number ?? _levelNumber, _play.Level?.Tick ?? 0, playSeconds,
+            DateTimeOffset.UtcNow));
         return key == SaveAge.Now ? Strings.Get(key) : Strings.Format(key, count);
     }
 

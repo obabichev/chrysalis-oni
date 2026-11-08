@@ -440,7 +440,10 @@ player that a retry point was saved, so it is clear where a death goes back to (
 convention). It replaces the small "Saving" word of the first autosaves.
 
 - **When:** each rolling autosave the game writes in a story game (a level's start, a script's `save_game`, a fight
-  won; `CheckpointNotice.ShowsFor`). Never the suspend save on quit (Continue spends it; a death never goes back to it),
+  won; `CheckpointNotice.ShowsFor`), once its files are on disk (the writing task's callback, deferred to the main
+  thread; a write that fails, e.g. a full disk, shows nothing and leaves its warning in the log). On a script's
+  `save_game K autosave` the level's own `autosave` sound and message still come at the call, as in the original, and
+  ours follows at the safe tick the save is taken: two notices, possibly seconds apart (kept: the first is the level's). Never the suspend save on quit (Continue spends it; a death never goes back to it),
   never in a developer run or the Training Room (no autosaves there). It is timed on the wall clock (it outlives the
   new world after a level start) and is not drawn during a skip (the canvas draws nothing), a cutscene, the letterbox or
   while her input is off: its time runs on unseen.
@@ -458,6 +461,9 @@ convention). It replaces the small "Saving" word of the first autosaves.
 **The pause menu** also says how far back she would go: "Restart from last autosave" carries, at its right end in a
 smaller face in the menus' light blue, how long ago the autosave it restores was taken ("just now", "2 min ago",
 "1 h ago", "3 d ago"; Russian «только что», «2 мин назад», «1 ч назад», «3 дн. назад»; `save.age_*`). Each row of
-Earlier autosave shows the same instead of a date. The age is **play time**: the slot's play seconds now (with the
-session's not yet written) less those in the save's carry record, so a pause, a quit or a night away does not age a
-save. A save whose carry record does not read shows the file's real age (`SaveAge`).
+Earlier autosave shows the same instead of a date; a save of another format version says "From another version" there
+and on Restart. The age is **play time on her timeline**: for a save of the level she is in, the world's ticks since the
+save's tick (a death's restore puts the tick back, so the save she was just brought back to reads "just now"); for
+another level's save, the slot's play seconds now (with the session's not yet written) less those in its carry record.
+A pause, a quit or a night away does not age a save. A save whose carry record does not read shows the file's real age
+(`SaveAge`).

@@ -103,7 +103,8 @@ Since the user's sign-off (the gate, 2026-11-07) the autosaves are the only save
 
 Each rolling autosave shows "Checkpoint saved" with a small animated ring in the top-right corner for 3 s; the suspend
 save shows nothing. The pause menu's "Restart from last autosave" and each Earlier autosave row say how long ago, in
-play time, that save was taken. Layout and timing: `docs/formats/hud.md` §9.
+play time on her timeline (a restored save reads "just now"), that save was taken. The message waits until the file is
+on disk; a failed write shows none. Layout and timing: `docs/formats/hud.md` §9.
 
 ## 4. What the check checks (`scripts/saves-check.sh`)
 
