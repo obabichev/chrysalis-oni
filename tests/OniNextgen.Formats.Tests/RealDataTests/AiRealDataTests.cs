@@ -108,9 +108,10 @@ public class AiRealDataTests(ITestOutputHelper output)
             using var level = LevelDataLoader.Load(data, 1, Armory.Load(data), new LevelDataOptions(Scripts: false));
             var lines = level.Setups.Values.SelectMany(s => Enum.GetValues<AiVocalisation>().Select(v => s.Ai.Vocalisations.Line(v)))
                 .Where(l => l.Length > 0).Distinct(StringComparer.Ordinal).ToList();
-            output.WriteLine($"{set}: {level.Setups.Count} classes, {lines.Count} distinct lines");
+            output.WriteLine($"{set}: {level.Classes.Count} classes, {lines.Count} distinct lines");
             // AE's level0 adds the three medium strikers its six UpgradeDifficulty strikers become on Hard (R-Class); vanilla's level 1 has none.
-            Assert.Equal(set == "ae" ? 21 : 18, level.Setups.Count);
+            // (Setups also holds each Easy/Normal costume a placed class can wear: same AI blocks, so the same lines.)
+            Assert.Equal(set == "ae" ? 21 : 18, level.Classes.Count);
             Assert.InRange(lines.Count, 10, 60);
             Assert.All(lines, l => Assert.NotNull(level.Sounds.Ambient(l)));
         }

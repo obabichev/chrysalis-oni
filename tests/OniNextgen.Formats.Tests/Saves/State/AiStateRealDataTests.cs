@@ -88,10 +88,11 @@ public class AiStateRealDataTests(ITestOutputHelper output)
                 }
                 var left = new Dictionary<string, Func<LevelWorld, bool>> { ["technique"] = InTechnique, ["shot"] = Shooting, ["route"] = OnRoute };
                 // The case that parted the worlds before drivers were linked (AE level 1, Bay6_Neutral_1): where a neutral is placed, a save with one driven.
-                // Required on level 1; elsewhere the brawl decides whether a neutral ever walks up (AE level 8's did at tick 4118 until the costumes
-                // drawn at spawn, R-Class, changed who survives), so there it is taken when it comes, as the blow below.
+                // Required where the brawl brings one; AE level 8's did at tick 4118 until the costumes drawn at spawn (R-Class: other bodies, other
+                // hit spheres) changed who survives, so there it is taken when it comes, as the blow below.
                 bool neutrals = level.Placements.Any(p => !p.IsPlayer && level.Characters.Neutrals.ContainsKey(p.NeutralId));
-                if (neutrals && number == 1) left["neutral driver"] = NeutralDriven;
+                bool optional = set == "ae" && number == 8;
+                if (neutrals && !optional) left["neutral driver"] = NeutralDriven;
                 while (left.Count > 0)
                 {
                     bool Ready() => left.Values.Any(live => live(world));
@@ -106,7 +107,7 @@ public class AiStateRealDataTests(ITestOutputHelper output)
                     foreach (string name in at) left.Remove(name);
                     TwinRun.CheckNow(world, fresh, Count, ticks: 200);
                 }
-                if (neutrals && number != 1)
+                if (neutrals && optional)
                 {
                     int forNeutral = 0;
                     while (!NeutralDriven(world) && forNeutral++ < Cap / 3) TwinRun.Steps(world, 1, Count);

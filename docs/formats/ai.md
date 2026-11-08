@@ -95,34 +95,52 @@ Two CHAR flags let a placement be created as another class than the one it names
   variant's upgrade. Every doc that names it agrees on Hard only (characters.md "variant name used on Hard", §4.5's
   table); OniSplit's field name says the same. A variant without an upgrade, or whose upgrade has no class in the
   level (below), keeps the placed class.
-- **RandomCostume (0x2) [L; the difficulty is ours].** The placement's class is replaced by a random class of its own
-  variant (the upgraded one on Hard when both flags are set). Whether this happens on every difficulty or only on Hard
-  is not settled: §7's old R-Profiles line read "(hard only)" for both flags, characters.md and scripted-characters.md
-  say nothing of difficulty, and the data cannot tell (a costume flag is meaningful on any difficulty). **Ours: on
-  every difficulty** (the roadmap's ruling). Costumes are cosmetic except two variants (below), so Normal's fights
-  barely move.
-- **Which classes [L, D].** The original draws among the classes loaded with the level: the level file's and level0's.
-  So the data set matters: **vanilla's level files carry only the classes their designers packed** (vanilla level 1
-  has striker_easy_1–3 but no striker_med, so its six UpgradeDifficulty strikers stay easy on Hard; level 10 has no
-  red_hard), while **AE keeps every class in level0**, so every upgrade and every costume is available everywhere.
-  AE's level0 also makes `Cop_generic` (variant tctf_lite, 75 health) a costume of TCTF_lite_1 (45) in levels 11 and 14,
-  which vanilla never could.
+- **RandomCostume (0x2) [L; the difficulty and Easy/Normal's form are ours].** The placement's class is replaced by a
+  random class of its own variant (the upgraded one on Hard when both flags are set). Whether this happens on every
+  difficulty or only on Hard is not settled: §7's old R-Profiles line read "(hard only)" for both flags,
+  characters.md and scripted-characters.md say nothing of difficulty, and the data cannot tell (a costume flag is
+  meaningful on any difficulty). **Ours:** on **Hard** the drawn class is used whole, as the original most likely did.
+  On **Easy and Normal** a costume is **looks only**: the character takes the drawn class's body, animations, aiming
+  screens, impacts and particles (and the hit spheres that come with its meshes, unavoidable), and keeps the placed
+  class's health, combat numbers, movement, weapon skills and body materials, AI block and death rules. Why: the
+  costumes of a variant are not all equal (below: striker_hard_1 has 45 health against 70; AE's Cop_generic 75 against
+  45; hit spheres differ by up to a unit), so whole classes on Normal would rebalance the fights testers are meant to
+  play, and nobody approved that; looks alone keep Normal as placed (coordinator's ruling, 2026-11-08).
+- **Which classes [D; inferred].** We draw among the classes loaded with the level: the level file's and level0's.
+  This is **inferred**, not read: those two files are all the engine has loaded while a level runs (the data's own
+  packing of costume and upgrade classes into vanilla's level files points the same way), and no source says the
+  original looked further. So the data set matters: **vanilla's level files carry only the classes their designers
+  packed** (vanilla level 1 has striker_easy_1–3 but no striker_med, so its six UpgradeDifficulty strikers stay easy on
+  Hard, and vanilla level 1 on Hard differs from Normal only by the ×1.25 enemy health; level 10 has no red_hard), while
+  **AE keeps every class in level0**, so every upgrade and every costume is available everywhere. AE's level0 also makes
+  `Cop_generic` (variant tctf_lite) a costume of TCTF_lite_1 in levels 11 and 14, which vanilla never could. If the
+  original resolved upgrades from all the game's classes instead, vanilla Hard here is weaker than the original's in
+  level 1, the first level testers play.
 - **The draw.** One class, evenly, among the variant's classes (ours: in file order, level file first, from the
-  world's own seeded stream for class draws, saved with the world). A placement created again (CanSpawnMultiple,
-  `force`) draws again [L]. An upgrade without RandomCostume still draws among the upgrade's classes (the data links
-  variants, not classes, so there is no single "upgraded class"; inferred).
+  world's own seeded stream for class draws, saved with the world; the seed is the level number's, so a new game shows
+  the same costumes in the same spawn order). A placement created again (CanSpawnMultiple, `force`) draws again
+  (inferred: the class is chosen when the character is made). An upgrade without RandomCostume still draws among the
+  upgrade's classes (the data links variants, not classes, so there is no single "upgraded class"; inferred).
 - **Melee profile [L].** When the placement's melee id is its placed class's default (ONCC default MELE id), the new
-  class's default is used instead (§1); otherwise the placement's id stays. Combat ids never change.
+  class's default is used instead (§1); otherwise the placement's id stays. Combat ids never change. (An Easy/Normal
+  costume keeps the placed class's AI block, so its melee id never changes.)
 
 Counts [D] (each set, all levels; the same in both): 187 RandomCostume and 114 UpgradeDifficulty placements, 32 with both; no player
-placement has either. Costume classes are identical but for looks, impacts and particles, except `striker_hard_1`
-(45 health against 70 for striker_hard_2/3) and AE's `Cop_generic` above. An upgrade changes health (striker easy 40 →
-med 55 → hard 45/70; elite 80 → 100), the class's default melee profile (striker 2 → 5 → 6, elite 14 → 20), dazed frames,
-dodge weight, inaccuracy multipliers and gun chances.
+placement has either. Costume classes differ in looks, impacts, particles and **hit spheres** (bone-sphere radii per
+mesh: striker_easy_2 part 8 r 2.3 against 3.0, striker_med_3 part 11 r 1.4 against 2.7, comguy/copmale/generic_* by
+0.1–0.3), and in health in two variants: `striker_hard_1` 45 against 70 for striker_hard_2/3 (RandomCostume
+striker_hard placements in vanilla L6, L8 ×11, L10, L12), and AE's `Cop_generic` above. An upgrade changes health
+(striker easy 40 → med 55 → hard 45/70; elite 80 → 100), the class's default melee profile (striker 2 → 5 → 6, elite 14 →
+20), dazed frames, dodge weight, inaccuracy multipliers and gun chances.
 
 Placements an upgrade changes on Hard [D] (AE; vanilla where it differs): L1 6 (vanilla 0), L2 5, L3 6, L4 6, L6 20
 (strikers easy/med, tankers easy/med), L8 12, L9 13, L10 18 (vanilla 14: no red_hard in its file), L11 3 (TCTF_lite →
 TCTF_swat; a flagged security guard has no upgrade), L12 11, L13 3, L19 7 (strikers, elites med → hard); none in 14 and 18.
+
+Hard before/after (fight sweep, save point 0 unless said; health and hits on her within noise, nothing unfinishable):
+levels 3, 6, 9, 11, 14, 18, 19 all save points (2026-11-08, hard-report); levels 1, 2, 4, 8, 10, 12, 13 save point 0
+(the review's runs: AE 8 ran about 50 s longer with 34 more hits on her, the largest shift; the other save points of
+these levels are unchecked).
 
 ## 2. Perception
 
@@ -944,7 +962,7 @@ RunForAlarm do not start a run again while it fights back.
 | enemy health × | 1 | 1 | 1.25 |
 | player health × | 1.3 | 1 | 1 |
 | UpgradeDifficulty placements | — | — | class swapped to a class of its variant's upgrade (e.g. easy → medium striker); 6 / 5 / 6 / 6 placements in L1–4 (vanilla L1: 0); §1.3 |
-| RandomCostume placements | random costume | random costume | random costume (ours: every difficulty, §1.3) |
+| RandomCostume placements | random costume, looks only | random costume, looks only | random class of the variant (ours, §1.3) |
 
 Nothing else (vision, hearing, timers, token count) depends on difficulty.
 
@@ -1257,8 +1275,8 @@ character avoidance, no path distance for hearing or pursuit limits. The playthr
 ## 7. Rules for implementation (proposed)
 
 - **R-Profiles:** read CMBT and MELE from level0 by id (0 is a profile; −1 none); unknown combat id → the built-in
-  defaults of §1. Class swaps follow §1.3: UpgradeDifficulty on Hard only, RandomCostume on every difficulty (ours), and the
-  default-melee rule.
+  defaults of §1. Class swaps follow §1.3: UpgradeDifficulty on Hard only, RandomCostume on every difficulty (ours: looks only on
+  Easy and Normal, the whole class on Hard), and the default-melee rule.
 - **R-Vision:** §2.1 exactly: eye position, view axis = aim direction or facing, cone numbers from the class,
   three-point LOS against level geometry skipping transparent/invisible/broken-glass quads and characters,
   checked on the staggered cycle (59 ticks; 4 / 15 / 15 when startled / pursuing / glancing). Deterministic (no

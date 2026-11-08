@@ -81,7 +81,16 @@ public sealed class ClassVariants
         }
         var variants = new List<CharacterVariant>();
         foreach (var file in ReferenceEquals(files.Level, files.Globals) ? new[] { files.Level } : new[] { files.Level, files.Globals })
-            variants.AddRange(CharacterVariants.Read(file));
+        {
+            try
+            {
+                variants.AddRange(CharacterVariants.Read(file));
+            }
+            catch (OniFormatException)
+            {
+                // A malformed variant costs that file's upgrades, never the level (lenient, like the other cosmetic parts).
+            }
+        }
         var byName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var v in variants)
         {

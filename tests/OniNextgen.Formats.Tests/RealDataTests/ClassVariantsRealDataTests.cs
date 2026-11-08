@@ -67,6 +67,43 @@ public class ClassVariantsRealDataTests
     }
 
     [RealDataFact(RealData.AeVar)]
+    public void On_easy_and_normal_a_costume_is_looks_only_and_on_hard_the_whole_class()
+    {
+        using var data = GameData.Open(Environment.GetEnvironmentVariable(RealData.AeVar)!);
+        using var level = LevelDataLoader.Load(data, 8, Armory.Load(data), new LevelDataOptions(Scripts: false));
+        // striker_hard_1 has 45 health, striker_hard_2/3 70: the costume that changes most.
+        var costumed = level.Placements.Where(p => (p.Flags & Costume) != 0 && (p.Flags & Upgrade) == 0 && p.ClassName.StartsWith("striker_hard_", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(costumed);
+        foreach (var difficulty in Enum.GetValues<Difficulty>())
+        {
+            var world = World(level, difficulty);
+            var seen = new HashSet<string>();
+            for (int round = 0; round < 6; round++)
+                foreach (var p in costumed)
+                {
+                    var f = world.Characters.Spawn(p.Name, force: true)!.Fighter;
+                    var placed = level.Setups[p.ClassName];
+                    var drawn = level.Setups[f.Name];
+                    seen.Add(f.Name);
+                    if (difficulty == Difficulty.Hard || f.Name == p.ClassName)
+                    {
+                        Assert.Same(drawn.Ai, f.Setup.Ai);
+                        Assert.Equal(drawn.Stats, f.Setup.Stats);
+                    }
+                    else
+                    {
+                        Assert.Same(placed.Ai, f.Setup.Ai);
+                        Assert.Equal(placed.Stats, f.Setup.Stats);
+                        Assert.Equal(placed.Shooter, f.Setup.Shooter);
+                        Assert.Same(drawn.Moves, f.Setup.Moves);
+                        Assert.Same(drawn.Shape, f.Setup.Shape);
+                    }
+                }
+            Assert.True(seen.Count > 1, $"{difficulty}: always {string.Join(",", seen)}");
+        }
+    }
+
+    [RealDataFact(RealData.AeVar)]
     public void Draws_are_deterministic_and_an_upgraded_class_takes_its_own_default_melee_profile()
     {
         using var data = GameData.Open(Environment.GetEnvironmentVariable(RealData.AeVar)!);
@@ -88,12 +125,20 @@ public class ClassVariantsRealDataTests
     {
         using var data = GameData.Open(Environment.GetEnvironmentVariable(RealData.AeVar)!);
         using var level = LevelDataLoader.Load(data, 1, Armory.Load(data), new LevelDataOptions(Scripts: false));
+        foreach (var difficulty in new[] { Difficulty.Hard, Difficulty.Normal })
+            SavedDraws(level, difficulty);
+    }
+
+    private static void SavedDraws(LevelData level, Difficulty difficulty)
+    {
         var flagged = level.Placements.Where(p => (p.Flags & (Costume | Upgrade)) != 0).ToList();
-        var world = World(level, Difficulty.Hard);
-        foreach (var p in flagged.Take(5)) world.Characters.Spawn(p.Name, force: true);
-        var twin = new LevelWorld(level, Floor(level), Floor(level), Options(Difficulty.Hard));
+        var world = World(level, difficulty);
+        foreach (var p in flagged.Take(8)) world.Characters.Spawn(p.Name, force: true);
+        var twin = new LevelWorld(level, Floor(level), Floor(level), Options(difficulty));
         twin.Restore(Snapshot.Parse(world.Capture("test").ToBytes()));
-        Assert.Equal(world.Characters.All.Select(c => (c.Name, c.Fighter.Name)), twin.Characters.All.Select(c => (c.Name, c.Fighter.Name)));
+        Assert.Equal(world.Characters.All.Select(c => (c.Name, c.Fighter.Name, c.Fighter.MaxHealth)), twin.Characters.All.Select(c => (c.Name, c.Fighter.Name, c.Fighter.MaxHealth)));
+        // A costume restores as the costume (the placed class's AI block), never as the class it looks like.
+        Assert.Equal(world.Characters.All.Select(c => c.Fighter.Setup.Ai), twin.Characters.All.Select(c => c.Fighter.Setup.Ai));
         var next = flagged.Select(p => world.Characters.Spawn(p.Name, force: true)!.Fighter.Name).ToList();
         var twinNext = flagged.Select(p => twin.Characters.Spawn(p.Name, force: true)!.Fighter.Name).ToList();
         Assert.Equal(next, twinNext);

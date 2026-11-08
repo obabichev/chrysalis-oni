@@ -393,7 +393,7 @@ public sealed partial class ScriptCharacters : ILevelSystem
     }
 
     /// <summary>
-    /// R-SpawnState for a CHAR placement: its class (<see cref="ClassFor"/>) + extra health (≥ 1), weapon, inventory, team,
+    /// R-SpawnState for a CHAR placement: its class (<see cref="SetupFor"/>) + extra health (≥ 1), weapon, inventory, team,
     /// flags, scripts, brain.
     /// </summary>
     private ScriptCharacter? Create(CharacterPlacement placement)
@@ -403,7 +403,7 @@ public sealed partial class ScriptCharacters : ILevelSystem
             _world.Log.Missing("character class", placement.ClassName, new SourcePos("ai2_spawn", 0));
             return null;
         }
-        if (_world.Data.Setups.TryGetValue(ClassFor(placement), out var drawn)) setup = drawn;
+        if (_world.Data.Setups.TryGetValue(SetupFor(placement), out var drawn)) setup = drawn;
         _created.Add(placement);
         var fighter = _world.Combat.Spawn(setup, placement.Position, placement.FacingDegrees * MathF.PI / 180f, IdleBrain.Instance,
             (int)placement.Team, EnemyHealth((int)placement.Team, Math.Max(1, setup.Stats.Health + placement.AdditionalHealth)), LevelWorld.SpawnSearch);
@@ -426,22 +426,26 @@ public sealed partial class ScriptCharacters : ILevelSystem
     }
 
     /// <summary>
-    /// R-Class (scripted-characters.md §16, ai.md §1.3): the class a placement is created as, drawn again at every creation.
-    /// On Hard an UpgradeDifficulty placement becomes a class of its variant's upgrade; a RandomCostume placement (on every
-    /// difficulty: ours) a class of its own variant; both draw evenly from the level's classes of that variant, in
-    /// <see cref="ClassVariants.ClassesOf"/> order, with their own seeded stream. A variant of one class draws nothing.
+    /// R-Class (scripted-characters.md §16, ai.md §1.3): the setup a placement is created with, drawn again at every creation.
+    /// On Hard an UpgradeDifficulty placement becomes a class of its variant's upgrade and a RandomCostume placement a class
+    /// of its own variant, whole. On Easy and Normal a RandomCostume placement takes only the drawn class's looks (ours,
+    /// <see cref="LevelData.CostumeKey"/>): its body, animations, hit spheres and effects, keeping the placed class's
+    /// health and every combat and AI number. Draws are even among the level's classes of the variant, in
+    /// <see cref="ClassVariants.ClassesOf"/> order, from their own seeded stream; a variant of one class draws nothing.
     /// Anything else keeps the placed class.
     /// </summary>
-    private string ClassFor(CharacterPlacement placement)
+    private string SetupFor(CharacterPlacement placement)
     {
-        if (_world.Data.Variants.DrawFrom(placement, _world.Options.Difficulty == Difficulty.Hard) is not { } variant) return placement.ClassName;
+        bool hard = _world.Options.Difficulty == Difficulty.Hard;
+        if (_world.Data.Variants.DrawFrom(placement, hard) is not { } variant) return placement.ClassName;
         var classes = _world.Data.Variants.ClassesOf(variant).Where(_world.Data.Setups.ContainsKey).ToList();
-        return classes.Count switch
+        string drawn = classes.Count switch
         {
             0 => placement.ClassName,
             1 => classes[0],
             _ => classes[_classRolls.Next(classes.Count)],
         };
+        return hard || drawn == placement.ClassName ? drawn : LevelData.CostumeKey(placement.ClassName, drawn);
     }
 
     /// <summary>R-Difficulty: a character hostile to the player is created with the enemy health factor.</summary>
