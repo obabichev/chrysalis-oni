@@ -80,6 +80,15 @@ namespace OniNextgen.Game;
 /// the level from save point K, stopping to let the AIs fight her; with --fights-stand she stands, hurtable, from stop N on.
 /// --frame-stats=S (a measuring tool, unattended, with --input or --fights): after --settle frames of Play, S real seconds of
 /// frame times (FrameStats); prints "frame-stats window" lines, then the "frame-stats" line, and quits 0.
+/// --restore-bench=TICKS (a measuring tool, unattended, with --level and --play): once the level has run TICKS ticks, it is
+/// started again over the loaded data (Stop and Start, as a restore will) and the time to the new world's first tick is printed
+/// as the "restore-bench" line; quits 0. Headless it has no GPU uploads in it: a floor.
+/// --saves=K (mid-level saves Task 12; scripts/saves-check.sh): --fights=K with the save check (SaveCheck) on: at seeded ticks, and
+/// whenever a coverage row is live with fewer than two saves behind it, the world is captured, --saves-window=N ticks (default
+/// 900) run on taped, the snapshot is restored in place and the tape replayed, compared hash by hash and byte by byte;
+/// --saves-seed=S (default 1) seeds the moments. --save-every=N (with --drive or --fights): the world is captured and restored
+/// in place every N ticks, with no replay (spec §8.6: the run must end as the plain one does). --saves-check: the same check riding
+/// a --playthrough run (saves-check's scenes: the AI scenarios that bring the bosses' moves about).
 /// --quit-after=FRAMES, --quit-after=LEVEL:FRAMES (a test tool, unattended): the game quits that many rendered frames after the
 /// first level began (its world started, she stands in it), or after level LEVEL's Play started (e.g. the one a win loads; its world
 /// made, not begun yet), while what the level start set going in the background may still run: a quit at a bad moment, as a player
@@ -99,15 +108,15 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     bool HudHelp = false, bool KeepConsolesOnly = false, bool ClassicFont = false, bool HudMirror = false, bool AiDebug = false,
     bool ShowNavGrid = false, string? Language = null, string? Menu = null, bool Dev = false, Difficulty? Difficulty = null,
     string? SaveRoot = null, int? Slot = null, bool UnlockAll = false, string? SettingsFile = null, string? MenuInput = null,
-    string? Drive = null, int? RangeAiCombat = null, int? PartnerHealth = null, int ImpactStorm = 0, int? Fights = null, int? FightsStand = null, double? FrameStats = null,
-    int? QuitAfter = null, int? QuitAfterLevel = null)
+    string? Drive = null, int? RangeAiCombat = null, int? PartnerHealth = null, int ImpactStorm = 0, int? Fights = null, int? FightsStand = null, double? FrameStats = null, int? RestoreBench = null,
+    int? Saves = null, int SavesSeed = 1, int SavesWindow = 900, int? SaveEvery = null, bool SavesCheck = false, int? QuitAfter = null, int? QuitAfterLevel = null)
 {
     /// <summary>--exec: BSL lines and the world tick before which each runs (never null after <see cref="Parse"/>).</summary>
     public IReadOnlyList<(int Tick, string Line)> Exec { get; init; } = Exec ?? Array.Empty<(int, string)>();
 
     /// <summary>Running unattended: never open dialogs, quit with an exit code instead.</summary>
     public bool Batch => ExitAfterLoad || PrintLevels || Screenshot is not null || ScriptedPlay || ScriptCheck is not null
-                         || Playthrough is not null || MenuInput is not null || Drive is not null || Fights is not null || FrameStats is not null || QuitAfter is not null;
+                         || Playthrough is not null || MenuInput is not null || Drive is not null || Fights is not null || FrameStats is not null || RestoreBench is not null || QuitAfter is not null;
 
     /// <summary>
     /// The menus show at start: <c>--menu</c> or <c>--menu-input</c> is given, or nothing else starts the run (no
@@ -134,12 +143,15 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
         int? partnerHealth = null;
         int impactStorm = 0;
         double? frameStats = null;
+        int? restoreBench = null;
         string? screenshot = null, character = null, animation = null, input = null, duel = null, duelAi = null;
         int? rangeAiCombat = null;
         string? range = null, weapon = null, partnerWeapon = null, playthrough = null, language = null, menu = null, saveRoot = null;
         Difficulty? difficulty = null;
         string? settingsFile = null, menuInput = null, drive = null;
-        int? fights = null, fightsStand = null;
+        int? fights = null, fightsStand = null, saves = null, saveEvery = null;
+        int savesSeed = 1, savesWindow = 900;
+        bool savesCheck = false;
         int? quitAfter = null, quitAfterLevel = null;
         float? aggression = null;
         var exec = new List<(int Tick, string Line)>();
@@ -231,6 +243,8 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 impactStorm = storm;
             else if (arg.StartsWith("--frame-stats=", StringComparison.Ordinal) && double.TryParse(arg["--frame-stats=".Length..], NumberStyles.Float, CultureInfo.InvariantCulture, out double statsSeconds) && statsSeconds > 0)
                 frameStats = statsSeconds;
+            else if (arg.StartsWith("--restore-bench=", StringComparison.Ordinal) && int.TryParse(arg["--restore-bench=".Length..], out int benchTicks) && benchTicks > 0)
+                restoreBench = benchTicks;
             else if (arg == "--hud-mirror")
                 hudMirror = true;
             else if (arg.StartsWith("--playthrough=", StringComparison.Ordinal) && arg.Length > "--playthrough=".Length)
@@ -270,10 +284,20 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 menuInput = arg["--menu-input=".Length..];
             else if (arg.StartsWith("--fights=", StringComparison.Ordinal) && int.TryParse(arg["--fights=".Length..], out int fightsPoint) && fightsPoint >= 0)
                 fights = fightsPoint;
+            else if (arg.StartsWith("--saves=", StringComparison.Ordinal) && int.TryParse(arg["--saves=".Length..], NumberStyles.None, CultureInfo.InvariantCulture, out int savesPoint))
+                saves = fights = savesPoint;   // a fight sweep from that save point, with the check
+            else if (arg.StartsWith("--saves-seed=", StringComparison.Ordinal) && int.TryParse(arg["--saves-seed=".Length..], NumberStyles.None, CultureInfo.InvariantCulture, out int seed))
+                savesSeed = seed;
+            else if (arg.StartsWith("--saves-window=", StringComparison.Ordinal) && int.TryParse(arg["--saves-window=".Length..], NumberStyles.None, CultureInfo.InvariantCulture, out int window) && window > 0)
+                savesWindow = window;
             else if (arg.StartsWith("--quit-after=", StringComparison.Ordinal) && arg["--quit-after=".Length..].Split(':') is var quitParts && quitParts.Length <= 2
                      && int.TryParse(quitParts[^1], NumberStyles.None, CultureInfo.InvariantCulture, out int quitFrames) && quitFrames > 0
                      && (quitParts.Length == 1 || int.TryParse(quitParts[0], NumberStyles.None, CultureInfo.InvariantCulture, out _)))
                 (quitAfter, quitAfterLevel) = (quitFrames, quitParts.Length == 2 ? int.Parse(quitParts[0], CultureInfo.InvariantCulture) : null);
+            else if (arg == "--saves-check")
+                savesCheck = true;
+            else if (arg.StartsWith("--save-every=", StringComparison.Ordinal) && int.TryParse(arg["--save-every=".Length..], NumberStyles.None, CultureInfo.InvariantCulture, out int everyTicks) && everyTicks > 0)
+                saveEvery = everyTicks;
             else if (arg.StartsWith("--fights-stand=", StringComparison.Ordinal) && int.TryParse(arg["--fights-stand=".Length..], out int fightsStop) && fightsStop >= 0)
                 fightsStand = fightsStop;
             else if (arg is "--drive=first" or "--drive=last")
@@ -286,8 +310,8 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
             duel, duelAi, aggression, passive,
             range, weapon, partnerWeapon, partners, freezeOrbit, weaponFade, layOutWeapons, noScripts, scriptTrace, fromSave, scriptCheck,
             exec.Count == 0 ? null : exec, mute, noIntro, keepModals, labels, playthrough, noOverlay, hudHelp, consolesOnly, classicFont, hudMirror,
-            aiDebug, navGrid, language, menu, dev, difficulty, saveRoot, slot, unlockAll, settingsFile, menuInput, drive, rangeAiCombat, partnerHealth, impactStorm, fights, fightsStand, frameStats,
-            quitAfter, quitAfterLevel);
+            aiDebug, navGrid, language, menu, dev, difficulty, saveRoot, slot, unlockAll, settingsFile, menuInput, drive, rangeAiCombat, partnerHealth, impactStorm, fights, fightsStand, frameStats, restoreBench,
+            saves, savesSeed, savesWindow, saveEvery, savesCheck, quitAfter, quitAfterLevel);
     }
 
     private static float[]? ParseFloats(string text, int count)

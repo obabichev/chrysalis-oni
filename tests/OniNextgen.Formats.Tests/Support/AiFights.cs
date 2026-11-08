@@ -28,7 +28,7 @@ internal static class AiFights
     /// </summary>
     internal static (LevelWorld World, Fighter Guard, ScriptedBrain Brain) Brawler(MeleeProfile? profile, Vector3 at,
         BoxCollisionWorld? collision = null, CombatProfile? combat = null, FighterSetup? setup = null, ParticleLibrary? particles = null,
-        LevelNavigation? navigation = null, bool forced = true, string script = "", CharacterScripts? scripts = null)
+        LevelNavigation? navigation = null, bool forced = true, string script = "", CharacterScripts? scripts = null, Armory? armory = null)
     {
         var guard = SpawnTests.Placement(2, "guard") with
         {
@@ -42,7 +42,7 @@ internal static class AiFights
             meleeProfiles: profile is null ? null : new Dictionary<int, MeleeProfile> { [39] = profile },
             combatProfiles: new Dictionary<int, CombatProfile> { [0] = combat ?? CombatProfile.BuiltIn },
             setups: setup is null ? null : new Dictionary<string, FighterSetup> { [LevelWorlds.PlayerClass] = setup },
-            particles: particles, navigation: navigation);
+            particles: particles, navigation: navigation, armory: armory);
         var world = LevelWorlds.World(data, collision: collision);
         world.Start();
         var c = world.Characters.Find(BslValue.Of("guard"))!;
@@ -57,10 +57,10 @@ internal static class AiFights
     internal static (LevelWorld World, Fighter Guard, ScriptedBrain Brain) Gunman(CombatProfile combat, Vector3 at,
         WeaponClass? weapon = null, bool infinite = true, int spares = 0, MeleeProfile? melee = null,
         BoxCollisionWorld? collision = null, LevelNavigation? navigation = null, bool forced = true, FighterSetup? setup = null,
-        string script = "", CharacterScripts? scripts = null)
+        string script = "", CharacterScripts? scripts = null, Armory? armory = null)
     {
         var (world, guard, brain) = Brawler(melee ?? Brawl, at, collision, combat with { Id = 0 }, setup ?? CombatDriver.KonokoArmed,
-            WeaponClasses.Library(), navigation, forced, script, scripts);
+            WeaponClasses.Library(), navigation, forced, script, scripts, armory ?? WeaponClasses.Armory());
         var w = weapon ?? WeaponClasses.Pistol();
         guard.Arm(new Weapon(w, w.Data.MaxShots, infinite));
         guard.Inventory.Clips = guard.Inventory.Cells = spares;

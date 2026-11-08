@@ -32,7 +32,7 @@ public sealed record ScriptAmbient(int Slot, string Name, SoundBus Bus, float Vo
 /// world ticks; <see cref="Silent"/> (the skip) keeps them running and only marks the cues silent. Cues and events
 /// are those of the last tick stepped (and of commands run since, e.g. <c>main</c> before tick 0).
 /// </summary>
-public sealed class SoundState : ILevelSystem, ISoundSink
+public sealed partial class SoundState : ILevelSystem, ISoundSink
 {
     private readonly LevelWorld _world;
     private readonly List<SoundCue> _cues = new();

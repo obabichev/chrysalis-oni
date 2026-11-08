@@ -10,7 +10,7 @@ namespace OniNextgen.Simulation;
 /// route (straight without navigation; ties: the nearer by line, then the lower id); RunPickupChance rolled once per
 /// item that comes into reach while it runs. The weapons nearer than ai.md's 30 count too (ruling).
 /// </summary>
-public sealed class GunSearch(Random random)
+public sealed partial class GunSearch(Random random)
 {
     public const float SearchRadius = 200;
 

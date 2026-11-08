@@ -18,7 +18,7 @@ public class VoidFallRealDataTests(ITestOutputHelper output)
     private static LevelWorld Open(LevelData data, BoxCollisionWorld floor)
     {
         var world = new LevelWorld(data, floor, floor,
-            new LevelWorldOptions { AutoDismissModals = true, Checkpoints = new MemoryCheckpointStore() });
+            new LevelWorldOptions { AutoDismissModals = true, ScriptSavePoints = true, Checkpoints = new MemoryCheckpointStore() });
         world.Start();
         return world;
     }

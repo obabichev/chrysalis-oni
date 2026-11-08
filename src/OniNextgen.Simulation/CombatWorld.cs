@@ -75,7 +75,7 @@ public sealed record CombatSettings
 /// the tick in two (<see cref="Think"/>, then its scripts, doors and trigger volumes, then <see cref="Act"/>; R-LevelOrder)
 /// and reads the tick's <see cref="CharacterEvents"/> afterwards.
 /// </summary>
-public sealed class CombatWorld
+public sealed partial class CombatWorld
 {
     private readonly List<Fighter> _fighters = new();
     private readonly List<Fighter> _thinking = new();
@@ -89,6 +89,9 @@ public sealed class CombatWorld
     // Timer phase): they belong to the next tick's list, so the next Think does not drop them.
     private readonly List<CharacterEvent> _late = new();
     private bool _acted = true;
+
+    /// <summary>How many fighters <see cref="Remove"/> has taken out of this world (the save check's <c>removed-fighter</c> row, spec §8.7). Not in the hash.</summary>
+    public int Removed { get; private set; }
     private readonly Dictionary<Fighter, CombatIntent> _intents = new();
     private int _nextId = 1, _nextItemId = 1;
 
@@ -203,6 +206,7 @@ public sealed class CombatWorld
     {
         fighter.ReleaseWeapon();
         _fighters.Remove(fighter);
+        Removed++;
         Particles.ForgetOwner(fighter);
         MeleeTokens.Leave(fighter);
     }
@@ -210,17 +214,19 @@ public sealed class CombatWorld
     /// <summary>
     /// R-AimPoint: where <paramref name="ray"/> first meets the level (shot geometry) or the bone spheres of a living
     /// fighter other than <paramref name="ignore"/>, else the point <paramref name="maxDistance"/> units along it; and
-    /// the fighter it met, if any (the crosshair's Locked look).
+    /// the fighter it met, if any (the crosshair's Locked look). <paramref name="look"/>: the host asks (the crosshair, every frame): the
+    /// fighters' spheres are posed for the question only, never kept (Task 12: a host's look must not change the world).
     /// </summary>
-    public (Vector3 Point, Fighter? Character) Aim(AimRay ray, Fighter? ignore, float maxDistance = 5000)
+    public (Vector3 Point, Fighter? Character) Aim(AimRay ray, Fighter? ignore, float maxDistance = 5000, bool look = false)
     {
         var direction = ray.Direction.LengthSquared() > 1e-12f ? Vector3.Normalize(ray.Direction) : Vector3.UnitZ;
         var end = ray.Origin + direction * maxDistance;
         float best = Level.Cast(ray.Origin, end) is { } wall ? wall.Fraction : 1;
         Fighter? character = null;
+        Span<Sphere> scratch = stackalloc Sphere[OniNextgen.Formats.Templates.Bones.Count];
         foreach (var f in _fighters)
         {
-            if (f == ignore || !f.Alive || SweptSpheres.First(ray.Origin, end, 0, f.HitSpheres()) is not { } hit) continue;
+            if (f == ignore || !f.Alive || SweptSpheres.First(ray.Origin, end, 0, look ? f.LookSpheres(scratch) : f.HitSpheres()) is not { } hit) continue;
             if (hit.Fraction < best)
             {
                 best = hit.Fraction;
@@ -235,7 +241,7 @@ public sealed class CombatWorld
     /// <paramref name="ray"/>, its ProjectileGravity × the particles' gravity pulling it down each tick, as the AI's lead
     /// reckons it (GunAi). Where the shot first lands, walked in short chords; the end of its flight when it lands nowhere.
     /// </summary>
-    public (Vector3 Point, Fighter? Character) AimArc(AimRay ray, float projectileSpeed, float projectileGravity, Fighter? ignore)
+    public (Vector3 Point, Fighter? Character) AimArc(AimRay ray, float projectileSpeed, float projectileGravity, Fighter? ignore, bool look = false)
     {
         const int chordTicks = 5, chords = 60;
         var velocity = ray.Direction * projectileSpeed / 60;
@@ -247,7 +253,7 @@ public sealed class CombatWorld
             var to = ray.Origin + velocity * t - new Vector3(0, pull * t * t / 2, 0);
             var chord = to - from;
             float length = chord.Length();
-            var hit = Aim(new AimRay(from, chord / length), ignore, length);
+            var hit = Aim(new AimRay(from, chord / length), ignore, length, look);
             if (hit.Character is not null || Vector3.DistanceSquared(hit.Point, to) > 1e-4f) return hit;
             from = to;
         }

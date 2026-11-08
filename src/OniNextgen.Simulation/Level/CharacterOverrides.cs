@@ -7,7 +7,7 @@ using OniNextgen.Scripting;
 namespace OniNextgen.Simulation;
 
 /// <summary>What the scripts impose on one character: its <c>chr_animate</c> animation, its <c>chr_envanim</c> and its film.</summary>
-public sealed class CharacterOverride
+public sealed partial class CharacterOverride
 {
     internal CharacterOverride(ScriptCharacter character) => Character = character;
 
@@ -36,6 +36,9 @@ public sealed class CharacterOverride
 
     /// <summary>The private player brain the film's input goes through (R-FILM-INPUT).</summary>
     internal PlayerBrain FilmBrain { get; } = new();
+
+    /// <summary>The driver its film goes through, while it has a film (<see cref="CharacterOverrides.FilmDriverOf"/>).</summary>
+    internal IBrain? Driver { get; set; }
 }
 
 /// <summary>
@@ -67,7 +70,7 @@ public sealed class CharacterOverride
 /// her <c>ai2_movetoflag</c> errand (<see cref="LevelWorld.PlayerErrand"/>).</item>
 /// </list>
 /// </summary>
-public sealed class CharacterOverrides : ILevelSystem
+public sealed partial class CharacterOverrides : ILevelSystem
 {
     /// <summary>An environment animation starts at this frame [L].</summary>
     public const int EnvAnimFirstFrame = 2;
@@ -79,7 +82,7 @@ public sealed class CharacterOverrides : ILevelSystem
     private static readonly Matrix4x4 FromMax = Matrix4x4.CreateRotationX(MathF.PI / 2);
 
     private readonly LevelWorld _world;
-    private readonly Dictionary<Fighter, CharacterOverride> _all = new();
+    private readonly SortedDictionary<Fighter, CharacterOverride> _all = new(StateOrder.Fighters);
     private int _lessonTick = -1;
 
     public CharacterOverrides(LevelWorld world)
@@ -158,9 +161,20 @@ public sealed class CharacterOverrides : ILevelSystem
         var o = For(c.Fighter);
         o.Film = player;
         o.FilmBrain.Reset();
-        c.Fighter.Driver = new DelegateBrain((world, self) => ThinkFilm(o, world, self));
+        c.Fighter.Driver = FilmDriverOf(c.Fighter);
         return true;
     }
+
+    /// <summary>A new driver for the film of <paramref name="fighter"/>, kept in its override so <see cref="IsFilmDriver"/> can know it.</summary>
+    /// <exception cref="SnapshotException">It has no film: only a damaged snapshot asks that.</exception>
+    internal IBrain FilmDriverOf(Fighter fighter)
+    {
+        if (Find(fighter) is not { Film: not null } o) throw new SnapshotException($"{fighter.Name} #{fighter.Id} is driven by a film it does not have");
+        return o.Driver = new DelegateBrain((world, self) => ThinkFilm(o, world, self));
+    }
+
+    /// <summary>Whether <paramref name="driver"/> is the driver of the film of <paramref name="fighter"/>.</summary>
+    internal bool IsFilmDriver(Fighter fighter, IBrain driver) => Find(fighter)?.Driver == driver;
 
     /// <summary>Whether a film still has frames to give the fighter.</summary>
     public bool FilmPlaying(Fighter fighter) => _all.TryGetValue(fighter, out var o) && o.Film is { Finished: false };
@@ -170,6 +184,7 @@ public sealed class CharacterOverrides : ILevelSystem
     {
         if (!_all.TryGetValue(fighter, out var o) || o.Film is null) return;
         o.Film = null;
+        o.Driver = null;
         fighter.Driver = null;
     }
 

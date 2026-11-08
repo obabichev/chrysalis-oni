@@ -73,7 +73,7 @@ Please send:
 
 If a level cannot be finished
 -----------------------------
-Settings > Gameplay > "Unlock all levels" lets Load start any level from its beginning (in a slot that has a save).
+Settings > Gameplay > "Unlock all levels" lets Chapter Select start any level from its beginning.
 Please report the level you were stuck in.
 
 Known gaps in this build

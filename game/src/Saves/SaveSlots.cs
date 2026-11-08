@@ -6,7 +6,7 @@ namespace OniNextgen.Game.Saves;
 
 /// <summary>
 /// The three save slots of a data set (spec §3.3, Done-when 3): independent of each other; Continue is the slot written
-/// last among those that hold a game whose last save point the data set can load (Review Focus 4). Pure C# (no Godot
+/// last among those that hold a game whose last level the data set can load (Review Focus 4). Pure C# (no Godot
 /// types) so the tests can compile it.
 /// </summary>
 public sealed class SaveSlots
@@ -36,24 +36,24 @@ public sealed class SaveSlots
 
     /// <summary>The slot Continue starts: the newest <see cref="SaveSlot.Written"/> among ready slots whose last level is in the data; null when none.</summary>
     public SaveSlot? ContinueSlot(IReadOnlyCollection<int> levelsInData) => _slots
-        .Where(s => s.State == SlotState.Ready && s.Last is { } last && levelsInData.Contains(last.Level))
+        .Where(s => s.State == SlotState.Ready && s.Last is { } last && levelsInData.Contains(last))
         .OrderByDescending(s => s.Written).ThenBy(s => s.Number).FirstOrDefault();
 
-    /// <summary>The main menu's Load: some slot is <see cref="Loadable"/> (rows greyed out as "not in this data set" do not count).</summary>
-    public bool CanLoad(IReadOnlyCollection<int> levelsInData, bool unlockAll) => _slots.Any(s => Loadable(s, levelsInData, unlockAll));
+    /// <summary>The main menu's Chapter Select: some slot is <see cref="Selectable"/> (rows greyed out as "not in this data set" do not count).</summary>
+    public bool CanChapter(IReadOnlyCollection<int> levelsInData, bool unlockAll) => _slots.Any(s => Selectable(s, levelsInData, unlockAll));
 
     /// <summary>
-    /// Load can use <paramref name="slot"/>: a ready slot with a row the data can load, or, with Unlock all levels (demo D3:
+    /// Chapter Select can use <paramref name="slot"/>: a ready slot with a level the data can load, or, with Unlock all levels (demo D3:
     /// it works from a fresh install), an empty one, where the chosen level starts a new game (New Game's difficulty first).
     /// </summary>
-    public bool Loadable(SaveSlot slot, IReadOnlyCollection<int> levelsInData, bool unlockAll) => slot.State switch
+    public bool Selectable(SaveSlot slot, IReadOnlyCollection<int> levelsInData, bool unlockAll) => slot.State switch
     {
-        SlotState.Ready => slot.LoadList(levelsInData, unlockAll).Any(e => e.Available),
-        SlotState.Empty => unlockAll && slot.LoadList(levelsInData, unlockAll).Any(e => e.Available),
+        SlotState.Ready => slot.ChapterList(levelsInData, unlockAll).Any(e => e.Available),
+        SlotState.Empty => unlockAll && slot.ChapterList(levelsInData, unlockAll).Any(e => e.Available),
         _ => false,
     };
 
     /// <summary>Every level reached in any ready slot, in the game's order (Movies and the Training Room list them).</summary>
     public IEnumerable<int> LevelsReached => _slots.Where(s => s.State == SlotState.Ready)
-        .SelectMany(s => s.Reached.Keys).Distinct().OrderBy(SaveSlot.Order);
+        .SelectMany(s => s.Reached).Distinct().OrderBy(SaveSlot.Order);
 }

@@ -83,7 +83,7 @@ public static class InsertLayout
 /// death. Nothing the world does depends on skipping, so the state after a skip is the played one.</item>
 /// </list>
 /// </summary>
-public sealed class Cutscene : ILevelSystem
+public sealed partial class Cutscene : ILevelSystem
 {
     /// <summary>The bars take this many ticks to slide fully in or out (1.25 of 75 pixels a tick).</summary>
     public const int LetterboxTicks = 60;
@@ -401,7 +401,7 @@ public sealed class Cutscene : ILevelSystem
         return new Vector2(x, y);
     }
 
-    private sealed class Insert(string texture, Vector2 size, bool mirror)
+    private sealed partial class Insert(string texture, Vector2 size, bool mirror)
     {
         public string Texture { get; } = texture;
         public Vector2 Position { get; private set; }

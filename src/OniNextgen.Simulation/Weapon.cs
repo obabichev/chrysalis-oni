@@ -53,7 +53,7 @@ public enum WeaponPhase { Ready, Warmup, Firing, Cooldown, ReloadPause, Reloadin
 /// R-HeldBeam: with <see cref="HoldSustains"/> a held trigger keeps a self-stopping mode's beam on.
 /// R-Recoil and R-Magazine as weapons.md §7.
 /// </summary>
-public sealed class Weapon
+public sealed partial class Weapon
 {
     /// <summary>
     /// R-AiAimTurn: an AI holder's shot slot turns toward its aim point only when it is ahead of the muzzle within this

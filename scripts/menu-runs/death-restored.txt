@@ -1,0 +1,29 @@
+# A death in a cutscene and in a skip, each on a restored world (mid-level saves Task 12, carried item 14): our own step file for
+# scripts/menu-check.sh. After each she comes back from the newest autosave; neither is a quick death, so the file is never passed
+# over. (A death behind a modal screen is not here: a menu run is unattended, so the scripts' screens close at once.)
+choose new_game
+choose slot0
+choose normal
+wait 1560
+expect autosaves 1
+console chr_set_health 0 0
+wait 530
+expect alive
+expect restored 1                      # a restored world from here on
+wait 120
+console begin_cutscene
+wait 10
+expect cutscene
+console chr_set_health 0 0             # in a cutscene
+wait 530
+expect alive
+expect restored 1
+wait 120
+console begin_cutscene
+wait 40                                # past the skip's guard
+key skip
+wait 40                                # the skip fades out and runs
+console chr_set_health 0 0             # in the skip
+wait 600
+expect alive
+expect restored 1

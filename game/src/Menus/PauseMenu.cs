@@ -6,14 +6,14 @@ namespace OniNextgen.Game.Menus;
 
 /// <summary>
 /// The pause menu (milestone 6, the ruling "Pause, Esc and Start"): over the frozen, dimmed game, a centred panel with
-/// Resume, Restart from last save point, Objectives, the pages (Items, Weapons, Diary, Moves and Help: <see cref="PauseTabsScreen"/>),
+/// Resume, Restart from last autosave (with how long ago that autosave was taken), Earlier autosave (Main disables them with nothing to go back to), Objectives, the pages (Items, Weapons, Diary, Moves and Help: <see cref="PauseTabsScreen"/>),
 /// Settings (disabled until Task 7) and Quit to main menu. Back (Esc, the pad's B) resumes: the page closes the menu; the pad's Start, which opened it, resumes too
 /// (the modern convention; the final review).
 /// </summary>
 public sealed partial class PauseMenu : MenuScreen
 {
     private const float Width = 460, ButtonWidth = 380, ButtonHeight = 46, Step = 54, Top = 84;
-    private static readonly string[] Ids = { "resume", "restart", "objectives", "items", "weapons", "diary", "moves", "help", "settings", "quit" };
+    private static readonly string[] Ids = { "resume", "restart", "earlier", "objectives", "items", "weapons", "diary", "moves", "help", "settings", "quit" };
 
     public PauseMenu()
     {
@@ -32,7 +32,13 @@ public sealed partial class PauseMenu : MenuScreen
 
     private static float PanelTop => (MenuLayout.Height - PanelHeight) / 2;
 
-    public event Action? Resume, RestartFromSave, Objectives, Help, Settings, QuitToMenu, Items, Weapons, Diary, Moves;
+    /// <summary>How long ago the autosave Restart goes back to was taken ("2 min ago", <see cref="Saves.SaveAge"/>), shown at the button's right end; null: nothing.</summary>
+    public void SetRestartAge(string? age)
+    {
+        if (WidgetOf("restart") is MenuButton restart) restart.Detail = age;
+    }
+
+    public event Action? Resume, RestartFromAutosave, Earlier, Objectives, Help, Settings, QuitToMenu, Items, Weapons, Diary, Moves;
 
     public override bool ShowsBackground => false;
 
@@ -61,7 +67,8 @@ public sealed partial class PauseMenu : MenuScreen
         var handler = id switch
         {
             "resume" => Resume,
-            "restart" => RestartFromSave,
+            "restart" => RestartFromAutosave,
+            "earlier" => Earlier,
             "objectives" => Objectives,
             "items" => Items,
             "weapons" => Weapons,

@@ -10,7 +10,7 @@ namespace OniNextgen.Simulation;
 /// them; <c>trigvolume_reset</c> restores them), and its box: <see cref="BoxToWorld"/> maps the unit cube [0, 1]³ to
 /// the level (corner + [0, size] along the axes turned by the rotation).
 /// </summary>
-public sealed class TriggerVolumeState
+public sealed partial class TriggerVolumeState
 {
     private readonly Matrix4x4 _toLocal;
 
@@ -100,7 +100,7 @@ public sealed class TriggerVolumeState
 /// when its Once bit is set. The calls of a volume's pass run at its end, with the character's name (R-BslEvents).
 /// Disabling a volume makes every character forget it, so enabling it again while inside fires entry again.
 /// </summary>
-public sealed class TriggerVolumes : ILevelSystem
+public sealed partial class TriggerVolumes : ILevelSystem
 {
     /// <summary>How many volumes a character remembers at once (the original's limit).</summary>
     public const int MaxRemembered = 4;

@@ -63,7 +63,7 @@ public enum KeyGroups : uint
 /// groups (all at level load); it applies to buttons only, so mouse look (<see cref="PlayerInput.CameraYaw"/>) and the
 /// aim ray stay live; while movement is locked mouse look turns her (R-MouseTurn, <see cref="PlayerInput.MouseTurn"/>). <c>input 0</c> blocks everything, look included: the yaw stays where it was when input stopped.
 /// </summary>
-public sealed class InputLock
+public sealed partial class InputLock
 {
     private float _yaw;
 
@@ -119,7 +119,7 @@ public sealed class InputLock
 /// the placement's extra (at least 1), its weapon and inventory, team, scripts and a brain from
 /// <see cref="BrainFactory"/>; its spawn script starts at once, before the creating script continues.
 /// </summary>
-public sealed class ScriptCharacters : ILevelSystem
+public sealed partial class ScriptCharacters : ILevelSystem
 {
     /// <summary>The <c>give_powerup</c>/<c>powerup_spawn</c> names, in <see cref="PowerUpKind"/> order [L].</summary>
     public static readonly IReadOnlyList<string> PowerUpNames = new[] { "ammo", "cell", "hypo", "shield", "invis", "lsi" };

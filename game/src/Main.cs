@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -13,6 +14,7 @@ using OniNextgen.Game.Controls;
 using OniNextgen.Game.Localization;
 using OniNextgen.Game.Menus;
 using OniNextgen.Game.Saves;
+using OniNextgen.Scripting;
 using OniNextgen.Simulation;
 using OniTexture = OniNextgen.Formats.Domain.Texture;
 
@@ -42,6 +44,7 @@ public partial class Main : Node3D
     private FrameStats? _frameStats;
     private long _frameStamp = System.Diagnostics.Stopwatch.GetTimestamp();
     private bool _frameStatsPrinted;
+    private bool _benched;
 
     private readonly Settings _settings;
     // The player's bindings (milestone 6 Task 9): the input map follows them; the Controls tab edits them.
@@ -62,10 +65,36 @@ public partial class Main : Node3D
     // run without --save-root).
     private SaveSlots? _slots;
     private SaveSlotFiles? _slotFiles;
-    // What Play is for (a story game with its slot, a developer run…), the slot's store, and whether the game came from
+    // What Play is for (a story game with its slot, a developer run…), the story game's slot, and whether the game came from
     // the menus (the pause menu, the death screen's Quit).
     private PlaySession? _session;
-    private SlotCheckpointStore? _slotStore;
+    private SaveSlot? _slot;
+    // The story game's snapshot files (null: no slot, or the slots are in memory only); what is left to try of the order running now, the file being tried, the level
+    // whose start comes after the last; the carry record and message for the next level's start (spec §6.1).
+    private SnapshotFiles? _files;
+
+    /// <summary>The snapshot folder of the last slot played (the menu steps <c>damage</c> and <c>expect autosave</c> reach it from the main menu too).</summary>
+    private string? _lastSnapshotFolder;
+    private readonly Queue<SnapshotEntry> _restoreTries = new();
+    private SnapshotEntry? _restoreTry;
+    private int _restoreLevel;
+    private RestoreMoment _restoreMoment;
+    private CarryRecord? _restoreStartCarry;
+
+    /// <summary>The tick of the snapshot <see cref="_restoreTry"/> restored: a death or a loss soon after it makes it a bad restore (<see cref="RestoreChoice.BadRestore"/>).</summary>
+    private int _restoredTick;
+
+    /// <summary>The levels whose <c>level-NN</c> is queued in this session: the folder may not show it yet.</summary>
+    private readonly HashSet<int> _levelStartsQueued = new();
+
+    /// <summary>Files a bad restore passed over (<see cref="RestoreChoice.BadRestore"/>): no later order of this slot's session tries them.</summary>
+    private readonly HashSet<string> _passedOver = new();
+
+    /// <summary>The last file restored, for the menu run's <c>expect restored</c>.</summary>
+    private SnapshotEntry? _lastRestored;
+    private bool _blackAtStart;
+    private CarryRecord? _nextCarry;
+    private string? _nextNotice;
     private bool _menuGame;
     // The current main menu (its Continue and Load follow the slots).
     private MainMenu? _mainMenu;
@@ -96,12 +125,16 @@ public partial class Main : Node3D
     private bool _charactersLit;
     private bool _startOnly;
     private int _screenshotCountdown = -1;
-    // Continues of Play without a slot (developer runs): in memory, never written.
+    // The continues of the development runs that enter a level through its save points (--from-save, --drive, --fights,
+    // --saves; spec §7), and the story flags of Play without a slot: in memory, never written.
     private MemoryCheckpointStore? _memoryCheckpoints;
     // The per-run flags (--input, --exec, --spawn, --duel, --range, --script-check…) have been given to their level.
     private bool _argsApplied;
     // --playthrough: parsed with its level; it drives every level Play loads until it ends.
     private Playthrough? _playthrough;
+
+    /// <summary>Levels loaded in this run (the menu step <c>expect loads</c>: a restore within the level loads nothing).</summary>
+    private int _levelLoads;
 
     // The level load's background work and its cancellation (a quit waits for it: _ExitTree).
     private Task? _loadWork;
@@ -125,7 +158,7 @@ public partial class Main : Node3D
     private MenuScript? _menuScript;
     private int _menuStep, _menuPassed, _menuFrames;
     private readonly Stopwatch _menuStepClock = new();
-    private (int Level, int SavePoint, Playthrough Run)? _menuPlay;
+    private (int Level, int Saves, Playthrough Run)? _menuPlay;
     private string? _menuFailure;
 
     /// <summary>A menu run's step (but <c>play</c>, which has the playthrough's allowance) must be done within this many seconds.</summary>
@@ -133,6 +166,9 @@ public partial class Main : Node3D
 
     /// <summary>A menu run's expectation must hold within this many frames (a screen comes a frame later), else the step fails.</summary>
     private const int MenuExpectFrames = 120;
+
+    /// <summary><c>wait autosave</c>'s limit: a safe tick can be a whole cutscene away.</summary>
+    private const int MenuAutosaveFrames = 3600;
     // Uploads of the current level's characters; cleared and disposed when the level (or its characters) is unloaded.
     private Dictionary<OniTexture, ImageTexture> _characterTextures = new();
 
@@ -200,12 +236,21 @@ public partial class Main : Node3D
         ApplyFog();
         _play.Hud.HelpShown = _args.HudHelp;
         _play.ScreensChanged += UpdatePlayFocus;
-        // The death screen: retry from the level's latest save point, or restart it (a new level world either way).
+        // A story game's death brings her back (spec §6); a developer run's death screen retries from the level's latest save point
+        // (stored only with --from-save, --drive, --fights or --saves) or restarts it (a new level world either way).
+        _play.DeathFaded += () => Callable.From(OnDeathFaded).CallDeferred();
+        _play.Autosaved += OnAutosaved;
+        _play.Restored += OnRestored;
+        _play.RestoreFailed += failure =>
+        {
+            (string why, bool other) = (failure.Message, failure is SnapshotVersionException);
+            Callable.From(() => OnRestoreFailed(why, other)).CallDeferred();
+        };
         _play.DeathChosen += retry => _ = LoadLevelAsync(_levelNumber, play: true, retry ? ActiveCheckpoints.Latest(_levelNumber) ?? 0 : 0);
-        _play.DeathQuitChosen += () => Callable.From(QuitToMainMenu).CallDeferred();
+        _play.DeathQuitChosen += () => Callable.From(() => QuitToMainMenu()).CallDeferred();
         _play.PauseRequested += OpenPauseMenu;
         // A movie is over (its opening ended, or Esc): back to Movies, deferred out of Play's tick.
-        _play.CutsceneEnded += () => Callable.From(QuitToMainMenu).CallDeferred();
+        _play.CutsceneEnded += () => Callable.From(() => QuitToMainMenu()).CallDeferred();
         _play.CheckpointSaved += OnCheckpointSaved;
         // Deferred: the level is replaced after Play's physics tick has finished with it.
         _play.LevelWon += () => Callable.From(OnLevelWon).CallDeferred();
@@ -486,11 +531,12 @@ public partial class Main : Node3D
     /// <paramref name="savePoint"/> (the engine variable <c>save_point</c>; its stored continue, if any, is restored by
     /// the level's scripts).
     /// </summary>
-    private async Task LoadLevelAsync(int number, bool play, int savePoint = 0)
+    private async Task LoadLevelAsync(int number, bool play, int savePoint = 0, Snapshot? snapshot = null)
     {
         if (_data is not { } data || _loading.Visible) return;
         _picker.Hide();
         StopPlay();
+        _levelLoads++;
         _loading.Begin(Strings.Format("loading.level", number));
         var clock = Stopwatch.StartNew();
         LevelData? levelData = null;
@@ -552,7 +598,7 @@ public partial class Main : Node3D
             {
                 _levelData = levelData;
                 levelData = null;
-                StartPlay(_levelData, savePoint);
+                StartPlay(_levelData, savePoint, snapshot);
                 OpenMenuOverPlay();
                 // The ruling "Text from the user's files": every decoded string of the level must have its glyphs.
                 var missing = UiFonts.Missing(_levelData.Text.AllText);
@@ -582,7 +628,7 @@ public partial class Main : Node3D
         }
         catch (OperationCanceledException)
         {
-            levelData?.Dispose();   // the game quits: nothing to show
+            // The game quits: nothing to show (the load's task let its level data go itself).
         }
         catch (Exception ex)
         {
@@ -678,8 +724,11 @@ public partial class Main : Node3D
     /// scripts running unless --no-scripts) with its placed classes as sparring partners; scripted runs take their input
     /// from --input; --script-check records the script check.
     /// </summary>
-    private void StartPlay(LevelData data, int savePoint)
+    /// <param name="snapshot">Restored into the new world instead of starting the level (<see cref="PlayMode.StartRestored"/>).</param>
+    private void StartPlay(LevelData data, int savePoint, Snapshot? snapshot = null)
     {
+        // A new level (a win, a reload) ends any window the check had open in the world left behind: it cannot be replayed.
+        _play.SaveCheck?.Abandon(_play.Level, null, line => GD.Print(line));
         // The per-run flags belong to the level --level names, the first time it starts (not to a level reached by win,
         // a retry or the picker).
         bool fromArgs = !_argsApplied && _args.Level == data.Number;
@@ -738,6 +787,11 @@ public partial class Main : Node3D
         var options = new LevelWorldOptions
         {
             SavePoint = savePoint, Scripts = !_args.NoScripts && kind != PlayModeKind.Training, Trace = _args.ScriptTrace, Checkpoints = ActiveCheckpoints,
+            // Spec §7: save_game stores a continue only for the runs that reach a level's late parts through its save points.
+            // Never in a story game, even one a developer flag launched (--slot=K).
+            ScriptSavePoints = kind != PlayModeKind.Story
+                && (_args.FromSave is not null || _args.Drive is not null || _args.Fights is not null || _args.Saves is not null),
+            StoryFlags = _slot ?? (IStoryFlags)ActiveCheckpoints,
             // Modal screens are shown and dismissed by the player; unattended runs dismiss them (unless --keep-modals).
             AutoDismissModals = _args.Batch && !_args.KeepModals || kind == PlayModeKind.Movie,
             Combat = new CombatSettings { DisableFade = !_args.WeaponFade }, FlipLift = _args.FlipLift,
@@ -750,7 +804,18 @@ public partial class Main : Node3D
         };
         _play.SetArmory(_weapons ?? new WeaponAssets(Armory.Empty), data.Placements);
         _play.Kind = kind;
-        _play.Start(data, options, _characterTextures, script, _args.Play && fromArgs ? _args.Orbit : null, _level);
+        if (snapshot is not null) _play.StartRestored(data, options, _characterTextures, _level, snapshot);
+        else
+        {
+            _restoreTry = null;   // a start, not a restore: no quick death to watch for
+            _play.Start(data, options, _characterTextures, script, _args.Play && fromArgs ? _args.Orbit : null, _level);
+            _play.StartCarry = _nextCarry;
+        }
+        _nextCarry = null;
+        _play.WarmCapture();   // behind the loading screen (spec §8.8)
+        // She comes back out of the black, with no frames of the level without her.
+        if (_blackAtStart) _play.HoldBlack();
+        _blackAtStart = false;
         _play.SetClasses(data.Placements.Select(p => p.ClassName).Distinct(StringComparer.Ordinal)
             .Where(data.Classes.ContainsKey).Select(name => data.Classes[name]).ToList());
         if (fromArgs && _args.ScriptCheck is { } seconds)
@@ -773,6 +838,25 @@ public partial class Main : Node3D
             _play.StartRange(range, weapon, _args.PartnerWeapon, _args.Partners, _args.RangeAiCombat);
         }
         _play.Playthrough = _playthrough;
+        if (fromArgs)
+        {
+            // Task 12: saves-check's run (--saves: the check rides along the sweep, and she accepts a neutral's talk), --save-every.
+            _play.SaveCheck = _args.Saves is not null || _args.SavesCheck ? new SaveCheck(_args.SavesSeed, _args.SavesWindow) : null;
+            // Developer's aids: ONI_SAVES_DUMP=DIR keeps both snapshots of a window that parted, to compare in a test (the deep compare says
+            // where); ONI_SAVES_TRACE_TICK=T keeps both worlds after tick T too.
+            if (_play.SaveCheck is { } traced && int.TryParse(System.Environment.GetEnvironmentVariable("ONI_SAVES_TRACE_TICK"), out int traceTick))
+                traced.TraceTick = traceTick;
+            if (_play.SaveCheck is { } check && System.Environment.GetEnvironmentVariable("ONI_SAVES_DUMP") is { Length: > 0 } dump)
+                check.Mismatched = (window, run, replay) =>
+                {
+                    Directory.CreateDirectory(dump);
+                    string name = $"level{data.Number}-{(data.Edition == DataEdition.AnniversaryEdition ? "ae" : "vanilla")}-s{_args.Saves}-{window}";
+                    File.WriteAllBytes(Path.Combine(dump, name + "-run.snap"), run);
+                    File.WriteAllBytes(Path.Combine(dump, name + "-replay.snap"), replay);
+                };
+            _play.SaveEvery = _args.SaveEvery;
+            if (_playthrough is not null && _args.Saves is not null) _playthrough.AcceptTalks = true;
+        }
         _play.ScriptedLook = fromArgs && _args.Look is [var lookX, var lookY] ? new Vector2(lookX, lookY) : null;
         _play.ExecLines = fromArgs ? _args.Exec : Array.Empty<(int, string)>();
         _play.KeepConsolesOnly = _args.KeepConsolesOnly;
@@ -800,7 +884,7 @@ public partial class Main : Node3D
     /// <summary>
     /// The data set's save slots, read on first use (the ruling "Slot file"): from <c>--save-root</c>, else from the
     /// game's user folder in an interactive run; a batch run without <c>--save-root</c> keeps three empty slots in memory
-    /// and writes nothing, so no check touches the player's saves. The first read migrates the 5a continue file into slot 1.
+    /// and writes nothing, so no check touches the player's saves.
     /// </summary>
     private SaveSlots Slots
     {
@@ -814,7 +898,7 @@ public partial class Main : Node3D
                 var files = new SaveSlotFiles(root, _data.Edition, w => GD.PushWarning(w));
                 try
                 {
-                    _slots = files.LoadAll(DateTimeOffset.UtcNow);
+                    _slots = files.LoadAll();
                     _slotFiles = files;
                     GD.Print($"slots: {files.Folder}: " + string.Join(", ", _slots.All.Select(s => $"{s.Number} {s.State}")));
                 }
@@ -827,11 +911,11 @@ public partial class Main : Node3D
         }
     }
 
-    /// <summary><c>save_game</c> stored a continue (a slot's store has recorded it and raised <see cref="SlotCheckpointStore.Changed"/>).</summary>
+    /// <summary><c>save_game</c> stored a continue (development runs only: <see cref="LevelWorldOptions.ScriptSavePoints"/>).</summary>
     private void OnCheckpointSaved(Checkpoint saved) => GD.Print($"checkpoint: level {saved.Level} save point {saved.SavePoint}");
 
     /// <summary>
-    /// The slot of the story game changed (a save point on its tick, a won level): the play time since the last write is
+    /// The slot of the story game changed (an autosave, a won level, a story flag): the play time since the last write is
     /// added and its file is written. Nothing is written once the session has ended or when the slots are in memory only.
     /// </summary>
     private void WriteSlot(SaveSlot slot)
@@ -847,7 +931,7 @@ public partial class Main : Node3D
         try
         {
             _slotFiles.Write(slot);
-            GD.Print($"slot {slot.Number}: written ({(slot.Last is { } last ? $"level {last.Level} save point {last.SavePoint}" : "nothing reached")}, " +
+            GD.Print($"slot {slot.Number}: written ({(slot.Last is { } last ? $"level {last}" : "nothing reached")}, " +
                      $"{slot.Difficulty}, {slot.PlaySeconds:0} s)");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
@@ -857,35 +941,295 @@ public partial class Main : Node3D
     }
 
     /// <summary>
-    /// A story game in slot <paramref name="number"/> from the menus (New Game, Continue, Load): Play uses the slot's
-    /// store and difficulty, and the slot is written as the game goes.
+    /// A story game in slot <paramref name="number"/> from the menus (New Game, a level of Chapter Select in a new game): Play uses
+    /// the slot's story flags and difficulty, and the slot is written as the game goes. The level starts from its start.
     /// </summary>
-    private void StartStory(int number, int level, int savePoint)
+    private void StartStory(int number, int level)
+    {
+        BeginStory(number);
+        _ = LoadLevelAsync(level, play: true);
+    }
+
+    private void BeginStory(int number)
     {
         BeginSlotSession(number);
         _menuGame = true;
         _overlay.SetHelpVisible(false);
         ApplyDeveloperTools();
         _menu.CloseAll();
-        _ = LoadLevelAsync(level, play: true, savePoint);
     }
 
     private void BeginSlotSession(int number)
     {
         var slot = Slots[number];
         _session = new PlaySession(PlayModeKind.Story, number, slot.Difficulty);
-        _slotStore = new SlotCheckpointStore(slot, () => DateTimeOffset.UtcNow);
-        _slotStore.Changed += WriteSlot;
+        SetSlot(slot);
+        DropFiles();
+        _files = _slotFiles is null ? null : new SnapshotFiles(_slotFiles.SnapshotFolder(number), m => GD.PushWarning(m));
+        _lastSnapshotFolder = _files?.Folder;
+        _files?.CleanUp();
+    }
+
+    /// <summary>The story game's slot (null: none); a story flag set in play writes its file at once (<see cref="SaveSlot.FlagChanged"/>).</summary>
+    private void SetSlot(SaveSlot? slot)
+    {
+        if (_slot is not null) _slot.FlagChanged -= WriteSlot;
+        _slot = slot;
+        if (slot is not null) slot.FlagChanged += WriteSlot;
+    }
+
+    /// <summary>The slot's files go (a quit, another session): the writes queued so far reach the disk first, so none lands after the folder was cleared.</summary>
+    private void DropFiles()
+    {
+        _files?.Flush();
+        _files = null;
+        _levelStartsQueued.Clear();
+        _passedOver.Clear();
+    }
+
+    /// <summary>What is on disk now, the queued writes included; nothing without a slot.</summary>
+    private IReadOnlyList<SnapshotEntry> SnapshotsNow()
+    {
+        if (_files is null) return Array.Empty<SnapshotEntry>();
+        _files.Flush();
+        return _files.List();
+    }
+
+    /// <summary>When she comes back, for what the order's tries may do: a death's (and Restart's) files must be of this level; Continue and Chapter Select ask before spec §6.1.</summary>
+    private enum RestoreMoment { Death, Continue, Chapter, Chosen }
+
+    /// <summary>Tries <paramref name="order"/> (<see cref="NextRestore"/>), and after the last the start of <paramref name="level"/>.</summary>
+    private void RunRestoreOrder(IReadOnlyList<SnapshotEntry> order, int level, RestoreMoment moment, CarryRecord? atStart = null)
+    {
+        _restoreTries.Clear();
+        foreach (var entry in order) _restoreTries.Enqueue(entry);
+        _restoreLevel = level;
+        _restoreMoment = moment;
+        _restoreStartCarry = atStart;
+        _nextCarry = null;
+        _nextNotice = null;
+        NextRestore();
     }
 
     /// <summary>
-    /// <c>--level</c>: a developer run in memory, or with <c>--slot=K</c> slot K's game (its continues, so <c>--from-save</c>
-    /// starts from them, and its difficulty).
+    /// The next file of the order: read, parsed, its game version in the log, then within the level <see cref="PlayMode.StartRestored"/>, which ends in
+    /// <see cref="OnRestoreFailed"/> if the world refuses it. Another format version goes to spec §6.1. A file that does not read, or a death's file of another
+    /// level, is warned about, kept and passed over.
+    /// </summary>
+    private void NextRestore()
+    {
+        _blackAtStart = true;
+        while (_restoreTries.TryDequeue(out var entry))
+        {
+            _restoreTry = entry;
+            try
+            {
+                var snapshot = Snapshot.Parse(File.ReadAllBytes(entry.Path));
+                if (!_data!.LevelNumbers.Contains(snapshot.Level)) throw new SnapshotException($"it is of level {snapshot.Level}, which this data set lacks");
+                if (_restoreMoment == RestoreMoment.Death && snapshot.Level != _restoreLevel)
+                {
+                    // A rolling save whose carry record was lost lists as level 0: a death must not send her to another level.
+                    GD.PushWarning($"{entry.Path}: of level {snapshot.Level}, not {_restoreLevel}: passed over, kept on disk");
+                    continue;
+                }
+                GD.Print($"restore: {Path.GetFileName(entry.Path)}, game version {snapshot.GameVersion}, level {snapshot.Level}, tick {snapshot.Tick}");
+                _restoredTick = snapshot.Tick;
+                StartFromSnapshot(snapshot);
+                return;
+            }
+            catch (SnapshotVersionException e)
+            {
+                OlderVersion(entry, e.Message);
+                return;
+            }
+            catch (Exception e) when (e is SnapshotException or IOException or UnauthorizedAccessException)
+            {
+                GD.PushWarning($"{entry.Path}: damaged, kept on disk: {e.Message}");
+            }
+        }
+        _restoreTry = null;
+        GD.Print($"restore: level {_restoreLevel} from its start{(_restoreStartCarry is null ? "" : ", with what she carried")}");
+        _nextCarry = _restoreStartCarry;
+        _ = LoadLevelAsync(_restoreLevel, play: true);
+    }
+
+    /// <summary>The current level's restore reuses what is loaded, with no loading screen (the bench of the plan's slice: well under <see cref="PlayMode.RestoreTargetSeconds"/>); another level loads first.</summary>
+    private void StartFromSnapshot(Snapshot snapshot)
+    {
+        if (_play.Active && _levelData is { } data && data.Number == snapshot.Level && _level is not null) StartPlay(data, 0, snapshot);
+        else _ = LoadLevelAsync(snapshot.Level, play: true, 0, snapshot);
+    }
+
+    /// <summary>
+    /// Spec §6.1, a save of another format version: from the main menu (Continue, Chapter Select) the menu asks first, and No goes back to it; in play
+    /// (a death, Restart) she starts at once and the menu says so after.
+    /// </summary>
+    private void OlderVersion(SnapshotEntry entry, string why)
+    {
+        _restoreTries.Clear();
+        if (_restoreMoment is not (RestoreMoment.Continue or RestoreMoment.Chapter))
+        {
+            StartOlderVersion(entry, why, notice: true);
+            return;
+        }
+        GD.PushWarning($"{entry.Path}: from another version: {why}; asking");
+        _blackAtStart = false;
+        _menu.Show(Confirm.Ask("save.older_title", CarryOf(entry) is null ? "save.older_version_nothing" : "save.older_version",
+            () => StartOlderVersion(entry, why, notice: false), () => QuitToMainMenu()));
+        UpdatePlayFocus();
+    }
+
+    /// <summary>The carry record of <paramref name="entry"/> if its level is in this data set.</summary>
+    private CarryRecord? CarryOf(SnapshotEntry entry) => entry.Carry is { } read && _data!.LevelNumbers.Contains(read.Level) ? read : null;
+
+    /// <summary>Spec §6.1: she starts the level she was on with the carry record's health and inventory; a suspend save is spent by it.</summary>
+    private void StartOlderVersion(SnapshotEntry entry, string why, bool notice)
+    {
+        GD.PushWarning($"{entry.Path}: from another version, kept on disk: {why}");
+        _menu.CloseAll();
+        _blackAtStart = true;
+        _restoreTries.Clear();
+        _restoreTry = null;
+        if (entry.Kind == SnapshotKind.Suspend) _files?.Delete(entry);
+        var carry = CarryOf(entry);
+        _nextCarry = carry;
+        _nextNotice = !notice ? null : carry is null ? "save.older_notice_nothing" : "save.older_notice";
+        _ = LoadLevelAsync(carry?.Level ?? _restoreLevel, play: true);
+    }
+
+    /// <summary>Spec §6.1's message, once she stands in the level: a menu pauses Play, and the level must have begun behind it.</summary>
+    private void ShowRestoreNotice()
+    {
+        if (_nextNotice is not { } notice || _play.Player is null || _loading.Visible || _menu.Open) return;
+        _nextNotice = null;
+        _menu.Show(Confirm.Tell("save.older_title", notice));
+        UpdatePlayFocus();
+    }
+
+    /// <summary>
+    /// The world refused the file (<see cref="PlayMode.RestoreFailed"/>): as any other damaged file, or spec §6.1. It takes the message, not the
+    /// exception: the warning prints its stack, and the checks fail a log line naming an exception type (found by Task 12's chapter-damaged run).
+    /// </summary>
+    private void OnRestoreFailed(string why, bool otherVersion)
+    {
+        if (otherVersion && _restoreTry is { } entry)
+        {
+            OlderVersion(entry, why);
+            return;
+        }
+        GD.PushWarning($"{_restoreTry?.Path ?? "a snapshot"}: damaged, kept on disk: {why}");
+        // Passed over for the rest of this slot's session too (final review I1): a death's or Restart's order does not try it again.
+        if (_restoreTry is { } refused) _passedOver.Add(refused.Path);
+        NextRestore();
+    }
+
+    /// <summary>The world took the file (<see cref="PlayMode.Restored"/>): a suspend save is spent (spec §5.3).</summary>
+    private void OnRestored()
+    {
+        _lastRestored = _restoreTry;
+        if (_restoreTry is not { Kind: SnapshotKind.Suspend } suspend || _files is null) return;
+        _files.Delete(suspend);
+        GD.Print($"restore: {Path.GetFileName(suspend.Path)} deleted");
+    }
+
+    /// <summary>
+    /// A story game's death has faded (spec §6): this level's newest autosave, older ones, its first, else its start. Lost within
+    /// <see cref="RestoreChoice.QuickDeathTicks"/> of a restore, she is not sent back to the same file: the order goes on past it.
+    /// </summary>
+    private void OnDeathFaded()
+    {
+        if (!_play.Active) return;
+        var all = SnapshotsNow();
+        // The world stands still under the fade: its tick is the loss's.
+        if (_restoreTry is { } restored && _play.Level is { } world && RestoreChoice.BadRestore(_restoredTick, _play.DiedAt, world.Tick))
+        {
+            GD.PushWarning($"{restored.Path}: {(_play.DiedAt is { } died ? $"she died {died - _restoredTick} ticks" : "she lived, but the level was lost")} " +
+                           $"after it was restored (lost {world.Tick - _restoredTick} after): passed over for this session, kept on disk");
+            _passedOver.Add(restored.Path);
+            RunRestoreOrder(RestoreChoice.AfterQuickDeath(all, _levelNumber, restored, _passedOver), _levelNumber, RestoreMoment.Death);
+            return;
+        }
+        RunRestoreOrder(RestoreChoice.ForDeath(all, _levelNumber, _passedOver), _levelNumber, RestoreMoment.Death);
+    }
+
+    /// <summary>A level of Chapter Select: its first autosave, else its start, in that slot's game.</summary>
+    private void StartChapter(int number, int level)
+    {
+        BeginStory(number);
+        RunRestoreOrder(RestoreChoice.ForChapter(SnapshotsNow(), level), level, RestoreMoment.Chapter);
+    }
+
+    /// <summary>
+    /// Spec §5: an autosave was captured. The level's first goes to <c>level-NN</c> too, kept for Chapter Select; every one rolls. The slot reaches the
+    /// level (its <see cref="SaveSlot.Last"/>: Continue goes back to it) and is written, so Continue compares its time.
+    /// </summary>
+    private void OnAutosaved(Snapshot snapshot, AutosaveKind kind)
+    {
+        if (_files is null || _session is not { WritesSlot: true } || _slot is not { } slot || _play.Level is not { } world) return;
+        var now = DateTimeOffset.UtcNow;
+        int level = world.Data.Number;
+        slot.Reach(level, now);
+        WriteSlot(slot);
+        var carry = CarryRecord.Of(world, BuildInfo.Label, slot.Difficulty, slot.PlaySeconds, now);
+        byte[] bytes = snapshot.ToBytes();
+        bool first = !_levelStartsQueued.Contains(level) && RestoreChoice.NeedsLevelStart(_files.List(), level, SnapshotFiles.Examine);
+        if (!first) _levelStartsQueued.Add(level);   // a good (or damaged) one is there: not looked at again this session
+        if (first)
+        {
+            WriteSnapshot(SnapshotKind.LevelStart, level, bytes, carry);
+            _levelStartsQueued.Add(level);
+        }
+        WriteSnapshot(SnapshotKind.Rolling, level, bytes, carry);
+        // A new retry point: a death from here on is not a quick death after the restore.
+        _restoreTry = null;
+        GD.Print($"autosave: {kind} queued, {bytes.Length / 1024} KiB{(first ? ", and as the level's first" : "")}");
+    }
+
+    /// <summary>
+    /// Queues a snapshot file of the story game. A new retry point (<see cref="CheckpointNotice.ShowsFor"/>: not the suspend save) shows the
+    /// checkpoint message once it is on disk: the writing task's callback is deferred to the main thread; a failed write shows nothing (its warning stays).
+    /// </summary>
+    private void WriteSnapshot(SnapshotKind kind, int level, byte[] bytes, CarryRecord carry)
+    {
+        var files = _files!;
+        Action? written = CheckpointNotice.ShowsFor(kind) ? () => Callable.From(() => OnCheckpointWritten(files, kind, level)).CallDeferred() : null;
+        files.Write(kind, level, bytes, carry, AutosaveRules.RollingCount, written);
+    }
+
+    /// <summary>A retry point is on disk: the message, unless that story game has ended meanwhile (a quit, another session).</summary>
+    private void OnCheckpointWritten(SnapshotFiles files, SnapshotKind kind, int level)
+    {
+        if (!ReferenceEquals(files, _files) || !_play.Active || _play.Level?.Data.Number != level) return;
+        _play.Hud.ShowCheckpoint();
+        GD.Print($"autosave: checkpoint message shown ({kind}, level {level}, written)");
+    }
+
+    /// <summary>Spec §5.3: the pause menu's quit writes a suspend save when <see cref="PlayMode.CanSuspend"/>, and waits for it; the slot is written with it.</summary>
+    private void WriteSuspend()
+    {
+        if (_files is null || _session is not { WritesSlot: true } || _slot is not { } slot || _play.Level is not { } world) return;
+        if (!_play.CanSuspend)
+        {
+            GD.Print($"suspend: not written (a cutscene, screen, fade or skip): tick {world.Tick}, cutscene {world.Cutscene.InCutscene}, input {world.InputLock.InputEnabled}, modal {world.Modal?.Kind}, fading {world.Cutscene.Fading}, skip {_play.SkipInProgress}, alive {_play.Player?.Alive}, outcome {world.Outcome}");
+            return;
+        }
+        var now = DateTimeOffset.UtcNow;
+        slot.Reach(world.Data.Number, now);
+        WriteSlot(slot);
+        var snapshot = _play.CaptureNow();
+        WriteSnapshot(SnapshotKind.Suspend, world.Data.Number, snapshot.ToBytes(), CarryRecord.Of(world, BuildInfo.Label, slot.Difficulty, slot.PlaySeconds, now));
+        _files.Flush();
+        GD.Print($"suspend: level {world.Data.Number} tick {world.Tick} written");
+    }
+
+    /// <summary>
+    /// <c>--level</c>: a developer run in memory, or with <c>--slot=K</c> slot K's game (its autosaves, story flags and difficulty).
     /// </summary>
     private void BeginArgsSession()
     {
         _session = PlaySession.Developer(_args.Difficulty ?? Difficulty.Normal);
-        _slotStore = null;
+        SetSlot(null);
+        DropFiles();
         if (_args.Slot is not { } number) return;
         if (Slots[number].State == SlotState.Ready) BeginSlotSession(number);
         else GD.PushWarning($"--slot={number}: slot {number} holds no game ({Slots[number].State}); playing without a slot");
@@ -907,7 +1251,14 @@ public partial class Main : Node3D
             // The harness's run: its line and what a stall found; the check script judges them (exit 0).
             foreach (var detail in driver.Details) GD.Print($"levels detail {detail}");
             if (driver is { Sweep: { } sweep, World: { } swept })
-                foreach (var line in sweep.Lines(swept, driver)) GD.Print(line);
+                foreach (var line in sweep.Lines(swept, driver))
+                {
+                    GD.Print(line);
+                    // saves-check runs the later save points the sweep names, under the check's own name.
+                    if (_args.Saves is not null && line.StartsWith("fights saves ", StringComparison.Ordinal)) GD.Print("saves points " + line["fights saves ".Length..]);
+                }
+            if (_play.SaveCheck is { } check) PrintSaveCheck(check, driver.DataSet, driver.Level, driver.StartPoint, driver.Ticks, driver.Errors);
+            if (_args.SaveEvery is { } every) GD.Print($"saves every {every}: restores={_play.SaveEveryRestores}");
             _playthroughFailures = run.Failed ? new[] { run.Status } : Array.Empty<string>();
             _playthroughLine = driver.Line;
             _playthroughCountdown = DisplayServer.GetName() == "headless" ? 1 : _args.SettleFrames;
@@ -929,7 +1280,22 @@ public partial class Main : Node3D
         }
         _playthroughLine = run.Line;
         foreach (var skip in run.Skips) GD.Print($"playthrough skip {skip}");
+        // saves-check's scenes: the check rode a playthrough (--saves-check).
+        if (_play.SaveCheck is { } scene) PrintSaveCheck(scene, run.DataSet, run.FirstLevel, _args.FromSave ?? 0, run.Ticks, run.Errors);
         _playthroughCountdown = DisplayServer.GetName() == "headless" ? 1 : _args.SettleFrames;
+    }
+
+    /// <summary>The check's lines (Task 12): what was live at its save moments, what capture and restore cost, and the run's totals.</summary>
+    private void PrintSaveCheck(SaveCheck check, string set, int level, int start, int ticks, int errors)
+    {
+        foreach (var line in check.CoverLines(set, level, start)) GD.Print(line);
+        var (capture, bytes, restore) = _play.SaveCosts;
+        static double Median(List<double> values) => values.Count == 0 ? 0 : values.Order().ElementAt(values.Count / 2);
+        GD.Print(string.Create(CultureInfo.InvariantCulture,
+            $"saves frame {set} {level} start={start} capturemed={Median(capture):0.0} capturemax={(capture.Count == 0 ? 0 : capture.Max()):0.0} " +
+            $"capturelater={(capture.Count < 2 ? 0 : capture.Skip(1).Max()):0.0} " +   // the first capture of a run pays for warming up
+            $"maxkb={(bytes.Count == 0 ? 0 : bytes.Max() / 1024)} restoremed={Median(restore):0} restoremax={(restore.Count == 0 ? 0 : restore.Max()):0} captures={capture.Count} restores={restore.Count}"));
+        GD.Print($"saves run {set} {level} start={start}: windows={check.Windows} ticks={ticks} mismatches={check.Mismatches} errors={errors} replayed={check.ReplayedTicks}");
     }
 
     /// <summary>Prints the playthrough line (with the FPS when windowed) and its failures, and quits: 0 passed, 9 failed.</summary>
@@ -962,10 +1328,10 @@ public partial class Main : Node3D
         if (next is { } number && _data.LevelNumbers.Contains(number))
         {
             // The slot reaches the next level's start (its Continue), written now, as the next level starts.
-            if (_session is { WritesSlot: true } && _slotStore is { } store)
+            if (_session is { WritesSlot: true } && _slot is { } slot)
             {
-                store.Slot.Reach(number, 0, DateTimeOffset.UtcNow);
-                WriteSlot(store.Slot);
+                slot.Reach(number, DateTimeOffset.UtcNow);
+                WriteSlot(slot);
             }
             _ = LoadLevelAsync(number, play: true);
             return;
@@ -997,15 +1363,15 @@ public partial class Main : Node3D
         Input.MouseMode = Input.MouseModeEnum.Visible;
     }
 
-    /// <summary>The continues Play uses: the session's slot store, else those of a developer run (in memory).</summary>
-    private ICheckpointStore ActiveCheckpoints => _slotStore ?? (ICheckpointStore)(_memoryCheckpoints ??= new MemoryCheckpointStore());
+    /// <summary>The continues of the development runs (in memory; spec §7), and the story flags of Play without a slot.</summary>
+    private MemoryCheckpointStore ActiveCheckpoints => _memoryCheckpoints ??= new MemoryCheckpointStore();
 
     /// <summary>
     /// The menu at start (no launch flag, or <c>--menu=SCREEN</c>; <see cref="MenuScreenIds"/>): <c>main</c> (the
     /// default); over it <c>help</c>, <c>new-game</c> (the difficulty for slot 1 over the slot list), <c>slots</c> (the
-    /// Load slot list), <c>load</c> (the Continue slot's levels, else the first slot with a game) and
+    /// Chapter Select slot list), <c>chapter</c> (the Continue slot's levels, else the first slot with a game) and
     /// <c>confirm-delete</c> (deleting slot 1, over the slot list), <c>movies</c> and <c>training</c> (their lists);
-    /// <c>test</c> (every widget); <c>pause</c> needs a level in Play (<c>--level=N --play</c>, opened by
+    /// <c>test</c> (every widget); <c>pause</c> and <c>earlier</c> need a level in Play (<c>--level=N --play</c>, opened by
     /// <see cref="OpenMenuOverPlay"/>). A <c>--screenshot</c> is taken after <c>--settle</c> frames.
     /// </summary>
     private void OpenMenuFromArgs()
@@ -1027,17 +1393,17 @@ public partial class Main : Node3D
                 _menu.Push(DifficultyScreen(1));
                 break;
             case MenuScreenId.Slots:
-                _menu.Push(SlotList(SlotPurpose.Load));
+                _menu.Push(SlotList(SlotPurpose.Chapter));
                 break;
-            case MenuScreenId.Load:
-                _menu.Push(SlotList(SlotPurpose.Load));
-                if ((Slots.ContinueSlot(_data!.LevelNumbers) ?? Slots.All.FirstOrDefault(s => s.State == SlotState.Ready)) is { } loadSlot)
-                    _menu.Push(LoadList(loadSlot.Number));
-                else GD.PushWarning("--menu=load: no slot holds a game; showing the slot list");
+            case MenuScreenId.Chapter:
+                _menu.Push(SlotList(SlotPurpose.Chapter));
+                if ((Slots.ContinueSlot(_data!.LevelNumbers) ?? Slots.All.FirstOrDefault(s => s.State == SlotState.Ready)) is { } chapterSlot)
+                    _menu.Push(ChapterList(chapterSlot.Number));
+                else GD.PushWarning("--menu=chapter: no slot holds a game; showing the slot list");
                 break;
             case MenuScreenId.Confirm:
             {
-                var slots = SlotList(SlotPurpose.Load);
+                var slots = SlotList(SlotPurpose.Chapter);
                 _menu.Push(slots);
                 slots.AskDelete(1);
                 break;
@@ -1051,7 +1417,7 @@ public partial class Main : Node3D
             case MenuScreenId.Training:
                 _menu.Push(TrainingPage());
                 break;
-            case MenuScreenId.Pause or MenuScreenId.PauseItems or MenuScreenId.PauseWeapons or MenuScreenId.PauseDiary:
+            case MenuScreenId.Pause or MenuScreenId.PauseItems or MenuScreenId.PauseWeapons or MenuScreenId.PauseDiary or MenuScreenId.Earlier:
                 GD.PushWarning($"--menu={_args.Menu} needs --level=N --play");
                 break;
             case MenuScreenId.Loading:
@@ -1074,7 +1440,7 @@ public partial class Main : Node3D
         if (_menuArgApplied || _args.Menu is not { } name || !_play.Active || _play.Level is { Tick: < MenuOverPlayTick }) return;
         _menuArgApplied = true;
         if (!MenuScreenIds.TryParse(name, out var id, out int tab) || id is not (MenuScreenId.Pause or MenuScreenId.Help or MenuScreenId.Settings
-                or MenuScreenId.PauseItems or MenuScreenId.PauseWeapons or MenuScreenId.PauseDiary or MenuScreenId.PauseMoves))
+                or MenuScreenId.PauseItems or MenuScreenId.PauseWeapons or MenuScreenId.PauseDiary or MenuScreenId.PauseMoves or MenuScreenId.Earlier))
         {
             GD.PushWarning($"--menu={name}: only pause, its pages and settings open over Play");
             return;
@@ -1086,9 +1452,10 @@ public partial class Main : Node3D
         if (id == MenuScreenId.PauseDiary) _menu.Push(PauseTabs(PauseTabsScreen.DiaryTab));
         if (id == MenuScreenId.PauseMoves) _menu.Push(PauseTabs(PauseTabsScreen.MovesTab));
         if (id == MenuScreenId.Settings) _menu.Push(SettingsPage(tab, overPlay: true));
+        if (id == MenuScreenId.Earlier) _menu.Push(EarlierPage());
     }
 
-    /// <summary>The main menu: Continue, New Game, Load, Movies, Training Room, Settings and Quit.</summary>
+    /// <summary>The main menu: Continue, New Game, Chapter Select, Movies, Training Room, Settings and Quit.</summary>
     private void ShowMainMenu()
     {
         _picker.Hide();
@@ -1096,27 +1463,27 @@ public partial class Main : Node3D
         var main = new MainMenu(edition == DataEdition.AnniversaryEdition ? "menu.main.data_ae" : "menu.main.data_vanilla", BuildInfo.Label);
         main.NewGameChosen += () => _menu.Push(SlotList(SlotPurpose.NewGame));
         main.ContinueChosen += ContinueGame;
-        main.LoadChosen += () => _menu.Push(SlotList(SlotPurpose.Load));
+        main.ChapterChosen += () => _menu.Push(SlotList(SlotPurpose.Chapter));
         main.MoviesChosen += () => _menu.Push(MoviesPage());
         main.SetItemEnabled("training", true);
         main.TrainingChosen += () => _menu.Push(TrainingPage());
         main.SetItemEnabled("settings", true);
         main.SettingsChosen += () =>
         {
-            // Unlock all levels can enable Load: the main menu takes the slots' state again when the settings close.
+            // Unlock all levels can enable Chapter Select: the main menu takes the slots' state again when the settings close.
             var settings = SettingsPage(0, overPlay: false);
             settings.TreeExiting += UpdateMainMenu;
             _menu.Push(settings);
         };
         main.QuitChosen += () => GetTree().Quit();
-        // Continue and Load before the menu opens, so an enabled Continue takes the first focus.
+        // Continue and Chapter Select before the menu opens, so an enabled Continue takes the first focus.
         _mainMenu = main;
         UpdateMainMenu();
         _menu.Show(main);
     }
 
     /// <summary>
-    /// Continue, Load and Movies follow the slots: Continue names the slot it starts (Review Focus 4: only a slot whose last
+    /// Continue, Chapter Select and Movies follow the slots: Continue names the slot it starts (Review Focus 4: only a slot whose last
     /// level the data has); Movies is enabled when it has something to show.
     /// </summary>
     private void UpdateMainMenu()
@@ -1124,8 +1491,8 @@ public partial class Main : Node3D
         if (_mainMenu is not { } main || _data is null) return;
         var levels = _data.LevelNumbers;
         var next = Slots.ContinueSlot(levels);
-        bool canLoad = Slots.CanLoad(levels, UnlockAll);
-        main.SetAvailable(next is not null, next is null ? null : SlotText.Summary(next), canLoad, hasMovies: Movies().Count > 0);
+        main.SetAvailable(next is not null, next is null ? null : SlotText.Summary(next), canChapter: Slots.CanChapter(levels, UnlockAll),
+            hasMovies: Movies().Count > 0);
     }
 
     /// <summary>The Movies list of the loaded data set (<see cref="MovieCatalog"/>): its videos and the openings of the levels reached in any slot.</summary>
@@ -1182,7 +1549,8 @@ public partial class Main : Node3D
     private void BeginMenuSession(PlayModeKind kind)
     {
         _session = new PlaySession(kind, null, Difficulty.Normal);
-        _slotStore = null;
+        SetSlot(null);
+        DropFiles();
         _memoryCheckpoints = new MemoryCheckpointStore();
         _menuGame = true;
         _overlay.SetHelpVisible(false);
@@ -1191,15 +1559,16 @@ public partial class Main : Node3D
     }
 
     /// <summary>
-    /// The slot list of New Game or Load; deleting a slot removes its file at once. When the list closes, the main menu
-    /// under it takes the slots' state again (Continue and Load).
+    /// The slot list of New Game or Chapter Select; deleting a slot removes its file at once. When the list closes, the main menu
+    /// under it takes the slots' state again (Continue and Chapter Select).
     /// </summary>
     private SlotScreen SlotList(SlotPurpose purpose)
     {
-        var screen = new SlotScreen(Slots, purpose, slot => Slots.Loadable(slot, _data!.LevelNumbers, UnlockAll));
+        var screen = new SlotScreen(Slots, purpose, slot => Slots.Selectable(slot, _data!.LevelNumbers, UnlockAll));
         screen.TreeExiting += UpdateMainMenu;
         screen.Chosen += number => _menu.Push(purpose == SlotPurpose.NewGame ? DifficultyScreen(number)
-            : Slots[number].State == SlotState.Empty ? UnlockedDifficultyScreen(number) : LoadList(number));
+            : Slots[number].State == SlotState.Empty ? UnlockedDifficultyScreen(number)
+            : ChapterList(number));
         screen.DeleteConfirmed += number =>
         {
             try
@@ -1226,72 +1595,73 @@ public partial class Main : Node3D
     }
 
     /// <summary>
-    /// Load into an empty slot with Unlock all levels (demo D3, from a fresh install): New Game's difficulty, then the list
-    /// of every level's start; the slot's game is made only when a level is chosen.
+    /// Chapter Select into an empty slot with Unlock all levels (demo D3, from a fresh install): New Game's difficulty, then the
+    /// list of every level; the slot's game is made only when a level is chosen.
     /// </summary>
     private NewGameScreen UnlockedDifficultyScreen(int number)
     {
         var screen = new NewGameScreen(number);
-        screen.Start += (slot, difficulty) => _menu.Push(LoadList(slot, difficulty));
+        screen.Start += (slot, difficulty) => _menu.Push(ChapterList(slot, difficulty));
         return screen;
     }
 
     /// <param name="newGame">The difficulty of a new game in an empty slot (Unlock all levels), made when a level is chosen.</param>
-    private LoadScreen LoadList(int number, Difficulty? newGame = null)
+    private ChapterSelectScreen ChapterList(int number, Difficulty? newGame = null)
     {
         var slot = Slots[number];
-        var screen = new LoadScreen(slot, slot.LoadList(_data!.LevelNumbers, UnlockAll));
-        screen.LoadChosen += (s, level, point) =>
+        var screen = new ChapterSelectScreen(slot, slot.ChapterList(_data!.LevelNumbers, UnlockAll), newGame ?? slot.Difficulty);
+        screen.LevelChosen += (s, level) =>
         {
-            if (newGame is { } difficulty) StartUnlockedGame(s, difficulty, level, point);
-            else StartStory(s, level, point);
+            if (newGame is { } difficulty) StartUnlockedGame(s, difficulty, level);
+            else StartChapter(s, level);
         };
         return screen;
     }
 
     /// <summary>A new game in the empty slot <paramref name="number"/> that starts at <paramref name="level"/> (Unlock all levels).</summary>
-    private void StartUnlockedGame(int number, Difficulty difficulty, int level, int savePoint)
+    private void StartUnlockedGame(int number, Difficulty difficulty, int level)
     {
         var now = DateTimeOffset.UtcNow;
+        if (_slotFiles?.TryClearForNewGame(number, Slots[number].State, now) == false) return;
         var slot = SaveSlot.New(number, difficulty, now);
-        slot.Reach(level, savePoint, now);
+        slot.Reach(level, now);
         Slots.Set(slot);
         WriteSlotFile(slot);
-        StartStory(number, level, savePoint);
+        StartStory(number, level);
     }
 
     /// <summary>
     /// New Game in slot <paramref name="number"/> at <paramref name="difficulty"/> (an old game there was confirmed away; a
-    /// damaged file is set aside first): the new slot is written at once with level 1's start reached and last, so a quit
-    /// before the first save point still continues there; then level 1 starts.
+    /// damaged file and its saves are set aside first, another game's saves deleted; if that fails nothing starts): the new slot is written at once with level 1
+    /// reached and last, so a quit before the first autosave still continues there; then level 1 starts.
     /// </summary>
     private void StartNewGame(int number, Difficulty difficulty)
     {
         var now = DateTimeOffset.UtcNow;
-        if (Slots[number].State == SlotState.Damaged)
-        {
-            try
-            {
-                _slotFiles?.SetAsideDamaged(number, now);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                GD.PushWarning($"slot {number}: the damaged file could not be set aside: {ex.Message}");
-                return;
-            }
-        }
+        if (_slotFiles?.TryClearForNewGame(number, Slots[number].State, now) == false) return;
         var slot = SaveSlot.New(number, difficulty, now);
-        slot.Reach(LevelOrder.Numbers[0], 0, now);
+        slot.Reach(LevelOrder.Numbers[0], now);
         Slots.Set(slot);
         WriteSlotFile(slot);
-        StartStory(number, LevelOrder.Numbers[0], 0);
+        StartStory(number, LevelOrder.Numbers[0]);
     }
 
-    /// <summary>Continue: the most recently written playable slot at its last save point (with its difficulty).</summary>
+    /// <summary>
+    /// Continue (spec §5.3, §6): the most recently written playable slot, with its difficulty: its suspend save (spent once restored), its newest
+    /// autosave of the last level, older ones, the level's first; if none restores, the level's start with what the first readable carry record says
+    /// she carried. A slot with no autosave at all (a new game quit before the first, a slot from before them) starts its last level from the start.
+    /// </summary>
     private void ContinueGame()
     {
         if (_data is null || Slots.ContinueSlot(_data.LevelNumbers) is not { Last: { } last } slot) return;
-        StartStory(slot.Number, last.Level, last.SavePoint);
+        BeginStory(slot.Number);
+        var order = RestoreChoice.ForContinue(SnapshotsNow(), last);
+        if (order.Count == 0)
+        {
+            _ = LoadLevelAsync(last, play: true);
+            return;
+        }
+        RunRestoreOrder(order, last, RestoreMoment.Continue, order.Select(e => e.Carry).FirstOrDefault(c => c is not null && c.Level == last));
     }
 
     /// <summary>Esc or the pad's Start in Play from the menus (<see cref="PlayMode.PauseRequested"/>): the pause menu, when <see cref="PauseGate"/> allows it.</summary>
@@ -1319,11 +1689,22 @@ public partial class Main : Node3D
     {
         var pause = new PauseMenu();
         pause.Resume += () => _menu.CloseAll();
-        pause.RestartFromSave += () =>
+        // No slot (the Training Room, a developer run) or no autosave of this level yet: nothing to go back to (spec §6).
+        var all = SnapshotsNow();
+        var rolling = all.Where(e => e.Kind == SnapshotKind.Rolling).ToList();
+        var restart = RestoreChoice.ForDeath(all, _levelNumber, _passedOver);
+        pause.SetItemEnabled("restart", restart.Count > 0);
+        // The age of what Restart restores; one of another format version says so, as Earlier autosave's rows do.
+        pause.SetRestartAge(restart.Count == 0 ? null
+            : SnapshotFiles.Examine(restart[0].Path) == SnapshotCondition.OlderVersion ? Strings.Get("save.older_row") : AgeText(restart[0]));
+        pause.SetItemEnabled("earlier", rolling.Count > 1);
+        pause.RestartFromAutosave += () =>
         {
+            // As a death's order: a damaged newest file falls to the one before, then the level's first (Task 10's review).
             _menu.CloseAll();
-            _ = LoadLevelAsync(_levelNumber, play: true, ActiveCheckpoints.Latest(_levelNumber) ?? 0);
+            RunRestoreOrder(RestoreChoice.ForDeath(SnapshotsNow(), _levelNumber, _passedOver), _levelNumber, RestoreMoment.Death);
         };
+        pause.Earlier += () => _menu.Push(EarlierPage());
         pause.Objectives += () =>
         {
             _menu.CloseAll();
@@ -1336,9 +1717,33 @@ public partial class Main : Node3D
         pause.Help += () => _menu.Push(PauseTabs(PauseTabsScreen.HelpTab));
         pause.SetItemEnabled("settings", true);
         pause.Settings += () => _menu.Push(SettingsPage(0, overPlay: true));
-        pause.QuitToMenu += () => _menu.Push(Confirm.Ask("pause.quit_title", "pause.quit_body", QuitToMainMenu));
+        pause.QuitToMenu += () => _menu.Push(Confirm.Ask("pause.quit_title", "pause.quit_body", () => QuitToMainMenu(suspend: true)));
         _menu.Show(pause);
         UpdatePlayFocus();   // the world, its sound and films freeze; the mouse is freed
+    }
+
+    /// <summary>
+    /// How long ago <paramref name="entry"/> was taken, in play time on her timeline (<see cref="SaveAge"/>: this level's saves by the world's ticks since
+    /// theirs, so the one she was just brought back to is "just now"; another level's by the slot's play seconds): "just now", "2 min ago".
+    /// </summary>
+    private string AgeText(SnapshotEntry entry)
+    {
+        double playSeconds = (_slot?.PlaySeconds ?? 0) + (_session?.PendingSeconds ?? 0);
+        var (key, count) = SaveAge.Of(SaveAge.SecondsOf(entry, _play.Level?.Data.Number ?? _levelNumber, _play.Level?.Tick ?? 0, playSeconds,
+            DateTimeOffset.UtcNow));
+        return key == SaveAge.Now ? Strings.Get(key) : Strings.Format(key, count);
+    }
+
+    /// <summary>"Earlier autosave": the rolling autosaves but the newest; the chosen one is restored.</summary>
+    private EarlierAutosaveScreen EarlierPage()
+    {
+        var screen = new EarlierAutosaveScreen(_files?.Earlier() ?? Array.Empty<SnapshotEntry>(), AgeText);
+        screen.Chosen += entry =>
+        {
+            _menu.CloseAll();
+            RunRestoreOrder(new[] { entry }, _levelNumber, RestoreMoment.Chosen);
+        };
+        return screen;
     }
 
     /// <summary>The pause screen's pages on <paramref name="tab"/>, the pages read once per data set and text encoding.</summary>
@@ -1471,16 +1876,24 @@ public partial class Main : Node3D
     /// holds the game up to its last save point), the main menu shows (with Movies or the Training Room over it when Play
     /// came from there).
     /// </summary>
-    private void QuitToMainMenu()
+    /// <param name="suspend">From the pause menu: a story game writes its suspend save first (spec §5.3).</param>
+    private void QuitToMainMenu(bool suspend = false)
     {
         // The Training Room and Movies return to their lists.
         var from = _session?.Kind;
+        if (suspend) WriteSuspend();
         _menu.CloseAll();
         StopPlay();
         UnloadLevel();
         _session?.Abandon();
         _session = null;
-        _slotStore = null;
+        SetSlot(null);
+        DropFiles();
+        _restoreTries.Clear();
+        _restoreTry = null;
+        _blackAtStart = false;
+        _nextCarry = null;
+        _nextNotice = null;
         _menuGame = false;
         _overlay.SetHelpVisible(true);
         _play.PauseMenuEnabled = _play.OffersQuit = false;
@@ -1694,8 +2107,8 @@ public partial class Main : Node3D
             case ExpectAbsentStep expected:
                 return Expect(_menu.Open && _menu.Navigator.Top?.Find(expected.ItemId) is null, $"'{expected.ItemId}' is on {MenuRunScreen()}");
             case ExpectContinueStep expected:
-                return Expect(_data is not null && Slots.ContinueSlot(_data.LevelNumbers) is { Last: { } last } slot && last.Level == expected.Level
-                              && last.SavePoint == expected.SavePoint && slot.Difficulty == expected.Difficulty, $"Continue is {MenuRunContinue()}");
+                return Expect(_data is not null && Slots.ContinueSlot(_data.LevelNumbers) is { Last: { } last } slot && last == expected.Level
+                              && slot.Difficulty == expected.Difficulty, $"Continue is {MenuRunContinue()}");
             case ExpectPlayStep expected:
             {
                 var world = _play.Level;
@@ -1725,6 +2138,16 @@ public partial class Main : Node3D
                 return Expect(_menu.Top is PauseMenu, $"the pause menu did not open ({_play.State with { Loading = _loading.Visible }})");
             case WaitStep wait:
                 return (++_menuFrames >= wait.Ticks, null);
+            case WaitAutosaveStep:
+                if (!_play.AutosavePending)
+                {
+                    _files?.Flush();
+                    return (true, null);
+                }
+                return ++_menuFrames < MenuAutosaveFrames ? (false, null) : (false, "a script's save found no safe tick");
+            case ExpectAutosavesStep expected:
+                _files?.Flush();
+                return Expect((_files?.Rolling().Count ?? 0) >= expected.Minimum, $"{_files?.Rolling().Count ?? 0} autosaves");
             case KeyStep key:
                 if (!InputMap.HasAction(key.Action)) return (false, $"no input action '{key.Action}'");
                 Input.ParseInputEvent(new InputEventAction { Action = key.Action, Pressed = true });
@@ -1747,6 +2170,68 @@ public partial class Main : Node3D
                 return Expect(!_menu.Open, $"the screen is {MenuRunScreen()}");
             case ExpectModalStep:
                 return Expect(_play.ScreenOpen, "no Play screen is up");
+            case ExpectSuspendStep expected:
+            {
+                _files?.Flush();
+                _ = Slots;   // after "restart" the slots, and their folder, are read again on first use
+                bool present = _slotFiles is { } slotFiles
+                               && new SnapshotFiles(slotFiles.SnapshotFolder(expected.Slot), _ => { }).List().Any(e => e.Kind == SnapshotKind.Suspend);
+                return Expect(present == expected.Present, $"slot {expected.Slot} {(present ? "holds" : "holds no")} suspend save");
+            }
+            case ExpectRestoredStep expected:
+            {
+                _files?.Flush();
+                var rolling = _files?.Rolling() ?? Array.Empty<SnapshotEntry>();
+                int rank = _lastRestored is { Kind: SnapshotKind.Rolling } restored ? rolling.ToList().FindIndex(e => e.Path == restored.Path) + 1 : 0;
+                if (expected.Rank == 0)
+                    return Expect(_lastRestored is { Kind: SnapshotKind.LevelStart }, _lastRestored is null ? "nothing was restored" : $"the last restore was {Path.GetFileName(_lastRestored.Path)}");
+                return Expect(rank == expected.Rank, _lastRestored is null ? "nothing was restored" : $"the last restore was {Path.GetFileName(_lastRestored.Path)}, rolling save {rank} of {rolling.Count}");
+            }
+            case DamageStep damage:
+            {
+                _files?.Flush();
+                if (FileOf(damage.Kind, damage.Number) is not { } entry) return (false, $"no such save: {DescribeFile(damage.Kind, damage.Number)}");
+                SnapshotDamages.Apply(entry.Path, damage.How);
+                GD.Print($"menu run: {Path.GetFileName(entry.Path)} damaged ({damage.How})");
+                return (true, null);
+            }
+            case DamageSlotStep damage:
+            {
+                _ = Slots;
+                if (_slotFiles is null) return (false, "no save root");
+                File.WriteAllText(_slotFiles.PathOf(damage.Slot), "{ not a slot");
+                return (true, null);
+            }
+            case ExpectEnabledStep expected:
+            {
+                var found = _menu.Navigator.Top?.Find(expected.ItemId);
+                return Expect(found is not null && found.Enabled == expected.Enabled,
+                    found is null ? $"no item '{expected.ItemId}' on {MenuRunScreen()}" : $"'{expected.ItemId}' is {(found.Enabled ? "enabled" : "disabled")} on {MenuRunScreen()}");
+            }
+            case ExpectHealthStep expected:
+            {
+                int? has = expected.Hypos ? _play.Player?.Inventory.Hypos : _play.Player?.Health;
+                return Expect(has == expected.Health, $"she has {(has?.ToString() ?? "nothing: no player")} {(expected.Hypos ? "hypos" : "health")}");
+            }
+            case ExpectFileStep expected:
+            {
+                _files?.Flush();
+                var entry = FileOf(expected.Kind, expected.Number);
+                var condition = entry is null ? (SnapshotCondition?)null : SnapshotFiles.Examine(entry.Path);
+                return Expect(condition == expected.Condition, $"{DescribeFile(expected.Kind, expected.Number)} is {(condition?.ToString() ?? "not on disk")}");
+            }
+            case ExpectLoadsStep expected:
+                return Expect(_levelLoads == expected.Loads, $"{_levelLoads} level loads");
+            case ExpectSavesStep expected:
+            {
+                _files?.Flush();
+                _ = Slots;
+                int files = _slotFiles is { } slotFiles ? new SnapshotFiles(slotFiles.SnapshotFolder(expected.Slot), _ => { }).List().Count : -1;
+                return Expect(files == expected.Files, $"slot {expected.Slot} holds {files} saves");
+            }
+            case ExpectAliveStep:
+                return Expect(_play.Player is { Alive: true } && _play.Level is { Outcome: LevelOutcome.Playing },
+                    _play.Level is not { } played ? "nothing is played" : $"she is {(_play.Player?.Alive == true ? "alive" : "dead")}, the level {played.Outcome}");
             case RestartStep:
                 if (_play.Active) return (false, "Play runs (quit to the main menu first)");
                 // As a fresh start: the slots in memory are dropped and read again from the save root.
@@ -1760,39 +2245,60 @@ public partial class Main : Node3D
         }
     }
 
+    /// <summary>The story game's K-th newest rolling autosave, level K's first, or the suspend save (the menu steps <c>damage</c> and <c>expect autosave</c>).</summary>
+    private SnapshotEntry? FileOf(SnapshotKind kind, int number)
+    {
+        var files = _files ?? (_lastSnapshotFolder is { } folder ? new SnapshotFiles(folder, _ => { }) : null);
+        var all = files?.List() ?? Array.Empty<SnapshotEntry>();
+        return kind switch
+        {
+            SnapshotKind.Rolling => all.Where(e => e.Kind == SnapshotKind.Rolling).ElementAtOrDefault(number - 1),
+            SnapshotKind.LevelStart => all.FirstOrDefault(e => e.Kind == SnapshotKind.LevelStart && Path.GetFileName(e.Path) == $"level-{number:00}.snap"),
+            _ => all.FirstOrDefault(e => e.Kind == SnapshotKind.Suspend),
+        };
+    }
+
+    private static string DescribeFile(SnapshotKind kind, int number) => kind switch
+    {
+        SnapshotKind.Rolling => $"rolling autosave {number} (newest first)",
+        SnapshotKind.LevelStart => $"level {number}'s first autosave",
+        _ => "the suspend save",
+    };
+
     /// <summary>An expectation: met, or not yet (the next frame looks again), or failed after <see cref="MenuExpectFrames"/> frames.</summary>
     private (bool Done, string? Failure) Expect(bool met, string otherwise) =>
         met ? (true, null) : ++_menuFrames < MenuExpectFrames ? (false, null) : (false, otherwise);
 
     /// <summary>
     /// <c>play FILE until saved K</c>: the playthrough (its path relative to the step file) gives the player's input from
-    /// now on, as <c>--playthrough</c> does, until the story game's slot records save point K of the level it started in;
-    /// then it stops (she is left without input; the next step pauses). Its end before that fails the step.
+    /// now on, as <c>--playthrough</c> does, until <c>save_game</c> has run K times in the level it started in (<see cref="LevelFlow.SavesMade"/>:
+    /// the slot no longer records a save point, spec §7); then it stops (she is left without input; the next step pauses). Its end before that
+    /// fails the step.
     /// </summary>
     private (bool Done, string? Failure) MenuRunPlay(PlayStep step)
     {
         if (_menuPlay is not { } watch)
         {
-            if (!_play.Active || _slotStore is null || _data is null) return (false, "no story game is played");
+            if (!_play.Active || _slot is null || _data is null) return (false, "no story game is played");
             string path = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_args.MenuInput!))!, step.PlaythroughFile);
             var run = Playthrough.Parse(File.ReadAllText(path));
             run.DataSet = _data.Edition == DataEdition.AnniversaryEdition ? "ae" : "vanilla";
             _play.Playthrough = run;
             _menuPlay = (_levelNumber, step.UntilSaved, run);
-            GD.Print($"menu run: {Path.GetFileName(path)} plays level {_levelNumber} until slot {_slotStore.Slot.Number} records save point {step.UntilSaved}");
+            GD.Print($"menu run: {Path.GetFileName(path)} plays level {_levelNumber} until save_game has run {step.UntilSaved} time(s)");
             return (false, null);
         }
-        if (_slotStore?.Slot.Last is { } last && last.Level == watch.Level && last.SavePoint == watch.SavePoint)
+        if (_play.Level is { } played && played.Data.Number == watch.Level && played.Flow.SavesMade >= watch.Saves)
         {
             _play.Playthrough = null;
             _menuPlay = null;
-            GD.Print($"menu run: slot {_slotStore.Slot.Number} recorded level {last.Level} save point {last.SavePoint} at tick {_play.Level?.Tick}");
+            GD.Print($"menu run: level {played.Data.Number} ran save_game {played.Flow.SavesMade} time(s) by tick {played.Tick}");
             return (true, null);
         }
         if (watch.Run.Finished || watch.Run.Failed)
         {
             _menuPlay = null;
-            return (false, $"the playthrough ended before save point {watch.SavePoint}: {watch.Run.Status}");
+            return (false, $"the playthrough ended before save_game ran {watch.Saves} time(s): {watch.Run.Status}");
         }
         return (false, null);
     }
@@ -1804,7 +2310,8 @@ public partial class Main : Node3D
         MainMenu => (MenuScreenId.Main, 0),
         NewGameScreen => (MenuScreenId.NewGame, 0),
         SlotScreen => (MenuScreenId.Slots, 0),
-        LoadScreen => (MenuScreenId.Load, 0),
+        EarlierAutosaveScreen => (MenuScreenId.Earlier, 0),
+        ChapterSelectScreen => (MenuScreenId.Chapter, 0),
         MoviesScreen => (MenuScreenId.Movies, 0),
         TrainingScreen => (MenuScreenId.Training, 0),
         SettingsScreen => (MenuScreenId.Settings, _menu.Navigator.Top?.Tab ?? 0),
@@ -1821,10 +2328,10 @@ public partial class Main : Node3D
 
     private string MenuRunScreen() => ScreenOf(_menu.Top) is { } shown ? MenuScreenIds.Name(shown.Id, shown.Tab) : "no menu";
 
-    /// <summary>What Continue starts: <c>slot=N level=L point=K difficulty=D</c>, or dashes when there is nothing to continue.</summary>
+    /// <summary>What Continue starts: <c>slot=N level=L difficulty=D</c>, or dashes when there is nothing to continue.</summary>
     private string MenuRunContinue() => _data is not null && Slots.ContinueSlot(_data.LevelNumbers) is { Last: { } last } slot
-        ? $"slot={slot.Number} level={last.Level} point={last.SavePoint} difficulty={SlotJson.Name(slot.Difficulty)}"
-        : "slot=- level=- point=- difficulty=-";
+        ? $"slot={slot.Number} level={last} difficulty={SlotJson.Name(slot.Difficulty)}"
+        : "slot=- level=- difficulty=-";
 
     /// <summary>Prints the menu run's line (and its failure) and quits: 0 every step passed, 10 a step failed.</summary>
     private void ReportMenuRun()
@@ -1930,6 +2437,22 @@ public partial class Main : Node3D
         if (done) PrintFrameStats();
     }
 
+    /// <summary>--restore-bench: at the asked tick the level starts again over the loaded data, timed up to the new world's first tick; quits once printed.</summary>
+    private void StepRestoreBench()
+    {
+        if (_args.RestoreBench is not { } ticks) return;
+        if (_benched)
+        {
+            if (_play.RestoreBenchClock is null) GetTree().Quit(0);
+            return;
+        }
+        if (_play.Level is not { Tick: var t } || t < ticks) return;
+        _benched = true;
+        var clock = Stopwatch.StartNew();
+        _play.RestoreBenchClock = clock;
+        StartPlay(_play.Level!.Data, 0);   // Stop() + Start() over the loaded level
+    }
+
     private void PrintFrameStats()
     {
         if (_frameStats is null || _frameStatsPrinted) return;
@@ -1959,6 +2482,7 @@ public partial class Main : Node3D
         {
             // cancelled or failed: either way it has stopped
         }
+        _files?.Flush();   // a quit while an autosave is being written
         PrintFrameStats();
     }   // a run that ends before its span has been measured
 
@@ -1973,10 +2497,12 @@ public partial class Main : Node3D
             GetTree().Quit(0);
         }
         StepFrameStats();
+        StepRestoreBench();
         // Real time, not game time: with --fixed-fps a slow load would otherwise use up the budget in a few seconds.
         double timeout = BatchTimeoutSeconds + (_args.ScriptCheck ?? 0)
                          + (_args.Playthrough is null && _args.MenuInput is null && _args.Drive is null && _args.Fights is null ? 0 : PlaythroughTimeoutSeconds)
-                         + (_args.Fights is null ? 0 : FightsTimeoutSeconds);
+                         + (_args.Fights is null ? 0 : FightsTimeoutSeconds)
+                         + (_args.Saves is null && _args.SaveEvery is null ? 0 : FightsTimeoutSeconds);   // the check's windows run twice
         if (_args.Batch && _batchClock.Elapsed.TotalSeconds > timeout)
         {
             GD.PushError($"batch run did not finish within {timeout} s");
@@ -1985,6 +2511,7 @@ public partial class Main : Node3D
         }
         // Play time of a story game: real seconds while Play runs (not paused, not loading).
         _session?.Tick(delta, _play.Active && !_play.Paused && !_loading.Visible);
+        ShowRestoreNotice();
         if (_menuScript is not null) StepMenuRun();
         if (_play.ScriptCheck is { Done: true } check && _scriptLine is null)
         {

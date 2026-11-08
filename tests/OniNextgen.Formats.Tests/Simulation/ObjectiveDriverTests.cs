@@ -46,7 +46,7 @@ public class ObjectiveDriverTests
     /// after 30 ticks. Volume <c>pit</c> (x 100…120) kills whoever enters; volume <c>exit</c> (x −100…−80) is disabled and
     /// would win, but nothing enables it.
     /// </summary>
-    private static LevelWorld World(string extra = "", params CharacterPlacement[] others)
+    internal static LevelWorld World(string extra = "", params CharacterPlacement[] others)
     {
         var hall = Volume(1, "hall", entry: "hall_in", inside: "", exit: "");
         var pit = Volume(2, "pit", corner: new Vector3(100, 0, 30), entry: "fall", inside: "", exit: "");
@@ -116,7 +116,7 @@ public class ObjectiveDriverTests
         Assert.False(world.Characters.Find(BslValue.Of("boss"), includeDead: true)!.Fighter.Alive);
     }
 
-    private static CharacterPlacement Boss() => new(2, "thug", "boss", "", new Vector3(0, 0, -200), 180, CharacterFlags.None, CharacterTeam.Syndicate)
+    internal static CharacterPlacement Boss() => new(2, "thug", "boss", "", new Vector3(0, 0, -200), 180, CharacterFlags.None, CharacterTeam.Syndicate)
     {
         Scripts = new CharacterScripts("", "boss_down", "", "", "", "", "", ""),
     };

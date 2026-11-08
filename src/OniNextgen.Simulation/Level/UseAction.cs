@@ -24,7 +24,7 @@ public readonly record struct UsePrompt(UseKind Kind, string MessageKey)
 /// for a ready console, a neutral and a door she can open; none while <c>ui_suppress_prompt</c> is set, while she uses
 /// a console or talks, or when she is dead.
 /// </summary>
-public sealed class UseAction : ILevelSystem
+public sealed partial class UseAction : ILevelSystem
 {
     private readonly LevelWorld _world;
     private bool _held;

@@ -1,0 +1,25 @@
+# Quitting writes a suspend save, and Continue restores it and deletes it (spec §5.3): our own step file for
+# scripts/menu-check.sh. The second quit writes a new one, so Continue finds a suspend save again. "wait autosave": level 1's
+# save point 2 is inside its swing cutscene, where no suspend save is written; the quit waits for the safe tick after it.
+choose new_game
+choose slot0
+choose normal
+play ../playthroughs/level1.txt until saved 1
+wait autosave
+pause
+choose quit
+choose yes
+expect suspend 1 yes
+restart
+expect focus continue
+choose continue
+expect playing
+expect suspend 1 no
+pause
+choose quit
+choose yes
+expect suspend 1 yes
+restart
+choose continue
+expect playing
+expect suspend 1 no

@@ -13,7 +13,7 @@ expect cutscene
 key info
 wait 5
 expect nomenu
-play ../playthroughs/level1.txt until saved 2
+play ../playthroughs/level1.txt until saved 1
 key info                               # a film runs when the save point is reached: still shut
 wait 5
 expect nomenu
@@ -62,8 +62,7 @@ expect screen pause
 choose resume
 expect playing
 console lose
-wait 240
-expect modal
+wait 10                                # a story game's death is a fade, no screen (spec §6): the level is lost, and F1 stays shut
 key info
 wait 5
 expect nomenu

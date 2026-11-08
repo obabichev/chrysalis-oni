@@ -14,7 +14,7 @@ public class SavePointRealDataTests(ITestOutputHelper output)
     {
         var floor = BoxCollisionWorld.Flat(level.Player!.Placement.Position.Y);
         var world = new LevelWorld(level, floor, floor,
-            new LevelWorldOptions { SavePoint = savePoint, Checkpoints = store ?? new MemoryCheckpointStore() });
+            new LevelWorldOptions { SavePoint = savePoint, ScriptSavePoints = true, Checkpoints = store ?? new MemoryCheckpointStore() });
         var log = new List<string>();
         world.DebugPrinted += line => log.Add($"{line} {world.Tick}");
         world.Start();

@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-> **Status: plan.** The code of Tasks 1–4 and the slice was compiled and run against `main` at `ed09dba` in a throw-away copy (2,244 tests passed; the only 7 failures were tests that read `game/` assets the copy left out), and so was the real-data measure on both data sets. The worked examples of Tasks 5–8 were compiled there, and `CarryRecord`, `SnapshotFiles`, `AutosaveRules` and their tests in Tasks 10 and 11 were compiled and run. `scripts/saves-check.sh` passed `bash -n` only. The rest of Tasks 9–13 was checked against the code by reading, not by building. Nothing in the repository was changed. An implementer who has to change an interface or a ruling edits this plan in place and records it under the ruling as "Amended in Task N" or "Measured in Task N".
+> **Status: plan, with the pre-flight scan's rulings applied. `main` is `1ab1438`, and the branch starts there.** As this text now has them, the code of Tasks 1–4 and the slice, `CarryRecord`, `SnapshotFiles`, `ChapterList`, `AutosaveRules`, `RestoreChoice`, the two new menu steps and their tests were compiled and run against `1ab1438` in a throw-away copy (2,307 tests passed; the only 4 failures were tests that read files the copy left out), and so was the slice's real-data test on both data sets. The bodies Task 11 gives as comments passed by being empty there. The worked examples of Tasks 5–8 were compiled at `ed09dba`; of their new code, the generator's and texture clock's lines, `PathFollower.Item`, `Firing`, `GameSounds`' cue methods and `Resync`, and Task 9's errand code were compiled at `1ab1438`. `scripts/saves-check.sh` passed `bash -n` and ran with a stand-in for Godot. The rest of Tasks 9–13 was checked against the code by reading, not by building. Nothing in the repository was changed but this plan. An implementer who has to change an interface or a ruling edits this plan in place and records it under the ruling as "Amended in Task N" or "Measured in Task N".
 
 **Goal:** Full snapshots of a level, saved at script save points, after fights won, at each level's start and on quit, restored exactly, with dying bringing her back after a short fade; the original save points are removed once the user has played it and said it works.
 
@@ -19,7 +19,7 @@ None of these changes the design. Each is what the plan does where the spec's wo
 1. **`v.Int(ref _ticks)` (§4.1) cannot compile for properties.** 379 of the 969 fields of state owners are settable auto-properties (`Fighter.Health`, `Particle.Position`…), and C# has no `ref` to a property. Turning them into fields would churn every owner, including the in-flight files. **The plan's API returns the value:** `Health = v.Int(Health);`, for fields and properties alike. The guard fails `v.Int(Health);` without the assignment, which is the one new way to get it wrong.
 2. **The method name `State` (§4.1) collides** with a member named `State` on five owners: `CharacterController`, `AiBrain`, `ScriptedBrain`, `NavMover`, `ScriptTask`. **The plan names it `VisitState`.**
 3. **`IStateVisitor` cannot be one interface.** `OniNextgen.Scripting` references nothing of ours, so `ScriptEngine` cannot see `Fighter`. **The plan splits it:** `IScriptStateVisitor` (values) in Scripting, `IStateVisitor : IScriptStateVisitor` (adds references) in Simulation.
-4. **"Eight construction sites" (§3, §11) is eleven, and the methods are five, not three.** On `main`: `ParticleWorld`, `CharacterController`, `SparringBrain`, `MeleeBrain`, `AiBrain`, `ScriptedBrain` ×3, `GunBrain` ×2, `Turrets`. `ImpactStorm`'s `new(4242)` is a stress tool in the host and stays. Only the `new` sites change: fields stay typed `Random`, so no signature or test moves. The sequence test covers `Next()`, `Next(max)`, `Next(min,max)`, `NextDouble`, `NextSingle`.
+4. **"Eight construction sites" (§3, §11) is twelve, and the methods are five, not three.** On `main`: `ParticleWorld`, `CharacterController`, `SparringBrain`, `MeleeBrain`, `AiBrain`, `ScriptedBrain` ×3, `GunBrain` ×2, `Turrets`, `GameSounds` (`_shoutRolls`, written `new(ShoutSeed)`). `ImpactStorm`'s `new(4242)` is a stress tool in the host and stays. Only the `new` sites change: fields stay typed `Random`, so no signature or test moves. The sequence test covers `Next()`, `Next(max)`, `Next(min,max)`, `NextDouble`, `NextSingle`.
 5. **"`Fighter.Driver` is the one closure needing a rewire" (§4.2) is short by a few.** Also wired at run time: each `PathFollower`'s `Unstuck`, `PathSkipped`, `WallRun` (job, errand and lead followers, the player's errand), each `NavMover.WallRun`, and `Fighter.Spared` on the player. Task 9 relinks all of them, and an unknown driver refuses to save, so a sixth kind added later fails loudly.
 6. **"`StateHash` stays as it is" (§4.1) needs one small exception.** `NavSystem.Hash`, `NeutralTalk.Hash` and `TextState.Hash` enumerate dictionaries in insertion order, which a restore cannot reproduce. Task 3 sorts those loops. What is hashed stays the same; a hash's value may change once, no test pins a value, and no behaviour depends on it.
 7. **The size estimate is low, by more than half.** Reflection over a build of `main` finds **83 owners with 969 fields (27 more are delegates) and 34 immutable value records with 191 fields**, against "about 45 owners and about 600 kinds". The audit missed, among others, `HitTest._done`, `Fighter._spheres` and `CombatWorld._itemEvents`. Tasks 1–4 and the slice alone came to about 3,100 lines including tests, where the audit's table has 920. **Honest total: about 8,000 lines including tests** (spec: 3,500), still 13 tasks and a slice. Most of the growth is tests and the mechanical owners. The approach is not in doubt: the slice's twin runs passed at the first full try.
@@ -30,6 +30,8 @@ None of these changes the design. Each is what the plan does where the spec's wo
 12. **Measured while planning, for §3 and §6.** On a flat floor after 300 ticks with every placement spawned, AE and vanilla: 421–843 live particles (the audit's guess was 500), capture 3–30 ms and 66–134 KB with only the slice's owners saved, `new LevelWorld` plus reading it back under 40 ms, `LevelData` load 0.5–0.7 s. So the simulation will not be what threatens the 3 s target; the unmeasured part is rebuilding the scene, which the slice measures. These numbers cover a third of the fields and no real collision: treat them as a floor. The first capture was the 30 ms one: Task 11 builds the animation table at level start.
 13. **`save_point` in play (§7).** 6 `main`s and 9 other functions in the AE scripts read it, and those 9 are named `level_start`, `start` or `func_start`. So reading 0 in play looks safe, as §7 says; Task 13's `levels-check` run proves it for the harness, the user's play for the story.
 14. **The script's own "autosave" message stays until the user judges it.** `save_game K autosave` still shows the data's `autosave` line and plays its sound, beside the new "saving" mark (§5). Removing it is one line. The user decides at the gate.
+15. **The carry record has no "keys" or "weapons" (§4.4 lists both).** `Checkpoint.cs` says our characters carry no keys, and she holds one weapon, so `CarryRecord` has `Weapon` and `Magazine` and no list. The omission is right.
+16. **Tasks 5–8 run in order, not in parallel (§11).** §11's "can run in parallel" is an allowance, so this breaks nothing there: each of these tasks needs another's state for its tests, so they run as Task 5, Task 6, Task 8, Task 7.
 
 ## Global Constraints
 
@@ -51,10 +53,11 @@ None of these changes the design. Each is what the plan does where the spec's wo
 - Layering: `OniNextgen.Formats` and `OniNextgen.Scripting` reference nothing of ours; `OniNextgen.Simulation` references both, never Godot; `game/` references all three. `game/` has `ImplicitUsings` off and explicit `using`s. `game/src/Saves/**` and `game/src/Menus/Model/**` stay free of Godot types: the tests compile them.
 - `TreatWarningsAsErrors` is on outside `game/`. The simulation is deterministic at 60 Hz: no wall clock, no unseeded `Random`.
 - **Behaviour must not change.** `SimRandom` draws what `Random` draws (spec §4.3); no `VisitState` is called during a normal tick; the fight sweep's budgets in `scripts/fights/expected.txt` and the levels in `scripts/levels/expected.txt` stay as they are. If they move, the port or a canonical dictionary is wrong: find out why, do not edit the budget.
-- Automated runs never capture the mouse. Screenshots only through `--screenshot`, into `~/dev/oni-legal-data/screenshots/saves/`. Any non-batch game run passes `--settings="$SCRATCH/settings.cfg" --save-root="$SCRATCH/saves"`; the user's `~/Library/Application Support/Godot/app_userdata/oni-nextgen` stays untouched.
-- Leave other agents' processes alone; kill only what you started. Run check scripts one at a time. **Windowed FPS and frame-cost numbers taken with `uptime` load above 10 prove nothing:** say they are deferred in your report instead of passing or failing them.
+- Every game run uses --headless. Never open a game window: if a step needs a window (a screenshot), skip it, say it is unverified, and give the exact command in your report.
+- Automated runs never capture the mouse. Any non-batch game run passes `--settings="$SCRATCH/settings.cfg" --save-root="$SCRATCH/saves"`; the user's `~/Library/Application Support/Godot/app_userdata/oni-nextgen` stays untouched.
+- Leave other agents' processes alone; kill only what you started. Run check scripts one at a time. **Windowed FPS and frame-cost numbers need a window, so workers never take them:** report them as unverified, with the command, instead of passing or failing them.
 - After every task that touches `game/` or Simulation, rebuild the game: `dotnet build game/OniNextgen.Game.csproj` (0 errors), so the user only runs `godot-mono`.
-- Files in flight on other branches (`Fighter.cs`, `ScriptedBrain.cs`, `Particle.cs`, `CharacterLifecycle.cs`) are referred to by symbol, never by line. State goes in partial-class files under `src/OniNextgen.Simulation/Saves/`; those four classes get only the word `partial` in their own files.
+- Code on `main` is referred to by symbol, never by line. State goes in partial-class files under `src/OniNextgen.Simulation/Saves/`; an owner's own file gets the word `partial` and nothing else, unless the task's text names another edit there.
 - Where the original and the modern convention differ, the spec has already chosen; report anything new as an option with a recommendation rather than deciding it.
 
 ## Review Focus
@@ -62,7 +65,7 @@ None of these changes the design. Each is what the plan does where the spec's wo
 Five input classes the spec implies but no rule of it states, most likely first. Each is pinned by a test in the owning task.
 
 1. **A bad moment to be restored into.** She dies again at once after each restore; she has only a low-health or about-to-die autosave; she dies before any autosave exists; the suspend save put her mid-fight and she dies. Expected: never a loop she cannot leave: dying goes to the newest autosave, the two earlier ones stay reachable from the pause menu, a suspend save is never a retry point, and with no autosave the level restarts. Task 11: `Dying_after_a_suspend_goes_to_the_last_autosave_not_the_suspend`, `Dying_with_no_autosave_restarts_the_level`, `Rolling_autosaves_keep_the_last_three_so_a_bad_one_can_be_left`.
-2. **The disk says no.** Full disk, read-only folder, a file locked by an antivirus, a truncated or flipped-bit file, a save folder deleted mid-session. Expected: play goes on with a warning in the log, older autosaves survive, a damaged file is shown as damaged and kept on disk, the next good one is offered. Task 10: `A_failed_write_keeps_the_older_autosaves_and_does_not_throw`, `A_damaged_autosave_is_passed_over_and_kept_on_disk`, `A_missing_folder_is_no_autosaves`.
+2. **The disk says no.** Full disk, read-only folder, a file locked by an antivirus, a truncated or flipped-bit file, a save folder deleted mid-session. Expected: play goes on with a warning in the log, older autosaves survive, a damaged file is shown as damaged and kept on disk, the next good one is offered. Task 10: `A_failed_write_keeps_the_older_autosaves_and_does_not_throw`, `A_damaged_autosave_stays_listed_and_on_disk`, `A_missing_folder_is_no_autosaves`. Task 11: `A_damaged_autosave_is_passed_over_and_kept_on_disk`.
 3. **The game stops mid-save.** The window is closed or the machine dies while the writer thread runs, or a crash happens between the snapshot and its carry record. Expected: the previous autosaves are intact, leftover temporaries are removed at the next start, a snapshot without its carry record still lists, and quitting waits for the writer. Task 10: `Temporaries_of_an_interrupted_write_are_removed`, `Quitting_waits_for_a_write_in_progress`, `A_snapshot_without_a_carry_record_still_lists`.
 4. **The level ends on the save's tick.** `win` or `lose` on the tick a save is due; a due save still waiting when the level ends; a script save during a cutscene that leads straight to `win`. Expected: no save of a world that has ended; the next level's start save happens as usual; a restore never lands on an ended world. Task 11: `A_save_due_when_the_level_ends_is_dropped`, `A_due_save_waits_for_a_safe_tick_and_two_dues_make_one_save`.
 5. **Things that changed since the save.** The AutoReload setting, the language, the input bindings, a new data folder, a level the data set does not have. Expected: settings are today's, not the save's; a snapshot of other data takes the "older version" path instead of misreading; a level missing from the data set is greyed out as today. The slice: `A_setting_changed_since_the_save_wins_after_the_restore`; Task 3: `Data_of_another_shape_is_refused_as_an_older_version`; Task 10: `A_level_the_data_set_lacks_is_not_offered`.
@@ -130,7 +133,7 @@ A saved reference can name someone who has left the world: `Particle.Struck`, `P
   |---|---|---|
   | `Fighter` | `Id`, setup, max health, `Team`, `Health`, `Position`, `Facing` | Team and aliveness checks, positions in events |
   | `WorldItem` | `Id`, `PowerUp`, `Position`; `Gone` is true; no weapon | The pickup and gun-search checks ask `Gone` |
-  | `Particle` | `Id`, class, `Position`, `Offset`, `Attractor`; `Alive` is false | `ParticleActions` reads `p.Parent?.Attractor`; emitter links read `Alive` and `Position + Offset` |
+  | `Particle` | `Id`, class, `Position`, `Offset`, `Attractor`, `DiedTick`; `Alive` is false | `ParticleActions` reads `p.Parent?.Attractor`; emitter links read `Alive` and `Position + Offset`; `ParticleWorld.Held` (R-BeamHold) reads `DiedTick` of a dead end reached through `Link`, `BrokenLink` or `EmittedLink`, so a held beam keeps its end after a load |
   | `ScriptCharacter` | The same row as a living one, its fighter a ghost | `NeutralTalk._memory` keys, `AiSystem._scripts` |
 
 - **Where it stays:** in the rows and every reference, never in a list of the world.
@@ -157,7 +160,7 @@ Delegates are never compared or guarded: Task 9's rewire tests cover them. Addin
 
 ### The field guard
 
-`FieldGuardTests.Every_field_of_every_state_owner_is_saved_or_listed` walks every type reachable from `LevelWorld` by instance fields (and every implementation of an interface it meets), reads the IL of each owner's `VisitState` and everything it calls within that type, and prints one line per problem. The exact words, pinned by `A_sample_owner_gets_every_kind_of_message`:
+`FieldGuardTests.Every_field_of_every_state_owner_is_saved_or_listed` walks every type reachable from `LevelWorld` by instance fields (and every implementation of an interface it meets), reads the IL of each owner's `VisitState` and everything it calls within that type, and prints one line per problem. The exact words, pinned by `A_sample_owner_gets_its_three_kinds_of_message`:
 
 ```text
 State field guard: 3 problem(s). See the plan's "Field guard" section.
@@ -166,14 +169,14 @@ State field guard: 3 problem(s). See the plan's "Field guard" section.
   UNORDERED Consoles._uses (Dictionary<Fighter,ConsoleUse>): its enumeration order depends on its history. Make it a SortedDictionary or SortedSet, or if the code only looks things up and removes, add it to StateManifest.LookupOnly with a reason.
 ```
 
-Two more kinds exist. A type the walk newly reaches, and a dead entry:
+Two more kinds exist, pinned by `An_owner_without_a_VisitState_is_reported` and `A_manifest_line_naming_nothing_is_stale`. A type the walk newly reaches, and a dead entry:
 
 ```text
   NO STATE AiAlert: 6 field(s) and no way to save them. Give it `void VisitState(IStateVisitor v)`, a codec in StateManifest.Values, a StateManifest.InlinedIn line, or StateManifest.Static.
   STALE Fighter._gone: StateManifest.Ignored names a field that does not exist. Remove the line.
 ```
 
-**How a worker uses it:** remove your owner from `PendingTypes`, run the test, and work down the lines until it is green. A readonly or get-only field passes if it is read (it is mutated in place or passed to a constructor), so whether it comes back right is the deep compare's job, not the guard's.
+**How a worker uses it:** remove your owner from `PendingTypes`, run the test, and work down the lines until it is green. A readonly or get-only field passes if it is read (it is mutated in place or passed to a constructor), so whether it comes back right is the deep compare's job, not the guard's. **A codec in `StateManifest.Values` must read every field of its record:** its `new X(...)` runs the constructor, whose writes do not count, so an optional parameter the codec leaves out prints `UNSAVED` (pinned by `A_value_codec_must_read_every_field`).
 
 ### File format
 
@@ -230,16 +233,39 @@ Writes are atomic as today (temporary file, then a move). Files are written snap
 | `PlayMode.RestoreTargetSeconds` | `3.0` | `game/src/PlayMode.cs` (slice, reported by the bench) |
 | `PlayMode.RestoreSettleTicks` | `2` | `game/src/PlayMode.cs` (10) |
 
+### Tasks 5–8: how the mechanical work goes
+
+**Order: Task 5, Task 6, Task 8, Task 7. One branch, one task at a time, never in parallel.** Spec §11's "can run in parallel" is an allowance. Each of these needs another's state for its tests: Task 5's three armed tests need Task 6's particles, and are written in Task 5 and pass at the end of Task 6. Task 8's turret shots need Task 6. Task 7's gunfight and gun claims need Tasks 5 and 6, and its alarm run needs Task 8's consoles. Task 8's `A_neutral_conversation_goes_on_from_its_line` may need Task 7's brains, so it is written in Task 8 and finishes in Task 7. Do not skip or weaken a test to reach a green your task cannot reach alone; the task's text names the only ones allowed to stay red.
+
+**Files.** Each task creates its own state file, edits its own `StateManifest.X.cs`, fills only its own hooks, and removes its own `Pending(...)` lines from `StateManifest.Lists.cs`. The owner of a type writes its codec (the tables say who): a codec from an earlier task is there. If you need one from a later task, ask the controller; do not write a second one.
+
+**The loop every owner goes through:**
+
+1. Add `partial` to the class, in its own file (all of them, nested types too when you add a `VisitState` to them).
+2. Write `VisitState` in your state file, walking the class's fields top to bottom, one line each, following the five rules.
+3. Remove the owner from `PendingTypes` in your manifest file.
+4. Run `unit --filter "FullyQualifiedName~FieldGuardTests"` and work down the lines. New types the walk now reaches print as `NO STATE`: the task's table says what each is.
+5. Add a twin-run test that makes the owner's state live (each task names them), and run it. A deep-compare path tells you what you got wrong. The compare skips pending owners and fields silently, so a difference in one shows only as a parted hash, with no path.
+
+**Done when:** the task's owners are gone from `PendingTypes` and `PendingFields`, the guard is green, the task's tests pass. **The guard is what proves a field list complete, so do not count fields by hand.** Reading the class is still your job for one thing the guard cannot see: a field that is read and assigned but through the wrong method, such as an int cast through a float.
+
+**A test written as `[Fact] public void Name() { /* … */ }` in this plan is a test to write, not a stub to leave:** the name says what it pins and the comment how to bring it about, from the existing tests it names. Empty bodies fail review.
+
+**Twin scenes available:** `AiFights.Brawler` (a forced melee guard), `AiFights.Gunman` (an armed one), `AiFights.Jab`, `NavWorlds`, `AiWorlds.TwoRoomsWithDoor`, `LevelWorlds.Data` with `objects:`, `DoorTests.Door`, `WeaponClasses.Library()`. A test builds a second, unstarted world over the same `world.Data` with a fresh `BoxCollisionWorld`, and passes that as `fresh` to `TwinRun.Check`. **`AiFights.Gunman` arms a weapon the data's armory lacks,** so `v.WeaponClass` would refuse it: Task 5 adds an `armory:` parameter to `AiFights.Brawler` and `Gunman` and passes the library's armory.
+
 ## Rulings
 
 Decided here so the tasks agree. Each is cheap to reverse.
 
+- **Tasks 5–8 run as Task 5, Task 6, Task 8, Task 7, on one branch, never in parallel.** See "Tasks 5–8: how the mechanical work goes".
 - **Sections, not a single stream, in the file.** A Godot check has no deep compare, so `LevelWorld.SectionHashes()` tells it which system parted. Cost if wrong: none; the bytes are the same either way.
 - **`ScriptedBrain`s are rebuilt by the level's own `BrainFactory`, then overwritten.** Its constructor draws from its generators and starts a job; the load overwrites both. It may report a missing path to the log again: harmless. Cost if wrong: a constructor split.
 - **Only story brains can be saved.** `SparringBrain` as a top-level brain, `GunBrain` and `MeleeBrain` exist only in the Training Room and developer tools, where nothing is saved. `StateTables.BrainKind` refuses them. A `SparringBrain` inside a `ScriptedBrain` (`_fight`) is saved by its owner.
 - **Message text is saved as resolved (`ShownText.Text`, `Spans`).** Language lives in the data's `GameText`, not in our string table, so nothing changes between a save and its load on one install. The audit's "re-resolve" is not needed. Cost if wrong: a message in the old language for a few seconds.
 - **The harness's references become ids (Task 12)** rather than a rebind pass over objects: `ObjectiveDriver`'s and `FightSweep`'s `Fighter`, `WorldItem`, `ConsoleState` and `TriggerVolumeState` keys are the ids they already have.
 - **Restore time.** Death and "Restart from last autosave" within one level reuse the loaded `LevelData` and `BuiltLevel`; Continue and Chapter Select load the level first. Only the first is held to `RestoreTargetSeconds`; the other already shows a loading screen.
+  - **Measured in the slice** (fix round 1; load 5-7, indicative). Simulation half, level 8, slice owners only (particles, weapons, AI and systems pending): capture 6-7 ms, restore total 30-32 ms, 135 KB. Scene half, `--restore-bench`, headless: `Stop()`, `Start()`, every placed character spawned, every piece given to the Godot collision and the built level, the clock stopped after the new world's first tick and its first `SyncViews`. Level 8: `scene_ms` 223 (AE), 208 (vanilla), with 139 views, 38 classes prepared (`CharacterBuilder.Prepare`), 197 pieces. Level 12: 111 and 93 ms (58 views, 25 classes, 10 pieces); level 1: 124 and 125 ms (58 views, 19 classes, 134 pieces). **What the number means:** it is a floor for the scene's CPU work only. Still excluded: GPU uploads (textures, meshes, materials, shader compiles on first draw, which headless never does), the first rendered frame, the snapshot's file read, the parts of the simulation still pending, and the sound and HUD rebuilds. Sum on level 8 so far is about 0.25 s, but no verdict against `RestoreTargetSeconds` (3.0) is given: the missing GPU cost is the part most likely to be large, and only the windowed run (command in the Task 0 report) can show it.
+  - **Amended in the slice:** `Fighter._healthAtShoot` (new on main since the brief) joins `Fighter.VisitState`. `ManifestScope.Cleared()` lets the three sample-world guard tests run on an empty manifest, since the real lists are now full.
 
 ## Spec coverage
 
@@ -286,7 +312,7 @@ src/OniNextgen.Simulation/Saves/
 tests/OniNextgen.Formats.Tests/Saves/State/
   IlScan.cs, StateGraph.cs, FieldGuard.cs, DeepCompare.cs, StateManifest.cs   (2)
   StateManifest.Lists.cs            (slice) the core lines
-  StateManifest.Fighters.cs, .Particles.cs, .Ai.cs, .Systems.cs   (slice; 5, 6, 7, 8 edit one each)
+  StateManifest.Fighters.cs, .Particles.cs, .Ai.cs, .Systems.cs   (slice; 5, 6, 8, 7 edit one each)
   DeepCompareTests.cs, FieldGuardTests.cs    (2)
   StateVisitTests.cs, SnapshotTests.cs       (3)
   ScriptStateVisitors.cs            (4)
@@ -301,18 +327,19 @@ tests/OniNextgen.Formats.Tests/
   Saves/AutosaveTests.cs            (11)
 game/src/
   Saves/SnapshotFiles.cs, Saves/CarryRecord.cs           (10)
+  Saves/RestoreChoice.cs            (11) what is tried, in which order
   Menus/ChapterSelectScreen.cs, Menus/EarlierAutosaveScreen.cs   (10)
   PlayMode.cs, PlayCamera.cs, LevelObjectsView.cs, SoundPlayer.cs, Main.cs, HudLayer.cs, ViewerArgs.cs   (slice, 10, 11, 12)
   Menus/MainMenu.cs, Menus/PauseMenu.cs, Menus/Model/MenuScreenIds.cs   (10)
 game/text/strings.tsv               (10, 11, 13) English and Russian
 scripts/saves-check.sh, scripts/saves/expected.txt       (12)
-scripts/menu-runs/autosave-death.txt, suspend-continue.txt, chapter-select.txt   (10, 11)
+scripts/menu-runs/chapter-select.txt   (10, 11); autosave-death.txt, suspend-continue.txt   (11)
 docs/formats/saves.md               (12) the format, the rules, measured numbers
 ```
 
 ## Which checks each task runs
 
-Workers run only what their change touches. The full round runs at the slice, before the gate, and after removal.
+The rows are in the order the tasks run. Workers run only what their change touches. The full round runs at the slice, before the gate, and after removal.
 
 | Task | `dotnet test` | Scripts |
 |---|---|---|
@@ -322,13 +349,13 @@ Workers run only what their change touches. The full round runs at the slice, be
 | 4 | Scripting, all | `script-check` |
 | **Slice** | All, real data | **Full round** |
 | 5 | State, fighter, combat | `walk`, `duel`, `range` |
-| 6 | State, particle | `range` |
-| 7 | State, AI | `ai-check` |
+| 6 | State, particle, fighter | `range` |
 | 8 | State, level systems | `script-check` |
+| 7 | State, AI, level systems | `ai-check` |
 | 9 | All, real data | `levels-check` levels 1, 2 |
 | 10 | All | `menu-check` |
 | 11 | All | `menu-check` |
-| 12 | All | `saves-check` narrowed |
+| 12 | All | `saves-check` narrowed, then in full (its Step 6) |
 | **Before the gate** | All, real data | **Full round**, with `saves-check` in full |
 | 13 | All | `menu-check`, `script-check` |
 | **After removal** | All, real data | **Full round** |
@@ -354,14 +381,14 @@ All must exit 0. The fight sweep's budgets and `scripts/levels/expected.txt` mus
 
 ---
 
-### Task 1: `SimRandom`, its sequence test, the eleven sites
+### Task 1: `SimRandom`, its sequence test, the twelve sites
 
 A seeded `Random` whose state can be read, proven equal to `System.Random` **before any site changes**.
 
 **Files:**
 - Create: `src/OniNextgen.Simulation/Saves/SimRandom.cs`
 - Test (create): `tests/OniNextgen.Formats.Tests/Simulation/SimRandomTests.cs`
-- Modify (`new Random(` becomes `new SimRandom(`, nothing else): `src/OniNextgen.Simulation/ParticleWorld.cs` (ctor), `CharacterController.cs` (ctor), `SparringBrain.cs` (ctor), `Ai/Combat/MeleeBrain.cs` (ctor), `Ai/AiBrain.cs` (ctor), `Level/ScriptedBrain.cs` (ctor, three: `Melee`, `_gunRandom`, `Boss`), `Ai/Combat/GunBrain.cs` (ctor, two), `Level/Turrets.cs` (`TurretState` ctor)
+- Modify (the `new` becomes `new SimRandom(`, nothing else): `src/OniNextgen.Simulation/ParticleWorld.cs` (ctor), `CharacterController.cs` (ctor), `SparringBrain.cs` (ctor), `Ai/Combat/MeleeBrain.cs` (ctor), `Ai/AiBrain.cs` (ctor), `Level/ScriptedBrain.cs` (ctor, three: `Melee`, `_gunRandom`, `Boss`), `Ai/Combat/GunBrain.cs` (ctor, two), `Level/Turrets.cs` (`TurretState` ctor), `Sound/GameSounds.cs` (the field `_shoutRolls`, written `new(ShoutSeed)`)
 
 **Interfaces:**
 - Consumes: nothing.
@@ -608,7 +635,7 @@ public sealed class SimRandom : Random
 Run: `unit --filter "FullyQualifiedName~SimRandomTests"`
 Expected: 80 passed. **Stop here if any fails. No site changes until this is green.**
 
-- [ ] **Step 6: Swap the eleven sites**
+- [ ] **Step 6: Swap the twelve sites**
 
 ```bash
 sed -i '' 's/new Random(settings\.ParticleSeed)/new SimRandom(settings.ParticleSeed)/' src/OniNextgen.Simulation/ParticleWorld.cs
@@ -618,9 +645,10 @@ sed -i '' 's/new Random(profile\.Seed)/new SimRandom(profile.Seed)/' src/OniNext
 sed -i '' 's/new Random(Ai\.Random\.Next())/new SimRandom(Ai.Random.Next())/; s/new Random(Ai\.Profile\.Seed/new SimRandom(Ai.Profile.Seed/g' src/OniNextgen.Simulation/Level/ScriptedBrain.cs
 sed -i '' 's/new Random(seed)/new SimRandom(seed)/; s/new Random(unchecked(seed/new SimRandom(unchecked(seed/' src/OniNextgen.Simulation/Ai/Combat/GunBrain.cs
 sed -i '' 's/new Random((int)turret\.Object\.ObjectId)/new SimRandom((int)turret.Object.ObjectId)/' src/OniNextgen.Simulation/Level/Turrets.cs
-grep -rn "new Random(" src/ game/src/ | grep -v "SoundPlayer\|///"
+sed -i '' 's/private readonly Random _shoutRolls = new(ShoutSeed);/private readonly Random _shoutRolls = new SimRandom(ShoutSeed);/' src/OniNextgen.Simulation/Sound/GameSounds.cs
+grep -rnE "new Random\(|Random +[A-Za-z_]+ *= *new\(" src/ game/src/ | grep -v "SoundPlayer\|ImpactStorm\|///"
 ```
-Expected of the `grep`: no line. (`ImpactStorm`'s `new(4242)` and `SoundPlayer`'s are the host's and stay.)
+Expected of the `grep`: no line. The pattern sees a target-typed `new(` as well, which a plain `new Random(` misses. (`ImpactStorm`'s `new(4242)` and `SoundPlayer`'s are the host's and stay.)
 
 - [ ] **Step 7: Verify nothing moved**
 
@@ -642,7 +670,7 @@ Expected: tests pass; both checks exit 0; **`levels: same` and `fights: same`**:
 git add src/OniNextgen.Simulation/Saves/SimRandom.cs tests/OniNextgen.Formats.Tests/Simulation/SimRandomTests.cs \
   src/OniNextgen.Simulation/ParticleWorld.cs src/OniNextgen.Simulation/CharacterController.cs src/OniNextgen.Simulation/SparringBrain.cs \
   src/OniNextgen.Simulation/Ai/Combat/MeleeBrain.cs src/OniNextgen.Simulation/Ai/AiBrain.cs src/OniNextgen.Simulation/Level/ScriptedBrain.cs \
-  src/OniNextgen.Simulation/Ai/Combat/GunBrain.cs src/OniNextgen.Simulation/Level/Turrets.cs
+  src/OniNextgen.Simulation/Ai/Combat/GunBrain.cs src/OniNextgen.Simulation/Level/Turrets.cs src/OniNextgen.Simulation/Sound/GameSounds.cs
 git commit -m "SimRandom: a seeded Random whose state can be saved, drawing what System.Random draws" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
@@ -658,7 +686,7 @@ The oracles, before anything they judge exists. The guard starts with `LevelWorl
 - Consumes: `LevelWorld`, `ScriptEngine` as roots (`InternalsVisibleTo` already lets the tests see internals of Simulation and Scripting).
 - Produces, all `internal`, namespace `OniNextgen.Formats.Tests.Saves.State`:
   - `DeepCompare.Diff(object a, object b, IEnumerable<object>? ghostsOfA = null, int limit = 20)` returns `IReadOnlyList<string>` of `path: a != b`.
-  - `FieldGuard.Problems()`, `FieldGuard.ProblemsOf(Type)`, `FieldGuard.Report(problems)`.
+  - `FieldGuard.Problems()`, `FieldGuard.ProblemsOf(Type, codec)`, `FieldGuard.StaleLines(list, keys, known)`, `FieldGuard.Report(problems)`.
   - `StateManifest`: `Static`, `StaticKeys`, `Ignored`, `SavedElsewhere`, `PendingTypes`, `PendingFields`, `Values`, `InlinedIn`, `LookupOnly`, `CopiedByValue`, `GhostFields` (see "What the deep compare ignores").
   - `StateGraph.Owners()`, `StateGraph.FieldsOf(Type)`, `StateGraph.Key(FieldInfo)`.
   - **The convention the guard looks for:** a method named `VisitState`, whatever its parameters.
@@ -809,9 +837,16 @@ public class FieldGuardTests
         public int Lost => _lost;
     }
 
+    private readonly record struct SampleValue(int Kept, int Dropped = 0);
+
+    private static class SampleCodecs
+    {
+        public static SampleValue Codec(Pretend v, SampleValue s) => new(v.Int(s.Kept));
+    }
+
     /// <summary>The guard's words are what a worker reads: they are pinned here and quoted in the plan.</summary>
     [Fact]
-    public void A_sample_owner_gets_every_kind_of_message()
+    public void A_sample_owner_gets_its_three_kinds_of_message()
     {
         var problems = FieldGuard.ProblemsOf(typeof(Sample));
         string name = $"{nameof(FieldGuardTests)}.{nameof(Sample)}";
@@ -831,6 +866,22 @@ public class FieldGuardTests
     private sealed class Pretend2
     {
         public int Field;
+    }
+
+    /// <summary>Spec §8.2: <c>new SampleValue(...)</c> writes every field through the constructor, so only a read shows the codec saved it.</summary>
+    [Fact]
+    public void A_value_codec_must_read_every_field()
+    {
+        string name = $"{nameof(FieldGuardTests)}.{nameof(SampleValue)}";
+        var problems = FieldGuard.ProblemsOf(typeof(SampleValue), (typeof(SampleCodecs), nameof(SampleCodecs.Codec)));
+        Assert.StartsWith($"UNSAVED {name}.Dropped (Int32): the codec {nameof(SampleCodecs)}.{nameof(SampleCodecs.Codec)} never reads it", Assert.Single(problems));
+    }
+
+    [Fact]
+    public void A_manifest_line_naming_nothing_is_stale()
+    {
+        var problems = FieldGuard.StaleLines("Ignored", new[] { "NoSuchOwner._gone", "NoSuchOwner.Here" }, new HashSet<string> { "NoSuchOwner.Here" });
+        Assert.Equal("STALE NoSuchOwner._gone: StateManifest.Ignored names a field that does not exist. Remove the line.", Assert.Single(problems));
     }
 
     [Fact]
@@ -1090,11 +1141,11 @@ internal static class FieldGuard
         return problems;
     }
 
-    /// <summary>One type's problems (the guard's own tests).</summary>
-    public static IReadOnlyList<string> ProblemsOf(Type type)
+    /// <summary>One type's problems (the guard's own tests); <paramref name="codec"/> judges it as a value, without a line in the manifest.</summary>
+    public static IReadOnlyList<string> ProblemsOf(Type type, (Type Holder, string Method)? codec = null)
     {
         var problems = new List<string>();
-        CheckOwner(type, StateGraph.FieldsOf(type).Where(f => !typeof(Delegate).IsAssignableFrom(f.FieldType)).ToList(), problems);
+        CheckOwner(type, StateGraph.FieldsOf(type).Where(f => !typeof(Delegate).IsAssignableFrom(f.FieldType)).ToList(), problems, codec);
         return problems;
     }
 
@@ -1106,17 +1157,18 @@ internal static class FieldGuard
         return text.ToString();
     }
 
-    private static void CheckOwner(Type type, List<FieldInfo> fields, List<string> problems)
+    private static void CheckOwner(Type type, List<FieldInfo> fields, List<string> problems, (Type Holder, string Method)? codec = null)
     {
         string name = StateGraph.TypeName(type);
-        var entries = Entries(type, out var host, out string howToAdd);
+        codec ??= StateManifest.Values.TryGetValue(type, out var listed) ? listed : null;
+        var entries = Entries(type, codec, out var host, out string howToAdd);
         if (entries.Count == 0)
         {
             problems.Add($"NO STATE {name}: {fields.Count} field(s) and no way to save them. Give it `void VisitState(IStateVisitor v)`, a codec in StateManifest.Values, a StateManifest.InlinedIn line, or StateManifest.Static.");
             return;
         }
         var (reads, writes) = IlScan.Touched(entries, m => Follow(m, type, host));
-        bool value = StateManifest.Values.ContainsKey(type);
+        bool value = codec is not null;
         foreach (var f in fields)
         {
             string key = StateGraph.Key(f);
@@ -1124,8 +1176,10 @@ internal static class FieldGuard
             if (StateManifest.Ignored.ContainsKey(key) || StateManifest.SavedElsewhere.ContainsKey(key) || StateManifest.PendingFields.ContainsKey(key)) continue;
             string field = StateGraph.FieldName(f);
             bool read = reads.Contains(f), written = writes.Contains(f);
-            if (!read && !written)
-                problems.Add($"UNSAVED {shown}: {howToAdd} neither reads nor writes it. Add `{field} = v.Int({field});` (the method for its type), or list it in StateManifest.Ignored or SavedElsewhere with a reason.");
+            if (value ? !read : !read && !written)   // a codec's new X(...) writes every field through the constructor, so only a read counts
+                problems.Add(value
+                    ? $"UNSAVED {shown}: {howToAdd} never reads it, so a load loses it. Read it there and pass it to the constructor, or list it in StateManifest.Ignored or SavedElsewhere with a reason."
+                    : $"UNSAVED {shown}: {howToAdd} neither reads nor writes it. Add `{field} = v.Int({field});` (the method for its type), or list it in StateManifest.Ignored or SavedElsewhere with a reason.");
             else if (!value && !f.IsInitOnly && !written)
                 problems.Add($"NOT LOADED {shown}: {howToAdd} reads it but never assigns it, so a load loses it. Write `{field} = v.Int({field});`, not `v.Int({field});`.");
             if (HashOrdered(f.FieldType) && !StateManifest.LookupOnly.ContainsKey(key))
@@ -1133,10 +1187,10 @@ internal static class FieldGuard
         }
     }
 
-    private static List<MethodBase> Entries(Type type, out Type? host, out string how)
+    private static List<MethodBase> Entries(Type type, (Type Holder, string Method)? value, out Type? host, out string how)
     {
         host = null;
-        if (StateManifest.Values.TryGetValue(type, out var codec))
+        if (value is { } codec)
         {
             host = codec.Holder;
             how = $"the codec {codec.Holder.Name}.{codec.Method}";
@@ -1179,9 +1233,12 @@ internal static class FieldGuard
                      ("Ignored", StateManifest.Ignored.Keys), ("SavedElsewhere", StateManifest.SavedElsewhere.Keys),
                      ("PendingFields", StateManifest.PendingFields.Keys), ("LookupOnly", StateManifest.LookupOnly.Keys),
                  })
-            foreach (string key in keys.Where(k => !known.Contains(k) && !OwnerGone(k)))
-                problems.Add($"STALE {key}: StateManifest.{list} names a field that does not exist. Remove the line.");
+            problems.AddRange(StaleLines(list, keys, known));
     }
+
+    /// <summary>One line per key of <paramref name="list"/> that names no known field.</summary>
+    public static IEnumerable<string> StaleLines(string list, IEnumerable<string> keys, IReadOnlySet<string> known) =>
+        keys.Where(k => !known.Contains(k) && !OwnerGone(k)).Select(k => $"STALE {k}: StateManifest.{list} names a field that does not exist. Remove the line.");
 
     /// <summary>A line about a type the walk stopped before (a pending owner's field) is not stale.</summary>
     private static bool OwnerGone(string key)
@@ -1370,7 +1427,7 @@ internal sealed class DeepCompare
 - [ ] **Step 6: Run the tests**
 
 Run: `unit --filter "FullyQualifiedName~DeepCompareTests|FullyQualifiedName~FieldGuardTests"`
-Expected: 10 passed. `Every_field_of_every_state_owner_is_saved_or_listed` passes because the world is pending; say so in your report.
+Expected: 12 passed. `Every_field_of_every_state_owner_is_saved_or_listed` passes because the world is pending; say so in your report.
 
 - [ ] **Step 7: Run everything, then commit**
 
@@ -1396,7 +1453,7 @@ git commit -m "Deep compare and field guard for saved state: paths to a differen
 - Consumes: `SimRandom` (Task 1).
 - Produces: everything in "The visitor API" above, plus:
   - `StateTables(LevelWorld world)`: `World`; `FighterById`, `ItemById`, `ParticleById`, `CharacterByIndex`; `PlaceOf<T>(IReadOnlyList<T>, T)`; `AnimationPlace`, `AnimationAt`; `Ghosts`; `internal Note(...)`, `Rows(IStateVisitor)`, `MakeBrains()`.
-  - `Snapshot` with `FormatVersion`, `GameVersion`, `Level`, `Edition`, `Tick`, `Sections`, `Section(tag)`, `ToBytes()`, `static Parse(byte[])`.
+  - `Snapshot` with `FormatVersion`, `GameVersion`, `Level`, `Edition`, `Tick`, `Sections`, `Section(tag)`, `DifferingSections(other)`, `ToBytes()`, `static Parse(byte[])`.
   - `SnapshotException` (Scripting), `SnapshotVersionException : SnapshotException` (Simulation).
   - `ILevelSystem` gains `void VisitState(IStateVisitor v) { }`.
   - `CombatWorld.Allocate(id, setup, controllerSeed, maxHealth, inWorld)`, `CombatWorld.AllocateItem(id, weapon, powerUp)`, `Fighter.Ghost(team, health, position, facing)`, `ScriptCharacters.AdoptRow(character)`, `WorldItem.Ghost(id, powerUp, position)`, `Weapon.Allocate(v, w)`, `Particle.Ghost(id, cls, position, offset, attractor)`, `ParticleWorld.Allocate(id, cls, slot)`.
@@ -1598,7 +1655,7 @@ public class StateVisitTests
     }
 
     [Fact]
-    public void The_writer_and_the_hash_see_the_same_things()
+    public void Two_hashers_agree_on_the_same_values_and_part_on_different_ones()
     {
         var tables = Tables();
         var one = new StateHashVisitor(tables);
@@ -1666,6 +1723,17 @@ public class SnapshotTests
     public void A_missing_section_is_refused()
     {
         Assert.Throws<SnapshotException>(() => Sample().Section("NOPE"));
+    }
+
+    [Fact]
+    public void Two_snapshots_name_the_sections_where_they_differ()
+    {
+        var other = new Snapshot
+        {
+            GameVersion = "v0.1.0 (test)", Level = 8, Edition = DataEdition.AnniversaryEdition, Tick = 1234,
+            Sections = new[] { ("ROWS", new byte[] { 1, 2, 4 }), ("HOST", Array.Empty<byte>()) },
+        };
+        Assert.Equal(new[] { "ROWS" }, Sample().DifferingSections(other));
     }
 }
 ```
@@ -2723,6 +2791,10 @@ public sealed class Snapshot
         throw new SnapshotException($"no section {tag}");
     }
 
+    /// <summary>The tags of the sections whose bytes differ from <paramref name="other"/>'s: where two worlds parted.</summary>
+    public IEnumerable<string> DifferingSections(Snapshot other) =>
+        Sections.Zip(other.Sections).Where(p => !p.First.Bytes.SequenceEqual(p.Second.Bytes)).Select(p => p.First.Tag);
+
     public byte[] ToBytes()
     {
         var o = new MemoryStream();
@@ -3329,6 +3401,8 @@ git commit -m "Script engine saves and loads: tasks, frames, locals and cursors 
 
 ---
 
+### Task 0: the slice's marker for `task-brief` (it runs after Task 4 and before Task 5; no task is renumbered)
+
 ### The slice: one simple level world round-trips
 
 Proves the shape and the restore time before the mechanical work (spec §11). The world: Konoko walking, turning, jumping and punching on a fixed pattern; a door that opens, closes and locks; a script global, forked tasks asleep, fog on its way. Saved: everything in that world. Still pending and idle in it: particles, AI, items, level systems other than doors.
@@ -3344,7 +3418,7 @@ Proves the shape and the restore time before the mechanical work (spec §11). Th
 - Produces:
   - `LevelWorld.Capture(string gameVersion, byte[]? host = null)` returns `Snapshot`; `LevelWorld.Restore(Snapshot)` instead of `Start`; `LevelWorld.FullHash()`; `LevelWorld.SectionHashes()` returns `(string Section, ulong Hash)` per section; `internal LevelWorld.GhostsNow()`.
   - `public static partial class StateCodecs`.
-  - **Partial-method hooks later tasks fill, so that no two tasks edit one file:** `CombatWorld.VisitItemsAndEvents` (Task 5), `VisitParticles` (6), `VisitTokens` (7); `Fighter.VisitWeaponAndHits` (5), `VisitBrain` (7); `LevelWorld.VisitModalAndErrand` (8, 9), `VisitDrivers` (9).
+  - **Partial-method hooks later tasks fill, so that no two tasks edit one file:** `CombatWorld.VisitItemsAndEvents` (Task 5), `VisitParticles` (6), `VisitTokens` (7); `Fighter.VisitWeaponAndHits` (5), `VisitBrain` (7); `LevelWorld.VisitModal` (8), `VisitErrand` (9), `VisitDrivers` (9).
   - `PieceSwitch.MarkAllChanged()`; test helper `TwinRun.Check(world, fresh, input, seed, windows, ticks, maxGap)`.
 
 - [ ] **Step 1: Write the failing tests**
@@ -3406,7 +3480,7 @@ internal static class TwinRun
     private static string Parts(Snapshot s, LevelWorld twin)
     {
         var other = twin.Capture("test");
-        return string.Join(", ", s.Sections.Zip(other.Sections).Where(p => !p.First.Bytes.SequenceEqual(p.Second.Bytes)).Select(p => p.First.Tag));
+        return string.Join(", ", s.DifferingSections(other));
     }
 }
 ```
@@ -3554,19 +3628,7 @@ public class SliceTests
         var data = Data();
         var a = New(data);
         a.Start();
-        var random = new Random(seed);
-        for (int window = 0; window < 3; window++)
-        {
-            Steps(a, random.Next(1, 500));
-            var b = Copy(a, data, out _);
-            for (int t = 0; t < 600; t++)
-            {
-                Step(a);
-                Step(b);
-                Assert.True(a.StateHash() == b.StateHash(), $"parted at tick {a.Tick}: {string.Join("\n", DeepCompare.Diff(a, b, a.GhostsNow()))}");
-            }
-            Assert.Equal(a.Capture("test").ToBytes(), b.Capture("test").ToBytes());
-        }
+        TwinRun.Check(a, () => New(data), world => Input(world.Tick), seed);
     }
 
     [Fact]
@@ -3658,7 +3720,7 @@ public class SliceTests
     }
 
     [Fact]
-    public void The_save_cost_of_this_world_is_reported()
+    public void This_small_world_saves_in_under_16_KB()
     {
         var data = Data();
         var a = New(data);
@@ -3669,7 +3731,7 @@ public class SliceTests
 }
 ```
 
-Create `SliceRealDataTests.cs`. It measures; it asserts nothing but that the snapshot reads back:
+Create `SliceRealDataTests.cs`. It measures, and asserts that every section but `ROWS` reads back to the same bytes. `ROWS` differs here, by measurement: a real level's restored world holds more particles than the original while particle and weapon state are pending (551 against 1015 on level 1). Task 9, with nothing pending, tightens this to every byte:
 ```csharp
 using System.Diagnostics;
 using OniNextgen.Formats.Container;
@@ -3708,6 +3770,7 @@ public class SliceRealDataTests(ITestOutputHelper output)
                 double ctorMs = restore.Elapsed.TotalMilliseconds;
                 b.Restore(Snapshot.Parse(bytes));
                 double restoreMs = restore.Elapsed.TotalMilliseconds;
+                Assert.DoesNotContain(snapshot.DifferingSections(b.Capture("test")), tag => tag != "ROWS");
                 output.WriteLine($"{set} level {number}: load {loadMs:0} ms, fighters {world.Combat.Fighters.Count}, particles {world.Combat.Particles.Particles.Count}, capture {captureMs:0.0} ms, {bytes.Length / 1024} KB (slice owners only), new world {ctorMs:0} ms, restore total {restoreMs:0} ms");
             }
         }
@@ -3803,14 +3866,7 @@ public sealed partial class LevelWorld
     }
 
     /// <summary>The strict hash of everything a save keeps (spec §4.1).</summary>
-    public ulong FullHash()
-    {
-        var tables = new StateTables(this);
-        var hash = new StateHashVisitor(tables);
-        foreach (var (_, body) in Sections()) body(hash);
-        tables.Rows(hash);
-        return hash.Value;
-    }
+    public ulong FullHash() => FullWalk().Hash.Value;
 
     /// <summary>The strict hash per section, for telling where two worlds parted (the Godot check has no deep compare).</summary>
     public IReadOnlyList<(string Section, ulong Hash)> SectionHashes()
@@ -3827,13 +3883,15 @@ public sealed partial class LevelWorld
     }
 
     /// <summary>The ghosts of this world right now (for the deep compare in tests).</summary>
-    internal IEnumerable<object> GhostsNow()
+    internal IEnumerable<object> GhostsNow() => FullWalk().Tables.Ghosts;
+
+    private (StateTables Tables, StateHashVisitor Hash) FullWalk()
     {
         var tables = new StateTables(this);
         var hash = new StateHashVisitor(tables);
         foreach (var (_, body) in Sections()) body(hash);
         tables.Rows(hash);
-        return tables.Ghosts;
+        return (tables, hash);
     }
 
     private const string RowsTag = "ROWS", HostTag = "HOST";
@@ -3877,11 +3935,15 @@ public sealed partial class LevelWorld
         Pieces.VisitState(v);
         InputLock.VisitState(v);
         PlayerBrain.VisitState(v);
-        VisitModalAndErrand(v);
+        VisitModal(v);
+        VisitErrand(v);
     }
 
-    /// <summary>Tasks 8 and 9.</summary>
-    partial void VisitModalAndErrand(IStateVisitor v);
+    /// <summary>Task 8.</summary>
+    partial void VisitModal(IStateVisitor v);
+
+    /// <summary>Task 9.</summary>
+    partial void VisitErrand(IStateVisitor v);
 }
 ```
 
@@ -3913,8 +3975,8 @@ public static partial class StateCodecs
         var direction = v.Vec2(m.Direction);
         bool walk = v.Bool(m.Walk), sprint = v.Bool(m.Sprint), jump = v.Bool(m.Jump), crouch = v.Bool(m.Crouch);
         var face = v.OptVec2(m.Face);
-        bool mouse = v.Bool(m.MouseTurn), free = v.Bool(m.FreeMove);
-        return new MovementIntent(direction, walk, sprint, jump, crouch, face, mouse, free);
+        bool mouse = v.Bool(m.MouseTurn), free = v.Bool(m.FreeMove), anySide = v.Bool(m.AnySideStart);
+        return new MovementIntent(direction, walk, sprint, jump, crouch, face, mouse, free, anySide);
     }
 
     public static CombatIntent Intent(IStateVisitor v, CombatIntent i)
@@ -4045,6 +4107,7 @@ public sealed partial class Fighter
         ShieldHitAt = v.Int(ShieldHitAt);
         CloakedFor = v.Int(CloakedFor);
         DeathLocked = v.Bool(DeathLocked);
+        ShadowOff = v.Bool(ShadowOff);
         NoCollision = v.Bool(NoCollision);
         HurtFired = v.Bool(HurtFired);
         DefeatedFired = v.Bool(DefeatedFired);
@@ -4261,15 +4324,9 @@ public sealed partial class ScriptCharacters
         v.List(_all, static (s, c) => s.Character(c)!);
         v.List(_startScripts, static (s, c) => s.Character(c)!);
         var placements = _world.Data.Placements;
+        var tables = v.Tables;
         v.Set(_created, (s, p) => placements[s.Int(p is null ? -1 : s.Tables.PlaceOf(placements, p))],
-            Comparer<CharacterPlacement>.Create((a, b) => _placementOrder(placements, a).CompareTo(_placementOrder(placements, b))));
-    }
-
-    private static int _placementOrder(IReadOnlyList<CharacterPlacement> all, CharacterPlacement p)
-    {
-        for (int i = 0; i < all.Count; i++)
-            if (ReferenceEquals(all[i], p)) return i;
-        return -1;
+            Comparer<CharacterPlacement>.Create((a, b) => tables.PlaceOf(placements, a).CompareTo(tables.PlaceOf(placements, b))));
     }
 }
 
@@ -4337,7 +4394,7 @@ using OniNextgen.Simulation;
 
 namespace OniNextgen.Formats.Tests.Saves.State;
 
-// The slice's lines. Tasks 5 to 8 each edit only their own file (StateManifest.Fighters.cs, .Particles.cs, .Ai.cs, .Systems.cs).
+// The slice's lines. Tasks 5, 6, 8 and 7, in that order, each edit their own file (StateManifest.Fighters.cs, .Particles.cs, .Systems.cs, .Ai.cs) and remove their own Pending lines here.
 internal static partial class StateManifest
 {
     static StateManifest()
@@ -4379,11 +4436,11 @@ internal static partial class StateManifest
         Pending("Task 6", "CombatWorld.Particles", "CombatWorld.AnimationParticles", "CombatWorld.DaodanParticles");
         Pending("Task 7", "CombatWorld.MeleeTokens");
         Pending("Task 8", "LevelWorld.Modal");
-        Pending("Task 9", "LevelWorld.PlayerErrand", "Fighter.Driver");
+        Pending("Task 9", "LevelWorld.PlayerErrand", "Fighter.Driver", "LevelWorld._errandDriver");
 
         Ignore("level data or options: the constructors bring them", "LevelWorld.Data", "LevelWorld.Options", "LevelWorld.Difficulty", "CombatWorld.Settings", "CharacterController.Moves",
             "DoorState._blockingFrames", "DoorState.Door", "DoorState.Piece", "DoorState.BoundsMin", "DoorState.BoundsMax", "DoorState.Normal", "PieceSwitch._pieces");
-        Ignore("wiring the constructors make", "LevelWorld._systems", "LevelWorld._eventHandlers", "LevelWorld.Commands", "CombatWorld.Level", "Fighter.World", "AttackControl._fighter",
+        Ignore("wiring the constructors make", "LevelWorld._eventHandlers", "LevelWorld.Commands", "CombatWorld.Level", "Fighter.World", "AttackControl._fighter",
             "ScriptCharacters._world", "Doors._world", "AiNoiseChannel._world", "PieceSwitch._target", "ScriptEngine.Commands", "ScriptEngine.Variables", "ScriptEngine.Log", "ScriptEngine._functions");
         Ignore("a setting: the host's today, not the save's", "LevelWorld._autoReload", "PlayerBrain.MoveFreelyInFight");
         Ignore("true in any world that exists between ticks", "LevelWorld._started", "ScriptEngine._stepping");
@@ -4392,9 +4449,10 @@ internal static partial class StateManifest
         Ignore("the host's drain queue: a restore fills it with every piece", "PieceSwitch._changed", "PieceSwitch._pending");
         Ignore("rebuilt from the frame's function and each parent's Next: ScriptEngine.ChildBody", "Cursor.Body");
         Ignore("parse results of console lines: written as text beside the function", "ScriptEngine._consoleLines");
-        Ignore("made lazily by MovePlayerTo; Task 9 links it", "LevelWorld._errandDriver");
 
         Elsewhere("saved in its own section: LevelWorld.Sections", "LevelWorld.Combat", "LevelWorld.Variables", "LevelWorld.Scripts");
+        // Walked and compared, not ignored: TriggerVolumes, LaserTriggers and FightWatch have no LevelWorld property, so this list is the only way the guard and the compare reach them.
+        Elsewhere("each system is a section of its own: LevelWorld.Sections", "LevelWorld._systems");
         Elsewhere("a system: LevelWorld.Sections visits _systems", "LevelWorld.Turrets", "LevelWorld.Lifecycle", "LevelWorld.Sound", "LevelWorld.GameSounds", "LevelWorld.Consoles", "LevelWorld.Neutrals",
             "LevelWorld.Use", "LevelWorld.Camera", "LevelWorld.Text", "LevelWorld.Cutscene", "LevelWorld.Flow", "LevelWorld.EnvironmentParticles", "LevelWorld.Scenery", "LevelWorld.Doors", "LevelWorld.Nav",
             "LevelWorld.Noise", "LevelWorld.Characters", "LevelWorld.Brains", "LevelWorld.Ai", "LevelWorld.Overrides");
@@ -4434,7 +4492,7 @@ internal static partial class StateManifest
 
         GhostFields[typeof(Fighter)] = new[] { "Id", "Team", "Health", "MaxHealth" };
         GhostFields[typeof(WorldItem)] = new[] { "Id", "PowerUp", "Position", "Gone" };
-        GhostFields[typeof(Particle)] = new[] { "Id", "Class", "Alive", "Position", "Offset", "Attractor" };
+        GhostFields[typeof(Particle)] = new[] { "Id", "Class", "Alive", "Position", "Offset", "Attractor" };   // Task 6 adds "DiedTick" (R-BeamHold), with Particle.Ghost
     }
 }
 ```
@@ -4549,21 +4607,24 @@ In `game/src/Main.cs`, in `_Process` where the batch runs are watched: when `_ar
 ```
 Then quit after the line is printed (`GetTree().Quit(0)` when `_benched && _play.RestoreBenchClock is null`).
 
-Run on the largest level, windowed (the real cost includes GPU uploads), on an idle machine:
+Run on the largest level, headless:
 ```bash
 uptime
 dotnet build game/OniNextgen.Game.csproj
 for set in AE VANILLA; do
   var="ONI_DATA_$set"
-  ONI_DATA="${!var}" godot-mono --path game -- --level=8 --play --restore-bench=300 --no-intro \
+  ONI_DATA="${!var}" godot-mono --headless --path game -- --level=8 --play --restore-bench=300 --no-intro \
     --settings="$SCRATCH/settings.cfg" --save-root="$SCRATCH/saves" 2>&1 | grep restore-bench
 done
 ```
-Expected: `restore-bench level=8 scene_ms=…`. **If `uptime`'s load is above 10, run it headless as well, and write the windowed number down as deferred.**
+Expected: `restore-bench level=8 scene_ms=…`. **This number has no GPU uploads in it, so it is a floor.** The real cost needs a window (Global Constraints): do not run it. Say in your report that the windowed number is unverified, and give this command, for an idle machine:
+```bash
+for set in AE VANILLA; do var="ONI_DATA_$set"; ONI_DATA="${!var}" godot-mono --path game -- --level=8 --play --restore-bench=300 --no-intro --settings="$SCRATCH/settings.cfg" --save-root="$SCRATCH/saves" 2>&1 | grep restore-bench; done
+```
 
 - [ ] **Step 8: Record the numbers and judge**
 
-Write under the ruling "Restore time" as `Measured in the slice`: level, data set, `scene_ms`, `restore total`, KB. **Their sum plus Task 7's and 8's share (assume the same again until measured) against `RestoreTargetSeconds`:** if it is over, report it to the controller now, because spec §6 then wants a loading screen and the user should hear it before Task 5, not after Task 12.
+Write under the ruling "Restore time" as `Measured in the slice`: level, data set, `scene_ms` (headless, a floor), `restore total`, KB. **Their sum plus Task 7's and 8's share (assume the same again until measured) against `RestoreTargetSeconds`:** if it is over, report it to the controller now, because spec §6 then wants a loading screen and the user should hear it before Task 5, not after Task 12.
 
 - [ ] **Step 9: The full round, then commit**
 
@@ -4583,35 +4644,9 @@ git commit -m "The save slice: a simple level world round-trips, twin runs agree
 
 ---
 
-## Tasks 5–8: how the mechanical work goes
-
-**Start condition.** Task 5 starts only when the open items are merged into `main` and `main` is merged into this branch, so the guard starts from their state (spec §11). At this plan's writing `git branch --no-merged main` still lists `d8-death`, `d8-shadow-shout` and `d8-txan`; bomber's `_deleting`, Barabas's heal clocks (`BossMoves._healAt`), fight movement and the blend work are in. **First step of Task 5, on the controller's word:**
-
-```bash
-git branch --no-merged main | grep -E 'd8-' ; git merge main
-unit --filter "FullyQualifiedName~FieldGuardTests"
-```
-Expected of the guard after the merge: green, or `UNSAVED` lines for fields those branches added to owners the slice finished. Add those fields to `Saves/FighterState.cs` before anything else.
-
-**Parallel.** Tasks 5, 6, 7 and 8 can run at once: each creates its own state file and edits its own `StateManifest.X.cs`, and fills only its own hooks. Each may need a codec another has not written: the owner of a type writes its codec (the tables say who). If you need one that is not there yet, `git merge` the other branch or ask the controller; do not write a second one.
-
-**The loop every owner goes through:**
-
-1. Add `partial` to the class, in its own file (all of them, nested types too when you add a `VisitState` to them).
-2. Write `VisitState` in your state file, walking the class's fields top to bottom, one line each, following the five rules.
-3. Remove the owner from `PendingTypes` in your manifest file.
-4. Run `unit --filter "FullyQualifiedName~FieldGuardTests"` and work down the lines. New types the walk now reaches print as `NO STATE`: the task's table says what each is.
-5. Add a twin-run test that makes the owner's state live (each task names them), and run it. A deep-compare path tells you what you got wrong.
-
-**Done when:** the task's owners are gone from `PendingTypes` and `PendingFields`, the guard is green, the task's tests pass. **The guard is what proves a field list complete, so do not count fields by hand.** Reading the class is still your job for one thing the guard cannot see: a field that is read and assigned but through the wrong method, such as an int cast through a float.
-
-**A test written as `[Fact] public void Name() { /* … */ }` in this plan is a test to write, not a stub to leave:** the name says what it pins and the comment how to bring it about, from the existing tests it names. Empty bodies fail review.
-
-**Twin scenes available:** `AiFights.Brawler` (a forced melee guard), `AiFights.Gunman` (an armed one), `AiFights.Jab`, `NavWorlds`, `AiWorlds.TwoRoomsWithDoor`, `LevelWorlds.Data` with `objects:`, `DoorTests.Door`, `WeaponClasses.Library()`. A test builds a second, unstarted world over the same `world.Data` with a fresh `BoxCollisionWorld`, and passes that as `fresh` to `TwinRun.Check`. **`AiFights.Gunman` arms a weapon the data's armory lacks,** so `v.WeaponClass` would refuse it: Task 5 adds an `armory:` parameter to `AiFights.Brawler` and `Gunman` and passes the library's armory.
-
----
-
 ### Task 5: Fighter, controller, attacks, weapons, inventory, items, per-tick lists
+
+**Order: Task 5, Task 6, Task 8, Task 7, on one branch, one at a time. This is the first of them.** Follow "Tasks 5–8: how the mechanical work goes" in the Definitions.
 
 The slice saved `Fighter` (but for three fields), `CharacterController`, `OverlayPlayer`, `AttackControl`, `Inventory`. This task finishes the combat core.
 
@@ -4629,7 +4664,7 @@ The slice saved `Fighter` (but for three fields), `CharacterController`, `Overla
 |---|---|---|
 | `Fighter` (finish) | `Fighter.cs` | `Weapon`: inline, see below; `LastHit`, `LastShot`: `v.Ref` with a codec. `Driver` stays pending for Task 9 |
 | `CombatWorld` (finish) | `CombatWorld.cs` | `_hits`, `_shots`, `_events`, `_itemEvents`, `_late`: **per-tick lists, state at a boundary**: `AiSystem`'s Perception phase and `MeleeAi` read last tick's next tick. `_items`: list order is in `ROWS`; here visit each item. `_hitTest` |
-| `Weapon` | `Weapon.cs` | **Get-only:** `Class`, `InfiniteAmmo` come from `Weapon.Allocate` (`SavedElsewhere`). **References:** `_slots` by `v.Particle`, in place. `_particles` is a bool: attached means `Tables.World.Combat.Particles`; it is the one field not to `Attach()`, which would make new slot particles. `_started` by `v.Bools`. No id: a weapon lives inline in its one holder |
+| `Weapon` | `Weapon.cs` | **Get-only:** `Class`, `InfiniteAmmo` come from `Weapon.Allocate` (`SavedElsewhere`). **References:** `_slots` by `v.Particle`, in place. `_particles` is a bool: attached means `Tables.World.Combat.Particles`; it is the one field not to `Attach()`, which would make new slot particles. `_started` by `v.Bools`. No id: a weapon lives inline in its one holder  **Held beam (R-HeldBeam, merged from main):** `HoldSustains` is set on every `Fighter.Shoot` from the class and who holds it: derived, `Ignored` with that reason, only if the twin proves it (a save between two `Shoot`s of a held beam); `_sustaining` (the `SustainedBeam` it holds, with that class's own fields) is state: save it, and give the class a `VisitState` or an `InlinedIn` line. Add a twin-run row with the wave motion cannon held down across a save. |
 | `WorldItem` | `Items.cs` | **Get-only:** `Id`, `PowerUp` from `ROWS` (`SavedElsewhere`); `Weapon` from `ROWS`, then its state here. `FadeLeft` may be `+∞`: `Float` keeps it. A gone item is a ghost, not visited |
 | `HitTest` | `HitTest.cs` | `_done`: **a dictionary of a tuple with a set**, see below. `_attacker`, `_victim`: scratch filled per call: `Ignored` |
 | `HitEvent` | `HitTest.cs` | Record, **shared between fields** (`attacker.LastHit = victim.LastHit = hit`; `_hits`): `CopiedByValue`. `Part` is a `TramAttack`: **inline, because `CombatWorld.Act` makes a synthetic one for throws** |
@@ -4738,10 +4773,20 @@ LookupOnly["HitTest._done"] = "looked up by attacker; its inner set asked Add an
 CopiedByValue.Add(typeof(HitEvent));
 CopiedByValue.Add(typeof(ShotEvent));
 Values[typeof(HitEvent)] = (typeof(StateCodecs), nameof(StateCodecs.Hit));
+Values[typeof(ShotEvent)] = (typeof(StateCodecs), nameof(StateCodecs.Shot));
+Values[typeof(CharacterEvent)] = (typeof(StateCodecs), nameof(StateCodecs.CharEvent));
+Values[typeof(ItemEvent)] = (typeof(StateCodecs), nameof(StateCodecs.ItemEvent));
+Values[typeof(MeleeContact)] = (typeof(StateCodecs), nameof(StateCodecs.Contact));
 ```
-and so on for `ShotEvent`, `CharacterEvent`, `ItemEvent`, `MeleeContact`.
 
-- [ ] **Step 1: Merge `main`, on the controller's word** (above).
+- [ ] **Step 1: Check the start**
+
+The open items of spec §11 are in `main`, and the branch started from it at `1ab1438`.
+```bash
+git merge-base --is-ancestor main HEAD && echo "main is in this branch"
+unit --filter "FullyQualifiedName~FieldGuardTests"
+```
+Expected: `main is in this branch`, and the guard green. If that line does not print, `main` has moved: stop and ask the controller. On its word run `git merge main`, then add any `UNSAVED` fields the guard prints to `Saves/FighterState.cs` before anything else.
 
 - [ ] **Step 2: Write the failing tests**
 
@@ -4758,10 +4803,12 @@ Create `FighterStateTests.cs`. Each test uses a two-fighter world on a flat floo
 ```
 Write each body with the existing helpers `CombatDriver`, `CombatAnimations`, `WeaponClasses`: the comment says what to bring about; `AttackTests`, `ArmedFighterTests`, `PickupTests` show how.
 
+**Three of these are armed: `A_gun_in_mid_cycle_comes_back_with_its_cooldown_and_magazine`, `A_reload_in_progress_finishes_on_the_same_tick`, `A_dropped_weapon_still_falling_lands_on_the_same_tick`.** `WeaponClasses.Armory()` has particles, and particle state arrives in Task 6. Write them in full now. They stay red until the end of Task 6; do not skip or weaken them.
+
 - [ ] **Step 3: Run them to verify they fail**
 
 Run: `unit --filter "FullyQualifiedName~FighterStateTests"`
-Expected: the deep compare names `Fighter.Weapon` pending, or `TwinRun` parts at the first shot.
+Expected: fail: `TwinRun` parts at the first shot or punch. The deep compare skips pending fields silently, so `Fighter.Weapon` is not named: expect a parted hash with an empty list of paths.
 
 - [ ] **Step 4: Implement, following the loop.** Hooks in `FighterState.cs`:
 ```csharp
@@ -4783,7 +4830,7 @@ public sealed partial class CombatWorld
 - [ ] **Step 5: Run the guard and the tests until green**
 
 Run: `unit --filter "FullyQualifiedName~FieldGuardTests|FullyQualifiedName~FighterStateTests|FullyQualifiedName~SliceTests"`
-Expected: all passed.
+Expected: all passed but the three armed tests, which fail because particles are pending. Any other failure is yours to fix.
 
 - [ ] **Step 6: Check, then commit**
 
@@ -4796,10 +4843,13 @@ RANGE_HEADLESS=1 bash scripts/range-check.sh
 git add src/OniNextgen.Simulation/Saves/FighterState.cs src/OniNextgen.Simulation/HitTest.cs tests/OniNextgen.Formats.Tests/Saves/State/ tests/OniNextgen.Formats.Tests/Support/AiFights.cs
 git commit -m "Saves: weapons, items, the hit test and last tick's events" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
+Expected of `unit`: only the three armed tests fail, and the scripts exit 0. Say so in your report: the next task, Task 6, makes them pass.
 
 ---
 
 ### Task 6: Particles, emitters, attached tracks, slots
+
+**Order: Task 5, Task 6, Task 8, Task 7, on one branch, one at a time. This is the second: Task 5 is done, and its three armed tests are still red. They must pass at the end of this task.** Follow "Tasks 5–8: how the mechanical work goes" in the Definitions.
 
 **Files:**
 - Create: `src/OniNextgen.Simulation/Saves/ParticleState.cs`
@@ -4814,8 +4864,8 @@ git commit -m "Saves: weapons, items, the hit test and last tick's events" -m "C
 
 | Owner | File | Fields needing care |
 |---|---|---|
-| `ParticleWorld` | `ParticleWorld.cs` | `_particles`: order and existence from `ROWS`; here `foreach (var p in _particles) p.VisitState(v)`. `_withAiRadius`, `_impactDecals`: lists of `v.Particle`. `Random`: **one generator for all particles,** `v.Rng`. `_live`, `_depth`, `_nextId`, `_stopList`, `Dropped`, `Created`: ints and a bool. `_stepping`: `Ignored`, false between ticks. `_warnings`, `Library`, `Level`, `Fighters`, `Settings`, `Environment`, `Sounds`, `Noise`: `Ignored`, wired by constructors |
-| `Particle` | **in flight:** `Particle.cs`, by symbol only | **Get-only:** `Id`, `Class`, `IsSlot` from `ROWS`; `Floats`, `Colors`, `Off`, `EnableBelow`, `DisableBelow` in place by `v.Floats`, `v.UInts`, `v.Bools`, whose length the constructor fixes from the class; `Emitters` in place, one `VisitState` each. **References:** `Owner`, `Shooter`, `Attractor`, `EmittedTowards` by `v.Fighter`; `Link`, `Parent` by `v.Particle`. `Struck`: **null until the first hit,** see below. `LastHit`: `v.Opt` with a codec. `DecalPiece`: `v.Opt` with `Piece`. `StartSweepAt`, `SweepOrigin`: `v.OptVec3`. `LifeLeft` may be `+∞`. **`Flare*` four fields:** written by the host, read by nothing in the simulation: `Ignored`. New fields from the texture and blend work: the guard will say |
+| `ParticleWorld` | `ParticleWorld.cs` | `_particles`: order and existence from `ROWS`; here `foreach (var p in _particles) p.VisitState(v)`. `_withAiRadius`, `_impactDecals`: lists of `v.Particle`. `Random`: **one generator for all particles,** `v.Rng`. `_live`, `_depth`, `_nextId`, `_stopList`, `Dropped`, `Created`: ints and a bool. **`Ticks` is a `long` and the visitor has no long: `Ticks = v.Int((int)Ticks);`.** An int lasts over a year at 60 Hz. It is not `Ignored`: the host's animated textures run by it, so unsaved it restarts every video wall and blinking console at each restore. `_stepping`: `Ignored`, false between ticks. `_warnings`, `Library`, `Level`, `Fighters`, `Settings`, `Environment`, `Sounds`, `Noise`: `Ignored`, wired by constructors  **R-BeamHold:** the world's tick counter `Ticks` (`DiedTick` is compared with it by `Held`) is state: save it. |
+| `Particle` | `Particle.cs`, by symbol | `TextureTickAge`: `v.Int`. **Get-only:** `Id`, `Class`, `IsSlot` from `ROWS`; `Floats`, `Colors`, `Off`, `EnableBelow`, `DisableBelow` in place by `v.Floats`, `v.UInts`, `v.Bools`, whose length the constructor fixes from the class; `Emitters` in place, one `VisitState` each. **References:** `Owner`, `Shooter`, `Attractor`, `EmittedTowards` by `v.Fighter`; `Link`, `Parent` by `v.Particle`. `Struck`: **null until the first hit,** see below. `LastHit`: `v.Opt` with a codec. `DecalPiece`: `v.Opt` with `Piece`. `StartSweepAt`, `SweepOrigin`: `v.OptVec3`. `LifeLeft` may be `+∞`. **`Flare*` four fields:** written by the host, read by nothing in the simulation: `Ignored`. New fields from the texture and blend work: the guard will say  **R-BeamHold:** `DiedTick` (long) and `BrokenLink` (`v.Particle`, may be a ghost) are state; `Particle.Ghost` takes `DiedTick`, the ghost row and `GhostFields[typeof(Particle)]` (`StateManifest.Lists.cs`) gain `"DiedTick"`. |
 | `EmitterState` | `ParticleEmitters.cs` | `LastEmitted` by `v.Particle`, may be a dead one (a ghost). `NextInterval` may be NaN: `Float` keeps its bits |
 | `ParticleHit` | `ParticleCollision.cs` | Struct. `Victim` may be a ghost. `Piece` nullable |
 | `AnimationParticles`, its `Track` | `MeleeEffects.cs` | `_tracks`, `Track.Live` are `SortedDictionary` since Task 3. `Track.Tried`: `v.Set`, `LookupOnly` |
@@ -4830,6 +4880,7 @@ public sealed partial class Particle
     internal void VisitState(IStateVisitor v)
     {
         Placed = v.Bool(Placed);
+        TextureTickAge = v.Int(TextureTickAge);
         Position = v.Vec3(Position);
         Orientation = v.Quat(Orientation);
         Owner = v.Fighter(Owner);
@@ -4889,7 +4940,7 @@ Ignore("a log for developers", "ParticleWorld._warnings");
 LookupOnly["AnimationParticles.Track.Tried"] = "asked Add and Contains only";
 Values[typeof(ParticleHit)] = (typeof(StateCodecs), nameof(StateCodecs.ParticleHit));
 ```
-The class types the walk now reaches through `ParticleClass` are static already. `Weapon._slots` starts working here: the armed tests of Task 5 run on a library that has particles.
+The class types the walk now reaches through `ParticleClass` are static already. `Weapon._slots` starts working here, on a library that has particles, so Task 5's three armed tests must pass by the end of this task.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -4898,6 +4949,7 @@ Create `ParticleStateTests.cs`, with `ParticleClasses` and `WeaponClasses.Librar
 [Fact] public void A_shot_in_flight_lands_on_the_same_tick_with_the_same_numbers() { /* fire, save after 3 ticks */ }
 [Fact] public void An_emitter_between_two_emissions_emits_on_the_same_tick() { /* a Continuous and a Random-rate emitter class */ }
 [Fact] public void A_particle_whose_parent_has_died_still_inherits_its_attractor() { /* the ghost: ParticleActions' p.Parent?.Attractor */ }
+[Fact] public void A_held_beam_whose_end_has_just_died_keeps_it_across_a_save() { /* R-BeamHold: a ribbon with a dead Link / BrokenLink / LastEmitted; save within RibbonHoldTicks of the death, twin-run past it; the end must be a ghost with DiedTick, and the ribbon must reach the same place on the same ticks */ }
 [Fact] public void A_link_to_a_dead_particle_clears_as_before() { /* Link to a killed one; save before StepParticle clears it */ }
 [Fact] public void A_weapons_slot_particles_are_the_same_objects_the_weapon_and_the_world_hold() { /* deep compare's identity check */ }
 [Fact] public void Struck_keeps_a_character_who_has_left_the_world() { /* R-OncePerChar + Combat.Remove */ }
@@ -4914,8 +4966,8 @@ Expected: fail: particles are pending, so the twin parts.
 
 - [ ] **Step 4: Run the guard and the tests until green**
 
-Run: `unit --filter "FullyQualifiedName~FieldGuardTests|FullyQualifiedName~ParticleStateTests|FullyQualifiedName~SliceTests"`
-Expected: all passed.
+Run: `unit --filter "FullyQualifiedName~FieldGuardTests|FullyQualifiedName~ParticleStateTests|FullyQualifiedName~FighterStateTests|FullyQualifiedName~SliceTests"`
+Expected: all passed, Task 5's `A_gun_in_mid_cycle…`, `A_reload…` and `A_dropped_weapon…` among them.
 
 - [ ] **Step 5: Check, then commit**
 
@@ -4926,28 +4978,264 @@ RANGE_HEADLESS=1 bash scripts/range-check.sh
 git add src/OniNextgen.Simulation/Saves/ParticleState.cs src/OniNextgen.Simulation/ParticleEmitters.cs src/OniNextgen.Simulation/MeleeEffects.cs tests/OniNextgen.Formats.Tests/Saves/State/
 git commit -m "Saves: particles, emitters, attached particles and the particle generator" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
+Expected of `unit`: all passed.
+
+---
+
+### Task 8: Doors through camera, text, cutscene, flow, sound state
+
+**Order: Task 5, Task 6, Task 8, Task 7, on one branch, one at a time. This is the third: Tasks 5 and 6 are done, so turret shots are saved. Task 7 comes after this one.** Follow "Tasks 5–8: how the mechanical work goes" in the Definitions.
+
+Every level system left. Doors and `PieceSwitch` were done in the slice. `LevelWorld._systems` is walked since the slice, so the guard and the compare reach `TriggerVolumes` and `LaserTriggers`, which have no property on `LevelWorld`: a `STALE` line on either means a misspelled key, not a dead one.
+
+**Files:**
+- Create: `src/OniNextgen.Simulation/Saves/SystemState.cs`
+- Modify: `partial` on each owner below; `Sound/GameSounds.cs` (the cue methods, below); `tests/OniNextgen.Formats.Tests/Saves/State/StateManifest.Systems.cs`
+- Test (create): `tests/OniNextgen.Formats.Tests/Saves/State/SystemStateTests.cs`
+
+**Interfaces:**
+- Consumes: hook `LevelWorld.VisitModal`.
+- Produces: `VisitState` on each system; `StateVisit.Laser`, `Turret`, `Volume`, `Character`-keyed helpers as you need them, in this task's file; `GameSounds.Resync()` and `ParticleWorld.ResyncSounds()`, which Task 9's `LevelWorld.ResyncSounds` calls; codec `StateCodecs.Modal`, `Shown`, `Span`, `Ambient`, `Cue`, `SoundEvent`, `Checkpoint`, `Pose`, `UsePrompt`.
+
+**Owners:**
+
+| Owner | File | Fields needing care |
+|---|---|---|
+| `CharacterLifecycle`, `CorpseRing` | `Level/CharacterLifecycle.cs`, by symbol | `_deleting`: `List` of `(v.Fighter, Int)` (bomber's). `Ring`: `_bodies` `List` of `v.Fighter`; `LastRecycled`: `v.Fighter`, usually a ghost. `Slots`: `Ignored`, constructor |
+| `CharacterOverrides` | `Level/CharacterOverrides.cs` | `_all`: a `SortedDictionary` since Task 3; `_lessonTick`. A film's driver is relinked in Task 9 |
+| `CharacterOverride` | same | Get-only `Character`: from `v.Character`, the map's value codec makes it. `Animation`: `v.Animation`. `EnvAnim`: `v.Ref`, by `ObjectAnimation` name in `Data.Objects.Animations`. `Film`: `v.Ref`, `FilmRecord` by name in `Data.Objects.Films`. `FilmBrain`: in place, `PlayerBrain.VisitState` |
+| `FilmPlayer` | `FilmPlayer.cs` | Get-only `Film`, `Mode`, `InterpTicks` go first, as constructor arguments. `_key` and the rest plain |
+| `ObjectAnimationPlayer` | `Level/Scenery.cs` | Get-only `Animation`: constructor. `_step`, `Frame`, `Playing`, `Done` |
+| `TriggerVolumes`, `TriggerVolumeState` | `Level/TriggerVolumes.cs` | `_all`: in place: `Flags`, `Entry`, `Inside`, `Exit`. `Parent`: `Ignored`, the constructor links it. `_inside`: a `Map` of fighter to a list by place, see below, `LookupOnly`. **`_calls`: empty between ticks:** queued and run in one `Step`: `Ignored`; confirm by reading `Step` |
+| `LaserTriggers`, `LaserTriggerState` | `Level/LaserTriggers.cs` | `Frames`, `Steps`: in place. `ChangeIn`, `Active`, `Visible`, `LaserOn`, `Speed`, `Tripped`. `_beams`: rebuilt from `Frames` per step: `Ignored` if `Step` rebuilds it before any read, else `List`. `Transform`, `Trigger`: `Ignored` |
+| `Turrets`, `TurretState` | `Level/Turrets.cs` | `Random`: `v.Rng`. `Slots`: `v.Particle`, in place. `Seen`: `Queue` of `Vec3`. `Target`: `v.Fighter`. `AimPoint`: `OptVec3`. The rest plain |
+| `Consoles`, `ConsoleState`, `ConsoleUse` | `Level/Consoles.cs` | `_all`: in place. `_uses`: `Map` with an allocating codec, see below. `Console` get-only: constructor, by place. **Expose `internal IBrain HoldBrain => Hold;`** for Task 9 |
+| `NeutralTalk`, `Memory`, `Session` | `Level/NeutralTalk.cs` | `_memory`, `_assigned` keyed by `v.Character`, may be a ghost. `Behavior`: `NeutralBehavior` by `(c.Placement…)` as `BehaviorOf` finds it; `_assigned`'s values by `NeutralId` in the data. `_session`: `v.Ref`. `TriggeredAt` get-only: constructor. `NeutralDriver`, `PlayerDriver`: `Ignored`; Task 9 links them |
+| `UseAction` | `Level/UseAction.cs` | `_held`. `Prompt`, `LastUse`: derived each Objects phase, but the HUD reads `Prompt` right after a restore: save it with the codec `StateCodecs.UsePrompt` |
+| `Scenery`, `SceneryInstance` | `Level/Scenery.cs` | `_objects`: in place. `Player`: `v.Ref`, may be replaced at run time by `env_setanim`, so by animation name. `Visible`, `Shade`. `_hiddenGroups`: `Set`, `LookupOnly`. `_groupShades`: `Map`, `LookupOnly`. `ShadeVersion`: **bump it once in the reader** so the host re-applies shades (spec §3). `_brokenThisTick`: per tick, cleared in Timer, read by a later phase and host: save it. `_glass`, `_pieces`: `Ignored` |
+| `EnvironmentParticles`, `EnvironmentParticle` | `Level/EnvironmentParticles.cs` | By list place, in place. `Transform`: an object's pose moves it: `Mat4`. `Created`. `Live`: `v.Particle`. `Owner`, `Local`, `DecalScale`, `CreatedAtStart`: `Ignored` |
+| `TextState` | `Level/TextState.cs` | `_messages`: `List` with `StateCodecs.Shown`. `Subtitle`: `v.Ref`. `_shown`, `_flashing`: `LookupOnly`, hash sorted in Task 3. **`_modalTask`: `v.Task`.** `Target`: `OptVec3`. `_calloutShown`, `_objective`, `_promptPending`, `_promptImmediate`, `_lastPrompt`, `_restoredAt`, `ObjectiveChangedAt`, `ObjectiveShownAt`, `TargetMinDistance`: plain |
+| `ShownText`, `TextSpan` | `Level/TextState.cs`, `Formats/Domain/TextMarkup.cs` | Records. `Spans`: a list by value; `Colour` is `char?`: `OptInt` through a cast |
+| `Cutscene`, `Insert` | `Level/Cutscene.cs` | `_inserts`, see below. `_stopEvent`: `Str`. `_fadeColor`: `Vec3`. `Flags`: `v.Enum`. The rest plain |
+| `CameraDirector` | `CameraDirector.cs` | **`Pose`, `_follow`, `_from`, `_to`: `CameraPose`, a Formats struct or record: write `StateCodecs.Pose`.** `_animation`: `ObjectAnimation` by name. `CutThisTick`: per tick, read by the host right after: `Ignored` |
+| `LevelFlow` | `Level/LevelFlow.cs` | `_timer`: a private enum, `v.Enum`. `Continue`: `v.Ref` with `StateCodecs.Checkpoint`; it stays saved after Task 13, for the development path. `TimerFunction`: `Str` |
+| `SoundState` | `Sound/SoundState.cs` | `_slots`: array of `ScriptAmbient?`, in place with `v.Ref`. `_line`, `_lineEnds`, `Silent`. **`_events` (`SoundEvent`): `RemoveAll(Tick < now)` in Timer, read by others: save it.** `_cues`: the host's per-tick output: `Ignored` |
+| `GameSounds`, `Tracks` | `Sound/GameSounds.cs` | **`_shoutRolls`: `v.Rng`, here, once.** It is not `Ignored`: unsaved, a cue-by-cue comparison parts at the first shout after a restore. `_tracks`: `Map` by fighter, `LookupOnly`. `Tracks.Overlays`: array of `(v.Animation, Int)`, in place. `_humming`: `Map` keyed by laser place; `_turretHum`: by turret place. `_conditions`: `v.Bools`. **Why at all:** a lost edge re-fires wrongly (audit §1). `_assigned`: `Ignored`, constructor |
+| `ModalScreen` | `Level/LevelWorld.cs` | Record, on `LevelWorld.Modal`. `Task`: `v.Task`. `Console`: `TextConsole` by name, through the lookup in `Data.Text` that `TextState`'s command uses. Fill the hook: `partial void VisitModal(IStateVisitor v) => Modal = v.Ref(Modal, StateCodecs.Modal);`. Autosaves never hold one (§5.1), the check's `modal` row does |
+| `Checkpoint`, `WeaponSlot` | `Level/LevelFlow.cs`'s neighbours | Records; by value |
+
+**Worked examples.** A nested private type with primary-constructor arguments:
+```csharp
+public sealed partial class Cutscene
+{
+    private void VisitInserts(IStateVisitor v) => v.List(_inserts, static (s, i) => Insert.Item(s, i));
+
+    private sealed partial class Insert
+    {
+        internal static Insert Item(IStateVisitor v, Insert? i)
+        {
+            string texture = v.Str(i?.Texture) ?? "";
+            var size = v.Vec2(i?.SizeNow ?? default);
+            bool mirror = v.Bool(i?.MirrorNow ?? false);
+            i ??= new Insert(texture, size, mirror);
+            i.Position = v.Vec2(i.Position);
+            // … Steps, From, To, Leaving, Deleted, _delta, _speed, _atEnd
+            return i;
+        }
+
+        private Vector2 SizeNow => size;
+        private bool MirrorNow => mirror;
+    }
+}
+```
+A map whose value is a list of objects by their place in a fixed list:
+```csharp
+public sealed partial class TriggerVolumes
+{
+    public void VisitState(IStateVisitor v)
+    {
+        foreach (var volume in _all)
+        {
+            volume.Flags = v.Enum(volume.Flags);
+            volume.Entry = v.Str(volume.Entry) ?? "";
+            volume.Inside = v.Str(volume.Inside) ?? "";
+            volume.Exit = v.Str(volume.Exit) ?? "";
+        }
+        v.Map(_inside, static (s, f) => s.Fighter(f)!, (s, list) =>
+        {
+            list ??= new List<TriggerVolumeState>();
+            s.List(list, (t, volume) => _all[t.Int(volume is null ? -1 : t.Tables.PlaceOf(_all, volume))]);
+            return list;
+        }, StateOrder.Fighters);
+    }
+}
+```
+A value that allocates, keyed by something with no id of its own:
+```csharp
+public sealed partial class Consoles
+{
+    internal IBrain HoldBrain => Hold;
+
+    public void VisitState(IStateVisitor v)
+    {
+        foreach (var c in _all)
+        {
+            c.Active = v.Bool(c.Active);
+            c.Used = v.Bool(c.Used);
+        }
+        v.Map(_uses, static (s, f) => s.Fighter(f)!, static (s, u) =>
+        {
+            var console = s.Console(u?.Console)!;
+            int slide = s.Int(u?.SlideLeft ?? 0);
+            u ??= new ConsoleUse(console, slide);
+            u.SlideLeft = slide;
+            u.Animation = s.Animation(u.Animation);
+            return u;
+        }, StateOrder.Fighters);
+    }
+}
+
+public sealed partial class GameSounds
+{
+    public void VisitState(IStateVisitor v)
+    {
+        v.Rng(_shoutRolls);
+        var lasers = _world.System<LaserTriggers>().All;
+        v.Map(_humming, (s, l) => lasers[s.Int(l is null ? -1 : s.Tables.PlaceOf(lasers, l))], static (s, on) => s.Bool(on),
+            Comparer<LaserTriggerState>.Create((a, b) => a.Id.CompareTo(b.Id)));
+        v.Bools(_conditions);
+        // … _tracks, _turretHum
+    }
+}
+```
+**`GameSounds.Resync()`** (Task 9 calls it): a hum saved as on has no voice in a new `SoundPlayer`, and `_humming` says it need not start one. Both paths use one method for each start cue. In `Sound/GameSounds.cs`, the laser and turret loops of its step and `Condition` become:
+```csharp
+                string name = laser.Trigger.Class!.ActiveSound;
+                if (hum) CueLaserHum(laser, index);
+                else Sound.Cue(SoundCue.AmbientStop(name, SoundCue.LaserSlotBase + index));
+```
+```csharp
+                string name = turret.Class!.ActiveSound;
+                if (hum) CueTurretHum(turret, index);
+                else Sound.Cue(SoundCue.AmbientStop(name, SoundCue.TurretSlotBase + index));
+```
+```csharp
+    private void Condition(int index, bool on)
+    {
+        if (_conditions[index] == on) return;
+        _conditions[index] = on;
+        string name = ConditionName(index);
+        if (name.Length == 0) return;
+        if (on) CueCondition(index);
+        else Sound.Cue(SoundCue.AmbientStop(name, ConditionSlotBase + index));
+    }
+
+    private string ConditionName(int index)
+    {
+        var names = _world.Data.GameSounds.Events.Conditions;
+        return index < names.Count ? names[index] : "";
+    }
+
+    private void CueCondition(int index) => Sound.Cue(SoundCue.AmbientStart(ConditionName(index), null, ConditionSlotBase + index));
+
+    private void CueLaserHum(LaserTriggerState laser, int index) =>
+        Sound.Cue(SoundCue.AmbientStart(laser.Trigger.Class!.ActiveSound, laser.Transform.Translation, SoundCue.LaserSlotBase + index));
+
+    private void CueTurretHum(TurretState turret, int index) =>
+        Sound.Cue(SoundCue.AmbientStart(turret.Class!.ActiveSound, turret.Transform.Translation, SoundCue.TurretSlotBase + index));
+
+    /// <summary>After a restore: the hums and conditions on now cue their start once; the new sound player has no voices (spec §4.2).</summary>
+    internal void Resync()
+    {
+        int index = 0;
+        foreach (var laser in _world.System<LaserTriggers>().All)
+        {
+            if (_humming.GetValueOrDefault(laser)) CueLaserHum(laser, index);
+            index++;
+        }
+        index = 0;
+        foreach (var turret in _world.Turrets.All)
+        {
+            if (_turretHum.GetValueOrDefault(turret)) CueTurretHum(turret, index);
+            index++;
+        }
+        for (int i = 0; i < _conditions.Length; i++)
+            if (_conditions[i] && ConditionName(i).Length > 0) CueCondition(i);
+    }
+```
+Particles' ambients have the same need: `Particle.Ambient` non-null means a voice is wanted. `ParticleActions` cues it at its `AmbientSound` action: **`ParticleWorld.ResyncSounds()` cues it again for each living particle with one.** Add that in this task's file, called by the same path.
+
+**Manifest lines:** the table's `Ignored` and `LookupOnly` entries; remove the group and `LevelWorld.Modal`.
+
+- [ ] **Step 1: Write the failing tests**
+
+Create `SystemStateTests.cs`. Each brings the state about through its script commands, as the system's own tests do (`ConsoleTests`, `LaserTriggerTests`, `CutsceneTests`, `TextState` via `ObjectiveTests`, `SceneryTests`, `FilmPlayerTests`, `NeutralTalkTests`, `LevelFlowTests`), then `TwinRun.Check` with `windows: 1, maxGap: 1`:
+```csharp
+[Fact] public void A_body_counting_down_to_its_delete_is_deleted_on_the_same_tick() { /* a DeleteDelay class: _deleting */ }
+[Fact] public void A_console_use_finishes_on_the_same_tick() { /* ConsoleTests: she uses a console; save while SlideLeft > 0 */ }
+[Fact] public void A_film_keeps_playing_from_its_frame() { /* FilmPlayerTests: a character plays a film; save between two of its keys */ }
+[Fact] public void An_env_animation_runs_on_and_gives_her_facing_back() { /* EnvAnimTests: env_setanim moves her; save mid-animation; compare Frame and her facing at its end */ }
+[Fact] public void A_trigger_volume_she_stands_in_does_not_fire_its_entry_again() { /* R-TrigVol: the key one */ }
+[Fact] public void A_laser_cycle_and_a_turrets_aim_and_shots_are_the_same() { /* LaserTriggerTests: trig_activate, save mid-cycle; TurretTests: turret_activate with a target, save between two shots */ }
+[Fact] public void A_neutral_conversation_goes_on_from_its_line() { /* NeutralTalkTests: save between two lines. It may need Task 7's brains: write it in full here; if it stays red, it finishes in Task 7 */ }
+[Fact] public void Messages_subtitles_and_the_objective_are_there_after_a_load() { /* TextStateTests, ObjectiveTests: message with time left, a subtitle, objective_set; compare what the HUD reads */ }
+[Fact] public void A_fade_a_letterbox_and_a_portrait_insert_continue() { /* CutsceneTests: fade_out, letterbox, cinematic_start; save during all three */ }
+[Fact] public void A_camera_blend_and_an_orbit_continue() { /* CameraDirectorTests: cm_interpolate, save mid-blend; cm_orbit, save mid-orbit; compare Pose every tick */ }
+[Fact] public void A_countdown_ends_on_the_same_tick_and_runs_its_function_once() { /* LevelFlowTests: timer_start with a function that counts; save before its end; the count is 1 in both worlds */ }
+[Fact] public void A_modal_screen_stays_and_its_task_goes_on_when_it_is_dismissed() { /* TextStateTests: splash_screen stalls a task; save it open, dismiss in both, the task runs on the same tick */ }
+[Fact] public void An_ambient_and_a_line_of_dialogue_in_progress_are_kept_and_the_cue_list_starts_clean() { /* GameSoundTests: an ambient, a line through chr_talk; after Restore, Sound.Cues is empty and DialogueEndsAt equal */ }
+[Fact] public void A_hum_edge_does_not_fire_twice_after_a_load() { /* a side-effect test: count AmbientStart cues */ }
+[Fact] public void Glass_a_shot_broke_stays_broken_and_its_piece_is_told_to_the_collision() { /* SceneryTests: env_broken; after Restore the box collision has the piece off */ }
+[Fact] public void Resync_cues_every_hum_that_is_on_exactly_once() { /* LaserTriggerTests, TurretTests: a laser and a turret with ActiveSound and a condition on; Resync; one AmbientStart per slot */ }
+```
+Empty bodies fail review: each comment says how to bring it about, from the tests it names.
+
+- [ ] **Step 2: Run them to verify they fail**
+
+Run: `unit --filter "FullyQualifiedName~SystemStateTests"`
+Expected: fail: the systems are pending.
+
+- [ ] **Step 3: Implement, following the loop**
+
+- [ ] **Step 4: Run the guard and the tests until green**
+
+Run: `unit --filter "FullyQualifiedName~FieldGuardTests|FullyQualifiedName~SystemStateTests|FullyQualifiedName~SliceTests"`
+Expected: all passed. `A_neutral_conversation_goes_on_from_its_line` alone may stay red, if what it fails on is a brain; Task 7 finishes it. Say so in your report.
+
+- [ ] **Step 5: Check, then commit**
+
+```bash
+unit
+dotnet build game/OniNextgen.Game.csproj
+SCRIPT_HEADLESS=1 bash scripts/script-check.sh
+git add src/OniNextgen.Simulation/Saves/SystemState.cs src/OniNextgen.Simulation/Level/ src/OniNextgen.Simulation/Sound/ src/OniNextgen.Simulation/CameraDirector.cs src/OniNextgen.Simulation/FilmPlayer.cs \
+  tests/OniNextgen.Formats.Tests/Saves/State/
+git commit -m "Saves: every level system, from trigger volumes to the camera, text, cutscene and sound state" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
 
 ---
 
 ### Task 7: Brains, AI memory, melee, guns, bosses, dodge, nav, followers, tokens, noise
 
+**Order: Task 5, Task 6, Task 8, Task 7, on one branch, one at a time. This is the last: Tasks 5, 6 and 8 are done, so guns, particles and consoles are all saved, and Task 8's neutral conversation test finishes here.** Follow "Tasks 5–8: how the mechanical work goes" in the Definitions.
+
 The largest task, about 300 fields. `AiNoiseChannel` was done in the slice.
 
 **Files:**
 - Create: `src/OniNextgen.Simulation/Saves/AiState.cs`
-- Modify: `partial` on each owner below (`ScriptedBrain.cs` is in flight: only the word); `tests/OniNextgen.Formats.Tests/Saves/State/StateManifest.Ai.cs`
+- Modify: `partial` on each owner below; `tests/OniNextgen.Formats.Tests/Saves/State/StateManifest.Ai.cs`
 - Test (create): `tests/OniNextgen.Formats.Tests/Saves/State/AiStateTests.cs`
 
 **Interfaces:**
 - Consumes: hooks `Fighter.VisitBrain`, `CombatWorld.VisitTokens`; `v.Door`, `v.Console`.
-- Produces: `VisitState` on each owner; the follower codec `ScriptedBrain.FollowerState`; codecs `StateCodecs.Path`, `Point`, `Route`, `Leg`, `Stamp`, `Request`; `ScriptedBrains.VisitState`, `AiSystem.VisitState`, `NavSystem.VisitState`. **`PathFollower.VisitState(IStateVisitor v, LevelWorld world, Fighter self)`** (Task 9 uses it for the player's errand).
+- Produces: `VisitState` on each owner; codecs `StateCodecs.Path`, `Point`, `Route`, `Leg`, `Stamp`, `Request`; `ScriptedBrains.VisitState`, `AiSystem.VisitState`, `NavSystem.VisitState`. **`PathFollower.Item(IStateVisitor v, PathFollower? f, LevelWorld world, Fighter self, Action<PathFollower> wire)`**, the one follower codec (Task 9 uses it for the player's errand), and `PathFollower.VisitState(IStateVisitor v, LevelWorld world, Fighter self)`.
 
 **Owners:**
 
 | Owner | File | Fields needing care |
 |---|---|---|
 | `ScriptedBrains` | `Level/ScriptedBrain.cs` | `_claims`: `Map` from `v.Item` to `v.Fighter`, `StateOrder.Items`, `LookupOnly` (its loops only remove). `_unsticks`, `_pathErrors`, `_wallRuns`, `_friendlyFire`, `_gunStats`: log strings the checks read: `List` of `Str`. `_onPlayer`: `Map`. `_pathErrorWhy`: `Ignored`, a debug note |
-| `ScriptedBrain` | `Level/ScriptedBrain.cs`, by symbol | **Saved by `Fighter.VisitBrain`.** `_fight`, `Ai`, `Melee`, `Gun`, `Boss`, `Search`, `Dodge`: readonly, `VisitState` each. **`_gunRandom`: `v.Rng` here, once;** `Gun`, `Search`, `Dodge` share it and list theirs in `SavedElsewhere`. `Boss`'s own generator is the primary-constructor parameter `random`: `v.Rng(random)` inside `BossMoves`. `Current`, `_errand`, `_lead`: `v.Ref` with `FollowerState`, see below. `Job`: `v.Ref` with `StateCodecs.Path`. `Alarm`: `v.Console`. `_switchTarget`, `Leader`, `_jobLeader`: `v.Fighter`. `_panicAnimations`: derived in the constructor: `Ignored`. `Character`: constructor (`SavedElsewhere`). Counters (`AlarmRuns`, `ShotsFired`, …): plain ints |
+| `ScriptedBrain` | `Level/ScriptedBrain.cs`, by symbol | **Saved by `Fighter.VisitBrain`.** `_fight`, `Ai`, `Melee`, `Gun`, `Boss`, `Search`, `Dodge`: readonly, `VisitState` each. **`_gunRandom`: `v.Rng` here, once;** `Gun`, `Search`, `Dodge` share it and list theirs in `SavedElsewhere`. `Boss`'s own generator is the primary-constructor parameter `random`: `v.Rng(random)` inside `BossMoves`. `Current`, `_errand`, `_lead`: `v.Ref` with `FollowerState`, see below. `Job`: `v.Ref` with `StateCodecs.Path`. `Alarm`: `v.Console`. `_switchTarget`, `Leader`, `_jobLeader`: `v.Fighter`. `_panicAnimations`: derived in the constructor: `Ignored`. `Character`: constructor (`SavedElsewhere`). `_flagPull`, `_flagAngle`: plain (`v.Bool`, `v.Float`). Counters (`AlarmRuns`, `ShotsFired`, …): plain ints |
 | `SparringBrain` | `SparringBrain.cs` | **Its own generator `_random`, and `_gun` shares it.** `_presses`: `Queue` of a tuple. `Forced`: `v.Fighter`. `Settings`: static. `_options`: a cache by `MovementSet`: `Ignored`. `Candidate`: delegate |
 | `AiBrain` | `Ai/AiBrain.cs` | `Random`: `v.Rng`. `Knowledge`, `Alert`, `Unimportant`, in place. **`Focus`: must stay the object in `Knowledge`'s list,** see below. `Body`, `CombatTarget`, `Forced`, `LookAt`, `_meleeBy`: `v.Fighter`. `Profile`, `Callouts`, `_timers`: `Ignored`, the constructor makes them. `_jobLocation`, `_play`: `OptVec3`, `OptEnum`. Delegates: skipped |
 | `AiKnowledge`, `AiContact` | `Ai/AiKnowledge.cs` | `_contacts`: `List` allocating by `Character` and `FirstPostedAt`. `_timers`, `_omniscient`: `Ignored` |
@@ -4960,7 +5248,7 @@ The largest task, about 300 fields. `AiNoiseChannel` was done in the slice.
 | `GunSearch` | `Ai/Combat/GunSearch.cs` | Primary-constructor `random`: `SavedElsewhere`, shared. `Item`: `v.Item` (a ghost when gone). `_runRolled`: `Set`, `LookupOnly`. `Rolled`: `bool?`: `Opt` by hand with `v.Bool` twice |
 | `FireDodge` | `Ai/Combat/FireDodge.cs` | `random`: shared; `ai`: `Ignored`. `_shooter`: `v.Fighter`. `_alerted`: `Set`, `LookupOnly` |
 | `BossMoves` | `Ai/Combat/BossMoves.cs` | `random`: **its own**, `v.Rng`. `_move`: a private enum, `v.Enum`. `_healAt` etc. plain |
-| `PathFollower` | `Level/PathFollower.cs` | **Allocated at run time, closures wired there,** see below. `Path` private set, inline. `_task`: `v.Task`. `Nav`: `v.Ref`. `_flags`: `Ignored`, constructor. `_best` may be `+∞` |
+| `PathFollower` | `Level/PathFollower.cs` | **Allocated at run time, closures wired there,** see below. `Path` private set, inline. `_task`: `v.Task`. `Nav`: `v.Ref`. **`Firing`, a `(Vector3 At, float Spread)?`: by hand, see below;** it is not empty between ticks, so it is not derived. `_flags`: `Ignored`, constructor. `_best` may be `+∞` |
 | `NavMover` | `Nav/NavMover.cs` | `_world`, `_self`, `_ground`: `Ignored`, constructor. `_waypoints`: `List` of `Vec2`. `Route`: `v.Ref` with `StateCodecs.Route`. `WaitingFor`: `v.Door`. `YieldingTo`, `_ignore`: `v.Fighter` |
 | `NavRoute`, `NavLeg` | `Nav/NavPlanner.cs` | Records. `Legs`: rebuild a list |
 | `NavSystem` | `Nav/NavSystem.cs` | `_lets`, `_roomVersion`: in place. `_stamps`: `List` with `CellStamp`, which holds `Who`. `_queue`: `List` with `Request`. `_footprints[i].Solid`: in place, a fixed list. `_hints`, `_shunned`, `_targets`, `_plans`: `Map`, `LookupOnly`. `_granted`: `v.Fighter`. **`_patched` (`Dictionary<int, NavGrid>`): rebuilt, see below.** `Graph`, `Locator`, `Planner`, `Search`, `Available`, `_warned`: `Ignored` |
@@ -4981,25 +5269,34 @@ public sealed partial class ScriptedBrain
         _lead = v.Ref(_lead, FollowerState);
     }
 
-    private PathFollower FollowerState(IStateVisitor v, PathFollower? f)
-    {
-        var path = StateCodecs.Path(v, f?.Path);
-        if (f is null)
-        {
-            f = new PathFollower(path, _world.Data.Objects.Flags);
-            Watch(f);
-        }
-        f.VisitState(v, _world, Character.Fighter);
-        return f;
-    }
+    private PathFollower FollowerState(IStateVisitor v, PathFollower? f) => PathFollower.Item(v, f, _world, Character.Fighter, Watch);
 }
 
 public sealed partial class PathFollower
 {
+    /// <summary>A follower by value: its path, then, when loading, a new one wired by <paramref name="wire"/>, then its state.</summary>
+    internal static PathFollower Item(IStateVisitor v, PathFollower? f, LevelWorld world, Fighter self, Action<PathFollower> wire)
+    {
+        var path = StateCodecs.Path(v, f?.Path);
+        if (f is null)
+        {
+            f = new PathFollower(path, world.Data.Objects.Flags);
+            wire(f);
+        }
+        f.VisitState(v, world, self);
+        return f;
+    }
+
     internal void VisitState(IStateVisitor v, LevelWorld world, Fighter self)
     {
         _wait = v.Int(_wait);
         // … _started, _arrived, _turned, _best, _stuck, Index, Finished, LockedIn, Mode (v.Enum)
+        if (v.Bool(Firing.HasValue))
+        {
+            var at = v.Vec3(Firing.GetValueOrDefault().At);
+            Firing = (at, v.Float(Firing.GetValueOrDefault().Spread));
+        }
+        else Firing = null;
         _task = v.Task(_task);
         Nav = v.Ref(Nav, (s, n) =>
         {
@@ -5109,6 +5406,7 @@ Create `AiStateTests.cs`. Each brings a scene about with `AiFights`, `NavWorlds`
 [Fact] public void A_gun_claim_on_an_item_keeps_it_claimed() { /* GunSearchTests' scene, save mid-run */ }
 [Fact] public void A_task_a_path_waits_on_is_the_same_task_after_a_load() { /* a WaitScript point; PathFollower._task */ }
 [Fact] public void A_brain_constructor_during_a_restore_leaves_no_trace() { /* the deep compare right after Restore, with a job path */ }
+[Fact] public void A_gunner_at_a_fire_point_keeps_its_aim_and_spread() { /* a FaceToFlagAndFire point of a path: save on a tick PathFollower.Firing is set; the deep compare and the next shot agree */ }
 ```
 
 - [ ] **Step 2: Run them to verify they fail**
@@ -5134,8 +5432,8 @@ public sealed partial class CombatWorld
 
 - [ ] **Step 4: Run the guard and the tests until green**
 
-Run: `unit --filter "FullyQualifiedName~FieldGuardTests|FullyQualifiedName~AiStateTests|FullyQualifiedName~SliceTests"`
-Expected: all passed.
+Run: `unit --filter "FullyQualifiedName~FieldGuardTests|FullyQualifiedName~AiStateTests|FullyQualifiedName~SystemStateTests|FullyQualifiedName~SliceTests"`
+Expected: all passed, Task 8's `A_neutral_conversation_goes_on_from_its_line` among them.
 
 - [ ] **Step 5: Check, then commit**
 
@@ -5145,197 +5443,8 @@ dotnet build game/OniNextgen.Game.csproj
 AI_HEADLESS=1 bash scripts/ai-check.sh
 git add src/OniNextgen.Simulation/Saves/AiState.cs src/OniNextgen.Simulation/Level/ScriptedBrain.cs src/OniNextgen.Simulation/SparringBrain.cs \
   src/OniNextgen.Simulation/Ai/ src/OniNextgen.Simulation/Level/PathFollower.cs src/OniNextgen.Simulation/Nav/NavMover.cs src/OniNextgen.Simulation/Nav/NavSystem.cs \
-  tests/OniNextgen.Formats.Tests/Saves/State/ tests/OniNextgen.Formats.Tests/Support/AiFights.cs
-git commit -m "Saves: brains, AI memory, melee, guns, bosses, dodges, routes, followers and tokens" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
-```
-
----
-
-### Task 8: Doors through camera, text, cutscene, flow, sound state
-
-Every level system left. Doors and `PieceSwitch` were done in the slice.
-
-**Files:**
-- Create: `src/OniNextgen.Simulation/Saves/SystemState.cs`
-- Modify: `partial` on each owner below (`CharacterLifecycle.cs` in flight: only the word); `tests/OniNextgen.Formats.Tests/Saves/State/StateManifest.Systems.cs`
-- Test (create): `tests/OniNextgen.Formats.Tests/Saves/State/SystemStateTests.cs`
-
-**Interfaces:**
-- Consumes: hook `LevelWorld.VisitModalAndErrand` (the modal half).
-- Produces: `VisitState` on each system; `StateVisit.Laser`, `Turret`, `Volume`, `Character`-keyed helpers as you need them, in this task's file; `GameSounds.Resync()` for Task 10; codec `StateCodecs.Modal`, `Shown`, `Span`, `Ambient`, `Cue`, `SoundEvent`, `Checkpoint`.
-
-**Owners:**
-
-| Owner | File | Fields needing care |
-|---|---|---|
-| `CharacterLifecycle`, `CorpseRing` | `Level/CharacterLifecycle.cs`, by symbol | `_deleting`: `List` of `(v.Fighter, Int)` (bomber's). `Ring`: `_bodies` `List` of `v.Fighter`; `LastRecycled`: `v.Fighter`, usually a ghost. `Slots`: `Ignored`, constructor |
-| `CharacterOverrides` | `Level/CharacterOverrides.cs` | `_all`: a `SortedDictionary` since Task 3; `_lessonTick`. A film's driver is relinked in Task 9 |
-| `CharacterOverride` | same | Get-only `Character`: from `v.Character`, the map's value codec makes it. `Animation`: `v.Animation`. `EnvAnim`: `v.Ref`, by `ObjectAnimation` name in `Data.Objects.Animations`. `Film`: `v.Ref`, `FilmRecord` by name in `Data.Objects.Films`. `FilmBrain`: in place, `PlayerBrain.VisitState` |
-| `FilmPlayer` | `FilmPlayer.cs` | Get-only `Film`, `Mode`, `InterpTicks` go first, as constructor arguments. `_key` and the rest plain |
-| `ObjectAnimationPlayer` | `Level/Scenery.cs` | Get-only `Animation`: constructor. `_step`, `Frame`, `Playing`, `Done` |
-| `TriggerVolumes`, `TriggerVolumeState` | `Level/TriggerVolumes.cs` | `_all`: in place: `Flags`, `Entry`, `Inside`, `Exit`. `Parent`: `Ignored`, the constructor links it. `_inside`: a `Map` of fighter to a list by place, see below, `LookupOnly`. **`_calls`: empty between ticks:** queued and run in one `Step`: `Ignored`; confirm by reading `Step` |
-| `LaserTriggers`, `LaserTriggerState` | `Level/LaserTriggers.cs` | `Frames`, `Steps`: in place. `ChangeIn`, `Active`, `Visible`, `LaserOn`, `Speed`, `Tripped`. `_beams`: rebuilt from `Frames` per step: `Ignored` if `Step` rebuilds it before any read, else `List`. `Transform`, `Trigger`: `Ignored` |
-| `Turrets`, `TurretState` | `Level/Turrets.cs` | `Random`: `v.Rng`. `Slots`: `v.Particle`, in place. `Seen`: `Queue` of `Vec3`. `Target`: `v.Fighter`. `AimPoint`: `OptVec3`. The rest plain |
-| `Consoles`, `ConsoleState`, `ConsoleUse` | `Level/Consoles.cs` | `_all`: in place. `_uses`: `Map` with an allocating codec, see below. `Console` get-only: constructor, by place. **Expose `internal IBrain HoldBrain => Hold;`** for Task 9 |
-| `NeutralTalk`, `Memory`, `Session` | `Level/NeutralTalk.cs` | `_memory`, `_assigned` keyed by `v.Character`, may be a ghost. `Behavior`: `NeutralBehavior` by `(c.Placement…)` as `BehaviorOf` finds it; `_assigned`'s values by `NeutralId` in the data. `_session`: `v.Ref`. `TriggeredAt` get-only: constructor. `NeutralDriver`, `PlayerDriver`: `Ignored`; Task 9 links them |
-| `UseAction` | `Level/UseAction.cs` | `_held`. `Prompt`, `LastUse`: derived each Objects phase, but the HUD reads `Prompt` right after a restore: save it with a codec |
-| `Scenery`, `SceneryInstance` | `Level/Scenery.cs` | `_objects`: in place. `Player`: `v.Ref`, may be replaced at run time by `env_setanim`, so by animation name. `Visible`, `Shade`. `_hiddenGroups`: `Set`, `LookupOnly`. `_groupShades`: `Map`, `LookupOnly`. `ShadeVersion`: **bump it once in the reader** so the host re-applies shades (spec §3). `_brokenThisTick`: per tick, cleared in Timer, read by a later phase and host: save it. `_glass`, `_pieces`: `Ignored` |
-| `EnvironmentParticles`, `EnvironmentParticle` | `Level/EnvironmentParticles.cs` | By list place, in place. `Transform`: an object's pose moves it: `Mat4`. `Created`. `Live`: `v.Particle`. `Owner`, `Local`, `DecalScale`, `CreatedAtStart`: `Ignored` |
-| `TextState` | `Level/TextState.cs` | `_messages`: `List` with `StateCodecs.Shown`. `Subtitle`: `v.Ref`. `_shown`, `_flashing`: `LookupOnly`, hash sorted in Task 3. **`_modalTask`: `v.Task`.** `Target`: `OptVec3`. `_calloutShown`, `_objective`, `_promptPending`, `_promptImmediate`, `_lastPrompt`, `_restoredAt`, `ObjectiveChangedAt`, `ObjectiveShownAt`, `TargetMinDistance`: plain |
-| `ShownText`, `TextSpan` | `Level/TextState.cs`, `Formats/Domain/TextMarkup.cs` | Records. `Spans`: a list by value; `Colour` is `char?`: `OptInt` through a cast |
-| `Cutscene`, `Insert` | `Level/Cutscene.cs` | `_inserts`, see below. `_stopEvent`: `Str`. `_fadeColor`: `Vec3`. `Flags`: `v.Enum`. The rest plain |
-| `CameraDirector` | `CameraDirector.cs` | **`Pose`, `_follow`, `_from`, `_to`: `CameraPose`, a Formats struct or record: write `StateCodecs.Pose`.** `_animation`: `ObjectAnimation` by name. `CutThisTick`: per tick, read by the host right after: `Ignored` |
-| `LevelFlow` | `Level/LevelFlow.cs` | `_timer`: a private enum, `v.Enum`. `Continue`: `v.Ref` with `StateCodecs.Checkpoint`, gone in Task 13. `TimerFunction`: `Str` |
-| `SoundState` | `Sound/SoundState.cs` | `_slots`: array of `ScriptAmbient?`, in place with `v.Ref`. `_line`, `_lineEnds`, `Silent`. **`_events` (`SoundEvent`): `RemoveAll(Tick < now)` in Timer, read by others: save it.** `_cues`: the host's per-tick output: `Ignored` |
-| `GameSounds`, `Tracks` | `Sound/GameSounds.cs` | `_tracks`: `Map` by fighter, `LookupOnly`. `Tracks.Overlays`: array of `(v.Animation, Int)`, in place. `_humming`: `Map` keyed by laser place; `_turretHum`: by turret place. `_conditions`: `v.Bools`. **Why at all:** a lost edge re-fires wrongly (audit §1). `_assigned`: `Ignored`, constructor |
-| `ModalScreen` | `Level/LevelWorld.cs` | Record, on `LevelWorld.Modal`. `Task`: `v.Task`. `Console`: `TextConsole` by name, through the lookup in `Data.Text` that `TextState`'s command uses. Fill the hook `VisitModalAndErrand`'s modal half. Autosaves never hold one (§5.1), the check's `modal` row does |
-| `Checkpoint`, `WeaponSlot` | `Level/LevelFlow.cs`'s neighbours | Records; by value |
-
-**Worked examples.** A nested private type with primary-constructor arguments:
-```csharp
-public sealed partial class Cutscene
-{
-    private void VisitInserts(IStateVisitor v) => v.List(_inserts, static (s, i) => Insert.Item(s, i));
-
-    private sealed partial class Insert
-    {
-        internal static Insert Item(IStateVisitor v, Insert? i)
-        {
-            string texture = v.Str(i?.Texture) ?? "";
-            var size = v.Vec2(i?.SizeNow ?? default);
-            bool mirror = v.Bool(i?.MirrorNow ?? false);
-            i ??= new Insert(texture, size, mirror);
-            i.Position = v.Vec2(i.Position);
-            // … Steps, From, To, Leaving, Deleted, _delta, _speed, _atEnd
-            return i;
-        }
-
-        private Vector2 SizeNow => size;
-        private bool MirrorNow => mirror;
-    }
-}
-```
-A map whose value is a list of objects by their place in a fixed list:
-```csharp
-public sealed partial class TriggerVolumes
-{
-    public void VisitState(IStateVisitor v)
-    {
-        foreach (var volume in _all)
-        {
-            volume.Flags = v.Enum(volume.Flags);
-            volume.Entry = v.Str(volume.Entry) ?? "";
-            volume.Inside = v.Str(volume.Inside) ?? "";
-            volume.Exit = v.Str(volume.Exit) ?? "";
-        }
-        v.Map(_inside, static (s, f) => s.Fighter(f)!, (s, list) =>
-        {
-            list ??= new List<TriggerVolumeState>();
-            s.List(list, (t, volume) => _all[t.Int(volume is null ? -1 : t.Tables.PlaceOf(_all, volume))]);
-            return list;
-        }, StateOrder.Fighters);
-    }
-}
-```
-A value that allocates, keyed by something with no id of its own:
-```csharp
-public sealed partial class Consoles
-{
-    internal IBrain HoldBrain => Hold;
-
-    public void VisitState(IStateVisitor v)
-    {
-        foreach (var c in _all)
-        {
-            c.Active = v.Bool(c.Active);
-            c.Used = v.Bool(c.Used);
-        }
-        v.Map(_uses, static (s, f) => s.Fighter(f)!, static (s, u) =>
-        {
-            var console = s.Console(u?.Console)!;
-            int slide = s.Int(u?.SlideLeft ?? 0);
-            u ??= new ConsoleUse(console, slide);
-            u.SlideLeft = slide;
-            u.Animation = s.Animation(u.Animation);
-            return u;
-        }, StateOrder.Fighters);
-    }
-}
-
-public sealed partial class GameSounds
-{
-    public void VisitState(IStateVisitor v)
-    {
-        var lasers = _world.System<LaserTriggers>().All;
-        v.Map(_humming, (s, l) => lasers[s.Int(l is null ? -1 : s.Tables.PlaceOf(lasers, l))], static (s, on) => s.Bool(on),
-            Comparer<LaserTriggerState>.Create((a, b) => a.Id.CompareTo(b.Id)));
-        v.Bools(_conditions);
-        // … _tracks, _turretHum
-    }
-}
-```
-**`GameSounds.Resync()`** (for Task 10): a hum saved as on has no voice in a new `SoundPlayer`, and `_humming` says it need not start one. So:
-```csharp
-    /// <summary>After a restore: the hums and conditions on now cue their start once; the new sound player has no voices (spec §4.2).</summary>
-    internal void Resync()
-    {
-        int index = 0;
-        foreach (var laser in _world.System<LaserTriggers>().All)
-        {
-            if (_humming.GetValueOrDefault(laser) && laser.Trigger.Class is { ActiveSound.Length: > 0 } c)
-                Sound.Cue(SoundCue.AmbientStart(c.ActiveSound, laser.Transform.Translation, SoundCue.LaserSlotBase + index));
-            index++;
-        }
-        // … the same for _turretHum (SoundCue.TurretSlotBase) and each _conditions entry, as Condition's own start does
-    }
-```
-Particles' ambients have the same need: `Particle.Ambient` non-null means a voice is wanted. `ParticleActions` cues it at its `AmbientSound` action: **`ParticleWorld.ResyncSounds()` cues it again for each living particle with one.** Add that in this task's file, called by the same path.
-
-**Manifest lines:** the table's `Ignored` and `LookupOnly` entries; remove the group and `LevelWorld.Modal`.
-
-- [ ] **Step 1: Write the failing tests**
-
-Create `SystemStateTests.cs`. Each brings the state about through its script commands, as the system's own tests do (`ConsoleTests`, `LaserTriggerTests`, `CutsceneTests`, `TextState` via `ObjectiveTests`, `SceneryTests`, `FilmPlayerTests`, `NeutralTalkTests`, `LevelFlowTests`), then `TwinRun.Check` with `windows: 1, maxGap: 1`:
-```csharp
-[Fact] public void A_body_counting_down_to_its_delete_is_deleted_on_the_same_tick() { /* a DeleteDelay class: _deleting */ }
-[Fact] public void A_console_use_finishes_on_the_same_tick() { }
-[Fact] public void A_film_keeps_playing_from_its_frame() { }
-[Fact] public void An_env_animation_runs_on_and_gives_her_facing_back() { }
-[Fact] public void A_trigger_volume_she_stands_in_does_not_fire_its_entry_again() { /* R-TrigVol: the key one */ }
-[Fact] public void A_laser_cycle_and_a_turrets_aim_and_shots_are_the_same() { }
-[Fact] public void A_neutral_conversation_goes_on_from_its_line() { }
-[Fact] public void Messages_subtitles_and_the_objective_are_there_after_a_load() { }
-[Fact] public void A_fade_a_letterbox_and_a_portrait_insert_continue() { }
-[Fact] public void A_camera_blend_and_an_orbit_continue() { }
-[Fact] public void A_countdown_ends_on_the_same_tick_and_runs_its_function_once() { }
-[Fact] public void A_modal_screen_stays_and_its_task_goes_on_when_it_is_dismissed() { }
-[Fact] public void An_ambient_and_a_line_of_dialogue_in_progress_are_kept_and_the_cue_list_starts_clean() { }
-[Fact] public void A_hum_edge_does_not_fire_twice_after_a_load() { /* a side-effect test: count AmbientStart cues */ }
-[Fact] public void Glass_a_shot_broke_stays_broken_and_its_piece_is_told_to_the_collision() { }
-[Fact] public void Resync_cues_every_hum_that_is_on_exactly_once() { }
-```
-
-- [ ] **Step 2: Run them to verify they fail**
-
-Run: `unit --filter "FullyQualifiedName~SystemStateTests"`
-Expected: fail: the systems are pending.
-
-- [ ] **Step 3: Implement, following the loop**
-
-- [ ] **Step 4: Run the guard and the tests until green**
-
-Run: `unit --filter "FullyQualifiedName~FieldGuardTests|FullyQualifiedName~SystemStateTests|FullyQualifiedName~SliceTests"`
-Expected: all passed.
-
-- [ ] **Step 5: Check, then commit**
-
-```bash
-unit
-dotnet build game/OniNextgen.Game.csproj
-SCRIPT_HEADLESS=1 bash scripts/script-check.sh
-git add src/OniNextgen.Simulation/Saves/SystemState.cs src/OniNextgen.Simulation/Level/ src/OniNextgen.Simulation/Sound/ src/OniNextgen.Simulation/CameraDirector.cs src/OniNextgen.Simulation/FilmPlayer.cs \
   tests/OniNextgen.Formats.Tests/Saves/State/
-git commit -m "Saves: every level system, from trigger volumes to the camera, text, cutscene and sound state" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "Saves: brains, AI memory, melee, guns, bosses, dodges, routes, followers and tokens" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
 ---
@@ -5349,8 +5458,8 @@ Nothing is pending from here on. This task links what only exists after every sy
 - Test (create): `tests/OniNextgen.Formats.Tests/Saves/State/RestoreTests.cs`, `RestoreRealDataTests.cs`
 
 **Interfaces:**
-- Consumes: everything so far; `Consoles.HoldBrain`, `ScriptedBrain.Watch`, `PathFollower.VisitState`.
-- Produces: `LevelWorld.VisitDrivers`, `VisitModalAndErrand`'s errand half; `LevelWorld.ResyncSounds()` (called by the host); `CharacterOverrides.FilmDriverOf(Fighter)`, `IsFilmDriver(Fighter, IBrain)`; `NeutralTalk.RelinkNeutral()`, `RelinkPlayer()`, `IsNeutralDriver(IBrain)`, `IsPlayerDriver(IBrain)`: the relink methods return the `IBrain` today's code builds inline, and keep it where today's code keeps it.
+- Consumes: everything so far; `Consoles.HoldBrain`, `ScriptedBrain.Watch`, `PathFollower.Item`.
+- Produces: `LevelWorld.VisitDrivers`, `VisitErrand`; `LevelWorld.ResyncSounds()` (called by the host); `CharacterOverrides.FilmDriverOf(Fighter)`, `IsFilmDriver(Fighter, IBrain)`; `NeutralTalk.RelinkNeutral()`, `RelinkPlayer()`, `IsNeutralDriver(IBrain)`, `IsPlayerDriver(IBrain)`: the relink methods return the `IBrain` today's code builds inline, and keep it where today's code keeps it.
 
 **The five kinds of driver** (`Fighter.Driver`), today's sites by symbol:
 
@@ -5361,7 +5470,7 @@ Nothing is pending from here on. This task links what only exists after every sy
 | 2 film | `CharacterOverrides.Play` | `Overrides.FilmDriverOf(f)`, the delegate over `ThinkFilm` |
 | 3 neutral's approach | `NeutralTalk.Begin` | `Neutrals.RelinkNeutral()`, also stored in `session.NeutralDriver` |
 | 4 player in conversation | `NeutralTalk.StepSession` | `Neutrals.RelinkPlayer()`, also stored in `session.PlayerDriver` |
-| 5 player's errand | `LevelWorld.MovePlayerTo` | `_errandDriver ??= …`, as made there |
+| 5 player's errand | `LevelWorld.MovePlayerTo` | `ErrandDriver()`, the one place it is made |
 
 **Code:**
 ```csharp
@@ -5382,7 +5491,7 @@ public sealed partial class LevelWorld
                 DriverFilm => Overrides.FilmDriverOf(f),
                 DriverNeutral => Neutrals.RelinkNeutral(),
                 DriverTalk => Neutrals.RelinkPlayer(),
-                DriverErrand => _errandDriver ??= new DelegateBrain((_, self) => PlayerErrandIntent(self)),
+                DriverErrand => ErrandDriver(),
                 _ => throw new SnapshotException($"driver kind {kind}"),
             };
         }
@@ -5400,21 +5509,8 @@ public sealed partial class LevelWorld
         throw new SnapshotException($"{f.Name} #{f.Id} has a driver of an unknown kind ({driver.GetType().Name}): add it to LevelWorld.DriverKind");
     }
 
-    partial void VisitModalAndErrand(IStateVisitor v)
-    {
-        Modal = v.Ref(Modal, StateCodecs.Modal);   // Task 8
-        PlayerErrand = v.Ref(PlayerErrand, (s, e) =>
-        {
-            var path = StateCodecs.Path(s, e?.Path);
-            if (e is null)
-            {
-                e = new PathFollower(path, Data.Objects.Flags);
-                WatchErrand(e);
-            }
-            e.VisitState(s, this, Player!);
-            return e;
-        });
-    }
+    partial void VisitErrand(IStateVisitor v) =>
+        PlayerErrand = v.Ref(PlayerErrand, (s, e) => PathFollower.Item(s, e, this, Player!, WatchErrand));
 
     /// <summary>After a restore: the cues a new sound player needs to hear what is already sounding (spec §4.2).</summary>
     public void ResyncSounds()
@@ -5424,11 +5520,36 @@ public sealed partial class LevelWorld
     }
 }
 ```
-In `Level/LevelWorld.cs`, `MovePlayerTo`'s two `errand.X +=` lines move into `private void WatchErrand(PathFollower errand)`, unchanged. In `Level/CharacterOverrides.cs`, `Play`'s delegate moves to `FilmDriverOf(f)`, which keeps what it makes in a new `CharacterOverride.Driver` field so `IsFilmDriver(f, driver)` can ask its identity. In `Level/NeutralTalk.cs`, `Begin`'s and `StepSession`'s delegates move to `RelinkNeutral()` and `RelinkPlayer()`, which build over `_session` and store in it; `IsNeutralDriver` and `IsPlayerDriver` compare with `_session`.
+In `Level/LevelWorld.cs`, `MovePlayerTo` becomes the following; its `if` with the two `errand.X +=` lines moves into `WatchErrand`, because they close over `character`:
+```csharp
+    public void MovePlayerTo(FlagObject flag, bool face)
+    {
+        DropPlayerErrand();
+        if (Player is not { } player || player.Driver is not null) return;
+        var errand = new PathFollower(ScriptedBrain.FlagPath(flag, face), Data.Objects.Flags);
+        WatchErrand(errand);
+        PlayerErrand = errand;
+        player.Driver = ErrandDriver();
+    }
 
-**Order in the file:** `LINK` comes after every system (Task 3's `Sections`), so `Overrides._all` and `Neutrals._session` exist when it reads.
+    private void WatchErrand(PathFollower errand)
+    {
+        if (Player is { } player && Characters.Of(player) is { } character)
+        {
+            errand.PathSkipped += (path, index) => Brains.ReportPathError(character, path, index);
+            errand.WallRun += () => Brains.ReportWallRun(character, errand.Activity);
+        }
+    }
 
-**Manifest:** empty `PendingTypes` and `PendingFields`. `Fighter.Driver` goes in `SavedElsewhere` ("the LINK section: LevelWorld.VisitDrivers"); `NeutralTalk.Session.NeutralDriver`, `PlayerDriver` and `CharacterOverride.Driver` in `Ignored` ("made again by the LINK section").
+    private IBrain ErrandDriver() => _errandDriver ??= new DelegateBrain((_, self) => PlayerErrandIntent(self));
+```
+In `Level/CharacterOverrides.cs`, `Play`'s delegate moves to `FilmDriverOf(f)`, which keeps what it makes in a new `CharacterOverride.Driver` field so `IsFilmDriver(f, driver)` can ask its identity. In `Level/NeutralTalk.cs`, `Begin`'s and `StepSession`'s delegates move to `RelinkNeutral()` and `RelinkPlayer()`, which build over `_session` and store in it; `IsNeutralDriver` and `IsPlayerDriver` compare with `_session`.
+
+**Amended in Task 9:** `NeutralTalk.RelinkSession()`, called first in `VisitDrivers`, makes a running session's drivers whoever holds them at the save, since `StepSession` asks by identity; `RelinkNeutral` and `RelinkPlayer` keep what exists (`??=`). `ResyncSounds` goes through `SoundState.OutputOnly`, because `Cue` also adds a saved `SoundEvent`. `StateVisit.Ref` now passes `default` in the reader, as its summary always said.
+
+**Order in the file:** `LINK` comes after every system (the slice's `Sections`), so `Overrides._all` and `Neutrals._session` exist when it reads.
+
+**Manifest:** empty `PendingTypes` and `PendingFields`. `Fighter.Driver` goes in `SavedElsewhere` ("the LINK section: LevelWorld.VisitDrivers"); `LevelWorld._errandDriver` (made lazily by `MovePlayerTo`; `DropPlayerErrand` compares `player.Driver == _errandDriver`) leaves `PendingFields` here too: `VisitDrivers` must link `Driver` to the world's own `_errandDriver` (made on load when a fighter's kind is `DriverErrand`), and a test must show `DropPlayerErrand` clears it after a load, then it is `Ignored` ("the one closure, made by ErrandDriver()"); `NeutralTalk.Session.NeutralDriver`, `PlayerDriver` and `CharacterOverride.Driver` in `Ignored` ("made again by the LINK section").
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -5494,7 +5615,7 @@ public class RestoreTests
     [Fact] public void Resync_after_a_restore_starts_each_ambient_once() { /* a laser hum and a particle ambient */ }
 }
 ```
-Fill each stub body as its comment says, from the tests it names; every one ends in `TwinRun.Check` or an assertion on the same quantity, in both worlds.
+Fill each stub body as its comment says, from the tests it names; every one ends in `TwinRun.Check` or an assertion on the same quantity, in both worlds. Empty bodies fail review.
 
 Create `RestoreRealDataTests.cs`:
 ```csharp
@@ -5544,9 +5665,9 @@ public class RestoreRealDataTests(ITestOutputHelper output)
 - [ ] **Step 2: Run them to verify they fail**
 
 Run: `unit --filter "FullyQualifiedName~RestoreTests"`
-Expected: `Nothing_is_pending` fails on `Fighter.Driver`, `LevelWorld.PlayerErrand`.
+Expected: `Nothing_is_pending` fails on `Fighter.Driver`, `LevelWorld.PlayerErrand`, `LevelWorld._errandDriver`.
 
-- [ ] **Step 3: Implement** the code above and the extractions; empty the manifest's pending lists.
+- [ ] **Step 3: Implement** the code above and the extractions; empty the manifest's pending lists. With nothing pending, tighten the slice's real-data test: in `SliceRealDataTests.cs`, replace `Assert.DoesNotContain(snapshot.DifferingSections(b.Capture("test")), tag => tag != "ROWS");` with `Assert.Equal(bytes, b.Capture("test").ToBytes());`.
 
 - [ ] **Step 4: Run the unit tests**
 
@@ -5555,7 +5676,7 @@ Expected: all passed.
 
 - [ ] **Step 5: Run the real data**
 
-Run: `real --filter "FullyQualifiedName~RestoreRealDataTests" --logger "console;verbosity=detailed"`
+Run: `real --filter "FullyQualifiedName~RestoreRealDataTests|FullyQualifiedName~SliceRealDataTests" --logger "console;verbosity=detailed"`
 Expected: pass on every level of both sets. A failure's message gives the first tick and the path. **This is where a missed trap shows up:** fix the owner, do not add it to `Ignored` unless its value is truly derived, and add a unit test that reproduces the path.
 
 - [ ] **Step 6: Check, then commit**
@@ -5573,19 +5694,22 @@ git commit -m "Saves: a whole level restores: drivers and run-time closures reli
 ### Task 10: Host: restore path, pieces, camera, sound resync, slot files, menus, death flow
 
 **Files:**
-- Create: `game/src/Saves/SnapshotFiles.cs`, `game/src/Saves/CarryRecord.cs` (pure C#; the test project compiles `game/src/Saves/**`); `game/src/Menus/ChapterSelectScreen.cs`, `game/src/Menus/EarlierAutosaveScreen.cs`; `scripts/menu-runs/autosave-death.txt`, `chapter-select.txt`
-- Modify: `game/src/PlayMode.cs`, `PlayCamera.cs`, `LevelObjectsView.cs`, `SoundPlayer.cs` (no change if the cues suffice), `Main.cs`; `game/src/Menus/MainMenu.cs`, `PauseMenu.cs`, `Menus/Model/MenuScreenIds.cs`; `game/src/Saves/SaveSlots.cs`; `game/text/strings.tsv`
-- Test (create): `tests/OniNextgen.Formats.Tests/Saves/SnapshotFilesTests.cs`, `CarryRecordTests.cs`
+- Create: `game/src/Saves/SnapshotFiles.cs`, `game/src/Saves/CarryRecord.cs` (pure C#; the test project compiles `game/src/Saves/**`); `game/src/Menus/ChapterSelectScreen.cs`, `game/src/Menus/EarlierAutosaveScreen.cs`; `scripts/menu-runs/chapter-select.txt`
+- Modify: `game/src/PlayMode.cs`, `PlayCamera.cs`, `LevelObjectsView.cs`, `SoundPlayer.cs` (no change if the cues suffice), `Main.cs`; `game/src/Menus/MainMenu.cs`, `SlotScreen.cs`, `PauseMenu.cs`, `Menus/Model/MenuScreenIds.cs`; `game/src/Saves/SaveSlot.cs` (`ChapterEntry`, `ChapterList`), `SaveSlots.cs`, `SaveSlotFiles.cs` (`SnapshotFolder`, `Delete`); `game/text/strings.tsv`
+- Test (create): `tests/OniNextgen.Formats.Tests/Saves/SnapshotFilesTests.cs`, `CarryRecordTests.cs`; (modify) `tests/OniNextgen.Formats.Tests/Saves/SaveSlotTests.cs`, `tests/OniNextgen.Formats.Tests/Menus/MenuScreenIdTests.cs`
+
+**Autosaves first exist in Task 11.** So in this task every snapshot list is empty and a death lands on the level's start. Continue stays as it is today, and `autosave-death.txt` and the autosave steps of `chapter-select.txt` belong to Task 11. `load` stays on the main menu beside `chapter` until Task 13 (spec §7: it goes after the gate).
 
 **Interfaces:**
 - Consumes: `LevelWorld.Capture`, `Restore`, `ResyncSounds`; `Snapshot`.
 - Produces (namespace `OniNextgen.Game.Saves`):
-  - `sealed record CarryRecord(int Level, int Health, int MaxHealth, int Clips, int Cells, int Hypos, int Shields, int Cloaks, bool Lsi, string? Weapon, int Magazine, string Difficulty, double PlaySeconds, string GameVersion, int FormatVersion, int Tick, DateTimeOffset Written)` with `static CarryRecord Of(LevelWorld world, string gameVersion, Difficulty d, double playSeconds, DateTimeOffset now)`, `string ToJson()`, `static CarryRecord? Parse(string)`.
+  - `sealed record CarryRecord(int Level, int Health, int MaxHealth, int Clips, int Cells, int Hypos, int Shields, int Cloaks, bool Lsi, string? Weapon, int Magazine, string Difficulty, double PlaySeconds, string GameVersion, int FormatVersion, int Tick, DateTimeOffset Written)` with `static CarryRecord Of(LevelWorld world, string gameVersion, Difficulty d, double playSeconds, DateTimeOffset now)`, `string ToJson()`, `static CarryRecord Parse(string)`, which throws `FormatException`.
   - `sealed class SnapshotFiles(string slotFolder, Action<string> warn)`, below.
   - `enum SnapshotKind { Rolling, LevelStart, Suspend }`; `sealed record SnapshotEntry(SnapshotKind Kind, string Path, CarryRecord? Carry, int Level, int Sequence)`.
-  - `PlayMode.StartRestored(LevelData data, LevelWorldOptions options, Dictionary<OniTexture, ImageTexture> textures, BuiltLevel? level, Snapshot snapshot)`; `PlayMode.CaptureNow()` returns `Snapshot`; `event Action? PlayMode.DeathFaded`; `const float DeathFadeSeconds = 1f`; `const int RestoreSettleTicks = 2`.
+  - `PlayMode.StartRestored(LevelData data, LevelWorldOptions options, Dictionary<OniTexture, ImageTexture> textures, BuiltLevel? level, Snapshot snapshot)`; `PlayMode.CaptureNow()` returns `Snapshot`; `event Action? PlayMode.DeathFaded`; `event Action<SnapshotException>? PlayMode.RestoreFailed`; `const float DeathFadeSeconds = 1f`; `const int RestoreSettleTicks = 2`.
   - `PlayCamera.HostState()` returns `byte[]`; `PlayCamera.RestoreHost(byte[])`.
   - `LevelObjectsView.SnapAll()`.
+  - `sealed record ChapterEntry(int Level, bool Available, string? UnavailableKey)`; `SaveSlot.ChapterList(IReadOnlyCollection<int> levelsInData, bool unlockAll)`; `SaveSlotFiles.SnapshotFolder(int number)`; `MenuScreenId.Chapter`, named `chapter`; `SlotPurpose.Chapter`.
 
 **`CarryRecord`, in full:**
 ```csharp
@@ -5784,13 +5908,12 @@ public sealed class SnapshotFiles(string folder, Action<string> warn)
     }
 }
 ```
-A `SnapshotKind.LevelStart` write is skipped by the caller when that level's file exists: "kept permanently" (spec §6). `SaveSlotFiles.Delete` also deletes `slot-N/`.
+A `SnapshotKind.LevelStart` write is skipped by the caller when that level's file exists: "kept permanently" (spec §6). `SaveSlotFiles.SnapshotFolder(number)` is `Path.Combine(Folder, $"slot-{number}")`, and `SaveSlotFiles.Delete` also deletes that folder. `Main` keeps `private SnapshotFiles? _files;`: `BeginSlotSession` sets it to `new SnapshotFiles(_slotFiles.SnapshotFolder(number), m => GD.PushWarning(m))` and calls `CleanUp()`, or to null when `_slotFiles` is null (slots in memory only).
 
-**What loads what** (`Main`, a new private `RestoreChoice`):
+**What loads what** (`Main`, a new private `RestoreOrder`; Task 11 moves it to the pure `RestoreChoice` and adds Continue's row):
 
 | Moment | Order of tries |
 |---|---|
-| Continue | The suspend save (then delete it, spec §5.3), newest rolling, the slot's last level's `level-NN`, the level's start with the carry record |
 | Death | Newest rolling (never the suspend save), `level-NN`, the level's start (spec item 9) |
 | "Restart from last autosave" | Newest rolling |
 | "Earlier autosave" | The chosen one of the other two |
@@ -5836,7 +5959,7 @@ and after `SyncPieces();` in the same method: `_objects?.SnapAll(); foreach view
             return;
         }
 ```
-A `Restore` that throws lands in `BeginLevel`'s existing `catch`, which raises `StartFailed`: `Main` must treat it as a damaged file, not a level failure, so wrap: `catch (SnapshotException e) { RestoreFailed?.Invoke(e); }` before the general one. The settle count is a guess until measured: the audit could not determine how soon a disabled shape reaches physics queries. **`saves-check` measures it (Task 12):** a mismatch in the first ticks after a restore means more settling.
+A `Restore` that throws lands in `BeginLevel`'s existing `catch`, which raises `StartFailed`: `Main` must treat it as a damaged file, not a level failure, so before the general one add `catch (SnapshotException e) { _player = null; RestoreFailed?.Invoke(e); return false; }`. `Main` handles `RestoreFailed` as any other damaged file: warn, keep it, next in the order, and the level's start after the last. **In `Stop()`, add `_restoring = null; _settleTicks = 0;`:** a restore must not outlive the world it was for. (`StartRestored` sets `_restoring` after `Start`, whose `Stop` runs first, so it is not lost.) The settle count is a guess until measured: the audit could not determine how soon a disabled shape reaches physics queries. **`saves-check` measures it (Task 12):** a mismatch in the first ticks after a restore means more settling.
 
 `PlayCamera`:
 ```csharp
@@ -5861,13 +5984,33 @@ A `Restore` that throws lands in `BeginLevel`'s existing `catch`, which raises `
 ```
 `LevelObjectsView.SnapAll()` calls each `DoorView.Snap()` and whichever other views interpolate (consoles, lasers, turrets, scenery as `AfterTick` reads them).
 
-**Death flow (spec §6):** in a story session (`Kind == PlayModeKind.Story`), `AfterTicks`'s `Outcome == Lost` no longer opens `_deathScreen`: it starts a fade over `_skipFade` for `DeathFadeSeconds`, and at its end raises `DeathFaded`, on which `Main` runs the "Death" order above. Developer runs keep the death screen until Task 13. The world stands still during the fade, as it does with a modal.
+**Amended in Task 10 (the sound resync):** `SoundState.OutputOnly` stamps a resync's cues as the tick before. The host reads them once on the first settle tick (with `SyncListener(1)` first: nothing has rendered yet), and the first step's `LevelPhase.Timer` then drops them. Stamped with the current tick they survive that `Timer` (`c.Tick < Tick` is false), so a read during the settle ticks starts every hum again on the first step, and without a settle read a batch run's early-returning `Step` reads them too. Measured in a temporary probe in the real game, both data sets.
+
+**Amended in Task 10 (beside the code above):** `BeginLevel` on a restore also calls `_camera.Reset` at where she stands before `RestoreHost` (Start left the pivot at the player start), and `SyncViews`, since a save with a modal runs no tick to make the other fighters' views. `FighterView.Snap`. `PlayMode.StartCarry` holds the carry record for spec §6.1 (`CarryRecord.AtStart` makes the checkpoint). `SnapshotFiles.Earlier`, `Examine`, `SnapshotCondition`: an older-version file in "Earlier autosave" is not damaged and can be chosen. `SaveSlotFiles.TryClearForNewGame`: a new game over a used slot deletes the old game's saves, over a damaged slot `SetAsideDamaged` renames them to `slot-N.damaged-<stamp>/` beside its file, and a failure stops the new game. `PlayMode.HoldBlack`: every start from a restore order stays black until the world has begun and settled. `SaveSlots.cs` needed no change; `CarryRecord.Parse` also refuses JSON that is not an object. `scripts/menu-runs/death-restart.txt` is new; `info-screen.txt` looks at F1 within the fade, since a story game has no death screen to look at it over.
+
+**Death flow (spec §6):** in a story session (`Kind == PlayModeKind.Story`), `AfterTicks`'s `Outcome == Lost` no longer opens `_deathScreen`: it starts a fade over `_skipFade` for `DeathFadeSeconds`, and at its end raises `DeathFaded`, on which `Main` runs the "Death" order above. Developer runs keep the death screen, for good (Task 13). The world stands still during the fade, as it does with a modal.
 
 **Same-level restore reuses what is loaded:** `Main` keeps the last `LevelData` it gave `StartPlay` (`_levelData`); death and pause choices call `_play.StartRestored(_levelData, optionsOf(_levelData), _characterTextures, _level, snapshot)` with no `LoadLevelAsync` and no loading screen, as long as the snapshot's level is the current one. Another level goes through `LoadLevelAsync` first. If the slice measured over `RestoreTargetSeconds`, the same-level path shows `_loading` too: decided by the numbers recorded in the slice.
 
 **Menus (spec §6):**
-- `MainMenu`: `load` becomes `chapter`, string `menu.main.chapter` ("Chapter Select", "Выбор главы"). Enabled when any level is reached. `ContinueChosen` runs the Continue order.
-- `ChapterSelectScreen` (same shape as `LoadScreen`, fed by `SaveSlot.Reached` levels and `Files.List()` kind `LevelStart`), over the same slot list `SlotPurpose.Load` already asks. A level the data set lacks is greyed out with `load.missing_level`.
+- `MainMenu`: **add `chapter` beside `load`,** which stays until Task 13: `Button("chapter", "menu.main.chapter", 3, () => ChapterChosen?.Invoke(), enabled: false);`, string `menu.main.chapter` ("Chapter Select", "Выбор главы"). `movies`, `training`, `settings` and `quit` move down one row (4 to 7), and `PanelRect` becomes `new(72, 168, 440, 528)` to hold the eighth button. `SetAvailable` gains `bool canChapter`, and `UpdateMainMenu` passes `canLoad` for it: enabled when any level is reached, or with Unlock all levels. `ContinueChosen` stays as today: **the Continue order and the rewrite of `new-game-continue.txt` go together, in Task 11.**
+- `SlotPurpose.Chapter`, over the same slot list as `SlotPurpose.Load`: `main.ChapterChosen += () => _menu.Push(SlotList(SlotPurpose.Chapter));`. Its `Chosen` pushes `ChapterList(number)`, or for an empty slot under Unlock all levels New Game's difficulty, then `ChapterList(slot, difficulty)`, as `UnlockedDifficultyScreen` does for `LoadList`. `Main.ChapterList(int number, Difficulty? newGame = null)` mirrors `LoadList`: a chosen level with `newGame` is `StartUnlockedGame(s, difficulty, level, 0)`, else the "Chapter Select" order.
+- `ChapterSelectScreen` has the same shape as `LoadScreen`, with one row per `ChapterEntry`, ids `entry0`, `entry1`…, and raises `event Action<int, int>? LevelChosen` (slot, level). `MenuScreenId.Chapter`, its name `chapter` in `MenuScreenIds.TryParse` and `Name`, and `ChapterSelectScreen => (MenuScreenId.Chapter, 0)` in `Main.ScreenOf`. A level the data set lacks is greyed out with `load.missing_level`. The rows, in `game/src/Saves/SaveSlot.cs`:
+```csharp
+/// <summary>One row of Chapter Select: a level reached in the slot; <paramref name="Available"/> false, with the string key saying why, when the data set lacks it (Review Focus 5).</summary>
+public sealed record ChapterEntry(int Level, bool Available, string? UnavailableKey);
+```
+```csharp
+    /// <summary>Chapter Select's rows: every level reached, in the game's order; <paramref name="unlockAll"/> adds every level of the data set.</summary>
+    public IReadOnlyList<ChapterEntry> ChapterList(IReadOnlyCollection<int> levelsInData, bool unlockAll)
+    {
+        var levels = new SortedSet<int>(_reached.Keys);
+        if (unlockAll) levels.UnionWith(LevelOrder.Numbers.Where(levelsInData.Contains));
+        return levels.OrderBy(Order)
+            .Select(level => levelsInData.Contains(level) ? new ChapterEntry(level, true, null) : new ChapterEntry(level, false, "load.missing_level"))
+            .ToList();
+    }
+```
 - `PauseMenu`: `restart` becomes "Restart from last autosave" (`pause.restart`, changed text, disabled with no rolling save); add `earlier` ("Earlier autosave", "Более раннее автосохранение"), pushing `EarlierAutosaveScreen`, listing the other two by level and time, disabled if none.
 - Quitting from the pause menu writes the suspend save, in Task 11, with the rest of the policy.
 - A damaged slot file keeps today's handling. `EarlierAutosaveScreen` tries `Snapshot.Parse` on each row as it opens: a file that fails is shown as `load.damaged` ("Damaged", "Повреждено") and cannot be chosen.
@@ -6004,10 +6147,10 @@ public class SnapshotFilesTests
         Assert.Equal(1024 * 1024, new FileInfo(Assert.Single(files.Rolling()).Path).Length);
     }
 
+    /// <summary>Passing it over is <c>RestoreChoice</c>'s, Task 11: <c>A_damaged_autosave_is_passed_over_and_kept_on_disk</c>.</summary>
     [Fact]
-    public void A_damaged_autosave_is_passed_over_and_kept_on_disk()
+    public void A_damaged_autosave_stays_listed_and_on_disk()
     {
-        // The damage is found by Snapshot.Parse in RestoreChoice (Main); here: its file stays and the list still shows it.
         using var dir = new TempDir();
         string path = Path.Combine(dir.Path, "auto-0002.snap");
         File.WriteAllBytes(path, new byte[] { 9, 9, 9 });
@@ -6017,57 +6160,71 @@ public class SnapshotFilesTests
     }
 }
 ```
-Add to `tests/OniNextgen.Formats.Tests/Saves/SaveSlotTests.cs`: `A_level_the_data_set_lacks_is_not_offered`, on the Chapter Select row model.
+Add to `tests/OniNextgen.Formats.Tests/Saves/SaveSlotTests.cs`:
+```csharp
+    /// <summary>Review Focus 5: a slot's level the data set lacks is listed greyed out, and a chosen row must be Available.</summary>
+    [Fact]
+    public void A_level_the_data_set_lacks_is_not_offered()
+    {
+        var slot = SaveSlot.New(1, Difficulty.Normal, DateTimeOffset.UnixEpoch);
+        slot.Reach(1, 0, DateTimeOffset.UnixEpoch);
+        slot.Reach(3, 0, DateTimeOffset.UnixEpoch);
+        Assert.Equal(new[] { new ChapterEntry(1, true, null), new ChapterEntry(3, false, "load.missing_level") }, slot.ChapterList(new[] { 1, 2 }, unlockAll: false));
+        Assert.Equal(new[] { new ChapterEntry(1, true, null), new ChapterEntry(2, true, null), new ChapterEntry(3, false, "load.missing_level") }, slot.ChapterList(new[] { 1, 2 }, unlockAll: true));
+    }
+```
 
 - [ ] **Step 2: Run them to verify they fail**
 
-Run: `unit --filter "FullyQualifiedName~SnapshotFilesTests|FullyQualifiedName~CarryRecordTests"`
-Expected: build errors: `SnapshotFiles`, `CarryRecord` not found.
+Run: `unit --filter "FullyQualifiedName~SnapshotFilesTests|FullyQualifiedName~CarryRecordTests|FullyQualifiedName~SaveSlotTests"`
+Expected: build errors: `SnapshotFiles`, `CarryRecord`, `ChapterEntry` not found.
 
-- [ ] **Step 3: Implement `CarryRecord` and `SnapshotFiles`**, as above. Run: `unit --filter "FullyQualifiedName~SnapshotFilesTests|FullyQualifiedName~CarryRecordTests"`. Expected: all passed.
+- [ ] **Step 3: Implement `CarryRecord`, `SnapshotFiles` and `ChapterList`**, as above. Run: `unit --filter "FullyQualifiedName~SnapshotFilesTests|FullyQualifiedName~CarryRecordTests|FullyQualifiedName~SaveSlotTests"`. Expected: all passed.
 
 - [ ] **Step 4: Implement the host path:** `PlayMode`, `PlayCamera`, `LevelObjectsView`, `Main`. `dotnet build game/OniNextgen.Game.csproj`: 0 errors.
 
 - [ ] **Step 5: Implement the menus and strings**, then `unit`: all passed (the string-table tests read `game/text/strings.tsv`).
 
-- [ ] **Step 6: New menu runs**
+- [ ] **Step 6: A menu run for Chapter Select**
 
-`scripts/menu-runs/autosave-death.txt` and `chapter-select.txt` use the language in `MenuScript` plus two new steps, added there and tested in `MenuScriptTests`: `console LINE` exists already; add `expect autosaves N` and `wait autosave`. In words: new game on Normal; `play ../playthroughs/level1.txt until saved 2`; `wait autosave`; `console chr_set_health 0 0`; expect the world restored at that save's tick on the same slot (no death screen); then Quit, New Game in slot 2, and Chapter Select showing level 1.
-
+Create `scripts/menu-runs/chapter-select.txt`; Task 11 adds its autosave steps:
 ```text
-# Death goes back to the last autosave without a screen (spec §6): our own step file for scripts/menu-check.sh.
-expect screen main
+# Chapter Select beside Load (spec §6): a slot that reached level 1 offers level 1 alone, and with no autosave yet the level
+# starts from its start. Our own step file for scripts/menu-check.sh.
 choose new_game
+choose slot0
+choose hard
+wait 60
+pause
+choose quit
+choose yes
+expect screen main
+choose chapter
 expect screen slots
 choose slot0
-expect screen new-game
-choose normal
-play ../playthroughs/level1.txt until saved 2
-wait autosave
-expect autosaves 1
-console chr_set_health 0 0
-expect playing
-expect slot 1 ready
+expect screen chapter
+expect focus entry0
+expect absent entry1
+choose entry0
+expect play 1 0 hard
 ```
 Run: `MENU_HEADLESS=1 bash scripts/menu-check.sh`
-Expected: exit 0, new runs and old alike (`load-and-delete` still passes: the Load list goes in Task 13, the slot list stays).
+Expected: exit 0, the new run and the old alike: `load-and-delete` and `unlock-all` still pass, because Load stays until Task 13, and `new-game-continue` still passes, because Continue changes in Task 11.
 
-- [ ] **Step 7: See it**
+- [ ] **Step 7: The look of the menu is unverified**
 
+Seeing it needs a window (Global Constraints), so do not run this. Say in your report that the look of the main menu with Chapter Select is unverified, and give this command:
 ```bash
-uptime
-dotnet build game/OniNextgen.Game.csproj
 ONI_DATA="$ONI_DATA_AE" godot-mono --path game -- --menu=main --screenshot="$HOME/dev/oni-legal-data/screenshots/saves/main.png" --settle=30 \
   --settings="$SCRATCH/settings.cfg" --save-root="$SCRATCH/saves"
 ```
-Read the screenshot. Chapter Select is on the menu, in the menu's style.
 
 - [ ] **Step 8: Commit**
 
 ```bash
-git add game/src/Saves/SnapshotFiles.cs game/src/Saves/CarryRecord.cs game/src/Saves/SaveSlots.cs game/src/Saves/SaveSlotFiles.cs game/src/PlayMode.cs game/src/PlayCamera.cs game/src/LevelObjectsView.cs game/src/Main.cs \
-  game/src/Menus/ChapterSelectScreen.cs game/src/Menus/EarlierAutosaveScreen.cs game/src/Menus/MainMenu.cs game/src/Menus/PauseMenu.cs game/src/Menus/Model/ game/text/strings.tsv \
-  scripts/menu-runs/autosave-death.txt scripts/menu-runs/chapter-select.txt tests/OniNextgen.Formats.Tests/Saves/ tests/OniNextgen.Formats.Tests/Menus/
+git add game/src/Saves/SnapshotFiles.cs game/src/Saves/CarryRecord.cs game/src/Saves/SaveSlot.cs game/src/Saves/SaveSlots.cs game/src/Saves/SaveSlotFiles.cs game/src/PlayMode.cs game/src/PlayCamera.cs game/src/LevelObjectsView.cs game/src/Main.cs \
+  game/src/Menus/ChapterSelectScreen.cs game/src/Menus/EarlierAutosaveScreen.cs game/src/Menus/MainMenu.cs game/src/Menus/SlotScreen.cs game/src/Menus/PauseMenu.cs game/src/Menus/Model/ game/text/strings.tsv \
+  scripts/menu-runs/chapter-select.txt tests/OniNextgen.Formats.Tests/Saves/ tests/OniNextgen.Formats.Tests/Menus/
 git commit -m "Restoring in the game: snapshot files, the camera, pieces, sounds; a death goes back to the last autosave; Chapter Select" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
@@ -6076,13 +6233,13 @@ git commit -m "Restoring in the game: snapshot files, the camera, pieces, sounds
 ### Task 11: Autosave policy: `CanAutosave`, fight won, rolling saves, suspend save, version message
 
 **Files:**
-- Create: `src/OniNextgen.Simulation/Saves/AutosaveRules.cs`
-- Modify: `src/OniNextgen.Simulation/Level/LevelWorld.cs` (add `FightWatch` after `Cutscene`), `Level/LevelFlow.cs` (`save_game` raises the due), `game/src/PlayMode.cs`, `game/src/Main.cs`, `game/src/HudLayer.cs` (the mark), `game/text/strings.tsv`
-- Test (create): `tests/OniNextgen.Formats.Tests/Saves/AutosaveTests.cs`; `scripts/menu-runs/suspend-continue.txt`
+- Create: `src/OniNextgen.Simulation/Saves/AutosaveRules.cs`; `game/src/Saves/RestoreChoice.cs`; `scripts/menu-runs/autosave-death.txt`, `scripts/menu-runs/suspend-continue.txt`
+- Modify: `src/OniNextgen.Simulation/Level/LevelWorld.cs` (add `FightWatch` after `Cutscene`), `Level/LevelFlow.cs` (`save_game` raises the due), `Level/LevelData.cs` (`AnimationTable`), `CombatWorld.cs` (`Removed`), `Saves/StateTables.cs` (the table moves), `Saves/SystemState.cs` (`SaveDue`), `Saves/FighterState.cs` (`Removed`), `game/src/PlayMode.cs`, `game/src/Main.cs`, `game/src/HudLayer.cs` (the mark), `game/src/Saves/SaveSlot.cs` (`MarkLevelReached`), `game/src/Menus/Model/MenuScript.cs` (two steps), `game/text/strings.tsv`; `scripts/menu-runs/chapter-select.txt`, `new-game-continue.txt`
+- Test (create): `tests/OniNextgen.Formats.Tests/Saves/AutosaveTests.cs`; (modify) `tests/OniNextgen.Formats.Tests/Saves/State/StateManifest.Lists.cs`, `tests/OniNextgen.Formats.Tests/Saves/SaveSlotTests.cs`, `tests/OniNextgen.Formats.Tests/Menus/MenuScriptTests.cs`
 
 **Interfaces:**
 - Consumes: `SnapshotFiles`, `CarryRecord`, `PlayMode.CaptureNow`.
-- Produces: `AutosaveRules.CanAutosave(LevelWorld)`, `HealthFloor`, `MinTicksApart`, `RollingCount`; `FightWatch : ILevelSystem` with `WonDue`, `TakeDue()`, `QuietTicks`; `AutosavePolicy` with `ScriptDue()`, `Restored(int tick)`, `Ask(int tick, bool safe, bool won)` returning `AutosaveKind?`; `enum AutosaveKind { LevelStart, Script, FightWon }`; `LevelFlow.SaveDue` (a bool, saved) and `TakeSaveDue()`; `SaveCoverage` is here too, for Task 12; `event Action<Snapshot, AutosaveKind>? PlayMode.Autosaved`.
+- Produces: `AutosaveRules.CanAutosave(LevelWorld)`, `HealthFloor`, `MinTicksApart`, `RollingCount`; `FightWatch : ILevelSystem` with `WonDue`, `TakeDue()`, `QuietTicks`; `AutosavePolicy` with `ScriptDue()`, `ScriptPending`, `Restored(int tick)`, `Ask(int tick, bool safe, bool won)` and `Decide(LevelWorld world)`, each returning `AutosaveKind?`; `RestoreChoice.ForDeath`, `ForContinue`, `ForChapter`, `FirstGood`; `SaveSlot.MarkLevelReached(int level, DateTimeOffset now)`; `CombatWorld.Removed`; `PlayMode.AutosavePending`; menu steps `wait autosave`, `expect autosaves N`; `enum AutosaveKind { LevelStart, Script, FightWon }`; `LevelFlow.SaveDue` (a bool, saved) and `TakeSaveDue()`; `SaveCoverage` is here too, for Task 12; `event Action<Snapshot, AutosaveKind>? PlayMode.Autosaved`.
 
 **`AutosaveRules.cs`, in full:**
 ```csharp
@@ -6195,6 +6352,9 @@ public sealed class AutosavePolicy
     /// <summary>A script called <c>save_game</c>.</summary>
     public void ScriptDue() => _script = true;
 
+    /// <summary>A script's save still waits for a safe tick.</summary>
+    public bool ScriptPending => _script;
+
     /// <summary>The tick of a save restored from: the distance counts from it, and no start save follows a restore.</summary>
     public void Restored(int tick)
     {
@@ -6215,6 +6375,19 @@ public sealed class AutosavePolicy
         _lastSave = tick;
         return kind;
     }
+
+    /// <summary>
+    /// What <paramref name="world"/> should save after this tick: takes the script's due, asks, and spends a won fight's due on a yes.
+    /// The host's one way in, and the tests': a fight won that the spacing refuses keeps its due, and saves at the next allowed moment.
+    /// </summary>
+    public AutosaveKind? Decide(LevelWorld world)
+    {
+        if (world.Flow.TakeSaveDue()) ScriptDue();
+        var watch = world.System<FightWatch>();
+        if (Ask(world.Tick, AutosaveRules.CanAutosave(world), watch.WonDue) is not { } kind) return null;
+        watch.TakeDue();
+        return kind;
+    }
 }
 
 /// <summary>What made an autosave. <see cref="LevelStart"/> is kept for good for Chapter Select (spec §6); the others roll.</summary>
@@ -6229,7 +6402,7 @@ public static class SaveCoverage
         "countdown", "particle-with-shooter", "removed-fighter",
     };
 
-    /// <summary>The rows live in <paramref name="world"/> now. Allocation-free enough to ask every tick of a check.</summary>
+    /// <summary>The rows live in <paramref name="world"/> now. Cheap enough to ask every tick of a check: no row walks the world's state.</summary>
     public static IEnumerable<string> Live(LevelWorld world)
     {
         var fighters = world.Combat.Fighters;
@@ -6246,24 +6419,26 @@ public static class SaveCoverage
         if (world.Cutscene.InCutscene) yield return "cutscene";
         if (world.Flow.TimerTicksLeft is not null) yield return "countdown";
         if (world.Combat.Particles.Particles.Any(p => !p.IsSlot && p.Shooter is not null)) yield return "particle-with-shooter";
-        if (world.GhostsNow().OfType<Fighter>().Any()) yield return "removed-fighter";
+        if (world.Combat.Removed > 0) yield return "removed-fighter";
     }
 }
 ```
+
+**`CombatWorld.Removed`:** `public int Removed { get; private set; }`, with `Removed++;` in `CombatWorld.Remove` and `Removed = v.Int(Removed);` after `_acted` in `CombatWorld.VisitState` (`Saves/FighterState.cs`). It is not in `StateHash`. Coverage asks this and not `GhostsNow()`, which builds a `StateTables` and walks the world at 3–30 ms a walk.
 
 `save_game` still works as it does until Task 13, and **also** sets the due: in `LevelFlow.Save`, first line after the point checks: `SaveDue = true;`. Add `public bool SaveDue { get; private set; }`, `public bool TakeSaveDue()`, and `SaveDue = v.Bool(SaveDue);` to `LevelFlow.VisitState`. `save_game` runs inside a script mid-tick, so the host looks after `Step()` returns (spec §5).
 
 **In `PlayMode`,** at the end of `AfterTicks`, only in a story session:
 ```csharp
-    private readonly AutosavePolicy _autosave = new();
+    private AutosavePolicy _autosave = new();
+
+    /// <summary>A script's save has not been taken yet (the menu run's <c>wait autosave</c>).</summary>
+    public bool AutosavePending => _levelWorld is { Flow.SaveDue: true } || _autosave.ScriptPending;
 
     /// <summary>Spec §5: the moments that are due and the first safe tick. The capture is here, on the main thread; the write is Main's, on a task (§8.8).</summary>
     private void Autosave(LevelWorld world)
     {
-        if (world.Flow.TakeSaveDue()) _autosave.ScriptDue();
-        var watch = world.System<FightWatch>();
-        if (_autosave.Ask(world.Tick, AutosaveRules.CanAutosave(world), watch.WonDue) is not { } kind) return;
-        watch.TakeDue();
+        if (_autosave.Decide(world) is not { } kind) return;
         var clock = Stopwatch.StartNew();
         var snapshot = CaptureNow();
         GD.Print($"autosave: {kind} level {world.Data.Number} tick {world.Tick}, capture {clock.Elapsed.TotalMilliseconds:0.0} ms");
@@ -6271,11 +6446,21 @@ public static class SaveCoverage
         Autosaved?.Invoke(snapshot, kind);
     }
 ```
-A `FightWon` not allowed by the 60 s spacing leaves `WonDue` set, so it saves at the next allowed moment; `Ask` returning null does not take it. When a restored world starts, call `_autosave.Restored(world.Tick)`. **Build the animation table at level start,** so the first capture costs no more than the others: at the end of `LevelWorld.Start` and `Restore`, `new StateTables(this).AnimationPlace(...)` is not reachable as it is per-tables; move the built table to a lazily filled field on `LevelData` (`LevelData.AnimationTable`) and touch it in `Start`.
+A `FightWon` not allowed by the 60 s spacing leaves `WonDue` set, so it saves at the next allowed moment; `Ask` returning null does not take it. **One policy per world:** the first line after `Stop();` in `PlayMode.Start` is `_autosave = new AutosavePolicy();`. Kept for the session, it would make no start save after the first level, and a fight won would wait until the tick count passed the old level's. In `BeginLevel`'s restore branch, right after `_levelWorld!.Restore(snapshot);`, add `_autosave.Restored(_levelWorld.Tick);`. `StartRestored` runs `Start` first, so `Restored` lands on the new policy. **Build the animation table at level start,** so the first capture costs no more than the others: at the end of `LevelWorld.Start` and `Restore`, `new StateTables(this).AnimationPlace(...)` is not reachable as it is per-tables; move the built table to a lazily filled field on `LevelData` (`LevelData.AnimationTable`) and touch it in `Start`.
 
-**`Main`:** `_play.Autosaved += (s, kind) => …`: `SnapshotKind.LevelStart` if the level's file does not yet exist, writing **also** a rolling one for `AutosaveKind.LevelStart`; else `Rolling`; `SaveSlot.Reach(level, 0, now)` and `WriteSlot`, so `Last` and `Written` go on meaning what Continue compares. Play time goes in the carry record and the slot file, as now (`PlaySession.TakePlaySeconds`).
+**`Main`:** `_play.Autosaved += (s, kind) => …`: `SnapshotKind.LevelStart` if the level's file does not yet exist, writing **also** a rolling one for `AutosaveKind.LevelStart`; else `Rolling`; `slot.MarkLevelReached(level, now)` and `WriteSlot`, so `Written` goes on meaning what Continue compares. **Not `Reach(level, 0, now)`:** that would set `Last.SavePoint` to 0 in the same `AfterTicks` that records save point 2, and `until saved` and `expect continue` read that field. `Last` stays the checkpoint store's until Task 13. In `game/src/Saves/SaveSlot.cs`:
+```csharp
+    /// <summary>An autosave in <paramref name="level"/>: Chapter Select offers it. <see cref="Last"/> stays what it was.</summary>
+    public void MarkLevelReached(int level, DateTimeOffset now)
+    {
+        MarkReached(level, 0);
+        Written = now;
+    }
+``` Play time goes in the carry record and the slot file, as now (`PlaySession.TakePlaySeconds`).
 
-**Suspend save (§5.3):** `QuitToMainMenu`, when it comes from the pause menu of a story session: unless `Cutscene.InCutscene`, `Modal`, `Cutscene.Fading` or `SkipInProgress`, write `SnapshotKind.Suspend`, then `_files.Flush()`. `ContinueGame` restores it and deletes it (the "Continue" order in Task 10). **Never in the "Death" order.** Also `_files.Flush()` on `_ExitTree`.
+**Suspend save (§5.3):** `QuitToMainMenu`, when it comes from the pause menu of a story session: unless `Cutscene.InCutscene`, `Modal`, `Cutscene.Fading` or `SkipInProgress`, write `SnapshotKind.Suspend`, then `_files.Flush()`. `ContinueGame` restores it and deletes it (the "Continue" order, below). **Never in the "Death" order.** Also `_files.Flush()` on `_ExitTree`.
+
+**Continue (§5.3, §6) changes here, with the rewrite of `new-game-continue.txt` below:** its order is the suspend save (then delete it), newest rolling, the slot's last level's `level-NN`, the level's start with the carry record. `ContinueGame` keeps its `Slots.ContinueSlot(...)` guard, then tries `RestoreChoice.ForContinue(_files.List(), last.Level)`. A restored world's `Options.SavePoint` is 0: nothing re-enters a save point, and `save_point` comes back with the engine's variables.
 
 **Version message (§6.1):** a `SnapshotVersionException` on Continue pushes `Confirm`-style screen `save.older_version` ("This save is from an older version. Restart this level with what she carried?"), and on yes starts the level at its start and `Flow.Apply(CheckpointFromCarry)` after `BeginLevel` (`Ignore: false`, the placement's position). The carry record's level says which; its weapon and magazine come back by `Armory`. A carry record that does not read either: the level's start with nothing carried, and the message says so.
 
@@ -6283,9 +6468,14 @@ A `FightWon` not allowed by the 60 s spacing leaves `WonDue` set, so it saves at
 
 - [ ] **Step 1: Write the failing tests**
 
-Create `tests/OniNextgen.Formats.Tests/Saves/AutosaveTests.cs` (`LevelWorlds`, `AiFights`; a small `Rig` keeps a `LevelWorld` and a fake disk of `(Snapshot, AutosaveKind)` and runs the same few lines as `PlayMode.Autosave`). The important ones:
+Create `tests/OniNextgen.Formats.Tests/Saves/AutosaveTests.cs` (`LevelWorlds`, `AiFights`). What needs a world calls `AutosavePolicy.Decide`, the one method `PlayMode.Autosave` calls, so no test repeats the host's lines. A test written with a comment is a test to write: empty bodies fail review, and Step 4's "all passed" means nothing over them.
 ```csharp
+using System.Numerics;
+using System.Reflection;
+using OniNextgen.Formats.Templates;
 using OniNextgen.Formats.Tests.Support;
+using OniNextgen.Game.Saves;
+using OniNextgen.Scripting;
 using OniNextgen.Simulation;
 
 namespace OniNextgen.Formats.Tests.Saves;
@@ -6324,7 +6514,33 @@ public class AutosaveTests
         Refuses(w => w.Player!.Driver = new DelegateBrain((_, _) => CombatIntent.None));
         Refuses(w => w.Player!.SetHealth((int)(w.Player!.MaxHealth * 0.24f)));
         Refuses(w => w.Scripts.Execute("timer_start 30 nothing"));
-        // Not on the floor, script locked, attack pending, dialogue, an AI alerted, a shot in flight: one line each, as above.
+        Refuses(w => Set(w.Player!.Controller, "OnFloor", false));
+        Refuses(w => Set(w.Player!.Controller, "ScriptLockLeft", 10));
+        Refuses(w => Set(w.Player!.Attacks, "Pending", new AttackPress(false, default, false, w.Tick)));
+        Refuses(w =>
+        {
+            Set(w.Sound, "_line", "a line");
+            Set(w.Sound, "_lineEnds", w.Tick + 600);
+        });
+        Refuses(w =>
+        {
+            var enemy = w.Combat.Spawn(w.Data.Setups[LevelWorlds.PlayerClass], new Vector3(50, 0, 0), 0, IdleBrain.Instance, team: Teams.Syndicate);
+            var cls = ParticleClasses.Library(ParticleClasses.New("shot").Build()).Find("shot")!;
+            w.Combat.Particles.Allocate(99, cls, slot: false).Shooter = enemy;
+        });
+
+        var (fight, _, brain) = AiFights.Brawler(AiFights.Brawl, new Vector3(0, 0, 30));
+        for (int i = 0; i < 600 && brain.Ai.Awareness != AiAwareness.Alerted; i++) fight.Step();
+        Assert.Equal(AiAwareness.Alerted, brain.Ai.Awareness);
+        Assert.False(AutosaveRules.CanAutosave(fight));
+    }
+
+    /// <summary>A private setter or field, for a state no short script brings about alone.</summary>
+    private static void Set(object owner, string name, object? value)
+    {
+        const BindingFlags All = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        if (owner.GetType().GetProperty(name, All) is { } property) property.SetValue(owner, value);
+        else owner.GetType().GetField(name, All)!.SetValue(owner, value);
     }
 
     [Fact]
@@ -6386,55 +6602,375 @@ public class AutosaveTests
         Assert.Null(p.Ask(world.Tick, AutosaveRules.CanAutosave(world), false));
     }
 
-    // A fight won (spec §5.2), on AiFights.Brawler with a weak guard: bring the fight about, end it as named, count 240 quiet ticks.
-    [Fact] public void A_kill_then_quiet_is_a_fight_won() { }
-    [Fact] public void Damage_dealt_then_fleeing_out_of_the_fight_is_a_fight_won() { }
-    [Fact] public void Fleeing_without_a_kill_or_a_hit_is_not() { }
-    [Fact] public void A_script_killing_the_enemy_counts() { /* Cause null */ }
-    [Fact] public void Quiet_for_one_tick_less_than_the_limit_is_not_yet() { }
-    [Fact] public void Dying_ends_the_fight_unsaved() { }
-    [Fact] public void The_watch_is_saved_so_a_restore_mid_fight_still_counts_it() { /* TwinRun */ }
+    /// <summary>The policy is per world: <c>PlayMode.Start</c> makes a new one. One kept for the session would save no later level's start.</summary>
+    [Fact]
+    public void A_new_level_gets_its_start_save_from_a_new_policy()
+    {
+        var session = new AutosavePolicy();
+        Assert.Equal(AutosaveKind.LevelStart, session.Decide(Calm()));
+        var next = Calm();
+        Assert.Null(session.Decide(next));
+        Assert.Equal(AutosaveKind.LevelStart, new AutosavePolicy().Decide(next));
+    }
 
-    // Review Focus 1, against SnapshotFiles and the "Death" order, as a pure RestoreChoice in game/src/Saves/.
-    [Fact] public void Dying_after_a_suspend_goes_to_the_last_autosave_not_the_suspend() { }
-    [Fact] public void Dying_with_no_autosave_restarts_the_level() { }
-    [Fact] public void Rolling_autosaves_keep_the_last_three_so_a_bad_one_can_be_left() { }
-    [Fact] public void Continue_takes_the_suspend_save_first_and_deletes_it() { }
+    [Fact]
+    public void Decide_takes_a_script_save_from_the_level_and_spends_a_won_fight_only_on_a_save()
+    {
+        var world = LevelWorlds.World(LevelWorlds.Data(new[] { "func void main(void) { }" }));
+        world.Start();
+        for (int i = 0; i < 5; i++) world.Step();
+        var policy = new AutosavePolicy();
+        Assert.Equal(AutosaveKind.LevelStart, policy.Decide(world));
+        Assert.Null(policy.Decide(world));
+        world.Scripts.Execute("save_game 1");
+        Assert.Equal(AutosaveKind.Script, policy.Decide(world));
+        Assert.False(policy.ScriptPending);
+        Assert.False(world.Flow.SaveDue);
+    }
+
+    // A fight won (spec §5.2), on AiFights.Brawler with a weak guard: bring the fight about, end it as named, count 240 quiet ticks, then read world.System<FightWatch>().WonDue.
+    [Fact] public void A_kill_then_quiet_is_a_fight_won() { /* her punches kill the guard: WonDue after QuietTicks */ }
+    [Fact] public void Damage_dealt_then_fleeing_out_of_the_fight_is_a_fight_won() { /* one hit lands, then teleport her far away and the guard goes passive: WonDue after QuietTicks */ }
+    [Fact] public void Fleeing_without_a_kill_or_a_hit_is_not() { /* no hit lands; teleport her away, the guard goes passive: WonDue false after 2 * QuietTicks */ }
+    [Fact] public void A_script_killing_the_enemy_counts() { /* chr_set_health on the guard during the fight: a Died event with Cause null, and WonDue after QuietTicks */ }
+    [Fact] public void Quiet_for_one_tick_less_than_the_limit_is_not_yet() { /* as the kill above: WonDue false at QuietTicks - 1 quiet ticks, true one tick later */ }
+    [Fact] public void Dying_ends_the_fight_unsaved() { /* chr_set_health on her during the fight: WonDue false after QuietTicks */ }
+    [Fact] public void The_watch_is_saved_so_a_restore_mid_fight_still_counts_it() { /* TwinRun.Check over a Brawler fight, the save between the hit and the end of the quiet */ }
+
+    private static SnapshotEntry Entry(SnapshotKind kind, int level, int sequence = 0) => new(kind, $"{kind}-{level}-{sequence}", null, level, sequence);
+
+    private static CarryRecord Carry() => new(8, 100, 200, 0, 0, 0, 0, 0, false, null, 0, "normal", 0, "test", 1, 10, DateTimeOffset.UnixEpoch);
+
+    // Review Focus 1, against SnapshotFiles and the "Death" order.
+    [Fact]
+    public void Dying_after_a_suspend_goes_to_the_last_autosave_not_the_suspend()
+    {
+        var all = new[] { Entry(SnapshotKind.Rolling, 8, 6), Entry(SnapshotKind.Suspend, 8), Entry(SnapshotKind.LevelStart, 8), Entry(SnapshotKind.Rolling, 8, 7) };
+        Assert.Equal(new[] { all[3], all[0], all[2] }, RestoreChoice.ForDeath(all, 8));
+    }
+
+    [Fact]
+    public void Dying_with_no_autosave_restarts_the_level()
+    {
+        // Nothing to try, so Main starts the level. Another level's rolling save and the suspend save are not tried.
+        Assert.Empty(RestoreChoice.ForDeath(new[] { Entry(SnapshotKind.Suspend, 8), Entry(SnapshotKind.Rolling, 3, 2), Entry(SnapshotKind.LevelStart, 3) }, 8));
+    }
+
+    [Fact]
+    public void Rolling_autosaves_keep_the_last_three_so_a_bad_one_can_be_left()
+    {
+        using var dir = new TempDir();
+        var files = new SnapshotFiles(dir.Path, _ => { });
+        for (int i = 1; i <= 5; i++) files.Write(SnapshotKind.Rolling, 8, new[] { (byte)i }, Carry(), AutosaveRules.RollingCount);
+        files.Flush();
+        var order = RestoreChoice.ForDeath(files.List(), 8);
+        Assert.Equal(new[] { 5, 4, 3 }, order.Select(e => e.Sequence));
+        Assert.Equal(4, RestoreChoice.FirstGood(order, e => e.Sequence != 5)!.Sequence);
+    }
+
+    [Fact]
+    public void Continue_takes_the_suspend_save_first_and_deletes_it()
+    {
+        using var dir = new TempDir();
+        var files = new SnapshotFiles(dir.Path, _ => { });
+        files.Write(SnapshotKind.Rolling, 8, new byte[] { 1 }, Carry(), AutosaveRules.RollingCount);
+        files.Write(SnapshotKind.Suspend, 8, new byte[] { 2 }, Carry(), AutosaveRules.RollingCount);
+        files.Flush();
+        var first = RestoreChoice.ForContinue(files.List(), 8)[0];
+        Assert.Equal(SnapshotKind.Suspend, first.Kind);
+        files.Delete(first);
+        Assert.Equal(SnapshotKind.Rolling, RestoreChoice.ForContinue(files.List(), 8)[0].Kind);
+    }
+
+    /// <summary>Review Focus 2: <c>Main</c> tries each file as this does, so a file that does not read is left on disk and the next is offered.</summary>
+    [Fact]
+    public void A_damaged_autosave_is_passed_over_and_kept_on_disk()
+    {
+        using var dir = new TempDir();
+        var files = new SnapshotFiles(dir.Path, _ => { });
+        byte[] good = Calm().Capture("test").ToBytes();
+        files.Write(SnapshotKind.Rolling, 8, good, Carry(), AutosaveRules.RollingCount);
+        files.Flush();
+        string damaged = Path.Combine(dir.Path, "auto-0002.snap");
+        File.WriteAllBytes(damaged, new byte[] { 9, 9, 9 });
+        var chosen = RestoreChoice.FirstGood(RestoreChoice.ForDeath(files.List(), 8), e =>
+        {
+            try
+            {
+                Snapshot.Parse(File.ReadAllBytes(e.Path));
+                return true;
+            }
+            catch (SnapshotException)
+            {
+                return false;
+            }
+        });
+        Assert.Equal(1, chosen!.Sequence);
+        Assert.True(File.Exists(damaged));
+    }
 }
 ```
-**For those last four, move the order table from Task 10 into a pure class:** `game/src/Saves/RestoreChoice.cs`, `static IReadOnlyList<SnapshotEntry> ForDeath(IReadOnlyList<SnapshotEntry> all, int level)` and `ForContinue(…)`, tried in order by `Main`.
+
+Add to `tests/OniNextgen.Formats.Tests/Saves/SaveSlotTests.cs`:
+```csharp
+    /// <summary>An autosave must not move Last: <c>until saved</c> and <c>expect continue</c> read it until Task 13.</summary>
+    [Fact]
+    public void Marking_a_level_reached_keeps_the_last_save_point()
+    {
+        var slot = SaveSlot.New(1, Difficulty.Normal, DateTimeOffset.UnixEpoch);
+        slot.Reach(1, 2, DateTimeOffset.UnixEpoch);
+        var later = DateTimeOffset.UnixEpoch.AddHours(1);
+        slot.MarkLevelReached(3, later);
+        Assert.Equal(new SavePointRef(1, 2), slot.Last);
+        Assert.Equal(later, slot.Written);
+        Assert.Contains(3, slot.Reached.Keys);
+    }
+```
+
+**Move the order table from Task 10 into a pure class, which `Main` uses:** `tryRestore` reads and restores one entry, returning false for a damaged file after a warning; a `SnapshotVersionException` goes through it to the version message.
+
+Create `game/src/Saves/RestoreChoice.cs`:
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace OniNextgen.Game.Saves;
+
+/// <summary>
+/// What is tried, in order, when she comes back (plan Task 10, "What loads what"; spec §5.3, §6). A suspend save is never a retry
+/// point. An entry of level 0 lost its carry record and may be of any level; the try finds out. Pure C# (no Godot types).
+/// </summary>
+public static class RestoreChoice
+{
+    public static IReadOnlyList<SnapshotEntry> ForDeath(IReadOnlyList<SnapshotEntry> all, int level) => Autosaves(all, level).ToList();
+
+    public static IReadOnlyList<SnapshotEntry> ForContinue(IReadOnlyList<SnapshotEntry> all, int level) =>
+        all.Where(e => e.Kind == SnapshotKind.Suspend).Concat(Autosaves(all, level)).ToList();
+
+    public static IReadOnlyList<SnapshotEntry> ForChapter(IReadOnlyList<SnapshotEntry> all, int level) =>
+        all.Where(e => e.Kind == SnapshotKind.LevelStart && e.Level == level).ToList();
+
+    /// <summary>The first entry <paramref name="tryRestore"/> accepts; null: the caller starts the level. Refused files stay on disk.</summary>
+    public static SnapshotEntry? FirstGood(IEnumerable<SnapshotEntry> order, Func<SnapshotEntry, bool> tryRestore) => order.FirstOrDefault(tryRestore);
+
+    private static IEnumerable<SnapshotEntry> Autosaves(IReadOnlyList<SnapshotEntry> all, int level) =>
+        all.Where(e => e.Kind == SnapshotKind.Rolling && (e.Level == level || e.Level == 0)).OrderByDescending(e => e.Sequence)
+            .Concat(all.Where(e => e.Kind == SnapshotKind.LevelStart && e.Level == level));
+}
+```
 
 - [ ] **Step 2: Run them to verify they fail**
 
 Run: `unit --filter "FullyQualifiedName~AutosaveTests"`
 Expected: build errors: `AutosaveRules` not found.
 
-- [ ] **Step 3: Implement** `AutosaveRules.cs`; `Add(new FightWatch(this))` after `Add(Cutscene = …)` in the `LevelWorld` constructor, `SaveDue`, `RestoreChoice`.
+- [ ] **Step 3: Implement** `AutosaveRules.cs`; `Add(new FightWatch(this))` after `Add(Cutscene = …)` in the `LevelWorld` constructor, `SaveDue`, `Removed`, `MarkLevelReached`, `RestoreChoice`. `LevelWorld._systems` is walked, so the guard reaches `FightWatch` and prints `UNSAVED FightWatch.world`. In `StateManifest.Lists.cs`, in `Core()`, add `Ignore("wiring the constructors make", "FightWatch.world");`.
 
 - [ ] **Step 4: Run the tests**
 
-Run: `unit --filter "FullyQualifiedName~AutosaveTests|FullyQualifiedName~FieldGuardTests"`
-Expected: all passed (`FightWatch` and `SaveDue` are in `VisitState`, so the guard stays green).
+Run: `unit --filter "FullyQualifiedName~AutosaveTests|FullyQualifiedName~FieldGuardTests|FullyQualifiedName~SaveSlotTests"`
+Expected: all passed, with no empty body left. The guard is green because `FightWatch`, `SaveDue` and `Removed` are in `VisitState` and `FightWatch.world` is listed.
 
-- [ ] **Step 5: Implement the host:** `PlayMode.Autosave`, `Main`'s handlers, the suspend save, the message, the mark. `dotnet build game/OniNextgen.Game.csproj`: 0 errors.
+- [ ] **Step 5: Implement the host:** `PlayMode.Autosave`, `Main`'s handlers, Continue's order, the suspend save, the message, the mark. Then:
+```bash
+dotnet build game/OniNextgen.Game.csproj
+grep -n "_autosave = new AutosavePolicy();" game/src/PlayMode.cs
+```
+Expected: 0 errors, and one line, inside `Start`.
 
-- [ ] **Step 6: A menu run for quitting**
+- [ ] **Step 6: The step language and the menu runs**
 
-`scripts/menu-runs/suspend-continue.txt`: new game; `play ../playthroughs/level1.txt until saved 2`; `pause`; `choose quit`; `choose yes`; `restart`; `expect focus continue`; `choose continue`; `expect playing`; then `pause`, `choose quit`, `choose yes`, `restart`, `choose continue`: this second time the suspend save is the newer one again, and a third run with no quit between would find the autosave.
+In `game/src/Menus/Model/MenuScript.cs`, two steps:
+```csharp
+/// <summary><c>wait autosave</c>: frames pass until no script save is waiting for a safe tick and the writes queued so far are on disk.</summary>
+public sealed record WaitAutosaveStep(int Line) : MenuStep(Line);
 
-Run: `MENU_HEADLESS=1 bash scripts/menu-check.sh`
-Expected: exit 0.
+/// <summary><c>expect autosaves N</c>: the story game's slot holds at least N rolling autosaves. "At least": the level's start save and a script's may be one save or two.</summary>
+public sealed record ExpectAutosavesStep(int Line, int Minimum) : MenuStep(Line);
+```
+In `Step`, the `wait` case becomes:
+```csharp
+            case "wait":
+                if (words is [_, "autosave"]) return new WaitAutosaveStep(n);
+                Count(words, 2, "wait FRAMES");
+                return new WaitStep(n, Positive(words[1]));
+```
+In `Expect`, before `default`, and add `autosaves` to the `default` message's list:
+```csharp
+            case "autosaves":
+                Count(words, 3, "expect autosaves N");
+                return new ExpectAutosavesStep(n, Positive(words[2]));
+```
+In `Main`'s step switch, with `private const int MenuAutosaveFrames = 3600;` (a safe tick can be a whole cutscene away):
+```csharp
+            case WaitAutosaveStep:
+                if (!_play.AutosavePending)
+                {
+                    _files?.Flush();
+                    return (true, null);
+                }
+                return ++_menuFrames < MenuAutosaveFrames ? (false, null) : (false, "a script's save found no safe tick");
+            case ExpectAutosavesStep expected:
+                _files?.Flush();
+                return Expect((_files?.Rolling().Count ?? 0) >= expected.Minimum, $"{_files?.Rolling().Count ?? 0} autosaves");
+```
+Add to `tests/OniNextgen.Formats.Tests/Menus/MenuScriptTests.cs`:
+```csharp
+    [Fact]
+    public void Parses_the_autosave_steps()
+    {
+        Assert.Equal(new MenuStep[] { new WaitAutosaveStep(1), new ExpectAutosavesStep(2, 3) }, MenuScript.Parse("wait autosave\nexpect autosaves 3").Steps);
+        Assert.Throws<FormatException>(() => MenuScript.Parse("expect autosaves none"));
+    }
+```
+
+Create `scripts/menu-runs/autosave-death.txt`:
+```text
+# Death goes back to the last autosave without a screen (spec §6): our own step file for scripts/menu-check.sh. The wait
+# outlasts the fade, so "expect playing" looks at the restored world; a death screen would fail it.
+expect screen main
+choose new_game
+expect screen slots
+choose slot0
+expect screen new-game
+choose normal
+play ../playthroughs/level1.txt until saved 2
+wait autosave
+expect autosaves 1
+console chr_set_health 0 0
+wait 120
+expect playing
+expect slot 1 ready
+```
+
+Create `scripts/menu-runs/suspend-continue.txt`:
+```text
+# Quitting writes a suspend save, and Continue restores it and deletes it (spec §5.3): our own step file for
+# scripts/menu-check.sh. The second quit writes a new one, so Continue finds a suspend save again.
+choose new_game
+choose slot0
+choose normal
+play ../playthroughs/level1.txt until saved 2
+pause
+choose quit
+choose yes
+restart
+expect focus continue
+choose continue
+expect playing
+pause
+choose quit
+choose yes
+restart
+choose continue
+expect playing
+```
+
+Replace `scripts/menu-runs/chapter-select.txt`:
+```text
+# Chapter Select beside Load (spec §6): a slot that reached level 1 offers level 1 alone and starts it from the level's first
+# autosave, kept for good, even after another slot was played. Our own step file for scripts/menu-check.sh.
+choose new_game
+choose slot0
+choose hard
+play ../playthroughs/level1.txt until saved 2
+wait autosave
+expect autosaves 1
+pause
+choose quit
+choose yes
+expect screen main
+choose new_game
+expect screen slots
+choose slot1
+choose normal
+wait 60
+pause
+choose quit
+choose yes
+expect screen main
+choose chapter
+expect screen slots
+choose slot0
+expect screen chapter
+expect focus entry0
+expect absent entry1
+choose entry0
+expect play 1 0 hard
+expect playing
+```
+
+Replace `scripts/menu-runs/new-game-continue.txt`:
+```text
+# New Game, the first save point, Quit to main menu, Continue (milestone 6 spec Done-when 1, mid-level saves spec §5.3): our
+# own step file for scripts/menu-check.sh (the step language is documented on OniNextgen.Game.Menus.MenuScript). A new game on
+# Hard in slot 1 plays level 1 with the playthrough route until the slot records save point 2 (the first the route reaches,
+# after the swing cutscene), quits from the pause menu, and after a fresh start (the slots read again from the save root)
+# Continue restores what the quit saved, on Hard. A restored world is entered at no save point, so "expect play" says 0.
+expect screen main
+expect focus new_game                  # a fresh save root: nothing to continue
+choose new_game
+expect screen slots
+choose slot0
+expect screen new-game
+expect focus normal
+choose hard
+play ../playthroughs/level1.txt until saved 2
+pause
+expect screen pause
+expect focus resume
+choose quit
+expect focus no                        # "Quit to the main menu?" asks first, No focused
+choose yes
+expect screen main
+expect focus continue
+restart
+expect continue 1 2 hard
+expect focus continue
+choose continue
+expect play 1 0 hard
+expect playing
+```
+
+Run:
+```bash
+unit --filter "FullyQualifiedName~MenuScriptTests"
+MENU_HEADLESS=1 bash scripts/menu-check.sh
+```
+Expected: tests pass, exit 0, for these runs and the old ones. `load-and-delete` and `unlock-all` still pass: Load stays until Task 13.
 
 - [ ] **Step 7: Commit**
 
 ```bash
-git add src/OniNextgen.Simulation/Saves/AutosaveRules.cs src/OniNextgen.Simulation/Level/LevelWorld.cs src/OniNextgen.Simulation/Level/LevelFlow.cs src/OniNextgen.Simulation/Level/LevelData.cs src/OniNextgen.Simulation/Saves/SystemState.cs \
-  game/src/Saves/RestoreChoice.cs game/src/PlayMode.cs game/src/Main.cs game/src/HudLayer.cs game/text/strings.tsv \
-  scripts/menu-runs/suspend-continue.txt tests/OniNextgen.Formats.Tests/Saves/AutosaveTests.cs
+git add src/OniNextgen.Simulation/Saves/AutosaveRules.cs src/OniNextgen.Simulation/Level/LevelWorld.cs src/OniNextgen.Simulation/Level/LevelFlow.cs src/OniNextgen.Simulation/Level/LevelData.cs src/OniNextgen.Simulation/CombatWorld.cs \
+  src/OniNextgen.Simulation/Saves/SystemState.cs src/OniNextgen.Simulation/Saves/StateTables.cs src/OniNextgen.Simulation/Saves/FighterState.cs \
+  game/src/Saves/RestoreChoice.cs game/src/Saves/SaveSlot.cs game/src/Menus/Model/MenuScript.cs game/src/PlayMode.cs game/src/Main.cs game/src/HudLayer.cs game/text/strings.tsv \
+  scripts/menu-runs/autosave-death.txt scripts/menu-runs/suspend-continue.txt scripts/menu-runs/chapter-select.txt scripts/menu-runs/new-game-continue.txt \
+  tests/OniNextgen.Formats.Tests/Saves/AutosaveTests.cs tests/OniNextgen.Formats.Tests/Saves/SaveSlotTests.cs tests/OniNextgen.Formats.Tests/Saves/State/StateManifest.Lists.cs tests/OniNextgen.Formats.Tests/Menus/MenuScriptTests.cs
 git commit -m "Autosaves: when it is safe, after a fight won, at script save points and level starts; the suspend save on quit" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
 ---
+
+**Amended in Task 11:**
+- `Snapshot.FormatVersion` is 2: `FightWatch` is a new system section, and `LevelFlow.SaveDue` and `CombatWorld.Removed` are new fields (the rule in "File format").
+- Her death does not end a level by itself: the levels' die script `you_lose` loses it 480 ticks after (scripted-characters.md §10.3). So `autosave-death.txt` waits 530 frames, not 120, and checks with the new step `expect alive` that she is back; as the brief had it, the run passed with her lying dead. It also kills her again at once after the restore, which must restore the next older file (the death loop, below).
+- The death loop guard: `RestoreChoice.QuickDeathTicks` = 60 (ours). `PlayMode.DownAt` is the first tick this world found her dead or the level lost; if that is within 60 ticks of the restored snapshot's tick, `Main` takes the "Death" order past that file (`RestoreChoice.AfterQuickDeath`). It counts her death, not the loss, because of the 480 ticks above. A new autosave clears it.
+- The pause menu's "Restart from last autosave" uses the "Death" order, so a damaged newest file falls to the older ones and then `level-NN`. A death's files (and Restart's) must be of this level: `NextRestore` passes over a snapshot of another level and keeps the file.
+- `CanSuspend` also refuses while her input is off or the letterbox is up (level 1's opening has no `begin_cutscene`), and when she is dead. New step `expect suspend N yes|no`; `quit-in-cutscene.txt` checks no suspend save is written there, and `suspend-continue.txt` and `new-game-continue.txt` use `wait autosave` before quitting. Level 1's save point 2 is inside the swing cutscene, which does not end until the script save at tick 29,081, so a quit at the save point writes no suspend save and Continue would go back to the autosave before it.
+- Every autosave writes a rolling one. The level's first also goes to `level-NN`, whatever its kind; a `level-NN` queued but not yet on disk counts.
+- Spec §6.1's message: from the main menu (Continue, Chapter Select) `Confirm.Ask` with `save.older_version` or `save.older_version_nothing` (questions); No returns to the main menu. In play (a death, Restart) Task 10's notice stays, under the keys `save.older_notice` and `save.older_notice_nothing`. A suspend save is deleted once restored (`PlayMode.Restored`), or once its older-version restart is accepted.
+- Continue on a slot with no snapshot at all (from before autosaves) starts at its last save point, as before. If every file fails, the level's start with the first carry record of that level.
+- `pause.quit_body` now says Continue brings her back here or to the last autosave.
+- The xUnit collection `StateManifestCollection` holds `FieldGuardTests`, `DeepCompareTests` and `RestoreTests`.
+
+**Amended in Task 11, fix round 1:**
+- `CanAutosave` also refuses while an active turret aims at her or fires. It also refuses for a damaging particle with no shooter that came from a turret's slot: turret slots have no owner, so their shots have none. It does not refuse for every damaging particle with no shooter: fire, power arcs and placed charges would refuse every save on levels 3, 8, 9, 10, 11 and 18 (measured). `ParticleClass.Damages`.
+- A bad restore is `RestoreChoice.BadRestore`: she dies within `QuickDeathTicks` (60) of it, or the level is lost within `ScheduledLossTicks` (480 + 60) with her alive or not. That covers a loss the saved world had already set going. `PlayMode.DiedAt` replaces `DownAt`. A file passed over is left out of every later "Death" and Restart order of the slot's session (`passedOver`; a Continue starts a new session).
+- The script's due stays `LevelFlow.SaveDue`, which is saved, until a save is taken, so a suspend save or a restore keeps it.
+- `FightWatch.Hash` adds `_quietFor`.
+- New step `expect restored K`: the last restore was of the K-th newest rolling save. `autosave-death.txt` uses it to check the quick death, the session's memory, and a loss with her alive.
 
 ### Task 12: `scripts/saves-check.sh`, harness tape, coverage table
 
@@ -6452,7 +6988,7 @@ Real collision, one physics space, so no twin worlds: a stretch runs, its input 
   - `readonly record struct HarnessAction(int Tick, HarnessKind Kind, int Fighter, Vector3 At, float Value, string? Text)`; `enum HarnessKind { Teleport, Face, Moved, SetHealth, Invincible, Unstoppable, Shot, Arm, Skip, Console, Dismiss }`.
   - `sealed class HarnessActions(LevelWorld world, SaveTape? tape)`: one method per kind, each doing the action and logging it; `static void Replay(LevelWorld world, HarnessAction a)`.
   - `sealed class SaveCheck(int seed, int windowTicks)`: below.
-  - `LevelWorld.Tape` (`SaveTape?`); in `Step`, first line: `Tape?.Record(Tick, PlayerBrain.Input);`.
+  - `LevelWorld.Tape` (`SaveTape?`); in `Step`, first line: `Tape?.Record(Tick, PlayerBrain.Input);`. In `StateManifest.Lists.cs`, in `Core()`: `Ignore("the check's tape: only a check sets it, and no save holds it", "LevelWorld.Tape");`.
   - `ObjectiveDriver.Rebind(LevelWorld)`, `FightSweep.Rebind(LevelWorld)`, `Playthrough.Rebind(LevelWorld)`.
   - Flags: `--saves=K` (a run from save point K: as `--fights=K`, with `SaveCheck` on, implies `--play`, batch), `--saves-seed=S`, `--saves-window=N`, `--save-every=N` (with `--drive` or `--fights`: capture and restore in place every N ticks).
 
@@ -6467,7 +7003,7 @@ Real collision, one physics space, so no twin worlds: a stretch runs, its input 
 | `FightSweep.Begin`, `Tick` | `Teleport`, `Moved`, `Unstoppable = false`, `SetHealth`, `her.Arm(Armory.Create(Pistol, infiniteAmmo: true))` | `Teleport`, `Moved`, `Unstoppable`, `SetHealth`, `Arm` |
 | `Playthrough` | `Scripts.Execute(line)`, `DismissModal`, `Teleport` of characters and of the player, `SetFacing` | `Console`, `Dismiss`, `Teleport`, `Face` |
 
-**Its references become ids:** `ObjectiveDriver._firstSeen`, `_spent` (by `Fighter.Id`), `_item`, `_triedItems` (`WorldItem.Id`), `_console`, `_consoleTries` (`ConsoleState.Id`), `_volume` (`TriggerVolumeState.Id`); `FightSweep._fought`, `_focus` (`Fighter.Id`). `Rebind(world)` sets `_world`, re-attaches `FightSweep`'s `world.Stepped`, and does not run `Enter`.
+**Its references become ids:** `ObjectiveDriver._firstSeen`, `_spent` (by `Fighter.Id`), `_item`, `_triedItems` (`WorldItem.Id`), `_console`, `_consoleTries` (`ConsoleState.Id`), `_volume` (`TriggerVolumeState.Id`); `FightSweep._fought`, `_focus`, `_deadSince` (`Fighter.Id`; `_deadSince` becomes a `Dictionary<int, int>`: keyed by the object, it restarts the 300-tick undead clock at each restore, and `--save-every` runs below that spacing never report an undead body). `FightSweep._undead` is strings and stays. `Rebind(world)` sets `_world`, re-attaches `FightSweep`'s `world.Stepped`, and does not run `Enter`.
 
 **`SaveCheck`, the state machine,** driven by `PlayMode._PhysicsProcess` after each `Step()`:
 ```csharp
@@ -6532,7 +7068,7 @@ public sealed class SaveCheck(int seed, int windowTicks)
             _mismatches++;
             var a = Snapshot.Parse(_endBytes!);
             var b = Snapshot.Parse(bytes);
-            string parts = string.Join(",", a.Sections.Zip(b.Sections).Where(p => !p.First.Bytes.SequenceEqual(p.Second.Bytes)).Select(p => p.First.Tag));
+            string parts = string.Join(",", a.DifferingSections(b));
             print($"saves bad tick={world.Tick} window={_windows} at=end reason=bytes sections={parts}");
         }
         Tape = null;
@@ -6552,10 +7088,12 @@ Modals: the check runs with `AutoDismissModals` (batch), so a modal is live only
 ```text
 saves bad tick=T window=W at=I reason=hash
 saves bad tick=T window=W at=end reason=bytes sections=COMB,S012
+saves points SET LEVEL save=K points=K,L
 saves cover SET LEVEL start=K row=throw count=2
 saves frame SET LEVEL start=K capturemed=2.1 capturemax=4.8 maxkb=412 restoremed=210 restoremax=344
 saves run SET LEVEL start=K: windows=W ticks=T mismatches=M errors=E
 ```
+`SET` is `ae` or `vanilla`. `saves points` is `FightSweep`'s `fights saves` line under the check's own name, since the script's later runs depend on it: where `Main` prints the sweep's `Lines`, with `--saves` also print `"saves points " + line["fights saves ".Length..]` for the line that starts `fights saves `.
 
 **`scripts/saves-check.sh`, in full:**
 ```bash
@@ -6569,9 +7107,10 @@ saves run SET LEVEL start=K: windows=W ticks=T mismatches=M errors=E
 # at save moments), "saves frame ..." (capture and restore cost, size) and "saves run ...: windows=W ticks=T mismatches=M errors=E".
 # End to end (SAVES_E2E, default on): each level's --drive=first and --fights=0, plain and with --save-every=SAVES_EVERY; the
 # final ticks= and hash= must be equal (spec §8.6).
-# Judged: an exception, a script error, a mismatch, an end-to-end difference, or a coverage row at zero for a set without a
-# "gap SET ROW reason" line in scripts/saves/expected.txt fails. Tick and frame costs are shown; capturemax is judged only
-# windowed (it proves nothing on a loaded machine: see uptime first).
+# Judged: an exception, a script error, a mismatch, an end-to-end difference, a level's start run with no "saves points" line
+# (its later save points would silently not run), or a coverage row at zero for a set without a "gap SET ROW reason" line in
+# scripts/saves/expected.txt fails. Tick and frame costs are shown; capturemax is judged only windowed (it proves nothing on a
+# loaded machine: see uptime first).
 # Pass: exit 0. SAVES_HEADLESS=1 runs headless; otherwise windowed. SAVES_LEVELS="3 8", SAVES_SETS="VANILLA" narrow the runs;
 # SAVES_JOBS (default 4) runs that many at once; SAVES_OUT=DIR keeps every log; SAVES_WINDOW (default 900, spec: 600–1800);
 # SAVES_EVERY (default 3600); SAVES_SEED (default 1). A run Godot aborts (exit 134) is retried once, and says so.
@@ -6627,11 +7166,18 @@ first=""
 for set in $sets; do for n in $levels; do first="$first$set-$n-0 $set $n --saves=0 $saves_args
 "; done; done
 run_all "$first"
+status=0
 later=""
 for set in $sets; do
   lower="$(echo "$set" | tr '[:upper:]' '[:lower:]')"
   for n in $levels; do
-    for k in $(grep -E "^saves points $lower $n " "$out/$set-$n-0.log" 2>/dev/null | sed -E 's/.*points=//' | tr ',' ' '); do
+    points="$(grep -E "^saves points $lower $n " "$out/$set-$n-0.log" 2>/dev/null | tail -1 || true)"
+    if [ -z "$points" ]; then
+      echo "[$set-$n-0] FAILED: no \"saves points\" line, so its later save points cannot run"
+      status=1
+      continue
+    fi
+    for k in $(echo "$points" | sed -E 's/.*points=//' | tr ',' ' '); do
       later="$later$set-$n-$k $set $n --saves=$k $saves_args
 "
     done
@@ -6639,7 +7185,6 @@ for set in $sets; do
 done
 run_all "$later"
 
-status=0
 cover="$(mktemp)"
 trap 'rm -f "$cover"; [ -n "${SAVES_OUT:-}" ] || rm -rf "$out"' EXIT
 while read -r name set n rest; do
@@ -6795,7 +7340,7 @@ Implement the flags, `PlayMode`'s window driving, `Main`'s lines. `chmod +x scri
 bash -n scripts/saves-check.sh
 SAVES_HEADLESS=1 SAVES_LEVELS="1" SAVES_SETS="VANILLA" SAVES_E2E=0 bash scripts/saves-check.sh
 ```
-Expected: a `saves run` line with `mismatches=0`, a table. **Failures in the first ticks after a restore point at `RestoreSettleTicks` or a missed push:** `reason=hash at=0` right after a door moved is physics; record what you find under the ruling "Restore time" or in the constant's comment.
+Expected: a `saves points` line in the run's log, a `saves run` line with `mismatches=0`, a table. **Failures in the first ticks after a restore point at `RestoreSettleTicks` or a missed push:** `reason=hash at=0` right after a door moved is physics; record what you find under the ruling "Restore time" or in the constant's comment.
 
 - [ ] **Step 6: The whole check**
 
@@ -6807,14 +7352,17 @@ Expected: exit 0; every level's end-to-end line `same`. For each empty row: clos
 
 - [ ] **Step 7: Frame cost (spec §8.8)**
 
+The judgment needs a window (Global Constraints), so do not make it. Take the headless number, which is the simulation's capture on the main thread:
 ```bash
 uptime
+SAVES_HEADLESS=1 SAVES_LEVELS="8" SAVES_SETS="AE" SAVES_E2E=0 bash scripts/saves-check.sh | grep -E '^frame '
 ```
-**Load above 10: report this step as deferred, and do not fail it.** On an idle machine:
+Expected: a `frame` line with `capturemed` and `capturemax`. Report them with `uptime`'s load. A `capturemax` above 16.6 ms on an idle machine is already a finding: pool the writers' buffers and drop per-section allocations first (one section per frame is not an option, the world must be one tick), or move the moment, and report to the controller.
+
+Say in your report that spec §8.8 is unverified, since no frame was drawn, and give this command, for an idle machine; there `capturemax` must be below 16.6 ms:
 ```bash
-SAVES_LEVELS="8" SAVES_SETS="AE" SAVES_E2E=0 bash scripts/saves-check.sh | grep -E 'saves frame|FPS'
+SAVES_LEVELS="8" SAVES_SETS="AE" SAVES_E2E=0 bash scripts/saves-check.sh | grep -E '^frame '
 ```
-Expected: `capturemax` below 16.6 ms, on the largest level, windowed. If not: spread the capture (one section per frame is not an option, the world must be one tick; so pool the writers' buffers and drop per-section allocations first), or move the moment; report to the controller.
 
 - [ ] **Step 8: Write the format doc**
 
@@ -6829,7 +7377,29 @@ git add src/OniNextgen.Simulation/Saves/ src/OniNextgen.Simulation/Level/LevelWo
 git commit -m "scripts/saves-check.sh: save, restore and replay under real collision, end to end runs, and the coverage table" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
+**Task 12 ends here.** A "Gate" section may follow in your copy of this text: it is the controller's, not this task's. Do not run it.
+
 ---
+
+**Amended in Task 12:**
+- The tape also holds, for each tick, the host camera's follow pose the tick found: the host reports it every rendered frame (`CameraDirector.ReportFollowPose`) and it is saved, so it is an input. `SaveTape.Record(tick, input, follow)`, `SaveTape.Follows`; `SaveCheck.ReplayFrame(world, i)` replays a frame (actions, input, follow pose, step) and `ReplayFrames` counts them. `LevelWorld.RunSkip` logs a skip it stops at a modal (`HarnessKind.Skip`, text `modal`): no tick runs there, so the replay must do it too.
+- The window's end compares the world's sections only: the `HOST` section (the camera) follows rendered frames, which a replay does not repeat. The world after the window's first tick is kept, so a replay that parts at once names its sections (`saves bad ... at=0 reason=hash sections=...`). `saves open window=W tick=T live=ROWS` is printed when a window opens. `ONI_SAVES_DUMP=DIR` keeps both snapshots of a window that parted (`SaveCheck.Mismatched`), `ONI_SAVES_TRACE_TICK=T` both worlds after tick T, for a deep compare in a test.
+- Rows beside spec §8.7's, judged alike (`SaveCheck.ExtraRows`): `player-talk`, `console-hold`, `turret-aiming`, `laser-on`, `ai-fighting`. The `boss-move` row counted every AI (`BossMoves.Activity` names the last move and never goes back to idle); it now asks `BossMoves.Moving`.
+- The check takes a window only while the level plays (a won or lost world is never restored). `--saves=K` sets `Fights` too; `--save-every=N` restores through the bytes (`Snapshot.Parse(capture.ToBytes())`). With `--saves` the drive accepts a neutral's conversation (`ObjectiveDriver.AcceptTalks`: she waits for it at most 600 ticks, faces it and presses use), so one is live at a save on a real level; no other run does.
+- The harness's consoles and volumes are kept by their place in the level's list, not `ConsoleState.Id` and `TriggerVolumeState.Id`: those ids repeat (level 1 has two consoles 7), and a dictionary by id would have merged their tries. Fighters and items by `Id`, as planned. `Rebind` also carries the script errors, stubs and missing objects of the world it leaves (a restored world's log starts again).
+- `PlayMode`'s `--exec` lines go through `HarnessActions.Console`, so a check's replay does them too.
+- Found by the check and fixed: a capture swapped a nullable record for an equal copy (`StateVisit.Ref` returned the codec's result when writing), so every capture looked to Play like a new save point; the crosshair's ray (`CombatWorld.Aim`, `AimArc`, `look: true`) and the fight sweep's watch (`GunAi.Predicted`, `look: true`) posed the fighters' bone spheres, a cache the snapshot holds (`Fighter.LookSpheres`); the query capsule depended on the one before when a shape is shorter than its width (`GodotCollisionWorld.Configure`); Godot's answers at ties and in a move's contact recovery depend on the physics space's history, so a restore, and the check's run at its save, put the level's bodies and the query body into a new space of their own (`GodotCollisionWorld.ResetSpace`; the camera's sweep and the HUD's occlusion ask that space). A plain run never resets, so the levels and fight runs are as before.
+- `Main.OnRestoreFailed` takes the message, not the exception: the warning's stack named `SnapshotException`, and every check fails a log line naming an exception.
+- Menu steps for saves on disk: `damage autosave K|level L|suspend garbage|section|older|otherlevel|carry`, `damage slot N`, `expect autosave K|level L good|damaged|older`, `expect restored level`, `expect loads N`, `expect saves N M`, `expect enabled|disabled ITEM`, `expect health N`, `expect hypos N` (`SnapshotDamages` in `game/src/Saves/SnapshotDamage.cs`). New menu runs: `restore-damaged`, `earlier-damaged`, `older-version`, `chapter-damaged`, `slot-files`, `death-restored`.
+- Each in-place restore reports what the real sound player started (`SoundPlayer.Starts`, `saves sound ... resync=N next=M again=A stale=S`); the check fails on `again` or `stale` above 0.
+- **Measured in Task 12:** `RestoreSettleTicks`: 0 settle ticks gave no first-tick parting in 109 windows of vanilla levels 3 and 8 (21 saved with a door moving); 4 changed nothing; but with 0 the sound resync is never read. Kept at 2 (option: 1). Her death to the level's loss: 480 or 481 ticks on every level of both sets in free play (`DeathLossRealDataTests`).
+
+**Amended in Task 12, fix round 1:**
+- The end-to-end runs are judged as the check runs are: an exit other than 0, an error or exception line, or a `saves bad` line fails.
+- A quit soon after a level start: every texture upload disposes its `Image`; `Main._ExitTree` cancels the level load's background work and waits up to 5 s for it. `--quit-after=[LEVEL:]FRAMES` quits at such a moment (a test tool). `Main.OnLevelWon` loads the next level for a sweep run again, as before Task 12. Its own commit.
+- The check's in-place restores first make every piece of the built level the opposite of the world left behind, then check that every piece shows and collides as the restored world says (`saves bad ... reason=pieces`), and that the camera says back its saved state (`reason=host`: yaw, pitch, distance, aim blend exactly; the side offset no more than saved). A restore syncs the pieces before it puts the camera back.
+- `removed-fighter` is live at a save that wrote a ghost row of a fighter (`Snapshot.GhostFighters`, not in the file), not whenever one ever left.
+- Spec §8.8: `PlayMode.WarmCapture` at a level's start behind the loading screen and once more on the begun world's first frame; `StateWriter` keeps one spare buffer per thread (`Release`).
 
 ### Gate: the user plays (spec §9)
 
@@ -6840,7 +7410,20 @@ git commit -m "scripts/saves-check.sh: save, restore and replay under real colli
 ```bash
 bash scripts/export-demo.sh
 ```
-Run the macOS build (never with the user's save folder until they run it themselves: use `--save-root`). Try by hand or by `--menu-input`: dying, quitting, Continue, Chapter Select, an earlier autosave. Report what you could not try.
+Run the macOS build headless only, by `--menu-input`, each run with a throw-away save root (never the user's save folder), for each of `autosave-death.txt`, `suspend-continue.txt`, `chapter-select.txt`:
+```bash
+app="$(ls -d "${ONI_BUILDS:-$HOME/dev/oni-builds}"/*/oni-nextgen-*-macos | sort | tail -1)/Oni Nextgen.app/Contents/MacOS/oni-nextgen"
+for run in autosave-death suspend-continue chapter-select; do
+  saves="$(mktemp -d)"
+  ONI_DATA="$ONI_DATA_AE" "$app" --headless --fixed-fps 60 -- --menu-input="$PWD/scripts/menu-runs/$run.txt" --save-root="$saves" --settings="$saves/settings.cfg"
+  echo "$run: exit $?"
+  rm -rf "$saves"
+done
+```
+Expected: `exit 0` for each. An earlier autosave and everything that needs seeing cannot be tried without a window: report them as unverified, for the user's play, with this command:
+```bash
+"$app" -- --save-root="$SCRATCH/saves" --settings="$SCRATCH/settings.cfg"
+```
 
 - [ ] **Step 3: Report to the controller, for the user:** what to play (level 1's opening fights for "fight won", level 3 for gunfights, any level's quit-mid-fight), the numbers (restore time, sizes, capture), the options still open: the script's "autosave" message beside the new mark (spec issue 14), the 60 s spacing, the 4 s quiet.
 
@@ -6853,21 +7436,23 @@ Run the macOS build (never with the user's save folder until they run it themsel
 **Only after the gate.**
 
 **Files:**
+- Create: `src/OniNextgen.Simulation/Level/IStoryFlags.cs`
 - Delete: `game/src/Menus/LoadScreen.cs`, `game/src/Saves/SlotCheckpointStore.cs`, `game/src/Saves/SlotMigration.cs`, `scripts/menu-runs/load-and-delete.txt`, and their tests (`tests/.../Saves/SlotMigrationTests.cs`; the slot-store parts of `SaveSlotTests.cs`, `SaveSlotFilesTests.cs`)
-- Modify: `game/src/Saves/SaveSlot.cs` (no `Checkpoints`, `Reach` loses the save point, no `LoadList`; **`StoryFlags` move here**), `SlotJson.cs` (reads and writes the flags; the format goes to `Version = 2`; a version 1 slot still reads, its continues dropped), `SaveSlots.cs`, `SaveSlotFiles.cs` (no legacy file, no marker), `game/src/Main.cs`, `game/src/PlayMode.cs`, `game/src/DeathScreen.cs` (deleted if nothing else uses it; see below), `game/src/Menus/Model/` (`MenuScript`'s `until saved`, `expect continue` as `LEVEL` alone), `game/text/strings.tsv`, `src/OniNextgen.Simulation/Level/LevelFlow.cs`, `Level/LevelWorld.cs` (`LevelWorldOptions`), `Saves/StateCodecs`; `scripts/menu-runs/new-game-continue.txt`, `docs/viewer-checklist.md`, `README.md`
+- Modify: `game/src/Saves/SaveSlot.cs` (no `Checkpoints`, `Reach` loses the save point, no `LoadList`; **`StoryFlags` move here**), `SlotJson.cs` (reads and writes the flags; the format goes to `Version = 2`; a version 1 slot still reads, its continues dropped), `SaveSlots.cs`, `SaveSlotFiles.cs` (no legacy file, no marker), `game/src/Main.cs`, `game/src/PlayMode.cs`, `game/src/Menus/MainMenu.cs` and `SlotScreen.cs` (**`load` goes**: `chapter` to row 2, the rows below it up one, `PanelRect` back to `new(72, 168, 440, 470)`; `LoadChosen`, `canLoad`, `SlotPurpose.Load` go, and `--menu=slots` uses `SlotPurpose.Chapter`), `game/src/Menus/Model/` (`MenuScreenId.Load` goes; `MenuScript`'s `until saved N` counts saves, `expect continue` as `LEVEL DIFFICULTY`), `game/text/strings.tsv`, `src/OniNextgen.Simulation/Level/LevelFlow.cs`, `Level/LevelWorld.cs` (`LevelWorldOptions`), `Level/Checkpoint.cs` (`JsonCheckpointStore` goes), `Saves/SystemState.cs` (`SavesMade`); `scripts/menu-runs/*.txt`, `docs/viewer-checklist.md`, `README.md`
+- **Keep, for developer runs:** `game/src/DeathScreen.cs`, `game/src/Menus/Model/DeathChoices.cs`, `tests/.../Menus/DeathChoicesTests.cs`, and the strings `death.retry`, `death.restart`, `death.quit`.
 
 **Interfaces:**
 - Consumes: `SnapshotFiles`, `RestoreChoice`.
-- Produces: `LevelWorldOptions.ScriptSavePoints` (`bool`, default **false**): true only for `--from-save`, `--drive`, `--fights` and `--saves`; `ICheckpointStore` stays in the simulation for them; a new `IStoryFlags` with `StoryFlag`, `SetStoryFlag`, implemented by the slot and by `MemoryCheckpointStore`; `LevelWorldOptions.StoryFlags` (`IStoryFlags`), defaulting to a new `MemoryCheckpointStore`.
+- Produces: `LevelWorldOptions.ScriptSavePoints` (`bool`, default **false**): true only for `--from-save`, `--drive`, `--fights` and `--saves`; `ICheckpointStore` stays in the simulation for them; a new `IStoryFlags` with `StoryFlag`, `SetStoryFlag`, implemented by the slot and by `MemoryCheckpointStore`; `LevelWorldOptions.StoryFlags` (`IStoryFlags`), defaulting to a new `MemoryCheckpointStore`; `LevelFlow.SavesMade` (an int, saved).
 
 **The split (§7):**
 
 | Removed from the player's side | Kept, development only |
 |---|---|
 | The save point list in Load, `LoadEntry`, `SaveSlot.LoadList`, `LoadScreen` | `--from-save=K`, `ObjectiveDriver.SaveContinue`, `MemoryCheckpointStore`, `Checkpoint`, `LevelFlow.Capture`, `Apply`, `restore_game` |
-| "Retry from last save point", `death.retry`, `death.restart`, `DeathChosen` | `levels-check`, `fights-check`, `saves-check` through `ScriptSavePoints` |
+| "Retry from last save point" in story play | `levels-check`, `fights-check`, `saves-check` through `ScriptSavePoints` |
 | `SaveSlot.Checkpoints`, `SlotCheckpointStore`, `Checkpoint` in the slot file, `JsonCheckpointStore`, `SlotMigration` | The level data's `save_point` branches |
-| The death screen in story play | The death screen in a developer run: `F5` and "Quit" need something when no autosave system runs. **Keep `DeathScreen` for `PlayModeKind.Developer` only** |
+| The death screen in story play | The death screen in a developer run: `F5` and "Quit" need something when no autosave system runs. **Keep `DeathScreen`, `DeathChoices`, `PlayMode.DeathChosen` and the `death.*` strings for `PlayModeKind.Developer` only** |
 
 **`save_game` from here on:**
 ```csharp
@@ -6885,6 +7470,7 @@ Run the macOS build (never with the user's save folder until they run it themsel
         }
         if (point == 0) call.Warn("invalid save point 0");
         SaveDue = true;   // spec §7: it now means "autosave here"
+        SavesMade++;      // the menu runs' "until saved": the slot no longer records a save point
         if (!_world.Options.ScriptSavePoints) return;   // save_point stays 0 in play: main takes the level's start branch
         if (Capture(point) is not { } checkpoint) return;
         Continue = checkpoint;
@@ -6892,7 +7478,7 @@ Run the macOS build (never with the user's save folder until they run it themsel
         _world.Variables.TrySet("save_point", BslValue.Of(point), out _);
     }
 ```
-`LevelFlow.Continue` stays saved in `VisitState` for the development path; it is null in play, a byte. `Options.SavePoint` is 0 in play, so `save_point` reads 0 in `main`.
+`public int SavesMade { get; private set; }`, with `SavesMade = v.Int(SavesMade);` in `LevelFlow.VisitState` (`Saves/SystemState.cs`). `LevelFlow.Continue` stays saved in `VisitState` for the development path; it is null in play, a byte. **The saved fields changed, so `Format_version_moves_with_the_field_list` fails:** raise `Snapshot.FormatVersion` to 2 and set `StateFormatTests.Expected` as its message says. The field guard runs with `unit`. `Options.SavePoint` is 0 in play, so `save_point` reads 0 in `main`.
 
 **The Griffin choice (spec issue 8):** `killed_griffen`'s writer and `did_kill_griffen`'s reader go to `Options.StoryFlags`. In story play that's the slot, saved at once, as today. **A version 1 slot's flags are read over.**
 
@@ -6900,7 +7486,7 @@ Run the macOS build (never with the user's save folder until they run it themsel
 
 In `tests/.../Simulation/LevelFlowTests.cs`:
 ```csharp
-[Fact] public void In_play_save_game_means_autosave_here_and_save_point_stays_0() { /* ScriptSavePoints false: SaveDue set, Variables["save_point"] 0, Continue null, the store untouched */ }
+[Fact] public void In_play_save_game_means_autosave_here_and_save_point_stays_0() { /* ScriptSavePoints false: SaveDue set, SavesMade 1, Variables["save_point"] 0, Continue null, the store untouched */ }
 [Fact] public void For_the_checks_save_game_still_stores_a_continue() { /* ScriptSavePoints true: as today */ }
 [Fact] public void The_griffin_flag_outlives_the_level_in_the_slot() { /* killed_griffen 1 in one world, did_kill_griffen in another over the same store */ }
 ```
@@ -6913,11 +7499,81 @@ Expected: build errors: `ScriptSavePoints` not found.
 
 - [ ] **Step 3: Implement the simulation side**, and set `ScriptSavePoints` in `Main.StartPlay`'s options from `_args.FromSave is not null || _args.Drive is not null || _args.Fights is not null || _args.Saves is not null`.
 
-- [ ] **Step 4: Remove the player's side**, top to bottom of the table. `grep -rn "Checkpoints\|SlotCheckpointStore\|LoadScreen\|LoadEntry\|death.retry" game/src/` shows only the developer path.
+- [ ] **Step 4: Remove the player's side**, top to bottom of the table, and `load` from the main menu. `grep -rn "Checkpoints\|SlotCheckpointStore\|LoadScreen\|LoadEntry\|death.retry" game/src/` shows only the developer path.
 
 - [ ] **Step 5: Update the runs and the docs**
 
-Delete `load-and-delete.txt`; rewrite `new-game-continue.txt`: `play … until saved 2` still works, as the script's `save_game` raises the autosave and the step's "saved" asks `Level.Flow`'s count of it, then `expect continue 1 hard`. Update `docs/viewer-checklist.md`, `README.md`, `docs/formats/level-completion.md` (what `--from-save` is now for), and the spec's Status line.
+**`until saved` now counts.** `play FILE until saved N` waits until `save_game` has run N times in the level, because the slot no longer records a save point. `PlayStep`'s comment says so, and `Main.MenuRunPlay`'s test becomes:
+```csharp
+        if (_play.Level is { } played && played.Data.Number == watch.Level && played.Flow.SavesMade >= watch.SavePoint)
+```
+Save point 2 is the first the route reaches, so `until saved 2` is now `until saved 1`. `expect continue` loses its point:
+```bash
+git rm scripts/menu-runs/load-and-delete.txt
+sed -i '' 's/until saved 2/until saved 1/' scripts/menu-runs/*.txt
+sed -i '' -E 's/^expect continue ([0-9]+) [0-9]+ /expect continue \1 /' scripts/menu-runs/*.txt
+grep -n "until saved\|expect continue" scripts/menu-runs/*.txt
+```
+Expected of the `grep`: every `until saved 1`, and `expect continue 1 hard` in `new-game-continue.txt`. In `new-game-continue.txt`'s and `MenuScriptTests`' comments and lines, say the same. **Rewrite `scripts/menu-runs/unlock-all.txt` on Chapter Select,** since `LoadScreen` is gone:
+```text
+# Unlock all levels (demo D1, D3). From a fresh save root (no game anywhere) the Gameplay setting Unlock all levels
+# enables Chapter Select: an empty slot asks for the difficulty as New Game does, then lists every level, and the chosen
+# level starts a new game in that slot. Then, with the setting off, a slot that reached only level 1 lists level 1 alone;
+# with it on again, Chapter Select lists every level and starts level 2.
+expect slot 2 empty
+choose settings
+press next_tab
+press next_tab
+expect screen settings-gameplay
+choose unlock_all                      # on
+press back
+expect screen main
+choose chapter
+expect screen slots
+choose slot1                           # slot 2, empty
+expect screen new-game
+choose hard
+expect screen chapter
+choose entry2                          # level 3
+expect play 3 0 hard
+expect slot 2 ready
+pause
+choose quit
+choose yes
+expect screen main
+choose settings
+press next_tab
+press next_tab
+expect screen settings-gameplay
+choose unlock_all                      # off again
+press back
+choose new_game
+choose slot0
+choose normal
+wait 60
+pause
+choose quit
+choose yes
+choose chapter
+choose slot0
+expect screen chapter
+expect absent entry1
+press back
+press back
+choose settings
+press next_tab
+press next_tab
+expect screen settings-gameplay
+choose unlock_all
+press back
+expect screen main
+choose chapter
+choose slot0
+expect screen chapter
+choose entry1                          # level 2, unlocked
+expect play 2 0 normal
+```
+Update `docs/viewer-checklist.md`, `README.md`, `docs/formats/level-completion.md` (what `--from-save` is now for), and the spec's Status line.
 
 - [ ] **Step 6: Run the tests and the two scripts**
 
@@ -6933,7 +7589,7 @@ Expected: all pass, 0 errors.
 
 ```bash
 git add -u game/src tests/OniNextgen.Formats.Tests src/OniNextgen.Simulation scripts docs README.md
-git add game/text/strings.tsv
+git add game/text/strings.tsv src/OniNextgen.Simulation/Level/IStoryFlags.cs
 git commit -m "The original saves are gone: no save point list, no checkpoints in the slots; save_game means autosave here" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 (`git add -u` here stages tracked changes only, on paths named: this task deletes files, which the explicit-path rule cannot name one by one otherwise. Check `git status` first.)

@@ -47,7 +47,7 @@ public sealed record FighterSetup
 /// One character in a <see cref="CombatWorld"/> (spec §3.1): a movement controller plus health, team, brain and the
 /// combat state the world's rules keep. Positions are feet positions in Oni units.
 /// </summary>
-public sealed class Fighter
+public sealed partial class Fighter
 {
     internal Fighter(CombatWorld world, int id, FighterSetup setup, CharacterController controller, IBrain brain, int team, int health)
     {

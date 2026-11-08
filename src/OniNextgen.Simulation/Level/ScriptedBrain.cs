@@ -37,7 +37,7 @@ namespace OniNextgen.Simulation;
 /// one-point errand like <c>ai2_dopath</c>; an alarm run goes to the console chosen by route length
 /// (<see cref="ScriptedBrains.NearestAlarm"/>) and re-planned after a path error, three times a while apart; the fourth gives it up. It survives a fight-back (<see cref="AiBrain.TookDamage"/>).
 /// </summary>
-public sealed class ScriptedBrain : IBrain
+public sealed partial class ScriptedBrain : IBrain
 {
     /// <summary>R-Alarm: an alarm run that has not reached its console after this many ticks is given up.</summary>
     public const int AlarmGiveUpTicks = 1200;
@@ -123,7 +123,7 @@ public sealed class ScriptedBrain : IBrain
         var fighter = character.Fighter;
         void Warn(string m) => world.Log.Report(new BslDiagnostic(BslSeverity.Warning, new SourcePos(character.Name, 0), m));
         var kit = Ai.Profile.Melee is { } melee ? MeleeKits.For(melee, fighter.Moves, Warn) : null;
-        Melee = new MeleeAi(kit, new MeleeSettings(world.Difficulty), new Random(Ai.Random.Next()))
+        Melee = new MeleeAi(kit, new MeleeSettings(world.Difficulty), new SimRandom(Ai.Random.Next()))
         {
             Tokens = world.Combat.MeleeTokens,
             Ground = new MeleeGround(world.Combat.Level, world.Nav.Available ? world.Nav : null),
@@ -131,11 +131,11 @@ public sealed class ScriptedBrain : IBrain
         };
         fighter.BlockFilter = attacker => Melee.BlockRoll(fighter, attacker);
         // Ruling "Seeds": the gun body's generator, seeded without a draw from the AI's own.
-        _gunRandom = new Random(Ai.Profile.Seed ^ GunSeedSalt);
+        _gunRandom = new SimRandom(Ai.Profile.Seed ^ GunSeedSalt);
         Gun = new GunAi(new GunSettings(world.Difficulty), _gunRandom) { LineOfFire = GunSafety.ClearShot, World = world.Combat };
         Search = new GunSearch(_gunRandom);
         Dodge = new FireDodge(Ai.Profile.Class, _gunRandom);
-        Boss = new BossMoves(new Random(Ai.Profile.Seed ^ BossSeedSalt));
+        Boss = new BossMoves(new SimRandom(Ai.Profile.Seed ^ BossSeedSalt));
         var moves = character.Fighter.Moves;
         _panicAnimations = moves.Candidates(AnimationState.Standing, AnimationType.Stand, AnimationVarient.Panic)
             .Any(c => (c.Animation.Varient & AnimationVarient.Panic) != 0);
@@ -937,6 +937,12 @@ public sealed class ScriptedBrain : IBrain
             return CombatIntent.None;
         }
         var move = Current.Step(_world, self);
+        if (Current is null)
+        {
+            // A script of the path's ended the path (a missing film, say).
+            Activity = "idle";
+            return new CombatIntent(move);
+        }
         if (Alarm is not null && Current.Nav is { State: NavMoveState.Failed } nav)
         {
             if (++AlarmErrors <= AlarmRepaths)
@@ -1194,7 +1200,7 @@ public sealed class ScriptedBrain : IBrain
 /// every path error that skips a point or ends a pursuit as <c>nopath &lt;character&gt; &lt;path&gt; #&lt;point&gt;</c>
 /// and every wall run (R-Nav, ruling "Wall runs") as <c>wallrun &lt;character&gt; &lt;activity&gt;</c>.
 /// </summary>
-public sealed class ScriptedBrains : ILevelSystem
+public sealed partial class ScriptedBrains : ILevelSystem
 {
     /// <summary>The <c>ai2_setmovementmode</c> names, in <see cref="PathMovementMode"/> order [L].</summary>
     public static readonly IReadOnlyList<string> ModeNames =

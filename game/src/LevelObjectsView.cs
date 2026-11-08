@@ -129,6 +129,18 @@ public sealed partial class LevelObjectsView : Node3D
         }
     }
 
+    /// <summary>After a restore: whatever interpolates shows the restored pose, with no glide from the pose the constructors left.</summary>
+    public void SnapAll()
+    {
+        foreach (var door in _doors) door.Snap();
+        foreach (var (instance, node) in _scenery) node.Snap(instance.Transform);
+        foreach (var view in _turrets)
+        {
+            view.Arm?.Snap(view.Turret.ArmPose);
+            view.Barrel?.Snap(view.Turret.BarrelPose);
+        }
+    }
+
     /// <summary>Places everything between the previous tick (0) and the last one (1).</summary>
     public void Sync(float alpha)
     {

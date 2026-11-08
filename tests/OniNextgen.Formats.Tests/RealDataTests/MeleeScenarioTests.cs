@@ -521,7 +521,7 @@ public class MeleeScenarioTests(ITestOutputHelper output)
             LevelWorld Gang(ICheckpointStore store)
             {
                 var floor = BoxCollisionWorld.Flat(level.Player!.Placement.Position.Y);
-                var world = new LevelWorld(level, floor, floor, new LevelWorldOptions { SavePoint = 4, Checkpoints = store, AutoDismissModals = true });
+                var world = new LevelWorld(level, floor, floor, new LevelWorldOptions { SavePoint = 4, ScriptSavePoints = true, Checkpoints = store, AutoDismissModals = true });
                 world.Start();
                 world.Scripts.Execute("chr_invincible 0 1");
                 foreach (string name in gang)
@@ -532,7 +532,7 @@ public class MeleeScenarioTests(ITestOutputHelper output)
                 }
                 return world;
             }
-            var store = new JsonCheckpointStore();
+            var store = new MemoryCheckpointStore();
             var first = Gang(store);
             for (int i = 0; i < 300; i++) first.Step();
             var brains = gang.Select(n => (ScriptedBrain)first.Characters.Find(BslValue.Of(n))!.Brain).ToList();
@@ -541,7 +541,7 @@ public class MeleeScenarioTests(ITestOutputHelper output)
             Assert.Equal(4, store.Latest(1));
 
             var retry = Gang(store);
-            var fresh = Gang(JsonCheckpointStore.Parse(store.ToJson()));
+            var fresh = Gang(OniNextgen.Formats.Tests.Simulation.CheckpointTests.Copy(store));
             Assert.Equal(fresh.StateHash(), retry.StateHash());
             int fighting = 0;
             for (int i = 0; i < 600; i++)

@@ -22,6 +22,9 @@ public interface ILevelSystem
 
     /// <summary>Adds everything that decides the system's future to the hash.</summary>
     void Hash(StateHasher hasher);
+
+    /// <summary>The system's state for saving, loading and the strict hash (spec §4.1); the field guard fails a system with state and no VisitState.</summary>
+    void VisitState(IStateVisitor v) { }
 }
 
 /// <summary>A 64-bit FNV-1a hash over the world state (the determinism oracle): ints, floats by their bits, vectors, strings.</summary>
@@ -107,8 +110,18 @@ public sealed record LevelWorldOptions
     /// <summary>Where the player starts instead of her placement (feet in Oni units, facing in radians; <c>--spawn</c>).</summary>
     public (Vector3 Position, float Facing)? PlayerStart { get; init; }
 
-    /// <summary>The stored continues (R-BslSave): what <c>save_game</c> writes and the level is entered with (the game's JSON file in Play).</summary>
+    /// <summary>
+    /// <c>save_game</c> stores a continue and sets <c>save_point</c>, as the original did (R-BslSave): only for the development runs that
+    /// enter a level's late parts through its save points (<c>--from-save</c>, <c>--drive</c>, <c>--fights</c>, <c>--saves</c>). False
+    /// (default, and every story game): <c>save_game</c> only means "autosave here" (mid-level saves spec §7), <c>save_point</c> stays 0.
+    /// </summary>
+    public bool ScriptSavePoints { get; init; }
+
+    /// <summary>The stored continues (R-BslSave): what <c>save_game</c> writes with <see cref="ScriptSavePoints"/> and the level is entered with. In memory.</summary>
     public ICheckpointStore Checkpoints { get; init; } = new MemoryCheckpointStore();
+
+    /// <summary>The story flags (<see cref="IStoryFlags"/>): a story game's slot, written at once; else in memory.</summary>
+    public IStoryFlags StoryFlags { get; init; } = new MemoryCheckpointStore();
 
     /// <summary>
     /// The difficulty column the world plays at (milestone 6, R-Difficulty; the save slot's, or <c>--difficulty</c>):
@@ -127,7 +140,7 @@ public sealed record LevelWorldOptions
 /// hurt, die and defeated scripts, then the CharacterEvents phase → Objects → Camera → Presentation → the tick count
 /// advances. <c>main</c> runs in <see cref="Start"/>, before tick 0, at game time 0.
 /// </summary>
-public sealed class LevelWorld
+public sealed partial class LevelWorld
 {
     /// <summary>How far below a spawn point the floor is looked for, in units.</summary>
     public const float SpawnSearch = 50f;
@@ -196,6 +209,8 @@ public sealed class LevelWorld
         Add(Flow = new LevelFlow(this));
         // Last: a skip that stops in a tick gives its sound back only after every other system has cued.
         Add(Cutscene = new Cutscene(this));
+        // After everything: reads what the tick did (spec §5.2).
+        Add(new FightWatch(this));
     }
 
     public LevelData Data { get; }
@@ -359,14 +374,23 @@ public sealed class LevelWorld
         DropPlayerErrand();
         if (Player is not { } player || player.Driver is not null) return;
         var errand = new PathFollower(ScriptedBrain.FlagPath(flag, face), Data.Objects.Flags);
-        if (Characters.Of(player) is { } character)
+        WatchErrand(errand);
+        PlayerErrand = errand;
+        player.Driver = ErrandDriver();
+    }
+
+    /// <summary>The player's errand reports to the brains' logs (also for one a load makes).</summary>
+    private void WatchErrand(PathFollower errand)
+    {
+        if (Player is { } player && Characters.Of(player) is { } character)
         {
             errand.PathSkipped += (path, index) => Brains.ReportPathError(character, path, index);
             errand.WallRun += () => Brains.ReportWallRun(character, errand.Activity);
         }
-        PlayerErrand = errand;
-        player.Driver = _errandDriver ??= new DelegateBrain((_, self) => PlayerErrandIntent(self));
     }
+
+    /// <summary>The one closure that drives her on an errand; <see cref="DropPlayerErrand"/> knows it by identity.</summary>
+    private IBrain ErrandDriver() => _errandDriver ??= new DelegateBrain((_, self) => PlayerErrandIntent(self));
 
     /// <summary>Ends the player's errand (<c>ai2_takecontrol 0</c>, a respawn); she stands until her controls move her.</summary>
     internal void DropPlayerErrand()
@@ -405,6 +429,7 @@ public sealed class LevelWorld
     {
         if (_started) throw new InvalidOperationException("the level has already started");
         _started = true;
+        _ = Data.AnimationTable;   // built now, so the first capture costs no more than the others
         LevelItems.Populate(Combat, Data.Weapons, Data.PowerUps, Data.Armory);
         Player = SpawnPlayer();
         if (Player is not null) Player.Spared = HasNoControl;
@@ -436,6 +461,7 @@ public sealed class LevelWorld
     /// <summary>R-LevelOrder: one tick (nothing while a modal screen is open, unless modals are dismissed automatically).</summary>
     public void Step()
     {
+        Tape?.Record(Tick, PlayerBrain.Input, Camera.FollowPose);
         long began = Stepped is null ? 0 : global::System.Diagnostics.Stopwatch.GetTimestamp();
         if (Modal is not null)
         {
@@ -469,6 +495,12 @@ public sealed class LevelWorld
         Stepped?.Invoke(global::System.Diagnostics.Stopwatch.GetTimestamp() - began);
     }
 
+    /// <summary>
+    /// Spec §8.5: while a check tapes a stretch, every tick's input and the harness's own changes (<see cref="HarnessActions"/>).
+    /// Null otherwise; no save holds it.
+    /// </summary>
+    public SaveTape? Tape { get; set; }
+
     /// <summary>After every tick, with what it cost (<see cref="System.Diagnostics.Stopwatch"/> ticks): the fight sweep's eyes. Never changes the world.</summary>
     public Action<long>? Stepped { get; set; }
 
@@ -485,6 +517,7 @@ public sealed class LevelWorld
             if (Modal is not null)
             {
                 Cutscene.StopSkipAtModal();
+                Tape?.Log(new HarnessAction(Tick, HarnessKind.Skip, 0, default, 0, "modal"));   // no tick ran: the replay must do it too
                 break;
             }
             Step();

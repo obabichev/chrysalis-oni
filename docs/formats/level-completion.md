@@ -25,6 +25,11 @@ the vanilla set, then the same of the AE set, each from `first` and from `last`.
   continue stored for it, the harness makes one where the scripts save it: the floor of the first trigger volume
   whose entry or inside function leads (through calls) to that `save_game`. Only her position is restored; she carries
   nothing (`ObjectiveDriver.SaveContinue`). The level's `main` then rebuilds the world for that save point as usual.
+- Since the mid-level saves (spec §7) a player never enters a level at a save point: `save_game` means "autosave here"
+  and `save_point` reads 0 in play. The level data's save point branches are still what `--drive`, `--fights`,
+  `--saves` and `--from-save=K` run: those runs set `LevelWorldOptions.ScriptSavePoints`, under which `save_game` stores
+  a continue and sets `save_point` as the original did. They are development aids only; they let `levels-check`,
+  `fights-check` and `saves-check` reach a level's late parts without playing up to them.
 
 One line per run:
 

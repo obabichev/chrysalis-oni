@@ -24,7 +24,7 @@ public enum GunSecondary { Never, Alternate, Always }
 /// the opponent to the melee body for a switcher weapon's fight timer. Unarmed next to a gun it picks it up. Its draws
 /// come from the generator its owner gives it (a sparring brain's own, so the 4b numbers stay).
 /// </summary>
-public sealed class GunAi
+public sealed partial class GunAi
 {
     /// <summary>Automatic weapons whose shot delay is at most this (w1, w2, w4) fire bursts of 1 to <see cref="MaxBurst"/> shots per pull.</summary>
     public const int BurstShotDelay = 15;
@@ -371,12 +371,14 @@ public sealed class GunAi
     /// Where the AI aims before its error: the opponent's chest where it will be when the shot arrives (its last
     /// horizontal velocity × the flight time at the mode's ProjectileSpeed, else PredictionSpeed, u/s; × the class's
     /// PredictAmount), raised by the drop of a ProjectileGravity shot (½ · g · gravity · t², g = the particles' gravity).
+    /// <paramref name="look"/>: asked from outside the tick (the fight sweep's watch): the target's spheres are not posed for it (Task 12).
     /// </summary>
-    public static Vector3 Predicted(Fighter self, Fighter target, Weapon weapon, int firingMode = 0)
+    public static Vector3 Predicted(Fighter self, Fighter target, Weapon weapon, int firingMode = 0, bool look = false)
     {
         var mode = weapon.Class.Data.FiringModes[firingMode];
         var from = self.Grip().Translation;
-        var chest = target.HitSpheres()[(int)Bone.Chest].Center;
+        Span<Sphere> scratch = stackalloc Sphere[Bones.Count];
+        var chest = (look ? target.LookSpheres(scratch) : target.HitSpheres())[(int)Bone.Chest].Center;
         float speed = (mode.ProjectileSpeed > 0 ? mode.ProjectileSpeed : mode.PredictionSpeed) / 60f;
         float ticks = speed > 0 ? Vector3.Distance(from, chest) / speed : 0;
         var v = target.Controller.Velocity * self.Setup.Shooter.Targeting.PredictAmount;

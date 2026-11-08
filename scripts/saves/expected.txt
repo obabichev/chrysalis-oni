@@ -1,0 +1,3 @@
+# Saves check (scripts/saves-check.sh): coverage rows that may stay at zero for a data set, each with its reason (spec §9.1).
+# One line each: "gap SET ROW reason". A row at zero with no line here fails the check; a line here does not hide a row
+# that is covered (the table shows its count).

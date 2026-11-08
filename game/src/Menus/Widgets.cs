@@ -102,6 +102,19 @@ public sealed partial class MenuButton : MenuWidget
     /// <summary>Literal text instead of the label key (e.g. data the player made); null = the key's text.</summary>
     public string? Text { get; set; }
 
+    /// <summary>A short note at the button's right end, smaller and dimmer than its label (the pause menu's "2 min ago"); null: none.</summary>
+    public string? Detail
+    {
+        get => _detail;
+        set
+        {
+            _detail = value;
+            QueueRedraw();
+        }
+    }
+
+    private string? _detail;
+
     public event Action? Pressed;
 
     public override void Activate(string itemId) => Pressed?.Invoke();
@@ -109,7 +122,7 @@ public sealed partial class MenuButton : MenuWidget
     public override void _Draw()
     {
         var look = !Enabled ? UiSkin.ButtonLook.Disabled : Focused ? UiSkin.ButtonLook.Focused : UiSkin.ButtonLook.Normal;
-        UiSkin.DrawButton(this, new Rect2(Vector2.Zero, Size), Text ?? Strings.Get(LabelKey), look, S);
+        UiSkin.DrawButton(this, new Rect2(Vector2.Zero, Size), Text ?? Strings.Get(LabelKey), look, S, _detail);
     }
 }
 
@@ -309,7 +322,7 @@ public sealed partial class KeyBindRow : MenuWidget
 }
 
 /// <summary>
-/// A scrolling list of rows (slots, levels, save points): one item per row (<c>prefix + index</c>), <see cref="VisibleRows"/>
+/// A scrolling list of rows (slots, levels, autosaves): one item per row (<c>prefix + index</c>), <see cref="VisibleRows"/>
 /// shown at a time; the focused row is kept in view and the mouse wheel scrolls.
 /// </summary>
 public sealed partial class MenuList : MenuWidget

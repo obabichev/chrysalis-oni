@@ -34,7 +34,7 @@ public enum MeleeReaction { None, Unnoticed, Dodged, Blocked }
 /// without one among its spacing techniques (<see cref="MeleeChooser.SpacingWeight"/>), and it gets up with a
 /// technique only holding one. Deterministic: its choices and rolls draw from the given generator.
 /// </summary>
-public sealed class MeleeAi
+public sealed partial class MeleeAi
 {
     /// <summary>A positioning move that has not brought the attack into reach within this many ticks gives up (the original's 120 [L]).</summary>
     public const int PositionTicks = 120;

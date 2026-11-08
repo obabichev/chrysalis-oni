@@ -14,7 +14,7 @@ public sealed class MeleeBrain : IBrain
     /// <summary>How far it looks for an opponent, in units (the sparring brain's default sight range).</summary>
     public const float SightRange = 300f;
 
-    public MeleeBrain(MeleeKit? kit, int seed, MeleeSettings settings) => Melee = new MeleeAi(kit, settings, new Random(seed));
+    public MeleeBrain(MeleeKit? kit, int seed, MeleeSettings settings) => Melee = new MeleeAi(kit, settings, new SimRandom(seed));
 
     /// <summary>Its melee body. <see cref="MeleeAi.Ground"/> may be set by the owner (with navigation); else the level's collision only.</summary>
     public MeleeAi Melee { get; }

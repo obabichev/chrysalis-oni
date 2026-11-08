@@ -142,6 +142,36 @@ public partial class PlayCamera : Node3D
         UpdateArm();
     }
 
+    /// <summary>What only the camera knows and the simulation depends on (spec §3): its orbit and framing.</summary>
+    public byte[] HostState()
+    {
+        var o = new System.IO.MemoryStream();
+        var w = new System.IO.BinaryWriter(o);
+        foreach (float value in new[] { Yaw, Pitch, Distance, _aimBlend, _side }) w.Write(value);
+        return o.ToArray();
+    }
+
+    /// <summary>
+    /// <paramref name="back"/> is what <see cref="HostState"/> says after <see cref="RestoreHost"/>(<paramref name="saved"/>): the yaw, pitch,
+    /// distance and aim blend as saved, the side offset no more than saved (the arm may be held shorter where it now fits less).
+    /// </summary>
+    public static bool SameHost(byte[] saved, byte[] back)
+    {
+        if (saved.Length < 20) return true;   // none saved: nothing to say back
+        if (back.Length != saved.Length || !System.MemoryExtensions.SequenceEqual(new System.ReadOnlySpan<byte>(saved, 0, 16), new System.ReadOnlySpan<byte>(back, 0, 16))) return false;
+        return System.BitConverter.ToSingle(back, 16) <= System.BitConverter.ToSingle(saved, 16) + 1e-6f;
+    }
+
+    public void RestoreHost(byte[] state)
+    {
+        if (state.Length < 20) return;
+        var r = new System.IO.BinaryReader(new System.IO.MemoryStream(state));
+        float yaw = r.ReadSingle(), pitch = r.ReadSingle(), distance = r.ReadSingle();
+        _aimBlend = r.ReadSingle();
+        _side = r.ReadSingle();
+        Orbit(yaw, pitch, distance);
+    }
+
     public void Orbit(float yaw, float pitch, float distance)
     {
         Yaw = Mathf.Wrap(yaw, -Mathf.Pi, Mathf.Pi);
@@ -329,6 +359,9 @@ public partial class PlayCamera : Node3D
         UpdateArm();
     }
 
+    /// <summary>The physics space the arm sweeps in (Play's collision world's, which may be its own: <see cref="GodotCollisionWorld.ResetSpace"/>); null: the scene's.</summary>
+    public System.Func<PhysicsDirectSpaceState3D?>? Space { get; set; }
+
     /// <summary>
     /// Sweeps the arm's sphere from the orbit point sideways toward the shoulder point (+X of the rotated pivot, the
     /// wanted offset by the aim blend; R-ShoulderCam), then from the free shoulder point toward the wanted camera position
@@ -342,7 +375,7 @@ public partial class PlayCamera : Node3D
         float wanted = ShoulderOffset * blend;
         float distance = Mathf.Lerp(Distance, Mathf.Min(Distance, AimDistance), blend);
         float back = distance, free = wanted;
-        if (IsInsideTree() && GetWorld3D()?.DirectSpaceState is { } space)
+        if (IsInsideTree() && (Space?.Invoke() ?? GetWorld3D()?.DirectSpaceState) is { } space)
         {
             var pivot = GlobalTransform;
             var right = pivot.Basis.X.Normalized();

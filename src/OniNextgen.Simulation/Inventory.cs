@@ -8,7 +8,7 @@ namespace OniNextgen.Simulation;
 /// the moment they are taken, nothing is carried for later) and the LSI. Clips, cells and hypos are capped at <see cref="Cap"/> each ("7 hypos, 7 ammo clips, and 7 energy cells")
 /// unless <see cref="Uncapped"/> (partners keep their CHAR counts, 1–100).
 /// </summary>
-public sealed class Inventory
+public sealed partial class Inventory
 {
     public const int Cap = 7;
 

@@ -106,7 +106,7 @@ public static class AiHearing
 /// <c>ai2_stopignoring_time</c> (240) give the numbers [L]. (The original counts the gaps, so its promotion comes one
 /// noise later, and any other contact on the cause restarts its run [L].)
 /// </summary>
-public sealed class UnimportantCounter
+public sealed partial class UnimportantCounter
 {
     public const int DefaultCount = 6, DefaultTicks = 240;
 

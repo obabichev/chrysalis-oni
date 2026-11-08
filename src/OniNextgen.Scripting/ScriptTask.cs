@@ -73,6 +73,9 @@ internal sealed class Cursor(IReadOnlyList<Stmt> body)
 {
     public IReadOnlyList<Stmt> Body { get; } = body;
     public int Next { get; set; }
+
+    /// <summary>Opened by an <c>if</c>'s else branch (what a snapshot keeps to find this list again).</summary>
+    public bool Otherwise { get; init; }
 }
 
 internal sealed record PendingCommand(CommandInfo Info, CommandMatch Match, SourcePos Pos, string? Function);

@@ -18,11 +18,11 @@ public class MenuScriptTests
             "expect screen main",
             "expect focus bind.jump.0",
             "expect absent entry1",
-            "expect continue 1 2 hard",
+            "expect continue 1 hard",
             "expect play 3 0 easy",
             "expect cutscene",
             "expect slot 2 empty",
-            "play ../playthroughs/level1.txt until saved 2",
+            "play ../playthroughs/level1.txt until saved 1",
             "pause",
             "wait 120",
             "restart",
@@ -40,11 +40,11 @@ public class MenuScriptTests
             new ExpectScreenStep(5, MenuScreenId.Main, 0),
             new ExpectFocusStep(6, "bind.jump.0"),
             new ExpectAbsentStep(7, "entry1"),
-            new ExpectContinueStep(8, 1, 2, Difficulty.Hard),
+            new ExpectContinueStep(8, 1, Difficulty.Hard),
             new ExpectPlayStep(9, 3, 0, Difficulty.Easy),
             new ExpectCutsceneStep(10),
             new ExpectSlotStep(11, 2, SlotState.Empty),
-            new PlayStep(12, "../playthroughs/level1.txt", 2),
+            new PlayStep(12, "../playthroughs/level1.txt", 1),
             new PauseStep(13),
             new WaitStep(14, 120),
             new RestartStep(15),
@@ -79,7 +79,7 @@ public class MenuScriptTests
     [InlineData("wait soon", 1, "bad number 'soon'")]
     [InlineData("expect slot 4 empty", 1, "bad slot '4'")]
     [InlineData("expect slot 1 full", 1, "unknown slot state 'full'")]
-    [InlineData("expect continue 1 10 hard", 1, "bad save point '10'")]
+    [InlineData("expect play 1 10 hard", 1, "bad save point '10'")]
     [InlineData("expect play 0 0 hard", 1, "bad level '0'")]
     [InlineData("play level1.txt until 2", 1, "play FILE until saved K")]
     [InlineData("pause now", 1, "unexpected 'now'")]
@@ -105,11 +105,21 @@ public class MenuScriptTests
     [Fact]
     public void Expect_continue_parses_the_difficulty_name()
     {
-        Assert.Equal(new ExpectContinueStep(1, 1, 0, Difficulty.Easy), MenuScript.Parse("expect continue 1 0 easy").Steps[0]);
-        Assert.Equal(new ExpectContinueStep(1, 19, 9, Difficulty.Normal), MenuScript.Parse("expect continue 19 9 Normal").Steps[0]);
-        Assert.Equal(new ExpectContinueStep(1, 2, 3, Difficulty.Hard), MenuScript.Parse("expect continue 2 3 HARD").Steps[0]);
-        var ex = Assert.Throws<FormatException>(() => MenuScript.Parse("expect continue 1 0 nightmare"));
+        // Spec §7: Continue names a level, no save point.
+        Assert.Equal(new ExpectContinueStep(1, 1, Difficulty.Easy), MenuScript.Parse("expect continue 1 easy").Steps[0]);
+        Assert.Equal(new ExpectContinueStep(1, 19, Difficulty.Normal), MenuScript.Parse("expect continue 19 Normal").Steps[0]);
+        Assert.Equal(new ExpectContinueStep(1, 2, Difficulty.Hard), MenuScript.Parse("expect continue 2 HARD").Steps[0]);
+        var ex = Assert.Throws<FormatException>(() => MenuScript.Parse("expect continue 1 nightmare"));
         Assert.Contains("unknown difficulty 'nightmare'", ex.Message);
+        Assert.Contains("expect continue LEVEL DIFFICULTY", Assert.Throws<FormatException>(() => MenuScript.Parse("expect continue 1 2 hard")).Message);
+    }
+
+    [Fact]
+    public void Until_saved_counts_the_script_saves()
+    {
+        // play FILE until saved N: save_game has run N times in the level (the slot no longer records a save point).
+        Assert.Equal(new PlayStep(1, "a.txt", 3), MenuScript.Parse("play a.txt until saved 3").Steps[0]);
+        Assert.Contains("bad number '0'", Assert.Throws<FormatException>(() => MenuScript.Parse("play a.txt until saved 0")).Message);
     }
 
     [Fact]
@@ -131,5 +141,42 @@ public class MenuScriptTests
         Assert.IsType<ExpectNoMenuStep>(steps[1]);
         Assert.IsType<ExpectModalStep>(steps[2]);
         Assert.Equal(MenuScreenId.PauseMoves, Assert.IsType<ExpectScreenStep>(steps[3]).Screen);
+    }
+
+    [Fact]
+    public void Parses_the_autosave_steps()
+    {
+        Assert.Equal(new MenuStep[] { new WaitAutosaveStep(1), new ExpectAutosavesStep(2, 3) }, MenuScript.Parse("wait autosave\nexpect autosaves 3").Steps);
+        Assert.Throws<FormatException>(() => MenuScript.Parse("expect autosaves none"));
+        Assert.Equal(new MenuStep[] { new ExpectAliveStep(1) }, MenuScript.Parse("expect alive").Steps);
+        Assert.Throws<FormatException>(() => MenuScript.Parse("expect alive now"));
+        Assert.Equal(new MenuStep[] { new ExpectSuspendStep(1, 2, true), new ExpectSuspendStep(2, 1, false) }, MenuScript.Parse("expect suspend 2 yes\nexpect suspend 1 no").Steps);
+        Assert.Throws<FormatException>(() => MenuScript.Parse("expect suspend 1 maybe"));
+        Assert.Throws<FormatException>(() => MenuScript.Parse("expect suspend 4 yes"));
+        Assert.Equal(new MenuStep[] { new ExpectRestoredStep(1, 2) }, MenuScript.Parse("expect restored 2").Steps);
+        Assert.Throws<FormatException>(() => MenuScript.Parse("expect restored 0"));
+    }
+
+    [Fact]
+    public void Parses_the_damage_and_file_steps()
+    {
+        Assert.Equal(new MenuStep[]
+        {
+            new DamageStep(1, SnapshotKind.Rolling, 2, SnapshotDamage.Garbage), new DamageStep(2, SnapshotKind.LevelStart, 1, SnapshotDamage.Section),
+            new DamageStep(3, SnapshotKind.Suspend, 1, SnapshotDamage.Older), new DamageStep(4, SnapshotKind.Rolling, 1, SnapshotDamage.OtherLevel),
+            new DamageStep(5, SnapshotKind.Rolling, 3, SnapshotDamage.Carry), new DamageSlotStep(6, 2),
+        }, MenuScript.Parse("damage autosave 2 garbage\ndamage level 1 section\ndamage suspend older\ndamage autosave 1 otherlevel\ndamage autosave 3 carry\ndamage slot 2").Steps);
+        Assert.Throws<FormatException>(() => MenuScript.Parse("damage autosave 0 garbage"));
+        Assert.Throws<FormatException>(() => MenuScript.Parse("damage autosave 1 burnt"));
+        Assert.Throws<FormatException>(() => MenuScript.Parse("damage slot 4"));
+        Assert.Equal(new MenuStep[]
+        {
+            new ExpectEnabledStep(1, "restart", true), new ExpectEnabledStep(2, "entry0", false), new ExpectHealthStep(3, 77, false), new ExpectHealthStep(4, 2, true),
+            new ExpectFileStep(5, SnapshotKind.Rolling, 1, SnapshotCondition.Damaged), new ExpectFileStep(6, SnapshotKind.LevelStart, 1, SnapshotCondition.Good),
+            new ExpectLoadsStep(7, 1), new ExpectSavesStep(8, 2, 0),
+        }, MenuScript.Parse("expect enabled restart\nexpect disabled entry0\nexpect health 77\nexpect hypos 2\nexpect autosave 1 damaged\nexpect level 1 good\nexpect loads 1\nexpect saves 2 0").Steps);
+        Assert.Throws<FormatException>(() => MenuScript.Parse("expect autosave 1 fine"));
+        Assert.Equal(new MenuStep[] { new ExpectRestoredStep(1, 0) }, MenuScript.Parse("expect restored level").Steps);
+        Assert.Throws<FormatException>(() => MenuScript.Parse("expect saves 0 1"));
     }
 }

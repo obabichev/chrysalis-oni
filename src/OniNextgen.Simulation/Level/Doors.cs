@@ -13,7 +13,7 @@ public enum DoorPhase { Closed, Opening, Open, Closing }
 /// frame (0 → the class's open frame while opening, open frame → last frame while closing; one frame per tick), how
 /// long it has been held open, its lock and jam, and its piece (the door's environment quads, R-DoorQuads).
 /// </summary>
-public sealed class DoorState
+public sealed partial class DoorState
 {
     internal DoorState(LevelDoor door, Vector3? boundsMin, Vector3? boundsMax)
     {
@@ -210,7 +210,7 @@ public sealed class DoorState
 /// door) set the lock only. Opening runs the door's event list with the opener. With <c>unlockAll</c> (ruling
 /// "--no-scripts") every door starts unlocked and unjammed.
 /// </summary>
-public sealed class Doors : ILevelSystem
+public sealed partial class Doors : ILevelSystem
 {
     /// <summary>The fewest ticks a door stays at its open frame (3 s) [L].</summary>
     public const int HoldTicks = 180;

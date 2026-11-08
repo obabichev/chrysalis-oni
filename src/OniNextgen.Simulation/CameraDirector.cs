@@ -28,7 +28,7 @@ public enum CameraMode { Follow, Interpolate, Animate, Orbit, Detached }
 /// In follow mode <see cref="Pose"/> is what the host last reported (<see cref="ReportFollowPose"/>): a blend out of
 /// follow starts there. The pose never feeds back into the world, so only the mode, busy flag and counters are hashed.
 /// </summary>
-public sealed class CameraDirector : ILevelSystem
+public sealed partial class CameraDirector : ILevelSystem
 {
     /// <summary>The vertical field of view outside follow mode (the original's one fixed 45°; spec §7.20).</summary>
     public const float FixedFieldOfView = 45;

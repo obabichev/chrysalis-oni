@@ -75,6 +75,21 @@ public class PathFollowerTests
 
     private static float Distance(Fighter f, FlagObject flag) => Vector2.Distance(f.Ground, new Vector2(flag.Position.X, flag.Position.Z));
 
+    /// <summary>Found by the real-level saves test: level 6's patrol script ends the path it was started from, and the brain went on asking the path it had just lost.</summary>
+    [Fact]
+    public void A_script_that_ends_the_path_it_was_started_from_leaves_the_walker_idle()
+    {
+        var path = Path("p", 1, new PathPoint(P.WaitScript, Value: 7), new PathPoint(P.Pause, Frames: 100));
+        var (world, walker, _) = World(new[] { Flag(1, 0, 150) }, new[] { path }, "func void patrolscript0007(string who)\n{\nplayback_block walker nofilm interp 30\n}\n");
+        Assert.True(world.Scripts.Execute("ai2_dopath walker p").Ok);
+        var brain = (ScriptedBrain)walker.Brain;
+        Assert.NotNull(brain.Current);
+        world.Step();   // the wait point runs its script from inside the brain's step of the path
+        Assert.Null(brain.Current);
+        Assert.Equal("idle", brain.Activity);
+        world.Step();
+    }
+
     [Fact]
     public void Instant_points_fall_through_in_the_same_tick()
     {

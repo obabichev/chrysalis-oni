@@ -142,13 +142,13 @@ public class DifficultyTests
         var store = new MemoryCheckpointStore();
         store.Put(new Checkpoint(1, 2, new Vector3(30, 0, 40), 0, 150, 200, 0, 0, 0, 0, 0, 0, false, 0, Array.Empty<WeaponSlot>(), false));
         var data = LevelWorlds.Data(new[] { "func void main(void)\n{\nrestore_game\n}" }, difficultyColumns: Columns);
-        var world = Started(data, new LevelWorldOptions { SavePoint = 2, Checkpoints = store, Difficulty = Difficulty.Easy });
+        var world = Started(data, new LevelWorldOptions { SavePoint = 2, ScriptSavePoints = true, Checkpoints = store, Difficulty = Difficulty.Easy });
         Assert.Equal(260, world.Player!.MaxHealth);
         Assert.Equal(195, world.Player.Health);
         // A continue saved on Easy at full health comes back at full health.
         store.Put(store.Get(1, 2)! with { Health = 260, MaxHealth = 260 });
         var again = Started(LevelWorlds.Data(new[] { "func void main(void)\n{\nrestore_game\n}" }, difficultyColumns: Columns),
-            new LevelWorldOptions { SavePoint = 2, Checkpoints = store, Difficulty = Difficulty.Easy });
+            new LevelWorldOptions { SavePoint = 2, ScriptSavePoints = true, Checkpoints = store, Difficulty = Difficulty.Easy });
         Assert.Equal(260, again.Player!.Health);
     }
 
@@ -172,16 +172,16 @@ public class DifficultyTests
     {
         // The 5a retry contract with a difficulty: a retry from save point 1 and a fresh load from a copy of the store,
         // both on Hard, stay hash-equal tick for tick.
-        var store = new JsonCheckpointStore();
-        var first = Started(RetryLevel(), new LevelWorldOptions { Checkpoints = store, Difficulty = Difficulty.Hard });
+        var store = new MemoryCheckpointStore();
+        var first = Started(RetryLevel(), new LevelWorldOptions { ScriptSavePoints = true, Checkpoints = store, Difficulty = Difficulty.Hard });
         first.Scripts.Execute("chr_invincible 0 1");
         for (int i = 0; i < 40; i++) first.Step();
         Assert.Equal(1, store.Latest(1));
         Assert.All(first.Combat.Fighters.Where(f => f != first.Player), f => Assert.Equal(250, f.MaxHealth));
-        var retry = Started(RetryLevel(), new LevelWorldOptions { SavePoint = 1, Checkpoints = store, Difficulty = Difficulty.Hard });
+        var retry = Started(RetryLevel(), new LevelWorldOptions { SavePoint = 1, ScriptSavePoints = true, Checkpoints = store, Difficulty = Difficulty.Hard });
         var fresh = Started(RetryLevel(), new LevelWorldOptions
         {
-            SavePoint = 1, Checkpoints = JsonCheckpointStore.Parse(store.ToJson()), Difficulty = Difficulty.Hard,
+            SavePoint = 1, ScriptSavePoints = true, Checkpoints = CheckpointTests.Copy(store), Difficulty = Difficulty.Hard,
         });
         Assert.Equal(fresh.StateHash(), retry.StateHash());
         for (int i = 0; i < 400; i++)
@@ -193,7 +193,7 @@ public class DifficultyTests
         }
         Assert.Equal(0, retry.Log.Errors);
         // Normal from the same store is another world (the guards' health differs).
-        var onNormal = Started(RetryLevel(), new LevelWorldOptions { SavePoint = 1, Checkpoints = store });
+        var onNormal = Started(RetryLevel(), new LevelWorldOptions { SavePoint = 1, ScriptSavePoints = true, Checkpoints = store });
         onNormal.Step();
         retry.Step();
         Assert.NotEqual(onNormal.Combat.Fighters.Select(f => f.MaxHealth), retry.Combat.Fighters.Select(f => f.MaxHealth));

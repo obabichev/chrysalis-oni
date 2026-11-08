@@ -49,7 +49,7 @@ public sealed record ShownText(string Key, string Text, IReadOnlyList<TextSpan> 
 /// left or right side, <c>ui_flash_element</c> makes an element (or <c>all</c>) flash.</item>
 /// </list>
 /// </summary>
-public sealed class TextState : ILevelSystem
+public sealed partial class TextState : ILevelSystem
 {
     public const int FadeTicks = 64;
     public const int MaxMessages = 10;
@@ -323,7 +323,7 @@ public sealed class TextState : ILevelSystem
         hasher.Add(_restoredAt);
         hasher.Add(Target ?? new Vector3(float.NaN));
         hasher.Add(TargetMinDistance);
-        foreach (var (name, on) in _shown.Concat(_flashing))
+        foreach (var (name, on) in _shown.OrderBy(e => e.Key, StringComparer.Ordinal).Concat(_flashing.OrderBy(e => e.Key, StringComparer.Ordinal)))
         {
             hasher.Add(name);
             hasher.Add(on ? 1 : 0);

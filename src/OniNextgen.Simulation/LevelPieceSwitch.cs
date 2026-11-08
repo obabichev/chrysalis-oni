@@ -26,7 +26,7 @@ public enum PieceHide
 /// them). Door pieces start DoorPassable, so a level with no door system plays as before: doors drawn closed and open
 /// to walk and shoot through.
 /// </summary>
-public sealed class PieceSwitch
+public sealed partial class PieceSwitch
 {
     private const PieceHide Hiding = PieceHide.Group | PieceHide.Broken | PieceHide.DoorOpen;
 

@@ -256,7 +256,11 @@ public sealed class ParticleClass
         if (hits.Any(a => a.Type == ParticleActionType.Explode)) hits.AddRange(data.ActionsOf(ParticleEvent.Explode));
         SelfImmune = hits.Any(a => a.Type == ParticleActionType.DamageChar && Set(a, 4) || a.Type == ParticleActionType.DamageBlast && Set(a, 6));
         CanHitMultiple = data.Actions.Any(a => a.Type == ParticleActionType.DamageChar && Set(a, 5));
+        Damages = data.Actions.Any(a => a.Type is ParticleActionType.DamageChar or ParticleActionType.DamageBlast);
     }
+
+    /// <summary>The class has a character or blast damage action: a particle of it may hurt (an autosave waits while one with no shooter flies, Task 11).</summary>
+    public bool Damages { get; }
 
     /// <summary>A constant input that is set (SelfImmune, CanHitMultiple: an absent trailing input reads 0).</summary>
     private static bool Set(ParticleAction a, int input) =>

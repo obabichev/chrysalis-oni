@@ -52,7 +52,7 @@ public sealed class HudMarks
     public void DrawAwareness(CanvasItem c, HudFrame f)
     {
         if (f.Camera is not { } camera || f.Player is not { } player) return;
-        var space = camera.GetWorld3D()?.DirectSpaceState;
+        var space = f.Space ?? camera.GetWorld3D()?.DirectSpaceState;
         var font = UiSkin.Hud.Get(AwarenessSize, true, f.Size.Y / 480 * 0.75f);
         float s = f.Size.Y / 1080f, lift = Mathf.Max(3, MarkGap * f.Size.Y) + 8 * s;
         foreach (var fighter in f.World.Combat.Fighters)

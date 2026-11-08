@@ -17,7 +17,7 @@ public static class MoveAnimations
     /// <param name="side">Sideways root motion per frame (+X = to the character's left).</param>
     public static MoveAnimation Move(string name, T type, S from, S to, int frames, float speed = 0, float height = 9.32f,
         bool atomic = false, AnimationVarient varient = AnimationVarient.None, int weight = 100, int endInterpolation = 0,
-        float side = 0, AnimationFlags flags = AnimationFlags.None, params TramShortcut[] shortcuts) => new()
+        float side = 0, AnimationFlags flags = AnimationFlags.None, TramParticle[]? particles = null, params TramShortcut[] shortcuts) => new()
     {
         Name = "TRAM" + name,
         Type = type,
@@ -33,6 +33,7 @@ public static class MoveAnimations
         Velocities = Enumerable.Repeat(new Vector2(side, speed), frames).ToArray(),
         Heights = Enumerable.Repeat(height, frames).ToArray(),
         Flags = flags,
+        Particles = particles ?? Array.Empty<TramParticle>(),
     };
 
     public static TramShortcut Sc(S from, int length, bool replaceAtomic = false) => new(from, (ushort)length, replaceAtomic);

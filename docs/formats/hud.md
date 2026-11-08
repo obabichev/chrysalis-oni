@@ -191,7 +191,8 @@ and row 52, stretched [D: read inclusively, column 89 adds stray decoration texe
 | Presentation models (no Godot) | `src/OniNextgen.Simulation/Presentation/` | `HudDial` (arc spans, compass, flashes, hit quadrants, low-health pulse, timer), `HealthMeter` (shadows), `MarkerModel` (R-Marker), `EngagementTracker` (R-EnemyBar), `AwarenessMarks` (R-AwarenessMark) |
 | Dials + ammo number | `game/src/HudDials.cs` | Vector redraw (R-HudScale), weapon Empty/Fill as UV-mapped sectors on an additive pass, help pictures and labels (H) |
 | Marker, awareness marks | `game/src/HudMarks.cs` | R-Marker, R-AwarenessMark (occlusion by a physics ray from the camera) |
-| Layer | `game/src/HudLayer.cs` | Passes: marks, dials, additive art, then prompt / objective / messages / letterbox / subtitles / fade / inserts |
+| Layer | `game/src/HudLayer.cs` | Passes: marks, dials, additive art, then prompt / objective / messages / letterbox / subtitles / fade / inserts / the checkpoint message |
+| Checkpoint message (ours) | `HudLayer.DrawCheckpoint`; timing `CheckpointNotice` in `game/src/Saves/SaveNotice.cs` | §9 |
 | Fonts | `game/src/UiFonts.cs`, the seam `UiSkin.Hud` in `game/src/Menus/UiSkin.cs` | R-OniFont, R-HudSkinSeam |
 | Text screens | `game/src/OniTextLayout.cs`, `TextConsoleScreen.cs` | R-TextConsoleLayout, R-ObjectiveLayout |
 | Crosshair, laser | `game/src/WeaponHud.cs` | Unchanged; the old ammo meter is gone |
@@ -432,3 +433,37 @@ flashes on a blow. Colours from the data's particles: shield `hitshi` blue, supe
 
 **LSI.** Nothing beyond the pickup, `chr_has_lsi`, `give_powerup lsi`, talks, drops on death and the HUD text (R-HealthDial) is in the data or scripts.
 
+## 9. The checkpoint message (ours; mid-level saves, 2026-11-07)
+
+The original has no such mark: its `autosave` message is the level's own text in the message area. Ours tells the
+player that a retry point was saved, so it is clear where a death goes back to (the user's request; the modern
+convention). It replaces the small "Saving" word of the first autosaves.
+
+- **When:** each rolling autosave the game writes in a story game (a level's start, a script's `save_game`, a fight
+  won; `CheckpointNotice.ShowsFor`), once its files are on disk (the writing task's callback, deferred to the main
+  thread; a write that fails, e.g. a full disk, shows nothing and leaves its warning in the log). On a script's
+  `save_game K autosave` the level's own `autosave` sound and message still come at the call, as in the original, and
+  ours follows at the safe tick the save is taken: two notices, possibly seconds apart (kept: the first is the level's). Never the suspend save on quit (Continue spends it; a death never goes back to it),
+  never in a developer run or the Training Room (no autosaves there). It is timed on the wall clock (it outlives the
+  new world after a level start) and is not drawn during a skip (the canvas draws nothing), a cutscene, the letterbox or
+  while her input is off: its time runs on unseen.
+- **Where:** the top-right corner, 3 % of the height from the top and right edges: free of the dials (bottom corners),
+  the messages and subtitles (bottom centre), the portraits (top left) and the objective page (centre). The developer
+  overlay is top left.
+- **What:** a dark plate (the menus' backing, 55 % opaque) with a thin orange edge on its left; in it a ring the size of
+  the text in the skin's orange (`UiSkin.Text`) and the words "Checkpoint saved" / «Контрольная точка сохранена»
+  (`hud.checkpoint`) in the HUD's bold font at 16 of the original's points (a third larger than the messages' 12),
+  white with the messages' dark outline.
+- **How it moves** (`CheckpointNotice`): it fades in over 0.2 s; the ring's orange arc sweeps from nothing to a full
+  circle over 0.7 s while it spins one and a half turns over a dim ring; then a white tick appears inside and the ring
+  pulses once (to 1.25 and back over 0.3 s); the whole message stays until 3 s and fades out over its last 0.6 s.
+
+**The pause menu** also says how far back she would go: "Restart from last autosave" carries, at its right end in a
+smaller face in the menus' light blue, how long ago the autosave it restores was taken ("just now", "2 min ago",
+"1 h ago", "3 d ago"; Russian «только что», «2 мин назад», «1 ч назад», «3 дн. назад»; `save.age_*`). Each row of
+Earlier autosave shows the same instead of a date; a save of another format version says "From another version" there
+and on Restart. The age is **play time on her timeline**: for a save of the level she is in, the world's ticks since the
+save's tick (a death's restore puts the tick back, so the save she was just brought back to reads "just now"); for
+another level's save, the slot's play seconds now (with the session's not yet written) less those in its carry record.
+A pause, a quit or a night away does not age a save. A save whose carry record does not read shows the file's real age
+(`SaveAge`).

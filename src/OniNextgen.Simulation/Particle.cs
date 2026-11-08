@@ -9,7 +9,7 @@ namespace OniNextgen.Simulation;
 /// its velocity (units per tick) and orientation (local +Y forward, +Z up), age and remaining lifetime in ticks, its
 /// variables, its damage owner and its link. Created and changed only by its <see cref="ParticleWorld"/>.
 /// </summary>
-public sealed class Particle
+public sealed partial class Particle
 {
     internal Particle(int id, ParticleClass particleClass, Vector3 position, Quaternion orientation, Vector3 velocity,
         Fighter? owner, Particle? link, bool slot)

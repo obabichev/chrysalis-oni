@@ -213,7 +213,7 @@ public class NavMoverTests
     }
 
     /// <summary>An ai2_dopath errand to (100, 0, 20) across <see cref="Hall"/>, and a wall the grid does not know at x 50..52.</summary>
-    private static (LevelWorld World, ScriptedBrain Brain, List<string> Lines) Blocked()
+    internal static (LevelWorld World, ScriptedBrain Brain, List<string> Lines) Blocked()
     {
         var errand = Path("errand", 6, PathFollowerTests.Mode(PathMovementMode.Run), To(new Vector3(100, 0, 20)));
         var world = NavWorlds.World(Hall(), Away, new[] { Walker(new Vector3(8, 0, 20)) }, characters: Paths(errand),

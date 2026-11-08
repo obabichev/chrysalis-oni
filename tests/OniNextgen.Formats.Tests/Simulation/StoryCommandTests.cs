@@ -317,7 +317,7 @@ public class StoryCommandTests
     public void The_griffin_choice_set_in_one_level_is_read_in_a_later_one_and_is_0_unset()
     {
         var store = new MemoryCheckpointStore();
-        var options = new LevelWorldOptions { Checkpoints = store };
+        var options = new LevelWorldOptions { StoryFlags = store };
         int Choice(LevelWorld world)
         {
             world.Scripts.Execute("k = did_kill_griffen()");

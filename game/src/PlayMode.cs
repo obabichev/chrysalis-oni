@@ -6,6 +6,7 @@ using Godot;
 using OniNextgen.Formats.Domain;
 using OniNextgen.Game.Menus;
 using OniNextgen.Game.Saves;
+using OniNextgen.Scripting;
 using OniNextgen.Simulation;
 using OniTexture = OniNextgen.Formats.Domain.Texture;
 
@@ -26,7 +27,8 @@ namespace OniNextgen.Game;
 /// as the view outside follow mode (the camera follows <see cref="LevelWorld.CameraStar"/>), the skip (R-SKIP-RUN,
 /// R-SKIP-BUDGET: a fade to black over <see cref="SkipFadeTicks"/> ticks, then whole ticks for at most
 /// <see cref="SkipBudgetMs"/> of wall time per physics tick until the span ends, then a fade back in), and the events
-/// Main turns into checkpoint files and level transitions (<see cref="CheckpointSaved"/>, <see cref="LevelWon"/>).
+/// Main turns into autosave files and level transitions (<see cref="Autosaved"/>, <see cref="LevelWon"/>; <see cref="CheckpointSaved"/> for the
+/// development runs' continues).
 /// Milestone 6 Task 10: what Play is for (<see cref="Kind"/>): the sandbox keys (the sparring keys, B, F5) work only in
 /// the Training Room and developer runs; a level opening shown by Movies ignores the player's game input, ends when its
 /// opening is over (<see cref="OpeningWatch"/>) or on Esc, Enter or the pad's Start or Back, and raises
@@ -51,6 +53,17 @@ public partial class PlayMode : Node3D
 
     /// <summary>R-SKIP-BUDGET: wall time spent running skipped ticks per physics tick (milliseconds).</summary>
     public const double SkipBudgetMs = 12;
+
+    /// <summary>Ours (spec §6): a story game's death fades to black over this long, then she comes back (<see cref="DeathFaded"/>).</summary>
+    public const float DeathFadeSeconds = 1f;
+
+    /// <summary>
+    /// Ticks the world stands still after a restore, so the shapes the pieces switched reach the physics space, and the sound player hears the
+    /// resync once (on the first of them). Measured in Task 12 with <c>saves-check</c>: with 0, 109 windows of vanilla levels 3 and 8 (21 of them
+    /// saved with a door moving) replayed with no parting on the first ticks, so the physics needs none; but with 0 the resync is never read and
+    /// what was sounding stays silent, so the sound needs 1. 4 changed nothing. Kept at 2 (an option: 1).
+    /// </summary>
+    public const int RestoreSettleTicks = 2;
 
     private enum SkipPhase { None, FadeOut, Running, FadeIn }
 
@@ -216,6 +229,47 @@ public partial class PlayMode : Node3D
     private OpeningWatch? _opening;
     private bool _movieEnded;
 
+    /// <summary>A story game's death has faded to black (the world stood still meanwhile). Main brings her back: never the death screen, which only developer runs keep.</summary>
+    public event Action? DeathFaded;
+
+    private bool _deathFading, _deathFadeDone, _holdBlack;
+    private float _deathFade;
+
+    /// <summary>
+    /// A snapshot could not be restored into the world built for it (<see cref="StartRestored"/>): its bytes are wrong, or it is of another version. The world
+    /// stays frozen with no player until Main starts another; the file is kept.
+    /// </summary>
+    public event Action<SnapshotException>? RestoreFailed;
+
+    private Snapshot? _restoring;
+    private int _settleTicks;
+
+    /// <summary>The first tick after which this world found her dead (null: not yet). A death soon after a restore says the file was a bad moment.</summary>
+    public int? DiedAt { get; private set; }
+
+    /// <summary>A snapshot was restored into the new world (<see cref="StartRestored"/>), which stands with her in it.</summary>
+    public event Action? Restored;
+
+    /// <summary>Spec §5: an autosave was captured after a tick of a story game (its kind says why). Main writes it on a task.</summary>
+    public event Action<Snapshot, AutosaveKind>? Autosaved;
+
+    /// <summary>One per world: <see cref="Start"/> makes a new one, so each level gets its start save.</summary>
+    private AutosavePolicy _autosave = new();
+
+    /// <summary>A script's save has not been taken yet (the menu run's <c>wait autosave</c>).</summary>
+    public bool AutosavePending => _levelWorld is { Flow.SaveDue: true } || _autosave.ScriptPending;
+
+    /// <summary>
+    /// Spec §5.3: the pause menu's quit may write a suspend save now: a story world she stands in alive, with no cutscene (as the pause gate sees one:
+    /// a cutscene, or her input off, as in level 1's opening; or the letterbox), modal screen, fade or skip, not lost or won, and not settling after a restore.
+    /// </summary>
+    public bool CanSuspend => Kind == PlayModeKind.Story && _started && _player is { Alive: true } && _settleTicks == 0 && !_deathFading && !SkipInProgress
+                              && _levelWorld is { Outcome: LevelOutcome.Playing, Modal: null } world && !world.Cutscene.InCutscene && !world.Cutscene.Fading
+                              && !world.Cutscene.LetterboxOn && world.InputLock.InputEnabled;
+
+    /// <summary>Spec §6.1: applied to the player right after <see cref="LevelWorld.Start"/>, at her start. Set after <see cref="Start"/>, whose <see cref="Stop"/> clears it.</summary>
+    public CarryRecord? StartCarry { get; set; }
+
     /// <summary>The death screen offers "Quit to main menu" (<see cref="DeathQuitChosen"/>): Play started from the menus.</summary>
     public bool OffersQuit { get; set; }
 
@@ -368,7 +422,7 @@ public partial class PlayMode : Node3D
         set => _aiDebug.Visible = value;
     }
 
-    /// <summary>Raised after a tick in which <c>save_game</c> stored a continue (<see cref="LevelFlow.Continue"/>; Main writes the file).</summary>
+    /// <summary>Raised after a tick in which <c>save_game</c> stored a continue (<see cref="LevelFlow.Continue"/>; development runs only, <see cref="LevelWorldOptions.ScriptSavePoints"/>).</summary>
     public event Action<Checkpoint>? CheckpointSaved;
 
     /// <summary>Raised when the level world fails to start (a bug or unexpected data; Main shows the error).</summary>
@@ -398,7 +452,7 @@ public partial class PlayMode : Node3D
     /// <summary>Raised when a screen opens or closes (the mouse is freed or captured again).</summary>
     public event Action? ScreensChanged;
 
-    /// <summary>The death screen's choice: true = retry from the last save point, false = restart the level.</summary>
+    /// <summary>The death screen's choice (developer runs): true = retry from the last save point stored, false = restart the level.</summary>
     public event Action<bool>? DeathChosen;
 
     /// <summary>The level's sounds (milestone 5a): attached while a level world plays.</summary>
@@ -451,6 +505,7 @@ public partial class PlayMode : Node3D
         float[]? orbit = null, BuiltLevel? level = null)
     {
         Stop();
+        _autosave = new AutosavePolicy();
         _setup = data.Player ?? throw new ArgumentException($"level {data.Number} has no usable player start", nameof(data));
         _textures = textures;
         _built = level;
@@ -459,6 +514,8 @@ public partial class PlayMode : Node3D
         if (level is not null) foreach (var key in level.PieceMeshes.Keys) level.SetPieceShade(key, null);
         _collision = new GodotCollisionWorld(this, level);
         _camera.IgnoreBody(_collision.Body);
+        _camera.Space = () => _collision?.Direct;
+        _hudLayer.Space = () => _collision?.Direct;
         _levelWorld = new LevelWorld(data, _collision, _collision, options);
         _levelWorld.Log.Output = line => GD.Print(line);
         if (options.Trace) _levelWorld.DebugPrinted += line => GD.Print($"dprint {line}");
@@ -498,6 +555,116 @@ public partial class PlayMode : Node3D
         // after main has run (Render), never the engine's load-time values the original never shows.
         _fog = WorldEnvironment is { } environment ? new FogView(environment, _camera.View) { Mode = _fogMode, DrawDistance = _drawDistance } : null;
         SyncPieces();
+    }
+
+    /// <summary>
+    /// As <see cref="Start"/>, then the first physics tick restores <paramref name="snapshot"/> instead of starting the level (spec §4.2):
+    /// the pieces are pushed, the doors snapped, the camera put back and what was sounding cued. <see cref="RestoreSettleTicks"/> ticks
+    /// then pass with the world still, so the shapes the pieces switched reach the physics space.
+    /// </summary>
+    public void StartRestored(LevelData data, LevelWorldOptions options, Dictionary<OniTexture, ImageTexture> textures, BuiltLevel? level, Snapshot snapshot)
+    {
+        Start(data, options, textures, null, null, level);
+        _restoring = snapshot;
+    }
+
+    /// <summary>
+    /// Set after <see cref="Start"/>: the view stays black until this world has begun and settled. <see cref="Stop"/> takes the black away, and <see cref="_Process"/>
+    /// draws nothing before she stands, so without it a few frames would show the level without her.
+    /// </summary>
+    public void HoldBlack()
+    {
+        _holdBlack = true;
+        _skipFade.Color = Colors.Black;
+        _skipFade.Visible = true;
+    }
+
+    public Snapshot CaptureNow() => _levelWorld!.Capture(BuildInfo.Label, _camera.HostState());
+
+    /// <summary>
+    /// Spec §8.8: one throw-away capture of the world just made, while the loading screen is still up, so the first autosave of the level does
+    /// not pay for compiling the capture's code and growing the writers' buffer. Prints what it cost.
+    /// </summary>
+    public void WarmCapture()
+    {
+        if (_levelWorld is null) return;
+        var clock = Stopwatch.StartNew();
+        _levelWorld.Capture(BuildInfo.Label, _camera.HostState());
+        GD.Print($"capture: warmed in {clock.Elapsed.TotalMilliseconds:0.0} ms");
+    }
+
+    /// <summary>The check's capture: timed (the capture alone, on the main thread, as an autosave's), and its size noted.</summary>
+    private Snapshot TimedCapture()
+    {
+        var clock = Stopwatch.StartNew();
+        var snapshot = CaptureNow();
+        SaveCosts.CaptureMs.Add(clock.Elapsed.TotalMilliseconds);
+        SaveCosts.Bytes.Add(snapshot.Sections.Sum(s => s.Bytes.Length));
+        return snapshot;
+    }
+
+    /// <summary>
+    /// After a stepped frame: the check's moment (a window opens or closes; a closed one restores in place for its replay), or
+    /// <c>--save-every</c>'s. Only while the level plays: a won or lost world is never restored (Main moves on from it).
+    /// </summary>
+    private void AfterSaveCheck()
+    {
+        var world = _levelWorld!;
+        if (SaveCheck is { Replaying: false } check)
+        {
+            // A won or lost world takes no new window; an open one closes with this tick (its replay ends won or lost as the run did).
+            bool open = check.Tape is not null;
+            if (check.AfterRunTick(world, TimedCapture, line => GD.Print(line), last: world.Outcome != LevelOutcome.Playing) is { } saved)
+                RestoreInPlace(saved, InPlace.Check);
+            else if (!open && check.Tape is not null)
+            {
+                // The save is taken: from here the run goes on in a new physics space, as its restore will, after as many of the space's own steps
+                // (the restore's reset comes on its BeginLevel frame, which is a settle tick).
+                _collision!.ResetSpace();
+                _settleTicks = RestoreSettleTicks - 1;
+            }
+            return;
+        }
+        if (SaveEvery is not { } every || world.Outcome != LevelOutcome.Playing || world.Cutscene.Skipping) return;
+        if (_nextSaveAt < 0) _nextSaveAt = every;
+        if (world.Tick < _nextSaveAt) return;
+        _nextSaveAt = world.Tick + every;
+        // Through the bytes, as a file would be.
+        RestoreInPlace(Snapshot.Parse(TimedCapture().ToBytes()), InPlace.Every);
+    }
+
+    /// <summary>The world being played is taken over by <paramref name="snapshot"/> restored into a new one, over the same level, as a death's restore is.</summary>
+    private void RestoreInPlace(Snapshot snapshot, InPlace why)
+    {
+        var clock = Stopwatch.StartNew();
+        _replayIndex = 0;
+        var world = _levelWorld!;
+        // The check's restores reuse the built level, whose pieces already show the world being left: every one is made the opposite of
+        // what that world has (shown and solid becomes hidden and passable), so the restore must push each piece itself, or the replay
+        // parts at once (Task 12's fix round: a restore without PieceSwitch.MarkAllChanged otherwise passed).
+        if (_built is { } built)
+            foreach (var key in built.PieceShapes.Keys) built.SetPiece(key, !world.Pieces.Visible(key), !world.Pieces.Solid(key));
+        StartRestored(world.Data, world.Options, _textures, _built, snapshot);
+        _inPlace = why;
+        _restoreMs = clock.Elapsed.TotalMilliseconds;   // the rest is BeginLevel's, on the next frame
+    }
+
+    /// <summary>One frame of the check's replay: the tape's ticks of that frame, then what the host does after ticks.</summary>
+    private void StepReplay(SaveCheck check)
+    {
+        var world = _levelWorld!;
+        check.ReplayFrame(world, _replayIndex);
+        // The run's camera followed her input's yaw and the recoil (RunPlaythrough, after Step): so does the replay's, for the run to go on from.
+        _camera.Orbit(world.PlayerBrain.Input.CameraYaw, _camera.Pitch, _camera.Distance);
+        if (_player is { AimKick: > 0 } p) _camera.Turn(0, -p.AimKick);
+        AfterTicks();
+        if (!check.AfterReplayTick(world, _replayIndex, TimedCapture, line => GD.Print(line)))
+        {
+            _replayIndex++;
+            return;
+        }
+        _replayIndex = 0;
+        Playthrough?.Rebind(world);
     }
 
     /// <summary>The classes a sparring partner can be (the level's placed classes, loaded with their animations).</summary>
@@ -620,6 +787,13 @@ public partial class PlayMode : Node3D
         _deathScreen.Hide();
         _console.Close();
         _modalShown = _deathShown = _wonRaised = false;
+        _restoring = null;   // a restore must not outlive the world it was for
+        _inPlace = InPlace.None;
+        DiedAt = null;
+        _settleTicks = 0;
+        StartCarry = null;
+        _deathFading = _deathFadeDone = _holdBlack = false;
+        _deathFade = 0;
         _swallowed.Clear();
         _skip = SkipPhase.None;
         _skipRequested = false;
@@ -717,26 +891,135 @@ public partial class PlayMode : Node3D
     /// below her start, <c>main</c> runs) once a floor is found there, or after <see cref="SpawnTicks"/> ticks (she then
     /// falls). False while it waits.
     /// </summary>
+    /// <summary>Ours (spec §6): a restore within a level should take at most this; above it a loading screen shows, and that is reported to the user.</summary>
+    public const double RestoreTargetSeconds = 3.0;
+
+    /// <summary>
+    /// <c>--restore-bench</c>: how long one rebuild of the scene over the loaded level takes, up to the first tick of the new world.
+    /// Set before <see cref="Start"/>; the line is printed after the new world's first tick and its first <see cref="SyncViews"/>.
+    /// </summary>
+    public Stopwatch? RestoreBenchClock { get; set; }
+
+    /// <summary>
+    /// <c>--saves</c> (Task 12, spec §8.5): the check rides along the run. At its save moments the world is captured and a window
+    /// runs taped; then the snapshot is restored in place (<see cref="StartRestored"/>, a new collision world over the same built
+    /// level) and the tape replays frame by frame, the harness waiting; then the harness goes on in the restored world.
+    /// </summary>
+    public SaveCheck? SaveCheck { get; set; }
+
+    /// <summary><c>--save-every</c> (spec §8.6): the world is captured and restored in place every this many ticks, with no replay; the harness goes on in it.</summary>
+    public int? SaveEvery { get; set; }
+
+    /// <summary>The restores <see cref="SaveEvery"/> made.</summary>
+    public int SaveEveryRestores { get; private set; }
+
+    /// <summary>What the check's captures and restores cost: milliseconds on the main thread, and the snapshots' sizes in bytes.</summary>
+    public (List<double> CaptureMs, List<int> Bytes, List<double> RestoreMs) SaveCosts { get; } = (new(), new(), new());
+
+    private enum InPlace { None, Check, Every }
+
+    // Why the restore under way is one (none: a game's restore, Main's); the replay's next frame; the next --save-every tick.
+    private InPlace _inPlace;
+    private int _replayIndex, _nextSaveAt = -1, _physicsFrame;
+    private double _restoreMs;
+    private int _soundWatch = -1;
+
+    // The begun world's warm-up capture is made once per game: what it warms is the code, which stays warm.
+    private bool _warmedBegun;
+
     private bool BeginLevel()
     {
         if (_collision!.FindFloor(_startAt, 25, SpawnSearch) is null && ++_spawnTicks < SpawnTicks) return false;
         // Set first: a start that throws must not be retried every tick (the world refuses a second start).
         _started = true;
+        var beginClock = Stopwatch.StartNew();
+        bool restored = false, restoring = _restoring is not null;
         try
         {
-            _levelWorld!.Start();
+            if (_restoring is { } snapshot)
+            {
+                _levelWorld!.Restore(snapshot);
+                _autosave.Restored(_levelWorld.Tick);
+                _restoring = null;
+                _levelWorld.ResyncSounds();
+                _settleTicks = RestoreSettleTicks;
+                _player = _levelWorld.Player ?? throw new SnapshotException($"level {_levelWorld.Data.Number}: a snapshot without a player");
+                // The pivot is where she stands, not at the player start Start put it: it must not glide across the level.
+                _camera.Reset(Target((_levelWorld.CameraStar ?? _player).Position), _player.Facing);
+                // The pieces first: the camera's arm sweeps the level as it is put back, and the built level may still show the world left behind.
+                SyncPieces();
+                _camera.RestoreHost(snapshot.Section("HOST"));
+                // The check's restores: the camera must say back what it was given (a broken restore of it shows nowhere else): its yaw, pitch,
+                // distance and aim blend exactly. Its side offset only as far as its arm then fits: the arm is swept from where she stands, not
+                // from the pivot the follow lag had at the save, so a wall beside her may hold it shorter (vanilla level 18: 0.44 saved, 0.40 back).
+                if (_inPlace != InPlace.None && !PlayCamera.SameHost(snapshot.Section("HOST"), _camera.HostState()))
+                {
+                    static string Floats(byte[] b) => string.Join(",", Enumerable.Range(0, b.Length / 4).Select(i => BitConverter.ToSingle(b, i * 4).ToString("R", System.Globalization.CultureInfo.InvariantCulture)));
+                    GD.Print($"saves bad tick={_levelWorld.Tick} at=restore reason=host saved={Floats(snapshot.Section("HOST"))} now={Floats(_camera.HostState())}");
+                    SaveCheck?.CountMismatch();
+                }
+                restored = true;
+            }
+            else
+            {
+                _levelWorld!.Start();
+                _holdBlack = false;
+                if (StartCarry is { } carry && _levelWorld.Player is { } carrier) _levelWorld.Flow.Apply(carry.AtStart(carrier.Position, carrier.Facing));
+                StartCarry = null;
+            }
             _lastContinue = _levelWorld.Flow.Continue;
             _player = _levelWorld.Player ?? throw new InvalidOperationException($"level {_levelWorld.Data.Number}: no player spawned");
+        }
+        catch (SnapshotException e) when (_inPlace != InPlace.None)
+        {
+            // The check's own restore failed: that is the check failing, not a damaged file to pass over.
+            _player = null;
+            SaveCheck?.Abandon(_levelWorld, e.Message.Replace(' ', '_'), line => GD.Print(line));
+            GD.PushError($"saves: a restore in place failed at tick {_levelWorld?.Tick}: {e.Message}");
+            _inPlace = InPlace.None;
+            StartFailed?.Invoke(e.Message);
+            return false;
+        }
+        catch (Exception e) when (RestoreChoice.OnFailure(e, restoring, _inPlace != InPlace.None) == StartFailure.PassOver)
+        {
+            // A damaged file, another version, or a restore that threw anything else (a build skew in some State): Main passes the file over and goes on
+            // to the next in its order, then the level's start. Not a failure of the level. The unexpected kinds keep their stack in the log.
+            if (e is not SnapshotException) GD.PushError($"saves: a restore threw {e}");
+            _player = null;
+            RestoreFailed?.Invoke(e as SnapshotException ?? new SnapshotException($"the restore threw {e.GetType().Name}: {e.Message}"));
+            return false;
         }
         catch (Exception e)
         {
             GD.PushError(e.ToString());
+            _holdBlack = false;
+            _skipFade.Visible = false;   // the error shows over it
             _player = null;   // the world stays frozen (no player) until Main leaves the level
             StartFailed?.Invoke(e.Message);
             return false;
         }
         AddView(_player, _setup!.Character);
         SyncPieces();
+        if (restored) _collision!.ResetSpace();   // a space of its own, as saves-check's run has from its save on (GodotCollisionWorld.ResetSpace)
+        // The check's restores: the built level (reused, its pieces made the opposite of the world left behind: RestoreInPlace) must now
+        // show and collide as the restored world's pieces say, every one.
+        if (restored && _inPlace != InPlace.None && _built is { } shown)
+        {
+            var pieces = _levelWorld!.Pieces;
+            var wrong = shown.PieceShapes.Keys.Concat(shown.PieceMeshes.Keys).Distinct().Where(k => !shown.Shows(k, pieces.Visible(k), pieces.Solid(k))).ToList();
+            if (wrong.Count > 0)
+            {
+                GD.Print($"saves bad tick={_levelWorld.Tick} at=restore reason=pieces count={wrong.Count} first={wrong[0]}");
+                SaveCheck?.CountMismatch();
+            }
+        }
+        if (restored)
+        {
+            // Everything shows as it was at once: a save with a modal up runs no tick, so nothing would make the other fighters' views until it closes.
+            SyncViews();
+            _objects?.SnapAll();
+            foreach (var view in _views) view.Snap(_collision!);
+        }
         var start = _player.Controller;
         var data = _levelWorld.Data;
         GD.Print($"play: {_setup.Character.ClassName} at {start.Position} facing {Mathf.RadToDeg(start.Facing):0.#}°, " +
@@ -746,7 +1029,60 @@ public partial class PlayMode : Node3D
                      ? $"scripts {data.Scripts?.Files.Count ?? 0} files, {_levelWorld.Scripts.FunctionNames.Count} functions, " +
                        $"{_levelWorld.Scripts.Tasks.Count} tasks after main"
                      : "scripts off"));
+        if (RestoreBenchClock is not null) BenchRestoreWork();
+        // Spec §8.8: the world has begun, with its fighters and particles: one more throw-away capture on this frame, which builds the level
+        // anyway, so the code of every part of a capture is ready before the first autosave (the loading screen's warms only what an unbegun
+        // world has).
+        if (!_warmedBegun)
+        {
+            _warmedBegun = true;
+            WarmCapture();
+        }
+        if (_inPlace != InPlace.None)
+        {
+            SaveCosts.RestoreMs.Add(_restoreMs + beginClock.Elapsed.TotalMilliseconds);
+            // The resync's starts are heard on the settle frame's read, at the restored tick; none of them again on the next (carried item 11).
+            _sound.Starts = new List<(int, string)>();
+            _soundWatch = _levelWorld.Tick;
+            if (_inPlace == InPlace.Every)
+            {
+                SaveEveryRestores++;
+                Playthrough?.Rebind(_levelWorld);   // the check's replay rebinds when it is done
+            }
+            _inPlace = InPlace.None;
+            return true;
+        }
+        if (restored) Restored?.Invoke();
         return true;
+    }
+
+    /// <summary>
+    /// <c>--restore-bench</c>: what a restore adds to the plain start, as far as it can be done without a snapshot: every placed
+    /// character spawned in the new world (their views and classes are made by the first <see cref="SyncViews"/>), and every
+    /// piece given to the Godot collision and the built level, as <c>PieceSwitch.MarkAllChanged</c> and the drain will.
+    /// </summary>
+    private void BenchRestoreWork()
+    {
+        foreach (var p in _levelWorld!.Data.Placements.Where(p => !p.IsPlayer)) _levelWorld.Characters.Spawn(p.Name, force: true);
+        var pieces = _levelWorld.Pieces;
+        _benchPieces = 0;
+        foreach (var piece in pieces.Pieces.All)
+        {
+            _collision!.SetPiece(piece.Key, pieces.Visible(piece.Key), pieces.Solid(piece.Key));
+            _built?.SetPiece(piece.Key, pieces.Visible(piece.Key), pieces.Solid(piece.Key));
+            _benchPieces++;
+        }
+    }
+
+    private int _benchPieces;
+
+    /// <summary>After the first views are made: the bench's line.</summary>
+    private void PrintRestoreBench()
+    {
+        if (RestoreBenchClock is not { } bench) return;
+        GD.Print($"restore-bench level={_levelWorld!.Data.Number} scene_ms={bench.Elapsed.TotalMilliseconds:0} fighters={_world!.Fighters.Count} views={_views.Count} " +
+                 $"classes_prepared={_assets.Count} pieces={_benchPieces} target_s={RestoreTargetSeconds} (no GPU uploads headless: a floor)");
+        RestoreBenchClock = null;
     }
 
     /// <summary>F9: the trigger-volume boxes with the collision view (Play only).</summary>
@@ -822,9 +1158,33 @@ public partial class PlayMode : Node3D
 
     public override void _PhysicsProcess(double delta)
     {
+        _physicsFrame++;
         if (_levelWorld is null || _world is null || _collision is null || Paused) return;
         if (!_started && !BeginLevel()) return;
         if (_player is null) return;
+        if (_levelWorld.Tape is { } tape) tape.Frame = _physicsFrame;
+        if (_settleTicks > 0)
+        {
+            // What was sounding is cued (LevelWorld.ResyncSounds); the sound player reads it once, here, with the listener where she is. A modal may keep
+            // the first step away for as long as the player likes, and a resync's cues are gone by the first step's reader.
+            if (_settleTicks == RestoreSettleTicks)
+            {
+                SyncListener(1);
+                _sound.AfterTick();
+            }
+            if (--_settleTicks == 0) _holdBlack = false;
+            return;
+        }
+        if (_deathFading)
+        {
+            StepDeathFade(delta);
+            return;
+        }
+        if (SaveCheck is { Replaying: true } replaying)
+        {
+            StepReplay(replaying);
+            return;
+        }
         if (_pendingDuel is { } duel)
         {
             _pendingDuel = null;
@@ -927,7 +1287,7 @@ public partial class PlayMode : Node3D
         foreach (var (tick, line) in ExecLines)
             if (tick == _levelWorld.Tick)
             {
-                var (ok, error) = _levelWorld.Scripts.Execute(line);
+                var (ok, error) = HarnessActions.On(_levelWorld).Console(line);   // taped: a check's replay does it again
                 GD.Print($"exec tick {tick}: {line}{(ok ? "" : $": {error}")}");
             }
         if (Playthrough is { } run && !RunPlaythrough(run, aimRay)) return;
@@ -945,6 +1305,7 @@ public partial class PlayMode : Node3D
             if (scripted && ++_scriptTick == _script!.TotalTicks) ScriptFinished?.Invoke();
             return;
         }
+        var world0 = _levelWorld;
         _levelWorld.Step();
         // R-Recoil: a RecoilAffectsAiming weapon's shots raise her aim for good, as if the mouse had moved up.
         if (_player.AimKick > 0) _camera.Turn(0, -_player.AimKick);
@@ -961,6 +1322,7 @@ public partial class PlayMode : Node3D
                 if (f.Brain is GunBrain gun) gun.HoldFire = false;
         }
         if (_script is not null && ++_scriptTick == _script.TotalTicks) ScriptFinished?.Invoke();
+        if (ReferenceEquals(_levelWorld, world0)) AfterSaveCheck();
     }
 
     /// <summary>
@@ -1014,10 +1376,21 @@ public partial class PlayMode : Node3D
         _skipFrames = 0;
     }
 
+    /// <summary>The world stands still under the fade (as under a modal); at its end <see cref="DeathFaded"/> is raised, once.</summary>
+    private void StepDeathFade(double delta)
+    {
+        if (_deathFadeDone) return;
+        _deathFade += (float)delta;
+        if (_deathFade < DeathFadeSeconds) return;
+        _deathFadeDone = true;
+        GD.Print($"death: faded at tick {_levelWorld!.Tick}");
+        DeathFaded?.Invoke();
+    }
+
     /// <summary>
     /// After one or more world ticks: the views and the sound player read the world (the sound player follows the
     /// ambients itself after a skipped span), the pieces and character views follow it, a stored continue raises
-    /// <see cref="CheckpointSaved"/>, a lost level opens the death screen, a won one raises <see cref="LevelWon"/>.
+    /// <see cref="CheckpointSaved"/>, a lost level starts the death fade in a story game (<see cref="DeathFaded"/>) and opens the death screen elsewhere, a won one raises <see cref="LevelWon"/>.
     /// </summary>
     private void AfterTicks()
     {
@@ -1028,6 +1401,7 @@ public partial class PlayMode : Node3D
         _sound.AfterTick();
         SyncPieces();
         SyncViews();
+        PrintRestoreBench();
         foreach (var view in _views) view.AfterTick(_collision!);
         if (!ReferenceEquals(world.Flow.Continue, _lastContinue))
         {
@@ -1038,17 +1412,51 @@ public partial class PlayMode : Node3D
                 world.InputLock.InputEnabled, world.Camera.Mode == CameraMode.Follow, world.Outcome == LevelOutcome.Playing)))
             EndMovie($"its opening ended at tick {world.Tick} ({opening.EndedBy})");
         if (Kind == PlayModeKind.Movie) return;   // a movie neither dies nor wins: it ends (above)
+        if (DiedAt is null && world.Player is { Alive: false }) DiedAt = world.Tick;
         if (world.Outcome == LevelOutcome.Lost && !_deathShown)
         {
             _deathShown = true;
-            _deathScreen.Open(() => Choose(true), () => Choose(false), OffersQuit ? ChooseQuit : null);
-            ScreensChanged?.Invoke();
+            if (Kind == PlayModeKind.Story) _deathFading = true;
+            else
+            {
+                _deathScreen.Open(() => Choose(true), () => Choose(false), OffersQuit ? ChooseQuit : null);
+                ScreensChanged?.Invoke();
+            }
         }
         if (world.Outcome == LevelOutcome.Won && !_wonRaised)
         {
             _wonRaised = true;
             LevelWon?.Invoke();
         }
+        if (Kind == PlayModeKind.Story && ReferenceEquals(world, _levelWorld)) Autosave(world);
+        if (_sound.Starts is { } starts && world.Tick > _soundWatch) ReportResync(starts, world);
+    }
+
+    /// <summary>
+    /// After an in-place restore's first ticks (carried item 11): what the sound player started on the restored tick (the resync: what was sounding
+    /// at the save) and on the ticks after, up to now. Two things would make a sound heard twice: a resync cue still in the world after the first
+    /// step (<c>stale</c>: its cues are stamped the tick before, and that step drops them), or a sound the player holds itself (a script slot, a
+    /// placed volume) started again (<c>again</c>). Both must be 0. A cued slot restarted on the next tick is the world's own cue, as in the run.
+    /// </summary>
+    private void ReportResync(List<(int Tick, string Name)> starts, LevelWorld world)
+    {
+        _sound.Starts = null;
+        var resync = starts.Where(s => s.Tick == _soundWatch).Select(s => s.Name).ToList();
+        var next = starts.Where(s => s.Tick > _soundWatch).Select(s => s.Name).ToList();
+        int again = next.Count(n => resync.Contains(n) && (n.StartsWith("script:", StringComparison.Ordinal) || n.StartsWith("placed:", StringComparison.Ordinal)));
+        int stale = world.Sound.Cues.Count(c => c.Tick < _soundWatch);
+        GD.Print($"saves sound tick={_soundWatch} to={world.Tick} resync={resync.Count} next={next.Count} again={again} stale={stale}" +
+                 (next.Count > 0 ? $" names={string.Join(",", next.Distinct())}" : ""));
+    }
+
+    /// <summary>Spec §5: the moments that are due and the first safe tick. The capture is here, on the main thread; the write is Main's, on a task (§8.8).</summary>
+    private void Autosave(LevelWorld world)
+    {
+        if (_autosave.Decide(world) is not { } kind) return;
+        var clock = Stopwatch.StartNew();
+        var snapshot = CaptureNow();
+        GD.Print($"autosave: {kind} level {world.Data.Number} tick {world.Tick}, capture {clock.Elapsed.TotalMilliseconds:0.0} ms");
+        Autosaved?.Invoke(snapshot, kind);   // Main writes it and shows the checkpoint message (Hud.ShowCheckpoint)
     }
 
     /// <summary>The movie is over (<see cref="CutsceneEnded"/>, once).</summary>
@@ -1126,7 +1534,8 @@ public partial class PlayMode : Node3D
                 Input.GetActionRawStrength(PlayInput.Name(PlayInput.LookDown)) - Input.GetActionRawStrength(PlayInput.Name(PlayInput.LookUp))), delta);
         if (Range is { } check && _world is not null && !Paused && DisplayServer.GetName() != "headless")
             check.RecordFps(Engine.GetFramesPerSecond(), _world.Particles.Particles.Count);
-        Render(Paused ? 1 : (float)Engine.GetPhysicsInterpolationFraction(), delta);
+        // The world stands still under the death fade and while it settles, as when paused: no running fraction between two ticks that do not advance.
+        Render(Paused || _deathFading || _settleTicks > 0 ? 1 : (float)Engine.GetPhysicsInterpolationFraction(), delta);
     }
 
     /// <summary>
@@ -1390,6 +1799,8 @@ public partial class PlayMode : Node3D
             SkipPhase.FadeIn => 1 - (_skipFrames + (float)Engine.GetPhysicsInterpolationFraction()) / SkipFadeTicks,
             _ => world.Cutscene.Skipping ? 1 : 0,
         };
+        if (_deathFading) black = Mathf.Max(black, _deathFade / DeathFadeSeconds);
+        if (_holdBlack) black = 1;
         black = Mathf.Clamp(black, 0, 1);
         _skipFade.Visible = black > 0;
         _skipFade.Color = new Color(0, 0, 0, black);
@@ -1436,7 +1847,7 @@ public partial class PlayMode : Node3D
         // R-OurSight: a lobbed shot (the SBG's ball) lands well below the barrel ray: the sight marks where it lands.
         if (barrel is { } b && _player.Weapon?.Class.Data.FiringModes is [{ ProjectileGravity: > 0 } mode, ..])
         {
-            var (hit, character) = _world.AimArc(b.Ray, mode.ProjectileSpeed, mode.ProjectileGravity, _player);
+            var (hit, character) = _world.AimArc(b.Ray, mode.ProjectileSpeed, mode.ProjectileGravity, _player, look: true);
             barrel = (b.Ray, hit, character);
         }
         _hud.Render(_player, barrel, _weaponAssets, _camera.View);
@@ -1461,7 +1872,7 @@ public partial class PlayMode : Node3D
         }
         else ray = player.Barrel();
         if (ray is not { } r) return null;
-        var (hit, character) = _world.Aim(r, player);
+        var (hit, character) = _world.Aim(r, player, look: true);   // a look: it poses nobody (the snapshot holds the spheres)
         return (r, hit, character);
     }
 

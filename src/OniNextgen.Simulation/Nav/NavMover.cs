@@ -59,7 +59,7 @@ public enum NavMoveState
 /// before a standing one) for up to <see cref="YieldTicks"/> ticks, then re-plans with the blocker stamped
 /// (<see cref="NavSystem.Stamp"/>); the lower id walks on.</para>
 /// </summary>
-public sealed class NavMover
+public sealed partial class NavMover
 {
     public const float WaypointReach = 2f, OffRouteDistance = 12f, GoalMoveTolerance = 8f, ProgressDistance = 2f;
     public const int ProgressTicks = 60, MaxPathErrors = 4, WallRunTicks = 60, GoalReplanTicks = 20;

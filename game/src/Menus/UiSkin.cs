@@ -150,9 +150,10 @@ public static class UiSkin
     /// <summary>
     /// A button: the cut-corner shape (top-right and bottom-left cut) filled blue and framed, its label in bold orange
     /// centred. Focused: a lighter fill and frame, the brighter label, an orange marker at the left and three slashes at
-    /// the top-right cut. Disabled: dim fill, frame and label.
+    /// the top-right cut. Disabled: dim fill, frame and label. A <paramref name="detail"/> stands at the right end in a smaller
+    /// regular face, and the label is centred in what is left, made smaller if it would run into it.
     /// </summary>
-    public static void DrawButton(CanvasItem c, Rect2 rect, string text, ButtonLook look, float scale)
+    public static void DrawButton(CanvasItem c, Rect2 rect, string text, ButtonLook look, float scale, string? detail = null)
     {
         float cut = Cut * 0.75f * scale;
         var (fill, frame, label) = look switch
@@ -173,7 +174,16 @@ public static class UiSkin
                 c.DrawLine(new Vector2(x, y), new Vector2(x + 4 * scale, y - 5 * scale), FrameLight, Math.Max(1, 1.5f * scale), true);
             }
         }
-        DrawTextIn(c, rect, text, FontSize(20, scale), label, HorizontalAlignment.Center, bold: true);
+        if (detail is null)
+        {
+            DrawTextIn(c, rect, text, FontSize(20, scale), label, HorizontalAlignment.Center, bold: true);
+            return;
+        }
+        int detailSize = FontSize(15, scale);
+        float pad = 12 * scale, detailWidth = TextWidth(detail, detailSize);
+        DrawTextIn(c, rect, detail, detailSize, look == ButtonLook.Disabled ? TextDisabled : Accent, HorizontalAlignment.Right, pad: pad + cut * 0.5f);
+        var rest = new Rect2(rect.Position, new Vector2(rect.Size.X - detailWidth - 2 * pad - cut * 0.5f, rect.Size.Y));
+        DrawTextIn(c, rest, text, FitSize(text, FontSize(20, scale), rest.Size.X - pad, bold: true), label, HorizontalAlignment.Center, bold: true);
     }
 
     /// <summary>The focus marker: an orange arrow head pointing right, its tip at <paramref name="tip"/>.</summary>

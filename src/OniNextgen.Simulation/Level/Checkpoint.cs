@@ -1,8 +1,4 @@
-using System.Globalization;
 using System.Numerics;
-using System.Text;
-using System.Text.Json;
-using OniNextgen.Formats.Container;
 
 namespace OniNextgen.Simulation;
 
@@ -32,7 +28,11 @@ public sealed record Checkpoint(int Level, int SavePoint, Vector3 Position, floa
     public override int GetHashCode() => HashCode.Combine(Level, SavePoint, Position, Health);
 }
 
-/// <summary>Where continues live (R-BslSave): one per level and save point, plus each level's latest save point.</summary>
+/// <summary>
+/// Where continues live (R-BslSave): one per level and save point, plus each level's latest save point. Development only since
+/// the mid-level saves (spec §7): <c>--from-save</c>, <c>--drive</c>, <c>--fights</c> and <c>--saves</c> enter a level's late parts
+/// through them (<see cref="LevelWorldOptions.ScriptSavePoints"/>); a story game keeps none.
+/// </summary>
 public interface ICheckpointStore
 {
     Checkpoint? Get(int level, int savePoint);
@@ -40,23 +40,18 @@ public interface ICheckpointStore
     /// <summary>Stores (replaces) the continue of its level and save point, which becomes the level's latest.</summary>
     void Put(Checkpoint checkpoint);
 
-    /// <summary>The save point stored last for the level (what "Retry from last save point" loads); null when none.</summary>
+    /// <summary>The save point stored last for the level (what a developer run's death screen retries from); null when none.</summary>
     int? Latest(int level);
 
     /// <summary>Forgets every continue of the level.</summary>
     void Clear(int level);
-
-    /// <summary>
-    /// A story choice the scripts make in one level and read in a later one (<c>killed_griffen</c> in level 18,
-    /// <c>did_kill_griffen</c> in level 19): kept with the game's continues, not with a level's; 0 when never set.
-    /// </summary>
-    int StoryFlag(string name);
-
-    void SetStoryFlag(string name, int value);
 }
 
-/// <summary>Continues in memory (the default of <see cref="LevelWorldOptions.Checkpoints"/>; tests).</summary>
-public sealed class MemoryCheckpointStore : ICheckpointStore
+/// <summary>
+/// Continues and story flags in memory (the default of <see cref="LevelWorldOptions.Checkpoints"/> and
+/// <see cref="LevelWorldOptions.StoryFlags"/>; developer runs, tests).
+/// </summary>
+public sealed class MemoryCheckpointStore : ICheckpointStore, IStoryFlags
 {
     private readonly SortedDictionary<(int Level, int SavePoint), Checkpoint> _points = new();
     private readonly SortedDictionary<int, int> _latest = new();
@@ -87,124 +82,5 @@ public sealed class MemoryCheckpointStore : ICheckpointStore
     {
         foreach (var key in _points.Keys.Where(k => k.Level == level).ToList()) _points.Remove(key);
         _latest.Remove(level);
-    }
-
-    /// <summary>Sets a level's latest save point without a new continue (reading a store or a save slot back).</summary>
-    public void SetLatest(int level, int savePoint) => _latest[level] = savePoint;
-}
-
-/// <summary>
-/// Continues as JSON text (spec §7.30), one file per data set (<see cref="FileName"/>, in the game's user folder) so the
-/// Anniversary Edition and vanilla continues never mix:
-/// <c>{"version":1,"latest":{"1":5},"checkpoints":[{"level":1,"savePoint":5,"position":[x,y,z],…}]}</c>. A corrupt file
-/// loads as no continues (a warning); a save writes a temporary file and moves it over the old one.
-/// </summary>
-public sealed class JsonCheckpointStore : ICheckpointStore
-{
-    public const int Version = 1;
-
-    private readonly MemoryCheckpointStore _store = new();
-
-    public Checkpoint? Get(int level, int savePoint) => _store.Get(level, savePoint);
-
-    public void Put(Checkpoint checkpoint) => _store.Put(checkpoint);
-
-    public int? Latest(int level) => _store.Latest(level);
-
-    public void Clear(int level) => _store.Clear(level);
-
-    /// <summary>Story flags are kept in memory only: the continue file predates them (save slots store them).</summary>
-    public int StoryFlag(string name) => _store.StoryFlag(name);
-
-    public void SetStoryFlag(string name, int value) => _store.SetStoryFlag(name, value);
-
-    /// <summary>Every stored continue, by level and save point (milestone 6: the migration into save slot 1).</summary>
-    public IEnumerable<Checkpoint> All => _store.All;
-
-    /// <summary>Each level's latest save point.</summary>
-    public IReadOnlyDictionary<int, int> LatestByLevel => _store.LatestByLevel;
-
-    /// <summary>The continue file of a data set: <c>checkpoints-ae.json</c> or <c>checkpoints-vanilla.json</c>.</summary>
-    public static string FileName(DataEdition edition) =>
-        edition == DataEdition.AnniversaryEdition ? "checkpoints-ae.json" : "checkpoints-vanilla.json";
-
-    /// <summary>
-    /// Reads the continue file at <paramref name="path"/>: none there is an empty store; an unreadable or corrupt one is
-    /// an empty store and a <paramref name="warn"/>ing (the next save replaces it).
-    /// </summary>
-    public static JsonCheckpointStore Load(string path, Action<string> warn)
-    {
-        try
-        {
-            return File.Exists(path) ? Parse(File.ReadAllText(path)) : new JsonCheckpointStore();
-        }
-        catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
-        {
-            warn($"{path}: {e.Message}; starting without stored continues");
-            return new JsonCheckpointStore();
-        }
-    }
-
-    /// <summary>
-    /// Writes the store to <paramref name="path"/> atomically: a uniquely named temporary file next to it, moved over the
-    /// old file only once complete (a failed or concurrent save never leaves a half-written file).
-    /// </summary>
-    public void Save(string path)
-    {
-        string temp = $"{path}.{Guid.NewGuid():N}.tmp";
-        try
-        {
-            File.WriteAllText(temp, ToJson());
-            File.Move(temp, path, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temp)) File.Delete(temp);
-        }
-    }
-
-    /// <summary>Reads stored continues; an empty text is an empty store.</summary>
-    /// <exception cref="FormatException">The text is not a continue file (anything malformed, e.g. a level number out of range).</exception>
-    public static JsonCheckpointStore Parse(string json)
-    {
-        var store = new JsonCheckpointStore();
-        if (string.IsNullOrWhiteSpace(json)) return store;
-        try
-        {
-            using var doc = JsonDocument.Parse(json);
-            var root = doc.RootElement;
-            if (root.GetProperty("version").GetInt32() != Version) throw new FormatException("unknown checkpoint file version");
-            foreach (var c in root.GetProperty("checkpoints").EnumerateArray())
-            {
-                store._store.Put(CheckpointJson.Read(c));
-            }
-            foreach (var latest in root.GetProperty("latest").EnumerateObject())
-                store._store.SetLatest(int.Parse(latest.Name, CultureInfo.InvariantCulture), latest.Value.GetInt32());
-        }
-        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException
-                                       or IndexOutOfRangeException or OverflowException or ArgumentException)
-        {
-            throw new FormatException($"not a checkpoint file: {e.Message}", e);
-        }
-        return store;
-    }
-
-    /// <summary>The store as indented JSON.</summary>
-    public string ToJson()
-    {
-        using var stream = new MemoryStream();
-        using (var w = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
-        {
-            w.WriteStartObject();
-            w.WriteNumber("version", Version);
-            w.WriteStartObject("latest");
-            foreach (var (level, point) in _store.LatestByLevel) w.WriteNumber(level.ToString(CultureInfo.InvariantCulture), point);
-            w.WriteEndObject();
-            w.WriteStartArray("checkpoints");
-            foreach (var c in _store.All) CheckpointJson.Write(w, c);
-            w.WriteEndArray();
-            w.WriteEndObject();
-        }
-        return Encoding.UTF8.GetString(stream.ToArray());
     }
 }

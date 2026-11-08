@@ -121,6 +121,11 @@ public sealed class LevelData : IDisposable
         return null;
     }
 
+    private AnimationTable? _animationTable;
+
+    /// <summary>Every animation of this data by place, for the snapshots; built on first use (<see cref="LevelWorld.Start"/> touches it).</summary>
+    public AnimationTable AnimationTable => LazyInitializer.EnsureInitialized(ref _animationTable, () => new AnimationTable(this));
+
     public void Dispose() => Sounds.Dispose();
 }
 

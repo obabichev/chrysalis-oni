@@ -14,7 +14,7 @@ public enum MovementMode { Standing, Moving, Airborne, Crouching, Sliding }
 /// root motion or air physics through the collision world, and update the capsule (R-Capsule). Positions are the feet
 /// (floor point) in Oni units; facing is radians about +Y with forward = (sin, 0, cos).
 /// </summary>
-public sealed class CharacterController
+public sealed partial class CharacterController
 {
     private readonly Random _random;
     private AnimationType? _forced;
@@ -41,7 +41,7 @@ public sealed class CharacterController
     {
         Moves = moves;
         Settings = settings ?? new ControllerSettings();
-        _random = new Random(Settings.Seed);
+        _random = new SimRandom(Settings.Seed);
         var idle = moves.Choose(S.Standing, T.Stand, AnimationVarient.None, _random)
                    ?? throw new ArgumentException("the movement set has no standing idle (Standing, Stand)", nameof(moves));
         Animation = idle.Animation;

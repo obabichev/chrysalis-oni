@@ -11,7 +11,7 @@ namespace OniNextgen.Simulation;
 /// the object's), its decal scale, whether it is created and the live particle (null when not created, its class is missing,
 /// or it died).
 /// </summary>
-public sealed class EnvironmentParticle
+public sealed partial class EnvironmentParticle
 {
     internal EnvironmentParticle(string tag, string className, Matrix4x4 transform, Vector2 decalScale, bool createdAtStart,
         SceneryInstance? owner = null, Matrix4x4? local = null)
@@ -56,7 +56,7 @@ public sealed class EnvironmentParticle
 /// with the particle event names (<c>start</c>, <c>stop</c>, <c>pulse</c>, <c>explode</c>, …). Unknown tags do nothing
 /// (the shipped scripts name a few); an unknown command or event warns once.
 /// </summary>
-public sealed class EnvironmentParticles : ILevelSystem
+public sealed partial class EnvironmentParticles : ILevelSystem
 {
     /// <summary>The particle event names of the original's command, in <see cref="ParticleEvent"/> order.</summary>
     public static readonly IReadOnlyList<string> EventNames = new[]

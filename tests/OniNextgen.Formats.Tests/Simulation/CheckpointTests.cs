@@ -45,7 +45,7 @@ public class CheckpointTests
     internal static LevelWorld World(string main, ICheckpointStore? store = null, int savePoint = 0, int number = 1) =>
         LevelWorlds.World(LevelWorlds.Data(new[] { $"func void main(void)\n{{\n{main}\n}}" }, number: number, armory: Pistols,
                 sounds: Sounds(), gameSounds: GameSounds(), text: Text()),
-            new LevelWorldOptions { SavePoint = savePoint, Checkpoints = store ?? new MemoryCheckpointStore() });
+            new LevelWorldOptions { SavePoint = savePoint, ScriptSavePoints = true, Checkpoints = store ?? new MemoryCheckpointStore() });
 
     private static void Run(LevelWorld world, int ticks)
     {
@@ -137,8 +137,8 @@ public class CheckpointTests
         // Review Focus 4: the level saves, then its AIs fight, pursue and glance; a retry from that save point and a fresh
         // load from a copy of the store start every AI at its placement's alert on its job knowing nothing, and stay
         // hash-equal tick for tick.
-        var store = new JsonCheckpointStore();
-        var first = LevelWorlds.World(AiRetryLevel(), new LevelWorldOptions { Checkpoints = store });
+        var store = new MemoryCheckpointStore();
+        var first = LevelWorlds.World(AiRetryLevel(), new LevelWorldOptions { ScriptSavePoints = true, Checkpoints = store });
         first.Start();
         first.Scripts.Execute("chr_invincible 0 1");
         for (int i = 0; i < 40; i++) first.Step();   // tick 40: two glance at the noise, one fights, one pursues the alarm
@@ -147,8 +147,8 @@ public class CheckpointTests
         Assert.All(first.Ai.Ais, a => Assert.NotNull(a.Brain.Ai.Knowledge.Top));
 
         Assert.Equal(1, store.Latest(1));
-        var retry = LevelWorlds.World(AiRetryLevel(), new LevelWorldOptions { SavePoint = 1, Checkpoints = store });
-        var fresh = LevelWorlds.World(AiRetryLevel(), new LevelWorldOptions { SavePoint = 1, Checkpoints = JsonCheckpointStore.Parse(store.ToJson()) });
+        var retry = LevelWorlds.World(AiRetryLevel(), new LevelWorldOptions { SavePoint = 1, ScriptSavePoints = true, Checkpoints = store });
+        var fresh = LevelWorlds.World(AiRetryLevel(), new LevelWorldOptions { SavePoint = 1, ScriptSavePoints = true, Checkpoints = CheckpointTests.Copy(store) });
         retry.Start();
         fresh.Start();
         retry.Step();
@@ -180,7 +180,7 @@ public class CheckpointTests
         var world = LevelWorlds.World(MeleeSamples.Gang(3, before: "if (save_point eq 1)\n{\nrestore_game\n}\n",
                 after: "if (save_point eq 0)\n{\nsleep 275\nsave_game 1 autosave\n}\n", armory: Pistols, sounds: Sounds(),
                 gameSounds: GameSounds(), text: Text()),
-            new LevelWorldOptions { SavePoint = savePoint, Checkpoints = store });
+            new LevelWorldOptions { SavePoint = savePoint, ScriptSavePoints = true, Checkpoints = store });
         world.Start();
         return world;
     }
@@ -191,7 +191,7 @@ public class CheckpointTests
         // Review Focus 1 (5b-3): the level saves while two guards hold Konoko's attack tokens mid-technique and the third
         // lies dazed; a retry from that save point and a fresh load from a copy of the store start with no technique, no
         // token and no daze, and stay hash-equal tick for tick (the hash covers every melee body and the tokens).
-        var store = new JsonCheckpointStore();
+        var store = new MemoryCheckpointStore();
         var first = MeleeRetryLevel(store, 0);
         var guards = Enumerable.Range(0, 3).Select(i => (ScriptedBrain)first.Characters.Find(BslValue.Of($"g{i}"))!.Brain).ToList();
         bool knocked = false;
@@ -207,7 +207,7 @@ public class CheckpointTests
         Assert.True(guards[2].Melee.DazedUntil > first.Tick, "the third guard lies dazed");
 
         var retry = MeleeRetryLevel(store, 1);
-        var fresh = MeleeRetryLevel(JsonCheckpointStore.Parse(store.ToJson()), 1);
+        var fresh = MeleeRetryLevel(CheckpointTests.Copy(store), 1);
         Assert.Empty(retry.Combat.MeleeTokens.Members(retry.Player!));
         Assert.All(retry.Ai.Ais, a =>
         {
@@ -247,7 +247,7 @@ public class CheckpointTests
         return NavWorlds.World(NavOverlayTests.Comb(), new Vector3(-400, 0, -400), new[] { porter }.Concat(walkers).ToList(),
             new[] { NavWorlds.Door(1, new Vector3(240, 0, 6), yaw: 90, radius: 12) },
             flags: new[] { PathFollowerTests.Flag(1, 276, 6), PathFollowerTests.Flag(2, 100, 40) }, main: main,
-            options: new LevelWorldOptions { SavePoint = savePoint, Checkpoints = store }, doorHalfWidth: 8);
+            options: new LevelWorldOptions { SavePoint = savePoint, ScriptSavePoints = true, Checkpoints = store }, doorHalfWidth: 8);
     }
 
     [Fact]
@@ -256,7 +256,7 @@ public class CheckpointTests
         // Review Focus 5 (5b-2): the level saves while one AI waits at a closed door, others walk their routes and the rest
         // wait for the search budget; a retry from that save point and a fresh load from a copy of the store start with no
         // route, no wait and no queue, and stay hash-equal tick for tick while the old world goes on beside them.
-        var store = new JsonCheckpointStore();
+        var store = new MemoryCheckpointStore();
         var first = NavRetryLevel(store, 0);
         int saved = -1;
         for (int i = 0; i < 60 && saved < 0; i++)
@@ -272,7 +272,7 @@ public class CheckpointTests
         Assert.NotEmpty(first.Nav.Queue);
 
         var retry = NavRetryLevel(store, 1);
-        var fresh = NavRetryLevel(JsonCheckpointStore.Parse(store.ToJson()), 1);
+        var fresh = NavRetryLevel(CheckpointTests.Copy(store), 1);
         retry.Step();
         fresh.Step();
         Assert.Empty(retry.Nav.Queue);
@@ -331,71 +331,33 @@ public class CheckpointTests
     }
 
     [Fact]
-    public void A_json_store_round_trips_and_keeps_each_levels_latest_point()
+    public void A_memory_store_keeps_each_levels_latest_point()
     {
-        var store = new JsonCheckpointStore();
+        var store = new MemoryCheckpointStore();
         store.Put(Sample(point: 5));
         store.Put(Sample(level: 2, point: 1, ignore: true) with { Weapons = Array.Empty<WeaponSlot>(), Position = new Vector3(-1.25f, 2.5e-3f, 1e6f) });
         store.Put(Sample(point: 3));
-        var json = store.ToJson();
-        var back = JsonCheckpointStore.Parse(json);
-        Assert.Equal(store.Get(1, 5), back.Get(1, 5));
-        Assert.Equal(store.Get(1, 3), back.Get(1, 3));
-        Assert.Equal(store.Get(2, 1), back.Get(2, 1));
-        Assert.Equal(3, back.Latest(1));
-        Assert.Equal(1, back.Latest(2));
-        Assert.Null(back.Latest(3));
-        Assert.Equal(json, back.ToJson());
-        back.Clear(1);
-        Assert.Null(back.Get(1, 5));
-        Assert.Null(back.Latest(1));
-        Assert.NotNull(back.Get(2, 1));
-        Assert.Null(JsonCheckpointStore.Parse("").Latest(1));
-        Assert.Throws<FormatException>(() => JsonCheckpointStore.Parse("{\"version\":1}"));
-        Assert.Throws<FormatException>(() => JsonCheckpointStore.Parse("not json"));
+        Assert.Equal(3, store.Latest(1));
+        Assert.Equal(1, store.Latest(2));
+        Assert.Null(store.Latest(3));
+        var copy = Copy(store);
+        Assert.Equal(store.All, copy.All);
+        Assert.Equal(3, copy.Latest(1));
+        copy.Clear(1);
+        Assert.Null(copy.Get(1, 5));
+        Assert.Null(copy.Latest(1));
+        Assert.NotNull(copy.Get(2, 1));
+        Assert.NotNull(store.Get(1, 5));   // the copy is its own
     }
 
-    [Theory]
-    [InlineData("{\"version\":1,\"latest\":{\"99999999999\":1},\"checkpoints\":[]}")]   // OverflowException
-    [InlineData("{\"version\":1,\"latest\":{\"x\":1},\"checkpoints\":[]}")]
-    [InlineData("{\"version\":1,\"latest\":{},\"checkpoints\":[{\"level\":1}]}")]
-    [InlineData("{\"version\":1,\"latest\":{},\"checkpoints\":[{\"level\":1,\"savePoint\":1,\"position\":[1]}]}")]
-    [InlineData("[]")]
-    [InlineData("{\"version\":\"1\"}")]
-    public void Any_malformed_continue_file_is_a_format_error(string json)
+    /// <summary>A copy of <paramref name="store"/> with the same latest save point per level: a fresh load beside a retry, as the 5a file gave.</summary>
+    internal static MemoryCheckpointStore Copy(MemoryCheckpointStore store)
     {
-        Assert.Throws<FormatException>(() => JsonCheckpointStore.Parse(json));
-    }
-
-    [Fact]
-    public void A_corrupt_or_missing_continue_file_loads_as_an_empty_store_with_a_warning()
-    {
-        using var dir = new TempDir();
-        var warnings = new List<string>();
-        string corrupt = dir.Write("checkpoints-ae.json", Encoding.UTF8.GetBytes("{\"version\":1,\"latest\":{\"99999999999\":1},\"checkpoints\":[]}"));
-        Assert.Null(JsonCheckpointStore.Load(corrupt, warnings.Add).Latest(1));
-        Assert.Single(warnings);
-        Assert.Null(JsonCheckpointStore.Load(Path.Combine(dir.Path, "none.json"), warnings.Add).Latest(1));
-        Assert.Single(warnings);   // a missing file is simply no continues
-    }
-
-    [Fact]
-    public void A_store_is_saved_atomically_and_each_data_set_has_its_own_file()
-    {
-        Assert.NotEqual(JsonCheckpointStore.FileName(DataEdition.AnniversaryEdition), JsonCheckpointStore.FileName(DataEdition.Vanilla));
-        using var dir = new TempDir();
-        string ae = Path.Combine(dir.Path, JsonCheckpointStore.FileName(DataEdition.AnniversaryEdition));
-        string vanilla = Path.Combine(dir.Path, JsonCheckpointStore.FileName(DataEdition.Vanilla));
-        var store = new JsonCheckpointStore();
-        store.Put(Sample(point: 5));
-        store.Save(ae);
-        store.Put(Sample(point: 3));
-        store.Save(ae);   // over the existing file
-        var warnings = new List<string>();
-        Assert.Equal(3, JsonCheckpointStore.Load(ae, warnings.Add).Latest(1));
-        Assert.Null(JsonCheckpointStore.Load(vanilla, warnings.Add).Latest(1));
-        Assert.Empty(warnings);
-        Assert.Equal(new[] { ae }, Directory.GetFiles(dir.Path));   // no temporary file left behind
+        var copy = new MemoryCheckpointStore();
+        foreach (var checkpoint in store.All) copy.Put(checkpoint);
+        foreach (var (level, point) in store.LatestByLevel) copy.Put(store.Get(level, point)!);
+        foreach (var (name, value) in store.StoryFlags) copy.SetStoryFlag(name, value);
+        return copy;
     }
 
     [Fact]
@@ -413,7 +375,7 @@ public class CheckpointTests
         var world = LevelWorlds.World(MeleeSamples.Gang(3, before: "if (save_point eq 1)\n{\nrestore_game\n}\n",
                 after: "if (save_point eq 0)\n{\nsleep 200\nsave_game 1 autosave\n}\n", armory: MeleeSamples.ArmedPistols, sounds: Sounds(),
                 gameSounds: GameSounds(), text: Text(), weapon: "pistol"),
-            new LevelWorldOptions { SavePoint = savePoint, Checkpoints = store });
+            new LevelWorldOptions { SavePoint = savePoint, ScriptSavePoints = true, Checkpoints = store });
         world.Start();
         return world;
     }
@@ -424,13 +386,13 @@ public class CheckpointTests
         // Review Focus 1 (5b-4): the level saves while three armed guards shoot Konoko (bursts in flight, shot groups and
         // charge stops drawn); a retry and a fresh load from a copy of the store stay hash-equal tick for tick (the hash
         // covers every gun body, gun search and dodge).
-        var store = new JsonCheckpointStore();
+        var store = new MemoryCheckpointStore();
         var first = GunRetryLevel(store, 0);
         for (int i = 0; i < 300 && store.Latest(1) != 1; i++) first.Step();
         Assert.Equal(1, store.Latest(1));
         Assert.Contains(first.Ai.Ais, a => a.Brain.Gun.Pulls > 0);
         var retry = GunRetryLevel(store, 1);
-        var fresh = GunRetryLevel(JsonCheckpointStore.Parse(store.ToJson()), 1);
+        var fresh = GunRetryLevel(CheckpointTests.Copy(store), 1);
         Assert.Equal(fresh.StateHash(), retry.StateHash());
         for (int i = 0; i < 600; i++)
         {
@@ -446,8 +408,8 @@ public class CheckpointTests
     [Fact]
     public void Two_runs_of_a_firefight_hash_alike_and_the_hash_sees_the_gun_state()
     {
-        var a = GunRetryLevel(new JsonCheckpointStore(), 0);
-        var b = GunRetryLevel(new JsonCheckpointStore(), 0);
+        var a = GunRetryLevel(new MemoryCheckpointStore(), 0);
+        var b = GunRetryLevel(new MemoryCheckpointStore(), 0);
         for (int i = 0; i < 400; i++)
         {
             a.Step();

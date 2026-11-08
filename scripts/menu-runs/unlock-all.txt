@@ -1,7 +1,7 @@
 # Unlock all levels (demo D1, D3). From a fresh save root (no game anywhere) the Gameplay setting Unlock all levels
-# enables Load: an empty slot asks for the difficulty as New Game does, then lists the start of every level, and the
-# chosen level starts a new game in that slot. Then, with the setting off, a slot that reached only level 1 lists
-# level 1 alone in Load; with it on again, Load lists the start of every level and starts level 2 from it.
+# enables Chapter Select: an empty slot asks for the difficulty as New Game does, then lists every level, and the chosen
+# level starts a new game in that slot. Then, with the setting off, a slot that reached only level 1 lists level 1 alone;
+# with it on again, Chapter Select lists every level and starts level 2.
 expect slot 2 empty
 choose settings
 press next_tab
@@ -10,14 +10,13 @@ expect screen settings-gameplay
 choose unlock_all                      # on
 press back
 expect screen main
-choose load
+choose chapter
 expect screen slots
 choose slot1                           # slot 2, empty
 expect screen new-game
 choose hard
-expect screen load
+expect screen chapter
 choose entry2                          # level 3
-choose entry0                          # its start
 expect play 3 0 hard
 expect slot 2 ready
 pause
@@ -37,9 +36,9 @@ wait 60
 pause
 choose quit
 choose yes
-choose load
+choose chapter
 choose slot0
-expect screen load
+expect screen chapter
 expect absent entry1
 press back
 press back
@@ -50,9 +49,8 @@ expect screen settings-gameplay
 choose unlock_all
 press back
 expect screen main
-choose load
+choose chapter
 choose slot0
-expect screen load
+expect screen chapter
 choose entry1                          # level 2, unlocked
-choose entry0                          # its start
 expect play 2 0 normal

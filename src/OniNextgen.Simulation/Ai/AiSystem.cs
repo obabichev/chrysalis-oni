@@ -28,7 +28,7 @@ namespace OniNextgen.Simulation;
 /// (<see cref="Frozen"/>: passive, or every AI passive, or a cutscene's passivity) perceives nothing and ignores alarms
 /// (ruling "Passivity"). <c>ai2_makeblind</c> stops its looks, <c>ai2_makedeaf</c> its hearing; hurts still reach it.</para>
 /// </summary>
-public sealed class AiSystem : ILevelSystem
+public sealed partial class AiSystem : ILevelSystem
 {
     /// <summary>The BSL variables of the unimportant-noise promotion [L].</summary>
     public const string StopIgnoringCount = "ai2_stopignoring_count", StopIgnoringTime = "ai2_stopignoring_time";

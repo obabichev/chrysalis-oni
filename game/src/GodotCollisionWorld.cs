@@ -41,6 +41,8 @@ public sealed class GodotCollisionWorld : ICollisionWorld, ILevelPieces
     };
 
     private readonly CharacterBody3D _body;
+    private readonly Rid _worldSpace;
+    private Rid _space;
     private readonly CapsuleShape3D _capsule = new();
     private readonly CapsuleShape3D _probe = new();
     private readonly PhysicsShapeQueryParameters3D _fits = new() { CollisionMask = LevelBuilder.LevelLayer };
@@ -59,7 +61,33 @@ public sealed class GodotCollisionWorld : ICollisionWorld, ILevelPieces
         };
         _body.AddChild(new CollisionShape3D { Shape = _capsule, Name = "Capsule" });
         parent.AddChild(_body);
+        _worldSpace = _body.GetWorld3D().Space;
     }
+
+    /// <summary>
+    /// The physics space the queries ask: this world's own after <see cref="ResetSpace"/>, else the scene's. The camera's sweep and the HUD's
+    /// occlusion ask it too, since the level's bodies are in it.
+    /// </summary>
+    public PhysicsDirectSpaceState3D Direct => _space.IsValid ? PhysicsServer3D.SpaceGetDirectState(_space) : _body.GetWorld3D().DirectSpaceState;
+
+    /// <summary>
+    /// Puts the level's three bodies and this world's body into a new physics space of their own, in that order (Task 12). Godot's answer to
+    /// a query that ties (two faces at one distance) or sums contacts (a move's recovery) depends on the order its broad phase holds the shapes
+    /// in, which is the history of every move and switch since the space was made. saves-check found restored worlds parting from the run
+    /// at such answers (AE level 9: one fighter's step 0.004 units off, then all that followed); a new space for both, at the save moment and
+    /// at the restore, answers alike. Called when a snapshot is restored and when saves-check takes its save; a plain run never calls it.
+    /// </summary>
+    public void ResetSpace()
+    {
+        var space = PhysicsServer3D.SpaceCreate();
+        PhysicsServer3D.SpaceSetActive(space, true);
+        foreach (var body in LevelBodies()) PhysicsServer3D.BodySetSpace(body, space);
+        PhysicsServer3D.BodySetSpace(_body.GetRid(), space);
+        if (_space.IsValid) PhysicsServer3D.FreeRid(_space);
+        _space = space;
+    }
+
+    private Rid[] LevelBodies() => Level is { } level ? new[] { level.Collision.GetRid(), level.ShotCollision.GetRid(), level.SightCollision.GetRid() } : System.Array.Empty<Rid>();
 
     public CharacterBody3D Body => _body;
 
@@ -75,6 +103,15 @@ public sealed class GodotCollisionWorld : ICollisionWorld, ILevelPieces
     /// </summary>
     public void Free()
     {
+        if (_space.IsValid)
+        {
+            // The level's bodies go back to the scene's space for the next world (and the free viewer). Play stops before the host lets go of a
+            // level (a win's next level, a reload), so they are always there here.
+            foreach (var body in LevelBodies()) PhysicsServer3D.BodySetSpace(body, _worldSpace);
+            PhysicsServer3D.BodySetSpace(_body.GetRid(), _worldSpace);
+            PhysicsServer3D.FreeRid(_space);
+            _space = default;
+        }
         _body.QueueFree();
         _fits.Dispose();
         _ray.Dispose();
@@ -102,7 +139,7 @@ public sealed class GodotCollisionWorld : ICollisionWorld, ILevelPieces
 
     public float? FindFloor(OniVector3 feet, float above, float below)
     {
-        var space = _body.GetWorld3D().DirectSpaceState;
+        var space = Direct;
         float? best = null;
         _ray.CollisionMask = LevelBuilder.LevelLayer;
         foreach (var (dx, dz) in FootRays)
@@ -125,7 +162,7 @@ public sealed class GodotCollisionWorld : ICollisionWorld, ILevelPieces
         Configure(_probe, shape);
         _fits.Shape = _probe;
         _fits.Transform = new Transform3D(Basis.Identity, Center(feet, shape));
-        var hits = (Godot.Collections.Array)_body.GetWorld3D().DirectSpaceState.IntersectShape(_fits, 1);
+        var hits = (Godot.Collections.Array)Direct.IntersectShape(_fits, 1);
         using var release = GodotPin.Scope(hits);
         return hits.Count == 0;
     }
@@ -143,7 +180,7 @@ public sealed class GodotCollisionWorld : ICollisionWorld, ILevelPieces
         _ray.From = start;
         _ray.To = end;
         _ray.CollisionMask = layer;
-        var hit = _body.GetWorld3D().DirectSpaceState.IntersectRay(_ray);
+        var hit = Direct.IntersectRay(_ray);
         using var release = GodotPin.Scope(hit);
         if (hit.Count == 0) return null;
         var position = (Vector3)hit[PositionKey];
@@ -178,11 +215,19 @@ public sealed class GodotCollisionWorld : ICollisionWorld, ILevelPieces
         return body.ShapeOwnerGetOwner(owner) as CollisionShape3D;
     }
 
+    /// <summary>
+    /// The capsule for <paramref name="shape"/>. Godot keeps a capsule's height at least twice its radius by moving the other value, so setting
+    /// the two in turn gave a capsule that depended on the one before whenever the shape is shorter than its width (found by saves-check, Task 12:
+    /// a restored world's fresh capsule then collided otherwise). Making room first gives the same capsule whatever came before: the shape's
+    /// radius and height, or, for a shape shorter than its width, half its height as the radius.
+    /// </summary>
     private static void Configure(CapsuleShape3D capsule, CharacterShape shape)
     {
         float radius = shape.Radius * OniSpace.Scale, height = (shape.Top - shape.Bottom) * OniSpace.Scale;
-        if (capsule.Radius != radius) capsule.Radius = radius;
-        if (capsule.Height != height) capsule.Height = height;
+        if (capsule.Radius == Mathf.Min(radius, height / 2) && capsule.Height == height) return;
+        capsule.Height = Mathf.Max(height, 2 * radius);
+        capsule.Radius = radius;
+        capsule.Height = height;
     }
 
     private static Vector3 Center(OniVector3 feet, CharacterShape shape) =>

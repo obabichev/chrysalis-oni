@@ -6,30 +6,27 @@ using OniNextgen.Simulation;
 
 namespace OniNextgen.Game.Saves;
 
-/// <summary>A save point of a level (save point 0 is the level's start).</summary>
-public readonly record struct SavePointRef(int Level, int SavePoint);
-
 /// <summary>A slot holds nothing, a game, or a file that could not be read (shown as damaged, never overwritten silently).</summary>
 public enum SlotState { Empty, Ready, Damaged }
 
-/// <summary>
-/// One row of the Load screen: a save point reached in the slot; <paramref name="Available"/> false (with the string key
-/// saying why) when the data set lacks the level (Review Focus 4).
-/// </summary>
-public sealed record LoadEntry(int Level, int SavePoint, bool Available, string? UnavailableKey);
+/// <summary>One row of Chapter Select: a level reached in the slot; <paramref name="Available"/> false, with the string key saying why, when the data set lacks it (Review Focus 5).</summary>
+public sealed record ChapterEntry(int Level, bool Available, string? UnavailableKey);
 
 /// <summary>
-/// A save slot (milestone 6, spec §3.3; the ruling "Slots are the checkpoint store"): its difficulty, fixed at New Game;
-/// the save points reached in each level (save point 0 of every level entered); the last one reached (what Continue
-/// starts); its continues (the 5a <see cref="MemoryCheckpointStore"/>, which the level world reads and writes through
-/// <see cref="SlotCheckpointStore"/>); when it was created and last written and the play time. Times come from the
-/// caller's clock (the Saves model never reads one). Pure C# (no Godot types) so the tests can compile it.
+/// A save slot (milestone 6, spec §3.3; mid-level saves spec §7): its difficulty, fixed at New Game; the levels reached (each
+/// level entered, Chapter Select's list); the level reached last (what Continue starts: its suspend save or autosaves, else its
+/// start); its story flags (<see cref="IStoryFlags"/>: the level world reads and writes them, and the game writes the slot's file
+/// when one changes, <see cref="FlagChanged"/>); when it was created and last written and the play time. Times come from the
+/// caller's clock (the Saves model never reads one). The game itself lives in the slot's snapshot files
+/// (<see cref="SnapshotFiles"/>). Pure C# (no Godot types) so the tests can compile it.
 /// </summary>
-public sealed class SaveSlot
+public sealed class SaveSlot : IStoryFlags
 {
-    public const int Version = 1;
+    /// <summary>The slot file's format: 2 since the original save points went (spec §7); a version 1 file still reads (<see cref="SlotJson"/>).</summary>
+    public const int Version = 2;
 
-    private readonly SortedDictionary<int, SortedSet<int>> _reached = new();
+    private readonly SortedSet<int> _reached = new();
+    private readonly SortedDictionary<string, int> _flags = new(StringComparer.Ordinal);
 
     private SaveSlot(int number, SlotState state, string? damageReason, Difficulty difficulty, DateTimeOffset created)
     {
@@ -53,20 +50,22 @@ public sealed class SaveSlot
 
     public DateTimeOffset Created { get; }
 
-    /// <summary>When the slot last changed (a save point, a level reached): what Continue compares.</summary>
+    /// <summary>When the slot last changed (an autosave, a level reached, a story flag): what Continue compares.</summary>
     public DateTimeOffset Written { get; internal set; }
 
     public double PlaySeconds { get; internal set; }
 
-    /// <summary>The save point reached last (Continue starts there); null before the first.</summary>
-    public SavePointRef? Last { get; internal set; }
+    /// <summary>The level reached last (Continue starts there); null before the first.</summary>
+    public int? Last { get; internal set; }
 
-    /// <summary>The save points reached in each level, ascending.</summary>
-    public IReadOnlyDictionary<int, IReadOnlySet<int>> Reached =>
-        _reached.ToDictionary(kv => kv.Key, kv => (IReadOnlySet<int>)kv.Value);
+    /// <summary>The levels reached, ascending.</summary>
+    public IReadOnlySet<int> Reached => _reached;
 
-    /// <summary>The slot's continues: one per level and save point, and each level's latest.</summary>
-    public MemoryCheckpointStore Checkpoints { get; } = new();
+    /// <summary>Every story flag set, by name.</summary>
+    public IReadOnlyDictionary<string, int> StoryFlags => _flags;
+
+    /// <summary>Raised when <see cref="SetStoryFlag"/> changed a flag: the game writes the slot's file at once.</summary>
+    public event Action<SaveSlot>? FlagChanged;
 
     public static SaveSlot Empty(int number) => new(number, SlotState.Empty, null, Difficulty.Normal, default);
 
@@ -75,19 +74,22 @@ public sealed class SaveSlot
     /// <summary>A new game at <paramref name="difficulty"/>: nothing reached yet.</summary>
     public static SaveSlot New(int number, Difficulty difficulty, DateTimeOffset now) => new(number, SlotState.Ready, null, difficulty, now);
 
-    /// <summary>The player reached <paramref name="savePoint"/> of <paramref name="level"/> (a won level reaches the next one's 0): it is the last point.</summary>
-    public void Reach(int level, int savePoint, DateTimeOffset now)
+    /// <summary>The player reached <paramref name="level"/> (a new game, a won level, an autosave or the suspend save in it): it is the last level, Chapter Select offers it.</summary>
+    public void Reach(int level, DateTimeOffset now)
     {
-        MarkReached(level, savePoint);
-        Last = new SavePointRef(level, savePoint);
+        MarkReached(level);
+        Last = level;
         Written = now;
     }
 
-    /// <summary><c>save_game</c> stored <paramref name="checkpoint"/>: the slot keeps it and its save point is reached.</summary>
-    public void Record(Checkpoint checkpoint, DateTimeOffset now)
+    public int StoryFlag(string name) => _flags.GetValueOrDefault(name);
+
+    /// <summary>Sets a story flag; raises <see cref="FlagChanged"/> when its value changed.</summary>
+    public void SetStoryFlag(string name, int value)
     {
-        Checkpoints.Put(checkpoint);
-        Reach(checkpoint.Level, checkpoint.SavePoint, now);
+        if (_flags.TryGetValue(name, out int old) && old == value) return;
+        _flags[name] = value;
+        FlagChanged?.Invoke(this);
     }
 
     public void AddPlayTime(double seconds)
@@ -95,22 +97,13 @@ public sealed class SaveSlot
         if (seconds > 0 && double.IsFinite(seconds)) PlaySeconds += seconds;
     }
 
-    /// <summary>
-    /// The Load screen's rows: every save point reached, level by level in the game's order (<see cref="LevelOrder"/>),
-    /// save points ascending; <paramref name="unlockAll"/> (<c>--unlock-all</c>) adds the start of every level of the data
-    /// set. A level missing from <paramref name="levelsInData"/> is listed but not available.
-    /// </summary>
-    public IReadOnlyList<LoadEntry> LoadList(IReadOnlyCollection<int> levelsInData, bool unlockAll)
+    /// <summary>Chapter Select's rows: every level reached, in the game's order; <paramref name="unlockAll"/> adds every level of the data set.</summary>
+    public IReadOnlyList<ChapterEntry> ChapterList(IReadOnlyCollection<int> levelsInData, bool unlockAll)
     {
-        var points = _reached.ToDictionary(kv => kv.Key, kv => new SortedSet<int>(kv.Value));
-        if (unlockAll)
-            foreach (int level in LevelOrder.Numbers.Where(levelsInData.Contains))
-                if (!points.TryGetValue(level, out var set)) points[level] = new SortedSet<int> { 0 };
-                else set.Add(0);
-        return points.OrderBy(kv => Order(kv.Key))
-            .SelectMany(kv => kv.Value.Select(point => levelsInData.Contains(kv.Key)
-                ? new LoadEntry(kv.Key, point, true, null)
-                : new LoadEntry(kv.Key, point, false, "load.missing_level")))
+        var levels = new SortedSet<int>(_reached);
+        if (unlockAll) levels.UnionWith(LevelOrder.Numbers.Where(levelsInData.Contains));
+        return levels.OrderBy(Order)
+            .Select(level => levelsInData.Contains(level) ? new ChapterEntry(level, true, null) : new ChapterEntry(level, false, "load.missing_level"))
             .ToList();
     }
 
@@ -121,11 +114,9 @@ public sealed class SaveSlot
         return i >= 0 ? i : LevelOrder.Numbers.Count + level;
     }
 
-    /// <summary>A save point and its level's start become reached (no other change: reading a slot back, the migration).</summary>
-    internal void MarkReached(int level, int savePoint)
-    {
-        if (!_reached.TryGetValue(level, out var points)) _reached[level] = points = new SortedSet<int>();
-        points.Add(0);
-        points.Add(savePoint);
-    }
+    /// <summary>A level becomes reached (no other change: reading a slot back).</summary>
+    internal void MarkReached(int level) => _reached.Add(level);
+
+    /// <summary>A story flag read back from the file (no <see cref="FlagChanged"/>).</summary>
+    internal void ReadStoryFlag(string name, int value) => _flags[name] = value;
 }

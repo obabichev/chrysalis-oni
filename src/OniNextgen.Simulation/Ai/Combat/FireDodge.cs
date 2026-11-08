@@ -18,7 +18,7 @@ public readonly record struct FireThreat(Fighter Shooter, Vector3 From, Vector3 
 /// <see cref="ShootBackTicks"/> (<see cref="ShootBackAt"/>), else dodges as RunAwayDodge. Hand to hand only with
 /// EnableMeleeFireDodge. DodgeWeightScale is read but not applied (no evidence how).
 /// </summary>
-public sealed class FireDodge(OnccAi ai, Random random)
+public sealed partial class FireDodge(OnccAi ai, Random random)
 {
     public const int LookaheadTicks = 30, RunTicks = 30, RollPressTicks = 10, ShootBackTicks = 90;
     public const float BodyRadius = 3, RollProbe = 15;

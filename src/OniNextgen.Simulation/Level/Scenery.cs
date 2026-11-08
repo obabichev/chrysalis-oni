@@ -11,7 +11,7 @@ namespace OniNextgen.Simulation;
 /// 0), any other stops on its last frame (<see cref="Done"/>). An AutoStart animation starts by itself when it is not
 /// playing. RandomStart is not drawn: every start is at the given frame (deterministic, nothing in levels 1–2 uses it).
 /// </summary>
-public sealed class ObjectAnimationPlayer(ObjectAnimation animation)
+public sealed partial class ObjectAnimationPlayer(ObjectAnimation animation)
 {
     private int _step = 1;
 
@@ -69,7 +69,7 @@ public sealed class ObjectAnimationPlayer(ObjectAnimation animation)
 }
 
 /// <summary>A created scenery object (R-Scenery): its OBOA slot, its animation (if any), whether it is drawn, and where it is.</summary>
-public sealed class SceneryInstance
+public sealed partial class SceneryInstance
 {
     internal SceneryInstance(SceneryObject obj)
     {
@@ -100,7 +100,7 @@ public sealed class SceneryInstance
 /// flat shade on every quad of the groups a…b, <c>obj_shade a b r g b</c> on the created objects a…b; at once, no fade).
 /// <c>obj_force_draw</c> and <c>env_texswap</c> stay stubs.
 /// </summary>
-public sealed class Scenery : ILevelSystem, IEnvironmentDamage
+public sealed partial class Scenery : ILevelSystem, IEnvironmentDamage
 {
     /// <summary>The particle class broken glass emits.</summary>
     public const string GlassShardClass = "glass_shard";

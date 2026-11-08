@@ -34,7 +34,7 @@ namespace OniNextgen.Simulation;
 /// again in a tick is dropped. Deleted and revived characters drop their request, hint and stamps.
 /// Graph searches and path distances are not budgeted.
 /// </summary>
-public sealed class NavSystem : ILevelSystem, INavOverlay
+public sealed partial class NavSystem : ILevelSystem, INavOverlay
 {
     public const int RefreshTicks = 20, ExpansionsPerTick = 6000;
 
@@ -152,18 +152,18 @@ public sealed class NavSystem : ILevelSystem, INavOverlay
             hasher.Add(r.Tick);
             hasher.Add(r.Who.Id);
         }
-        foreach (var (who, room) in _hints)
+        foreach (var (who, room) in _hints.OrderBy(e => e.Key.Id))
         {
             hasher.Add(who.Id);
             hasher.Add(room);
         }
         hasher.Add(_stamps.Count);
-        foreach (var (who, doors) in _shunned)
+        foreach (var (who, doors) in _shunned.OrderBy(e => e.Key.Id))
         {
             hasher.Add(who.Id);
             foreach (var door in doors) hasher.Add(door.Id);
         }
-        foreach (var (who, target) in _targets)
+        foreach (var (who, target) in _targets.OrderBy(e => e.Key.Id))
         {
             hasher.Add(who.Id);
             hasher.Add(target.Id);
