@@ -100,6 +100,9 @@ public partial class PlayMode : Node3D
     private Checkpoint? _lastContinue;
     private string? _playthroughStatus;
     private PlayCamera _camera = null!;
+    private FogView? _fog;
+    private FogMode _fogMode;
+    private float _drawDistance = 1;
     private PlayerSetup? _setup;
     private LevelWorld? _levelWorld;
     private CombatWorld? _world;
@@ -240,6 +243,59 @@ public partial class PlayMode : Node3D
     public CharacterController? Controller => _player?.Controller;
     public PlayerSetup? Setup => _setup;
     public PlayCamera Camera => _camera;
+
+    /// <summary>The world environment the level's fog is drawn in (Main's; none: no fog, the camera's far plane unchanged).</summary>
+    public Godot.Environment? WorldEnvironment { get; set; }
+
+    /// <summary>The fog mode (<c>[video] fog</c>, Page Up): applies at once to the level being played.</summary>
+    public FogMode FogMode
+    {
+        get => _fogMode;
+        set
+        {
+            _fogMode = value;
+            if (_fog is not null) _fog.Mode = value;
+        }
+    }
+
+    /// <summary>The draw distance × the level's far plane (<c>[video] draw_distance</c>, Page Down): applies at once.</summary>
+    public float DrawDistance
+    {
+        get => _drawDistance;
+        set
+        {
+            _drawDistance = DepthFog.ClampDrawDistance(value);
+            if (_fog is not null) _fog.DrawDistance = _drawDistance;
+        }
+    }
+
+    /// <summary>
+    /// The Godot side of the fog against the world's (the script check's test, review M8): null when the environment and
+    /// the play camera show what <see cref="DepthFog.Look"/> says for the world's fog (depth fog, the sky unfogged, the
+    /// fitted begin, end, curve and density, the far plane), else what differs.
+    /// </summary>
+    public string? FogMismatch()
+    {
+        if (_levelWorld is not { } world || WorldEnvironment is not { } env) return null;
+        var want = DepthFog.Look(world.Fog, world.Options.Scripts ? _fogMode : FogMode.Off, _drawDistance);
+        var wrong = new List<string>();
+        if (Math.Abs(_camera.View.Far - want.Far * OniSpace.Scale) > 1e-3f) wrong.Add($"camera far {_camera.View.Far} m, want {want.Far * OniSpace.Scale}");
+        bool on = want.Enabled && want.Density > 0;
+        if (env.FogEnabled != on) wrong.Add($"fog enabled {env.FogEnabled}, want {on}");
+        if (on)
+        {
+            if (env.FogMode != Godot.Environment.FogModeEnum.Depth) wrong.Add($"fog mode {env.FogMode}");
+            if (env.FogSkyAffect != 0) wrong.Add($"sky affect {env.FogSkyAffect}");
+            if (Math.Abs(env.FogDepthBegin - want.Begin * OniSpace.Scale) > 1e-3f || Math.Abs(env.FogDepthEnd - want.End * OniSpace.Scale) > 1e-3f ||
+                Math.Abs(env.FogDepthCurve - want.Curve) > 1e-4f || Math.Abs(env.FogDensity - want.Density) > 1e-4f)
+                wrong.Add($"depth fog {env.FogDepthBegin}–{env.FogDepthEnd} m curve {env.FogDepthCurve} density {env.FogDensity}, want {want.Begin * OniSpace.Scale}–{want.End * OniSpace.Scale} {want.Curve} {want.Density}");
+            if (env.FogLightColor != new Color(want.Red, want.Green, want.Blue)) wrong.Add($"fog colour {env.FogLightColor}");
+        }
+        return wrong.Count == 0 ? null : string.Join("; ", wrong);
+    }
+
+    /// <summary>The fog and far plane drawn now (null outside Play).</summary>
+    public FogLook? Fog => _fog?.Look;
     public WalkCheck? Check { get; private set; }
     public InputScript? Script => _script;
 
@@ -438,6 +494,9 @@ public partial class PlayMode : Node3D
         if (orbit is [var yaw, var pitch, var distance])
             _camera.Orbit(_camera.Yaw + Mathf.DegToRad(yaw), Mathf.DegToRad(pitch), distance);
         _camera.Current = true;
+        // The level's fog and far plane (docs/formats/environment.md "Fog and draw distance"): drawn from the first frame
+        // after main has run (Render), never the engine's load-time values the original never shows.
+        _fog = WorldEnvironment is { } environment ? new FogView(environment, _camera.View) { Mode = _fogMode, DrawDistance = _drawDistance } : null;
         SyncPieces();
     }
 
@@ -578,6 +637,8 @@ public partial class PlayMode : Node3D
         _items.Clear();
         _particles?.Free();
         _particles = null;
+        _fog?.Detach();
+        _fog = null;
         _decals?.Free();
         _decals = null;
         _objects?.QueueFree();
@@ -1235,6 +1296,9 @@ public partial class PlayMode : Node3D
             string shots = $"particles {particles.Particles.Count} (dropped {particles.Dropped}) · drawn {_particles?.Drawn ?? 0} " +
                            $"in {_particles?.DrawCalls ?? 0} draw calls · sound {_sound.Playing}/{SoundPlayer.VoiceCount} voices, " +
                            $"peak {AudioServer.GetBusPeakVolumeLeftDb(0, 0):0} dB";
+            var fog = _levelWorld.Fog;
+            shots += $" · fog {DepthFog.ModeName(_fogMode)} {fog.Start:0.###}–{fog.End:0.###} far {fog.FarClip:0}" +
+                     (_drawDistance > 1 ? $" ×{_drawDistance:0.#}" : "") + (_fog?.Look is { Enabled: true } look ? $" ({look.Begin:0}–{look.End:0} u, curve {look.Curve:0.00})" : "");
             return $"{move}\nfight: health {p.Health}/{p.MaxHealth}{(p.Alive ? "" : " (dead: F5 respawns)")} · attack {attack} · " +
                    $"{(brain.InStance ? "combat stance" : "free movement")} · last hit {last}\n{weapon}\n{shots}\n{sparring}";
         }
@@ -1287,6 +1351,7 @@ public partial class PlayMode : Node3D
         _objects?.Sync(alpha);
         _camera.Aiming = p.Armed && p.Alive;   // R-ShoulderCam: over the shoulder while a weapon is drawn
         // R-Focus: the camera follows the camera star (chr_focus), Konoko unless a script chose another.
+        _fog?.Apply(world.Fog, world.Options.Scripts);
         var star = world.CameraStar ?? p;
         _camera.Follow(Target(star.Controller.InterpolatedPosition(alpha)), delta);
         // R-CAM-DIRECTOR: outside follow mode the director's pose is the view; its return to follow (cm_reset) is a cut.

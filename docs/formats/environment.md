@@ -41,8 +41,95 @@ the viewer and Play:
 - **R-SkyPlanet [R].** A planet is an additive quad centred at its azimuth (0 = the back face, the side where
   `sunset_back` paints its glow) and elevation (radians), half-size `0.06 ×` width (height) in tangent units: sunset's
   1 × 1 sun spans ~7°, the size of that painted glow (the data's unit is unknown).
-- No fog: the level's BSL fog is not drawn (only its variables exist), so the sky is never fogged. Stars and the sun
+- The sky is never fogged (the original draws it with fog off; "Fog and draw distance" below). Stars and the sun
   flare are not drawn (no level has any).
+
+## Fog and draw distance (demo roadmap, 2026-11-07)
+Sources: **[L]** the leaked engine read for behaviour (OpenGL draw engine, software geometry engine, game state; in our
+own words, no code), **[B]** the level scripts of both sets, **[D]** our loaders and script engine running every level's
+`main` (`FogRealDataTests`). No level data outside the scripts holds fog or a far plane: ONLV, AKEV and ONSK have no
+such field [D, L].
+
+**The state [L].** Five script variables, `gl_fog_red/green/blue` (0–1), `gl_fog_start`, `gl_fog_end`, and the far clip
+plane. A level load resets the fog to grey 0.25, start 0.975, end 1 (the engine's constants); the far plane is set
+only by `gs_farclipplane_set plane:float` (10000 when the game starts) and is **not** reset by a level load, but every
+level's `main` sets it before anything is seen (below), so the carry-over never shows. `gl_fog_start_changeto
+start [frames]` moves the start in equal steps of (target − start) / frames per game tick, then snaps to the target (no
+frames or 0: at once). The engine also has `gl_fog_end_changeto` (no level calls it; its ramp uses the start's step, an
+engine bug) and `gs_fov_set` (no level calls it); neither is registered here. The near plane is fixed at 2 units, the
+field of view at 45° (vertical).
+
+**How it is drawn [L].** The engine transforms every vertex itself and gives the card screen coordinates plus the
+perspective depth z = (f + n)/(f − n) − 2fn / ((f − n) d) for a view depth d (n = 2, f = the far plane; −1 at the near
+plane, 1 at the far plane). The card's fixed-function fog is linear in that depth: amount = clamp((z − start)/(end −
+start)), mixed toward the fog colour in display (gamma) space. Linear in z is hyperbolic in distance: the fog begins
+at d = 2fn / ((f + n) − start (f − n)), is half at the depth halfway between start and end, then thickens ever more
+slowly to full at the end (end 1 = the far plane). Everything 3D is fogged (level, characters, objects, particles,
+additive ones toward the fog colour too); the sky, the lens flares and the 2D interface are drawn with fog off. The
+screen is cleared to black, so where nothing is drawn and there is no sky the background is black. Draw distance: the
+environment's visibility casts rays through the octree from the near plane to the far plane, so nothing past it is
+even considered; characters and objects are clipped by the far plane like the level.
+
+**Per level [B, D]** (vanilla and AE alike; `main`'s values at save point 0; half and full are view depths in units,
+1 unit = 0.1 m):
+
+| # | Level | Colour (RGB) | Start | End | Far plane | Fog begins | Half | Full | Sky | Changes during the level |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | EnvWarehouse | .15 .15 .15 | .99 | 1 | 5000 | 371 | 690 | 5000 | afternoon | — |
+| 2 | manplant | .15 grey | .98 | 1 | 5000 | 192 | 371 | 5000 | sunset | outro: black, end .999, `gl_fog_start_changeto 0.92 60` (fog begins 50, full 2223), then end 1 start .975 |
+| 3 | lab | .30 .17 .15 (red-brown) | .99 | 1 | 5000 | 371 | 690 | 5000 | sunset | — |
+| 4 | Airport | black | .995 | 1 | 4000 | 667 | 1143 | 4000 | night | — |
+| 6 | Airport_III | black | .99 | 1 | 5000 | 371 | 690 | 5000 | night | — |
+| 8 | tctf | black | .995 | 1 | 5000 | 690 | 1212 | 5000 | night | — |
+| 9 | power | black | .99 | 1 | 3000 | 353 | 632 | 3000 | night | (a commented-out `gl_fog_start=.98` / far 2000 in a cutscene) |
+| 10 | power_II | .15 grey | .99 | 1 | 2500 | 345 | 606 | 2500 | none | — |
+| 11 | state | black | .99 | 1 | 3000 | 353 | 632 | 3000 | night | — |
+| 12 | roof | black | .975 | 1 | 900 | 136 | 236 | 900 | night | vanilla: far 500 at the outro fight (`roof.bsl` save-point branch, `roof_cutscene.bsl`); AE's own roof keeps 900 |
+| 13 | dream_lab | black | .995 | 1 | 2000 | 572 | 889 | 2000 | none | cutscenes (`dream_lab_cutscene.bsl`): the intro sets start .975, end 1; a later one far 2000 and start → .995 over 30 ticks; `fadefog` start → .8 over 45 (fog begins 20 units out); `murofog` → .95 over 12, then far **75**; `laser_cutscene_fog` (`dream_lab_logic.bsl`) far 2000, start → .995 over 45 |
+| 14 | neuro | .15 grey | .985 | 1 | 4000 | 250 | 471 | 4000 | night | — |
+| 18 | tctf_II | black | .995 | 1 | 5000 | 690 | 1212 | 5000 | night | — |
+| 19 | compound | black | .985 | 1 | 1000 | 211 | 348 | 1000 | crapsky | `main` at save point 0 plays `intro` first, which sets far 10000 (after a black fade); far 1000 after it; the dish cutscene 5000 then 3000; `compound.bsl` 3000 at the dish battle |
+
+The far planes are design values, not hardware limits: they differ per level (900 on the roof, 5000 indoors), move
+in cutscenes and are used for effects (dream_lab's 75). Fog colour, start and far plane were tuned together in the
+hyperbolic curve.
+
+**Ours (game/src/FogModel.cs, FogView.cs).** The fog is world state, set by the scripts exactly as above
+(`LevelWorld.Fog`: the five variables, the far plane, the start's ramp; already saved by the mid-level saves'
+`StateCodecs.Fog`). Play draws it each frame as Godot's depth fog on the world environment and sets the play camera's
+far plane to the script's far plane (× 0.1 m); nothing is recomputed while it stays the same.
+- **R-FogCurve [R].** Godot's depth fog is `pow(smoothstep(begin, end, distance), curve) × density`, mixed in linear
+  light (read from Godot 4.7.2's shader by the review); it cannot be hyperbolic. The begin is the original's start
+  distance. Normalised to its range (start to end, or to the far plane), the original's curve depends only on the
+  ratio r = that end distance / the start distance, so the end (as a fraction of the range) and the exponent come from
+  a table over r (1.05–500, 41 entries; every value in the data lies between 2 and 101), fitted once (about 0.06 s,
+  warmed on a worker thread at start) and interpolated. Each entry minimises the 8-norm of the on-screen differences
+  toward a dark fog colour, (1 − Godot's amount)^(1/2.2) against 1 − the original's amount. The norm is close to the
+  largest difference but smooth, and each entry's search starts from the previous one's answer, so the fit follows
+  its inputs continuously and a scripted ramp never pops. A penalty keeps the fog from setting in faster than
+  1.5 × the original's + 0.004, from 10⁻⁶ of the range up to a tenth of it. Exponents far below 0.5 jump in within
+  centimetres of the start, a line that moves with the camera (fix round 1 of the review).
+  Result over every level's values: exponents 0.27–0.36. The largest difference is 0.10–0.21 of a pixel's
+  brightness, at the knee where Godot's curve reaches full fog while the original is still at 80–90 %
+  (`DepthFogTests` prints the table). Godot measures distance from the eye, the original along the view axis: toward
+  the screen's corners ours is slightly thicker. An exact match would need a post-process pass on the depth buffer
+  (not done; `[video] fog = modern` is the plain Godot curve).
+- **R-DrawDistance [R].** The far plane is the script's (`[video] draw_distance` = 1); 2–4 moves the far plane and
+  every fog distance out by that factor (more drawn, same look farther away). The camera's far plane was 2000 m
+  before. Every level's `main` now sets 90–500 m (compound's intro 1000 m); cutscenes go lower, to 50 m on the roof
+  and 7.5 m in dream_lab. With `fog = off` nothing hides the far plane, so it is always 4 × the level's.
+- **R-FogBackground [R].** In Play the background where there is no sky is black, the original's clear colour (the
+  viewer keeps its blue-grey). Levels 10 and 13 have no sky.
+- Unfogged, as in the original: the sky, lens flares (the camera-facing flares that ignore walls), the 2D interface;
+  ours also leaves the debug views (collision, nav grid, AI lines, trigger volumes) and the debug labels (drawn on a
+  canvas layer) unfogged.
+- The fog is drawn from the first frame after the level's `main` has run (the original runs `main` before it draws);
+  `--no-scripts` runs draw no fog (no script sets one) with the far plane at 4 × the engine's 10000.
+- Settings: `[video] fog = original | modern | off`, `[video] draw_distance = 1–4` (no menu entry yet); in Play with
+  the developer tools, Page Up cycles the fog mode and Page Down the draw distance ×1/×2/×4 for the run (no Play action
+  uses either key by default; a change of another setting keeps them). The debug overlay's particles line shows the
+  script values and the fitted begin, end and curve. The script check fails a level whose environment or camera does
+  not show what the world's fog says.
 
 ## AKEV: environment (one per level file)
 | Offset | Type | Meaning |

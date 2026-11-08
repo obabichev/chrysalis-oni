@@ -338,6 +338,7 @@ public static class LevelBuilder
             {
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
                 AlbedoColor = new Color(0.2f, 1f, 0.3f),
+                DisableFog = true,   // a debug view: never fogged
             });
         }
         return new MeshInstance3D { Mesh = mesh, Name = "CollisionView", Visible = false };
