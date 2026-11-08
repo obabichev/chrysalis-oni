@@ -86,6 +86,12 @@ public sealed record LevelWorldOptions
     /// <summary>The engine variable <c>save_point</c> before <c>main</c> runs (R-BslSave; <c>--from-save</c>).</summary>
     public int SavePoint { get; init; }
 
+    /// <summary>
+    /// R-EndRecheck (ours, modern; level-completion.md §5.7): a script that turns off an enabled volume leading to <c>win</c>
+    /// gives the check that turned it on another chance. False: the original, where such a level can no longer end.
+    /// </summary>
+    public bool EndRecheck { get; init; } = true;
+
     /// <summary>False: no script engine (<c>--no-scripts</c>): <c>main</c> does not run and events start nothing.</summary>
     public bool Scripts { get; init; } = true;
 

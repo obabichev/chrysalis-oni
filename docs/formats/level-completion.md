@@ -324,7 +324,7 @@ walk gap N SET tick=T kind=noroute|stuck|door|fell|unreachable target=… from=�
 and the `levels level` line as in §1.1. **Pass**: each run ends and loads the next level where `levels-check` expects it to
 (`scripts/levels/expected.txt`; a save point start must end), every start checked is ok (a `last` run's own start is the
 harness's made-up continue, so only its next level's counts), no script error or exception. The findings listed in
-`scripts/walk-levels/known.txt` (level 11 not ending walking, AE 14's camera at its start: §5.5) pass as known, and one that
+`scripts/walk-levels/known.txt` (AE 14's camera at its start: §5.5) pass as known, and one that
 goes away is reported so the file can shrink. Gaps do not fail the check:
 they are its findings (§5.5); `WALK_LEVELS_MAX_GAPS=N` fails a run with more. With the trace, `walk trace` lines (every 30
 ticks of a walk, and wherever she leaves the floor), `walk fn` (each script function entered), `walk map` (at a gap: the floor
@@ -397,7 +397,7 @@ their kinds; *ends*: the level called `win` and the next level loaded. Vanilla a
 | 8 | ok / ok | 27 | 4 (2 noroute, 2 stuck) | yes, 9 |
 | 9 | ok / ok | 25 | 6 (noroute) | yes, 10 |
 | 10 | ok / ok | 38 | 10 (4 door, 6 noroute) | yes, 11 |
-| 11 | ok / ok | 22 | 3 (2 noroute, 1 unreachable) | **no**: the end volume was turned off (§5.5) |
+| 11 | ok / ok | 22 | 2 (1 noroute, 1 unreachable) | yes, 12 (with R-EndRecheck; before it: no, §5.7) |
 | 12 | ok / ok | 30 (AE 14) | 17 noroute and 1 stuck (AE 22: 17 noroute, 3 stuck, 1 door, 1 fell) | yes, 13 |
 | 13 | ok / ok | 15 | 4 (2 door, 2 stuck) | yes, 14 |
 | 14 | ok, AE: camera / ok, AE: camera | 34 (AE 24) | 1 stuck (AE 1 door) | yes, 18 |
@@ -405,21 +405,21 @@ their kinds; *ends*: the level called `win` and the next level loaded. Vanilla a
 | 19 | ok / ok | 19 | 8 (6 stuck, 1 door, 1 noroute) | yes, menu |
 
 Every start is on a floor, fits, is clear of deadly volumes and has room to move; the camera is clear everywhere except AE
-14 (a pipe between the orbit point and the camera, §5.5). 26 of the 30 runs end and load the next level: every first run
-`levels-check` ends, and level 1 from the warehouse, except level 11 in both sets (§5.5); level 1's training does not end
+14 (a pipe between the orbit point and the camera, §5.5). 28 of the 30 runs end and load the next level: every first run
+`levels-check` ends, and level 1 from the warehouse (level 11 since R-EndRecheck, §5.7); level 1's training does not end
 (expected: §2).
 
 ### 5.5 What the gaps are
 
-88 gaps in vanilla (AE: the same but 12 and 14), each looked at through its line and trace (`walk map`, `walk fn`, the level's scripts [B]). None is
+87 gaps in vanilla (AE: the same but 12 and 14), each looked at through its line and trace (`walk map`, `walk fn`, the level's scripts [B]). None is
 a place where a player is stuck for good in a level that otherwise ends; all runs that end in `levels-check` end walking
-except level 11 below.
+level 11 too since R-EndRecheck (§5.7).
 
 - **Door (31, 16 of them in level 1's training).** Every one names a door locked or jammed at that moment by the scripts
   (`door_unlock`, a console's UnlockDoor event, a save point's function), and the level went on to end: the drive picked a
   target before the script that opens the way. No door that may open stayed shut. Level 2's glass double door 27 (on no
   navigation connection, so the route runs into it) is locked until `save_point_4`; she presses the use key at it.
-- **No route (39).** (a) *Elevators are cutscenes* in levels 8, 9, 10, 12 and 19 (`chr_envanim` rides [B]): a target
+- **No route (38).** (a) *Elevators are cutscenes* in levels 8, 9, 10, 12 and 19 (`chr_envanim` rides [B]): a target
   on another floor picked before the ride has no way on foot, and the geometry search confirms it: it searched every spot she
   can reach from there (31 to 5,537) without finding one. (b) *Level 12's roofs* are joined by running jumps the walker does
   not make (16 of its 17 gaps, every search exhaustive). (c) Volumes above head height or under a walkway (level 1's
@@ -429,12 +429,9 @@ except level 11 below.
   it; level 8's ledges by the stacked doors 8 and 9, below). A player steers round these; they matter for AIs on those routes.
 - **Fell (AE 12 only)** and **unreachable (level 11's volume 02)**: a roof edge, and a volume below her.
 
-**Level 11 does not end walking, in both sets.** `window_ninja` (the window cutscene) turns `Cut_outro` off at its start and
-again about 340 ticks after its `end_cutscene`; `check_outro` (volume `tv_check_outro`, by volume 07 where the ninja jumps)
-turns `Cut_outro` on once volume 24 is empty and turns its own volume off. Reached within those 340 ticks, the end volume is
-turned on and then off for good [B]. The walker got there that fast only because it was moved (a gap), but the race is in
-the data (the original's too): a quick player could hit it. Not changed; for a person to try (§5.6). A modern fix would be
-for `check_outro` to look again later: a change to the level's scripts, which we leave as the data has them.
+**Level 11 did not end walking, in both sets** (before R-EndRecheck, §5.7): the harness reached the roof's south part by a
+teleport and shot the window ninja from afar, so `check_outro` turned the end on before the ninjas' ambush turned it off
+for good. §5.7 has the measurement of whether a player can do the same, and our rule.
 
 **Level 8's stacked doors.** Doors are linked to connections within half the connection's width in 3-D, as the original
 does [L]; door 9 (y 120) is the first within reach of a wide connection on the floor below, where door 8 (y 60) stands. An AI
@@ -446,10 +443,47 @@ there waits for the door upstairs until its wait times out. The walker ignores a
 Only what automation could not settle (the screenshot command for later, windowed: `ONI_DATA=… godot-mono --path game --
 --level=N --play --spawn=x,y,z,facing --input=wait:1s --screenshot=FILE --settings=FILE --save-root=DIR`).
 
-1. **Level 11, after the window ninja**: run on at once to the area where the ninja jumps (volume 07, about 288,76,−725)
-   within about 6 s of the cutscene's end, then finish the level: does the outro still come?
+1. **Level 11, the roof chase**: after the window ninja, break the window, jump to the roof, fight the ambush and finish:
+   the outro should come as before (R-EndRecheck only acts when the order goes wrong; §5.7).
 2. **Level 12, the roof jumps**: from the start roof (−1106,−12,−165) on, every roof-to-roof running jump: can each be made?
 3. **Level 19, the compound**: from the start to console 1 (−657,45,−100) past the wall near −940,45,380; the courtyard steps
    from −260,44,280 to −100,45,390; the low passage near −200,−69,−1365 up to −180,16,−1545.
 4. **Level 1, the warehouse crates**: up onto the crates to −340,79,−743 (`volume_02`) and to the middle stacks near 9,67,−5.
 5. **AE level 14, the first view**: the camera starts with a pipe (`NLC_METTUBE_PAN`) between it and her; is the view clear?
+
+### 5.7 Level 11's end race and R-EndRecheck (ours)
+
+The level's end [B]: `Cut_outro` (entry `outro`, the end) is turned on only by `check_outro`, the inside function of
+`tv_check_outro` (the whole roof, x 286–567, z −1050…−344): it turns its own volume off and, if volume 24
+(`tv_count_ninjas`, the same roof, team mask Syndicate) is empty, turns `Cut_outro` on; else it turns its volume on again a
+second later. `Cut_outro` is turned off by `window_ninja` (at its start and its last line) and by `FaceSet`, the entry
+function of `FaceNinjaSet` (once), the ninjas' ambush, 60 ticks after it spawns them. The window ninja (`WindowNinjaRun`,
+Syndicate) stands on the roof, counted, until `JumpNinja` (volume 27, in the passage past the roof's HVAC units, x 404–443)
+deletes him. So the level cannot end any more if the roof is empty of Syndicate before the ambush has run.
+
+**Measured** [H] (2026-11-08, both sets alike), from the moment her input returns after the window cutscene (tick 28921 of
+the drive's run, at 161,96,−562 inside the window room), with the player's controls: the room's only way out toward the roof
+is the window (the navigation has no route; the geometry search finds 499 spots she reaches, none outside). Breaking the
+glass (30 ticks of punches), hopping the sill, running the outside ledge (x 197–257) and a running jump across the street
+puts her on the roof at T0+255, running or sprinting (the jumps take the time). `window_ninja`'s last line runs at T0+280,
+when `Cut_outro` is still off, so the earlier reading of a 340-tick window is wrong: that line never locks the level. The
+real race is with the ambush: from the window she can land only on the roof's north part (the ledge ends at z ≈ −600;
+farther south she falls to the street), which the HVAC units (32 units high, beyond a jump) close to the south from x 300
+to 390; the only way on to volume 27 passes x 404–443, and `FaceNinjaSet` spans the north part from the HVAC wall to the
+north wall (x 359–380), so she always walks through the ambush first (tested: no way past its end at the wall). Walking
+back through it later does nothing (it fires once; tested: the end stays on and the level ends). What remains is killing
+the window ninja before the ambush: he is in sight on the north part and in the passage from about T0+205 to T0+300, so
+she would have about 45 ticks after landing to kill him from about 150 units, through the passage. Unlikely, but not ruled
+out (a heavy weapon, a lucky angle), and the harness did reach the lock (by its teleport and its shot from afar).
+
+**Original:** in that order the level can no longer end; the player must reload. **Modern (R-EndRecheck, ours, as
+built):** when a script turns off an enabled volume whose functions lead to `win`, and every function of the scripts that
+turns that volume on is the entry or inside function of a volume that is now off (its check ran and turned itself off),
+and the script turning it off is not one of those checks or called by one, those check volumes are turned on again: the
+check runs again while she is on the roof, waits for the ambush's ninjas and turns the end on once they are down
+(`TriggerVolumes.RecheckEnd`, `LevelWorldOptions.EndRecheck`; a line `R-EndRecheck: …` in the log). It does nothing where
+the end volume is off already (level 11's intended order: the ambush first), where a check could still run, or where
+something else (main, a timer, a console) turns the end on; the level's script files are not changed. Tests:
+`EndRecheckTests` (the pattern; the original stays locked, ours ends; the intended order untouched) and
+`EndRecheckRealDataTests` (level 11 of both sets). Re-measured with it: `levels-check` 54/56 with no R-EndRecheck line in
+any run; the walk check ends level 11 in both sets (the rule's one firing, after `FaceSet`) and changes no other run.
