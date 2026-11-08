@@ -35,23 +35,28 @@ public sealed class FogView
         environment.BackgroundColor = Background;
     }
 
-    /// <summary>The fog mode (<c>[video] fog</c>, Shift+F3 in Play).</summary>
+    /// <summary>The fog mode (<c>[video] fog</c>, Page Up in Play).</summary>
     public FogMode Mode { get; set; }
 
-    /// <summary>The draw distance × the level's far plane (<c>[video] draw_distance</c>, 1–4; Ctrl+F3 in Play).</summary>
+    /// <summary>The draw distance × the level's far plane (<c>[video] draw_distance</c>, 1–4; Page Down in Play).</summary>
     public float DrawDistance { get; set; } = 1;
 
     /// <summary>The look last applied (for the overlay and the logs).</summary>
     public FogLook Look { get; private set; }
 
-    /// <summary>Applies <paramref name="fog"/> if it, the mode or the draw distance changed since the last call.</summary>
-    public void Apply(FogState fog)
+    /// <summary>
+    /// Applies <paramref name="fog"/> if it, the mode or the draw distance changed since the last call. Play calls it from
+    /// the first frame after the level's <c>main</c> has run (as the original, which runs <c>main</c> before drawing);
+    /// <paramref name="scripted"/> false (<c>--no-scripts</c>: no script ever sets the level's fog) draws none.
+    /// </summary>
+    public void Apply(FogState fog, bool scripted = true)
     {
-        if (_shown == fog && _shownMode == Mode && _shownDistance == DrawDistance) return;
+        var mode = scripted ? Mode : FogMode.Off;
+        if (_shown == fog && _shownMode == mode && _shownDistance == DrawDistance) return;
         _shown = fog;
-        _shownMode = Mode;
+        _shownMode = mode;
         _shownDistance = DrawDistance;
-        var look = Look = DepthFog.Look(fog, Mode, DrawDistance);
+        var look = Look = DepthFog.Look(fog, mode, DrawDistance);
         _camera.Far = look.Far * OniSpace.Scale;
         var env = _environment;
         env.FogEnabled = look.Enabled && look.Density > 0;

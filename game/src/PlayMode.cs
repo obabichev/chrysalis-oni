@@ -247,7 +247,7 @@ public partial class PlayMode : Node3D
     /// <summary>The world environment the level's fog is drawn in (Main's; none: no fog, the camera's far plane unchanged).</summary>
     public Godot.Environment? WorldEnvironment { get; set; }
 
-    /// <summary>The fog mode (<c>[video] fog</c>, Shift+F3): applies at once to the level being played.</summary>
+    /// <summary>The fog mode (<c>[video] fog</c>, Page Up): applies at once to the level being played.</summary>
     public FogMode FogMode
     {
         get => _fogMode;
@@ -258,7 +258,7 @@ public partial class PlayMode : Node3D
         }
     }
 
-    /// <summary>The draw distance × the level's far plane (<c>[video] draw_distance</c>, Ctrl+F3): applies at once.</summary>
+    /// <summary>The draw distance × the level's far plane (<c>[video] draw_distance</c>, Page Down): applies at once.</summary>
     public float DrawDistance
     {
         get => _drawDistance;
@@ -267,6 +267,31 @@ public partial class PlayMode : Node3D
             _drawDistance = DepthFog.ClampDrawDistance(value);
             if (_fog is not null) _fog.DrawDistance = _drawDistance;
         }
+    }
+
+    /// <summary>
+    /// The Godot side of the fog against the world's (the script check's test, review M8): null when the environment and
+    /// the play camera show what <see cref="DepthFog.Look"/> says for the world's fog (depth fog, the sky unfogged, the
+    /// fitted begin, end, curve and density, the far plane), else what differs.
+    /// </summary>
+    public string? FogMismatch()
+    {
+        if (_levelWorld is not { } world || WorldEnvironment is not { } env) return null;
+        var want = DepthFog.Look(world.Fog, world.Options.Scripts ? _fogMode : FogMode.Off, _drawDistance);
+        var wrong = new List<string>();
+        if (Math.Abs(_camera.View.Far - want.Far * OniSpace.Scale) > 1e-3f) wrong.Add($"camera far {_camera.View.Far} m, want {want.Far * OniSpace.Scale}");
+        bool on = want.Enabled && want.Density > 0;
+        if (env.FogEnabled != on) wrong.Add($"fog enabled {env.FogEnabled}, want {on}");
+        if (on)
+        {
+            if (env.FogMode != Godot.Environment.FogModeEnum.Depth) wrong.Add($"fog mode {env.FogMode}");
+            if (env.FogSkyAffect != 0) wrong.Add($"sky affect {env.FogSkyAffect}");
+            if (Math.Abs(env.FogDepthBegin - want.Begin * OniSpace.Scale) > 1e-3f || Math.Abs(env.FogDepthEnd - want.End * OniSpace.Scale) > 1e-3f ||
+                Math.Abs(env.FogDepthCurve - want.Curve) > 1e-4f || Math.Abs(env.FogDensity - want.Density) > 1e-4f)
+                wrong.Add($"depth fog {env.FogDepthBegin}–{env.FogDepthEnd} m curve {env.FogDepthCurve} density {env.FogDensity}, want {want.Begin * OniSpace.Scale}–{want.End * OniSpace.Scale} {want.Curve} {want.Density}");
+            if (env.FogLightColor != new Color(want.Red, want.Green, want.Blue)) wrong.Add($"fog colour {env.FogLightColor}");
+        }
+        return wrong.Count == 0 ? null : string.Join("; ", wrong);
     }
 
     /// <summary>The fog and far plane drawn now (null outside Play).</summary>
@@ -469,9 +494,9 @@ public partial class PlayMode : Node3D
         if (orbit is [var yaw, var pitch, var distance])
             _camera.Orbit(_camera.Yaw + Mathf.DegToRad(yaw), Mathf.DegToRad(pitch), distance);
         _camera.Current = true;
-        // The level's fog and far plane (docs/formats/environment.md "Fog and draw distance"): the engine's until main sets them.
+        // The level's fog and far plane (docs/formats/environment.md "Fog and draw distance"): drawn from the first frame
+        // after main has run (Render), never the engine's load-time values the original never shows.
         _fog = WorldEnvironment is { } environment ? new FogView(environment, _camera.View) { Mode = _fogMode, DrawDistance = _drawDistance } : null;
-        _fog?.Apply(_levelWorld.Fog);
         SyncPieces();
     }
 
@@ -1326,7 +1351,7 @@ public partial class PlayMode : Node3D
         _objects?.Sync(alpha);
         _camera.Aiming = p.Armed && p.Alive;   // R-ShoulderCam: over the shoulder while a weapon is drawn
         // R-Focus: the camera follows the camera star (chr_focus), Konoko unless a script chose another.
-        _fog?.Apply(world.Fog);
+        _fog?.Apply(world.Fog, world.Options.Scripts);
         var star = world.CameraStar ?? p;
         _camera.Follow(Target(star.Controller.InterpolatedPosition(alpha)), delta);
         // R-CAM-DIRECTOR: outside follow mode the director's pose is the view; its return to follow (cm_reset) is a cut.

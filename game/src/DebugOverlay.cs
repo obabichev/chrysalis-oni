@@ -19,7 +19,7 @@ public partial class DebugOverlay : MarginContainer
         "B lay out every weapon (full, two spares each) in front of her; again replaces the row\n" +
         "mouse look (aims) · wheel zoom · Shift/C crouch (in the air: flip) · double-tap W or Caps Lock sprint · Alt walk · Space jump · F5 respawn · F8 free camera\n" +
         "Ctrl use (console, talk, door) · Tab hypo · O objective · Esc/Enter skip a cutscene · ` script console · L character labels\n" +
-        "F11 AI debug (vision cones, noise rings, alert · state · contact · clock) · Shift+F3 fog original/modern/off · Ctrl+F3 draw distance ×1/×2/×4\n" +
+        "F11 AI debug (vision cones, noise rings, alert · state · contact · clock) · PgUp fog original/modern/off · PgDn draw distance ×1/×2/×4\n" +
         "Sparring: G spawn a partner · [ ] partner class · P passive · −/= aggression · X clear · F10 settings panel";
 
     private readonly Label _stats = new();

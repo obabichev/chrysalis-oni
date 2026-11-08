@@ -195,6 +195,7 @@ public partial class Main : Node3D
         // The level's fog and draw distance (docs/formats/environment.md "Fog and draw distance"): in every run too, so a
         // screenshot run's --settings can compare them.
         _play.WorldEnvironment = _environment;
+        _ = System.Threading.Tasks.Task.Run(() => DepthFog.Shape(1));   // the fog fit's table, off the first level's start
         _settings.Changed += ApplyFog;
         ApplyFog();
         _play.Hud.HelpShown = _args.HudHelp;
@@ -301,11 +302,13 @@ public partial class Main : Node3D
                     : Viewport.DebugDrawEnum.Wireframe;
                 break;
             }
-            case Key.F3 when key.ShiftPressed && _play.Active:
-                _play.FogMode = DepthFog.Next(_play.FogMode);   // for this run (the setting stays)
+            // Page Up / Page Down (no Play action uses them by default): the fog mode and the draw distance, for this run
+            // (the settings stay; a settings change keeps them unless it is a change of those two settings).
+            case Key.Pageup when _play.Active:
+                _play.FogMode = DepthFog.Next(_play.FogMode);
                 GD.Print($"fog: {DepthFog.ModeName(_play.FogMode)}");
                 break;
-            case Key.F3 when key.CtrlPressed && _play.Active:
+            case Key.Pagedown when _play.Active:
                 _play.DrawDistance = DepthFog.NextDrawDistance(_play.DrawDistance);
                 GD.Print($"draw distance: x{_play.DrawDistance:0.#} (far plane {_play.Fog?.Far ?? 0:0} units)");
                 break;
@@ -1378,11 +1381,19 @@ public partial class Main : Node3D
         return bindings;
     }
 
-    /// <summary>The fog mode and the draw distance from the settings (Shift+F3 and Ctrl+F3 change them for the run only).</summary>
+    private (FogMode Mode, float Distance)? _appliedFog;
+
+    /// <summary>
+    /// The fog mode and the draw distance from the settings, at start and when either setting changes; another setting's
+    /// change (a volume slider) keeps what Page Up / Page Down chose for the run (review M4).
+    /// </summary>
     private void ApplyFog()
     {
-        _play.FogMode = _settings.Fog;
-        _play.DrawDistance = _settings.DrawDistance;
+        var stored = (_settings.Fog, _settings.DrawDistance);
+        if (_appliedFog == stored) return;
+        _appliedFog = stored;
+        _play.FogMode = stored.Fog;
+        _play.DrawDistance = stored.DrawDistance;
     }
 
     /// <summary>The AutoReload switch applies at once to the level being played (the final review, Minor 4).</summary>
@@ -1598,6 +1609,7 @@ public partial class Main : Node3D
         double? fps = DisplayServer.GetName() == "headless" ? null : Engine.GetFramesPerSecond();
         var failures = _scriptFailures.ToList();
         if (fps < 60) failures.Add($"fps {fps:0} below 60");
+        if (_play.FogMismatch() is { } fog) failures.Add($"fog not drawn as the world says: {fog}");
         GD.Print(_scriptLine + (fps is { } f ? $" fps={f:0}" : ""));
         foreach (var failure in failures) GD.Print($"script check failed: {failure}");
         GetTree().Quit(failures.Count == 0 ? 0 : 8);

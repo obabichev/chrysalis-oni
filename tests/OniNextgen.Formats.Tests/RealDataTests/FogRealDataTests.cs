@@ -22,9 +22,12 @@ public class FogRealDataTests(ITestOutputHelper output)
         [6] = Fog(0, 0.99f, 5000), [8] = Fog(0, 0.995f, 5000), [9] = Fog(0, 0.99f, 3000), [10] = Fog(0.15f, 0.99f, 2500),
         [11] = Fog(0, 0.99f, 3000), [12] = Fog(0, 0.975f, 900), [13] = Fog(0, 0.995f, 2000), [14] = Fog(0.15f, 0.985f, 4000),
         [18] = Fog(0, 0.995f, 5000),
-        // Compound's main plays its intro first (far plane 10000 inside it) and sets 1000 after it.
+        // Compound's main plays its intro first (far plane 10000 inside it) and sets 1000 after it (checked below).
         [19] = Fog(0, 0.985f, 10000),
     };
+
+    /// <summary>The longest compound's intro may take (ticks) before main goes on to set the far plane to 1000.</summary>
+    private const int CompoundIntroTicks = 60 * 60 * 3;
 
     private static FogState Fog(float grey, float start, float far) => new(new Vector3(grey), start, 1, far);
 
@@ -53,6 +56,13 @@ public class FogRealDataTests(ITestOutputHelper output)
                 Assert.Equal(want.Start, fog.Start, 4);
                 Assert.Equal(want.End, fog.End, 4);
                 Assert.Equal(want.FarClip, fog.FarClip);
+                if (number != 19) continue;
+                // The table's value: after the intro, main sets far 1000 (fog unchanged).
+                int ticks = 0;
+                while (world.Fog.FarClip != 1000 && ticks++ < CompoundIntroTicks) world.Step();
+                output.WriteLine($"{set} L19: far {world.Fog.FarClip:0} after the intro, {ticks + 30} ticks in");
+                Assert.Equal(new FogState(Vector3.Zero, 0.985f, 1, 1000), world.Fog);
+                Assert.True(world.Cutscene.InCutscene is false, "the intro is over when the far plane is 1000");
             }
         }
     }

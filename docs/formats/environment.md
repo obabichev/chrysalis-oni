@@ -99,21 +99,37 @@ hyperbolic curve.
 `StateCodecs.Fog`). Play draws it each frame as Godot's depth fog on the world environment and sets the play camera's
 far plane to the script's far plane (× 0.1 m); nothing is recomputed while it stays the same.
 - **R-FogCurve [R].** Godot's depth fog is `pow(smoothstep(begin, end, distance), curve) × density`, mixed in linear
-  light; it cannot be hyperbolic. The begin is the original's start distance; the end and the exponent are searched
-  (`DepthFog.Fit`, about 0.3 ms) for the smallest largest on-screen difference toward a dark fog colour, comparing
-  (1 − Godot's amount)^(1/2.2) with 1 − the original's amount. Result over every level's values: largest difference
-  0.09–0.13 of a pixel's brightness (0.20 in dream_lab's closing-in at start .8), mostly just past the fog's start,
-  where the original rises steeply (`DepthFogTests` prints the table). Godot measures distance from the eye, the
-  original along the view axis: toward the screen's corners ours is slightly thicker. An exact match would need a
-  post-process pass on the depth buffer (not done; `[video] fog = modern` is the plain Godot curve).
+  light (read from Godot 4.7.2's shader by the review); it cannot be hyperbolic. The begin is the original's start
+  distance. Normalised to its range (start to end, or to the far plane), the original's curve depends only on the
+  ratio r = that end distance / the start distance, so the end (as a fraction of the range) and the exponent come from
+  a table over r (1.05–500, 41 entries; every value in the data lies between 2 and 101), fitted once (about 0.06 s,
+  warmed on a worker thread at start) and interpolated. Each entry minimises the 8-norm of the on-screen differences
+  toward a dark fog colour, (1 − Godot's amount)^(1/2.2) against 1 − the original's amount. The norm is close to the
+  largest difference but smooth, and each entry's search starts from the previous one's answer, so the fit follows
+  its inputs continuously and a scripted ramp never pops. A penalty keeps the fog from setting in faster than
+  1.5 × the original's + 0.004, from 10⁻⁶ of the range up to a tenth of it. Exponents far below 0.5 jump in within
+  centimetres of the start, a line that moves with the camera (fix round 1 of the review).
+  Result over every level's values: exponents 0.27–0.36. The largest difference is 0.10–0.21 of a pixel's
+  brightness, at the knee where Godot's curve reaches full fog while the original is still at 80–90 %
+  (`DepthFogTests` prints the table). Godot measures distance from the eye, the original along the view axis: toward
+  the screen's corners ours is slightly thicker. An exact match would need a post-process pass on the depth buffer
+  (not done; `[video] fog = modern` is the plain Godot curve).
 - **R-DrawDistance [R].** The far plane is the script's (`[video] draw_distance` = 1); 2–4 moves the far plane and
   every fog distance out by that factor (more drawn, same look farther away). The camera's far plane was 2000 m
-  before; every level's is now 90–500 m (1000 m only in compound's intro), so less is drawn.
+  before. Every level's `main` now sets 90–500 m (compound's intro 1000 m); cutscenes go lower, to 50 m on the roof
+  and 7.5 m in dream_lab. With `fog = off` nothing hides the far plane, so it is always 4 × the level's.
 - **R-FogBackground [R].** In Play the background where there is no sky is black, the original's clear colour (the
   viewer keeps its blue-grey). Levels 10 and 13 have no sky.
-- Settings: `[video] fog = original | modern | off`, `[video] draw_distance = 1–4` (no menu entry yet); in Play,
-  Shift+F3 cycles the fog mode and Ctrl+F3 the draw distance ×1/×2/×4 for the run. The debug overlay's particles line
-  shows the script values and the fitted begin, end and curve.
+- Unfogged, as in the original: the sky, lens flares (the camera-facing flares that ignore walls), the 2D interface;
+  ours also leaves the debug views (collision, nav grid, AI lines, trigger volumes) and the debug labels (drawn on a
+  canvas layer) unfogged.
+- The fog is drawn from the first frame after the level's `main` has run (the original runs `main` before it draws);
+  `--no-scripts` runs draw no fog (no script sets one) with the far plane at 4 × the engine's 10000.
+- Settings: `[video] fog = original | modern | off`, `[video] draw_distance = 1–4` (no menu entry yet); in Play with
+  the developer tools, Page Up cycles the fog mode and Page Down the draw distance ×1/×2/×4 for the run (no Play action
+  uses either key by default; a change of another setting keeps them). The debug overlay's particles line shows the
+  script values and the fitted begin, end and curve. The script check fails a level whose environment or camera does
+  not show what the world's fog says.
 
 ## AKEV: environment (one per level file)
 | Offset | Type | Meaning |

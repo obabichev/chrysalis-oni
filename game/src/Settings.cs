@@ -99,13 +99,13 @@ public sealed class Settings
 
     /// <summary>
     /// The level's fog (<c>[video] fog</c>: <c>original</c>, the default, <c>modern</c> or <c>off</c>; FogMode, docs/formats/environment.md
-    /// "Fog and draw distance"; no menu entry yet, Shift+F3 in Play tries them for the run).
+    /// "Fog and draw distance"; no menu entry yet, Page Up in Play tries them for the run).
     /// </summary>
     public FogMode Fog { get; set; }
 
     /// <summary>
     /// The draw distance × the level's far plane (<c>[video] draw_distance</c>, 1–4; 1 = the original's, the default; the fog
-    /// moves out with it; no menu entry yet, Ctrl+F3 in Play tries 1, 2 and 4 for the run).
+    /// moves out with it; no menu entry yet, Page Down in Play tries 1, 2 and 4 for the run).
     /// </summary>
     public float DrawDistance { get; set; } = 1;
 

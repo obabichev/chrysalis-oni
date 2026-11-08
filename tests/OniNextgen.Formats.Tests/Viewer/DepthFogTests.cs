@@ -64,9 +64,64 @@ public class DepthFogTests(ITestOutputHelper output)
             Assert.True(look.Enabled);
             Assert.Equal(far, look.Far);
             Assert.Equal(DepthFog.Distance(start, far), look.Begin, look.Begin * 1e-4f);
-            Assert.True(worst < 0.25f, $"{where}: {worst}");
+            Assert.True(worst < 0.22f, $"{where}: {worst}");   // measured 0.10–0.21 (sampled every range/400, the onset by its own test)
             Assert.True(worst < worstModern, $"{where}: the fit {worst} is no better than Godot's own curve {worstModern}");
         }
+    }
+
+    /// <summary>How much darker than unfogged a surface at <paramref name="distance"/> shows toward black fog (0–1).</summary>
+    private static float ShownDrop(float distance, FogLook look) => 1 - MathF.Pow(MathF.Max(0, 1 - DepthFog.GodotAmount(distance, look)), 1 / DepthFog.Gamma);
+
+    [Fact]
+    public void The_fog_sets_in_as_gently_as_the_originals_just_past_its_start()
+    {
+        // Review I1: a curve exponent far below 0.5 jumps in within centimetres of the start, a line that moves with the camera.
+        foreach (var (where, start, end, far) in LevelFogs)
+        {
+            var look = DepthFog.Look(new FogState(Vector3.Zero, start, end, far), FogMode.Original, 1);
+            foreach (float past in new[] { 0.01f, 0.1f, 1f, 10f })
+            {
+                float d = look.Begin + past, ours = ShownDrop(d, look), original = DepthFog.Amount(d, start, end, far);
+                Assert.True(ours <= 2 * original + 0.005f, $"{where}, {past} units past the start: ours {ours:0.0000}, the original {original:0.0000}");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("L13 fadefog", 0.995f, 0.8f, 1f, 2000f, 45)]
+    [InlineData("L13 murofog", 0.8f, 0.95f, 1f, 2000f, 12)]
+    [InlineData("L13 laser_cutscene_fog", 0.95f, 0.995f, 1f, 2000f, 45)]
+    [InlineData("L2 outro", 0.98f, 0.92f, 0.999f, 5000f, 60)]
+    public void A_scripted_fog_ramp_moves_the_drawn_fog_as_smoothly_as_the_original(string where, float from, float to, float end, float far, int ticks)
+    {
+        // Review I2: the fit must be continuous in its inputs, or a ramp refitted each tick pops. A pop is a tick whose
+        // change stands out from its neighbours' (a second difference), where the original's does not; ours may move at
+        // another rate than the original (the curves differ), but smoothly. Ticks where ours is (nearly) full fog are
+        // skipped: reaching full fog is a natural bend, not a pop.
+        var distances = new[] { 30f, 50f, 100f, 200f, 300f, 500f, 1000f, 1500f }.Where(d => d < far).ToArray();
+        var ours = new float[ticks + 1, distances.Length];
+        var original = new float[ticks + 1, distances.Length];
+        for (int t = 0; t <= ticks; t++)
+        {
+            float startNow = from + (to - from) * t / ticks;
+            var look = DepthFog.Look(new FogState(Vector3.Zero, startNow, end, far), FogMode.Original, 1);
+            for (int j = 0; j < distances.Length; j++)
+            {
+                ours[t, j] = ShownDrop(distances[j], look);
+                original[t, j] = DepthFog.Amount(distances[j], startNow, end, far);
+            }
+        }
+        float worst = 0;
+        for (int t = 1; t < ticks; t++)
+            for (int j = 0; j < distances.Length; j++)
+            {
+                if (ours[t - 1, j] > 0.99f || ours[t, j] > 0.99f || ours[t + 1, j] > 0.99f) continue;
+                float bend = MathF.Abs(ours[t + 1, j] - 2 * ours[t, j] + ours[t - 1, j]);
+                float originalBend = MathF.Abs(original[t + 1, j] - 2 * original[t, j] + original[t - 1, j]);
+                worst = MathF.Max(worst, bend - originalBend);
+                Assert.True(bend <= originalBend + 0.03f, $"{where} tick {t} at {distances[j]}: ours bends {bend:0.000}, the original {originalBend:0.000}");
+            }
+        output.WriteLine($"{where}: largest extra bend {worst:0.000}");
     }
 
     [Fact]
@@ -93,7 +148,7 @@ public class DepthFogTests(ITestOutputHelper output)
     {
         var fog = new FogState(new Vector3(0.15f, 0.2f, 0.3f), 0.99f, 1, 5000);
         Assert.False(DepthFog.Look(fog, FogMode.Off, 1).Enabled);
-        Assert.Equal(5000f, DepthFog.Look(fog, FogMode.Off, 1).Far);   // the far plane stays the level's
+        Assert.Equal(20000f, DepthFog.Look(fog, FogMode.Off, 1).Far);   // no fog hides the far plane: as far as the setting goes (review M5)
         var one = DepthFog.Look(fog, FogMode.Original, 1);
         var two = DepthFog.Look(fog, FogMode.Original, 2);
         Assert.Equal((0.15f, 0.2f, 0.3f), (one.Red, one.Green, one.Blue));
