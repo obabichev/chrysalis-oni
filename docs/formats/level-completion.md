@@ -456,7 +456,7 @@ Only what automation could not settle (the screenshot command for later, windowe
 The level's end [B]: `Cut_outro` (entry `outro`, the end) is turned on only by `check_outro`, the inside function of
 `tv_check_outro` (the whole roof, x 286–567, z −1050…−344): it turns its own volume off and, if volume 24
 (`tv_count_ninjas`, the same roof, team mask Syndicate) is empty, turns `Cut_outro` on; else it turns its volume on again a
-second later. `Cut_outro` is turned off by `window_ninja` (at its start and its last line) and by `FaceSet`, the entry
+second later. `Cut_outro` is turned off by `window_ninja` (at its start) and by `FaceSet`, the entry
 function of `FaceNinjaSet` (once), the ninjas' ambush, 60 ticks after it spawns them. The window ninja (`WindowNinjaRun`,
 Syndicate) stands on the roof, counted, until `JumpNinja` (volume 27, in the passage past the roof's HVAC units, x 404–443)
 deletes him. So the level cannot end any more if the roof is empty of Syndicate before the ambush has run.
@@ -465,8 +465,8 @@ deletes him. So the level cannot end any more if the roof is empty of Syndicate 
 the drive's run, at 161,96,−562 inside the window room), with the player's controls: the room's only way out toward the roof
 is the window (the navigation has no route; the geometry search finds 499 spots she reaches, none outside). Breaking the
 glass (30 ticks of punches), hopping the sill, running the outside ledge (x 197–257) and a running jump across the street
-puts her on the roof at T0+255, running or sprinting (the jumps take the time). `window_ninja`'s last line runs at T0+280,
-when `Cut_outro` is still off, so the earlier reading of a 340-tick window is wrong: that line never locks the level. The
+puts her on the roof at T0+255, running or sprinting (the jumps take the time). `window_ninja` turns `Cut_outro` off
+only at its start, so the earlier reading of a 340-tick window after the cutscene was wrong: no late turn-off by the cutscene exists. The
 real race is with the ambush: from the window she can land only on the roof's north part (the ledge ends at z ≈ −600;
 farther south she falls to the street), which the HVAC units (32 units high, beyond a jump) close to the south from x 300
 to 390; the only way on to volume 27 passes x 404–443, and `FaceNinjaSet` spans the north part from the HVAC wall to the
