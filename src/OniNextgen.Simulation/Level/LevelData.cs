@@ -25,7 +25,13 @@ public sealed class LevelData : IDisposable
     public LevelCharacterData Characters { get; init; } = LevelCharacterData.Empty;
     public IReadOnlyList<CharacterPlacement> Placements { get; init; } = Array.Empty<CharacterPlacement>();
 
-    /// <summary>The classes of the placements and of the legacy setups, by class name, loaded with their animations.</summary>
+    /// <summary>The level's classes by variant and the variants' Hard upgrades: what a placement may become (R-Class).</summary>
+    public ClassVariants Variants { get; init; } = ClassVariants.Empty;
+
+    /// <summary>
+    /// The classes of the placements and of the legacy setups, by class name, loaded with their animations; also every
+    /// class a RandomCostume or UpgradeDifficulty placement can become (R-Class, <see cref="Variants"/>) on any difficulty.
+    /// </summary>
     public IReadOnlyDictionary<string, CombatClass> Classes { get; init; } = new Dictionary<string, CombatClass>();
 
     /// <summary>
@@ -150,6 +156,7 @@ public static class LevelDataLoader
         LevelObjects objects;
         LevelCharacterData characters;
         IReadOnlyList<CharacterPlacement> placements;
+        ClassVariants variants;
         IReadOnlyList<WeaponPlacement> weapons;
         IReadOnlyList<PowerUpPlacement> powerUps;
         var classes = new Dictionary<string, CombatClass>(StringComparer.Ordinal);
@@ -168,11 +175,13 @@ public static class LevelDataLoader
             objects = LevelObjectsLoader.Load(files, load);
             characters = LevelCharacterDataLoader.Load(files, load);
             placements = PlacementLoader.Read(files.Level);
+            variants = ClassVariants.Load(files);
             weapons = PlacementLoader.ReadWeapons(files.Level);
             powerUps = PlacementLoader.ReadPowerUps(files.Level);
             var animations = new Dictionary<InstanceRef, Animation>();
             var bodies = new CharacterLoadCache();
-            var names = placements.Select(p => p.ClassName).Concat(characters.LegacySetups.Values.Select(s => s.ClassName));
+            var names = placements.Select(p => p.ClassName).Concat(characters.LegacySetups.Values.Select(s => s.ClassName))
+                .Concat(placements.SelectMany(variants.Candidates));
             foreach (string name in names.Distinct(StringComparer.Ordinal))
                 if (CharacterLoader.Find(files, name) is { } oncc)
                     classes[name] = CombatClassLoader.Load(files, oncc, load, animations, bodies);
@@ -198,7 +207,7 @@ public static class LevelDataLoader
         return new LevelData
         {
             Number = level, Name = geometry.Name, Level = geometry, Objects = objects, Characters = characters,
-            Placements = placements, Classes = classes, CorpseClasses = corpseClasses,
+            Placements = placements, Variants = variants, Classes = classes, CorpseClasses = corpseClasses,
             Setups = classes.ToDictionary(c => c.Key, c => FighterSetup.From(c.Value), StringComparer.Ordinal),
             Weapons = weapons, PowerUps = powerUps, Armory = armory,
             // The classes' melee effects load leniently like the environment's (R-AnimParticles, R-MeleeImpact).

@@ -29,7 +29,7 @@ public sealed record AiProfile(OnccAi Class, CombatProfile Combat, CharacterAler
 
     /// <summary>
     /// R-Profiles: the MELE melee profile (ai.md §4.2): the placement's melee id (−1: none; an id that names no profile
-    /// warns and is none), else, without a placement, the class's default melee id (ruling "Profiles of characters
+    /// warns and is none; a drawn class's default for the placed class's default, <see cref="MeleeId"/>), else, without a placement, the class's default melee id (ruling "Profiles of characters
     /// without a CHAR placement"; an id that names no profile is none).
     /// </summary>
     public MeleeProfile? Melee { get; init; }
@@ -60,7 +60,17 @@ public sealed record AiProfile(OnccAi Class, CombatProfile Combat, CharacterAler
         float range = world.Data.Characters.Neutrals.TryGetValue(placement.NeutralId, out var neutral) ? neutral.EnemyRange : DefaultEnemyRange;
         return new AiProfile(ai, combat, placement.InitialAlert, placement.MinimumAlert, placement.JobStartAlert,
             placement.InvestigateAlert, placement.Pursuit, placement.LostContact, placement.AlarmGroups, placement.NonCombatant,
-            placement.Omniscient, seed) { EnemyRange = range, Melee = world.Data.MeleeProfile(placement.MeleeId, Warn) };
+            placement.Omniscient, seed) { EnemyRange = range, Melee = world.Data.MeleeProfile(MeleeId(placement, ai, world.Data), Warn) };
+    }
+
+    /// <summary>
+    /// The placement's melee id, except for a character created as another class than the placed one (R-Class): when the
+    /// placement names its placed class's default melee id, the new class's default is used [L] (ai.md §1).
+    /// </summary>
+    public static int MeleeId(Formats.Domain.CharacterPlacement placement, OnccAi drawn, LevelData data)
+    {
+        if (!data.Setups.TryGetValue(placement.ClassName, out var placed) || ReferenceEquals(placed.Ai, drawn)) return placement.MeleeId;
+        return placement.MeleeId == placed.Ai.DefaultMeleeId ? drawn.DefaultMeleeId : placement.MeleeId;
     }
 
     /// <summary>The pursuit mode for a contact of <paramref name="strength"/>; <paramref name="seen"/>: the AI is at least medium alert [L].</summary>

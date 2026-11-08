@@ -115,7 +115,7 @@ public sealed partial class InputLock
 /// character 0 (script id 0, her placement's name); with scripts the level start also creates every initially present
 /// placement in object order (none in levels 1–2), whose spawn scripts run on the first tick. Everyone else comes from
 /// <c>ai2_spawn</c> (CHAR placements by exact name, each once unless CanSpawnMultiple or <c>force</c>; the class as
-/// placed) and <c>chr_create</c> (AISA setups by script id at their flag). A created character gets its class health +
+/// placed, or drawn for RandomCostume and Hard's UpgradeDifficulty, R-Class) and <c>chr_create</c> (AISA setups by script id at their flag). A created character gets its class health +
 /// the placement's extra (at least 1), its weapon and inventory, team, scripts and a brain from
 /// <see cref="BrainFactory"/>; its spawn script starts at once, before the creating script continues.
 /// </summary>
@@ -130,9 +130,16 @@ public sealed partial class ScriptCharacters : ILevelSystem
     private readonly List<ScriptCharacter> _startScripts = new();
     private int _nextIndex = 1;
 
+    /// <summary>R-Class's draws (costumes and Hard's upgrades): their own stream, so no other roll moves when one is drawn.</summary>
+    private readonly Random _classRolls;
+
+    /// <summary>The seed of <see cref="_classRolls"/> is this mixed with the level number.</summary>
+    private const int ClassSeed = 0x0C057;
+
     public ScriptCharacters(LevelWorld world)
     {
         _world = world;
+        _classRolls = new SimRandom(unchecked(world.Data.Number * 1_000_003 + ClassSeed));
         world.Lifecycle.Recycled += body =>
         {
             if (Of(body) is { } c) Drop(c);
@@ -385,7 +392,10 @@ public sealed partial class ScriptCharacters : ILevelSystem
         hasher.Add((int)_world.InputLock.Allowed | (_world.InputLock.InputEnabled ? 1 << 16 : 0));
     }
 
-    /// <summary>R-SpawnState for a CHAR placement: class + extra health (≥ 1), weapon, inventory, team, flags, scripts, brain.</summary>
+    /// <summary>
+    /// R-SpawnState for a CHAR placement: its class (<see cref="ClassFor"/>) + extra health (≥ 1), weapon, inventory, team,
+    /// flags, scripts, brain.
+    /// </summary>
     private ScriptCharacter? Create(CharacterPlacement placement)
     {
         if (!_world.Data.Setups.TryGetValue(placement.ClassName, out var setup))
@@ -393,6 +403,7 @@ public sealed partial class ScriptCharacters : ILevelSystem
             _world.Log.Missing("character class", placement.ClassName, new SourcePos("ai2_spawn", 0));
             return null;
         }
+        if (_world.Data.Setups.TryGetValue(ClassFor(placement), out var drawn)) setup = drawn;
         _created.Add(placement);
         var fighter = _world.Combat.Spawn(setup, placement.Position, placement.FacingDegrees * MathF.PI / 180f, IdleBrain.Instance,
             (int)placement.Team, EnemyHealth((int)placement.Team, Math.Max(1, setup.Stats.Health + placement.AdditionalHealth)), LevelWorld.SpawnSearch);
@@ -412,6 +423,25 @@ public sealed partial class ScriptCharacters : ILevelSystem
         int team = (int)placement.Team, her = _world.Player?.Team ?? Teams.Konoko;
         if (!Teams.Hostile(team, her) && !Teams.Hostile(her, team)) return false;
         return ScriptGraph.Of(scripts.Files).Using("chr_delete", placement.Name).Count == 0;
+    }
+
+    /// <summary>
+    /// R-Class (scripted-characters.md §16, ai.md §1.3): the class a placement is created as, drawn again at every creation.
+    /// On Hard an UpgradeDifficulty placement becomes a class of its variant's upgrade; a RandomCostume placement (on every
+    /// difficulty: ours) a class of its own variant; both draw evenly from the level's classes of that variant, in
+    /// <see cref="ClassVariants.ClassesOf"/> order, with their own seeded stream. A variant of one class draws nothing.
+    /// Anything else keeps the placed class.
+    /// </summary>
+    private string ClassFor(CharacterPlacement placement)
+    {
+        if (_world.Data.Variants.DrawFrom(placement, _world.Options.Difficulty == Difficulty.Hard) is not { } variant) return placement.ClassName;
+        var classes = _world.Data.Variants.ClassesOf(variant).Where(_world.Data.Setups.ContainsKey).ToList();
+        return classes.Count switch
+        {
+            0 => placement.ClassName,
+            1 => classes[0],
+            _ => classes[_classRolls.Next(classes.Count)],
+        };
     }
 
     /// <summary>R-Difficulty: a character hostile to the player is created with the enemy health factor.</summary>

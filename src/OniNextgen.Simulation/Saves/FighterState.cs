@@ -294,6 +294,7 @@ public sealed partial class ScriptCharacters
     public void VisitState(IStateVisitor v)
     {
         _nextIndex = v.Int(_nextIndex);
+        v.Rng(_classRolls);
         v.List(_all, static (s, c) => s.Character(c) ?? throw new SnapshotException("a character list names no character"));
         v.List(_startScripts, static (s, c) => s.Character(c) ?? throw new SnapshotException("a character list names no character"));
         var placements = _world.Data.Placements;

@@ -109,7 +109,8 @@ public class AiRealDataTests(ITestOutputHelper output)
             var lines = level.Setups.Values.SelectMany(s => Enum.GetValues<AiVocalisation>().Select(v => s.Ai.Vocalisations.Line(v)))
                 .Where(l => l.Length > 0).Distinct(StringComparer.Ordinal).ToList();
             output.WriteLine($"{set}: {level.Setups.Count} classes, {lines.Count} distinct lines");
-            Assert.Equal(18, level.Setups.Count);
+            // AE's level0 adds the three medium strikers its six UpgradeDifficulty strikers become on Hard (R-Class); vanilla's level 1 has none.
+            Assert.Equal(set == "ae" ? 21 : 18, level.Setups.Count);
             Assert.InRange(lines.Count, 10, 60);
             Assert.All(lines, l => Assert.NotNull(level.Sounds.Ambient(l)));
         }
