@@ -60,6 +60,14 @@ public sealed class ObjectiveDriver
     /// <summary>How long a console use (the slide to it and the animation) may take.</summary>
     public const int ConsoleTicks = 150;
 
+    /// <summary>Walk mode: she walks to the spot this far behind a console's marker along its facing (units), then turns to it.</summary>
+    public const float ConsoleApproach = 2;
+
+    /// <summary>Walk mode: ticks her own turn to a console may take before the harness turns her.</summary>
+    public const int ConsoleTurnTicks = 40;
+
+    private int _consoleTurn;
+
     /// <summary>How many times she tries a console before giving up on it.</summary>
     public const int ConsoleTries = 3;
 
@@ -214,6 +222,7 @@ public sealed class ObjectiveDriver
         if (_phase == Phase.NextLevel)
         {
             NextErrors = world.Log.Errors - KnownCount(world);
+            if (Walk && _nextEntry is not { Done: true }) return NextEntry(world);
             if (world.Tick - _nextStart >= NextLevelTicks) _phase = Phase.Done;
             return null;
         }
@@ -221,7 +230,8 @@ public sealed class ObjectiveDriver
         if (world.Player is not { } her) return Stop(world, "no player");
         var hands = HarnessActions.On(world);
         hands.Invincible(her, Sweep is not { Standing: true });
-        if (Sweep is { Standing: false }) hands.Unstoppable(her, true);
+        // Walk mode: blows do not knock her over either (a knockdown off a catwalk is a fight's outcome, not the route's).
+        if (Sweep is { Standing: false } || Walk) hands.Unstoppable(her, true);
         if (Sweep is { StandOver: true }) return Stop(world, "the stand ended");
         foreach (var f in world.Combat.Fighters)
             if (f != her && !_firstSeen.ContainsKey(f.Id))
@@ -280,6 +290,13 @@ public sealed class ObjectiveDriver
         }
         _busy = 0;
         if (AcceptTalks && Talk(world, her, idle) is { } talk) return talk;
+        if (Walk && _start is not { Done: true })
+        {
+            var input = Start(world, her, idle, "new");
+            if (StartOnly && _start is { Done: true }) return Stop(world, "the start was checked (start only)");
+            return input;
+        }
+        if (_walker is not null) return WalkTick(world, her, idle);
         if (Sweep is { Stopping: true } sweep)
         {
             _idle = 0;
@@ -311,6 +328,7 @@ public sealed class ObjectiveDriver
             if (!ReferenceEquals(_world, world)) return;
             _recent.Enqueue((world.Tick, name));
             while (_recent.Count > RecentFunctions) _recent.Dequeue();
+            if (TraceWalks) _walkLines.Add($"walk fn {world.Data.Number} tick={world.Tick} {name}{(world.Player is { } p ? " at=" + P(p.Position) : "")}");
         };
         // Volume functions she must not set off: they lose the level, or kill whoever set them off or her (a pit, a vat).
         // A character's death that would run one of the latter (a bomb that kills her if she stays in the room) is left
@@ -374,6 +392,304 @@ public sealed class ObjectiveDriver
         return world.Tick % 4 < 2 ? idle with { Use = true } : idle;
     }
 
+    /// <summary>
+    /// The walk mode (scripts/walk-levels-check.sh, <c>--drive=first --walk</c>): she walks to every target the drive picks
+    /// with the player's controls along the navigation's routes (<see cref="HarnessWalker"/>) instead of being moved there; a
+    /// target she does not walk to is a gap (<see cref="Gaps"/>), and then she is moved there as before so the rest of the
+    /// level is still played. She first stands <see cref="StartSettle"/> ticks at her start once she has control and its
+    /// check is taken (<see cref="WalkLines"/>), and again in the next level once the win loaded it (its start as entered from
+    /// the previous level). Off: the plain drive, as before.
+    /// </summary>
+    public bool Walk { get; init; }
+
+    /// <summary>Walk mode: the run ends once the level's start is checked (<c>--walk-start</c>: the start check alone, a minute a level).</summary>
+    public bool StartOnly { get; set; }
+
+    /// <summary>Every 30 ticks of a walk a <c>walk trace</c> line (where she is, what the walk does): <c>--walk-trace</c>, for looking into a gap.</summary>
+    public bool TraceWalks { get; set; }
+
+    /// <summary>The host's camera check at a start (whether the view is clear of walls), or null (no camera: headless tests).</summary>
+    public Func<Fighter, string>? CameraProbe { get; set; }
+
+    /// <summary>How far (units, about three metres) her body must go in a direction for the start check's room to move.</summary>
+    public const float StartRoom = 30;
+
+    /// <summary>Ticks she stands at a start, once she has control, before its check (she lands, the camera settles).</summary>
+    public const int StartSettle = 30;
+
+    /// <summary>How long the next level may take to give her control before its start is checked anyway (ticks).</summary>
+    public const int EntryLimit = 20000;
+
+    /// <summary>A walk mode's start (of the level played, or of the next one): her place when she got control and what was found there.</summary>
+    private sealed class StartCheck
+    {
+        public int Settle;
+        public bool Done;
+        public Vector3 At;
+        public string Text = "";
+        public float Travel;
+        public bool Moved;   // she was moved by the harness (a gap): the travel is measured up to then
+    }
+
+    /// <summary>One walk: the target's name and where she walks, when she is there or it is gone, the old move there (for a gap) and what follows.</summary>
+    private sealed record WalkPlan(string Name, Vector3 Goal, Func<bool> Arrived, Func<bool> Gone, Action Teleport, Action Then)
+    {
+        /// <summary>What the gap's line adds about the target (a volume's height span against her body's).</summary>
+        public Func<string>? Note { get; init; }
+    }
+
+    private StartCheck? _start, _nextEntry;
+    private HarnessWalker? _walker;
+    private WalkPlan? _plan;
+    private NavPlanner? _doorBlind;
+    private int _walkGap;
+    private bool _wasOnFloor = true;
+    private readonly Queue<Vector3> _trail = new();
+    private readonly List<WalkGap> _gaps = new();
+    private readonly List<string> _walkLines = new();
+
+    /// <summary>Targets walked to, and walked to after a recovery (a step back, a jump, a new route, a straight run).</summary>
+    public int Walked { get; private set; }
+    public int WalkedRecovered { get; private set; }
+
+    /// <summary>Consoles at which her own turn did not take and the harness turned her (<see cref="ConsoleTurnTicks"/>).</summary>
+    public int ConsoleTurns { get; private set; }
+
+    /// <summary>The targets she did not walk to.</summary>
+    public IReadOnlyList<WalkGap> Gaps => _gaps;
+
+    /// <summary>
+    /// The walk mode's lines: <c>walk start N SET entry=new|win: ok=yes|no …</c> per start, <c>walk gap N SET tick=T kind=K
+    /// target=… from=… at=… goal=… detail=…</c> per gap, <c>walk level N SET start=K: walked=W recovered=R gaps=G kinds=… turned=T</c>.
+    /// </summary>
+    public IReadOnlyList<string> WalkLines
+    {
+        get
+        {
+            var lines = new List<string>(_walkLines);
+            if (_start is { Done: true } s) lines.Insert(0, StartLine(Level, "new", s));
+            if (_nextEntry is { Done: true } e && NextLoaded is { } next && int.TryParse(next, out int n)) lines.Add(StartLine(n, "win", e));
+            foreach (var g in _gaps)
+                lines.Add($"walk gap {Level} {DataSet} tick={g.Tick} kind={WalkGap.Name(g.Kind)} target={g.Target.Replace(' ', '_')} from={P(g.From)} at={P(g.At)} goal={P(g.Goal)} detail={g.Detail}");
+            var kinds = _gaps.GroupBy(g => WalkGap.Name(g.Kind)).OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => $"{k.Key}:{k.Count()}");
+            lines.Add($"walk level {Level} {DataSet} start={StartPoint}: walked={Walked} recovered={WalkedRecovered} gaps={_gaps.Count} kinds={string.Join(",", kinds.DefaultIfEmpty("-"))} turned={ConsoleTurns}");
+            return lines;
+        }
+    }
+
+    private string StartLine(int level, string entry, StartCheck s) =>
+        $"walk start {level} {DataSet} entry={entry}: {s.Text} travel={(entry == "new" ? s.Travel.ToString("0", CultureInfo.InvariantCulture) + (s.Moved ? " (until moved)" : "") : "-")}";
+
+    private static string P(Vector3 v) => string.Create(CultureInfo.InvariantCulture, $"{v.X:0},{v.Y:0},{v.Z:0}");
+
+    private static bool Near(Fighter her, Vector3 at, float reach) =>
+        new Vector2(at.X - her.Position.X, at.Z - her.Position.Z).Length() <= reach && MathF.Abs(at.Y - her.Position.Y) <= 10 && her.Controller.OnFloor;
+
+    /// <summary>She stands <see cref="StartSettle"/> ticks once she has control at a start, then the start is checked.</summary>
+    private PlayerInput? Start(LevelWorld world, Fighter her, PlayerInput idle, string entry)
+    {
+        var check = entry == "new" ? _start ??= new StartCheck() : _nextEntry ??= new StartCheck();
+        if (++check.Settle < StartSettle) return idle;
+        check.Done = true;
+        check.At = her.Position;
+        check.Text = Judge(world, her);
+        return idle;
+    }
+
+    /// <summary>
+    /// A start's check: where the level data puts her (the player placement: its position and facing) and where she is now
+    /// (after the opening's scripts and cutscenes), on a floor (one within 2 units below the feet, standing), not inside
+    /// geometry (her capsule, a little smaller, fits), not in a volume that kills, and the camera's view (the host's probe).
+    /// </summary>
+    private string Judge(LevelWorld world, Fighter her)
+    {
+        var placement = world.Data.Placements.FirstOrDefault(p => p.IsPlayer);
+        var c = her.Controller;
+        bool floor = c.OnFloor && world.Combat.Level.FindFloor(her.Position, 0.5f, 2) is not null;
+        bool fits = world.Combat.Level.Fits(her.Position, c.Shape.Inset(WalkCheck.ContactTolerance));
+        var deadly = world.System<TriggerVolumes>().VolumesOf(her).Where(v => Functions(v).Any(_deadly.Contains)).Select(v => v.Name).ToList();
+        string camera = CameraProbe?.Invoke(her) ?? "camera=-";
+        // On the navigation grid (inside a room), or how far the nearest spot on it is that she can run to.
+        string grid = !world.Nav.Available ? "-" : world.Nav.Locator.RoomAt(her.Position) >= 0 ? "yes"
+            : HarnessWalker.OnGrid(world, her.Position) is { } spot ? $"near {Vector3.Distance(spot, her.Position):0}" : "no";
+        bool cameraOk = !camera.Contains("blocked", StringComparison.Ordinal);
+        float moved = placement is null ? 0 : Vector3.Distance(placement.Position, her.Position);
+        // Room to move: of eight directions, those in which her body goes StartRoom units without a wall and ends over a floor within
+        // her safe drop (asked of the collision world; she is not moved).
+        int room = 0;
+        float safeDrop = c.Settings.Air.SafeFallHeight;
+        for (int k = 0; k < 8; k++)
+        {
+            float a = k * MathF.PI / 4;
+            var step = new Vector3(MathF.Sin(a), 0, MathF.Cos(a)) * StartRoom;
+            var end = world.Combat.Level.Move(her.Position, step, c.Shape).Position;
+            if (Vector2.Distance(new Vector2(end.X, end.Z), new Vector2(her.Position.X + step.X, her.Position.Z + step.Z)) < 1
+                && world.Combat.Level.FindFloor(her.Position + step, c.Shape.Bottom, safeDrop) is not null) room++;
+        }
+        bool ok = floor && fits && deadly.Count == 0 && cameraOk && her.Alive && room > 0;
+        float facing = her.Facing * 180 / MathF.PI;
+        return string.Create(CultureInfo.InvariantCulture,
+            $"ok={(ok ? "yes" : "no")} tick={world.Tick} placement={(placement is null ? "-" : $"{placement.Name}@{P(placement.Position)}/{placement.FacingDegrees:0}")} " +
+            $"at={P(her.Position)}/{(facing < 0 ? facing + 360 : facing):0} moved={moved:0} floor={(floor ? "yes" : "no")} fits={(fits ? "yes" : "no")} " +
+            $"deadly={(deadly.Count == 0 ? "-" : string.Join(",", deadly))} room={room}/8 grid={grid} {camera}");
+    }
+
+    /// <summary>
+    /// The next level in walk mode: its cutscenes are skipped until she has control (at most <see cref="EntryLimit"/> ticks),
+    /// then its start is checked as for a new game.
+    /// </summary>
+    private PlayerInput? NextEntry(LevelWorld world)
+    {
+        if (world.Player is not { } her || world.Tick - _nextStart >= EntryLimit)
+        {
+            _nextEntry ??= new StartCheck();
+            if (!_nextEntry.Done) (_nextEntry.Done, _nextEntry.Text) = (true, $"ok=no no control within {EntryLimit} ticks");
+            return null;
+        }
+        if (world.Cutscene.CanSkip)
+        {
+            HarnessActions.On(world).Skip();
+            int budget = SkipTicks;
+            world.RunSkip(() => budget-- > 0);
+            return null;
+        }
+        if (world.Cutscene.InCutscene || !world.InputLock.InputEnabled || world.Modal is not null || world.TakeControl || world.PlayerErrand is not null) return null;
+        HarnessActions.On(world).Invincible(her, true);
+        return Start(world, her, new PlayerInput(0, 0, 0), "win");
+    }
+
+    /// <summary>Starts a walk to a target (a target without a walking route at all may be a gap at once).</summary>
+    private void BeginWalk(LevelWorld world, Fighter her, WalkPlan plan)
+    {
+        if (_doorBlind is null && world.Nav.Available) _doorBlind = new NavPlanner(world.Nav.Graph, world.Nav.Locator, new DoorBlind());
+        _plan = plan;
+        _trail.Clear();
+        _walker = new HarnessWalker(world, her, plan.Goal, plan.Name, plan.Arrived, plan.Gone,
+            () => world.System<TriggerVolumes>().VolumesOf(her).FirstOrDefault(v => Functions(v).Any(_deadly.Contains))?.Name, _doorBlind,
+            at => Safe(world, at));
+        if (_walker.Outcome == WalkOutcome.Gap) EndWalk(world, her);
+    }
+
+    /// <summary>One tick of a walk: kills on the way (as when she stands), her input, and the walk's end.</summary>
+    private PlayerInput? WalkTick(LevelWorld world, Fighter her, PlayerInput idle)
+    {
+        _idle = 0;
+        if (++_walkGap >= ActionTicks)
+        {
+            _walkGap = 0;
+            if (Victim(world, her) is { } victim) Shoot(world, her, victim);
+        }
+        _trail.Enqueue(her.Position);
+        while (_trail.Count > 15) _trail.Dequeue();
+        var walker = _walker!;
+        var input = walker.Step(idle with { CameraYaw = idle.CameraYaw });
+        Passed(world, her);
+        if (_start is { Moved: false } s)
+            s.Travel = MathF.Max(s.Travel, new Vector2(her.Position.X - s.At.X, her.Position.Z - s.At.Z).Length());
+        if (TraceWalks && _wasOnFloor && !her.Controller.OnFloor)
+            _walkLines.Add($"walk trace {world.Data.Number} tick={world.Tick} {walker.Target.Replace(' ', '_')} left the floor at={P(her.Position)} {her.Controller.Animation.ShortName} forward={input.Forward:0.0} jump={input.Jump} walk={input.Walk} {walker.State}");
+        _wasOnFloor = her.Controller.OnFloor;
+        if (TraceWalks && walker.Ticks % 30 == 1)
+            _walkLines.Add($"walk trace {world.Data.Number} tick={world.Tick} {walker.Target.Replace(' ', '_')} at={P(her.Position)} {her.Controller.Animation.ShortName} {walker.State}");
+        if (walker.Outcome == WalkOutcome.Walking)
+        {
+            Activity = $"walk to {walker.Target}";
+            return input;
+        }
+        EndWalk(world, her);
+        return idle with { CameraYaw = input.CameraYaw };
+    }
+
+    /// <summary>A walk ended: arrived (the target's action follows), gone (nothing to do), or a gap (recorded; she is moved there as before).</summary>
+    private void EndWalk(LevelWorld world, Fighter her)
+    {
+        var walker = _walker!;
+        var plan = _plan!;
+        (_walker, _plan) = (null, null);
+        switch (walker.Outcome)
+        {
+            case WalkOutcome.Arrived:
+                Walked++;
+                if (walker.Tried.Count > 0)
+                {
+                    WalkedRecovered++;
+                    _walkLines.Add($"walk recovered {world.Data.Number} {DataSet} tick={world.Tick} target={walker.Target.Replace(' ', '_')} trouble={P(walker.Trouble ?? her.Position)} goal={P(walker.Goal)} tried={string.Join(",", walker.Tried).Replace(' ', '_')}");
+                }
+                plan.Then();
+                break;
+            case WalkOutcome.Gap:
+                var gap = walker.Gap!.Value;
+                _gaps.Add(plan.Note is { } note ? gap with { Detail = gap.Detail + note() } : gap);
+                if (TraceWalks) _walkLines.AddRange(Surroundings(world, her));
+                if (_start is not null) _start.Moved = true;
+                plan.Teleport();
+                plan.Then();
+                break;
+            default:
+                walker.Abandon();
+                break;
+        }
+    }
+
+    /// <summary>
+    /// For a trace at a gap: the floor heights around her (relative to her feet, 13 by 13 spots 4 units apart, <c>.</c> none within
+    /// 60 below and 40 above) and what a ray at knee and chest height meets in 16 directions within 40 units.
+    /// </summary>
+    private static IEnumerable<string> Surroundings(LevelWorld world, Fighter her)
+    {
+        var level = world.Combat.Level;
+        var at = her.Position;
+        yield return $"walk map {world.Data.Number} at={P(at)} floors (rows z-24..z+24 north up, columns x-24..x+24):";
+        for (int j = 6; j >= -6; j--)
+        {
+            var row = new System.Text.StringBuilder("walk map   ");
+            for (int i = -6; i <= 6; i++)
+            {
+                var spot = at + new Vector3(i * 4, 0, j * 4);
+                row.Append(level.FindFloor(spot, 40, 60) is { } y ? $"{y - at.Y,4:0}" : "   .");
+            }
+            yield return row.ToString();
+        }
+        foreach (float h in new[] { 5f, 14f })
+        {
+            var rays = new List<string>();
+            for (int k = 0; k < 16; k++)
+            {
+                float a = k * MathF.PI / 8;
+                var from = at + new Vector3(0, h, 0);
+                var hit = level.Cast(from, from + new Vector3(MathF.Sin(a), 0, MathF.Cos(a)) * 40);
+                rays.Add(hit is { } x ? $"{x.Fraction * 40:0}{(x.Texture is { } t ? ":" + t : "")}" : "-");
+            }
+            yield return $"walk map   rays at {h:0} (from +z clockwise toward +x): {string.Join(" ", rays)}";
+        }
+    }
+
+    /// <summary>The volumes she walked through on the way set off what they set off, as for a player: she need not go back into them.</summary>
+    private void Passed(LevelWorld world, Fighter her)
+    {
+        foreach (var v in world.System<TriggerVolumes>().VolumesOf(her))
+            if (v.Admits(her) && Functions(v).Any() && !Functions(v).Any(_deadly.Contains) && _visited.Add(Key(v)))
+            {
+                _visits[Key(v)] = (1, ++_progress);
+                Volumes++;
+            }
+    }
+
+    /// <summary>An overlay that lets every door pass: a route through doors that are locked now tells a locked door from no route.</summary>
+    private sealed class DoorBlind : INavOverlay
+    {
+        public bool MayCross(int connection, Fighter? who) => true;
+
+        public bool SoundPasses(int connection, AiSoundType type, out float factor)
+        {
+            factor = 1;
+            return true;
+        }
+
+        public CellBlocked? BlockedFor(int room, Fighter? who) => null;
+        public int Version => 0;
+    }
+
     /// <summary>How far the report looks for the scripted AIs near her (units).</summary>
     public const float NearbyDistance = 200;
 
@@ -407,40 +723,66 @@ public sealed class ObjectiveDriver
                 Acted();
                 return true;
             }
-            // She shoots from where she stands (moving her next to it got her knocked off roofs into deadly falls).
-            var to = victim.Fighter.Position - her.Position;
-            bool shielded = victim.Fighter.Inventory.Shields > 0;
-            HarnessActions.On(world).Shot(victim.Fighter, victim.Fighter.Health + 1, to.LengthSquared() > 1e-6f ? Vector3.Normalize(to) : Vector3.UnitZ);
-            Activity = $"kill {victim.Name}";
-            if (victim.Fighter.Alive && (shielded || WornDown(victim.Fighter))) _progress++;   // a shield: she keeps shooting
-            else if (victim.Fighter.Alive)
-            {
-                // Unkillable (left at 1 health, its defeated function ran), invincible or weapon-immune: she leaves it be.
-                _spent.Add(victim.Fighter.Id);
-                if (victim.Fighter.Invincible || victim.Fighter.WeaponImmune) _unhurt.Add(victim.Name);
-            }
-            else
-            {
-                Kills++;
-                _progress++;
-            }
+            Shoot(world, her, victim);
             Acted();
             return true;
         }
+        if (Walk)
+        {
+            // Walk mode: a target with a walking route first, of any kind (a console behind a door still locked waits while a
+            // volume on the way can be walked to: what a player does, and what unlocks the door).
+            _walkableOnly = true;
+            bool walkable = Targets(world, her);
+            _walkableOnly = false;
+            if (walkable) return true;
+            // None: the nearest target of any kind in a straight line (her way there will be a gap, so the move is short).
+            (_peek, _peeked) = (true, (float.PositiveInfinity, -1));
+            Targets(world, her);
+            (_peek, _onlyKind) = (false, _peeked.Kind);
+            bool taken = _onlyKind >= 0 && Targets(world, her);
+            _onlyKind = -1;
+            return taken;
+        }
+        return Targets(world, her);
+    }
+
+    // Walk mode's first pass: only targets with a walking route are picked. Its second: the kinds are only looked at (_peek: the
+    // nearest of each, in a straight line, into _peeked), then only the nearest's kind is picked (_onlyKind). _kind: the kind
+    // Targets looks at now (0 the LSI, 1 a console, 2 a volume).
+    private bool _walkableOnly, _peek;
+    private int _kind, _onlyKind = -1;
+    private (float Distance, int Kind) _peeked;
+
+    /// <summary>The LSI, a console or a volume, if there is one to go to (true: she goes).</summary>
+    private bool Targets(LevelWorld world, Fighter her)
+    {
         var hands = HarnessActions.On(world);
+        _kind = 0;
         if (Pick(world, her, world.Combat.Items.Where(i => i is { Gone: false, PowerUp: PowerUpKind.Lsi } && !_triedItems.Contains(i.Id)),
                 i => i.Position, i => $"item {i}") is { } item)
         {
             // The LSI (the one item the story asks for): she stands on it and presses the pickup key.
             _triedItems.Add(item.Id);
             Activity = $"pick up {item}";
-            hands.Teleport(her, item.Position + Vector3.UnitY);
-            hands.Moved(her);
-            (_pending, _item, _pendingTicks) = (Pending.Item, item.Id, 0);
+            int id = item.Id;
+            void Teleport()
+            {
+                hands.Teleport(her, item.Position + Vector3.UnitY);
+                hands.Moved(her);
+            }
+            void Then() => (_pending, _item, _pendingTicks) = (Pending.Item, id, 0);
+            if (Walk)
+                BeginWalk(world, her, new WalkPlan($"item {item}", item.Position, () => Near(her, item.Position, Pickups.Radius / 2), () => item.Gone, Teleport, Then));
+            else
+            {
+                Teleport();
+                Then();
+            }
             Acted();
             return true;
         }
         var consoles = world.Consoles.All;
+        _kind = 1;
         if (PickIndex(world, her, Enumerable.Range(0, consoles.Count).Where(i => consoles[i] is { Ready: true, IsAlarm: false } c && _consoleTries.GetValueOrDefault(i) < ConsoleTries && !Deferred(c)),
                 i => consoles[i].Console.Marker, i => $"console {consoles[i].Id}")
             is { } index)
@@ -449,10 +791,24 @@ public sealed class ObjectiveDriver
             _consoleTries[index] = _consoleTries.GetValueOrDefault(index) + 1;
             Activity = $"console {console.Id}";
             float facing = console.Console.MarkerFacing;
-            hands.Teleport(her, console.Console.Marker - new Vector3(MathF.Sin(facing), 0, MathF.Cos(facing)) * Playthrough.ConsoleDistance);
-            hands.Face(her, facing);
-            hands.Moved(her);
-            (_pending, _console, _pendingTicks) = (Pending.Console, index, 0);
+            var stand = console.Console.Marker - new Vector3(MathF.Sin(facing), 0, MathF.Cos(facing)) * Playthrough.ConsoleDistance;
+            // The walk goes to the floor under that spot (the marker is at hand height).
+            var standFloor = world.Combat.Level.FindFloor(stand, 2, 40) is { } y ? stand with { Y = y } : stand;
+            void Teleport()
+            {
+                hands.Teleport(her, stand);
+                hands.Face(her, facing);
+                hands.Moved(her);
+            }
+            void Then() => (_pending, _console, _pendingTicks, _consoleTurn) = (Pending.Console, index, 0, 0);
+            if (Walk)
+                BeginWalk(world, her, new WalkPlan($"console {console.Id}", standFloor,
+                    () => Near(her, standFloor, 3) || world.Consoles.Usable(her) == console, () => console.Used || !console.Ready, Teleport, Then));
+            else
+            {
+                Teleport();
+                Then();
+            }
             Acted();
             return true;
         }
@@ -461,6 +817,7 @@ public sealed class ObjectiveDriver
         // since (a check that may pass now), at most MaxVisits times.
         var fresh = volumes.All.Where(v => Enterable(world, volumes, v, her) && !Deferred(v)).ToList();
         var again = fresh.Count > 0 || _idle < RevisitAfter ? fresh : volumes.All.Where(v => Revisitable(world, volumes, v, her)).ToList();
+        _kind = 2;
         if (Pick(world, her, again, Floor, v => $"volume {v.Name}") is { } volume)
         {
             var visits = _visits.GetValueOrDefault(Key(volume));
@@ -476,13 +833,58 @@ public sealed class ObjectiveDriver
             _visited.Add(Key(volume));
             Activity = $"volume {volume.Name}";
             (_before, _leaving) = (her.Position, false);
-            hands.Teleport(her, landing);
-            hands.Moved(her);
-            (_pending, _volume, _pendingTicks) = (Pending.Volume, IndexOf(volumes.All, volume), 0);
+            int at = IndexOf(volumes.All, volume);
+            void Teleport()
+            {
+                hands.Teleport(her, landing);
+                hands.Moved(her);
+            }
+            void Then() => (_pending, _volume, _pendingTicks) = (Pending.Volume, at, 0);
+            if (Walk)
+                BeginWalk(world, her, new WalkPlan($"volume {volume.Name}", landing, () => volumes.VolumesOf(her).Contains(volume), () => !volume.Enabled,
+                    Teleport, () =>
+                    {
+                        if (_trail.Count > 0) _before = _trail.Peek();   // where she was just before she walked in (an exit function walks back there)
+                        Then();
+                    })
+                {
+                    Note = () =>
+                    {
+                        var ys = new[] { 0f, 1f }.SelectMany(x => new[] { 0f, 1f }.SelectMany(y => new[] { 0f, 1f }.Select(z => Vector3.Transform(new Vector3(x, y, z), volume.BoxToWorld).Y))).ToList();
+                        return string.Create(CultureInfo.InvariantCulture,
+                            $"; the volume spans y {ys.Min():0}..{ys.Max():0}, her body {her.Position.Y + her.Controller.Shape.Bottom:0}..{her.Position.Y + her.Controller.Shape.Top:0}");
+                    },
+                });
+            else
+            {
+                Teleport();
+                Then();
+            }
             Acted();
             return true;
         }
         return false;
+    }
+
+    /// <summary>She shoots <paramref name="victim"/> from where she stands (moving her next to it got her knocked off roofs into deadly falls).</summary>
+    private void Shoot(LevelWorld world, Fighter her, ScriptCharacter victim)
+    {
+        var to = victim.Fighter.Position - her.Position;
+        bool shielded = victim.Fighter.Inventory.Shields > 0;
+        HarnessActions.On(world).Shot(victim.Fighter, victim.Fighter.Health + 1, to.LengthSquared() > 1e-6f ? Vector3.Normalize(to) : Vector3.UnitZ);
+        Activity = $"kill {victim.Name}";
+        if (victim.Fighter.Alive && (shielded || WornDown(victim.Fighter))) _progress++;   // a shield: she keeps shooting
+        else if (victim.Fighter.Alive)
+        {
+            // Unkillable (left at 1 health, its defeated function ran), invincible or weapon-immune: she leaves it be.
+            _spent.Add(victim.Fighter.Id);
+            if (victim.Fighter.Invincible || victim.Fighter.WeaponImmune) _unhurt.Add(victim.Name);
+        }
+        else
+        {
+            Kills++;
+            _progress++;
+        }
     }
 
     /// <summary>A sweep leaves what ends the level for last (after <see cref="RevisitAfter"/> ticks with nothing else to do): every other fight first.</summary>
@@ -527,11 +929,38 @@ public sealed class ObjectiveDriver
                     _pending = Pending.None;
                     return idle;
                 }
-                if (_pendingTicks > ConsoleTicks)
+                if (Walk ? _pendingTicks > 2 * ConsoleTicks && !world.Consoles.Using(her) : _pendingTicks > ConsoleTicks)
                 {
                     if (_consoleTries[_console] >= ConsoleTries) _details.Add($"console {console.Id} could not be used from in front of it");
+                    if (Walk && TraceWalks)
+                    {
+                        var m = console.Console.Marker;
+                        float f = console.Console.MarkerFacing;
+                        var d = her.Position - m;
+                        _walkLines.Add(string.Create(CultureInfo.InvariantCulture,
+                            $"walk console {world.Data.Number} tick={world.Tick} console {console.Id} not used: at={P(her.Position)} marker={P(m)} behind={-(d.X * MathF.Sin(f) + d.Z * MathF.Cos(f)):0.0} side={d.X * MathF.Cos(f) - d.Z * MathF.Sin(f):0.0} dy={d.Y:0.0} facing off={Consoles.Wrap(her.Facing - f) * 180 / MathF.PI:0} {her.Controller.Animation.Type} floor={her.Controller.OnFloor} ready={console.Ready}"));
+                    }
                     _pending = Pending.None;
                     return idle;
+                }
+                if (Walk && !world.Consoles.Using(her) && world.Consoles.Usable(her) != console)
+                {
+                    // Not in reach yet (she walked to the spot in front of it): she walks to the spot ConsoleApproach units behind its
+                    // marker on its line, then turns the way it faces (the camera, as the mouse turns her); a turn that does not
+                    // take within ConsoleTurnTicks is done by the harness (as the plain drive faces her), so the console is still used.
+                    var m = console.Console.Marker;
+                    float f = console.Console.MarkerFacing;
+                    var ahead = new Vector2(MathF.Sin(f), MathF.Cos(f));
+                    var spot = new Vector2(m.X, m.Z) - ahead * ConsoleApproach;
+                    var to = spot - new Vector2(her.Position.X, her.Position.Z);
+                    if (to.Length() > 1.5f && _consoleTurn == 0)
+                        return idle with { Forward = 1, Walk = true, CameraYaw = HarnessWalker.YawOf(to) };
+                    if (++_consoleTurn == ConsoleTurnTicks)
+                    {
+                        HarnessActions.On(world).Face(her, f);
+                        ConsoleTurns++;
+                    }
+                    return idle with { CameraYaw = HarnessWalker.YawOf(ahead), FaceCamera = true, MouseTurn = true };
                 }
                 return her.Controller.OnFloor && !world.Consoles.Using(her) && _pendingTicks % 4 < 2 ? idle with { Use = true } : idle;
             default:
@@ -552,8 +981,20 @@ public sealed class ObjectiveDriver
                         _leaving = true;
                         _pendingTicks = 0;
                         var hands = HarnessActions.On(world);
-                        hands.Teleport(her, _before);
-                        hands.Moved(her);
+                        var back = _before;
+                        void Teleport()
+                        {
+                            hands.Teleport(her, back);
+                            hands.Moved(her);
+                        }
+                        if (Walk)
+                        {
+                            // She walks out to where she came from (its exit function fires as she leaves).
+                            _pending = Pending.None;
+                            BeginWalk(world, her, new WalkPlan($"out of volume {volume.Name}", back, () => !volumes.VolumesOf(her).Contains(volume), () => false,
+                                Teleport, () => (_pending, _pendingTicks) = (Pending.Volume, 0)));
+                        }
+                        else Teleport();
                         return idle;
                     }
                     _pending = Pending.None;
@@ -655,12 +1096,21 @@ public sealed class ObjectiveDriver
     /// <summary>As <see cref="Pick{T}"/>, over indices (in the order the targets were: that order breaks ties).</summary>
     private int? PickIndex(LevelWorld world, Fighter her, IEnumerable<int> targets, Func<int, Vector3> at, Func<int, string> name)
     {
+        if (_onlyKind >= 0 && _kind != _onlyKind) return null;
         var near = targets.Select((t, i) => (t, i, d: Vector3.DistanceSquared(at(t), her.Position)))
             .OrderBy(x => x.d).ThenBy(x => x.i).Take(RouteCandidates).ToList();
         if (near.Count == 0) return null;
-        var routed = near.Select(x => (x.t, route: world.Nav.PathDistance(her.Position, at(x.t), RouteLimit, her)))
+        if (_peek)
+        {
+            if (near[0].d < _peeked.Distance) _peeked = (near[0].d, _kind);
+            return null;
+        }
+        // Walk mode: off the grid, routes are asked from the spot on it she would run to first.
+        var from = Walk ? HarnessWalker.OnGrid(world, her.Position) ?? her.Position : her.Position;
+        var routed = near.Select(x => (x.t, route: world.Nav.PathDistance(from, at(x.t), RouteLimit, her)))
             .Where(x => x.route is not null).OrderBy(x => x.route).Select(x => (int?)x.t).FirstOrDefault();
         if (routed is { } chosen) return chosen;
+        if (_walkableOnly) return null;
         _noRoute.Add(name(near[0].t));
         return near[0].t;
     }
@@ -939,7 +1389,11 @@ public sealed class ObjectiveDriver
         return null;
     }
 
-    /// <summary>The harness's start save point: <c>first</c> is the level's start (0), <c>last</c> the highest <c>save_game</c>.</summary>
+    /// <summary>
+    /// The harness's start save point: <c>first</c> is the level's start (0), <c>last</c> the highest <c>save_game</c>, a number
+    /// that save point (level 1's 1 is the warehouse after the training, a start the level's scripts build in).
+    /// </summary>
     public static int StartSavePoint(LevelData data, string which) =>
-        which == "last" && data.Scripts is { } scripts ? ScriptGraph.Of(scripts.Files).LastSavePoint : 0;
+        which == "last" && data.Scripts is { } scripts ? ScriptGraph.Of(scripts.Files).LastSavePoint
+        : int.TryParse(which, NumberStyles.None, CultureInfo.InvariantCulture, out int point) ? point : 0;
 }

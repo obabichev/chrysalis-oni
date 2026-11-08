@@ -74,7 +74,8 @@ not using a console), she takes the first action that applies:
 "Nearest" prefers a target with a walking route (the AI navigation with its door rules) among the eight nearest in a
 straight line. **Deadly** functions are never set off: those that lead to `lose`, and those that set the health of the
 character that set them off, or of the player, to 0 (pits, vats, deadly falls; `ScriptGraph.KillsCaller`). She cannot
-be hurt: the harness's one cheat, as it tests the level's chain, not her survival. Moving her stands in for walking.
+be hurt: the harness's one cheat, as it tests the level's chain, not her survival. Moving her stands in for walking; the walk
+check (§5) walks instead.
 
 The run **stalls** when nothing is left to do for 7,200 ticks (a countdown counts as something going on), when the
 scripts keep her from playing for 18,000 ticks in a row, when the level is lost, or after 108,000 ticks.
@@ -297,3 +298,156 @@ The user chose on 2026-11-04: 1 modern, 2 modern, 3 leave it.
 
 Whether the stands that kill in 2–8 s are fair in play: level 18's and 19's turret spots, level 6's tanker and level 14's w5 gunman. How
 a fight feels with her moving. The levels the sweep barely fights (13, 19, 8's later waves), with the boss fights looked at separately.
+
+## 5. The walk check [H]
+
+Demo item D8 (2026-11-08). `levels-check` moves her to each target, so it proves the scripts, not that a player can get
+there. The walk check runs the same harness with her walking: every target the drive picks is reached with the player's own
+controls, and what she cannot walk to is a **gap**, with where and why. It also checks every level's start.
+
+### 5.1 Running it
+
+`scripts/walk-levels-check.sh` runs `--level=N --drive=first --walk` for levels 1, 2, 3, 4, 6, 8, 9, 10, 11, 12, 13, 14, 18
+and 19 of both sets, plus level 1 from save point 1 (`--drive=1`: the warehouse after the training, a start level 1's scripts
+build in; the training's lessons wait for moves the harness does not make). Always headless; about 40 minutes with
+`WALK_LEVELS_JOBS=6`. `WALK_LEVELS_LEVELS`, `WALK_LEVELS_SETS`, `WALK_LEVELS_STARTS` (`first last`), `WALK_LEVELS_EXTRA`
+(`LEVEL:POINT` runs, default `1:1`) narrow or widen it; `WALK_LEVELS_OUT=DIR` keeps the logs; `WALK_LEVELS_TRACE=1` adds
+trace lines (`--walk-trace`). Lines per run:
+
+```
+walk level N SET start=K: walked=W recovered=R gaps=G kinds=door:a,noroute:b,… turned=T
+walk start N SET entry=new|win: ok=yes|no tick=T placement=NAME@x,y,z/facing at=x,y,z/facing moved=D floor=… fits=…
+      deadly=… grid=yes|near D|no camera=clear|blocked arm=A/D (…) travel=U
+walk gap N SET tick=T kind=noroute|stuck|door|fell|unreachable target=… from=… at=… goal=… detail=…
+```
+
+and the `levels level` line as in §1.1. **Pass**: each run ends and loads the next level where `levels-check` expects it to
+(`scripts/levels/expected.txt`; a save point start must end), every start checked is ok (a `last` run's own start is the
+harness's made-up continue, so only its next level's counts), no script error or exception. Gaps do not fail the check:
+they are its findings (§5.5); `WALK_LEVELS_MAX_GAPS=N` fails a run with more. With the trace, `walk trace` lines (every 30
+ticks of a walk, and wherever she leaves the floor), `walk fn` (each script function entered), `walk map` (at a gap: the floor
+heights around her and what rays at knee and chest height meet) and `walk console` (a console she did not get to use) follow.
+
+### 5.2 How she walks
+
+The drive's choices are §1.2's with one change: a target with a walking route comes first, of any kind (a console behind a
+door the scripts have not opened yet waits while a volume on the way can be walked to, which is what a player does and what
+opens the door); with none, the nearest target of any kind in a straight line (her move there is a gap, so a short one).
+Enemies still die to one shot of hers (fights-check measures fights), and she cannot be knocked over either
+(`unstoppable`: a knockdown off a catwalk is a fight's outcome, not the route's).
+
+`HarnessWalker` gives her input for one target: the move keys relative to a camera turned along her way (at most 0.15 rad a
+tick, as a mouse turns; she walks while the way is more than 0.6 rad off it), the walk key, jump, and the use key. It steers
+along the AI navigation's route (`NavMover`, with its door rules: it waits at a closed door; it does not open Manual doors for
+her, she presses the use key, also at a Manual door the route does not know). Where a drop deeper than her safe fall (45)
+lies ahead, she walks and stops at it, also along her own motion. When she stops coming nearer (240 ticks, along the route
+or in a straight line) she tries, in turn: a step back, a jump toward her next waypoint (neither over an edge), a new route,
+a way over the level's geometry (below), and a straight run (stopping at edges, jumping when a wall stops her). Off the grid
+she first runs to the nearest spot on it within 64 units. Arrival: inside the volume; within 4 units of the LSI (then the
+pickup key); in front of the console, then she walks to 2 units behind its marker and turns the way it faces (the camera);
+if her turn does not take within 40 ticks the harness turns her (`turned=T`: a mouse turn the walker does not manage).
+
+**The way over the geometry** (`GeoRoute`): an A* over floor spots 8 units apart, asking the collision world what her body
+can do between two: walk (up a step, down at most 45), or a standing jump up at most 16 units (room for her at the top and
+across). It leaves out spots at an edge and spots whose drop meets a volume that kills. It does not crouch (vents), run-jump
+across gaps or climb: what it misses may still be a way for a player. It is tried once per walk, when the navigation has no
+route, her route's end is not inside the target, or she is stuck on the route.
+
+**A gap**: she did not get there within 900 ticks plus 2.5 per unit of route, or ran out of recoveries, or fell. The kind:
+
+| Kind | Means | Usually |
+|---|---|---|
+| `noroute` | no navigation route and no way over the geometry | a jump, drop or climb the walker does not make; or the scripts take her there (a cutscene) |
+| `door` | the only route crosses a door she may not pass now (listed: id, locked or jammed), or she waited at a shut door | a target the drive picked before the scripts open the door; or a door that does not open |
+| `stuck` | she walked a route and stopped coming nearer | geometry the navigation thinks passable (a lip, a railing, glass), or a jump |
+| `fell` | a landing from higher than her lethal fall (135), into a volume that kills, or 3 s in the air | the route's cells at an edge (§4.4) |
+| `unreachable` | she got to the spot and the target did not take | a volume above head height, a console she could not use |
+
+Then she is moved there as `levels-check` moves her, so the rest of the level is still played; a walk that starts in the air
+(she was moved onto a floor that is not there) first lets her land, and that fall is not counted.
+
+### 5.3 The start check
+
+Where a level starts her: the player placement (`LevelWorld.SpawnPlayer`: the level's `IsPlayer` character placement, its
+position and facing; RogueKonoko's team in 11, 13 and 14), then whatever the opening's scripts and cutscenes do (films and
+`chr_teleport` move her: `moved` is the distance from the placement). Once she has control (no cutscene, input on, no modal,
+not driven) she stands 30 ticks and the check is taken: `floor` (on the floor, one within 2 units under her feet), `fits` (her
+body, 0.1 smaller, overlaps no geometry), `deadly` (no volume that kills around her), `grid` (on the navigation grid, or how
+near), `camera` (the host's probe: the arm's length against the wanted distance, and whether the segments from her chest to
+the orbit point and from there to the camera cross shot geometry), and `travel`, how far she then walked from it (until the
+harness first moved her). It is taken for the level's own start (a new game, `entry=new`) and for the next level as the win
+loads it (`entry=win`; its cutscenes skipped until she has control).
+
+### 5.4 Results by level
+
+Measured 2026-11-08, both sets, headless, Normal, `--drive=first --walk` (level 1 also from save point 1). *Start*: the
+level's own start (a new game) and the next level's as the win loads it; *walked*: targets reached on foot; *gaps* with
+their kinds; *ends*: the level called `win` and the next level loaded. Vanilla and AE agree except where noted (AE 12 and
+14 are the bundled mods).
+
+| # | Start new / from win | Walked | Gaps (kinds) | Ends, next |
+|---|---|---|---|---|
+| 1 | ok / ok (from 1's warehouse run) | 70 (training) + 29 (warehouse) | 20 (16 door, 3 noroute, 1 stuck) + 2 (1 noroute, 1 stuck) | training: no (the timer lesson ran out: lessons wait for moves, §2); warehouse: yes, 2 |
+| 2 | ok / ok | 37 | 4 (3 door, 1 noroute) | yes, 3 |
+| 3 | ok / ok | 19 | 2 (door) | yes, 4 |
+| 4 | ok / ok | 40 | 2 (stuck) | yes, 6 |
+| 6 | ok / ok | 34 | 5 (3 door, 1 noroute, 1 stuck) | yes, 8 |
+| 8 | ok / ok | 27 | 4 (2 noroute, 2 stuck) | yes, 9 |
+| 9 | ok / ok | 25 | 6 (noroute) | yes, 10 |
+| 10 | ok / ok | 38 | 10 (4 door, 6 noroute) | yes, 11 |
+| 11 | ok / ok | 22 | 3 (2 noroute, 1 unreachable) | **no**: the end volume was turned off (§5.5) |
+| 12 | ok / ok | 30 (AE 14) | 17 noroute and 1 stuck (AE 22: 17 noroute, 3 stuck, 1 door, 1 fell) | yes, 13 |
+| 13 | ok / ok | 15 | 4 (2 door, 2 stuck) | yes, 14 |
+| 14 | ok, AE: camera / ok, AE: camera | 34 (AE 24) | 1 stuck (AE 1 door) | yes, 18 |
+| 18 | ok / ok | 39 | 0 | yes, 19 |
+| 19 | ok / ok | 19 | 8 (6 stuck, 1 door, 1 noroute) | yes, menu |
+
+Every start is on a floor, fits, is clear of deadly volumes and has room to move; the camera is clear everywhere except AE
+14 (a pipe between the orbit point and the camera, §5.5). 26 of the 30 runs end and load the next level: every first run
+`levels-check` ends, and level 1 from the warehouse, except level 11 in both sets (§5.5); level 1's training does not end
+(expected: §2).
+
+### 5.5 What the gaps are
+
+88 gaps in vanilla (AE: the same but 12 and 14), each looked at through its line and trace (`walk map`, `walk fn`, the level's scripts [B]). None is
+a place where a player is stuck for good in a level that otherwise ends; all runs that end in `levels-check` end walking
+except level 11 below.
+
+- **Door (31, 16 of them in level 1's training).** Every one names a door locked or jammed at that moment by the scripts
+  (`door_unlock`, a console's UnlockDoor event, a save point's function), and the level went on to end: the drive picked a
+  target before the script that opens the way. No door that may open stayed shut. Level 2's glass double door 27 (on no
+  navigation connection, so the route runs into it) is locked until `save_point_4`; she presses the use key at it.
+- **No route (39).** (a) *Elevators are cutscenes* in levels 8, 9, 10, 12 and 19 (`chr_envanim` rides [B]): a target
+  on another floor picked before the ride has no way on foot, and the geometry search confirms it: it searched every spot she
+  can reach from there (31 to 5,537) without finding one. (b) *Level 12's roofs* are joined by running jumps the walker does
+  not make (16 of its 17 gaps, every search exhaustive). (c) Volumes above head height or under a walkway (level 1's
+  `volume_02` at 79–100 over the floor, level 11's `trigger_volume_02` below the catwalk), reached by the story another way.
+- **Stuck (17).** The navigation's cells pass where the collision has a wall, a step or glass (level 19's courtyard and
+  the CMU wall near −940,45,380; level 13's `thewall`, a scripted barrier; level 4's payphone bank, whose volume is on top of
+  it; level 8's ledges by the stacked doors 8 and 9, below). A player steers round these; they matter for AIs on those routes.
+- **Fell (AE 12 only)** and **unreachable (level 11's volume 02)**: a roof edge, and a volume below her.
+
+**Level 11 does not end walking, in both sets.** `window_ninja` (the window cutscene) turns `Cut_outro` off at its start and
+again about 340 ticks after its `end_cutscene`; `check_outro` (volume `tv_check_outro`, by volume 07 where the ninja jumps)
+turns `Cut_outro` on once volume 24 is empty and turns its own volume off. Reached within those 340 ticks, the end volume is
+turned on and then off for good [B]. The walker got there that fast only because it was moved (a gap), but the race is in
+the data (the original's too): a quick player could hit it. Not changed; for a person to try (§5.6). A modern fix would be
+for `check_outro` to look again later: a change to the level's scripts, which we leave as the data has them.
+
+**Level 8's stacked doors.** Doors are linked to connections within half the connection's width in 3-D, as the original
+does [L]; door 9 (y 120) is the first within reach of a wide connection on the floor below, where door 8 (y 60) stands. An AI
+there waits for the door upstairs until its wait times out. The walker ignores a linked door on another floor
+(`NavMover.IgnoresOtherFloorDoors`); AIs keep the rule. A candidate for the AI's own check.
+
+### 5.6 For a person to walk
+
+Only what automation could not settle (the screenshot command for later, windowed: `ONI_DATA=… godot-mono --path game --
+--level=N --play --spawn=x,y,z,facing --input=wait:1s --screenshot=FILE --settings=FILE --save-root=DIR`).
+
+1. **Level 11, after the window ninja**: run on at once to the area where the ninja jumps (volume 07, about 288,76,−725)
+   within about 6 s of the cutscene's end, then finish the level: does the outro still come?
+2. **Level 12, the roof jumps**: from the start roof (−1106,−12,−165) on, every roof-to-roof running jump: can each be made?
+3. **Level 19, the compound**: from the start to console 1 (−657,45,−100) past the wall near −940,45,380; the courtyard steps
+   from −260,44,280 to −100,45,390; the low passage near −200,−69,−1365 up to −180,16,−1545.
+4. **Level 1, the warehouse crates**: up onto the crates to −340,79,−743 (`volume_02`) and to the middle stacks near 9,67,−5.
+5. **AE level 14, the first view**: the camera starts with a pipe (`NLC_METTUBE_PAN`) between it and her; is the view clear?

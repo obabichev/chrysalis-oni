@@ -46,7 +46,10 @@ public class ObjectiveDriverTests
     /// after 30 ticks. Volume <c>pit</c> (x 100…120) kills whoever enters; volume <c>exit</c> (x −100…−80) is disabled and
     /// would win, but nothing enables it.
     /// </summary>
-    internal static LevelWorld World(string extra = "", params CharacterPlacement[] others)
+    internal static LevelWorld World(string extra = "", params CharacterPlacement[] others) => World(extra, null, others);
+
+    /// <summary>As <see cref="World(string, CharacterPlacement[])"/>, on <paramref name="collision"/> (null: the flat floor).</summary>
+    internal static LevelWorld World(string extra, BoxCollisionWorld? collision, params CharacterPlacement[] others)
     {
         var hall = Volume(1, "hall", entry: "hall_in", inside: "", exit: "");
         var pit = Volume(2, "pit", corner: new Vector3(100, 0, 30), entry: "fall", inside: "", exit: "");
@@ -63,15 +66,15 @@ public class ObjectiveDriverTests
             "func void console_used(string who)\n{\nsleep 30\nwin\n}\n" + extra,
         }, placements: new[] { LevelWorlds.Player() }.Concat(others).ToArray(), objects: objects, sounds: ConsoleTests.Sounds(),
             gameSounds: ConsoleTests.GameSounds(), text: TextStateTests.Text(), setups: setups);
-        var world = LevelWorlds.World(data);
+        var world = LevelWorlds.World(data, collision: collision);
         world.Start();
         return world;
     }
 
     /// <summary>Runs the drive as Play does (its input, then a step) until it is done or has won, at most <paramref name="limit"/> ticks.</summary>
-    private static Playthrough Drive(LevelWorld world, int limit = 20000)
+    internal static Playthrough Drive(LevelWorld world, int limit = 20000, string step = "drive within 15000")
     {
-        var run = Playthrough.Parse("drive within 15000");
+        var run = Playthrough.Parse(step);
         for (int i = 0; i < limit && !run.Finished && world.Outcome == LevelOutcome.Playing; i++)
         {
             var input = run.Next(world, 0);

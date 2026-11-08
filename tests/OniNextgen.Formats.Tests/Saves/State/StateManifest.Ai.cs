@@ -21,6 +21,7 @@ internal static partial class StateManifest
         Ignore("a debug note for the fight sweep's triage: only the sweep reads it, the simulation asks ContainsKey before adding a note", "ScriptedBrains._pathErrorWhy");
         Ignore("wiring the constructors make", "ScriptedBrains._world", "ScriptedBrain._world", "AiSystem._world", "NavSystem._world", "NavMover._world", "NavMover._self", "NavMover._ground",
             "GunAi.World", "MeleeAi.Ground", "MeleeAi.Tokens", "PathFollower._flags");
+        Ignore("set where the mover is made (init only): AIs' movers open Manual doors and wait at any linked door, the walk harness's player's do neither", "NavMover.OpensManualDoors", "NavMover.IgnoresOtherFloorDoors");
         Ignore("the constructor derives it from the class's moves, which do not change", "ScriptedBrain._panicAnimations");
         Ignore("the constructor makes it from the placement and the class; the same in any world of this level", "AiBrain.Profile", "AiBrain.Callouts", "AiBrain._timers", "AiKnowledge._timers",
             "AiKnowledge._omniscient", "AiAlert._minimum", "AiAlert._timers", "MeleeAi.Kit", "MeleeAi.Settings", "GunAi.Settings", "SparringBrain.Settings", "FireDodge.ai");
