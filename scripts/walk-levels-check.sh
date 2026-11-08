@@ -10,7 +10,8 @@
 # (one per gap) and the levels line ("levels level N SET start=K: end=yes|no … next=M").
 # Pass: every run ends and loads the next level as scripts/levels/expected.txt says for levels-check (walking may take
 # a different way, but the level must still end), every start checked is ok (for a last run only the next level's: its own
-# is the harness's made-up continue), no script error, no exception. Gaps do not
+# is the harness's made-up continue), no script error, no exception; the findings in scripts/walk-levels/known.txt (a run
+# that does not end walking, a blocked camera at a start) pass as known. Gaps do not
 # fail the check (they are the findings: docs/formats/level-completion.md §5.4 lists them); WALK_LEVELS_MAX_GAPS=N fails a
 # run with more than N gaps. WALK_LEVELS_LEVELS="3 8", WALK_LEVELS_STARTS="first last" (default first), WALK_LEVELS_EXTRA
 # (default "1:1": level 1 from save point 1, the warehouse after the training; "" for none),
@@ -49,6 +50,7 @@ fi
 : "${ONI_DATA_AE:?set ONI_DATA_AE}"
 : "${ONI_DATA_VANILLA:?set ONI_DATA_VANILLA}"
 expected="$root/scripts/levels/expected.txt"
+known="$root/scripts/walk-levels/known.txt"
 levels="${WALK_LEVELS_LEVELS:-1 2 3 4 6 8 9 10 11 12 13 14 18 19}"
 starts="${WALK_LEVELS_STARTS:-first}"
 sets="${WALK_LEVELS_SETS:-VANILLA AE}"
@@ -110,12 +112,19 @@ while read -r set n start; do
   case "$want/$got" in
     end/end|stall/stall|stall/end|any/*) ;;
     end/stall)
-      echo "[$set] level $n $start FAILED: the walk did not end the level (levels-check ends it)"
-      status=1 ;;
+      if grep -qE "^$lower $n $start stall( |$)" "$known"; then
+        echo "[$set] level $n $start: does not end walking (known, scripts/walk-levels/known.txt)"
+      else
+        echo "[$set] level $n $start FAILED: the walk did not end the level (levels-check ends it)"
+        status=1
+      fi ;;
     *)
       echo "[$set] level $n $start FAILED: no expectation in scripts/levels/expected.txt (got $got)"
       status=1 ;;
   esac
+  if [ "$got" = end ] && grep -qE "^$lower $n $start stall( |$)" "$known"; then
+    echo "[$set] level $n $start: now ends walking, update scripts/walk-levels/known.txt"
+  fi
   script_errors="$(echo "$line" | sed -E 's/.* errors=([0-9]+) .*/\1/')"
   next_errors="$(echo "$line" | sed -E 's/.* nexterrors=([0-9]+) .*/\1/')"
   if [ "$script_errors" != "0" ] || [ "$next_errors" != "0" ]; then
@@ -130,9 +139,18 @@ while read -r set n start; do
     bad_starts="$(grep -E '^walk start ' "$log" | grep -c ' ok=no ' || true)"
   fi
   if [ "$bad_starts" != "0" ]; then
-    echo "[$set] level $n $start FAILED: $bad_starts start(s) not ok"
-    starts_bad=$((starts_bad + bad_starts))
-    status=1
+    # Starts whose only fault is a blocked camera probe pass when the run is listed as a known camera finding.
+    other="$(grep -E '^walk start ' "$log" | grep ' ok=no ' | grep -vc ' camera=blocked ' || true)"
+    if [ "$other" = "0" ] && grep -qE "^$lower $n $start camera( |$)" "$known"; then
+      echo "[$set] level $n $start: blocked camera at a start (known, scripts/walk-levels/known.txt)"
+    else
+      echo "[$set] level $n $start FAILED: $bad_starts start(s) not ok"
+      starts_bad=$((starts_bad + bad_starts))
+      status=1
+    fi
+  fi
+  if [ "$bad_starts" = "0" ] && grep -qE "^$lower $n $start camera( |$)" "$known"; then
+    echo "[$set] level $n $start: camera now clear at its starts, update scripts/walk-levels/known.txt"
   fi
   gaps="$(echo "$walk" | sed -E 's/.* gaps=([0-9]+) .*/\1/')"
   gaps_total=$((gaps_total + gaps))

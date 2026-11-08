@@ -323,7 +323,9 @@ walk gap N SET tick=T kind=noroute|stuck|door|fell|unreachable target=… from=�
 
 and the `levels level` line as in §1.1. **Pass**: each run ends and loads the next level where `levels-check` expects it to
 (`scripts/levels/expected.txt`; a save point start must end), every start checked is ok (a `last` run's own start is the
-harness's made-up continue, so only its next level's counts), no script error or exception. Gaps do not fail the check:
+harness's made-up continue, so only its next level's counts), no script error or exception. The findings listed in
+`scripts/walk-levels/known.txt` (level 11 not ending walking, AE 14's camera at its start: §5.5) pass as known, and one that
+goes away is reported so the file can shrink. Gaps do not fail the check:
 they are its findings (§5.5); `WALK_LEVELS_MAX_GAPS=N` fails a run with more. With the trace, `walk trace` lines (every 30
 ticks of a walk, and wherever she leaves the floor), `walk fn` (each script function entered), `walk map` (at a gap: the floor
 heights around her and what rays at knee and chest height meet) and `walk console` (a console she did not get to use) follow.

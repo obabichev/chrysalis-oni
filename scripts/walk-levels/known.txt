@@ -1,0 +1,7 @@
+# Known findings of scripts/walk-levels-check.sh (docs/formats/level-completion.md §5.5), one per line: "set level start what".
+# "stall": the run is expected to end (levels-check ends it) but does not when she walks. "camera": a start's camera probe is
+# blocked (the next level's start for a run that ends). A known finding passes; one that goes away is reported.
+vanilla 11 first stall     # window_ninja turns Cut_outro off after check_outro turned it on (a race in the data)
+ae 11 first stall          # the same
+ae 14 first camera         # a pipe (NLC_METTUBE_PAN) between the orbit point and the camera at the start
+ae 13 first camera         # the same start, as level 13's win enters level 14
