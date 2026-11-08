@@ -813,6 +813,7 @@ public partial class Main : Node3D
         }
         _nextCarry = null;
         _play.WarmCapture();   // behind the loading screen (spec §8.8)
+        _play.WarmClasses();
         // She comes back out of the black, with no frames of the level without her.
         if (_blackAtStart) _play.HoldBlack();
         _blackAtStart = false;

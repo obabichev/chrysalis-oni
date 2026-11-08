@@ -15,7 +15,8 @@
 # Pass: exit 0. FIGHTS_HEADLESS=1 runs headless; otherwise windowed (no FPS judgement). FIGHTS_LEVELS="3 8",
 # FIGHTS_SETS="VANILLA" narrow the runs; FIGHTS_JOBS (default 4) runs that many at once; FIGHTS_OUT=DIR keeps every log.
 # FIGHTS_STAND=0 skips the second pass. FIGHTS_SAVE_EVERY=N captures and restores the world in place every N ticks
-# (--save-every; mid-level saves spec §8.6). A run that Godot aborts (exit 134) is retried once, and says so. Works with macOS's bash 3.2.
+# (--save-every; mid-level saves spec §8.6). FIGHTS_DIFFICULTY=easy|normal|hard plays every run at that difficulty
+# (--difficulty; default Normal; the expectations are Normal's). A run that Godot aborts (exit 134) is retried once, and says so. Works with macOS's bash 3.2.
 set -euo pipefail
 GODOT="${GODOT:-$(command -v godot-mono || echo /Applications/Godot_mono.app/Contents/MacOS/Godot)}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -26,6 +27,7 @@ if [ "${1:-}" = "--one" ]; then
   var="ONI_DATA_$set_name"
   folder="${!var}"
   every=(); [ -n "${FIGHTS_SAVE_EVERY:-}" ] && every=(--save-every="$FIGHTS_SAVE_EVERY")
+  [ -n "${FIGHTS_DIFFICULTY:-}" ] && every+=(--difficulty="$FIGHTS_DIFFICULTY")
   display=()
   [ "${FIGHTS_HEADLESS:-0}" = "1" ] && display=(--headless)
   stand=()

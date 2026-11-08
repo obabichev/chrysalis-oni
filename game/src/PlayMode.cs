@@ -585,6 +585,18 @@ public partial class PlayMode : Node3D
     /// Spec §8.8: one throw-away capture of the world just made, while the loading screen is still up, so the first autosave of the level does
     /// not pay for compiling the capture's code and growing the writers' buffer. Prints what it cost.
     /// </summary>
+    /// <summary>
+    /// Prepares every class the level may show (placed, legacy, and the costumes and upgrades R-Class can draw) behind the
+    /// loading screen, so a drawn class no placement names doesn't upload its textures on the frame it first appears.
+    /// </summary>
+    public void WarmClasses()
+    {
+        if (_levelWorld is null) return;
+        var clock = Stopwatch.StartNew();
+        foreach (var c in _levelWorld.Data.Classes.OrderBy(e => e.Key, StringComparer.Ordinal)) AssetsOf(c.Value.Character);
+        GD.Print($"classes: {_levelWorld.Data.Classes.Count} warmed in {clock.Elapsed.TotalMilliseconds:0.0} ms");
+    }
+
     public void WarmCapture()
     {
         if (_levelWorld is null) return;

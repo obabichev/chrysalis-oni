@@ -39,7 +39,7 @@ Layout: `characters.md` "CHAR object". What each field means at run time [L], an
 | 0x4 NotInitiallyPresent | not created at level start; only `ai2_spawn <name>` creates it | yes |
 | 0x10 CanSpawnMultiple | `ai2_spawn` may create it again while a previous copy exists or after it died | yes |
 | 0x20 Spawned | **run-time bookkeeping**, cleared for every placement when the level starts and set when the placement is created. The stored bit (112 placements) is stale editor state: ignore it | ignore |
-| 0x2 RandomCostume / 0x800 UpgradeDifficulty | pick a random class of the same variant / of the variant's harder upgrade | R-Class |
+| 0x2 RandomCostume / 0x800 UpgradeDifficulty | pick a random class of the same variant (every difficulty, looks only on Easy/Normal: ours) / on Hard, of the variant's upgrade (ai.md §1.3) | R-Class |
 | 0x40 Unkillable | damage that would kill leaves 1 health and fires the defeated script once (ours: not if nothing could end the fight, §10.4) | yes |
 | 0x8 NonCombatant, 0x100 Omniscient | AI flags | 5b |
 | 0x80 InfiniteAmmo, 0x200 HasLSI, 0x1000 NoAutoDrop | weapons.md | yes (4b) |
@@ -554,8 +554,12 @@ start outside every room.
   name matches exactly, at its stored position and facing, unless a copy was already created this level and the
   placement lacks CanSpawnMultiple (and `force` is absent): then nothing happens, no warning. A missing name logs a
   warning once. The stored Spawned bit (0x20) is ignored.
-- **R-Class:** RandomCostume and UpgradeDifficulty are ignored in 5a: the placed class is used. (5b may pick
-  variants.)
+- **R-Class (demo, Hard's upgrades):** every creation of a CHAR placement draws its class (ai.md §1.3): on Hard an
+  UpgradeDifficulty placement takes a class of its variant's upgrade; a RandomCostume placement takes a class of its
+  (possibly upgraded) variant on every difficulty (ours), whole on Hard and as looks only on Easy and Normal (the
+  placed class's health, combat and AI numbers kept); one class evenly among the level's classes of that variant
+  (level file, then level0; inferred), from the world's own seeded class stream (saved). Otherwise, and for the player and AISA
+  setups, the placed class. The melee id follows the default-melee rule of ai.md §1.
 - **R-SpawnState:** a spawned character gets health = class + extra (≥ 1) × the difficulty factor (normal: 1), the
   placed weapon with its magazine fill, spare clips/cells/hypos, shield (1 = full), cloak, LSI flag, drop counts,
   team, and the job (patrol path by PatrolId, or idle). Its spawn script starts as a new script task in the same

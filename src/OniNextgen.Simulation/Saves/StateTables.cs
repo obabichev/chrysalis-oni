@@ -212,7 +212,7 @@ public sealed class StateTables(LevelWorld world)
     private string SetupKey(FighterSetup setup)
     {
         foreach (var (key, s) in World.Data.Setups.OrderBy(e => e.Key, StringComparer.Ordinal))
-            if (ReferenceEquals(s.Moves, setup.Moves) && s.Name == setup.Name) return key;
+            if (ReferenceEquals(s.Moves, setup.Moves) && s.Name == setup.Name && ReferenceEquals(s.Ai, setup.Ai)) return key;   // a costume shares its moves and name with its class, not its AI block
         throw new SnapshotException($"the setup {setup.Name} is not in the level's data");
     }
 

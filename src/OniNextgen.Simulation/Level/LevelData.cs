@@ -25,7 +25,13 @@ public sealed class LevelData : IDisposable
     public LevelCharacterData Characters { get; init; } = LevelCharacterData.Empty;
     public IReadOnlyList<CharacterPlacement> Placements { get; init; } = Array.Empty<CharacterPlacement>();
 
-    /// <summary>The classes of the placements and of the legacy setups, by class name, loaded with their animations.</summary>
+    /// <summary>The level's classes by variant and the variants' Hard upgrades: what a placement may become (R-Class).</summary>
+    public ClassVariants Variants { get; init; } = ClassVariants.Empty;
+
+    /// <summary>
+    /// The classes of the placements and of the legacy setups, by class name, loaded with their animations; also every
+    /// class a RandomCostume or UpgradeDifficulty placement can become (R-Class, <see cref="Variants"/>) on any difficulty.
+    /// </summary>
     public IReadOnlyDictionary<string, CombatClass> Classes { get; init; } = new Dictionary<string, CombatClass>();
 
     /// <summary>
@@ -34,8 +40,26 @@ public sealed class LevelData : IDisposable
     /// </summary>
     public IReadOnlyDictionary<string, Character> CorpseClasses { get; init; } = new Dictionary<string, Character>();
 
-    /// <summary>What the world spawns for each class name (<see cref="FighterSetup.From(CombatClass)"/> of <see cref="Classes"/>).</summary>
+    /// <summary>
+    /// What the world spawns for each class name (<see cref="FighterSetup.From(CombatClass)"/> of <see cref="Classes"/>), and
+    /// for each Easy/Normal costume a RandomCostume placement can wear (<see cref="CostumeKey"/>, <see cref="Costume"/>).
+    /// </summary>
     public IReadOnlyDictionary<string, FighterSetup> Setups { get; init; } = new Dictionary<string, FighterSetup>();
+
+    /// <summary>The <see cref="Setups"/> key of class <paramref name="placed"/> wearing the costume of class <paramref name="drawn"/>.</summary>
+    public static string CostumeKey(string placed, string drawn) => $"{placed}~{drawn}";
+
+    /// <summary>
+    /// R-Class on Easy and Normal (ours, ai.md §1.3): the drawn class's looks on the placed class. The body, its hit spheres
+    /// and size, the animations and aiming screens, and the effects (impacts, particles) are the costume's; health, combat
+    /// numbers, movement, weapon skills and body materials, the AI block and the death rules stay the placed class's. The name
+    /// is the costume's, so the views draw its body.
+    /// </summary>
+    public static FighterSetup Costume(FighterSetup placed, FighterSetup drawn) => drawn with
+    {
+        Stats = placed.Stats, Settings = placed.Settings with { BodyScale = drawn.Settings.BodyScale }, Shooter = placed.Shooter,
+        Ai = placed.Ai, Death = placed.Death,
+    };
 
     /// <summary>The level's placed weapons (WEAP) and power-ups (PWRU).</summary>
     public IReadOnlyList<WeaponPlacement> Weapons { get; init; } = Array.Empty<WeaponPlacement>();
@@ -150,6 +174,7 @@ public static class LevelDataLoader
         LevelObjects objects;
         LevelCharacterData characters;
         IReadOnlyList<CharacterPlacement> placements;
+        ClassVariants variants;
         IReadOnlyList<WeaponPlacement> weapons;
         IReadOnlyList<PowerUpPlacement> powerUps;
         var classes = new Dictionary<string, CombatClass>(StringComparer.Ordinal);
@@ -168,11 +193,13 @@ public static class LevelDataLoader
             objects = LevelObjectsLoader.Load(files, load);
             characters = LevelCharacterDataLoader.Load(files, load);
             placements = PlacementLoader.Read(files.Level);
+            variants = ClassVariants.Load(files);
             weapons = PlacementLoader.ReadWeapons(files.Level);
             powerUps = PlacementLoader.ReadPowerUps(files.Level);
             var animations = new Dictionary<InstanceRef, Animation>();
             var bodies = new CharacterLoadCache();
-            var names = placements.Select(p => p.ClassName).Concat(characters.LegacySetups.Values.Select(s => s.ClassName));
+            var names = placements.Select(p => p.ClassName).Concat(characters.LegacySetups.Values.Select(s => s.ClassName))
+                .Concat(placements.SelectMany(variants.Candidates));
             foreach (string name in names.Distinct(StringComparer.Ordinal))
                 if (CharacterLoader.Find(files, name) is { } oncc)
                     classes[name] = CombatClassLoader.Load(files, oncc, load, animations, bodies);
@@ -198,8 +225,8 @@ public static class LevelDataLoader
         return new LevelData
         {
             Number = level, Name = geometry.Name, Level = geometry, Objects = objects, Characters = characters,
-            Placements = placements, Classes = classes, CorpseClasses = corpseClasses,
-            Setups = classes.ToDictionary(c => c.Key, c => FighterSetup.From(c.Value), StringComparer.Ordinal),
+            Placements = placements, Variants = variants, Classes = classes, CorpseClasses = corpseClasses,
+            Setups = Setups(classes, placements, variants),
             Weapons = weapons, PowerUps = powerUps, Armory = armory,
             // The classes' melee effects load leniently like the environment's (R-AnimParticles, R-MeleeImpact).
             Particles = ParticleLibrary.Load(armory.Particles.Records, armory.Particles.Roots, armory.Impacts,
@@ -219,6 +246,21 @@ public static class LevelDataLoader
             Difficulty = difficulty[Difficulty.Normal],
             DifficultyColumns = difficulty,
         };
+    }
+
+    /// <summary>Every class's setup, then every Easy/Normal costume a RandomCostume placement can wear (<see cref="LevelData.Costume"/>).</summary>
+    private static Dictionary<string, FighterSetup> Setups(Dictionary<string, CombatClass> classes, IReadOnlyList<CharacterPlacement> placements,
+        ClassVariants variants)
+    {
+        var setups = classes.ToDictionary(c => c.Key, c => FighterSetup.From(c.Value), StringComparer.Ordinal);
+        foreach (var p in placements)
+        {
+            if (!setups.TryGetValue(p.ClassName, out var placed) || variants.DrawFrom(p, hard: false) is not { } variant) continue;
+            foreach (var c in variants.ClassesOf(variant))
+                if (c != p.ClassName && setups.TryGetValue(c, out var drawn))
+                    setups.TryAdd(LevelData.CostumeKey(p.ClassName, c), LevelData.Costume(placed, drawn));
+        }
+        return setups;
     }
 
     /// <summary>

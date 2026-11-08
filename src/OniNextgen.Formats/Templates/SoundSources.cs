@@ -164,7 +164,35 @@ public static class CharacterVariants
         }
         return result;
     }
+
+    /// <summary>ONCV instances end at 0x4C: the parent link at 0x08, the variant's name at 0x0C and its upgrade's at 0x2C.</summary>
+    public const int Size = 0x4C;
+
+    /// <summary>
+    /// Every variant of a file that is not a placeholder (characters.md "ONCV"): its instance name without the prefix, its
+    /// parent's, its own name (0x0C, OniSplit's CharacterClass; "striker_easy") and the name of the variant its classes
+    /// become on Hard for UpgradeDifficulty placements (0x2C, OniSplit's CharacterClassHard; "striker_med", "" = none).
+    /// </summary>
+    public static IReadOnlyList<CharacterVariant> Read(InstanceFile file)
+    {
+        var files = new LevelFiles(file, file);
+        var result = new List<CharacterVariant>();
+        foreach (var d in file.Instances)
+        {
+            if (d.Tag != Id || d.IsPlaceholder || d.Name is not { Length: > 4 } name) continue;
+            var instance = new InstanceRef(file, d.Index);
+            var r = new InstanceReader(instance, Id);
+            if (r.Size < Size) throw r.Error(0, $"instance is {r.Size} bytes, expected 0x{Size:X}");
+            var parent = files.LinkedDescriptor(instance, r.ReadInt32(0x08))?.Name;
+            result.Add(new CharacterVariant(name[4..], parent is { Length: > 4 } ? parent[4..] : null, r.ReadFixedString(0x0C, 32),
+                r.ReadFixedString(0x2C, 32)));
+        }
+        return result;
+    }
 }
+
+/// <summary>An ONCV character variant (<see cref="CharacterVariants.Read"/>); names without the ONCV prefix.</summary>
+public sealed record CharacterVariant(string Name, string? Parent, string VariantName, string UpgradeName);
 
 /// <summary>
 /// The game events with a sound slot in ONGS (sound.md §7); the value is the slot. Door success, door unlock, health

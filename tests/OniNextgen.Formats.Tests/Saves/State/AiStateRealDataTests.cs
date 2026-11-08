@@ -88,7 +88,11 @@ public class AiStateRealDataTests(ITestOutputHelper output)
                 }
                 var left = new Dictionary<string, Func<LevelWorld, bool>> { ["technique"] = InTechnique, ["shot"] = Shooting, ["route"] = OnRoute };
                 // The case that parted the worlds before drivers were linked (AE level 1, Bay6_Neutral_1): where a neutral is placed, a save with one driven.
-                if (level.Placements.Any(p => !p.IsPlayer && level.Characters.Neutrals.ContainsKey(p.NeutralId))) left["neutral driver"] = NeutralDriven;
+                // Required where the brawl brings one; AE level 8's did at tick 4118 until the costumes drawn at spawn (R-Class: other bodies, other
+                // hit spheres) changed who survives, so there it is taken when it comes, as the blow below.
+                bool neutrals = level.Placements.Any(p => !p.IsPlayer && level.Characters.Neutrals.ContainsKey(p.NeutralId));
+                bool optional = set == "ae" && number == 8;
+                if (neutrals && !optional) left["neutral driver"] = NeutralDriven;
                 while (left.Count > 0)
                 {
                     bool Ready() => left.Values.Any(live => live(world));
@@ -102,6 +106,14 @@ public class AiStateRealDataTests(ITestOutputHelper output)
                     Assert.True(Ready(), $"{set} level {number}: no {string.Join(" or ", left.Keys)} in {Cap} ticks");
                     foreach (string name in at) left.Remove(name);
                     TwinRun.CheckNow(world, fresh, Count, ticks: 200);
+                }
+                if (neutrals && optional)
+                {
+                    int forNeutral = 0;
+                    while (!NeutralDriven(world) && forNeutral++ < Cap / 3) TwinRun.Steps(world, 1, Count);
+                    bool driven = NeutralDriven(world);
+                    output.WriteLine($"{set} level {number}, tick {world.Tick}: a neutral driven at the save: {driven}; driven: {Drivers(world)}");
+                    if (driven) TwinRun.CheckNow(world, fresh, Count, ticks: 200);
                 }
                 // A blow landing on the very tick of a save, if the level gives one soon: reported, not required (vanilla level 12 gave none in 3000 ticks).
                 int forHit = 0;

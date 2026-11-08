@@ -153,9 +153,12 @@ all 124 AE and 566 vanilla classes (`OniSplitCharacterTests.Armed_fields_match_O
 ### TRSC: aiming-screen collection (96 bytes) and ONCV/ONCP
 - **TRSC:** uint16 count at 0x1E, links to TRAS from 0x20 (11–14 entries). TRAS are aiming overlays for weapons:
   not needed until milestone 4. Keep the link only.
-- **ONCV** (96 bytes): 0x08 link parent ONCV, 0x0C char[32] variant name, 0x2C char[32] variant name used on Hard.
-  Only used for `CHAR` flags `RandomCostume`/`UpgradeDifficulty` (random class of the same variant, harder class).
-  **Not needed for milestone 2**: we show the placement's own class.
+- **ONCV** (instance data ends at 0x4C; measured over both sets' level0): 0x08 link parent ONCV, 0x0C char[32] the
+  variant's own name (OniSplit `CharacterClass`, e.g. `striker_easy`), 0x2C char[32] the name of its upgrade variant
+  (OniSplit `CharacterClassHard`, e.g. `striker_med`; "" none; matched against the other variants' 0x0C names, case
+  ignored: `TCTF_Swat` is `ONCVtctf_swat`). Besides the sound-animation chain (sound.md), used for the `CHAR` flags
+  `RandomCostume` (a random class of the same variant) and `UpgradeDifficulty` (on Hard, a class of the upgrade
+  variant): ai.md §1.3 (R-Class).
 - **ONCP** (particles): see "Melee effects" below.
 
 ### Melee effects: ONCP particles, ONIA named impacts, CBPI body-part impacts (demo D6a) [D]
