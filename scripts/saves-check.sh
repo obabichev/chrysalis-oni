@@ -9,7 +9,9 @@
 # Scenes (ours): the AI scenarios of scripts/ai-check.sh (scripts/ai-scenarios/), which bring about what the sweep rarely
 # does (the bosses' moves, a thrown character), each with the same check riding it (--saves-check); a scene must still pass.
 # End to end (SAVES_E2E, default on): each level's --drive=first and --fights=0, plain and with --save-every=SAVES_EVERY; the
-# final ticks= and hash= must be equal (spec §8.6).
+# final ticks= and hash= must be equal (spec §8.6). The plain run passes --reset-every=SAVES_EVERY: a new physics space at the same
+# moments, as the restores have, since Godot's answers at ties depend on the space's history and no snapshot holds it (AE level 9's
+# fights parted by 0.002 units in a knockdown's slide, 2026-11-08).
 # Judged: an exception, a script error, a mismatch, an end-to-end difference, a level's start run with no "saves points" line
 # (its later save points would silently not run), or a coverage row at zero for a set without a "gap SET ROW reason" line in
 # scripts/saves/expected.txt fails. Tick and frame costs are shown; capturemax is judged only windowed (it proves nothing on a
@@ -161,9 +163,9 @@ fi
 if [ "${SAVES_E2E:-1}" = "1" ]; then
   e2e=""
   for set in $sets; do for n in $levels; do
-    e2e="$e2e$set-$n-drive $set $n --drive=first
+    e2e="$e2e$set-$n-drive $set $n --drive=first --reset-every=$every
 $set-$n-drive-every $set $n --drive=first --save-every=$every
-$set-$n-fights $set $n --fights=0
+$set-$n-fights $set $n --fights=0 --reset-every=$every
 $set-$n-fights-every $set $n --fights=0 --save-every=$every
 "
   done; done

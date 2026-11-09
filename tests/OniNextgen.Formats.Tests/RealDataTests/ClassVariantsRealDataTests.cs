@@ -166,3 +166,39 @@ public class ClassVariantsRealDataTests
         return world;
     }
 }
+
+/// <summary>
+/// Saves e2e fix (2026-11-08): a world full of drawn costumes and upgrades restores and runs on equal, on Normal and Hard (levels 8 and 9 of
+/// AE, the most costume placements and the level whose end-to-end pair parted). The pair parted in Godot's collision, not here: this pins
+/// that the simulation's side of the costumes is whole.
+/// </summary>
+[Collection(OniNextgen.Formats.Tests.Saves.State.StateManifestCollection.Name)]
+public class ClassVariantsRestoreRealDataTests
+{
+    [RealDataFact(RealData.AeVar)]
+    public void A_level_full_of_costumes_restores_and_runs_on_equal_on_normal_and_hard()
+    {
+        using var data = GameData.Open(Environment.GetEnvironmentVariable(RealData.AeVar)!);
+        var armory = Armory.Load(data);
+        foreach (int number in new[] { 8, 9 })
+        {
+            using var level = LevelDataLoader.Load(data, number, armory);
+            foreach (var difficulty in new[] { Difficulty.Normal, Difficulty.Hard })
+            {
+                var options = new LevelWorldOptions { AutoDismissModals = true, Difficulty = difficulty };
+                BoxCollisionWorld Floor() => BoxCollisionWorld.Flat(level.Player!.Placement.Position.Y);
+                var floor = Floor();
+                var world = new LevelWorld(level, floor, floor, options);
+                world.Start();
+                foreach (var p in level.Placements.Where(p => !p.IsPlayer && (p.Flags & (CharacterFlags.RandomCostume | CharacterFlags.UpgradeDifficulty)) != 0))
+                    world.Characters.Spawn(p.Name, force: true);
+                Assert.Contains(world.Combat.Fighters, f => f.Setup.Name != (world.Characters.Of(f)?.Placement?.ClassName ?? f.Setup.Name));
+                OniNextgen.Formats.Tests.Saves.State.TwinRun.Check(world, () =>
+                {
+                    var box = Floor();
+                    return new LevelWorld(level, box, box, options);
+                }, seed: number, windows: 2, ticks: 400, maxGap: 300);
+            }
+        }
+    }
+}

@@ -637,10 +637,17 @@ public partial class PlayMode : Node3D
             }
             return;
         }
-        if (SaveEvery is not { } every || world.Outcome != LevelOutcome.Playing || world.Cutscene.Skipping) return;
+        if ((SaveEvery ?? ResetEvery) is not { } every || world.Outcome != LevelOutcome.Playing || world.Cutscene.Skipping) return;
         if (_nextSaveAt < 0) _nextSaveAt = every;
         if (world.Tick < _nextSaveAt) return;
         _nextSaveAt = world.Tick + every;
+        if (SaveEvery is null)
+        {
+            // --reset-every: what a restore here would do to the physics, and nothing else (the twin of saves-check's save moment above).
+            _collision!.ResetSpace();
+            _settleTicks = RestoreSettleTicks - 1;
+            return;
+        }
         // Through the bytes, as a file would be.
         RestoreInPlace(Snapshot.Parse(TimedCapture().ToBytes()), InPlace.Every);
     }
@@ -921,6 +928,12 @@ public partial class PlayMode : Node3D
 
     /// <summary><c>--save-every</c> (spec §8.6): the world is captured and restored in place every this many ticks, with no replay; the harness goes on in it.</summary>
     public int? SaveEvery { get; set; }
+
+    /// <summary>
+    /// <c>--reset-every</c>: the plain twin of <see cref="SaveEvery"/> for saves-check's end-to-end pairs. At the same moments the physics space
+    /// is made anew and the restore's settle ticks pass, so both runs ask Godot's collision with the same history (GodotCollisionWorld.ResetSpace).
+    /// </summary>
+    public int? ResetEvery { get; set; }
 
     /// <summary>The restores <see cref="SaveEvery"/> made.</summary>
     public int SaveEveryRestores { get; private set; }

@@ -858,6 +858,7 @@ public partial class Main : Node3D
                     File.WriteAllBytes(Path.Combine(dump, name + "-replay.snap"), replay);
                 };
             _play.SaveEvery = _args.SaveEvery;
+            _play.ResetEvery = _args.ResetEvery;
             if (_playthrough is not null && _args.Saves is not null) _playthrough.AcceptTalks = true;
         }
         _play.ScriptedLook = fromArgs && _args.Look is [var lookX, var lookY] ? new Vector2(lookX, lookY) : null;

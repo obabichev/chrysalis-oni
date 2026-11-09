@@ -90,7 +90,10 @@ namespace OniNextgen.Game;
 /// whenever a coverage row is live with fewer than two saves behind it, the world is captured, --saves-window=N ticks (default
 /// 900) run on taped, the snapshot is restored in place and the tape replayed, compared hash by hash and byte by byte;
 /// --saves-seed=S (default 1) seeds the moments. --save-every=N (with --drive or --fights): the world is captured and restored
-/// in place every N ticks, with no replay (spec §8.6: the run must end as the plain one does). --saves-check: the same check riding
+/// in place every N ticks, with no replay (spec §8.6: the run must end as the plain one does). --reset-every=N: the plain twin of
+/// --save-every=N, for the check's plain runs: at the same moments the physics space is made anew and the restore's settle ticks
+/// pass, as a restore's are, without a capture or restore (GodotCollisionWorld.ResetSpace: Godot's answers at ties depend on the
+/// space's history, which no snapshot can hold). --saves-check: the same check riding
 /// a --playthrough run (saves-check's scenes: the AI scenarios that bring the bosses' moves about).
 /// --quit-after=FRAMES, --quit-after=LEVEL:FRAMES (a test tool, unattended): the game quits that many rendered frames after the
 /// first level began (its world started, she stands in it), or after level LEVEL's Play started (e.g. the one a win loads; its world
@@ -112,7 +115,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     bool ShowNavGrid = false, string? Language = null, string? Menu = null, bool Dev = false, Difficulty? Difficulty = null,
     string? SaveRoot = null, int? Slot = null, bool UnlockAll = false, string? SettingsFile = null, string? MenuInput = null,
     string? Drive = null, int? RangeAiCombat = null, int? PartnerHealth = null, int ImpactStorm = 0, int? Fights = null, int? FightsStand = null, double? FrameStats = null, int? RestoreBench = null,
-    int? Saves = null, int SavesSeed = 1, int SavesWindow = 900, int? SaveEvery = null, bool SavesCheck = false, int? QuitAfter = null, int? QuitAfterLevel = null, bool Walk = false, bool WalkTrace = false, bool WalkStartOnly = false)
+    int? Saves = null, int SavesSeed = 1, int SavesWindow = 900, int? SaveEvery = null, bool SavesCheck = false, int? QuitAfter = null, int? QuitAfterLevel = null, bool Walk = false, bool WalkTrace = false, bool WalkStartOnly = false, int? ResetEvery = null)
 {
     /// <summary>--exec: BSL lines and the world tick before which each runs (never null after <see cref="Parse"/>).</summary>
     public IReadOnlyList<(int Tick, string Line)> Exec { get; init; } = Exec ?? Array.Empty<(int, string)>();
@@ -152,7 +155,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
         string? range = null, weapon = null, partnerWeapon = null, playthrough = null, language = null, menu = null, saveRoot = null;
         Difficulty? difficulty = null;
         string? settingsFile = null, menuInput = null, drive = null;
-        int? fights = null, fightsStand = null, saves = null, saveEvery = null;
+        int? fights = null, fightsStand = null, saves = null, saveEvery = null, resetEvery = null;
         int savesSeed = 1, savesWindow = 900;
         bool savesCheck = false, walk = false, walkTrace = false, walkStart = false;
         int? quitAfter = null, quitAfterLevel = null;
@@ -301,6 +304,8 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 savesCheck = true;
             else if (arg.StartsWith("--save-every=", StringComparison.Ordinal) && int.TryParse(arg["--save-every=".Length..], NumberStyles.None, CultureInfo.InvariantCulture, out int everyTicks) && everyTicks > 0)
                 saveEvery = everyTicks;
+            else if (arg.StartsWith("--reset-every=", StringComparison.Ordinal) && int.TryParse(arg["--reset-every=".Length..], NumberStyles.None, CultureInfo.InvariantCulture, out int resetTicks) && resetTicks > 0)
+                resetEvery = resetTicks;
             else if (arg.StartsWith("--fights-stand=", StringComparison.Ordinal) && int.TryParse(arg["--fights-stand=".Length..], out int fightsStop) && fightsStop >= 0)
                 fightsStand = fightsStop;
             else if (arg is "--drive=first" or "--drive=last"
@@ -321,7 +326,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
             range, weapon, partnerWeapon, partners, freezeOrbit, weaponFade, layOutWeapons, noScripts, scriptTrace, fromSave, scriptCheck,
             exec.Count == 0 ? null : exec, mute, noIntro, keepModals, labels, playthrough, noOverlay, hudHelp, consolesOnly, classicFont, hudMirror,
             aiDebug, navGrid, language, menu, dev, difficulty, saveRoot, slot, unlockAll, settingsFile, menuInput, drive, rangeAiCombat, partnerHealth, impactStorm, fights, fightsStand, frameStats, restoreBench,
-            saves, savesSeed, savesWindow, saveEvery, savesCheck, quitAfter, quitAfterLevel, walk, walkTrace, walkStart);
+            saves, savesSeed, savesWindow, saveEvery, savesCheck, quitAfter, quitAfterLevel, walk, walkTrace, walkStart, resetEvery);
     }
 
     private static float[]? ParseFloats(string text, int count)
