@@ -1,7 +1,5 @@
 # Play-through checklist (before the demo)
 
-> **Status 2026-11-08:** wait before starting: one saves check fails on main (AE level 9, a restore doesn't reproduce a fight exactly). Being fixed.
-
 For the user's walk through every level on the vanilla data, Normal difficulty, from a new game. The automated checks
 (levels-check, walk-levels-check, fights-check, saves-check) have already run every level; this list is what they can't
 judge. Tick a line or write what happened next to it. For a problem, note the level, a landmark, what you did, and the
