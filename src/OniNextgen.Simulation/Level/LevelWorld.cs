@@ -134,6 +134,13 @@ public sealed record LevelWorldOptions
     /// <see cref="LevelWorld.Difficulty"/> holds its factors.
     /// </summary>
     public Difficulty Difficulty { get; init; } = Difficulty.Normal;
+
+    /// <summary>
+    /// R-Class's game seed (ai.md §1.3): mixed into the seed of the costume and upgrade draws, so each new game wears its own costumes. A story game's is
+    /// its save slot's, drawn at New Game; 0 (default: every development run and check, unless <c>--costume-seed</c>) is the fixed seed of before, by
+    /// the level number alone. A restore takes the draws' stream from the snapshot, so this matters only for a level's start.
+    /// </summary>
+    public int CostumeSeed { get; init; }
 }
 
 /// <summary>

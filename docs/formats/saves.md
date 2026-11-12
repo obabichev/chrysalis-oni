@@ -102,8 +102,10 @@ Since the user's sign-off (the gate, 2026-11-07) the autosaves are the only save
   "Retry from last save point", the continues in the slot file, the 5a continue file and its migration are gone.
 - The Griffin choice (`killed_griffen` in level 18, `did_kill_griffen` in level 19) is a story flag of the slot
   (`IStoryFlags`, `LevelWorldOptions.StoryFlags`), written at once when it changes.
-- The slot file is version 2: `{"version":2,"difficulty":…,"created":…,"written":…,"playSeconds":…,"last":L,"reached":[…],
-  "flags":{…}}`. `last` is the level Continue goes back to; an autosave, the suspend save, a won level and a new game set
+- The slot file is version 2: `{"version":2,"difficulty":…,"created":…,"written":…,"playSeconds":…,"costumeSeed":S,"last":L,"reached":[…],
+  "flags":{…}}`. `costumeSeed` (2026-11-12, optional, written only when not 0) is the game's seed of the random costumes,
+  drawn at New Game (ai.md §1.3); a file without it has the fixed seed 0. A snapshot needs no seed of its own: it holds the
+  draws' stream, so a restore keeps the game's costumes and the draws to come; the slot's seed serves a level's start. `last` is the level Continue goes back to; an autosave, the suspend save, a won level and a new game set
   it. A version 1 file (milestone 6) still reads: its levels, last level and flags stay, its save points and continues are
   dropped, and the next write makes it version 2.
 - **Kept, for development only:** `--from-save=K`, `--drive`, `--fights` and `--saves` set

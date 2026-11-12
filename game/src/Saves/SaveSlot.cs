@@ -55,6 +55,12 @@ public sealed class SaveSlot : IStoryFlags
 
     public double PlaySeconds { get; internal set; }
 
+    /// <summary>
+    /// R-Class's game seed (ai.md §1.3, <see cref="LevelWorldOptions.CostumeSeed"/>): drawn at New Game, so each game wears its own costumes, and the same
+    /// for every level start of this game (Chapter Select, a level started again). 0: the fixed seed (a slot from before it, or an unattended run's game).
+    /// </summary>
+    public int CostumeSeed { get; internal set; }
+
     /// <summary>The level reached last (Continue starts there); null before the first.</summary>
     public int? Last { get; internal set; }
 
@@ -71,8 +77,15 @@ public sealed class SaveSlot : IStoryFlags
 
     public static SaveSlot Damaged(int number, string reason) => new(number, SlotState.Damaged, reason, Difficulty.Normal, default);
 
-    /// <summary>A new game at <paramref name="difficulty"/>: nothing reached yet.</summary>
-    public static SaveSlot New(int number, Difficulty difficulty, DateTimeOffset now) => new(number, SlotState.Ready, null, difficulty, now);
+    /// <summary>A new game at <paramref name="difficulty"/>: nothing reached yet; <paramref name="costumeSeed"/> is its <see cref="CostumeSeed"/>.</summary>
+    public static SaveSlot New(int number, Difficulty difficulty, DateTimeOffset now, int costumeSeed = 0) =>
+        new(number, SlotState.Ready, null, difficulty, now) { CostumeSeed = costumeSeed };
+
+    /// <summary>
+    /// The <see cref="CostumeSeed"/> of a New Game: <paramref name="given"/> (<c>--costume-seed</c>) if any; else 0, the fixed seed, for an unattended
+    /// run (the menu and play-through checks stay deterministic); else a nonzero draw of <paramref name="random"/>, so every new game differs.
+    /// </summary>
+    public static int NewCostumeSeed(int? given, bool unattended, Random random) => given ?? (unattended ? 0 : random.Next(1, int.MaxValue));
 
     /// <summary>The player reached <paramref name="level"/> (a new game, a won level, an autosave or the suspend save in it): it is the last level, Chapter Select offers it.</summary>
     public void Reach(int level, DateTimeOffset now)

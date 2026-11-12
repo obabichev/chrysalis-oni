@@ -804,6 +804,8 @@ public partial class Main : Node3D
             AutoReload = _settings.AutoReload,
             // R-Difficulty (milestone 6): the session's (a slot's), else --difficulty, else Normal.
             Difficulty = _session?.Difficulty ?? _args.Difficulty ?? Difficulty.Normal,
+            // R-Class: a story game's costumes are its slot's (drawn at New Game); a developer run's the fixed seed, or --costume-seed.
+            CostumeSeed = _session is { Kind: PlayModeKind.Story } && _slot is { } costumeSlot ? costumeSlot.CostumeSeed : _args.CostumeSeed ?? 0,
             PlayerStart = fromArgs && _args.Spawn is [var x, var y, var z, var degrees]
                 ? (new System.Numerics.Vector3(x, y, z), Mathf.DegToRad(degrees))
                 : null,
@@ -1676,7 +1678,7 @@ public partial class Main : Node3D
     {
         var now = DateTimeOffset.UtcNow;
         if (_slotFiles?.TryClearForNewGame(number, Slots[number].State, now) == false) return;
-        var slot = SaveSlot.New(number, difficulty, now);
+        var slot = SaveSlot.New(number, difficulty, now, SaveSlot.NewCostumeSeed(_args.CostumeSeed, _args.Batch, Random.Shared));
         slot.Reach(level, now);
         Slots.Set(slot);
         WriteSlotFile(slot);
@@ -1692,7 +1694,8 @@ public partial class Main : Node3D
     {
         var now = DateTimeOffset.UtcNow;
         if (_slotFiles?.TryClearForNewGame(number, Slots[number].State, now) == false) return;
-        var slot = SaveSlot.New(number, difficulty, now);
+        // R-Class: each new game draws its own costumes; an unattended run keeps the fixed seed unless --costume-seed gives one.
+        var slot = SaveSlot.New(number, difficulty, now, SaveSlot.NewCostumeSeed(_args.CostumeSeed, _args.Batch, Random.Shared));
         slot.Reach(LevelOrder.Numbers[0], now);
         Slots.Set(slot);
         WriteSlotFile(slot);

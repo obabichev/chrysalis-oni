@@ -83,6 +83,36 @@ public class SaveSlotTests
     }
 
     [Fact]
+    public void A_slot_keeps_its_costume_seed_and_one_from_before_it_has_the_fixed_seed()
+    {
+        // R-Class (ai.md §1.3): the game's costume seed is drawn at New Game and read back with the slot, so every level start of the game draws alike.
+        var slot = SaveSlot.New(2, Difficulty.Normal, T0, costumeSeed: -123456789);
+        slot.Reach(1, T0);
+        string json = SlotJson.Write(slot);
+        Assert.Contains("\"costumeSeed\": -123456789", json);
+        Assert.Equal(-123456789, SlotJson.Read(2, json).CostumeSeed);
+        Assert.Equal(json, SlotJson.Write(SlotJson.Read(2, json)));
+        // A slot written before the seed (or an unattended run's, seed 0) has none in its file and reads as the fixed seed.
+        Assert.Equal(0, SlotJson.Read(1, Valid).CostumeSeed);
+        Assert.DoesNotContain("costumeSeed", SlotJson.Write(SlotJson.Read(1, Valid)));
+        Assert.Equal(0, SlotJson.Read(1, Valid1).CostumeSeed);
+    }
+
+    [Fact]
+    public void A_new_game_draws_its_costume_seed_unless_unattended_or_given()
+    {
+        var random = new Random(7);
+        int first = SaveSlot.NewCostumeSeed(null, unattended: false, random), second = SaveSlot.NewCostumeSeed(null, unattended: false, random);
+        Assert.NotEqual(0, first);
+        Assert.NotEqual(0, second);
+        Assert.NotEqual(first, second);   // two new games, two seeds
+        // The checks' runs keep the fixed seed; --costume-seed wins either way.
+        Assert.Equal(0, SaveSlot.NewCostumeSeed(null, unattended: true, random));
+        Assert.Equal(42, SaveSlot.NewCostumeSeed(42, unattended: true, random));
+        Assert.Equal(42, SaveSlot.NewCostumeSeed(42, unattended: false, random));
+    }
+
+    [Fact]
     public void A_slot_keeps_its_story_flags()
     {
         // The Griffin choice (spec issue 8): killed_griffen (level 18) is read by did_kill_griffen (level 19); the slot keeps it and is
