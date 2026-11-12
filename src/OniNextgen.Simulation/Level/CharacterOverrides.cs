@@ -35,7 +35,7 @@ public sealed partial class CharacterOverride
     public FilmPlayer? Film { get; internal set; }
 
     /// <summary>The private player brain the film's input goes through (R-FILM-INPUT).</summary>
-    internal PlayerBrain FilmBrain { get; } = new();
+    internal PlayerBrain FilmBrain { get; } = new() { DiagonalRun = false };   // a film plays the original's recorded keys as they were
 
     /// <summary>The driver its film goes through, while it has a film (<see cref="CharacterOverrides.FilmDriverOf"/>).</summary>
     internal IBrain? Driver { get; set; }

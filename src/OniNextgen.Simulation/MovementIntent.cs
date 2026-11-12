@@ -41,6 +41,35 @@ public enum MoveDirection { None, Forward, Back, Left, Right }
 public static class MoveDirections
 {
     /// <summary>
+    /// R-DiagonalRun (playtest d8): facing <paramref name="heading"/> (the camera's, in the stance), a move between ahead
+    /// and a side (W+A, W+D) turns her body toward it, at most <see cref="MaxDiagonalTurn"/>, so she runs that way with
+    /// the forward run (sprint included) instead of running straight ahead; a move between back and a side does the same
+    /// with the back run. A sideways move keeps the heading (the sidestep). The aiming screen keeps a drawn weapon on the
+    /// camera's aim. Without this the side half of a diagonal was dropped (a diagonal counts as its forward or back part).
+    /// </summary>
+    public static Vector2 DiagonalFacing(Vector2 heading, Vector2 direction)
+    {
+        if (direction.LengthSquared() <= 1e-4f || heading.LengthSquared() <= 1e-8f) return heading;
+        float yaw = MathF.Atan2(heading.X, heading.Y);
+        float angle = MathF.Atan2(direction.X, direction.Y) - yaw;
+        while (angle > MathF.PI) angle -= 2 * MathF.PI;
+        while (angle <= -MathF.PI) angle += 2 * MathF.PI;
+        float a = MathF.Abs(angle);
+        float offset;
+        if (a <= SideFrom) offset = angle;
+        else if (a >= MathF.PI - SideFrom) offset = angle - MathF.CopySign(MathF.PI, angle);
+        else return heading;
+        offset = Math.Clamp(offset, -MaxDiagonalTurn, MaxDiagonalTurn);
+        return new Vector2(MathF.Sin(yaw + offset), MathF.Cos(yaw + offset));
+    }
+
+    /// <summary>R-DiagonalRun: the most her body turns from the heading for a diagonal move (45°: W+A exactly).</summary>
+    public const float MaxDiagonalTurn = MathF.PI / 4;
+
+    /// <summary>A move this far or further from ahead or back counts as sideways (<see cref="Of"/>: 67.5°).</summary>
+    private const float SideFrom = 67.5f * MathF.PI / 180f;
+
+    /// <summary>
     /// The facing-relative direction of a world direction (x, z): within 67.5° of the facing is Forward, within 67.5° of
     /// behind is Back, otherwise Left (positive angle, +X when facing +Z) or Right. Diagonals therefore count as their
     /// forward/back component (R-AttackInput); a zero vector is None.
@@ -52,9 +81,8 @@ public static class MoveDirections
         while (angle > MathF.PI) angle -= 2 * MathF.PI;
         while (angle <= -MathF.PI) angle += 2 * MathF.PI;
         float a = MathF.Abs(angle);
-        const float side = 67.5f * MathF.PI / 180f;
-        if (a <= side) return MoveDirection.Forward;
-        if (a >= MathF.PI - side) return MoveDirection.Back;
+        if (a <= SideFrom) return MoveDirection.Forward;
+        if (a >= MathF.PI - SideFrom) return MoveDirection.Back;
         return angle > 0 ? MoveDirection.Left : MoveDirection.Right;
     }
 }

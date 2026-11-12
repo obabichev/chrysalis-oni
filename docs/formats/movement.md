@@ -620,6 +620,15 @@ What stays as it was:
 
 - **A drawn weapon.** She aims along the camera, so armed movement remains R-FaceMove, sidesteps and all. So do films
   (`FaceCamera`), locked keys (`MouseTurn`) and every AI: only `PlayerBrain` sets `MovementIntent.FreeMove`.
+- **R-DiagonalRun (ours, playtest d8).** Where she faces the camera (a drawn weapon, level 1's lessons), a diagonal
+  key pair turned into its forward or back part: W+A or W+D ran her straight ahead, sprint included ("left and right
+  do nothing while sprinting", the table's "never" rows). Now `PlayerBrain` turns the facing it asks for toward a move
+  between ahead and a side, or between back and a side, by that angle up to 45°
+  (`MoveDirections.DiagonalFacing`): W+A runs (or sprints) her forward-left with the forward run, her body turned 45°,
+  and a drawn weapon keeps aiming along the camera through the aiming screen; S+A runs her back-left with the back run.
+  A or D alone is still the sidestep. Not for films (`PlayerBrain.DiagonalRun = false` on the film brain: recorded keys
+  play as before), locked keys or AIs. Original vs modern: we believe the original also ran diagonally (its body
+  turned off the aim), but have no source to check it; the 45° turn is our rule either way.
 - **Attacks** still commit her (atomic, R-Pause). A press still counts from the camera heading (R-StanceInput), and when
   she has been moving elsewhere every attack starts facing the heading, side attacks too (`SnapFacing`, which keeps her
   blend speed going the same way in the world). The press is served as if from the stance state its direction would have

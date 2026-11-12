@@ -46,6 +46,12 @@ public sealed partial class PlayerBrain : IBrain
     /// <summary><see cref="FightMovement.Enabled"/>, for this brain (the tests compare both).</summary>
     public bool MoveFreelyInFight { get; set; } = FightMovement.Enabled;
 
+    /// <summary>
+    /// R-DiagonalRun (<see cref="MoveDirections.DiagonalFacing"/>): facing the camera, a diagonal move turns her body
+    /// toward it. Off for films (their recorded keys play as recorded).
+    /// </summary>
+    public bool DiagonalRun { get; set; } = true;
+
     /// <summary>The controls of the next tick (the host sets them before each world step).</summary>
     public PlayerInput Input { get; set; }
 
@@ -95,6 +101,7 @@ public sealed partial class PlayerBrain : IBrain
         bool holster = swap && !pickUp && self.Weapon is not null;
         var direction = MovementIntent.FromCamera(i.Forward, i.Right, i.CameraYaw);
         Vector2? face = InStance || i.FaceCamera || i.MouseTurn ? MovementIntent.FromCamera(1, 0, i.CameraYaw) : null;
+        if (DiagonalRun && face is { } heading && !i.MouseTurn) face = MoveDirections.DiagonalFacing(heading, direction);
         // A drawn weapon keeps aiming along the camera, and films and locked keys turn her themselves.
         bool freeMove = MoveFreelyInFight && InStance && !armed && !i.FaceCamera && !i.MouseTurn;
         return new CombatIntent(new MovementIntent(direction, i.Walk, i.Sprint, i.Jump, i.Crouch, face, i.MouseTurn, freeMove), punch, i.Kick,

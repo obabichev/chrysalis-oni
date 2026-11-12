@@ -204,10 +204,11 @@ public class FightMovementRealDataTests
     [RealDataFact(RealData.AeVar)]
     public void With_the_setting_off_the_stance_moves_as_measured_before_the_ruling()
     {
-        Run Off(string gait, bool moving, float forward, float right)
+        Run Off(string gait, bool moving, float forward, float right, bool diagonalRun = false)
         {
             var p = new Player(true);
             p.Brain.MoveFreelyInFight = false;
+            p.Brain.DiagonalRun = diagonalRun;   // R-DiagonalRun (playtest d8) came later: measured without it
             return Measure(p, gait, moving, forward, right);
         }
         // Sprinting, A: a 22-tick atomic run_ss, then the sidestep's 0.83 units per tick; W+A runs straight ahead, 45° off.
@@ -219,6 +220,11 @@ public class FightMovementRealDataTests
         Assert.Equal(0.88f, diagonal.Speed, 2);
         Assert.Equal(-0.88f, diagonal.Across, 2);
         Assert.Equal(0f, diagonal.FacingDegrees, 2);
+        // R-DiagonalRun: W+A turns her 45° toward the move and she sprints that way.
+        var turned = Off("sprint", true, 1, -1, diagonalRun: true);
+        Assert.True(turned.AlignedAt is >= 0 and <= 10, $"aligned at {turned.AlignedAt}");
+        Assert.True(turned.Speed > 1.2f, $"speed {turned.Speed}");
+        Assert.Equal(45f, MathF.Abs(turned.FacingDegrees), 0);
         // Sprinting, S: down to the back run's 0.80 after a 26-tick turnaround of first step and back start.
         var back = Off("sprint", true, -1, 0);
         Assert.Equal(26, back.MovedOneUnitAt);
