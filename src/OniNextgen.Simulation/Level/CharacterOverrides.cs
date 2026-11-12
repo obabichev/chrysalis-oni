@@ -138,11 +138,16 @@ public sealed partial class CharacterOverrides : ILevelSystem
     /// <summary><c>chr_envanim_stop</c> (and a new film): the character is its own again where it stands.</summary>
     public void StopEnvAnim(ScriptCharacter c) => StopEnvAnim(c.Fighter);
 
-    /// <summary>R-WaitAnim: the main animation's type or a running overlay's is one of <paramref name="types"/>.</summary>
+    /// <summary>
+    /// R-WaitAnim: the main animation's type or a running overlay's is one of <paramref name="types"/>; R-WaitPickup
+    /// (ours): or a pickup of one of them started within <see cref="Fighter.PickupWaitGraceTicks"/> ticks.
+    /// </summary>
     public bool Matches(Fighter fighter, IReadOnlyList<AnimationType> types)
     {
         var c = fighter.Controller;
         if (types.Contains(c.Animation.Type)) return true;
+        if (fighter.LastPickupType is { } pickup && types.Contains(pickup) && fighter.LastPickupTick >= 0
+            && _world.Tick - fighter.LastPickupTick <= Fighter.PickupWaitGraceTicks) return true;
         foreach (var slot in Enum.GetValues<OverlaySlot>())
             if (c.Overlay(slot).Animation is { } overlay && types.Contains(overlay.Type)) return true;
         return false;

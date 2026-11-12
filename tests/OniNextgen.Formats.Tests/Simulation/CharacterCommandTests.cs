@@ -17,7 +17,11 @@ public class CharacterCommandTests
     /// A started level with the placements <c>thug</c> and <c>dummy</c> (spawned by <c>main</c>; <c>died</c> logs the
     /// name), flag 7, Konoko's class and the test armory (<c>pistol</c>, <c>rifle</c>, …), and the given extra functions.
     /// </summary>
-    private static (LevelWorld World, List<string> Log) World(params string[] functions)
+    private static (LevelWorld World, List<string> Log) World(params string[] functions) => World(null, functions);
+
+    /// <inheritdoc cref="World(string[])"/>
+    /// <param name="player">The player's class setup (null: the default).</param>
+    private static (LevelWorld World, List<string> Log) World(FighterSetup? player, params string[] functions)
     {
         var placements = new[]
         {
@@ -31,7 +35,8 @@ public class CharacterCommandTests
             "func void spawned(string who) { }",
             "func void died(string who) { dprint(\"died\"); dprint(who); }",
         }.Concat(functions).ToArray(), placements: placements, objects: LevelWorlds.Objects(flags: new[] { Flag7 }),
-            armory: WeaponClasses.Armory()));
+            armory: WeaponClasses.Armory(),
+            setups: player is null ? null : new Dictionary<string, FighterSetup> { [LevelWorlds.PlayerClass] = player }));
         var log = new List<string>();
         world.DebugPrinted += log.Add;
         world.Start();
@@ -281,5 +286,44 @@ public class CharacterCommandTests
         dummy.Brain = IdleBrain.Instance;
         world.Scripts.Execute("chr_forceholster dummy 0 1");
         Assert.Equal((false, true), (dummy.HolsterForced, dummy.Armed));
+    }
+    [Fact]
+    public void A_pickup_made_just_before_a_lesson_waits_for_it_still_counts()
+    {
+        // Playtest d8: level 1's pistol lesson spawns the pistol and waits about a second before it waits for the pickup;
+        // a player who took it in that second left the lesson waiting for ever (R-WaitPickup).
+        var (world, log) = World(CombatDriver.KonokoArmed, "func void lesson(void)\n{\nsleep 100\nchr_wait_animtype 0 Pickup_Pistol Pickup_Pistol_Mid\ndprint(\"taken\")\n}",
+            "func void late(void)\n{\nsleep 400\nchr_wait_animtype 0 Pickup_Pistol Pickup_Pistol_Mid\ndprint(\"late\")\n}");
+        world.Scripts.Execute("chr_teleport 0 7");
+        world.Scripts.Execute("weapon_spawn pistol 7");
+        world.Scripts.Execute("fork lesson");
+        world.Scripts.Execute("fork late");
+        for (int i = 0; i < 5; i++) world.Step();   // the pistol lands
+        world.PlayerBrain.Input = new PlayerInput(0, 0, 0, Swap: true);
+        world.Step();
+        world.PlayerBrain.Input = new PlayerInput(0, 0, 0);
+        for (int i = 0; i < 90; i++) world.Step();
+        Assert.True(world.Player!.Weapon is not null, "she should have taken the pistol");
+        Assert.NotEqual(AnimationType.PickupPistol, world.Player.Controller.Animation.Type);   // the pickup is over before the wait
+        for (int i = 0; i < 30; i++) world.Step();
+        Assert.Contains("taken", log);
+        for (int i = 0; i < 400; i++) world.Step();
+        Assert.DoesNotContain("late", log);   // long after, a pickup no longer counts
+    }
+
+    [Fact]
+    public void The_weapon_dial_a_script_hid_comes_back_once_she_carries_a_weapon()
+    {
+        // Playtest d8: level 1's training hides the weapon dial until its pistol lesson; a stalled lesson kept it hidden
+        // for the rest of the level (R-WeaponDial).
+        var (world, _) = World();
+        world.Scripts.Execute("ui_show_element left 0");
+        world.Scripts.Execute("ui_show_element right 0");
+        world.Step();
+        Assert.False(world.Text.UiShown["left"]);
+        world.Scripts.Execute("chr_giveweapon 0 pistol");
+        world.Step();
+        Assert.True(world.Text.UiShown["left"]);
+        Assert.False(world.Text.UiShown["right"]);   // the health dial is the script's own
     }
 }

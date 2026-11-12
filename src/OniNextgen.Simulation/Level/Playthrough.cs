@@ -24,7 +24,9 @@ namespace OniNextgen.Simulation;
 /// <see cref="AwareKeywords"/>; false while the character is gone, dead or not a scripted AI), <c>gun CHARACTER KEYWORD</c> (<see cref="GunKeywords"/>), <c>route CHARACTER
 /// done</c> (milestone 5b-2: the scripted AI walks no order any more: no path but its job, no pursuit errand, no alarm
 /// run, and no <c>nopath</c> line for it since the wait began), <c>route CHARACTER nopath</c> (a <c>nopath</c> line for
-/// it since the wait began) and <c>thrown CHARACTER</c> (milestone 5b-3: someone throws the character now).</item>
+/// it since the wait began), <c>thrown CHARACTER</c> (milestone 5b-3: someone throws the character now), <c>hud SIDE</c>
+/// (the HUD's <c>left</c> or <c>right</c> dial is on: <c>ui_show_element</c>), <c>drawn</c> and <c>holstered</c> (the
+/// player holds a drawn weapon, carries one holstered).</item>
 /// <item><c>hold CHARACTER KEYWORD for TICKS</c>: a watch that starts now and lasts TICKS ticks while the steps after it
 /// run: the run fails, naming the hold's line, on the first tick the condition (as <c>wait aware</c>) does not hold, and
 /// it finishes only when every hold has run out. <c>hold CHARACTER friendlyfire none for TICKS</c> (5b-4): no shot of it hurts a friend of it. <c>hold CHARACTER attackers at most N for TICKS</c> (milestone 5b-3):
@@ -125,7 +127,7 @@ public sealed class Playthrough
     private static readonly HashSet<string> Conditions = new(StringComparer.Ordinal)
     {
         "volume", "objective", "function", "dead", "alive", "level", "ticks", "modal", "nomodal", "input", "skippable", "stalled",
-        "enabled", "active", "aware", "route", "thrown", "gun",
+        "enabled", "active", "aware", "route", "thrown", "gun", "hud", "drawn", "holstered",
     };
 
     /// <summary>The keywords of <c>wait route</c> (milestone 5b-2, the ai-check's navigation stages).</summary>
@@ -322,7 +324,7 @@ public sealed class Playthrough
     private static Step Wait(int n, string stage, string[] words)
     {
         if (words.Length < 2 || !Conditions.Contains(words[1])) throw new FormatException($"unknown wait condition '{string.Join(' ', words.Skip(1))}'");
-        int argc = words[1] switch { "modal" or "nomodal" or "input" or "skippable" => 0, "aware" or "route" or "gun" => 2, _ => 1 };
+        int argc = words[1] switch { "modal" or "nomodal" or "input" or "skippable" or "drawn" or "holstered" => 0, "aware" or "route" or "gun" => 2, _ => 1 };
         if (words[1] is "aware" or "route" or "gun" && words.Length < 4) throw new FormatException($"wait {words[1]} needs a character and a keyword");
         if (words.Length < 2 + argc) throw new FormatException($"wait {words[1]} needs a value");
         if (words[1] == "aware") Keyword(words[3]);
@@ -636,6 +638,12 @@ public sealed class Playthrough
                 return world.Cutscene.CanSkip;
             case "enabled":
                 return world.System<TriggerVolumes>().Find(value) is { Enabled: true };
+            case "hud":
+                return world.Text.UiShown.GetValueOrDefault(value, false);
+            case "drawn":
+                return world.Player is { Armed: true };
+            case "holstered":
+                return world.Player is { Weapon: not null, Holstered: true };
             case "active":
                 return world.Consoles.WithId(Int(value)).Any(c => c.Ready);
             case "aware":

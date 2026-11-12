@@ -646,6 +646,12 @@ start outside every room.
 - **R-WaitAnim:** `chr_wait_animtype` compares the character's current animation type and all active overlay types
   with the names (case-insensitive, underscores ignored, plus the alias `Reload_Rifle` → ReloadPhaseRifle and the
   other reload names); re-checked every tick; not found / no valid names → returns.
+- **R-WaitPickup (ours, playtest d8):** a pickup type (`Pickup_Pistol`, `Pickup_Rifle`, `Pickup_Object` and their
+  `_Mid` forms) also counts when the character started that pickup (or took the item in a slide or roll, where the
+  pickup would have played) at most `Fighter.PickupWaitGraceTicks` (180) ticks before. Level 1's pistol lesson spawns the
+  pistol, then sleeps 60 ticks and starts a dialogue line before it waits for `Pickup_Pistol`: a player who took the
+  pistol in that second left the lesson waiting for ever (the weapon dial hidden, the targets never armed, no way to
+  finish the training). The original has the same script and, as far as we know, the same race; we close it.
 - **R-Active:** `chr_lock_active` / `chr_unlock_active` / `ai2_active` / `ai2_inactive` are accepted no-ops: every
   character is simulated every tick in 5a.
 - **R-Focus:** `chr_focus n` makes the camera follow character n (creation order; 0 = player) without moving player

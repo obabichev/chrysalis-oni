@@ -220,6 +220,23 @@ public sealed partial class Fighter
     /// <summary>A script holds the weapon in its holster (<c>chr_forceholster c 1</c>): it cannot be drawn until released.</summary>
     public bool HolsterForced { get; private set; }
 
+    /// <summary>
+    /// R-WaitPickup (ours): the type of the last pickup she started (or the one a slide or roll took the place of) and
+    /// the tick; <c>chr_wait_animtype</c> counts it for <see cref="PickupWaitGraceTicks"/> ticks after.
+    /// </summary>
+    public AnimationType? LastPickupType { get; private set; }
+
+    /// <inheritdoc cref="LastPickupType"/>
+    public int LastPickupTick { get; private set; } = -1;
+
+    /// <summary>
+    /// R-WaitPickup: how long a pickup still counts for a <c>chr_wait_animtype</c> that starts after it (3 s). Level 1's
+    /// pistol lesson spawns the pistol, then waits about a second before it starts waiting for the pickup: a player
+    /// quick enough to take it in that second would otherwise leave the lesson waiting for ever (the weapon dial hidden,
+    /// the range shut).
+    /// </summary>
+    public const int PickupWaitGraceTicks = 180;
+
     /// <summary>R-Hypo: the pause after each point of hypo healing below the maximum (ONCC 0x064 HypoRegenerationRate: 6 in every class of both sets [D]).</summary>
     public const int HypoTicks = 6;
 
@@ -701,9 +718,14 @@ public sealed partial class Fighter
         WantedPickUp = null;
         if (!Alive || _pickup is not null || !Controller.OnFloor) return;
         if ((wanted is not null && Pickups.InReach(this, wanted) ? wanted : Pickups.Nearest(World, this)) is not { } item) return;
+        bool mid = Pickups.IsMid(this, item);
+        T type = item.Weapon is { } w
+            ? (w.Class.IsRifle ? (mid ? T.PickupRifleMid : T.PickupRifle) : (mid ? T.PickupPistolMid : T.PickupPistol))
+            : mid ? T.PickupObjectMid : T.PickupObject;
         if (Controller.Animation.Has(AnimationFlags.CanPickup))
         {
             Take(item);
+            if (item.Gone) (LastPickupType, LastPickupTick) = (type, World.Tick);   // R-WaitPickup: the pickup this took the place of
             return;
         }
         if (item.PowerUp is { } kind && !CanCarry(kind))
@@ -711,16 +733,13 @@ public sealed partial class Fighter
             World.RecordItem(new ItemEvent(this, ItemEventKind.Refused, kind));   // R-ItemSounds
             return;
         }
-        bool mid = Pickups.IsMid(this, item);
-        T type = item.Weapon is { } w
-            ? (w.Class.IsRifle ? (mid ? T.PickupRifleMid : T.PickupRifle) : (mid ? T.PickupPistolMid : T.PickupPistol))
-            : mid ? T.PickupObjectMid : T.PickupObject;
         if (!Controller.CanInterrupt || Reactions.StanceOf(Controller) is not (Stance.Standing or Stance.Crouching)) return;
         if (Controller.Moves.Candidates(Controller.State, type, Controller.Varient).Count == 0) return;
         if (item.Weapon is not null) Drop();   // a swap: the held weapon goes first
         if (Controller.TryStart(type) is not { } started) return;
         _pickup = item;
         _pickupAnimation = started.Animation;
+        (LastPickupType, LastPickupTick) = (started.Animation.Type, World.Tick);
         _actionTransitions = Controller.Transitions;
         Attacks.Break();
     }

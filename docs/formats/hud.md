@@ -219,6 +219,11 @@ and row 52, stretched [D: read inclusively, column 89 adds stray decoration texe
 
 - **R-HudSides.** Weapon dial bottom-left, health dial bottom-right (original). `[hud] mirror` swaps them (the help
   pictures and labels are mirrored with them). `ui_show_element left` hides the weapon dial, `right` the health dial.
+- **R-WeaponDial (ours, playtest d8).** The weapon dial a script hid comes back, for good, on the first tick the player
+  carries a weapon (`TextState.Step`). Only level 1 hides it (the training's start; its pistol lesson shows it again at
+  the pickup), so this changes nothing when the lesson runs as written; when the lesson stalls (a pickup made before
+  the script waits for it, R-WaitPickup in scripted-characters.md), the dial no longer stays hidden for the rest of the
+  level. The health dial stays the script's own (the training shows it after the lessons).
 - **R-HudScale [R].** Dials are drawn as vector geometry (annular sectors) at `s = H/480 × HudScale` (`[hud] scale`,
   default 0.6, 0.3–1.5: 128 px dial → 173 px at 1080p, 230 px at 1440p); margins 10·s. Background lines, ring art and
   colours follow §1/§2 (sampled colours: outlines #8070D0, ammo #F00000, cells #50E000, compass #F0F000, hypos
