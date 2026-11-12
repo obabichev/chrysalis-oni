@@ -1122,7 +1122,7 @@ public partial class Main : Node3D
     {
         if (_nextNotice is not { } notice || _play.Player is null || _loading.Visible || _menu.Open) return;
         _nextNotice = null;
-        _menu.Show(Confirm.Tell(notice.StartsWith("save.chosen_", StringComparison.Ordinal) ? "save.chosen_refused_title" : "save.older_title", notice));
+        _menu.Show(Confirm.Tell(notice is "save.chosen_refused_notice" or "save.chosen_refused_start" ? "save.chosen_refused_title" : "save.older_title", notice));
         UpdatePlayFocus();
     }
 
