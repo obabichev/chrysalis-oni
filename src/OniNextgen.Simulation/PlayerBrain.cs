@@ -101,10 +101,15 @@ public sealed partial class PlayerBrain : IBrain
         bool holster = swap && !pickUp && self.Weapon is not null;
         var direction = MovementIntent.FromCamera(i.Forward, i.Right, i.CameraYaw);
         Vector2? face = InStance || i.FaceCamera || i.MouseTurn ? MovementIntent.FromCamera(1, 0, i.CameraYaw) : null;
-        if (DiagonalRun && face is { } heading && !i.MouseTurn) face = MoveDirections.DiagonalFacing(heading, direction);
         // A drawn weapon keeps aiming along the camera, and films and locked keys turn her themselves.
         bool freeMove = MoveFreelyInFight && InStance && !armed && !i.FaceCamera && !i.MouseTurn;
-        return new CombatIntent(new MovementIntent(direction, i.Walk, i.Sprint, i.Jump, i.Crouch, face, i.MouseTurn, freeMove), punch, i.Kick,
+        // R-DiagonalRun: only where she is held to the camera (free movement already runs her any way); the trigger held
+        // or a shot under way keeps her body on the camera so the shot leaves toward the screen centre.
+        bool firing = armed && (i.Fire || i.AltFire || _fireBuffered || self.Weapon is { TriggerBusy: true });
+        var diagonal = !DiagonalRun || face is null || freeMove || i.MouseTurn ? DiagonalMode.Off
+            : firing ? DiagonalMode.Hold : DiagonalMode.Run;
+        return new CombatIntent(new MovementIntent(direction, i.Walk, i.Sprint, i.Jump, i.Crouch, face, i.MouseTurn, freeMove,
+                Diagonal: diagonal), punch, i.Kick,
             Guard: i.Block, Fire: fire, AltFire: armed && i.AltFire, Reload: i.Reload, PickUp: pickUp, Holster: holster,
             Drop: i.DropWeapon, AimPoint: aimPoint, Use: i.Use, Hypo: i.Hypo);
     }

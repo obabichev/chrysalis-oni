@@ -12,9 +12,12 @@ namespace OniNextgen.Simulation;
 /// <see cref="FreeMove"/> (<see cref="FightMovement"/>, the player's unarmed fight stance): while a direction is held
 /// she moves as if there were no <see cref="Face"/>; attacks and crouch escapes still count from it and snap to it.
 /// <see cref="AnySideStart"/>: a sidestep starts the way this class's animations start one (R-SideStart).
+/// <see cref="Diagonal"/> (the player's brain only, R-DiagonalRun): how her body may leave <see cref="Face"/> for a
+/// diagonal move; <see cref="Face"/> itself stays the camera heading every attack, throw and roll counts from.
 /// </summary>
 public readonly record struct MovementIntent(Vector2 Direction, bool Walk = false, bool Sprint = false, bool Jump = false,
-    bool Crouch = false, Vector2? Face = null, bool MouseTurn = false, bool FreeMove = false, bool AnySideStart = false)
+    bool Crouch = false, Vector2? Face = null, bool MouseTurn = false, bool FreeMove = false, bool AnySideStart = false,
+    DiagonalMode Diagonal = DiagonalMode.Off)
 {
     public static readonly MovementIntent None = default;
 
@@ -34,6 +37,14 @@ public readonly record struct MovementIntent(Vector2 Direction, bool Walk = fals
         return length > 1 ? direction / length : direction;
     }
 }
+
+/// <summary>
+/// R-DiagonalRun: <see cref="Off"/>, her body turns to <see cref="MovementIntent.Face"/> as always; <see cref="Run"/>,
+/// a forward or back diagonal move turns it toward the move (<see cref="MoveDirections.DiagonalFacing"/>);
+/// <see cref="Hold"/> (her trigger held or a shot under way), it stands on <see cref="MovementIntent.Face"/> at once from
+/// a diagonal turn, so shots leave toward the screen centre.
+/// </summary>
+public enum DiagonalMode : byte { Off, Run, Hold }
 
 /// <summary>A move or attack direction relative to the character's facing (throws-and-inputs.md §3).</summary>
 public enum MoveDirection { None, Forward, Back, Left, Right }

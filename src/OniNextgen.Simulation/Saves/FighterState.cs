@@ -245,6 +245,7 @@ public sealed partial class AttackControl
         _pauseUntil = v.Int(_pauseUntil);
         _face = v.OptVec2(_face);
         _freeMove = v.Bool(_freeMove);
+        _diagonal = v.Bool(_diagonal);
         _heldDirection = v.Enum(_heldDirection);
         _stepState = v.Enum(_stepState);
         _stepTick = v.Int(_stepTick);

@@ -620,15 +620,27 @@ What stays as it was:
 
 - **A drawn weapon.** She aims along the camera, so armed movement remains R-FaceMove, sidesteps and all. So do films
   (`FaceCamera`), locked keys (`MouseTurn`) and every AI: only `PlayerBrain` sets `MovementIntent.FreeMove`.
-- **R-DiagonalRun (ours, playtest d8).** Where she faces the camera (a drawn weapon, level 1's lessons), a diagonal
-  key pair turned into its forward or back part: W+A or W+D ran her straight ahead, sprint included ("left and right
-  do nothing while sprinting", the table's "never" rows). Now `PlayerBrain` turns the facing it asks for toward a move
-  between ahead and a side, or between back and a side, by that angle up to 45°
-  (`MoveDirections.DiagonalFacing`): W+A runs (or sprints) her forward-left with the forward run, her body turned 45°,
-  and a drawn weapon keeps aiming along the camera through the aiming screen; S+A runs her back-left with the back run.
-  A or D alone is still the sidestep. Not for films (`PlayerBrain.DiagonalRun = false` on the film brain: recorded keys
-  play as before), locked keys or AIs. Original vs modern: we believe the original also ran diagonally (its body
-  turned off the aim), but have no source to check it; the 45° turn is our rule either way.
+- **R-DiagonalRun (ours, playtest d8; fix round 1).** Where she is held to the camera (a drawn weapon, level 1's
+  lessons, the stance with free fight movement off), a diagonal key pair turned into its forward or back part: W+A or
+  W+D ran her straight ahead, sprint included ("left and right do nothing while sprinting", the table's "never" rows).
+  Now her **body** turns toward a move between ahead and a side, or between back and a side, by that angle up to 45°
+  (`MoveDirections.DiagonalFacing`, applied in `CharacterController.Turn` when `MovementIntent.Diagonal` is `Run`):
+  W+A runs (or sprints) her forward-left with the forward run; S+A runs her back-left with the back run. A or D alone is
+  still the sidestep. `MovementIntent.Face` stays the camera heading, so:
+  - **attacks, throws and rolls** never use the turned body: a press counts from the camera heading (R-StanceInput) and
+    the attack, the throw search and the roll, cartwheel, side escape or slide start facing it (`AttackInput` snaps the
+    body to the heading as in free movement; `FacingType` reads a crouch press against the heading and snaps to it);
+  - **shots:** while the trigger is held, a press is buffered or the weapon is busy (`Weapon.TriggerBusy`: firing,
+    warming up, its cooldown) the mode is `Hold`: out of a diagonal turn her body stands on the camera heading at once
+    (a gap wider than 45° + one tick's turn, a fast mouse flick, still turns at the usual rate), and she runs straight on
+    as before. Measured (AE, Konoko, flat floor, aim along the camera, mean barrel error from the screen centre;
+    `FightMovementRealDataTests`): w1_tap standing 2.9°, running straight 4.1°, W+A with the trigger 3.1°; w2_sap
+    2.5 / 3.2 / 3.3°; w3_phr 0.3 / 2.2 / 0.9°; w4_psm 0.5 / 0.4 / 0.4°; w6_vdg 0.0 / 1.3 / 0.1°; w9_scr 0.3 / 3.4 /
+    0.4°, her body 0° off the camera at every shot.
+  Not in free movement (the default unarmed stance already runs her where she is told), not for films
+  (`PlayerBrain.DiagonalRun = false` on the film brain), locked keys or AIs. Original vs modern: the original held her to
+  the mouse and, as far as we know, ran her diagonally with the body turned off the aim (no source to check it); the
+  45° turn, its exceptions for attacks and shots, and its use with free movement off are our rules.
 - **Attacks** still commit her (atomic, R-Pause). A press still counts from the camera heading (R-StanceInput), and when
   she has been moving elsewhere every attack starts facing the heading, side attacks too (`SnapFacing`, which keeps her
   blend speed going the same way in the world). The press is served as if from the stance state its direction would have

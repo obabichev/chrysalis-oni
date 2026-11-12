@@ -183,6 +183,28 @@ public class PlayerBrainTests
     }
 
     [Fact]
+    public void The_diagonal_turn_is_asked_only_where_she_is_held_to_the_camera_and_not_with_the_trigger_held()
+    {
+        var (d, k, brain) = Player();
+        brain.Input = new PlayerInput(1, -1, LookNorth);
+        Assert.Equal(DiagonalMode.Off, brain.Think(d.World, k).Move.Diagonal);            // out of a fight: no facing at all
+        brain.Input = new PlayerInput(1, -1, LookNorth, Punch: true);
+        Assert.Equal(DiagonalMode.Off, brain.Think(d.World, k).Move.Diagonal);            // free fight movement runs her anyway
+        brain.Input = new PlayerInput(1, -1, LookNorth, FaceCamera: true);
+        var lesson = brain.Think(d.World, k).Move;
+        Assert.Equal(DiagonalMode.Run, lesson.Diagonal);
+        AssertClose(new Vector2(0, 1), lesson.Face!.Value);                                 // the heading stays the camera's
+        brain.Input = new PlayerInput(1, -1, LookNorth, MouseTurn: true);
+        Assert.Equal(DiagonalMode.Off, brain.Think(d.World, k).Move.Diagonal);
+
+        var (d2, armed, brain2) = ArmedPlayer(WeaponClasses.Pistol());
+        brain2.Input = new PlayerInput(1, -1, LookNorth);
+        Assert.Equal(DiagonalMode.Run, brain2.Think(d2.World, armed).Move.Diagonal);
+        brain2.Input = new PlayerInput(1, -1, LookNorth, Fire: true);
+        Assert.Equal(DiagonalMode.Hold, brain2.Think(d2.World, armed).Move.Diagonal);
+    }
+
+    [Fact]
     public void Diagonal_facing_turns_toward_a_forward_or_back_diagonal_and_keeps_the_heading_for_a_side_move()
     {
         var north = new Vector2(0, 1);
