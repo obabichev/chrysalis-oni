@@ -82,6 +82,26 @@ public class FilmPlayerTests
     }
 
     [Fact]
+    public void A_set_film_lands_an_airborne_character_standing()
+    {
+        // Level 1's SwingKonokoSet starts when her swing animation leaves her in the air: the teleport lands her and she
+        // stands (cutscenes.md §1.2 step 4 [L]), not a fall loop playing on the floor for good.
+        var set = Film("set", new Vector3(20, 0, -30), 0, 40);
+        var (world, _) = World("sleep 30\nplayback 0 set", set);
+        var konoko = world.Player!;
+        konoko.Controller.Teleport(new Vector3(0, 200, 0));
+        Run(world, 20);
+        Assert.False(konoko.Controller.OnFloor);
+        Assert.NotEqual(AnimationType.Stand, konoko.Controller.Animation.Type);
+        Run(world, 15);
+        Assert.True(world.Overrides.FilmPlaying(konoko));
+        Assert.True(konoko.Controller.OnFloor);
+        Assert.Equal(AnimationType.Stand, konoko.Controller.Animation.Type);
+        Run(world, 40);
+        Assert.Equal(AnimationType.Stand, konoko.Controller.Animation.Type);
+    }
+
+    [Fact]
     public void A_mouse_delta_turns_on_its_own_tick_only_and_look_mode_turns_the_aim()
     {
         var (world, _) = World("");

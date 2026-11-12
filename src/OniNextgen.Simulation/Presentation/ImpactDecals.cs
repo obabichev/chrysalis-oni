@@ -237,6 +237,6 @@ public sealed class LensFlares
         var to = position - eye;
         float length = to.Length();
         if (length <= shortBy || length < 1e-4f) return true;
-        return _level.CastSight(eye, eye + to * ((length - shortBy) / length)) is null;
+        return _level.CastView(eye, eye + to * ((length - shortBy) / length)) is null;
     }
 }

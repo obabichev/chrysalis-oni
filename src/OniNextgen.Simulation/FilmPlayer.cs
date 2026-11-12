@@ -83,7 +83,13 @@ public sealed partial class FilmPlayer
         {
             case FilmMode.Snap:
                 controller.Teleport(Film.Position);
-                if (!controller.OnFloor) controller.Place(Film.Position, null);
+                if (!controller.OnFloor)
+                {
+                    // Landed and forced to stand [L]: a fall loop left playing on the floor would never land (level 1's
+                    // SwingKonokoSet after her swing through the window: she hopped in jump_idle until the health lesson).
+                    controller.Place(Film.Position, null);
+                    controller.ForceStand();
+                }
                 break;
             case FilmMode.Interp:
                 var delta = Film.Position - self.Position;

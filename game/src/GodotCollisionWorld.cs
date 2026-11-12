@@ -172,6 +172,14 @@ public sealed class GodotCollisionWorld : ICollisionWorld, ILevelPieces
     /// <summary>As <see cref="Cast"/> on the sight body; the hit names its piece but no texture.</summary>
     public SurfaceHit? CastSight(OniVector3 from, OniVector3 to) => Ray(from, to, LevelBuilder.SightLayer);
 
+    /// <summary>As <see cref="CastSight"/>, but the back faces of the sight body's triangles are passed (R-Flare).</summary>
+    public SurfaceHit? CastView(OniVector3 from, OniVector3 to)
+    {
+        _ray.HitBackFaces = false;
+        try { return Ray(from, to, LevelBuilder.SightLayer); }
+        finally { _ray.HitBackFaces = true; }
+    }
+
     private SurfaceHit? Ray(OniVector3 from, OniVector3 to, uint layer)
     {
         var start = ToEngine(from);

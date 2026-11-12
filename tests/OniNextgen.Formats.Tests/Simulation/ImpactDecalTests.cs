@@ -244,6 +244,28 @@ public class ImpactDecalTests
     }
 
     [Fact]
+    public void A_flare_is_tested_as_the_eye_sees_so_a_wall_turned_away_hides_nothing()
+    {
+        // Level 3's "tophint" console shot stands behind a wall and looks through its culled back at the lock lights:
+        // the sight cast (AI sight, two-sided) stops at that wall, the view cast (back faces pass) does not.
+        var world = FlareWorld(0, 0, 0, out var level);
+        var flares = new LensFlares(new BackFacing(level));
+        var p = world.Spawn("flare", new Vector3(0, 10, 100));
+        flares.BeginFrame();
+        Assert.Equal(1, flares.Visibility(p, p.Position, new Vector3(0, 10, 0), 1));
+    }
+
+    /// <summary>A world whose one wall turns its back to the eye: AI sight stops at it, the view passes it.</summary>
+    private sealed class BackFacing(BoxCollisionWorld inner) : ICollisionWorld
+    {
+        public CollisionMove Move(Vector3 feet, Vector3 delta, CharacterShape shape) => inner.Move(feet, delta, shape);
+        public float? FindFloor(Vector3 feet, float above, float below) => inner.FindFloor(feet, above, below);
+        public bool Fits(Vector3 feet, CharacterShape shape) => inner.Fits(feet, shape);
+        public SurfaceHit? Cast(Vector3 from, Vector3 to) => inner.Cast(from, to);
+        public SurfaceHit? CastView(Vector3 from, Vector3 to) => null;
+    }
+
+    [Fact]
     public void A_flare_behind_the_eye_costs_no_ray()
     {
         var world = FlareWorld(0, 0, 0, out var level);

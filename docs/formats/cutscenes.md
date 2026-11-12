@@ -108,7 +108,7 @@ from tick 0); the film ends after the Objects phase of its last frame, so its ow
 `FrameCount` + 1 (a 26-tick set film started before tick 0 is over after 26 ticks). The input carries the film's
 desired facing (turned by the deltas) as the camera yaw with "face the camera" set, so Forward/Backward/steps are the
 character's own directions and she turns at the combat stance's 15°/tick; Block guards; Action is the use key.
-Facings snap even when an `interp` start is refused [L]; the glide moves (start − position)/N per tick from the first
+A plain (snap) start that finds the character in the air lands it and plays a stand at once (step 4; d8: level 1's `SwingKonokoSet` starts as her swing animation ends in the air, and the fall loop used to keep playing on the floor until the health lesson's watch animation). Facings snap even when an `interp` start is refused [L]; the glide moves (start − position)/N per tick from the first
 frame's tick on, ignoring collision. A refused or missing film makes a scripted AI's current path end as if
 finished [L]; a knock-down during a path's film stops it and sends the AI back to its job [L]; death stops any film.
 `chr_delete` stops it with the rest (Review Focus 4). Measured on a box floor (both sets): every film of levels 1–2
