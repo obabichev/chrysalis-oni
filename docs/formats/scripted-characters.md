@@ -259,7 +259,7 @@ levels 1–2: `ai2_followme`, `ai2_movetoflag`, `chr_givepowerup`, `chr_wait_hea
 | `chr_giveweapon c w` | 1 | 0 | replace the character's weapon with a new one of class w | yes |
 | `give_powerup type [n] [script id]` | 3 | 0 | give a power-up (`ammo`, `cell`, `hypo`, `shield`, `invis`, `lsi`) to the player or the given script id | yes |
 | `chr_inv_reset c` | 2 | 0 | empty the inventory: spares, hypos, LSI, shield, cloak, and the weapons | yes |
-| `chr_forceholster c 1` / `c 0 [draw]` | 4 | 1/1 | cinematic holster / end it (optionally draw again) | yes |
+| `chr_forceholster c 1` / `c 0 [draw]` | 4 | 1/1 | cinematic holster / end it (optionally draw again); the player's own draw key ends it too (R-PlayerDraw) | yes |
 | `chr_changeteam c Team` | 7 | 0 | team by name: `Konoko`, `TCTF`, `Syndicate`, `Neutral`, `SecurityGuard`, `RogueKonoko`, `Switzerland`, `SyndicateAccessory` | yes |
 | `chr_invincible c 0/1` | 6 | 0 | invincible: takes no damage and no hurt script (knockback still applies) | yes |
 | `chr_nocollision c 0/1` | 6 | 0 | no collision with environment and characters | yes |
@@ -652,6 +652,11 @@ start outside every room.
   pistol, then sleeps 60 ticks and starts a dialogue line before it waits for `Pickup_Pistol`: a player who took the
   pistol in that second left the lesson waiting for ever (the weapon dial hidden, the targets never armed, no way to
   finish the training). The original has the same script and, as far as we know, the same race; we close it.
+- **R-PlayerDraw (ours, playtest d8):** `chr_forceholster c 1` binds the **player** only until her own draw key: the
+  press draws the weapon and ends the force. Manplant (`func_start`, before she has a weapon), lab, state and power
+  force the player's holster and never end it, so a weapon she picked up and put away would never come out again
+  (playtest: manplant's weapon could not be drawn after holstering). AIs (tctf's `Lc_43`) stay held until the script
+  lets go; the cutscene's own cinematic holster (cutscenes.md) is unchanged, and the keys are off in a cutscene anyway.
 - **R-Active:** `chr_lock_active` / `chr_unlock_active` / `ai2_active` / `ai2_inactive` are accepted no-ops: every
   character is simulated every tick in 5a.
 - **R-Focus:** `chr_focus n` makes the camera follow character n (creation order; 0 = player) without moving player

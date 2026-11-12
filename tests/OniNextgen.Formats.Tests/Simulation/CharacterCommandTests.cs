@@ -288,6 +288,28 @@ public class CharacterCommandTests
         Assert.Equal((false, true), (dummy.HolsterForced, dummy.Armed));
     }
     [Fact]
+    public void The_players_own_draw_key_ends_a_script_force_holster()
+    {
+        // Playtest d8: manplant forces the player's holster at its start (before she has a weapon) and never lets go; a
+        // weapon she picked up and put away would never come out again (R-PlayerDraw). An AI stays held (the test above).
+        var (world, _) = World();
+        var player = world.Player!;
+        world.Scripts.Execute("chr_forceholster 0 1");
+        world.Scripts.Execute("chr_giveweapon 0 pistol");
+        void Press(int ticks)
+        {
+            world.PlayerBrain.Input = new PlayerInput(0, 0, 0, Swap: true);
+            world.Step();
+            world.PlayerBrain.Input = new PlayerInput(0, 0, 0);
+            for (int i = 0; i < ticks; i++) world.Step();
+        }
+        if (player.Armed) Press(90);   // the weapon came drawn: put it away
+        Assert.True(player.Holstered);
+        Press(90);
+        Assert.True(player.Armed, "her draw key should bring the weapon out");
+        Assert.False(player.HolsterForced);
+    }
+    [Fact]
     public void A_pickup_made_just_before_a_lesson_waits_for_it_still_counts()
     {
         // Playtest d8: level 1's pistol lesson spawns the pistol and waits about a second before it waits for the pickup;

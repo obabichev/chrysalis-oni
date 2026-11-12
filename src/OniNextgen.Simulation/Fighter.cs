@@ -217,7 +217,10 @@ public sealed partial class Fighter
     /// </summary>
     public int PendingHypo { get; private set; }
 
-    /// <summary>A script holds the weapon in its holster (<c>chr_forceholster c 1</c>): it cannot be drawn until released.</summary>
+    /// <summary>
+    /// A script holds the weapon in its holster (<c>chr_forceholster c 1</c>): it cannot be drawn until released; the
+    /// player's own draw key releases it (R-PlayerDraw).
+    /// </summary>
     public bool HolsterForced { get; private set; }
 
     /// <summary>
@@ -918,7 +921,14 @@ public sealed partial class Fighter
     {
         if (!Alive || Weapon is not { } weapon || _holsterAnimation is not null || _pickup is not null) return;
         _drawing = Holstered;
-        if (_drawing && HolsterForced) return;
+        if (_drawing && HolsterForced)
+        {
+            // R-PlayerDraw (ours): a script's force holster binds the player only until she draws herself. The manplant,
+            // lab, state and power scripts force the player's holster and never let go (manplant at its start, before
+            // she has a weapon): every weapon she picked up would stay in the holster once put away.
+            if (Brain is not PlayerBrain || Driver is not null) return;
+            HolsterForced = false;
+        }
         if (!_drawing && (weapon.Class.Data.Flags & WeaponFlags.NoHolster) != 0) return;
         if (!_drawing) InterruptReload();
         var type = _drawing ? (weapon.Class.IsRifle ? T.DrawRifle : T.DrawPistol) : T.Holster;
