@@ -82,6 +82,16 @@ A death fades for a second and restores this level's newest autosave, then older
 start. A restore she dies within a second of, or one whose level is lost within nine seconds, is taken as a bad moment:
 that file is passed over for the session and the next is tried, so no file can trap her.
 
+**A chosen Earlier autosave becomes her retry point** (the user's ruling, 2026-11-12; final review minor 6). The original had
+no such menu; modern games make the chosen checkpoint the current one. Once the world has taken the chosen file, the rolling
+autosaves newer than it (of any level: the timeline she chose to leave) are deleted, so a death, Restart and Continue all go
+back to it, in this session and the next, and the autosaves after it roll on as usual. Each level's first (`level-LL`) stays.
+Nothing is deleted before the restore has succeeded. **One the game refuses never restarts the level** (final review minor 5):
+refused before she left the world she was in (the file no longer reads, or its level is not in the data set), she is back in
+the pause menu where she was, with a message; refused by the world (which was then left), the death order of the level she was
+in takes over (her newest autosave, then older ones, then the level's first, the start only if none loads) and a message says
+so once she stands in the level. A file of another format version chosen there is still spec §6.1's, as its row says.
+
 ### 3.1 The original save points are gone (spec §7)
 
 Since the user's sign-off (the gate, 2026-11-07) the autosaves are the only saves a player has:

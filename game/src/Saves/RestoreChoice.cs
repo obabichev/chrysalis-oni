@@ -66,6 +66,14 @@ public static class RestoreChoice
     public static bool NeedsLevelStart(IReadOnlyList<SnapshotEntry> all, int level, Func<string, SnapshotCondition> examine) =>
         all.FirstOrDefault(e => e.Kind == SnapshotKind.LevelStart && e.Level == level) is not { } kept || examine(kept.Path) == SnapshotCondition.OlderVersion;
 
+    /// <summary>
+    /// A chosen Earlier autosave (<paramref name="chosen"/>) was restored: the rolling autosaves newer than it, of any level, which she chose to leave. Main
+    /// deletes them, so the chosen one is her retry point (the user's ruling, 2026-11-12: modern convention; the original had no such menu).
+    /// </summary>
+    public static IReadOnlyList<SnapshotEntry> LeftBehind(IReadOnlyList<SnapshotEntry> all, SnapshotEntry chosen) =>
+        chosen.Kind != SnapshotKind.Rolling ? Array.Empty<SnapshotEntry>()
+            : all.Where(e => e.Kind == SnapshotKind.Rolling && e.Sequence > chosen.Sequence).ToList();
+
     public static IReadOnlyList<SnapshotEntry> ForChapter(IReadOnlyList<SnapshotEntry> all, int level) =>
         all.Where(e => e.Kind == SnapshotKind.LevelStart && e.Level == level).ToList();
 

@@ -680,4 +680,39 @@ public class AutosaveTests
         var all = new[] { Entry(SnapshotKind.Rolling, 8, 6), Entry(SnapshotKind.Suspend, 8), Entry(SnapshotKind.LevelStart, 8), Entry(SnapshotKind.LevelStart, 3) };
         Assert.Equal(new[] { all[3] }, RestoreChoice.ForChapter(all, 3));
     }
+
+    // Final review minor 6, the user's ruling (2026-11-12): a chosen Earlier autosave becomes her retry point.
+    [Fact]
+    public void A_chosen_earlier_autosave_leaves_the_newer_ones_behind_of_any_level()
+    {
+        var all = new[]
+        {
+            Entry(SnapshotKind.Rolling, 9, 7), Entry(SnapshotKind.Rolling, 8, 6), Entry(SnapshotKind.Rolling, 8, 5), Entry(SnapshotKind.LevelStart, 8),
+            Entry(SnapshotKind.LevelStart, 9), Entry(SnapshotKind.Suspend, 9),
+        };
+        Assert.Equal(new[] { all[0], all[1] }, RestoreChoice.LeftBehind(all, all[2]));
+        Assert.Empty(RestoreChoice.LeftBehind(all, all[0]));
+        // Only a rolling autosave can be chosen; anything else leaves nothing behind.
+        Assert.Empty(RestoreChoice.LeftBehind(all, all[3]));
+    }
+
+    [Fact]
+    public void After_a_chosen_earlier_autosave_a_death_goes_back_to_it_and_new_autosaves_roll_on()
+    {
+        using var dir = new TempDir();
+        var files = new SnapshotFiles(dir.Path, _ => { });
+        for (int i = 1; i <= 3; i++) files.Write(SnapshotKind.Rolling, 8, new[] { (byte)i }, Carry(), AutosaveRules.RollingCount);
+        files.Flush();
+        var chosen = files.Earlier()[1];   // the oldest
+        Assert.Equal(1, chosen.Sequence);
+        // What Main does once the world took it.
+        foreach (var left in RestoreChoice.LeftBehind(files.List(), chosen)) files.Delete(left);
+        Assert.Equal(new[] { 1 }, RestoreChoice.ForDeath(files.List(), 8).Select(e => e.Sequence));
+        Assert.Empty(files.Earlier());
+        // The next autosaves roll on from it: a death takes the newest, and the chosen one rolls off in its turn.
+        for (int i = 4; i <= 6; i++) files.Write(SnapshotKind.Rolling, 8, new[] { (byte)i }, Carry(), AutosaveRules.RollingCount);
+        files.Flush();
+        Assert.Equal(new[] { 4, 3, 2 }, RestoreChoice.ForDeath(files.List(), 8).Select(e => e.Sequence));
+        Assert.Equal(new byte[] { 6 }, File.ReadAllBytes(RestoreChoice.ForDeath(files.List(), 8)[0].Path));
+    }
 }

@@ -81,6 +81,12 @@ public partial class Main : Node3D
     private RestoreMoment _restoreMoment;
     private CarryRecord? _restoreStartCarry;
 
+    /// <summary>The order running now has handed a file to the world (<see cref="StartFromSnapshot"/>): the world she was in is gone or going.</summary>
+    private bool _restoreLeftWorld;
+
+    /// <summary>The file the world she is in was restored from, when the order running now began: a chosen autosave refused before she left it keeps it.</summary>
+    private SnapshotEntry? _restoreTryBefore;
+
     /// <summary>The tick of the snapshot <see cref="_restoreTry"/> restored: a death or a loss soon after it makes it a bad restore (<see cref="RestoreChoice.BadRestore"/>).</summary>
     private int _restoredTick;
 
@@ -1010,6 +1016,8 @@ public partial class Main : Node3D
         _restoreLevel = level;
         _restoreMoment = moment;
         _restoreStartCarry = atStart;
+        _restoreLeftWorld = false;
+        _restoreTryBefore = _restoreTry;
         _nextCarry = null;
         _nextNotice = null;
         NextRestore();
@@ -1052,6 +1060,11 @@ public partial class Main : Node3D
             }
         }
         _restoreTry = null;
+        if (_restoreMoment == RestoreMoment.Chosen)
+        {
+            ChosenRefused();
+            return;
+        }
         GD.Print($"restore: level {_restoreLevel} from its start{(_restoreStartCarry is null ? "" : ", with what she carried")}");
         _nextCarry = _restoreStartCarry;
         _ = LoadLevelAsync(_restoreLevel, play: true);
@@ -1060,6 +1073,7 @@ public partial class Main : Node3D
     /// <summary>The current level's restore reuses what is loaded, with no loading screen (the bench of the plan's slice: well under <see cref="PlayMode.RestoreTargetSeconds"/>); another level loads first.</summary>
     private void StartFromSnapshot(Snapshot snapshot)
     {
+        _restoreLeftWorld = true;
         if (_play.Active && _levelData is { } data && data.Number == snapshot.Level && _level is not null) StartPlay(data, 0, snapshot);
         else _ = LoadLevelAsync(snapshot.Level, play: true, 0, snapshot);
     }
@@ -1101,12 +1115,12 @@ public partial class Main : Node3D
         _ = LoadLevelAsync(carry?.Level ?? _restoreLevel, play: true);
     }
 
-    /// <summary>Spec §6.1's message, once she stands in the level: a menu pauses Play, and the level must have begun behind it.</summary>
+    /// <summary>Spec §6.1's message (or a refused Earlier autosave's, <see cref="ChosenRefused"/>), once she stands in the level: a menu pauses Play, and the level must have begun behind it.</summary>
     private void ShowRestoreNotice()
     {
         if (_nextNotice is not { } notice || _play.Player is null || _loading.Visible || _menu.Open) return;
         _nextNotice = null;
-        _menu.Show(Confirm.Tell("save.older_title", notice));
+        _menu.Show(Confirm.Tell(notice.StartsWith("save.chosen_", StringComparison.Ordinal) ? "save.chosen_refused_title" : "save.older_title", notice));
         UpdatePlayFocus();
     }
 
@@ -1127,10 +1141,43 @@ public partial class Main : Node3D
         NextRestore();
     }
 
-    /// <summary>The world took the file (<see cref="PlayMode.Restored"/>): a suspend save is spent (spec §5.3).</summary>
+    /// <summary>
+    /// An autosave chosen from Earlier autosave was refused (final review minor 5): never the level's start while her autosaves are there. Refused
+    /// before the world was left (the file no longer reads, its level is not in the data set), she is back in the pause menu where she was, with a
+    /// message; refused by the world (which was then left), the death order of the level she was in takes over, and a message says so.
+    /// </summary>
+    private void ChosenRefused()
+    {
+        if (!_restoreLeftWorld && _play.Active && _play.Player is not null)
+        {
+            GD.Print("restore: the chosen autosave was refused; back to the pause menu");
+            _blackAtStart = false;
+            _restoreTry = _restoreTryBefore;   // still the world's: a quick death after its restore is still one
+            ShowPauseMenu();
+            _menu.Push(Confirm.Tell("save.chosen_refused_title", "save.chosen_refused"));
+            return;
+        }
+        var order = RestoreChoice.ForDeath(SnapshotsNow(), _restoreLevel, _passedOver);
+        GD.Print($"restore: the chosen autosave was refused; {(order.Count == 0 ? "the level's start" : "her newest autosave")} instead");
+        RunRestoreOrder(order, _restoreLevel, RestoreMoment.Death);
+        // Shown once she stands in the level (ShowRestoreNotice); a restore that reaches it at once has already begun.
+        _nextNotice ??= order.Count == 0 ? "save.chosen_refused_start" : "save.chosen_refused_notice";
+    }
+
+    /// <summary>
+    /// The world took the file (<see cref="PlayMode.Restored"/>): a suspend save is spent (spec §5.3). A chosen Earlier autosave becomes her retry point (the
+    /// user's ruling, 2026-11-12, final review minor 6): the rolling autosaves newer than it, the timeline she chose to leave, are deleted, so a death, Restart
+    /// and Continue go back to it, and the autosaves after it roll on as usual.
+    /// </summary>
     private void OnRestored()
     {
         _lastRestored = _restoreTry;
+        if (_restoreMoment == RestoreMoment.Chosen && _restoreTry is { Kind: SnapshotKind.Rolling } chosen && _files is not null)
+            foreach (var left in RestoreChoice.LeftBehind(SnapshotsNow(), chosen))
+            {
+                _files.Delete(left);
+                GD.Print($"restore: {Path.GetFileName(left.Path)} deleted, newer than the chosen {Path.GetFileName(chosen.Path)}");
+            }
         if (_restoreTry is not { Kind: SnapshotKind.Suspend } suspend || _files is null) return;
         _files.Delete(suspend);
         GD.Print($"restore: {Path.GetFileName(suspend.Path)} deleted");
