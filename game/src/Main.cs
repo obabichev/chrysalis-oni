@@ -1119,6 +1119,7 @@ public partial class Main : Node3D
         _restoreTry = null;
         if (entry.Kind == SnapshotKind.Suspend) _files?.Delete(entry);
         var carry = CarryOf(entry);
+        RestoreStoryFlags(entry.Carry);
         _nextCarry = carry;
         _nextNotice = !notice ? null : carry is null ? "save.older_notice_nothing" : "save.older_notice";
         _ = LoadLevelAsync(carry?.Level ?? _restoreLevel, play: true);
@@ -1172,6 +1173,24 @@ public partial class Main : Node3D
     }
 
     /// <summary>
+    /// A save came back: the slot's story flags become those it recorded when it was made (its carry record; the user's ruling via review, 2026-11-13), so
+    /// a flag of a timeline she left (level 18's Griffin choice before an earlier level-18 autosave) cannot pick level 19's ending. A carry record from
+    /// before the flags, or one that does not read, recorded none: the flags stay, with a line in the log.
+    /// </summary>
+    private void RestoreStoryFlags(CarryRecord? carry)
+    {
+        if (_session is not { WritesSlot: true } || _slot is not { } slot) return;
+        if (carry?.StoryFlags is not { } flags)
+        {
+            GD.Print("restore: the save recorded no story flags; the slot's stay");
+            return;
+        }
+        if (!slot.RestoreStoryFlags(flags)) return;
+        GD.Print($"restore: story flags set back to the save's ({(flags.Count == 0 ? "none" : string.Join(", ", flags.Select(f => $"{f.Key}={f.Value}")))})");
+        WriteSlot(slot);
+    }
+
+    /// <summary>
     /// The world took the file (<see cref="PlayMode.Restored"/>): a suspend save is spent (spec §5.3). A chosen Earlier autosave becomes her retry point (the
     /// user's ruling, 2026-11-12, final review minor 6): the rolling autosaves newer than it, the timeline she chose to leave, are deleted, so a death, Restart
     /// and Continue go back to it, and the autosaves after it roll on as usual.
@@ -1179,6 +1198,7 @@ public partial class Main : Node3D
     private void OnRestored()
     {
         _lastRestored = _restoreTry;
+        RestoreStoryFlags(_restoreTry?.Carry);
         // A refused chosen autosave's fallback took a file: shown once she stands in the level (ShowRestoreNotice).
         if (_afterChosen) _nextNotice ??= "save.chosen_refused_notice";
         if (_restoreMoment == RestoreMoment.Chosen && _restoreTry is { Kind: SnapshotKind.Rolling } chosen && _files is not null)
@@ -1240,7 +1260,7 @@ public partial class Main : Node3D
         int level = world.Data.Number;
         slot.Reach(level, now);
         WriteSlot(slot);
-        var carry = CarryRecord.Of(world, BuildInfo.Label, slot.Difficulty, slot.PlaySeconds, now);
+        var carry = CarryRecord.Of(world, BuildInfo.Label, slot.Difficulty, slot.PlaySeconds, now, slot.StoryFlags);
         byte[] bytes = snapshot.ToBytes();
         bool first = !_levelStartsQueued.Contains(level) && RestoreChoice.NeedsLevelStart(_files.List(), level, SnapshotFiles.Examine);
         if (!first) _levelStartsQueued.Add(level);   // a good (or damaged) one is there: not looked at again this session
@@ -1287,7 +1307,7 @@ public partial class Main : Node3D
         slot.Reach(world.Data.Number, now);
         WriteSlot(slot);
         var snapshot = _play.CaptureNow();
-        WriteSnapshot(SnapshotKind.Suspend, world.Data.Number, snapshot.ToBytes(), CarryRecord.Of(world, BuildInfo.Label, slot.Difficulty, slot.PlaySeconds, now));
+        WriteSnapshot(SnapshotKind.Suspend, world.Data.Number, snapshot.ToBytes(), CarryRecord.Of(world, BuildInfo.Label, slot.Difficulty, slot.PlaySeconds, now, slot.StoryFlags));
         _files.Flush();
         GD.Print($"suspend: level {world.Data.Number} tick {world.Tick} written");
     }
@@ -2281,6 +2301,8 @@ public partial class Main : Node3D
                 return Expect(found is not null && found.Enabled == expected.Enabled,
                     found is null ? $"no item '{expected.ItemId}' on {MenuRunScreen()}" : $"'{expected.ItemId}' is {(found.Enabled ? "enabled" : "disabled")} on {MenuRunScreen()}");
             }
+            case ExpectFlagStep expected:
+                return Expect(_slot?.StoryFlag(expected.Name) == expected.Value, _slot is null ? "no story game" : $"{expected.Name} is {_slot.StoryFlag(expected.Name)}");
             case ExpectHealthStep expected:
             {
                 int? has = expected.Hypos ? _play.Player?.Inventory.Hypos : _play.Player?.Health;

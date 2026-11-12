@@ -1,0 +1,40 @@
+# Story flags follow the restored save (review of d8-pt1-saves, 2026-11-13): our own step file for scripts/menu-check.sh. Each
+# autosave records the slot's story flags in its carry record, and a restore sets them back, so a flag of a timeline she left
+# (level 18's Griffin choice) cannot pick level 19's ending. A death, a chosen Earlier autosave and Restart.
+choose new_game
+choose slot0
+choose normal
+wait 1560
+expect autosaves 1
+console save_game 1
+wait autosave                          # recorded with no flag set
+console killed_griffen 1
+expect flag killed_griffen 1
+wait 120
+console chr_set_health 0 0
+wait 530
+expect alive
+expect restored 1
+expect flag killed_griffen 0           # a death: the flag set after the autosave is gone
+wait 120
+console killed_griffen 1
+console save_game 2
+wait autosave                          # recorded with the flag set
+pause
+choose earlier
+choose entry0                          # the autosave before the choice
+wait 30
+expect alive
+expect restored 1
+expect flag killed_griffen 0           # a chosen Earlier autosave: gone too
+wait 120
+console killed_griffen 1
+console save_game 3
+wait autosave                          # recorded with the flag set
+console killed_griffen 0
+expect flag killed_griffen 0
+pause
+choose restart
+wait 30
+expect alive
+expect flag killed_griffen 1           # Restart: as the save recorded it

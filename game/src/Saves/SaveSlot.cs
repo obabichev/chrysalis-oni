@@ -127,6 +127,20 @@ public sealed class SaveSlot : IStoryFlags
         return i >= 0 ? i : LevelOrder.Numbers.Count + level;
     }
 
+    /// <summary>
+    /// A restore (a death, Restart, a chosen Earlier autosave, Continue, Chapter Select's first autosave): the story flags become those the restored
+    /// save recorded (<see cref="CarryRecord.StoryFlags"/>), so a flag set in the timeline she left is gone. No <see cref="FlagChanged"/>: the caller
+    /// writes the slot. Returns whether anything changed.
+    /// </summary>
+    public bool RestoreStoryFlags(IReadOnlyDictionary<string, int> flags)
+    {
+        bool same = flags.Count == _flags.Count && flags.All(f => _flags.TryGetValue(f.Key, out int v) && v == f.Value);
+        if (same) return false;
+        _flags.Clear();
+        foreach (var (name, value) in flags) _flags[name] = value;
+        return true;
+    }
+
     /// <summary>A level becomes reached (no other change: reading a slot back).</summary>
     internal void MarkReached(int level) => _reached.Add(level);
 

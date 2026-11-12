@@ -47,7 +47,7 @@ No compression. Writes are atomic (a temporary file, then a move); a file that d
 on disk, with two exceptions: the next suspend save replaces a damaged `suspend.snap`, and a damaged rolling autosave is
 deleted when it rolls off. A level's first autosave (`level-LL`) that is damaged is never replaced; one of another format
 version is replaced by the level's next first autosave. Beside each snapshot a small carry record (`*.carry.json`: level, health, inventory, weapon, difficulty,
-play time, versions) stays readable across game versions.
+play time, versions, the slot's story flags) stays readable across game versions.
 
 Folders, under a slot's `saves-ae/` or `saves-vanilla/`: `slot-N/auto-NNNN.snap` (the last three rolling autosaves),
 `slot-N/level-LL.snap` (each level's first autosave, kept for Chapter Select), `slot-N/suspend.snap` (the quit save,
@@ -91,9 +91,15 @@ level, chosen from a later one, would otherwise leave Continue on the later leve
 autosave takes the name one past the chosen file's, a deleted file's; a session's pass-over of that old file is dropped with
 it. Known limits: the deletions are file by file, so a crash or a failed delete part-way leaves some of the newer files, and
 a later death or Continue may go to one of them (the folder stays valid); damaged or refused files newer than the chosen one
-are deleted too, though other damaged files are kept for reporting; and the slot's **story flags** (`killed_griffen`, saves
-§3.1) are not in a snapshot, so a flag set in the abandoned timeline stays set (as after any restore; only level 18's Griffin
-choice is one, read in level 19). **One the game refuses never restarts the level** (final review minor 5):
+are deleted too, though other damaged files are kept for reporting.
+
+**Story flags follow the restored save** (review, 2026-11-13). Each autosave and the suspend save record the slot's story
+flags as they were at that moment in the carry record (`storyFlags`; a level's first, `level-LL`, has them as at that level's
+start). Every restore (a death, Restart, a chosen Earlier autosave, Continue, Chapter Select's first autosave, and spec §6.1's
+start with another version's carry record) sets the slot's flags back to the save's and writes the slot, so a flag set in a
+timeline she left (level 18's Griffin choice, read by level 19) is gone. A carry record from before this, or one that does
+not read, recorded none: the flags stay, with a log line. A level started from its beginning with no file (no autosave of it
+yet) keeps the slot's flags. **One the game refuses never restarts the level** (final review minor 5):
 refused before she left the world she was in (the file no longer reads, or its level is not in the data set), she is back in
 the pause menu where she was, with a message; refused by the world (which was then left), the death order of the level she was
 in takes over (her newest autosave, then older ones, then the level's first, the start only if none loads) and a message says
@@ -216,7 +222,7 @@ throw-away save root. The steps `damage autosave K HOW`, `damage level L HOW`, `
 spoil a file as a disk or another version would (garbage, a section a byte short in a good container, another format
 version, another level with its carry record lost, a carry record that does not read); `expect autosave K
 good|damaged|older`, `expect restored K|level`, `expect loads N`, `expect saves N M`, `expect enabled|disabled ITEM`,
-`expect health N` and `expect hypos N` check what the game did.
+`expect health N`, `expect hypos N` and `expect flag NAME N` check what the game did.
 
 ## 6. Measured
 

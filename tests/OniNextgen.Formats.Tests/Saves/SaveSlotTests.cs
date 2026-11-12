@@ -113,6 +113,22 @@ public class SaveSlotTests
     }
 
     [Fact]
+    public void A_restore_sets_the_story_flags_back_to_the_saves()
+    {
+        var slot = SaveSlot.New(1, Difficulty.Normal, T0);
+        int changed = 0;
+        slot.FlagChanged += _ => changed++;
+        slot.SetStoryFlag(LevelFlow.GriffinFlag, 1);
+        Assert.True(slot.RestoreStoryFlags(new Dictionary<string, int>()));   // saved before the choice
+        Assert.Equal(0, slot.StoryFlag(LevelFlow.GriffinFlag));
+        Assert.Empty(slot.StoryFlags);
+        Assert.False(slot.RestoreStoryFlags(new Dictionary<string, int>()));
+        Assert.True(slot.RestoreStoryFlags(new Dictionary<string, int> { [LevelFlow.GriffinFlag] = 1 }));
+        Assert.Equal(1, slot.StoryFlag(LevelFlow.GriffinFlag));
+        Assert.Equal(1, changed);   // the caller writes the slot; only SetStoryFlag raised it
+    }
+
+    [Fact]
     public void A_slot_keeps_its_story_flags()
     {
         // The Griffin choice (spec issue 8): killed_griffen (level 18) is read by did_kill_griffen (level 19); the slot keeps it and is
