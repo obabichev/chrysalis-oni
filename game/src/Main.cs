@@ -87,6 +87,9 @@ public partial class Main : Node3D
     /// <summary>The file the world she is in was restored from, when the order running now began: a chosen autosave refused before she left it keeps it.</summary>
     private SnapshotEntry? _restoreTryBefore;
 
+    /// <summary>The order running now stands in for a refused chosen autosave: the message follows where it ends (an autosave, or the level's start).</summary>
+    private bool _afterChosen;
+
     /// <summary>The tick of the snapshot <see cref="_restoreTry"/> restored: a death or a loss soon after it makes it a bad restore (<see cref="RestoreChoice.BadRestore"/>).</summary>
     private int _restoredTick;
 
@@ -1011,7 +1014,8 @@ public partial class Main : Node3D
     private enum RestoreMoment { Death, Continue, Chapter, Chosen }
 
     /// <summary>Tries <paramref name="order"/> (<see cref="NextRestore"/>), and after the last the start of <paramref name="level"/>.</summary>
-    private void RunRestoreOrder(IReadOnlyList<SnapshotEntry> order, int level, RestoreMoment moment, CarryRecord? atStart = null)
+    /// <param name="afterChosen">The order stands in for a chosen Earlier autosave the world refused (<see cref="ChosenRefused"/>): where it ends, a message says so.</param>
+    private void RunRestoreOrder(IReadOnlyList<SnapshotEntry> order, int level, RestoreMoment moment, CarryRecord? atStart = null, bool afterChosen = false)
     {
         _restoreTries.Clear();
         foreach (var entry in order) _restoreTries.Enqueue(entry);
@@ -1020,6 +1024,7 @@ public partial class Main : Node3D
         _restoreStartCarry = atStart;
         _restoreLeftWorld = false;
         _restoreTryBefore = _restoreTry;
+        _afterChosen = afterChosen;
         _nextCarry = null;
         _nextNotice = null;
         NextRestore();
@@ -1069,6 +1074,8 @@ public partial class Main : Node3D
         }
         GD.Print($"restore: level {_restoreLevel} from its start{(_restoreStartCarry is null ? "" : ", with what she carried")}");
         _nextCarry = _restoreStartCarry;
+        // Every fallback of a refused chosen autosave failed too (review fix round 1): the message says the level starts again.
+        if (_afterChosen) _nextNotice ??= "save.chosen_refused_start";
         _ = LoadLevelAsync(_restoreLevel, play: true);
     }
 
@@ -1161,9 +1168,7 @@ public partial class Main : Node3D
         }
         var order = RestoreChoice.ForDeath(SnapshotsNow(), _restoreLevel, _passedOver);
         GD.Print($"restore: the chosen autosave was refused; {(order.Count == 0 ? "the level's start" : "her newest autosave")} instead");
-        RunRestoreOrder(order, _restoreLevel, RestoreMoment.Death);
-        // Shown once she stands in the level (ShowRestoreNotice); a restore that reaches it at once has already begun.
-        _nextNotice ??= order.Count == 0 ? "save.chosen_refused_start" : "save.chosen_refused_notice";
+        RunRestoreOrder(order, _restoreLevel, RestoreMoment.Death, afterChosen: true);
     }
 
     /// <summary>
@@ -1174,12 +1179,24 @@ public partial class Main : Node3D
     private void OnRestored()
     {
         _lastRestored = _restoreTry;
+        // A refused chosen autosave's fallback took a file: shown once she stands in the level (ShowRestoreNotice).
+        if (_afterChosen) _nextNotice ??= "save.chosen_refused_notice";
         if (_restoreMoment == RestoreMoment.Chosen && _restoreTry is { Kind: SnapshotKind.Rolling } chosen && _files is not null)
+        {
+            // Its level is the slot's last first (review fix round 1): with the newer files gone, Continue must come back to this level, not to one she left.
+            if (_session is { WritesSlot: true } && _slot is { } slot && _play.Level is { } world)
+            {
+                slot.Reach(world.Data.Number, DateTimeOffset.UtcNow);
+                WriteSlot(slot);
+            }
             foreach (var left in RestoreChoice.LeftBehind(SnapshotsNow(), chosen))
             {
                 _files.Delete(left);
+                // Its name comes back with the next autosave (one past the chosen): a pass-over of the old file must not skip the new one.
+                _passedOver.Remove(left.Path);
                 GD.Print($"restore: {Path.GetFileName(left.Path)} deleted, newer than the chosen {Path.GetFileName(chosen.Path)}");
             }
+        }
         if (_restoreTry is not { Kind: SnapshotKind.Suspend } suspend || _files is null) return;
         _files.Delete(suspend);
         GD.Print($"restore: {Path.GetFileName(suspend.Path)} deleted");
