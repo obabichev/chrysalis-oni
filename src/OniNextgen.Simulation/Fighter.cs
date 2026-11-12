@@ -225,7 +225,7 @@ public sealed partial class Fighter
 
     /// <summary>
     /// R-WaitPickup (ours): the type of the last pickup she started (or the one a slide or roll took the place of) and
-    /// the tick; <c>chr_wait_animtype</c> counts it for <see cref="PickupWaitGraceTicks"/> ticks after.
+    /// the tick; <c>chr_wait_animtype</c> counts a pistol or rifle pickup for <see cref="PickupWaitGraceTicks"/> ticks after.
     /// </summary>
     public AnimationType? LastPickupType { get; private set; }
 
@@ -727,8 +727,9 @@ public sealed partial class Fighter
             : mid ? T.PickupObjectMid : T.PickupObject;
         if (Controller.Animation.Has(AnimationFlags.CanPickup))
         {
+            bool there = !item.Gone;
             Take(item);
-            if (item.Gone) (LastPickupType, LastPickupTick) = (type, World.Tick);   // R-WaitPickup: the pickup this took the place of
+            if (there && item.Gone) (LastPickupType, LastPickupTick) = (type, World.Tick);   // R-WaitPickup: the pickup this took the place of
             return;
         }
         if (item.PowerUp is { } kind && !CanCarry(kind))

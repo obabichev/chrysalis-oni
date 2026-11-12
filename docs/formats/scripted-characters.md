@@ -646,12 +646,14 @@ start outside every room.
 - **R-WaitAnim:** `chr_wait_animtype` compares the character's current animation type and all active overlay types
   with the names (case-insensitive, underscores ignored, plus the alias `Reload_Rifle` → ReloadPhaseRifle and the
   other reload names); re-checked every tick; not found / no valid names → returns.
-- **R-WaitPickup (ours, playtest d8):** a pickup type (`Pickup_Pistol`, `Pickup_Rifle`, `Pickup_Object` and their
-  `_Mid` forms) also counts when the character started that pickup (or took the item in a slide or roll, where the
+- **R-WaitPickup (ours, playtest d8):** a pistol or rifle pickup type (`Pickup_Pistol`, `Pickup_Rifle` and their `_Mid`
+  forms) also counts when the character started that pickup (or took the item in a slide or roll, where the
   pickup would have played) at most `Fighter.PickupWaitGraceTicks` (180) ticks before. Level 1's pistol lesson spawns the
   pistol, then sleeps 60 ticks and starts a dialogue line before it waits for `Pickup_Pistol`: a player who took the
   pistol in that second left the lesson waiting for ever (the weapon dial hidden, the targets never armed, no way to
   finish the training). The original has the same script and, as far as we know, the same race; we close it.
+  `Pickup_Object` waits (level 1's ammo, cell and hypo hints, roof's `t28`) get no grace (fix round 1): they name no
+  item, so an earlier, other object taken in those 3 s must not answer them.
 - **R-PlayerDraw (ours, playtest d8):** `chr_forceholster c 1` binds the **player** only until her own draw key: the
   press draws the weapon and ends the force. Manplant (`func_start`, before she has a weapon), lab, state and power
   force the player's holster and never end it, so a weapon she picked up and put away would never come out again

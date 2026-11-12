@@ -334,6 +334,26 @@ public class CharacterCommandTests
     }
 
     [Fact]
+    public void An_object_pickup_made_before_a_lesson_waits_for_one_does_not_count()
+    {
+        // Fix round 1: a Pickup_Object wait names no item (level 1's ammo, cell and hypo hints); an ammo clip taken a moment
+        // before must not answer it. Only the pistol and rifle pickups get R-WaitPickup's grace.
+        var (world, log) = World(CombatDriver.KonokoArmed,
+            "func void hint(void)\n{\nsleep 100\nchr_wait_animtype 0 Pickup_Object Pickup_Object_Mid\ndprint(\"picked\")\n}");
+        world.Scripts.Execute("chr_teleport 0 7");
+        world.Scripts.Execute("powerup_spawn ammo 7");
+        world.Scripts.Execute("fork hint");
+        for (int i = 0; i < 5; i++) world.Step();
+        world.PlayerBrain.Input = new PlayerInput(0, 0, 0, Swap: true);
+        world.Step();
+        world.PlayerBrain.Input = new PlayerInput(0, 0, 0);
+        for (int i = 0; i < 90; i++) world.Step();
+        Assert.Equal(AnimationType.PickupObject, world.Player!.LastPickupType);
+        for (int i = 0; i < 60; i++) world.Step();
+        Assert.DoesNotContain("picked", log);
+    }
+
+    [Fact]
     public void The_weapon_dial_a_script_hid_comes_back_once_she_carries_a_weapon()
     {
         // Playtest d8: level 1's training hides the weapon dial until its pistol lesson; a stalled lesson kept it hidden

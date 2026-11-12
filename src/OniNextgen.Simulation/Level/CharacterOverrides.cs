@@ -140,13 +140,17 @@ public sealed partial class CharacterOverrides : ILevelSystem
 
     /// <summary>
     /// R-WaitAnim: the main animation's type or a running overlay's is one of <paramref name="types"/>; R-WaitPickup
-    /// (ours): or a pickup of one of them started within <see cref="Fighter.PickupWaitGraceTicks"/> ticks.
+    /// (ours): or a pistol or rifle pickup of one of them started within <see cref="Fighter.PickupWaitGraceTicks"/> ticks.
+    /// Not the object pickups: a wait for one (an ammo clip, a hypo) names no item, so an earlier, other object must not
+    /// answer it.
     /// </summary>
     public bool Matches(Fighter fighter, IReadOnlyList<AnimationType> types)
     {
         var c = fighter.Controller;
         if (types.Contains(c.Animation.Type)) return true;
-        if (fighter.LastPickupType is { } pickup && types.Contains(pickup) && fighter.LastPickupTick >= 0
+        if (fighter.LastPickupType is { } pickup and (AnimationType.PickupPistol or AnimationType.PickupPistolMid
+                or AnimationType.PickupRifle or AnimationType.PickupRifleMid)
+            && types.Contains(pickup) && fighter.LastPickupTick >= 0
             && _world.Tick - fighter.LastPickupTick <= Fighter.PickupWaitGraceTicks) return true;
         foreach (var slot in Enum.GetValues<OverlaySlot>())
             if (c.Overlay(slot).Animation is { } overlay && types.Contains(overlay.Type)) return true;
