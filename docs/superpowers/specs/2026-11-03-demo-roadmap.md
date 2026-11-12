@@ -61,6 +61,15 @@ For the user to do later (2026-11-05):
 - [ ] **Earlier autosave, then a death (user's call):** today a death goes back to the newest autosave, the one she chose to leave. The original had no such menu; modern games make the chosen one current. Recommendation: the chosen one becomes current. Also: an earlier autosave the game refuses restarts the level from its start; better back to the pause menu with a message.
 - [ ] **Tester guide:** say how saving works now (automatic, checkpoint message, Continue, Chapter Select, no Load) before the next export.
 - [ ] **Every level walkable (user, 2026-11-08):** she starts in the right place, can go through the whole level on foot and reach the next one. levels-check proves the script chains but teleports her to each target; a walking check is being built (branch d8-walk) so the user's own walk-through shrinks to a short list of spots automation can't settle.
+- [ ] **Play-through 1 (user, 2026-11-12, vanilla, Normal, levels 1–4; continues from level 6).** Found:
+  1. Training: after picking up the pistol no HUD (ammo, health) appears; still no ammo display in level 1 after the training; it appears in level 2.
+  2. Level 1 after the training: at the start she seems to hop in place and won't move; later a hint appears and she can move. The hanging-in-the-air pose at the start looks odd.
+  3. Sprinting: strafing left/right doesn't work.
+  4. Level 2: a picked-up gun fires, but once holstered it can't be drawn again (level 3: holster/draw fine).
+  5. Level 3, three-floor building with three consoles: after the first console the floor's doors opened but the light over the upper door didn't turn on (it was on when she got there and the door opened).
+  6. Level 3: she was under the hypo effect during a cutscene.
+  7. Level 4, the airport's end: as the door opens and the cutscene starts, she fell over.
+  User's answers: costumes vary on each new game (yes); after choosing an earlier autosave, a death returns to the chosen one (yes); Hard level 19's ally finishing Muro is fine for now.
 - [ ] **Better saves tests:** the user signed off the autosaves on 2026-11-07 and asked for better tests later, e.g. the save moments themselves (where each level autosaves, what a death returns to), not only exact restores.
 - [ ] **Fog and draw distance:** built and merged 2026-11-08 (docs/formats/environment.md). The user checks how it looks: in play, Page Up flips the fog shape (original / Godot's plain / off) and Page Down the view distance (the script's, up to 4× farther); level 13's closing-in fog is the one to watch. Ours is a close fit, not exact (past the start it can be 10–20 % thicker); an exact match needs a post-process shader. Open minors: the script check reads fog before the frame draws it (rare false failure); Page Up/Down aren't swallowed by the script console; no settings-menu entry yet.
 - [ ] **Rare native crashes in headless checks:** exit 139 at quit (fixed for the load case, 2026-11-06) and once "Bus error: 10" (exit 138) in the fights check, AE level 6 save 4, 2026-11-08; a rerun passed. Watch for more; the check retries only exit 134.
