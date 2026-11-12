@@ -65,4 +65,11 @@ public interface ICollisionWorld
     /// hit. Worlds without a separate sight set fall back to <see cref="Cast"/>.
     /// </summary>
     SurfaceHit? CastSight(Vector3 from, Vector3 to) => Cast(from, to);
+
+    /// <summary>
+    /// <see cref="CastSight"/> as the eye sees it (R-Flare): a quad turned away from <paramref name="from"/> stops
+    /// nothing, as the drawn level culls its back faces (a cutscene camera may stand behind a wall and look through
+    /// it). Worlds without face sides fall back to <see cref="CastSight"/>.
+    /// </summary>
+    SurfaceHit? CastView(Vector3 from, Vector3 to) => CastSight(from, to);
 }

@@ -1813,7 +1813,6 @@ public partial class PlayMode : Node3D
             // A wall right behind her pulls the camera into her body: hide her rather than show her insides.
             view.Render(alpha, delta, camera, view.Fighter != p || directed || _camera.ArmLength >= HideWithin);
         RenderItems(alpha);
-        if (camera is not null) _particles?.Render(alpha, camera, delta);
         _built?.AnimatedTextures.Apply(_world!.Particles.Ticks);
         long decalStart = System.Diagnostics.Stopwatch.GetTimestamp();
         _decals?.Sync();
@@ -1842,6 +1841,10 @@ public partial class PlayMode : Node3D
             framed = new Vector3(h.X, h.Y, h.Z);
         }
         _camera.Steer(framed, swinging && barrel is not null && p.Alive && !directed, delta);
+        // The particles face and ray-test their lens flares (R-Flare) from this frame's view: after the director has
+        // placed a cutscene camera, not from the follow camera's arm (level 3's console shots showed the lock lights
+        // as seen from where Konoko stood: the far door's lights stayed dark until she came there).
+        if (camera is not null) _particles?.Render(alpha, camera, delta);
         SyncListener(alpha);
         RenderHud(barrel);
         _hudLayer.Sync(_camera.Current ? world : null, alpha);
