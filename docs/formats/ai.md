@@ -123,7 +123,10 @@ Two CHAR flags let a placement be created as another class than the one it names
   (Chapter Select, a level started again), and a restore reads the stream itself from the snapshot, so it keeps the costumes
   drawn and the draws to come. Development runs and checks (`--level`, levels, fights, saves and walk checks, and the New Game
   of an unattended run, such as the menu and play-through checks) use the fixed seed 0, which draws exactly as before the game
-  seed existed; `--costume-seed=N` gives another for a run (`LevelWorldOptions.CostumeSeed`). A placement created again (CanSpawnMultiple, `force`) draws again
+  seed existed; `--costume-seed=N` gives another for a run (`LevelWorldOptions.CostumeSeed`). A `--level` run with
+  `--slot=K` is that slot's story game and uses its seed. The same stream draws **Hard's upgrades**, so on Hard which
+  upgraded class a placement becomes also varies per game, within the classes listed above (by design; the Hard sweep
+  ran on seed 0 only). A placement created again (CanSpawnMultiple, `force`) draws again
   (inferred: the class is chosen when the character is made). An upgrade without RandomCostume still draws among the
   upgrade's classes (the data links variants, not classes, so there is no single "upgraded class"; inferred).
 - **Melee profile [L].** When the placement's melee id is its placed class's default (ONCC default MELE id), the new

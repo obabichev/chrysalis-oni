@@ -72,8 +72,9 @@ namespace OniNextgen.Game;
 /// run did before milestone 6. A plain start shows the main menu; --level, --character, --print-levels and every batch
 /// flag start directly as before (BootFlow). --difficulty=easy|normal|hard plays a --level run (and every batch run) at
 /// that difficulty (default Normal; a game from the menus plays at its save slot's). --costume-seed=N (ai.md §1.3, R-Class): the game seed of the
-/// random costumes for a --level run and for a New Game made in this run; without it a --level run and every unattended run's New Game use the
-/// fixed seed 0 (deterministic checks), and a player's New Game draws one.
+/// random costumes for a --level run without --slot and for a New Game made in this run; without it such a --level run and every unattended run's
+/// New Game use the fixed seed 0 (deterministic checks), a player's New Game draws one, and a story game (--level with --slot=K, the menus) uses
+/// its slot's.
 /// Save slots (milestone 6): --save-root=DIR keeps the slots (DIR/saves-ae/, DIR/saves-vanilla/) and reads the 5a continue
 /// files from DIR instead of the game's user folder (checks and screenshots use a throw-away folder; a batch run without it
 /// keeps the slots in memory and writes nothing); --slot=1..3 with --level plays from that slot's game (its continues, so

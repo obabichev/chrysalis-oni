@@ -86,11 +86,18 @@ that file is passed over for the session and the next is tried, so no file can t
 no such menu; modern games make the chosen checkpoint the current one. Once the world has taken the chosen file, the rolling
 autosaves newer than it (of any level: the timeline she chose to leave) are deleted, so a death, Restart and Continue all go
 back to it, in this session and the next, and the autosaves after it roll on as usual. Each level's first (`level-LL`) stays.
-Nothing is deleted before the restore has succeeded. **One the game refuses never restarts the level** (final review minor 5):
+Nothing is deleted before the restore has succeeded. Its level becomes the slot's `last` first (an autosave of an earlier
+level, chosen from a later one, would otherwise leave Continue on the later level, whose rolling files are gone). The next
+autosave takes the name one past the chosen file's, a deleted file's; a session's pass-over of that old file is dropped with
+it. Known limits: the deletions are file by file, so a crash or a failed delete part-way leaves some of the newer files, and
+a later death or Continue may go to one of them (the folder stays valid); damaged or refused files newer than the chosen one
+are deleted too, though other damaged files are kept for reporting; and the slot's **story flags** (`killed_griffen`, saves
+§3.1) are not in a snapshot, so a flag set in the abandoned timeline stays set (as after any restore; only level 18's Griffin
+choice is one, read in level 19). **One the game refuses never restarts the level** (final review minor 5):
 refused before she left the world she was in (the file no longer reads, or its level is not in the data set), she is back in
 the pause menu where she was, with a message; refused by the world (which was then left), the death order of the level she was
 in takes over (her newest autosave, then older ones, then the level's first, the start only if none loads) and a message says
-so once she stands in the level. A file of another format version chosen there is still spec §6.1's, as its row says.
+so once she stands in the level: that she is back at an autosave, or, if every one failed too, that the level starts again. A file of another format version chosen there is still spec §6.1's, as its row says.
 
 ### 3.1 The original save points are gone (spec §7)
 
