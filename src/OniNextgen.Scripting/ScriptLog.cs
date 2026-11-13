@@ -61,6 +61,9 @@ public sealed class ScriptLog : IScriptLog
         if (Tracing) Output?.Invoke("trace " + line);
     }
 
+    /// <summary>A line for the game's log whether or not tracing is on (e.g. what a cutscene did to the player).</summary>
+    public void Note(string line) => Output?.Invoke(line);
+
     public void Stub(string name, SourcePos pos)
     {
         if (Count(_stubs, name) == 1) Report(new BslDiagnostic(BslSeverity.Warning, pos, $"stub command '{name}' does nothing"));

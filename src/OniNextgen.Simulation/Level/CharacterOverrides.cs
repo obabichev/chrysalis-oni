@@ -113,6 +113,7 @@ public sealed partial class CharacterOverrides : ILevelSystem
         if ((c.Fighter.Moves.Find(animation) ?? _world.Data.ScriptAnimations.GetValueOrDefault(bare)) is not { } anim) return false;
         c.Fighter.Controller.PlayScripted(anim, frames, interp);
         For(c.Fighter).Animation = anim;
+        if (c.Fighter == _world.Player) _world.Log.Note($"cutscene: chr_animate at tick {_world.Tick}: player plays {anim.ShortName} ({anim.Type}, {frames} frames)");
         return true;
     }
 
@@ -363,6 +364,8 @@ public sealed partial class CharacterOverrides : ILevelSystem
         bool played = false;
         if (!_world.Data.Objects.Films.TryGetValue(call.Str(1), out var film)) call.Missing("film", call.Str(1));
         else played = Play(ch, film, mode, interp);
+        if (played && ch.Fighter == _world.Player)
+            _world.Log.Note($"cutscene: playback at tick {_world.Tick}: player plays film {call.Str(1)} ({mode}), from {ch.Fighter.Controller.Animation.ShortName}");
         if (!played)
         {
             // [L] a scripted AI on a path that cannot play its film falls off the path.

@@ -218,7 +218,7 @@ camera OBAN levels 1–2 name exists (vanilla 38 + 37, AE 38 + 36 names).
 Flags (case-insensitive): `weapon`, `jello`, `ai`, `invis`, `nosync`, `keepparticles`, `animation`, `nojump`; an
 unknown flag prints a warning. Levels 1–2 use none, `weapon` (OutroLose) and `jello` (level 2, 6×). Effects:
 1. Letterbox starts (§4.3).
-2. The player leaves fight mode; unless `animation`, is forced to stand with zero velocity; with `nojump`, horizontal
+2. The player leaves fight mode; unless `animation`, is forced to stand with zero velocity (knocked down and alive: she gets up, R-CutsceneGetUp); with `nojump`, horizontal
    air velocity is zeroed.
 3. Unless `weapon`: the player's weapon is holstered for the cutscene ("cinematic holster").
 4. Unless `invis`: invisibility ends. Unless `ai`: **all AI become passive**: the same switch as `ai2_allpassive 1`
@@ -392,6 +392,18 @@ swing, Chung, alarm and outro scenes (3,213, 514, 541 and 4,450 ticks), each end
 - **[R-CUTSCENE]** `begin_cutscene`/`end_cutscene`/`letterbox`/`input` as §4.1–4.3: flags parsed; the "AI passive"
   switch makes every brain idle (the stand-in sparring brain too); holster/unholster via the 4b inventory; HUD hidden
   while the letterbox is active; bars 75/480 of the screen height, 60 ticks in/out.
+- **[R-CutsceneGetUp]** (play-through 1, level 4's end: "as the door opens and the cutscene starts, she fell over".)
+  Found: §4.1's forced stand looked up Stand from her state, and a knocked-down character's lying loop
+  (`KONCOMfallen_back`/`_front`) is typed Stand from the fallen state, so a knockdown, blow-up or throw still playing
+  when `begin_cutscene` came snapped at once into the lying pose; with the input off she lay there to the end of the
+  cutscene (level 4: `outro`, its fade and `win`). Reproduced in level 4 by a knockdown that slides her backwards into
+  `trigger_volume_09`. Now (`Fighter.StandForCutscene`): alive and on the floor in a fallen state (falling to it, thrown
+  onto it or lying there), she gets up the first way she can (R-Getup's order: the forward get-up first) and her
+  knockback stops; dead, the cutscene leaves her as she is (it used to snap a dying fall into the lying loop too). In the
+  air or held by a script animation, unchanged. Original vs modern: what the original does with a knocked-down player at
+  `begin_cutscene` is unknown here [L not consulted]; getting her up is ours, since lying through the cutscene is a
+  flaw either way. Each `begin_cutscene`, and each `chr_animate` / `playback` of the player, writes a `cutscene:` line
+  to the game log (her animation before and after, state, health) so a player's log shows what a cutscene did to her.
 - **[R-INSERTS]** Portrait inserts as §4.4 on the HUD layer, virtual 1024×728 area scaled to the window.
 - **[R-INSERTS-FIT]** (playtest 1, "portraits sometimes partly off-screen"). Root cause: a mirrored insert was drawn
   with a negative rectangle width, which Godot draws flipped but one width further right, so every mirrored portrait
