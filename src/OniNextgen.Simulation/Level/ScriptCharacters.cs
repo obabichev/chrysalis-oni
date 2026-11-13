@@ -133,13 +133,16 @@ public sealed partial class ScriptCharacters : ILevelSystem
     /// <summary>R-Class's draws (costumes and Hard's upgrades): their own stream, so no other roll moves when one is drawn.</summary>
     private readonly Random _classRolls;
 
-    /// <summary>The seed of <see cref="_classRolls"/> is this mixed with the level number.</summary>
+    /// <summary>The seed of <see cref="_classRolls"/> is this mixed with the level number and the game's <see cref="LevelWorldOptions.CostumeSeed"/>.</summary>
     private const int ClassSeed = 0x0C057;
+
+    /// <summary>An odd multiplier: distinct game seeds give distinct stream seeds per level; 0 gives the fixed seed of before.</summary>
+    private const int GameSeedMix = 0x2545F491;
 
     public ScriptCharacters(LevelWorld world)
     {
         _world = world;
-        _classRolls = new SimRandom(unchecked(world.Data.Number * 1_000_003 + ClassSeed));
+        _classRolls = new SimRandom(unchecked(world.Data.Number * 1_000_003 + ClassSeed + world.Options.CostumeSeed * GameSeedMix));
         world.Lifecycle.Recycled += body =>
         {
             if (Of(body) is { } c) Drop(c);

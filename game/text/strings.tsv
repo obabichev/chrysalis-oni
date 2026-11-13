@@ -171,6 +171,10 @@ save.older_version	This save is from another version of the game. Start this lev
 save.older_version_nothing	This save is from another version of the game, and what she carried could not be read. Start this level again?	Это сохранение сделано в другой версии игры, а данные о её снаряжении не читаются. Начать уровень сначала?
 save.older_notice	This save is from another version of the game. She starts this level again with what she carried.	Это сохранение сделано в другой версии игры. Уровень начнётся сначала, но всё, что у неё было, останется при ней.
 save.older_notice_nothing	This save is from another version of the game, and what she carried could not be read. She starts this level again.	Это сохранение сделано в другой версии игры, а данные о её снаряжении не читаются. Уровень начнётся сначала.
+save.chosen_refused_title	Autosave not loaded	Автосохранение не загружено
+save.chosen_refused	This autosave could not be loaded.\nShe stays where she was.	Это автосохранение не загружается.\nИгра продолжится с того же места.
+save.chosen_refused_notice	The chosen autosave could not be loaded.\nShe is back at her last autosave.	Выбранное автосохранение не загружается.\nИгра продолжена с последнего автосохранения.
+save.chosen_refused_start	The chosen autosave could not be loaded,\nand no other autosave of this level loads.\nShe starts the level again.	Выбранное автосохранение не загружается,\nи других автосохранений этого уровня нет.\nУровень начнётся сначала.
 hud.checkpoint	Checkpoint saved	Контрольная точка сохранена
 save.age_now	just now	только что
 save.age_minutes	{0} min ago	{0} мин назад

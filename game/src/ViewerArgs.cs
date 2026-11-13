@@ -71,7 +71,10 @@ namespace OniNextgen.Game;
 /// open over Play), e.g. for --screenshot; --dev starts on the developer level picker (Esc in Play toggles it), as every
 /// run did before milestone 6. A plain start shows the main menu; --level, --character, --print-levels and every batch
 /// flag start directly as before (BootFlow). --difficulty=easy|normal|hard plays a --level run (and every batch run) at
-/// that difficulty (default Normal; a game from the menus plays at its save slot's).
+/// that difficulty (default Normal; a game from the menus plays at its save slot's). --costume-seed=N (ai.md §1.3, R-Class): the game seed of the
+/// random costumes for a --level run without --slot and for a New Game made in this run; without it such a --level run and every unattended run's
+/// New Game use the fixed seed 0 (deterministic checks), a player's New Game draws one, and a story game (--level with --slot=K, the menus) uses
+/// its slot's.
 /// Save slots (milestone 6): --save-root=DIR keeps the slots (DIR/saves-ae/, DIR/saves-vanilla/) and reads the 5a continue
 /// files from DIR instead of the game's user folder (checks and screenshots use a throw-away folder; a batch run without it
 /// keeps the slots in memory and writes nothing); --slot=1..3 with --level plays from that slot's game (its continues, so
@@ -115,7 +118,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     bool ShowNavGrid = false, string? Language = null, string? Menu = null, bool Dev = false, Difficulty? Difficulty = null,
     string? SaveRoot = null, int? Slot = null, bool UnlockAll = false, string? SettingsFile = null, string? MenuInput = null,
     string? Drive = null, int? RangeAiCombat = null, int? PartnerHealth = null, int ImpactStorm = 0, int? Fights = null, int? FightsStand = null, double? FrameStats = null, int? RestoreBench = null,
-    int? Saves = null, int SavesSeed = 1, int SavesWindow = 900, int? SaveEvery = null, bool SavesCheck = false, int? QuitAfter = null, int? QuitAfterLevel = null, bool Walk = false, bool WalkTrace = false, bool WalkStartOnly = false, int? ResetEvery = null)
+    int? Saves = null, int SavesSeed = 1, int SavesWindow = 900, int? SaveEvery = null, bool SavesCheck = false, int? QuitAfter = null, int? QuitAfterLevel = null, bool Walk = false, bool WalkTrace = false, bool WalkStartOnly = false, int? ResetEvery = null, int? CostumeSeed = null)
 {
     /// <summary>--exec: BSL lines and the world tick before which each runs (never null after <see cref="Parse"/>).</summary>
     public IReadOnlyList<(int Tick, string Line)> Exec { get; init; } = Exec ?? Array.Empty<(int, string)>();
@@ -155,7 +158,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
         string? range = null, weapon = null, partnerWeapon = null, playthrough = null, language = null, menu = null, saveRoot = null;
         Difficulty? difficulty = null;
         string? settingsFile = null, menuInput = null, drive = null;
-        int? fights = null, fightsStand = null, saves = null, saveEvery = null, resetEvery = null;
+        int? fights = null, fightsStand = null, saves = null, saveEvery = null, resetEvery = null, costumeSeed = null;
         int savesSeed = 1, savesWindow = 900;
         bool savesCheck = false, walk = false, walkTrace = false, walkStart = false;
         int? quitAfter = null, quitAfterLevel = null;
@@ -277,6 +280,9 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                     "hard" => Formats.Templates.Difficulty.Hard,
                     _ => null,
                 };
+            else if (arg.StartsWith("--costume-seed=", StringComparison.Ordinal) && int.TryParse(arg["--costume-seed=".Length..], NumberStyles.AllowLeadingSign,
+                         CultureInfo.InvariantCulture, out int gameSeed))
+                costumeSeed = gameSeed;
             else if (arg.StartsWith("--save-root=", StringComparison.Ordinal) && arg.Length > "--save-root=".Length)
                 saveRoot = arg["--save-root=".Length..];
             else if (arg.StartsWith("--slot=", StringComparison.Ordinal) && int.TryParse(arg["--slot=".Length..], NumberStyles.None,
@@ -326,7 +332,7 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
             range, weapon, partnerWeapon, partners, freezeOrbit, weaponFade, layOutWeapons, noScripts, scriptTrace, fromSave, scriptCheck,
             exec.Count == 0 ? null : exec, mute, noIntro, keepModals, labels, playthrough, noOverlay, hudHelp, consolesOnly, classicFont, hudMirror,
             aiDebug, navGrid, language, menu, dev, difficulty, saveRoot, slot, unlockAll, settingsFile, menuInput, drive, rangeAiCombat, partnerHealth, impactStorm, fights, fightsStand, frameStats, restoreBench,
-            saves, savesSeed, savesWindow, saveEvery, savesCheck, quitAfter, quitAfterLevel, walk, walkTrace, walkStart, resetEvery);
+            saves, savesSeed, savesWindow, saveEvery, savesCheck, quitAfter, quitAfterLevel, walk, walkTrace, walkStart, resetEvery, costumeSeed);
     }
 
     private static float[]? ParseFloats(string text, int count)

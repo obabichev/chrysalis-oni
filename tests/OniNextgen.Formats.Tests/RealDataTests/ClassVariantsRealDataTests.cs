@@ -129,12 +129,50 @@ public class ClassVariantsRealDataTests
             SavedDraws(level, difficulty);
     }
 
-    private static void SavedDraws(LevelData level, Difficulty difficulty)
+    [RealDataFact(RealData.AeVar)]
+    public void Each_game_seed_draws_its_own_costumes_and_the_fixed_seed_is_the_default()
+    {
+        // R-Class, the user's ruling (2026-11-12): costumes vary with each new game. AE level 8 has the most costume placements.
+        using var data = GameData.Open(Environment.GetEnvironmentVariable(RealData.AeVar)!);
+        using var level = LevelDataLoader.Load(data, 8, Armory.Load(data), new LevelDataOptions(Scripts: false));
+        var costumed = level.Placements.Where(p => (p.Flags & Costume) != 0).ToList();
+        Assert.True(costumed.Count >= 10);
+        foreach (var difficulty in new[] { Difficulty.Normal, Difficulty.Hard })
+        {
+            var fixedSeed = Draw(level, difficulty, costumed, rounds: 1);
+            // The checks' runs: the default options are the fixed seed 0, drawing as before.
+            Assert.Equal(fixedSeed, Draw(level, difficulty, costumed, 1, costumeSeed: 0));
+            var games = new[] { 1, 2, 977_123_457, -5 }.Select(seed => Draw(level, difficulty, costumed, 1, seed)).Prepend(fixedSeed).ToList();
+            // Every two games differ somewhere, and each game draws alike every time it starts the level (Chapter Select, a level started again).
+            for (int a = 0; a < games.Count; a++)
+                for (int b = a + 1; b < games.Count; b++)
+                    Assert.NotEqual(Flat(games[a]), Flat(games[b]));
+            Assert.Equal(Flat(games[2]), Flat(Draw(level, difficulty, costumed, 1, 2)));
+        }
+
+        static string Flat(Dictionary<string, List<string>> drawn) => string.Join(";", drawn.OrderBy(d => d.Key, StringComparer.Ordinal).Select(d => $"{d.Key}={string.Join(",", d.Value)}"));
+    }
+
+    [RealDataFact(RealData.AeVar)]
+    public void A_restore_keeps_the_games_costumes_whatever_seed_the_new_world_was_built_with()
+    {
+        // A death's restore, Continue and Chapter Select's level-LL build a world and read the snapshot into it: the costumes and the draws to come are
+        // the saved game's, not the new world's seed.
+        using var data = GameData.Open(Environment.GetEnvironmentVariable(RealData.AeVar)!);
+        using var level = LevelDataLoader.Load(data, 8, Armory.Load(data), new LevelDataOptions(Scripts: false));
+        foreach (var difficulty in new[] { Difficulty.Normal, Difficulty.Hard })
+        {
+            SavedDraws(level, difficulty, costumeSeed: 31337, twinSeed: 0);
+            SavedDraws(level, difficulty, costumeSeed: 31337, twinSeed: 4242);
+        }
+    }
+
+    private static void SavedDraws(LevelData level, Difficulty difficulty, int costumeSeed = 0, int twinSeed = 0)
     {
         var flagged = level.Placements.Where(p => (p.Flags & (Costume | Upgrade)) != 0).ToList();
-        var world = World(level, difficulty);
+        var world = World(level, difficulty, costumeSeed);
         foreach (var p in flagged.Take(8)) world.Characters.Spawn(p.Name, force: true);
-        var twin = new LevelWorld(level, Floor(level), Floor(level), Options(difficulty));
+        var twin = new LevelWorld(level, Floor(level), Floor(level), Options(difficulty, twinSeed));
         twin.Restore(Snapshot.Parse(world.Capture("test").ToBytes()));
         Assert.Equal(world.Characters.All.Select(c => (c.Name, c.Fighter.Name, c.Fighter.MaxHealth)), twin.Characters.All.Select(c => (c.Name, c.Fighter.Name, c.Fighter.MaxHealth)));
         // A costume restores as the costume (the placed class's AI block), never as the class it looks like.
@@ -144,9 +182,9 @@ public class ClassVariantsRealDataTests
         Assert.Equal(next, twinNext);
     }
 
-    private static Dictionary<string, List<string>> Draw(LevelData level, Difficulty difficulty, IReadOnlyList<CharacterPlacement> placements, int rounds)
+    private static Dictionary<string, List<string>> Draw(LevelData level, Difficulty difficulty, IReadOnlyList<CharacterPlacement> placements, int rounds, int? costumeSeed = null)
     {
-        var world = World(level, difficulty);
+        var world = costumeSeed is { } seed ? World(level, difficulty, seed) : World(level, difficulty);
         var drawn = placements.ToDictionary(p => p.Name, _ => new List<string>());
         for (int round = 0; round < rounds; round++)
             foreach (var p in placements)
@@ -158,10 +196,14 @@ public class ClassVariantsRealDataTests
 
     private static LevelWorldOptions Options(Difficulty difficulty) => new() { Scripts = false, Difficulty = difficulty };
 
-    private static LevelWorld World(LevelData level, Difficulty difficulty)
+    private static LevelWorldOptions Options(Difficulty difficulty, int costumeSeed) => Options(difficulty) with { CostumeSeed = costumeSeed };
+
+    private static LevelWorld World(LevelData level, Difficulty difficulty) => World(level, difficulty, null);
+
+    private static LevelWorld World(LevelData level, Difficulty difficulty, int? costumeSeed)
     {
         var floor = Floor(level);
-        var world = new LevelWorld(level, floor, floor, Options(difficulty));
+        var world = new LevelWorld(level, floor, floor, costumeSeed is { } seed ? Options(difficulty, seed) : Options(difficulty));
         world.Start();
         return world;
     }

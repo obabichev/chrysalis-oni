@@ -1,0 +1,51 @@
+# A chosen Earlier autosave, review fix round 1 of d8-pt1-saves: our own step file for scripts/menu-check.sh. (1) A chosen
+# autosave of the level before makes that level the slot's last, so Continue goes back to it, not to the level she left.
+# (2) A file passed over in the session (the world refused it) and then deleted as left behind gives its name to a new
+# autosave: the new one is not passed over.
+choose new_game
+choose slot0
+choose normal
+wait 1560
+expect autosaves 1
+console save_game 1
+wait autosave
+console save_game 2
+wait autosave
+expect autosaves 3
+damage autosave 1 section              # the newest: its container reads, the world refuses it
+pause
+choose restart
+wait 30
+expect alive
+expect restored 2                      # passed over: the one before it
+expect loads 1
+wait 120
+pause
+choose earlier
+choose entry1                          # the oldest
+wait 30
+expect alive
+expect restored 1
+expect saves 1 2                       # the refused newest went with the one after the chosen
+wait 120
+console save_game 3
+wait autosave
+console save_game 4
+wait autosave                          # this one takes the refused file's name
+console chr_set_health 0 0
+wait 530
+expect alive
+expect restored 1                      # the newest, not the one before it
+expect loads 1
+wait 120
+console win
+wait 600                               # level 2 loads and saves its start
+wait autosave
+expect continue 2 normal
+pause
+choose earlier
+choose entry0                          # level 1's newest
+wait 60
+expect alive
+expect play 1 0 normal
+expect continue 1 normal               # Continue goes back to the chosen level, not the one she left

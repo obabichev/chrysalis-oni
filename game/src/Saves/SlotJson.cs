@@ -12,8 +12,8 @@ namespace OniNextgen.Game.Saves;
 
 /// <summary>
 /// A slot file (the ruling "Slot file"; mid-level saves spec §7): <c>{"version":2,"difficulty":"normal","created":ISO,
-/// "written":ISO,"playSeconds":n,"last":L,"reached":[1,2],"flags":{"killed_griffen":1}}</c> ("flags" only when a story flag
-/// is set; optional when read), times in UTC ISO 8601. A version 1 file (milestone 6: <c>"last":{"level":L,"savePoint":K}</c>,
+/// "written":ISO,"playSeconds":n,"costumeSeed":S,"last":L,"reached":[1,2],"flags":{"killed_griffen":1}}</c> ("flags" only when a story flag
+/// is set, "costumeSeed" only when not 0; both optional when read), times in UTC ISO 8601. A version 1 file (milestone 6: <c>"last":{"level":L,"savePoint":K}</c>,
 /// <c>"reached":{"1":[0,1,2]}</c>, the continues in <c>"latest"</c> and <c>"checkpoints"</c>) still reads: its levels, last level
 /// and flags are kept, its save points and continues dropped (the next write makes it version 2). Reading checks everything: a
 /// level outside <see cref="LevelOrder.Numbers"/>, a save point outside 0–<see cref="LevelFlow.MaxSavePoint"/> (version 1), a
@@ -34,6 +34,7 @@ public static class SlotJson
             w.WriteString("created", Iso(slot.Created));
             w.WriteString("written", Iso(slot.Written));
             w.WriteNumber("playSeconds", slot.PlaySeconds);
+            if (slot.CostumeSeed != 0) w.WriteNumber("costumeSeed", slot.CostumeSeed);
             if (slot.Last is { } last) w.WriteNumber("last", last);
             else w.WriteNull("last");
             w.WriteStartArray("reached");
@@ -102,6 +103,8 @@ public static class SlotJson
             var last = Field(root, "last");
             if (last.ValueKind != JsonValueKind.Null) slot.Last = Check(last.GetInt32());
         }
+        // The game's costume seed came later in version 2: a file without it has the fixed seed (0).
+        if (root.TryGetProperty("costumeSeed", out var costumeSeed)) slot.CostumeSeed = costumeSeed.GetInt32();
         // The story flags (killed_griffen) came later in version 1: a file without them has none set.
         if (root.TryGetProperty("flags", out var flags))
             foreach (var flag in flags.EnumerateObject()) slot.ReadStoryFlag(flag.Name, flag.Value.GetInt32());

@@ -117,8 +117,16 @@ Two CHAR flags let a placement be created as another class than the one it names
   original resolved upgrades from all the game's classes instead, vanilla Hard here is weaker than the original's in
   level 1, the first level testers play.
 - **The draw.** One class, evenly, among the variant's classes (ours: in file order, level file first, from the
-  world's own seeded stream for class draws, saved with the world; the seed is the level number's, so a new game shows
-  the same costumes in the same spawn order). A placement created again (CanSpawnMultiple, `force`) draws again
+  world's own seeded stream for class draws, saved with the world). The stream's seed mixes the level number with the
+  **game's costume seed** (the user's ruling, 2026-11-12: costumes vary with each new game). New Game draws a nonzero seed
+  and keeps it in the save slot (saves.md §3.1, `costumeSeed`), so within one game every start of a level draws alike
+  (Chapter Select, a level started again), and a restore reads the stream itself from the snapshot, so it keeps the costumes
+  drawn and the draws to come. Development runs and checks (`--level`, levels, fights, saves and walk checks, and the New Game
+  of an unattended run, such as the menu and play-through checks) use the fixed seed 0, which draws exactly as before the game
+  seed existed; `--costume-seed=N` gives another for a run (`LevelWorldOptions.CostumeSeed`). A `--level` run with
+  `--slot=K` is that slot's story game and uses its seed. The same stream draws **Hard's upgrades**, so on Hard which
+  upgraded class a placement becomes also varies per game, within the classes listed above (by design; the Hard sweep
+  ran on seed 0 only). A placement created again (CanSpawnMultiple, `force`) draws again
   (inferred: the class is chosen when the character is made). An upgrade without RandomCostume still draws among the
   upgrade's classes (the data links variants, not classes, so there is no single "upgraded class"; inferred).
 - **Melee profile [L].** When the placement's melee id is its placed class's default (ONCC default MELE id), the new

@@ -81,6 +81,15 @@ public partial class Main : Node3D
     private RestoreMoment _restoreMoment;
     private CarryRecord? _restoreStartCarry;
 
+    /// <summary>The order running now has handed a file to the world (<see cref="StartFromSnapshot"/>): the world she was in is gone or going.</summary>
+    private bool _restoreLeftWorld;
+
+    /// <summary>The file the world she is in was restored from, when the order running now began: a chosen autosave refused before she left it keeps it.</summary>
+    private SnapshotEntry? _restoreTryBefore;
+
+    /// <summary>The order running now stands in for a refused chosen autosave: the message follows where it ends (an autosave, or the level's start).</summary>
+    private bool _afterChosen;
+
     /// <summary>The tick of the snapshot <see cref="_restoreTry"/> restored: a death or a loss soon after it makes it a bad restore (<see cref="RestoreChoice.BadRestore"/>).</summary>
     private int _restoredTick;
 
@@ -798,6 +807,8 @@ public partial class Main : Node3D
             AutoReload = _settings.AutoReload,
             // R-Difficulty (milestone 6): the session's (a slot's), else --difficulty, else Normal.
             Difficulty = _session?.Difficulty ?? _args.Difficulty ?? Difficulty.Normal,
+            // R-Class: a story game's costumes are its slot's (drawn at New Game); a developer run's the fixed seed, or --costume-seed.
+            CostumeSeed = _session is { Kind: PlayModeKind.Story } && _slot is { } costumeSlot ? costumeSlot.CostumeSeed : _args.CostumeSeed ?? 0,
             PlayerStart = fromArgs && _args.Spawn is [var x, var y, var z, var degrees]
                 ? (new System.Numerics.Vector3(x, y, z), Mathf.DegToRad(degrees))
                 : null,
@@ -1003,13 +1014,17 @@ public partial class Main : Node3D
     private enum RestoreMoment { Death, Continue, Chapter, Chosen }
 
     /// <summary>Tries <paramref name="order"/> (<see cref="NextRestore"/>), and after the last the start of <paramref name="level"/>.</summary>
-    private void RunRestoreOrder(IReadOnlyList<SnapshotEntry> order, int level, RestoreMoment moment, CarryRecord? atStart = null)
+    /// <param name="afterChosen">The order stands in for a chosen Earlier autosave the world refused (<see cref="ChosenRefused"/>): where it ends, a message says so.</param>
+    private void RunRestoreOrder(IReadOnlyList<SnapshotEntry> order, int level, RestoreMoment moment, CarryRecord? atStart = null, bool afterChosen = false)
     {
         _restoreTries.Clear();
         foreach (var entry in order) _restoreTries.Enqueue(entry);
         _restoreLevel = level;
         _restoreMoment = moment;
         _restoreStartCarry = atStart;
+        _restoreLeftWorld = false;
+        _restoreTryBefore = _restoreTry;
+        _afterChosen = afterChosen;
         _nextCarry = null;
         _nextNotice = null;
         NextRestore();
@@ -1052,14 +1067,22 @@ public partial class Main : Node3D
             }
         }
         _restoreTry = null;
+        if (_restoreMoment == RestoreMoment.Chosen)
+        {
+            ChosenRefused();
+            return;
+        }
         GD.Print($"restore: level {_restoreLevel} from its start{(_restoreStartCarry is null ? "" : ", with what she carried")}");
         _nextCarry = _restoreStartCarry;
+        // Every fallback of a refused chosen autosave failed too (review fix round 1): the message says the level starts again.
+        if (_afterChosen) _nextNotice ??= "save.chosen_refused_start";
         _ = LoadLevelAsync(_restoreLevel, play: true);
     }
 
     /// <summary>The current level's restore reuses what is loaded, with no loading screen (the bench of the plan's slice: well under <see cref="PlayMode.RestoreTargetSeconds"/>); another level loads first.</summary>
     private void StartFromSnapshot(Snapshot snapshot)
     {
+        _restoreLeftWorld = true;
         if (_play.Active && _levelData is { } data && data.Number == snapshot.Level && _level is not null) StartPlay(data, 0, snapshot);
         else _ = LoadLevelAsync(snapshot.Level, play: true, 0, snapshot);
     }
@@ -1096,17 +1119,18 @@ public partial class Main : Node3D
         _restoreTry = null;
         if (entry.Kind == SnapshotKind.Suspend) _files?.Delete(entry);
         var carry = CarryOf(entry);
+        RestoreStoryFlags(entry.Carry);
         _nextCarry = carry;
         _nextNotice = !notice ? null : carry is null ? "save.older_notice_nothing" : "save.older_notice";
         _ = LoadLevelAsync(carry?.Level ?? _restoreLevel, play: true);
     }
 
-    /// <summary>Spec §6.1's message, once she stands in the level: a menu pauses Play, and the level must have begun behind it.</summary>
+    /// <summary>Spec §6.1's message (or a refused Earlier autosave's, <see cref="ChosenRefused"/>), once she stands in the level: a menu pauses Play, and the level must have begun behind it.</summary>
     private void ShowRestoreNotice()
     {
         if (_nextNotice is not { } notice || _play.Player is null || _loading.Visible || _menu.Open) return;
         _nextNotice = null;
-        _menu.Show(Confirm.Tell("save.older_title", notice));
+        _menu.Show(Confirm.Tell(notice is "save.chosen_refused_notice" or "save.chosen_refused_start" ? "save.chosen_refused_title" : "save.older_title", notice));
         UpdatePlayFocus();
     }
 
@@ -1127,10 +1151,72 @@ public partial class Main : Node3D
         NextRestore();
     }
 
-    /// <summary>The world took the file (<see cref="PlayMode.Restored"/>): a suspend save is spent (spec §5.3).</summary>
+    /// <summary>
+    /// An autosave chosen from Earlier autosave was refused (final review minor 5): never the level's start while her autosaves are there. Refused
+    /// before the world was left (the file no longer reads, its level is not in the data set), she is back in the pause menu where she was, with a
+    /// message; refused by the world (which was then left), the death order of the level she was in takes over, and a message says so.
+    /// </summary>
+    private void ChosenRefused()
+    {
+        if (!_restoreLeftWorld && _play.Active && _play.Player is not null)
+        {
+            GD.Print("restore: the chosen autosave was refused; back to the pause menu");
+            _blackAtStart = false;
+            _restoreTry = _restoreTryBefore;   // still the world's: a quick death after its restore is still one
+            ShowPauseMenu();
+            _menu.Push(Confirm.Tell("save.chosen_refused_title", "save.chosen_refused"));
+            return;
+        }
+        var order = RestoreChoice.ForDeath(SnapshotsNow(), _restoreLevel, _passedOver);
+        GD.Print($"restore: the chosen autosave was refused; {(order.Count == 0 ? "the level's start" : "her newest autosave")} instead");
+        RunRestoreOrder(order, _restoreLevel, RestoreMoment.Death, afterChosen: true);
+    }
+
+    /// <summary>
+    /// A save came back: the slot's story flags become those it recorded when it was made (its carry record; the user's ruling via review, 2026-11-13), so
+    /// a flag of a timeline she left (level 18's Griffin choice before an earlier level-18 autosave) cannot pick level 19's ending. A carry record from
+    /// before the flags, or one that does not read, recorded none: the flags stay, with a line in the log.
+    /// </summary>
+    private void RestoreStoryFlags(CarryRecord? carry)
+    {
+        if (_session is not { WritesSlot: true } || _slot is not { } slot) return;
+        if (carry?.StoryFlags is not { } flags)
+        {
+            GD.Print("restore: the save recorded no story flags; the slot's stay");
+            return;
+        }
+        if (!slot.RestoreStoryFlags(flags)) return;
+        GD.Print($"restore: story flags set back to the save's ({(flags.Count == 0 ? "none" : string.Join(", ", flags.Select(f => $"{f.Key}={f.Value}")))})");
+        WriteSlot(slot);
+    }
+
+    /// <summary>
+    /// The world took the file (<see cref="PlayMode.Restored"/>): a suspend save is spent (spec §5.3). A chosen Earlier autosave becomes her retry point (the
+    /// user's ruling, 2026-11-12, final review minor 6): the rolling autosaves newer than it, the timeline she chose to leave, are deleted, so a death, Restart
+    /// and Continue go back to it, and the autosaves after it roll on as usual.
+    /// </summary>
     private void OnRestored()
     {
         _lastRestored = _restoreTry;
+        RestoreStoryFlags(_restoreTry?.Carry);
+        // A refused chosen autosave's fallback took a file: shown once she stands in the level (ShowRestoreNotice).
+        if (_afterChosen) _nextNotice ??= "save.chosen_refused_notice";
+        if (_restoreMoment == RestoreMoment.Chosen && _restoreTry is { Kind: SnapshotKind.Rolling } chosen && _files is not null)
+        {
+            // Its level is the slot's last first (review fix round 1): with the newer files gone, Continue must come back to this level, not to one she left.
+            if (_session is { WritesSlot: true } && _slot is { } slot && _play.Level is { } world)
+            {
+                slot.Reach(world.Data.Number, DateTimeOffset.UtcNow);
+                WriteSlot(slot);
+            }
+            foreach (var left in RestoreChoice.LeftBehind(SnapshotsNow(), chosen))
+            {
+                _files.Delete(left);
+                // Its name comes back with the next autosave (one past the chosen): a pass-over of the old file must not skip the new one.
+                _passedOver.Remove(left.Path);
+                GD.Print($"restore: {Path.GetFileName(left.Path)} deleted, newer than the chosen {Path.GetFileName(chosen.Path)}");
+            }
+        }
         if (_restoreTry is not { Kind: SnapshotKind.Suspend } suspend || _files is null) return;
         _files.Delete(suspend);
         GD.Print($"restore: {Path.GetFileName(suspend.Path)} deleted");
@@ -1174,7 +1260,7 @@ public partial class Main : Node3D
         int level = world.Data.Number;
         slot.Reach(level, now);
         WriteSlot(slot);
-        var carry = CarryRecord.Of(world, BuildInfo.Label, slot.Difficulty, slot.PlaySeconds, now);
+        var carry = CarryRecord.Of(world, BuildInfo.Label, slot.Difficulty, slot.PlaySeconds, now, slot.StoryFlags);
         byte[] bytes = snapshot.ToBytes();
         bool first = !_levelStartsQueued.Contains(level) && RestoreChoice.NeedsLevelStart(_files.List(), level, SnapshotFiles.Examine);
         if (!first) _levelStartsQueued.Add(level);   // a good (or damaged) one is there: not looked at again this session
@@ -1221,7 +1307,7 @@ public partial class Main : Node3D
         slot.Reach(world.Data.Number, now);
         WriteSlot(slot);
         var snapshot = _play.CaptureNow();
-        WriteSnapshot(SnapshotKind.Suspend, world.Data.Number, snapshot.ToBytes(), CarryRecord.Of(world, BuildInfo.Label, slot.Difficulty, slot.PlaySeconds, now));
+        WriteSnapshot(SnapshotKind.Suspend, world.Data.Number, snapshot.ToBytes(), CarryRecord.Of(world, BuildInfo.Label, slot.Difficulty, slot.PlaySeconds, now, slot.StoryFlags));
         _files.Flush();
         GD.Print($"suspend: level {world.Data.Number} tick {world.Tick} written");
     }
@@ -1629,7 +1715,7 @@ public partial class Main : Node3D
     {
         var now = DateTimeOffset.UtcNow;
         if (_slotFiles?.TryClearForNewGame(number, Slots[number].State, now) == false) return;
-        var slot = SaveSlot.New(number, difficulty, now);
+        var slot = SaveSlot.New(number, difficulty, now, SaveSlot.NewCostumeSeed(_args.CostumeSeed, _args.Batch, Random.Shared));
         slot.Reach(level, now);
         Slots.Set(slot);
         WriteSlotFile(slot);
@@ -1645,7 +1731,8 @@ public partial class Main : Node3D
     {
         var now = DateTimeOffset.UtcNow;
         if (_slotFiles?.TryClearForNewGame(number, Slots[number].State, now) == false) return;
-        var slot = SaveSlot.New(number, difficulty, now);
+        // R-Class: each new game draws its own costumes; an unattended run keeps the fixed seed unless --costume-seed gives one.
+        var slot = SaveSlot.New(number, difficulty, now, SaveSlot.NewCostumeSeed(_args.CostumeSeed, _args.Batch, Random.Shared));
         slot.Reach(LevelOrder.Numbers[0], now);
         Slots.Set(slot);
         WriteSlotFile(slot);
@@ -2214,6 +2301,8 @@ public partial class Main : Node3D
                 return Expect(found is not null && found.Enabled == expected.Enabled,
                     found is null ? $"no item '{expected.ItemId}' on {MenuRunScreen()}" : $"'{expected.ItemId}' is {(found.Enabled ? "enabled" : "disabled")} on {MenuRunScreen()}");
             }
+            case ExpectFlagStep expected:
+                return Expect(_slot?.StoryFlag(expected.Name) == expected.Value, _slot is null ? "no story game" : $"{expected.Name} is {_slot.StoryFlag(expected.Name)}");
             case ExpectHealthStep expected:
             {
                 int? has = expected.Hypos ? _play.Player?.Inventory.Hypos : _play.Player?.Health;

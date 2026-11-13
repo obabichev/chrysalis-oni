@@ -47,7 +47,7 @@ No compression. Writes are atomic (a temporary file, then a move); a file that d
 on disk, with two exceptions: the next suspend save replaces a damaged `suspend.snap`, and a damaged rolling autosave is
 deleted when it rolls off. A level's first autosave (`level-LL`) that is damaged is never replaced; one of another format
 version is replaced by the level's next first autosave. Beside each snapshot a small carry record (`*.carry.json`: level, health, inventory, weapon, difficulty,
-play time, versions) stays readable across game versions.
+play time, versions, the slot's story flags) stays readable across game versions.
 
 Folders, under a slot's `saves-ae/` or `saves-vanilla/`: `slot-N/auto-NNNN.snap` (the last three rolling autosaves),
 `slot-N/level-LL.snap` (each level's first autosave, kept for Chapter Select), `slot-N/suspend.snap` (the quit save,
@@ -82,6 +82,29 @@ A death fades for a second and restores this level's newest autosave, then older
 start. A restore she dies within a second of, or one whose level is lost within nine seconds, is taken as a bad moment:
 that file is passed over for the session and the next is tried, so no file can trap her.
 
+**A chosen Earlier autosave becomes her retry point** (the user's ruling, 2026-11-12; final review minor 6). The original had
+no such menu; modern games make the chosen checkpoint the current one. Once the world has taken the chosen file, the rolling
+autosaves newer than it (of any level: the timeline she chose to leave) are deleted, so a death, Restart and Continue all go
+back to it, in this session and the next, and the autosaves after it roll on as usual. Each level's first (`level-LL`) stays.
+Nothing is deleted before the restore has succeeded. Its level becomes the slot's `last` first (an autosave of an earlier
+level, chosen from a later one, would otherwise leave Continue on the later level, whose rolling files are gone). The next
+autosave takes the name one past the chosen file's, a deleted file's; a session's pass-over of that old file is dropped with
+it. Known limits: the deletions are file by file, so a crash or a failed delete part-way leaves some of the newer files, and
+a later death or Continue may go to one of them (the folder stays valid); damaged or refused files newer than the chosen one
+are deleted too, though other damaged files are kept for reporting.
+
+**Story flags follow the restored save** (review, 2026-11-13). Each autosave and the suspend save record the slot's story
+flags as they were at that moment in the carry record (`storyFlags`; a level's first, `level-LL`, has them as at that level's
+start). Every restore (a death, Restart, a chosen Earlier autosave, Continue, Chapter Select's first autosave, and spec §6.1's
+start with another version's carry record) sets the slot's flags back to the save's and writes the slot, so a flag set in a
+timeline she left (level 18's Griffin choice, read by level 19) is gone. A carry record from before this, or one that does
+not read, recorded none: the flags stay, with a log line. A level started from its beginning with no file (no autosave of it
+yet) keeps the slot's flags. **One the game refuses never restarts the level** (final review minor 5):
+refused before she left the world she was in (the file no longer reads, or its level is not in the data set), she is back in
+the pause menu where she was, with a message; refused by the world (which was then left), the death order of the level she was
+in takes over (her newest autosave, then older ones, then the level's first, the start only if none loads) and a message says
+so once she stands in the level: that she is back at an autosave, or, if every one failed too, that the level starts again. A file of another format version chosen there is still spec §6.1's, as its row says.
+
 ### 3.1 The original save points are gone (spec §7)
 
 Since the user's sign-off (the gate, 2026-11-07) the autosaves are the only saves a player has:
@@ -92,8 +115,10 @@ Since the user's sign-off (the gate, 2026-11-07) the autosaves are the only save
   "Retry from last save point", the continues in the slot file, the 5a continue file and its migration are gone.
 - The Griffin choice (`killed_griffen` in level 18, `did_kill_griffen` in level 19) is a story flag of the slot
   (`IStoryFlags`, `LevelWorldOptions.StoryFlags`), written at once when it changes.
-- The slot file is version 2: `{"version":2,"difficulty":…,"created":…,"written":…,"playSeconds":…,"last":L,"reached":[…],
-  "flags":{…}}`. `last` is the level Continue goes back to; an autosave, the suspend save, a won level and a new game set
+- The slot file is version 2: `{"version":2,"difficulty":…,"created":…,"written":…,"playSeconds":…,"costumeSeed":S,"last":L,"reached":[…],
+  "flags":{…}}`. `costumeSeed` (2026-11-12, optional, written only when not 0) is the game's seed of the random costumes,
+  drawn at New Game (ai.md §1.3); a file without it has the fixed seed 0. A snapshot needs no seed of its own: it holds the
+  draws' stream, so a restore keeps the game's costumes and the draws to come; the slot's seed serves a level's start. `last` is the level Continue goes back to; an autosave, the suspend save, a won level and a new game set
   it. A version 1 file (milestone 6) still reads: its levels, last level and flags stay, its save points and continues are
   dropped, and the next write makes it version 2.
 - **Kept, for development only:** `--from-save=K`, `--drive`, `--fights` and `--saves` set
@@ -197,7 +222,7 @@ throw-away save root. The steps `damage autosave K HOW`, `damage level L HOW`, `
 spoil a file as a disk or another version would (garbage, a section a byte short in a good container, another format
 version, another level with its carry record lost, a carry record that does not read); `expect autosave K
 good|damaged|older`, `expect restored K|level`, `expect loads N`, `expect saves N M`, `expect enabled|disabled ITEM`,
-`expect health N` and `expect hypos N` check what the game did.
+`expect health N`, `expect hypos N` and `expect flag NAME N` check what the game did.
 
 ## 6. Measured
 

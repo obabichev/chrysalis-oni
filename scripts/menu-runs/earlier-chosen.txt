@@ -1,0 +1,60 @@
+# A chosen Earlier autosave (final review minors 5 and 6; the user's rulings, 2026-11-12): our own step file for
+# scripts/menu-check.sh. Choosing the oldest of three rolling autosaves makes it her retry point: the two newer ones are deleted,
+# a death goes back to it, and the autosaves after it roll on. One the world refuses does not restart the level: her newest
+# autosave is restored instead, and a message says so. One spoiled after the screen listed it is refused before she leaves the
+# world: she is back in the pause menu where she was, with a message.
+choose new_game
+choose slot0
+choose normal
+wait 1560
+expect autosaves 1
+console save_game 1
+wait autosave
+console save_game 2
+wait autosave
+expect autosaves 3
+expect saves 1 4                       # three rolling autosaves and the level's first
+pause
+choose earlier
+choose entry1                          # the oldest
+wait 30
+expect alive
+expect restored 1                      # the newest now: the two after it are gone
+expect saves 1 2
+expect loads 1
+wait 120                               # past the quick-death limits
+console chr_set_health 0 0
+wait 530
+expect alive
+expect restored 1                      # a death goes back to the chosen one
+expect loads 1
+wait 120
+console save_game 3
+wait autosave
+console save_game 4
+wait autosave
+expect saves 1 4                       # the autosaves after it roll on
+damage autosave 2 section              # its container reads: the world refuses it
+pause
+choose earlier
+choose entry0
+wait 30
+expect screen confirm-delete           # the message, once she stands in the level
+choose ok
+expect alive
+expect restored 1                      # her newest autosave, not the level's start
+expect autosave 2 good                 # kept on disk
+expect loads 1
+wait 120
+pause
+choose earlier
+damage autosave 3 garbage              # spoiled after the screen listed it
+choose entry1
+wait 10
+expect screen confirm-delete           # refused before she left: nothing was lost
+choose ok
+expect screen pause
+choose resume
+expect alive
+expect restored 1
+expect loads 1

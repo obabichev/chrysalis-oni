@@ -109,6 +109,9 @@ public sealed record DamageSlotStep(int Line, int Slot) : MenuStep(Line);
 /// <summary><c>expect enabled ITEM</c>, <c>expect disabled ITEM</c>: the top screen's item can, or cannot, be chosen.</summary>
 public sealed record ExpectEnabledStep(int Line, string ItemId, bool Enabled) : MenuStep(Line);
 
+/// <summary><c>expect flag NAME N</c>: the story game's slot holds story flag NAME at N (0: not set).</summary>
+public sealed record ExpectFlagStep(int Line, string Name, int Value) : MenuStep(Line);
+
 /// <summary><c>expect health N</c>, <c>expect hypos N</c>: what she has in the level played.</summary>
 public sealed record ExpectHealthStep(int Line, int Health, bool Hypos) : MenuStep(Line);
 
@@ -303,6 +306,9 @@ public sealed class MenuScript
             case "enabled" or "disabled":
                 Count(words, 3, $"expect {what} ITEM");
                 return new ExpectEnabledStep(n, ItemId(words[2]), what == "enabled");
+            case "flag":
+                Count(words, 4, "expect flag NAME N");
+                return new ExpectFlagStep(n, words[2], Int(words[3]));
             case "health" or "hypos":
                 Count(words, 3, $"expect {what} N");
                 return new ExpectHealthStep(n, Int(words[2]) is >= 0 and var amount ? amount : throw new FormatException($"bad number '{words[2]}'"), what == "hypos");

@@ -15,6 +15,18 @@ public class CarryRecordTests
     public void Round_trips_through_its_json() => Assert.Equal(Sample, CarryRecord.Parse(Sample.ToJson()));
 
     [Fact]
+    public void The_story_flags_round_trip_and_a_record_from_before_them_has_none()
+    {
+        // Review of d8-pt1-saves (2026-11-13): a save records the slot's story flags; one from before them records none (null), which is not "no flag set" ({}).
+        var flagged = Sample with { StoryFlags = new Dictionary<string, int> { [LevelFlow.GriffinFlag] = 1 } };
+        Assert.Equal(new Dictionary<string, int> { [LevelFlow.GriffinFlag] = 1 }, CarryRecord.Parse(flagged.ToJson()).StoryFlags);
+        Assert.Empty(CarryRecord.Parse((Sample with { StoryFlags = new Dictionary<string, int>() }).ToJson()).StoryFlags!);
+        string old = Sample.ToJson().Replace(",\"storyFlags\":null", "");
+        Assert.DoesNotContain("storyFlags", old);
+        Assert.Null(CarryRecord.Parse(old).StoryFlags);
+    }
+
+    [Fact]
     public void An_unknown_field_is_ignored_and_a_missing_one_is_a_format_error()
     {
         string extra = Sample.ToJson().Insert(1, "\"fromTheFuture\":1,");
