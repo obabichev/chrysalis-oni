@@ -126,6 +126,65 @@ public class CutsceneTests
         Assert.False(player.InCombat);
     }
 
+    /// <summary>
+    /// R-CutsceneGetUp (play-through 1, level 4's end: "as the door opens and the cutscene starts, she fell over"):
+    /// knocked down (a knockdown, a blow-up, a throw, or already lying) when a cutscene begins, she is not snapped into
+    /// her lying loop (the fallen pose is typed Stand) to lie there through the cutscene: she gets up and stands.
+    /// </summary>
+    [Theory]
+    [InlineData(AnimationType.KnockdownHead, 1)]
+    [InlineData(AnimationType.KnockdownHead, 10)]
+    [InlineData(AnimationType.KnockdownBodyBehind, 4)]
+    [InlineData(AnimationType.Blownup, 4)]
+    [InlineData(AnimationType.Thrown1, 4)]
+    [InlineData(AnimationType.Thrown2, 4)]
+    public void Begin_cutscene_gets_her_up_when_she_is_knocked_down(AnimationType knockdown, int ticksDown)
+    {
+        var (world, _) = World($"sleep {ticksDown + 1}\nbegin_cutscene");
+        var c = world.Player!.Controller;
+        var fall = c.Moves.Animations.First(a => a.Type == knockdown && a.FromState == AnimationState.Standing);
+        Run(world, 1);
+        c.Play(fall, 0);
+        Run(world, ticksDown);
+        Assert.Equal(fall, c.Animation);
+        Run(world, 1);   // begin_cutscene
+        Assert.True(world.Cutscene.InCutscene);
+        Assert.NotEqual(CharacterController.StateGroup.Fallen, CharacterController.Group(c.Animation.ToState));
+        Run(world, 120);
+        Assert.Equal(AnimationState.Standing, c.State);
+        Assert.Equal(Stance.Standing, Reactions.StanceOf(c));
+    }
+
+    [Fact]
+    public void Begin_cutscene_gets_her_up_from_lying_on_the_floor()
+    {
+        var (world, _) = World("sleep 3\nbegin_cutscene");
+        var c = world.Player!.Controller;
+        Run(world, 1);
+        c.Play(c.Moves.Animations.First(a => a.Type == AnimationType.KnockdownHead && a.FromState == AnimationState.Standing), 0);
+        Run(world, 2);
+        c.Play(c.Moves.Animations.First(a => a.Type == AnimationType.Stand && a.FromState == AnimationState.FallenBack), 0);
+        Run(world, 1);
+        Run(world, 120);
+        Assert.Equal(AnimationState.Standing, c.State);
+    }
+
+    [Fact]
+    public void Begin_cutscene_leaves_a_dead_player_where_she_fell()
+    {
+        var (world, _) = World("sleep 40\nbegin_cutscene");
+        var her = world.Player!;
+        Run(world, 1);
+        her.TakeScriptDamage(her.Health);
+        Assert.False(her.Alive);
+        Run(world, 39);
+        var lying = her.Controller.Animation;
+        Run(world, 1);   // begin_cutscene
+        Assert.Equal(lying, her.Controller.Animation);
+        Run(world, 120);
+        Assert.Equal(CharacterController.StateGroup.Fallen, CharacterController.Group(her.Controller.State));
+    }
+
     [Fact]
     public void The_letterbox_slides_in_over_60_ticks_to_75_of_480_and_the_hud_hides_from_its_first_tick()
     {

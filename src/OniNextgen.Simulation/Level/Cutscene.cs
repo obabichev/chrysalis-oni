@@ -270,11 +270,15 @@ public sealed partial class Cutscene : ILevelSystem
         {
             player.ExitCombat();
             if ((flags & CutsceneFlags.Invis) == 0) player.Inventory.Cloaks = 0;   // cutscenes.md: invisibility ends
+            string before = player.Controller.Animation.ShortName;
             if ((flags & CutsceneFlags.Animation) == 0)
             {
-                player.Controller.ForceStand();
+                player.StandForCutscene();
                 _world.Combat.CancelIntent(player);
             }
+            // The user's logs say what a cutscene found her doing and what it made of it (play-through 1, level 4's end).
+            _world.Log.Note($"cutscene: begin_cutscene at tick {_world.Tick} ({flags}): player {before} -> " +
+                            $"{player.Controller.Animation.ShortName}, state {player.Controller.State}, alive {player.Alive}, health {player.Health}");
             if ((flags & CutsceneFlags.Weapon) == 0 && player.Armed)
             {
                 player.ForceHolster(true);

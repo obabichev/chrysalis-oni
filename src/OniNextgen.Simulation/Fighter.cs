@@ -1183,6 +1183,25 @@ public sealed partial class Fighter
     /// <summary><c>begin_cutscene</c> (R-CUTSCENE): she leaves fight mode at once (a target still keeps an AI in it).</summary>
     public void ExitCombat() => _combatUntil = 0;
 
+    /// <summary>
+    /// <c>begin_cutscene</c> without <c>animation</c> (R-CUTSCENE, R-CutsceneGetUp): she stands still. Knocked down on the
+    /// floor (falling to it, thrown onto it or lying there) she gets up the first way she can (R-Getup's order) instead
+    /// of being stood into her lying loop, which is typed Stand and would keep her down through the cutscene (the input
+    /// is off); her knockback stops. Dead, she stays as she is.
+    /// </summary>
+    public void StandForCutscene()
+    {
+        if (!Alive) return;
+        var c = Controller;
+        if (c.OnFloor && !c.ScriptLocked && CharacterController.Group(c.State) == CharacterController.StateGroup.Fallen)
+        {
+            _knocks.Clear();
+            foreach (var type in SparringBrain.GetupOrder)
+                if (c.TryStart(type, FallenState(), force: true) is not null) return;
+        }
+        c.ForceStand();
+    }
+
     /// <summary>Starts a knockback of <paramref name="distance"/> units away from <paramref name="from"/> on the next 8 ticks.</summary>
     internal void Knock(Fighter from, float distance)
     {
