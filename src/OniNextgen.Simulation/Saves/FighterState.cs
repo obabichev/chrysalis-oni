@@ -67,6 +67,8 @@ public sealed partial class Fighter
         Holstered = v.Bool(Holstered);
         PendingHypo = v.Int(PendingHypo);
         HolsterForced = v.Bool(HolsterForced);
+        LastPickupType = v.OptEnum(LastPickupType);
+        LastPickupTick = v.Int(LastPickupTick);
         AimPoint = v.OptVec3(AimPoint);
         AimKick = v.Float(AimKick);
         Aim = v.Opt(Aim, StateCodecs.Aim);
@@ -243,6 +245,7 @@ public sealed partial class AttackControl
         _pauseUntil = v.Int(_pauseUntil);
         _face = v.OptVec2(_face);
         _freeMove = v.Bool(_freeMove);
+        _diagonal = v.Bool(_diagonal);
         _heldDirection = v.Enum(_heldDirection);
         _stepState = v.Enum(_stepState);
         _stepTick = v.Int(_stepTick);

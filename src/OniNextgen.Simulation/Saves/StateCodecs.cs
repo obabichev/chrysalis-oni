@@ -26,7 +26,8 @@ public static partial class StateCodecs
         bool walk = v.Bool(m.Walk), sprint = v.Bool(m.Sprint), jump = v.Bool(m.Jump), crouch = v.Bool(m.Crouch);
         var face = v.OptVec2(m.Face);
         bool mouse = v.Bool(m.MouseTurn), free = v.Bool(m.FreeMove), anySide = v.Bool(m.AnySideStart);
-        return new MovementIntent(direction, walk, sprint, jump, crouch, face, mouse, free, anySide);
+        var diagonal = v.Enum(m.Diagonal);
+        return new MovementIntent(direction, walk, sprint, jump, crouch, face, mouse, free, anySide, diagonal);
     }
 
     public static CombatIntent Intent(IStateVisitor v, CombatIntent i)

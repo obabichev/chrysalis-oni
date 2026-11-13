@@ -467,8 +467,8 @@ public sealed partial class CharacterController
     /// A wanted type. Passive requests (nothing pressed: Stand, the crouch idle, Fly) only choose what follows an animation
     /// that has ended; active ones may interrupt (R-Passive).
     /// </summary>
-    /// <remarks><paramref name="From"/>: looked up from that state, through an atomic range. <paramref name="SnapToFace"/>: starts facing the camera heading.</remarks>
-    private readonly record struct Request(AnimationType Type, bool Passive = false, AnimationState? From = null, bool SnapToFace = false)
+    /// <remarks><paramref name="From"/>: looked up from that state, through an atomic range. <paramref name="SnapTo"/>: starts facing that heading (the camera's, radians).</remarks>
+    private readonly record struct Request(AnimationType Type, bool Passive = false, AnimationState? From = null, float? SnapTo = null)
     {
         public static implicit operator Request(AnimationType type) => new(type);
     }
@@ -485,7 +485,7 @@ public sealed partial class CharacterController
             {
                 if (_freeFace is not { } air) return T.Flip;
                 var flipFrom = FightMovement.StanceState(State, MoveDirections.Of(Momentum, air));
-                return flipFrom == State ? T.Flip : new Request(T.Flip, From: flipFrom, SnapToFace: true);
+                return flipFrom == State ? T.Flip : new Request(T.Flip, From: flipFrom, SnapTo: air);
             }
             return VerticalVelocity < 0 && ApexY - Position.Y > Settings.Air.SafeFallHeight
                 ? T.FallingFlail
@@ -551,12 +551,22 @@ public sealed partial class CharacterController
     /// </summary>
     private Request? FacingType(MovementIntent intent, bool jump, bool crouchPressed)
     {
-        var dir = MoveDirections.Of(intent.Direction, Facing);
+        // R-DiagonalRun: a roll, cartwheel, side escape or slide counts from the camera heading and starts facing it, as
+        // before her body turned toward a diagonal run.
+        float basis = Facing;
+        float? snap = null;
+        if (crouchPressed && intent.Diagonal != DiagonalMode.Off && intent.Face is { } camera && MoveDirections.TurnsBody(camera, intent.Direction))
+        {
+            basis = MathF.Atan2(camera.X, camera.Y);
+            if (MathF.Abs(Wrap(basis - Facing)) > 1e-3f) snap = basis;
+        }
+        Request Roll(AnimationType type) => new(type, SnapTo: snap);
+        var dir = MoveDirections.Of(intent.Direction, basis);
         switch (Group(State))
         {
             case StateGroup.Standing:
                 if (jump) return T.Jump;
-                if (crouchPressed && dir != MoveDirection.None) return Escape(dir);
+                if (crouchPressed && dir != MoveDirection.None) return Roll(Escape(dir));
                 if (intent.Crouch) return T.Crouch;
                 return dir switch
                 {
@@ -568,11 +578,11 @@ public sealed partial class CharacterController
                 };
             case StateGroup.RunStart:
                 if (jump) return T.Jump;
-                if (crouchPressed) return T.CrouchForward;
+                if (crouchPressed) return Roll(T.CrouchForward);
                 return dir == MoveDirection.Forward ? T.Run : T.OneStepStop;
             case StateGroup.Running:
                 if (jump) return T.Jump;
-                if (crouchPressed) return T.CrouchForward;
+                if (crouchPressed) return Roll(T.CrouchForward);
                 return dir switch
                 {
                     MoveDirection.Forward => intent.Crouch ? T.CrouchRun : intent.Walk ? T.Walk : T.Run,
@@ -583,7 +593,7 @@ public sealed partial class CharacterController
                 };
             case StateGroup.BackStart:
                 if (jump) return T.JumpBackward;
-                if (crouchPressed) return T.CrouchBack;
+                if (crouchPressed) return Roll(T.CrouchBack);
                 return dir == MoveDirection.Back ? T.RunBackwards : T.OneStepStop;
             case StateGroup.RunningBack:
                 if (jump) return T.JumpBackward;
@@ -664,9 +674,9 @@ public sealed partial class CharacterController
         switch (Group(State))
         {
             case StateGroup.Standing when !jump && crouchPressed:
-                return new Request(Escape(dir), SnapToFace: true);
+                return new Request(Escape(dir), SnapTo: _freeFace);
             case StateGroup.RunStart when !jump && crouchPressed && dir != MoveDirection.Forward:
-                return new Request(Escape(dir), From: S.Standing, SnapToFace: true);
+                return new Request(Escape(dir), From: S.Standing, SnapTo: _freeFace);
             case StateGroup.RunningBack:
                 return jump ? T.JumpBackward : T.RunStart;
             case StateGroup.Sidestepping:
@@ -746,7 +756,7 @@ public sealed partial class CharacterController
         {
             var settle = SettleType(State);
             var asked = Moves.Choose(wanted.From ?? State, wanted.Type, Varient, _random);
-            if (asked is not null && wanted.SnapToFace) SnapFacing(_freeFace!.Value);
+            if (asked is not null && wanted.SnapTo is { } snapTo) SnapFacing(snapTo);
             var next = asked ?? IgnoringState(wanted.Type)
                        ?? Moves.Choose(State, settle, Varient, _random) ?? IgnoringState(settle);
             Start(next ?? new MoveChoice(Animation, null, false));
@@ -764,7 +774,7 @@ public sealed partial class CharacterController
         if (wanted.Passive || wanted.Type == Animation.Type) return;
         var candidate = Moves.Choose(wanted.From ?? State, wanted.Type, Varient, _random);
         if (candidate is null || !(!AtomicNow || candidate.ReplaceAtomic || wanted.From is not null)) return;
-        if (wanted.SnapToFace) SnapFacing(_freeFace!.Value);
+        if (wanted.SnapTo is { } snap) SnapFacing(snap);
         Start(candidate);
     }
 
@@ -846,7 +856,13 @@ public sealed partial class CharacterController
             if (!OnFloor || !FaceSteers(Animation)) return;
             if (intent.FreeMove && Animation.Type is T.RunStop or T.OneStepStop or T.WalkStop) return;   // the stop runs out as out of the stance
             float faceRate = Radians(Settings.FaceTurnRate);
-            Facing = Wrap(Facing + Math.Clamp(AngleTo(face), -faceRate, faceRate));
+            var toward = face;
+            if (intent.Diagonal == DiagonalMode.Run && intent.Moving) toward = MoveDirections.DiagonalFacing(face, intent.Direction);
+            // R-DiagonalRun: the trigger held, she stands on the camera heading at once out of a diagonal turn (a wider
+            // gap, a fast mouse turn, still turns at the usual rate).
+            else if (intent.Diagonal == DiagonalMode.Hold && MathF.Abs(AngleTo(face)) <= MoveDirections.MaxDiagonalTurn + faceRate)
+                faceRate = MathF.PI;
+            Facing = Wrap(Facing + Math.Clamp(AngleTo(toward), -faceRate, faceRate));
             return;
         }
         if (!OnFloor || !intent.Moving || !Steers(Animation)) return;

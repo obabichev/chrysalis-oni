@@ -10,7 +10,7 @@ namespace OniNextgen.Formats.Tests.RealDataTests;
 /// The ruling "Fight movement" (docs/formats/movement.md §11): in the unarmed fight stance the player moves as she does
 /// out of it, and every direction + attack, combo, throw and special still comes out.
 /// </summary>
-public class FightMovementRealDataTests
+public class FightMovementRealDataTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private const float LookNorth = MathF.PI;
 
@@ -21,6 +21,12 @@ public class FightMovementRealDataTests
         return (classes.First(c => c.Name == "konoko_generic"), classes.First(c => c.Name == "striker_easy_1"));
     });
 
+    private static readonly Lazy<Armory> Armory = new(() =>
+    {
+        using var data = GameData.Open(RealData.DataSets().First().Folder);
+        return OniNextgen.Simulation.Armory.Load(data);
+    });
+
     public static readonly (string Name, float Forward, float Right)[] Directions =
     {
         ("F", 1, 0), ("B", -1, 0), ("L", 0, -1), ("R", 0, 1), ("FL", 1, -1), ("FR", 1, 1), ("BL", -1, -1), ("BR", -1, 1),
@@ -29,16 +35,18 @@ public class FightMovementRealDataTests
     /// <summary>A player-driven Konoko on a flat floor; <see cref="Tick"/> keeps her in fight mode when asked.</summary>
     private sealed class Player
     {
-        public readonly CombatWorld World = new(BoxCollisionWorld.Flat());
+        public CombatWorld World = new(BoxCollisionWorld.Flat());
         public readonly PlayerBrain Brain = new();
         public readonly Fighter Fighter;
         public readonly List<string> Played = new();
         private readonly bool _fight;
 
-        public Player(bool fight, Vector3? strikerAt = null, float strikerFacing = MathF.PI)
+        public Player(bool fight, Vector3? strikerAt = null, float strikerFacing = MathF.PI, string? weapon = null)
         {
             _fight = fight;
+            if (weapon is not null) World = new CombatWorld(BoxCollisionWorld.Flat(), null, Armory.Value.Particles);
             Fighter = World.Spawn(FighterSetup.From(Level1.Value.Konoko), Vector3.Zero, 0, Brain, team: 0);
+            if (weapon is not null) Fighter.Arm(Armory.Value.Create(weapon, infiniteAmmo: true));
             if (strikerAt is { } at) World.Spawn(FighterSetup.From(Level1.Value.Striker), at, strikerFacing, IdleBrain.Instance, team: Teams.Syndicate);
         }
 
@@ -201,13 +209,98 @@ public class FightMovementRealDataTests
             "airrunheld L K", "special flip R", "special then-forward-kick-after-3 B", "special then-forward-kick-after-3 L" }.Select(k => now[k]));
     }
 
+    private static float Degrees(float radians) => radians * 180 / MathF.PI;
+
+    [RealDataFact(RealData.AeVar)]
+    public void A_diagonal_run_turns_no_attack_throw_or_roll_off_the_camera_heading()
+    {
+        // Fix round 1 (R-DiagonalRun): W+A turns her body 45° only while she runs held to the camera; every attack and
+        // roll still starts on the camera heading (facing 0 here), unarmed (the original stance) and armed.
+        foreach (var (what, make) in new (string, Func<Player>)[]
+        {
+            ("unarmed stance", () => { var p = new Player(true); p.Brain.MoveFreelyInFight = false; return p; }),
+            ("pistol", () => new Player(false, weapon: "w1_tap")),
+            ("rifle", () => new Player(false, weapon: "w3_phr")),
+        })
+        {
+            foreach (var (press, input) in new (string, PlayerInput)[]
+            {
+                ("punch", Hold(1, -1, punch: true)), ("kick", Hold(1, -1, kick: true)), ("roll", Hold(1, -1, crouch: true)),
+            })
+            {
+                var p = make();
+                p.Idle().Tick(Hold(1, -1), 60);
+                Assert.Equal(45f, Degrees(p.Fighter.Facing), 0);
+                p.Tick(input);
+                var started = p.Fighter.Controller.Animation;
+                Assert.True(started.IsAttack || started.Type is AnimationType.CrouchForward, $"{what} {press}: {started.ShortName}");
+                Assert.True(MathF.Abs(Degrees(p.Fighter.Facing)) < 0.5f, $"{what} {press} ({started.ShortName}) starts at {Degrees(p.Fighter.Facing)}°");
+            }
+        }
+
+        // Free movement (the default unarmed stance) already runs her where she is told: the rule changes nothing there.
+        (Vector3, float) Free(bool rule)
+        {
+            var p = new Player(true);
+            p.Brain.DiagonalRun = rule;
+            p.Idle().Tick(Hold(1, -1, "sprint"), 90).Tick(Hold(1, -1, punch: true), 20);
+            return (p.Fighter.Position, p.Fighter.Facing);
+        }
+        Assert.Equal(Free(false), Free(true));
+    }
+
+    [RealDataFact(RealData.AeVar)]
+    public void Shots_fired_while_running_diagonally_leave_toward_the_screen_centre_as_running_straight()
+    {
+        // Fix round 1 (R-DiagonalRun, R-AimPoint): with the trigger held her body stays on the camera heading, so the
+        // barrel's error from the screen centre while she runs W+A is that of running straight ahead.
+        foreach (var name in new[] { "w1_tap", "w2_sap", "w3_phr", "w4_psm", "w6_vdg", "w9_scr" })
+        {
+            (float Mean, float Worst, int Shots, float Facing) Errors(float forward, float right, bool turnFirst)
+            {
+                var p = new Player(false, weapon: name);
+                var k = p.Fighter;
+                PlayerInput Input(bool fire)
+                {
+                    var eye = k.Position + new Vector3(0, 18, -25);
+                    return Hold(forward, right) with { Fire = fire, Aim = new AimRay(eye, Vector3.UnitZ) };
+                }
+                for (int t = 0; t < 10; t++) p.Tick(Input(false));
+                if (turnFirst) for (int t = 0; t < 60; t++) p.Tick(Input(false));   // running turned 45° before the trigger
+                float sum = 0, worst = 0, facing = 0;
+                int shots = 0;
+                for (int t = 0; t < 90; t++)
+                {
+                    p.Tick(Input(true));
+                    if (k.LastFire.Shots == 0 || k.Barrel() is not { } barrel) continue;
+                    float error = MathF.Abs(Degrees(MathF.Atan2(barrel.Direction.X, barrel.Direction.Z)));
+                    sum += error;
+                    worst = MathF.Max(worst, error);
+                    facing = MathF.Max(facing, MathF.Abs(Degrees(k.Facing)));
+                    shots++;
+                }
+                return (shots == 0 ? float.NaN : sum / shots, worst, shots, facing);
+            }
+            var standing = Errors(0, 0, false);
+            var straight = Errors(1, 0, false);
+            var diagonal = Errors(1, -1, true);
+            output.WriteLine($"{name}: standing {standing.Mean:0.0}° (worst {standing.Worst:0.0}°), running straight {straight.Mean:0.0}° " +
+                             $"({straight.Worst:0.0}°), running W+A {diagonal.Mean:0.0}° ({diagonal.Worst:0.0}°), {diagonal.Shots} shots, body at most {diagonal.Facing:0.0}° off");
+            Assert.True(diagonal.Shots > 0, name);
+            Assert.True(diagonal.Facing < 0.5f, $"{name}: a shot left with her body {diagonal.Facing}° off the camera");
+            Assert.True(diagonal.Mean <= straight.Mean + 1.5f && diagonal.Worst <= straight.Worst + 2f,
+                $"{name}: W+A {diagonal.Mean}° / {diagonal.Worst}°, straight {straight.Mean}° / {straight.Worst}°");
+        }
+    }
+
     [RealDataFact(RealData.AeVar)]
     public void With_the_setting_off_the_stance_moves_as_measured_before_the_ruling()
     {
-        Run Off(string gait, bool moving, float forward, float right)
+        Run Off(string gait, bool moving, float forward, float right, bool diagonalRun = false)
         {
             var p = new Player(true);
             p.Brain.MoveFreelyInFight = false;
+            p.Brain.DiagonalRun = diagonalRun;   // R-DiagonalRun (playtest d8) came later: measured without it
             return Measure(p, gait, moving, forward, right);
         }
         // Sprinting, A: a 22-tick atomic run_ss, then the sidestep's 0.83 units per tick; W+A runs straight ahead, 45° off.
@@ -219,6 +312,11 @@ public class FightMovementRealDataTests
         Assert.Equal(0.88f, diagonal.Speed, 2);
         Assert.Equal(-0.88f, diagonal.Across, 2);
         Assert.Equal(0f, diagonal.FacingDegrees, 2);
+        // R-DiagonalRun: W+A turns her 45° toward the move and she sprints that way.
+        var turned = Off("sprint", true, 1, -1, diagonalRun: true);
+        Assert.True(turned.AlignedAt is >= 0 and <= 10, $"aligned at {turned.AlignedAt}");
+        Assert.True(turned.Speed > 1.2f, $"speed {turned.Speed}");
+        Assert.Equal(45f, MathF.Abs(turned.FacingDegrees), 0);
         // Sprinting, S: down to the back run's 0.80 after a 26-tick turnaround of first step and back start.
         var back = Off("sprint", true, -1, 0);
         Assert.Equal(26, back.MovedOneUnitAt);

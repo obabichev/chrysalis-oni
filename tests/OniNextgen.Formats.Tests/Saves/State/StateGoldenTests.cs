@@ -14,7 +14,7 @@ namespace OniNextgen.Formats.Tests.Saves.State;
 public class StateGoldenTests
 {
     /// <summary>When this fails: what a capture writes changed. Raise Snapshot.FormatVersion, then set this to the value the test prints.</summary>
-    private const string Expected = "5:81e5a6b19e1adecc";
+    private const string Expected = "6:0cdbe016a71f0afb";
 
     /// <summary>A melee fight 240 ticks in: fighters, a brain mid-technique, tokens, particles, scripts and every system's state.</summary>
     private static LevelWorld Fight()

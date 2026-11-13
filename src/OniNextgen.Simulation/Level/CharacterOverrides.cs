@@ -35,7 +35,7 @@ public sealed partial class CharacterOverride
     public FilmPlayer? Film { get; internal set; }
 
     /// <summary>The private player brain the film's input goes through (R-FILM-INPUT).</summary>
-    internal PlayerBrain FilmBrain { get; } = new();
+    internal PlayerBrain FilmBrain { get; } = new() { DiagonalRun = false };   // a film plays the original's recorded keys as they were
 
     /// <summary>The driver its film goes through, while it has a film (<see cref="CharacterOverrides.FilmDriverOf"/>).</summary>
     internal IBrain? Driver { get; set; }
@@ -138,11 +138,20 @@ public sealed partial class CharacterOverrides : ILevelSystem
     /// <summary><c>chr_envanim_stop</c> (and a new film): the character is its own again where it stands.</summary>
     public void StopEnvAnim(ScriptCharacter c) => StopEnvAnim(c.Fighter);
 
-    /// <summary>R-WaitAnim: the main animation's type or a running overlay's is one of <paramref name="types"/>.</summary>
+    /// <summary>
+    /// R-WaitAnim: the main animation's type or a running overlay's is one of <paramref name="types"/>; R-WaitPickup
+    /// (ours): or a pistol or rifle pickup of one of them started within <see cref="Fighter.PickupWaitGraceTicks"/> ticks.
+    /// Not the object pickups: a wait for one (an ammo clip, a hypo) names no item, so an earlier, other object must not
+    /// answer it.
+    /// </summary>
     public bool Matches(Fighter fighter, IReadOnlyList<AnimationType> types)
     {
         var c = fighter.Controller;
         if (types.Contains(c.Animation.Type)) return true;
+        if (fighter.LastPickupType is { } pickup and (AnimationType.PickupPistol or AnimationType.PickupPistolMid
+                or AnimationType.PickupRifle or AnimationType.PickupRifleMid)
+            && types.Contains(pickup) && fighter.LastPickupTick >= 0
+            && _world.Tick - fighter.LastPickupTick <= Fighter.PickupWaitGraceTicks) return true;
         foreach (var slot in Enum.GetValues<OverlaySlot>())
             if (c.Overlay(slot).Animation is { } overlay && types.Contains(overlay.Type)) return true;
         return false;

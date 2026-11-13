@@ -91,6 +91,9 @@ public sealed partial class AttackControl
     private int _attackTransitions = -1, _attackStart;
     private int _pauseUntil;
     private Vector2? _face;
+
+    /// <summary>R-DiagonalRun this tick: a diagonal held turns her body off the camera heading, which every attack and throw starts from.</summary>
+    private bool _diagonal;
     private bool _freeMove;
     private MoveDirection _heldDirection;
     private AnimationState _stepState;
@@ -128,6 +131,7 @@ public sealed partial class AttackControl
     {
         _face = move.Face is { } f && f.LengthSquared() > 1e-8f ? f : null;
         _freeMove = move.FreeMove && _face is not null;
+        _diagonal = move.Diagonal != DiagonalMode.Off && _face is { } heading && MoveDirections.TurnsBody(heading, move.Direction);
         TrackFirstStep(move);
         ReadPresses(intent, move);
         EndAttack();
@@ -227,13 +231,16 @@ public sealed partial class AttackControl
                              && state is AnimationState.Standing or AnimationState.RunStart;
         bool runningThrow = type is AnimationType.RunPunch or AnimationType.RunKick;
         float wasFacing = C.Facing;
-        void FaceHeading()   // FightMovement: she may be running elsewhere; every attack starts from the camera heading.
+        // FightMovement, R-DiagonalRun: she may be running elsewhere; every attack starts from the camera heading.
+        bool snaps = _freeMove || _diagonal;
+        void FaceHeading()
         {
-            if (_freeMove) C.SnapFacing(MathF.Atan2(_face!.Value.X, _face.Value.Y));
+            if (snaps) C.SnapFacing(MathF.Atan2(_face!.Value.X, _face.Value.Y));
         }
-        // A victim she is running at, or one ahead of the camera.
+        // A victim she is running at, or one ahead of the camera (a diagonal run's turned body counts for neither).
         if (standingThrow || runningThrow)
         {
+            if (_diagonal) FaceHeading();
             bool thrown = Throws.TryThrow(_fighter, p.Kick, runningThrow);
             if (!thrown && _freeMove)
             {
@@ -259,7 +266,7 @@ public sealed partial class AttackControl
             started = C.TryStart(type, AnimationState.Standing, force: true, blend: Settings.DirFirstBlend);   // R-DirFirst
         if (started is null)
         {
-            if (_freeMove) C.SnapFacing(wasFacing);
+            if (snaps) C.SnapFacing(wasFacing);
             if (!C.CanInterrupt) return;   // busy in an atomic animation: the press waits for its end (R-ComboWindow)
             bool hole = C.Moves.Candidates(from ?? C.State, type, C.Varient).Count == 0;
             if (hole || ++_waited > C.Settings.InputBufferTicks) Pending = null;   // R-AttackHole, R-Buffer

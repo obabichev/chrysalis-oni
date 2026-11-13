@@ -286,6 +286,10 @@ public sealed partial class TextState : ILevelSystem
     public void Step(LevelPhase phase)
     {
         if (phase != LevelPhase.Presentation) return;
+        // R-WeaponDial (ours): the weapon dial a script hid comes back once the player carries a weapon. Level 1's training
+        // hides it until its pistol lesson shows it at the pickup; a lesson that stalls must not keep it hidden for the rest
+        // of the level.
+        if (!_shown["left"] && _world.Player?.Weapon is not null) _shown["left"] = true;
         foreach (var cue in _world.Sound.Cues)
         {
             if (cue.Kind is not (SoundCueKind.DialogueStart or SoundCueKind.Callout) || cue.Tick != _world.Tick || cue.Silent) continue;
