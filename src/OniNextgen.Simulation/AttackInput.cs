@@ -92,7 +92,7 @@ public sealed partial class AttackControl
     private int _pauseUntil;
     private Vector2? _face;
 
-    /// <summary>R-DiagonalRun this tick: her body may stand turned off the camera heading, which every attack and throw starts from.</summary>
+    /// <summary>R-DiagonalRun this tick: a diagonal held turns her body off the camera heading, which every attack and throw starts from.</summary>
     private bool _diagonal;
     private bool _freeMove;
     private MoveDirection _heldDirection;
@@ -131,7 +131,7 @@ public sealed partial class AttackControl
     {
         _face = move.Face is { } f && f.LengthSquared() > 1e-8f ? f : null;
         _freeMove = move.FreeMove && _face is not null;
-        _diagonal = move.Diagonal != DiagonalMode.Off && _face is not null;
+        _diagonal = move.Diagonal != DiagonalMode.Off && _face is { } heading && MoveDirections.TurnsBody(heading, move.Direction);
         TrackFirstStep(move);
         ReadPresses(intent, move);
         EndAttack();

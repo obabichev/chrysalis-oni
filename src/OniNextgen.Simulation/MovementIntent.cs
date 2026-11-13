@@ -74,6 +74,13 @@ public static class MoveDirections
         return new Vector2(MathF.Sin(yaw + offset), MathF.Cos(yaw + offset));
     }
 
+    /// <summary>R-DiagonalRun: the move turns her body off <paramref name="heading"/> (a forward or back diagonal).</summary>
+    public static bool TurnsBody(Vector2 heading, Vector2 direction)
+    {
+        var turned = DiagonalFacing(heading, direction);
+        return MathF.Abs(MathF.Atan2(turned.X, turned.Y) - MathF.Atan2(heading.X, heading.Y)) is > 1e-3f and < 2 * MathF.PI - 1e-3f;
+    }
+
     /// <summary>R-DiagonalRun: the most her body turns from the heading for a diagonal move (45°: W+A exactly).</summary>
     public const float MaxDiagonalTurn = MathF.PI / 4;
 

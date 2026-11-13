@@ -555,7 +555,7 @@ public sealed partial class CharacterController
         // before her body turned toward a diagonal run.
         float basis = Facing;
         float? snap = null;
-        if (crouchPressed && intent.Diagonal != DiagonalMode.Off && intent.Face is { } camera)
+        if (crouchPressed && intent.Diagonal != DiagonalMode.Off && intent.Face is { } camera && MoveDirections.TurnsBody(camera, intent.Direction))
         {
             basis = MathF.Atan2(camera.X, camera.Y);
             if (MathF.Abs(Wrap(basis - Facing)) > 1e-3f) snap = basis;
