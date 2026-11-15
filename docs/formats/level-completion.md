@@ -35,19 +35,22 @@ One line per run:
 
 ```
 [SET] levels level N SET start=K: end=yes|no ticks=T next=M|menu|no errors=E known=D nexterrors=F stubs=a,b,…
-      kills=… volumes=… consoles=… skips=… noroute=… hash=H stall=…
+      kills=… volumes=… consoles=… skips=… noroute=… cutscenefalls=F hash=H stall=…
 ```
 
 `ticks` are the level's ticks until `win` or the stall; `next` is the level loaded after `win` (it runs 300 ticks of
 its opening; `menu` after level 19, where the game ends); `errors` are script errors that are not known data errors
 (`known`, ScriptCheck.KnownDataErrors), `nexterrors` those of the next level's opening; `stubs` are **all** stub
 commands the level called in the whole run; `noroute` counts targets she was moved to without a walking route (a
-locked door on the way, or a place the navigation does not reach); `hash` is the world's state hash at the end (the
+locked door on the way, or a place the navigation does not reach); `cutscenefalls` counts touchdowns that would have
+killed her (over her class's lethal fall height) while a cutscene held her or a skip ran it: the scripts' doing, never
+hers, so each is a bug her invincibility hides (play-through, AE level 9's elevator: a `levels detail she fell …` line
+says where); `hash` is the world's state hash at the end (the
 same run gives the same hash). For a stall, the `levels detail` lines follow: every waiting script task, the script
 errors, the end chain's ways in and their state, the volumes she avoided, the characters near her, the stubs called.
 
 **Pass**: every run matches `scripts/levels/expected.txt` (`set level first|last end|stall`), no script error, no
-exception. A run expected to `end` that stalls fails (a regression); a run expected to `stall` that now ends passes
+exception, `cutscenefalls=0`. A run expected to `end` that stalls fails (a regression); a run expected to `stall` that now ends passes
 and the check asks for the file to be updated. As D3–D5 fix blockers, their runs move from `stall` to `end`.
 
 ### 1.2 How she plays (R-Drive)

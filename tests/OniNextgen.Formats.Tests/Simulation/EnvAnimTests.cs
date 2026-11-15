@@ -74,6 +74,71 @@ public class EnvAnimTests
         Assert.Equal(2.75f, konoko.Facing, 4);
     }
 
+    /// <summary>11 frames down a shaft from (0, 1000, 0) to (0, 800, 0): an elevator ride that ends high over the floor.</summary>
+    internal static readonly ObjectAnimation Lift = new(new ObanRecord("lift", ObanFlags.None, Matrix4x4.Identity, Matrix4x4.Identity, 1, 11, 0,
+        new[]
+        {
+            new ObanKey(Quaternion.Identity, new Vector3(0, 1000, 0), 0),
+            new ObanKey(Quaternion.Identity, new Vector3(0, 800, 0), 10),
+        }));
+
+    private static LevelWorld LiftWorld()
+    {
+        var world = LevelWorlds.World(LevelWorlds.Data(new[] { "func void main(void)\n{\n}" },
+            objects: LevelWorlds.Objects(animations: new[] { Lift })));
+        world.Start();
+        return world;
+    }
+
+    [Fact]
+    public void A_non_colliding_character_stays_where_its_envanim_ends_until_its_collision_is_back()
+    {
+        // R-EnvAnimHold (play-through, AE level 9's first elevator: "after the elevator cutscene the game returns to the
+        // start of the level"): Muro's cutscene sets chr_nocollision 0 1, rides Elev1KonBox01 (401 frames) down the shaft to
+        // 850 and shows Muro for some 1300 ticks before Elev1KonBox02; released at the ride's end she fell 630 units down the
+        // empty shaft and the fall killed her. A character the scripts made non-colliding stays where the animation left it.
+        var world = LiftWorld();
+        var konoko = world.Player!;
+        world.Scripts.Execute("chr_nocollision 0 1");
+        world.Scripts.Execute("chr_envanim 0 lift norotation");
+        for (int i = 0; i < 10; i++) world.Step();
+        float held = konoko.Position.Y;
+        Assert.InRange(held, 700, 900);
+        for (int i = 0; i < 600; i++) world.Step();
+        Assert.True(konoko.Alive);
+        Assert.Equal(200, konoko.Health);
+        Assert.Equal(held, konoko.Position.Y, 3);
+        Assert.True(konoko.Controller.Driven);
+        Assert.False(world.Overrides.EnvAnimBusy(world.Characters.Of(konoko)!));   // chr_envanim_block does not wait for it
+
+        // Her collision back, she is her own again and falls (here to her death: nothing was under her).
+        world.Scripts.Execute("chr_nocollision 0 0");
+        world.Step();
+        Assert.False(konoko.Controller.Driven);
+        Assert.Null(world.Overrides.For(konoko).EnvAnim);
+        for (int i = 0; i < 30; i++) world.Step();
+        Assert.True(konoko.Position.Y < held - 10);
+    }
+
+    [Fact]
+    public void A_held_character_is_taken_by_the_next_envanim_a_film_or_chr_envanim_stop()
+    {
+        var world = LiftWorld();
+        var konoko = world.Player!;
+        konoko.Controller.SetFacing(1);
+        world.Scripts.Execute("chr_nocollision 0 1");
+        world.Scripts.Execute("chr_envanim 0 lift norotation");
+        for (int i = 0; i < 40; i++) world.Step();
+        world.Scripts.Execute("chr_envanim 0 lift norotation");   // a chained ride starts from its own frame 2
+        world.Step();
+        Assert.Equal(1000 - 2 * 20 - konoko.Controller.PelvisHeight, konoko.Position.Y, 2);
+        Assert.Equal(0, konoko.Facing, 4);
+        for (int i = 0; i < 40; i++) world.Step();
+        world.Scripts.Execute("chr_envanim_stop 0");
+        Assert.False(konoko.Controller.Driven);
+        Assert.Equal(1, konoko.Facing, 4);   // the facing from before the first ride
+    }
+
     [Fact]
     public void Chr_envanim_block_waits_for_the_last_frame_and_chr_envanim_stop_ends_it()
     {

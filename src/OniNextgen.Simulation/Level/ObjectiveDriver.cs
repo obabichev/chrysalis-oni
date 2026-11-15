@@ -159,6 +159,15 @@ public sealed class ObjectiveDriver
     public int ConsolesUsed { get; private set; }
     public int Skips { get; private set; }
 
+    /// <summary>
+    /// Falls that would have killed her (more than her class's lethal height) while a cutscene held her, or a skip ran it:
+    /// the scripts' doing, never hers, so each is a bug (play-through, AE level 9's first elevator ride). The harness's
+    /// player is invincible, so they did not end the run: this count is what shows them.
+    /// </summary>
+    public int CutsceneFalls { get; private set; }
+
+    private int _fallTick = -1;
+
     /// <summary>The level's script errors (not the data's known ones) and the known ones.</summary>
     public int Errors { get; private set; }
     public int KnownErrors { get; private set; }
@@ -174,12 +183,12 @@ public sealed class ObjectiveDriver
 
     /// <summary>
     /// <c>levels level N SET start=K: end=yes|no ticks=T next=… errors=E known=D stubs=… kills=… volumes=… consoles=…
-    /// skips=… noroute=… hash=H stall=…</c> (the stall text last; <c>-</c> when there is none).
+    /// skips=… noroute=… cutscenefalls=F hash=H stall=…</c> (the stall text last; <c>-</c> when there is none).
     /// </summary>
     public string Line =>
         $"levels level {Level} {DataSet} start={StartPoint}: end={(EndReached ? "yes" : "no")} ticks={Ticks} next={NextLoaded ?? "no"} " +
         $"errors={Errors} known={KnownErrors} nexterrors={NextErrors} stubs={(Stubs.Count == 0 ? "-" : string.Join(",", Stubs))} " +
-        $"kills={Kills} volumes={Volumes} consoles={ConsolesUsed} skips={Skips} noroute={_noRoute.Count} hash={Hash:x16} stall={Stall ?? "-"}";
+        $"kills={Kills} volumes={Volumes} consoles={ConsolesUsed} skips={Skips} noroute={_noRoute.Count} cutscenefalls={CutsceneFalls} hash={Hash:x16} stall={Stall ?? "-"}";
 
     /// <summary>The level world's state hash when it ended or stalled (the same run gives the same hash).</summary>
     public ulong Hash { get; private set; }
@@ -192,6 +201,18 @@ public sealed class ObjectiveDriver
         EndReached = true;
         NextLoaded = "menu";
         _phase = Phase.Done;
+    }
+
+    /// <summary>Counts a touchdown of the last tick that would have killed her, when a cutscene held her (<see cref="CutsceneFalls"/>).</summary>
+    private void WatchFall(LevelWorld world, Fighter her)
+    {
+        var c = her.Controller;
+        if (!c.JustLanded || _fallTick == world.Tick || c.LastFallHeight <= c.Settings.Air.LethalFallHeight) return;
+        if (!world.Cutscene.InCutscene && !world.Cutscene.Skipping) return;
+        _fallTick = world.Tick;
+        CutsceneFalls++;
+        _details.Add($"she fell {c.LastFallHeight:0} units in a cutscene to {her.Position.X:0},{her.Position.Y:0},{her.Position.Z:0} at tick {world.Tick} " +
+                     $"(lethal; the harness keeps her alive) after {Activity}");
     }
 
     /// <summary>The player's input for the next tick of <paramref name="world"/> (null: none); skips run their ticks here.</summary>
@@ -228,6 +249,7 @@ public sealed class ObjectiveDriver
         }
         if (_phase == Phase.Won) return null;
         if (world.Player is not { } her) return Stop(world, "no player");
+        WatchFall(world, her);
         var hands = HarnessActions.On(world);
         hands.Invincible(her, Sweep is not { Standing: true });
         // Walk mode: blows do not knock her over either (a knockdown off a catwalk is a fight's outcome, not the route's).
@@ -265,7 +287,11 @@ public sealed class ObjectiveDriver
         {
             hands.Skip();
             int budget = SkipTicks;
-            world.RunSkip(() => budget-- > 0);
+            world.RunSkip(() =>
+            {
+                WatchFall(world, her);
+                return budget-- > 0;
+            });
             if (world.Cutscene.Skipping)
                 _details.Add($"a cutscene skip ran {SkipTicks} ticks without the cutscene ending (at tick {world.Tick})");
             Skips++;
