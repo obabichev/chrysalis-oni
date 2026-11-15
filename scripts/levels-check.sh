@@ -5,11 +5,12 @@
 # (first) and from its highest save_game point (last) until the scripts call win, then runs the next level's opening
 # (after level 19 the game ends: next=menu). One line per run:
 # "[SET] levels level N SET start=K: end=yes|no ticks=T next=N|menu|no errors=E known=D nexterrors=F stubs=… kills=…
-# volumes=… consoles=… skips=… noroute=… hash=H stall=…" (the stall reason last: the script error that broke the end
+# volumes=… consoles=… skips=… noroute=… cutscenefalls=F hash=H stall=…" (the stall reason last: the script error that broke the end
 # chain, the tasks the scripts wait in, the end chain's ways in that never fired), then for a stall its details.
 # Judged against scripts/levels/expected.txt ("set level start end|stall", one per run): a run expected to end that
 # stalls or does not load the next level, a script error (not a known data error) or an exception fails; a run that
-# ends but was expected to stall passes and asks for the file to be updated. Pass: exit 0.
+# ends but was expected to stall passes and asks for the file to be updated. A fall that would have killed her while a
+# cutscene held her ("cutscenefalls=", the harness's player is invincible) fails too. Pass: exit 0.
 # LEVELS_HEADLESS=1 runs headless (several minutes per set); otherwise windowed (no FPS judgement). LEVELS_LEVELS="3 8",
 # LEVELS_STARTS="last", LEVELS_SETS="VANILLA" narrow the runs; LEVELS_JOBS (default 4) runs that many at once;
 # LEVELS_OUT=DIR keeps every run's log there (default: a temporary folder, removed at the end). A run that Godot aborts
@@ -96,6 +97,12 @@ while read -r set n start; do
   next_errors="$(echo "$line" | sed -E 's/.* nexterrors=([0-9]+) .*/\1/')"
   if [ "$script_errors" != "0" ] || [ "$next_errors" != "0" ]; then
     echo "[$set] level $n $start FAILED: script errors (errors=$script_errors nexterrors=$next_errors)"
+    status=1
+  fi
+  falls="$(echo "$line" | sed -nE 's/.* cutscenefalls=([0-9]+) .*/\1/p')"
+  if [ -n "$falls" ] && [ "$falls" != "0" ]; then
+    echo "[$set] level $n $start FAILED: $falls lethal fall(s) while a cutscene held her"
+    grep -E '^levels detail she fell ' "$log" | sed 's/^levels detail /    /' | head -5 | sed "s/^/[$set]/"
     status=1
   fi
   case "$want/$got" in
