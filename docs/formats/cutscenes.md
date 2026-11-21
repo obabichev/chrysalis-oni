@@ -412,7 +412,8 @@ swing, Chung, alarm and outro scenes (3,213, 514, 541 and 4,450 ticks), each end
   `trigger_volume_09`. Now (`Fighter.StandForCutscene`): alive and on the floor in a fallen state (falling to it, thrown
   onto it or lying there), she gets up the first way she can (R-Getup's order: the forward get-up first) and her
   knockback stops; dead, the cutscene leaves her as she is (it used to snap a dying fall into the lying loop too). In the
-  air or held by a script animation, unchanged. Original vs modern: what the original does with a knocked-down player at
+  air (R-CutsceneStand) a knockdown waiting for her landing (R-AirKD) is dropped, so she lands on her feet and
+  stands; held by a script animation, unchanged. Getting up when the cutscene begins, she stands at once. Original vs modern: what the original does with a knocked-down player at
   `begin_cutscene` is unknown here [L not consulted]; getting her up is ours, since lying through the cutscene is a
   flaw either way. Each `begin_cutscene`, and each `chr_animate` / `playback` of the player, writes a `cutscene:` line
   to the game log (her animation before and after, state, health) so a player's log shows what a cutscene did to her.

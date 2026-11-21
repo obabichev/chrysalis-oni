@@ -192,6 +192,50 @@ public class CutsceneTests
         Assert.Equal(Stance.Standing, Reactions.StanceOf(c));
     }
 
+    /// <summary>
+    /// R-CutsceneStand: knocked down in the air (R-AirKD: she flails and the landing would be the knockdown) when a
+    /// cutscene begins, she lands on her feet and stands instead of landing in the knockdown and lying through it.
+    /// </summary>
+    [Fact]
+    public void Begin_cutscene_drops_a_knockdown_waiting_for_her_landing()
+    {
+        var (world, _) = World("sleep 20\nbegin_cutscene");
+        var her = world.Player!;
+        var c = her.Controller;
+        c.Teleport(new Vector3(0, 30, 0));
+        Run(world, 5);
+        Assert.False(c.OnFloor);
+        c.LandAs = (AnimationType.KnockdownHead, AnimationState.Standing);
+        c.Flail();
+        Run(world, 16);   // begin_cutscene, still in the air
+        Assert.True(world.Cutscene.InCutscene);
+        Assert.False(c.OnFloor);
+        Assert.Null(c.LandAs);
+        for (int i = 0; i < 200 && !c.OnFloor; i++) world.Step();
+        Assert.True(c.OnFloor);
+        Run(world, 120);
+        Assert.Equal(AnimationState.Standing, c.State);
+        Assert.Equal(Stance.Standing, Reactions.StanceOf(c));
+    }
+
+    /// <summary>R-CutsceneStand: getting up when a cutscene begins, she stands.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(20)]
+    public void Begin_cutscene_stands_her_mid_getup(int ticksUp)
+    {
+        var (world, _) = World($"sleep {ticksUp + 1}\nbegin_cutscene");
+        var c = world.Player!.Controller;
+        Run(world, 1);
+        c.Play(c.Moves.Animations.First(a => a.Type == AnimationType.Run && a.FromState == AnimationState.FallenBack), 0);
+        Run(world, ticksUp);
+        Run(world, 1);   // begin_cutscene
+        Assert.True(world.Cutscene.InCutscene);
+        Run(world, 60);
+        Assert.Equal(AnimationState.Standing, c.State);
+        Assert.Equal(Stance.Standing, Reactions.StanceOf(c));
+    }
+
     [Fact]
     public void Begin_cutscene_gets_her_up_from_lying_on_the_floor()
     {
