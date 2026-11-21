@@ -416,6 +416,14 @@ swing, Chung, alarm and outro scenes (3,213, 514, 541 and 4,450 ticks), each end
   `begin_cutscene` is unknown here [L not consulted]; getting her up is ours, since lying through the cutscene is a
   flaw either way. Each `begin_cutscene`, and each `chr_animate` / `playback` of the player, writes a `cutscene:` line
   to the game log (her animation before and after, state, health) so a player's log shows what a cutscene did to her.
+- **[R-CutsceneStand]** (play-through 2, AE level 9's first elevator: "Konoko lies in the lift instead of standing, and a
+  bit in the air"; her log: `begin_cutscene … player KONOKOrun_lt -> KONCOMfallen_back`, alive, health 153.) Found: she was
+  not knocked down but running in fight mode. No Stand leads out of a run, so the forced stand fell back to R-Hole-Type (a
+  Stand loop from any state), and the varient she still had (Combat) made the lying loops `KONCOMfallen_back`/`_front`
+  (typed Stand, from = to = a fallen state) as likely as the combat idles (Konoko: 152 of 200 draws); the `Snap` films
+  after it start her where she is on the floor, so she lay through the ride. Now R-Hole-Type takes the type's own loop:
+  Stand's from Standing to Standing, Crouch's from Crouch to Crouch (movement.md §3.4), whatever the varient. Ours (a lookup
+  rule of ours went wrong); no original-vs-modern choice.
 - **[R-INSERTS]** Portrait inserts as §4.4 on the HUD layer, virtual 1024×728 area scaled to the window.
 - **[R-INSERTS-FIT]** (playtest 1, "portraits sometimes partly off-screen"). Root cause: a mirrored insert was drawn
   with a negative rectangle width, which Godot draws flipped but one width further right, so every mirrored portrait

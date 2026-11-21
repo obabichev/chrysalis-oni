@@ -74,15 +74,27 @@ public sealed class MovementSet
 
     /// <summary>
     /// R-Hole-Type: an animation of <paramref name="type"/> ignoring the from state, preferring the type's own loop
-    /// (from state = to state). It blends in over <see cref="DefaultBlend"/> frames like a primary key.
+    /// (from state = to state = the type's home state, <see cref="HomeState"/>), then any loop of the type. It blends in
+    /// over <see cref="DefaultBlend"/> frames like a primary key. R-CutsceneStand: the lying loops (<c>KONCOMfallen_back</c>,
+    /// <c>_front</c>) are Combat Stand loops too, but not the Stand's own: in combat mode a stand from a run drew them
+    /// as often as the combat idles.
     /// </summary>
     public MoveChoice? ChooseIgnoringState(AnimationType type, AnimationVarient active, Random random)
     {
         var all = Animations.Where(a => a.Type == type && Allowed(a.Varient, active))
             .Select(a => new Key(a.FromState, a, a.Weight, null, false)).ToList();
         var loops = all.Where(k => k.Animation.FromState == k.Animation.ToState).ToList();
-        return Pick(Best(loops.Count > 0 ? loops : all, active), random)?.Choice;
+        var home = HomeState(type) is { } state ? loops.Where(k => k.Animation.ToState == state).ToList() : new List<Key>();
+        return Pick(Best(home.Count > 0 ? home : loops.Count > 0 ? loops : all, active), random)?.Choice;
     }
+
+    /// <summary>The state a settle type's own loop stays in: Standing for Stand, Crouch for Crouch; null for other types.</summary>
+    public static AnimationState? HomeState(AnimationType type) => type switch
+    {
+        AnimationType.Stand => AnimationState.Standing,
+        AnimationType.Crouch => AnimationState.Crouch,
+        _ => null,
+    };
 
     /// <summary>Blend length of a transition: the shortcut's own length, else the outgoing animation's end interpolation, else 8.</summary>
     public static int BlendLength(MoveChoice choice, MoveAnimation? outgoing) =>

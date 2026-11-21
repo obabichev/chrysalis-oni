@@ -155,6 +155,43 @@ public class CutsceneTests
         Assert.Equal(Stance.Standing, Reactions.StanceOf(c));
     }
 
+    /// <summary>
+    /// R-CutsceneStand (play-through 2, AE level 9's first elevator: "Konoko lies in the lift instead of standing, a bit in
+    /// the air"; her log: <c>KONOKOrun_lt -> KONCOMfallen_back</c>, alive, not knocked down). Running in combat mode when
+    /// a cutscene begins: no Stand leads out of a run, and the forced stand's fallback (R-Hole-Type: the type's own loop,
+    /// from any state) drew among the Combat Stand loops, which include the lying loops <c>KONCOMfallen_back</c>/<c>_front</c>
+    /// (from = to = a fallen state); she lay through the cutscene. Each start offset draws other random numbers.
+    /// </summary>
+    [Theory]
+    [InlineData(40)]
+    [InlineData(41)]
+    [InlineData(42)]
+    [InlineData(43)]
+    [InlineData(44)]
+    [InlineData(45)]
+    [InlineData(46)]
+    [InlineData(47)]
+    public void Begin_cutscene_stands_her_up_from_a_run_in_combat_mode(int ticks)
+    {
+        var (world, _) = World($"sleep {ticks}\nbegin_cutscene");
+        var her = world.Player!;
+        var c = her.Controller;
+        world.PlayerBrain.Input = new PlayerInput(1, 0, 0);
+        for (int i = 0; i < ticks; i++)
+        {
+            her.EnterCombat();
+            world.Step();
+        }
+        Assert.Equal(CharacterController.StateGroup.Running, CharacterController.Group(c.State));
+        Assert.True((c.Varient & AnimationVarient.Combat) != 0);
+        world.Step();   // begin_cutscene
+        Assert.True(world.Cutscene.InCutscene);
+        Assert.Equal(AnimationState.Standing, c.Animation.ToState);
+        Run(world, 60);
+        Assert.Equal(AnimationState.Standing, c.State);
+        Assert.Equal(Stance.Standing, Reactions.StanceOf(c));
+    }
+
     [Fact]
     public void Begin_cutscene_gets_her_up_from_lying_on_the_floor()
     {

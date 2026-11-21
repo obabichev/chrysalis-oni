@@ -265,8 +265,9 @@ Lookups the controller needs that have **no candidate**, checked with R-Varient 
 | CrouchRunLeft/Right | Stand, Jump | Ask for Crouch (sc /12), then Stand |
 
 **R-Hole-Type**: when (state, type) has no candidate and the type is a "settle" type (Stand, Crouch), wait for the
-current animation to end, then pick an entry of that type ignoring the from state, preferring one whose from state
-equals its to state (the type's own loop, e.g. `crouch_idle`). Blend it in over 8 frames. For CrouchWalk → Crouch this
+current animation to end, then pick an entry of that type ignoring the from state, preferring the type's own loop
+(from state = to state = its home state: Standing for Stand, Crouch for Crouch, e.g. `crouch_idle`), then any loop of the
+type (R-CutsceneStand, cutscenes.md: the Combat lying loops `fallen_back`/`_front` are Stand loops too). Blend it in over 8 frames. For CrouchWalk → Crouch this
 is seamless: `crouch_walk`'s last frame and `crouch_idle`'s first frame differ by at most 0.2° per bone [D].
 Otherwise: **R-Hole-Ignore**, the request is dropped and the current animation goes on.
 

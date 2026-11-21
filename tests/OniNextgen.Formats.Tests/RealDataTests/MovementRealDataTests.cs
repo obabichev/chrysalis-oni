@@ -66,6 +66,17 @@ public class MovementRealDataTests
                         $"{set} level {level} {player.Character.ClassName} {varient}: holes {string.Join(", ", holes)}");
                 }
                 Assert.Equal("KONOKOcrouch_idle", player.Moves.ChooseIgnoringState(T.Crouch, AnimationVarient.None, new Random(1))!.Animation.ShortName);
+                // R-CutsceneStand: whatever the varient (combat mode, a weapon, sprint, panic), the Stand from any state
+                // is a standing loop, never the Combat lying loops (fallen_back/_front, also Stand loops); Crouch alike.
+                var random = new Random(1);
+                foreach (var varient in new[] { AnimationVarient.None, AnimationVarient.Combat, AnimationVarient.Sprint | AnimationVarient.Combat,
+                             AnimationVarient.Combat | AnimationVarient.RightPistol, AnimationVarient.Combat | AnimationVarient.RightRifle,
+                             AnimationVarient.Panic | AnimationVarient.Combat })
+                for (int i = 0; i < 50; i++)
+                {
+                    Assert.Equal(S.Standing, player.Moves.ChooseIgnoringState(T.Stand, varient, random)!.Animation.ToState);
+                    Assert.Equal(S.Crouch, player.Moves.ChooseIgnoringState(T.Crouch, varient, random)!.Animation.ToState);
+                }
                 classes++;
             }
         }
