@@ -21,10 +21,13 @@ status=0
 
 # attempt FOLDER ARGS…: one Godot run; sets OUT, CODE and LINE (the script line, if any).
 attempt() {
-  local folder="$1"
+  local folder="$1" glog
   shift
+  # Godot's file log goes to a temp folder, not the user's own log folder (a check round would rotate their play logs away).
+  glog="$(mktemp -d "${TMPDIR:-/tmp}/oni-godot.XXXXXX")"
   CODE=0
-  OUT="$(ONI_DATA="$folder" "$GODOT" "$@" 2>&1)" || CODE=$?
+  OUT="$(ONI_DATA="$folder" "$GODOT" --log-file "$glog/godot.log" "$@" 2>&1)" || CODE=$?
+  rm -rf "$glog"
   LINE="$(echo "$OUT" | grep -E '^script level ' | tail -1 || true)"
 }
 

@@ -26,8 +26,12 @@ status=0
 attempt() {
   local folder="$1"
   shift
+  local glog
+  # Godot's file log goes to a temp folder, not the user's own log folder (a check round would rotate their play logs away).
+  glog="$(mktemp -d "${TMPDIR:-/tmp}/oni-godot.XXXXXX")"
   CODE=0
-  OUT="$(ONI_DATA="$folder" "$GODOT" ${mode[@]+"${mode[@]}"} --path "$root/game" -- --play --no-scripts "$@" 2>&1)" || CODE=$?
+  OUT="$(ONI_DATA="$folder" "$GODOT" ${mode[@]+"${mode[@]}"} --log-file "$glog/godot.log" --path "$root/game" -- --play --no-scripts "$@" 2>&1)" || CODE=$?
+  rm -rf "$glog"
   LINE="$(echo "$OUT" | grep -E '^walk level ' | tail -1 || true)"
 }
 

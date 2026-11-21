@@ -21,8 +21,9 @@ display=()
 attempt() {
   local saves
   saves="$(mktemp -d)"
+  # Godot's file log goes to a temp folder, not the user's own log folder (a check round would rotate their play logs away).
   code=0
-  out="$(ONI_DATA="$1" "$GODOT" ${display[@]+"${display[@]}"} --fixed-fps 60 --path "$root/game" -- --menu-input="$2" \
+  out="$(ONI_DATA="$1" "$GODOT" ${display[@]+"${display[@]}"} --fixed-fps 60 --log-file "$saves/godot.log" --path "$root/game" -- --menu-input="$2" \
     --save-root="$saves" --settings="$saves/settings.cfg" 2>&1)" || code=$?
   rm -rf "$saves"
   line="$(echo "$out" | grep -E '^menu [a-z0-9-]+ (ae|vanilla): ' | tail -1 || true)"

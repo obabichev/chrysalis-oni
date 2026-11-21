@@ -28,9 +28,13 @@ display=()
 
 # attempt FOLDER: one Godot run; sets out, code and line (the playthrough line, if any).
 attempt() {
+  local glog
+  # Godot's file log goes to a temp folder, not the user's own log folder (a check round would rotate their play logs away).
+  glog="$(mktemp -d "${TMPDIR:-/tmp}/oni-godot.XXXXXX")"
   code=0
-  out="$(ONI_DATA="$1" "$GODOT" ${display[@]+"${display[@]}"} --fixed-fps 60 --path "$root/game" -- --level=1 \
+  out="$(ONI_DATA="$1" "$GODOT" ${display[@]+"${display[@]}"} --fixed-fps 60 --log-file "$glog/godot.log" --path "$root/game" -- --level=1 \
     --playthrough="$route" --settle=300 2>&1)" || code=$?
+  rm -rf "$glog"
   line="$(echo "$out" | grep -E '^playthrough level ' | tail -1 || true)"
 }
 

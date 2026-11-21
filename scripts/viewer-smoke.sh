@@ -11,8 +11,10 @@ status=0
 run() {
   local set="$1" folder="$2" label="$3" pattern="$4"
   shift 4
-  local out code
-  if out="$(ONI_DATA="$folder" "$GODOT" --headless --path "$root/game" -- "$@" 2>&1)"; then
+  local out code glog
+  # Godot's file log goes to a temp folder, not the user's own log folder (a check round would rotate their play logs away).
+  glog="$(mktemp -d "${TMPDIR:-/tmp}/oni-godot.XXXXXX")"
+  if out="$(ONI_DATA="$folder" "$GODOT" --headless --log-file "$glog/godot.log" --path "$root/game" -- "$@" 2>&1)"; then
     echo "[$set] $(echo "$out" | grep -E "$pattern" | tail -1)"
   else
     code=$?
@@ -20,6 +22,7 @@ run() {
     echo "$out" | tail -20
     status=1
   fi
+  rm -rf "$glog"
 }
 
 for set in AE VANILLA; do
