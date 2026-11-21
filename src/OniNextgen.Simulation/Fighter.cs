@@ -1208,6 +1208,9 @@ public sealed partial class Fighter
         c.ForceStand();
     }
 
+    /// <summary>Her knockbacks still to come stop (a set film's teleport, R-CutsceneStand).</summary>
+    internal void StopKnockback() => _knocks.Clear();
+
     /// <summary>Starts a knockback of <paramref name="distance"/> units away from <paramref name="from"/> on the next 8 ticks.</summary>
     internal void Knock(Fighter from, float distance)
     {
