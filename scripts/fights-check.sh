@@ -39,7 +39,8 @@ if [ "${1:-}" = "--one" ]; then
   log="$dir/$name.log"
   for try in 1 2; do
     code=0
-    ONI_DATA="$folder" "$GODOT" ${display[@]+"${display[@]}"} --fixed-fps 60 --path "$root/game" -- --level="$level" \
+    # Godot's file log goes to a temp folder, not the user's own log folder (a check round would rotate their play logs away).
+    ONI_DATA="$folder" "$GODOT" ${display[@]+"${display[@]}"} --fixed-fps 60 --log-file "$log.godot" --path "$root/game" -- --level="$level" \
       --fights="$point" ${stand[@]+"${stand[@]}"} ${every[@]+"${every[@]}"} --no-intro > "$log" 2>&1 || code=$?
     if [ "$code" -eq 134 ] && [ "$try" = 1 ]; then
       echo "aborted (exit 134), retried once" > "$dir/$name.note"

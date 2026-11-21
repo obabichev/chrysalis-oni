@@ -53,7 +53,8 @@ shoot() {
   local png="$SHOTS/$1-$2-$3.png"
   rm -f "$png"
   # shellcheck disable=SC2046
-  ONI_DATA="$folder" "$GODOT" --resolution "$2" --path "$root/game" -- $(args "$1") --language="$3" \
+  # Godot's file log goes to a temp folder, not the user's own log folder (a check round would rotate their play logs away).
+  ONI_DATA="$folder" "$GODOT" --log-file "$work/godot.log" --resolution "$2" --path "$root/game" -- $(args "$1") --language="$3" \
     --settings="$work/settings.cfg" --save-root="$work/saves" --screenshot="$png" > "$work/run.log" 2>&1 || true
   if [ -f "$png" ]; then
     file "$png" | sed -E 's/.*PNG image data, ([0-9]+) x ([0-9]+).*/\1x\2/'
