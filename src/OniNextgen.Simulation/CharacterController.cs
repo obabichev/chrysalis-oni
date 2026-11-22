@@ -318,14 +318,17 @@ public sealed partial class CharacterController
 
     /// <summary>
     /// <c>begin_cutscene</c> (R-CUTSCENE): on the floor, and unless a scripted animation holds her, she loses her momentum
-    /// and stands at once (from wherever she is when no transition leads to a stand).
+    /// and stands at once (from wherever she is when no transition leads to a stand). Fallen (knocked down or lying), she
+    /// is put in a standing idle at once: the Stand from a fallen state is the lying loop (R-CutsceneStand).
     /// </summary>
     public void ForceStand()
     {
         if (!OnFloor || ScriptLocked) return;
         Momentum = Vector2.Zero;
-        if (Animation.Type == T.Stand || TryStart(T.Stand, force: true) is not null) return;
-        if (Moves.ChooseIgnoringState(T.Stand, Varient, _random) is { } stand) Play(stand.Animation, MovementSet.DefaultBlend);
+        bool fallen = Group(State) == StateGroup.Fallen;
+        if (!fallen && (Animation.Type == T.Stand || TryStart(T.Stand, force: true) is not null)) return;
+        // From a fallen pose a cut (no blend): a blend would slide her on with the knockdown's motion.
+        if (Moves.ChooseIgnoringState(T.Stand, Varient, _random) is { } stand) Play(stand.Animation, fallen ? 0 : MovementSet.DefaultBlend);
     }
 
     /// <summary>R-HitStun: the current animation's atomic range stops holding at <paramref name="frame"/>.</summary>

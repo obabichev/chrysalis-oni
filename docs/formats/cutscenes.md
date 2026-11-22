@@ -108,7 +108,7 @@ from tick 0); the film ends after the Objects phase of its last frame, so its ow
 `FrameCount` + 1 (a 26-tick set film started before tick 0 is over after 26 ticks). The input carries the film's
 desired facing (turned by the deltas) as the camera yaw with "face the camera" set, so Forward/Backward/steps are the
 character's own directions and she turns at the combat stance's 15°/tick; Block guards; Action is the use key.
-A plain (snap) start that finds the character in the air lands it and plays a stand at once (step 4; d8: level 1's `SwingKonokoSet` starts as her swing animation ends in the air, and the fall loop used to keep playing on the floor until the health lesson's watch animation). Facings snap even when an `interp` start is refused [L]; the glide moves (start − position)/N per tick from the first
+A plain (snap) start that finds the character in the air, or alive in a fallen state (knocked down, lying; R-CutsceneStand, ours: AE level 9's `Elev1KonokoSet` kept her lying in the lift), lands it and cuts to a standing idle at once (a knockdown waiting for a landing and the knockback are dropped) (step 4; d8: level 1's `SwingKonokoSet` starts as her swing animation ends in the air, and the fall loop used to keep playing on the floor until the health lesson's watch animation). Facings snap even when an `interp` start is refused [L]; the glide moves (start − position)/N per tick from the first
 frame's tick on, ignoring collision. A refused or missing film makes a scripted AI's current path end as if
 finished [L]; a knock-down during a path's film stops it and sends the AI back to its job [L]; death stops any film.
 `chr_delete` stops it with the rest (Review Focus 4). Measured on a box floor (both sets): every film of levels 1–2
@@ -412,10 +412,21 @@ swing, Chung, alarm and outro scenes (3,213, 514, 541 and 4,450 ticks), each end
   `trigger_volume_09`. Now (`Fighter.StandForCutscene`): alive and on the floor in a fallen state (falling to it, thrown
   onto it or lying there), she gets up the first way she can (R-Getup's order: the forward get-up first) and her
   knockback stops; dead, the cutscene leaves her as she is (it used to snap a dying fall into the lying loop too). In the
-  air or held by a script animation, unchanged. Original vs modern: what the original does with a knocked-down player at
+  air (R-CutsceneStand) a knockdown waiting for her landing (R-AirKD) is dropped, so she lands on her feet and
+  stands; held by a script animation, unchanged. Getting up when the cutscene begins, she stands at once. Original vs modern: what the original does with a knocked-down player at
   `begin_cutscene` is unknown here [L not consulted]; getting her up is ours, since lying through the cutscene is a
   flaw either way. Each `begin_cutscene`, and each `chr_animate` / `playback` of the player, writes a `cutscene:` line
   to the game log (her animation before and after, state, health) so a player's log shows what a cutscene did to her.
+- **[R-CutsceneStand]** (play-through 2, AE level 9's first elevator: "Konoko lies in the lift instead of standing, and a
+  bit in the air"; her log: `begin_cutscene … player KONOKOrun_lt -> KONCOMfallen_back`, alive, health 153.) Found: she was
+  not knocked down but running in fight mode. No Stand leads out of a run, so the forced stand fell back to R-Hole-Type (a
+  Stand loop from any state), and the varient she still had (Combat) made the lying loops `KONCOMfallen_back`/`_front`
+  (typed Stand, from = to = a fallen state) as likely as the combat idles (Konoko: 152 of 200 draws); the `Snap` films
+  after it start her where she is on the floor, so she lay through the ride. Now R-Hole-Type takes the type's own loop:
+  Stand's from Standing to Standing, Crouch's from Crouch to Crouch (movement.md §3.4), whatever the varient. Also: a
+  knockdown waiting for her landing is dropped at `begin_cutscene` (she lands on her feet), and a snap `playback` stands a
+  fallen living character up in the film's pose (§1.2). Original vs modern: the original's handling of a lying player at
+  these two moments is not known here [L not consulted]; ours, since lying through a cutscene is a flaw either way.
 - **[R-INSERTS]** Portrait inserts as §4.4 on the HUD layer, virtual 1024×728 area scaled to the window.
 - **[R-INSERTS-FIT]** (playtest 1, "portraits sometimes partly off-screen"). Root cause: a mirrored insert was drawn
   with a negative rectangle width, which Godot draws flipped but one width further right, so every mirrored portrait

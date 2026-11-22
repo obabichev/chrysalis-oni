@@ -1187,12 +1187,18 @@ public sealed partial class Fighter
     /// <c>begin_cutscene</c> without <c>animation</c> (R-CUTSCENE, R-CutsceneGetUp): she stands still. Knocked down on the
     /// floor (falling to it, thrown onto it or lying there) she gets up the first way she can (R-Getup's order) instead
     /// of being stood into her lying loop, which is typed Stand and would keep her down through the cutscene (the input
-    /// is off); her knockback stops. Dead, she stays as she is.
+    /// is off); her knockback stops. In the air (R-CutsceneStand), a knockdown waiting for her landing (R-AirKD) is
+    /// dropped: she lands on her feet. Dead, she stays as she is.
     /// </summary>
     public void StandForCutscene()
     {
         if (!Alive) return;
         var c = Controller;
+        if (!c.OnFloor && c.LandAs is not null)
+        {
+            c.LandAs = null;
+            _knocks.Clear();
+        }
         if (c.OnFloor && !c.ScriptLocked && CharacterController.Group(c.State) == CharacterController.StateGroup.Fallen)
         {
             _knocks.Clear();
@@ -1201,6 +1207,9 @@ public sealed partial class Fighter
         }
         c.ForceStand();
     }
+
+    /// <summary>Her knockbacks still to come stop (a set film's teleport, R-CutsceneStand).</summary>
+    internal void StopKnockback() => _knocks.Clear();
 
     /// <summary>Starts a knockback of <paramref name="distance"/> units away from <paramref name="from"/> on the next 8 ticks.</summary>
     internal void Knock(Fighter from, float distance)

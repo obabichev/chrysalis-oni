@@ -101,6 +101,33 @@ public class FilmPlayerTests
         Assert.Equal(AnimationType.Stand, konoko.Controller.Animation.Type);
     }
 
+    /// <summary>
+    /// R-CutsceneStand (AE level 9's first elevator: after <c>begin_cutscene</c> left her in a lying loop, the set films
+    /// <c>Elev1KonokoSet01</c>/<c>Elev1KonokoSet</c> kept her lying on the lift): a plain (snap) film puts her in its own
+    /// standing pose at its start, whether she lies there, is falling down from a knockdown or lies in the combat loop.
+    /// </summary>
+    [Theory]
+    [InlineData("KONCOMfallen_back", 0)]
+    [InlineData("KONCOMfallen_front", 0)]
+    [InlineData("KONOKOknockdown1", 5)]
+    [InlineData("KONOKOknockdown1", 40)]
+    public void A_set_film_stands_a_fallen_character_up_in_its_pose(string lying, int ticks)
+    {
+        var set = Film("set", new Vector3(20, 0, -30), 0, 40);
+        var (world, _) = World($"sleep {ticks + 2}\nplayback 0 set", set);
+        var c = world.Player!.Controller;
+        Run(world, 1);
+        c.Play(c.Moves.Animations.First(a => a.ShortName == lying), 0);
+        for (int i = 0; i < ticks + 5 && !world.Overrides.FilmPlaying(world.Player!); i++) world.Step();   // playback
+        Assert.True(world.Overrides.FilmPlaying(world.Player!));
+        Assert.Equal(AnimationState.Standing, c.Animation.ToState);
+        Run(world, 30);
+        Assert.Equal(AnimationState.Standing, c.State);
+        Assert.Equal(Stance.Standing, Reactions.StanceOf(c));
+        Assert.Equal(20, c.Position.X, 3);
+        Assert.Equal(-30, c.Position.Z, 3);
+    }
+
     [Fact]
     public void A_mouse_delta_turns_on_its_own_tick_only_and_look_mode_turns_the_aim()
     {

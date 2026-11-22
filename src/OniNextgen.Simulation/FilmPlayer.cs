@@ -69,7 +69,7 @@ public sealed partial class FilmPlayer
 
     /// <summary>
     /// R-FILM-PLAY: snaps the facing and aims (in every mode, even when refused [L]), then teleports (landing an
-    /// airborne character), stays, or prepares the glide; false (no film) when an <c>interp</c> start is too far.
+    /// airborne character, standing up a fallen living one: R-CutsceneStand), stays, or prepares the glide; false (no film) when an <c>interp</c> start is too far.
     /// </summary>
     public bool Start(Fighter self)
     {
@@ -83,12 +83,20 @@ public sealed partial class FilmPlayer
         {
             case FilmMode.Snap:
                 controller.Teleport(Film.Position);
-                if (!controller.OnFloor)
+                bool fallen = self.Alive && CharacterController.Group(controller.State) == CharacterController.StateGroup.Fallen;
+                if (!controller.OnFloor || fallen)
                 {
                     // Landed and forced to stand [L]: a fall loop left playing on the floor would never land (level 1's
                     // SwingKonokoSet after her swing through the window: she hopped in jump_idle until the health lesson).
+                    // R-CutsceneStand (ours): knocked down or lying, alive, she is stood up in the film's pose too (AE
+                    // level 9's Elev1KonokoSet kept her lying in the lift); a knockdown waiting for a landing is dropped.
                     controller.Place(Film.Position, null);
-                    controller.ForceStand();
+                    if (self.Alive)
+                    {
+                        controller.LandAs = null;
+                        self.StopKnockback();
+                    }
+                    if (self.Alive || CharacterController.Group(controller.State) != CharacterController.StateGroup.Fallen) controller.ForceStand();
                 }
                 break;
             case FilmMode.Interp:

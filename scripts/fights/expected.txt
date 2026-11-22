@@ -79,6 +79,7 @@ limit vanilla 19 friendfire 5
 limit vanilla 19 idle 8
 limit vanilla 19 nopath 5
 limit vanilla 19 silent 4
+limit vanilla 19 wallrun 3
 limit ae 1 fall 5
 limit ae 1 needed-death 4
 limit ae 2 alarmnever 4
@@ -147,6 +148,7 @@ limit ae 19 friendfire 4
 limit ae 19 idle 8
 limit ae 19 nopath 5
 limit ae 19 silent 4
+limit ae 19 wallrun 3
 shots vanilla 1 18
 shots vanilla 2 102
 shots vanilla 3 176
