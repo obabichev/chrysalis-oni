@@ -355,7 +355,9 @@ prints `gunstat <name> pulls P shots S hits H damage D dodges D alarms A mode M`
   pelvis and the top − 2, so crouching lowers them. The view axis is the aim while aiming, else the facing.
 - **Hearing** (5b-1; since 5b-2 only on levels without navigation): straight distance to the feet, closed doors on
   the segment to the eye per their class (§2.2); 5b-2 hears by a clear line or the room-graph path (§2.2).
-- **Glances and looks turn the body** (no head aim, §9); `ai2_lookatchar` too.
+- **Glances and looks turn the body** (no head aim, §9); `ai2_lookatchar` (and `ai2_lookatme`) too, but only where its job
+  path stands still: the original sets only the aiming mode [L], so a walking path goes on (level 10's `p1` spawns its
+  pair behind doors 1 and 2 with `ai2_lookatme` and locks those doors 120 ticks later; standing to look kept them in).
 - **Passivity freezes** (`ai2_passive`, `ai2_allpassive`, a cutscene's AI passivity): no perception, the AI's clock and
   every timer counting on it stop, it stands; on release it goes on where it was.
 - **Callouts:** §9 and sound.md §10.4.

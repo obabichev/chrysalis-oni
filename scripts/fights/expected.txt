@@ -38,6 +38,7 @@ limit vanilla 8 fall 4
 limit vanilla 8 friendfire 7
 limit vanilla 8 gunnever 4
 limit vanilla 8 idle 4
+limit vanilla 8 silent 3
 limit vanilla 8 needed-death 49
 limit vanilla 8 wallrun 3
 limit vanilla 8 nopath 17
