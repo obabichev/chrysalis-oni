@@ -508,6 +508,16 @@ public sealed partial class ScriptedBrain : IBrain
             Activity = decision.Activity;
             return RunPickup(world, self, new CombatIntent(GoTo(self, to, decision.Run)));
         }
+        if (decision.State == AiState.Job && Ai.LookAt is not null && decision.Face is { } look)
+        {
+            // [L] ai2_lookatchar / ai2_lookatme set only where it aims: its job path goes on (level 10's p1 needs its
+            // pair out of the room before it locks the doors). The body turns to the character only where the path
+            // neither moves nor turns it (no separate head aim, ai.md §9).
+            var path = Follow(self);
+            if (path.Move.Moving || path.Move.Face is not null) return path;
+            Activity = decision.Activity;
+            return path with { Move = path.Move with { Face = look } };
+        }
         if (decision.Face is not null || decision.State == AiState.Panic)
         {
             // R-Panic: a class without panic animations crouches where it stands.

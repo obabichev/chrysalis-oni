@@ -187,6 +187,31 @@ public class StoryCommandTests
         Assert.Equal(MathF.PI, MathF.Abs(guard.Character.Fighter.Facing), 0.1f);   // toward −Z, where she stands
     }
 
+    /// <summary>
+    /// [L] <c>ai2_lookatme</c> only sets the AI's aiming mode; its job path goes on. Level 10's <c>p1</c> spawns
+    /// <c>A1_sr01</c> and <c>A1_t02</c> behind doors 2 and 1 with it and locks the doors 120 ticks later: their patrols
+    /// must bring them out first, or the doors stay locked for good (their deaths are what open them again).
+    /// </summary>
+    [Fact]
+    public void Ai2_lookatme_does_not_stop_its_job_path_and_it_turns_to_the_player_where_the_path_stands()
+    {
+        var flags = new[] { PathFollowerTests.Flag(1, 0, 250) };
+        var job = PathFollowerTests.Path("job", 1, new PathPoint(PathPointType.MoveToFlag, Flag: 1));
+        var walker = Guard(2, "walker") with { Scripts = CharacterScripts.None, Job = CharacterJob.Patrol, PatrolId = 1 };
+        var (world, _) = Level(new[] { walker }, flags: flags, characters: PathFollowerTests.Paths(job));
+        world.Scripts.Execute("ai2_ignore_player = 1");
+        world.Scripts.Execute("ai2_lookatme walker");
+        var brain = Brain(world, "walker");
+        var body = brain.Character.Fighter;
+        Step(world, 60);
+        Assert.True(body.Position.Z > 60, $"still at {body.Position}: {brain.Activity}");
+        Step(world, 1800);
+        Assert.True(body.Position.Z > 230, $"{body.Position}");   // arrived: the path is done and it stands
+        Assert.Equal("look at", brain.Activity);
+        Assert.Equal(MathF.PI, MathF.Abs(body.Facing), 0.1f);   // toward −Z, where she stands
+        Assert.Equal(0, world.Log.Errors);
+    }
+
     [Fact]
     public void Ai2_neutralbehavior_none_takes_the_talk_away_and_a_name_gives_one()
     {
