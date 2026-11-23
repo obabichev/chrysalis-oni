@@ -130,13 +130,17 @@ limit ae 11 friendfire 5
 limit ae 11 idle 8
 limit ae 11 nopath 5
 limit ae 11 wallrun 7
+limit ae 12 fall 4
 limit ae 12 friendfire 4
 limit ae 12 idle 7
 limit ae 12 nopath 7
 limit ae 12 silent 4
+limit ae 12 wallrun 4
 limit ae 13 nopath 7
+limit ae 14 fall 5
 limit ae 14 friendfire 14
 limit ae 14 idle 10
+limit ae 14 neutralfire 4
 limit ae 14 nopath 22
 limit ae 14 silent 5
 limit ae 18 fall 4
