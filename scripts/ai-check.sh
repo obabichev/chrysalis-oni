@@ -43,8 +43,6 @@ attempt() {
 for run in level1:1:4 level2:2:0 level3:3:2 boss3:3:1 boss8:8:4 boss8jet:8:4 boss12:12:4 boss19muro:19:4 boss19mutant:19:4; do
   file="${run%%:*}"; rest="${run#*:}"; level="${rest%%:*}"; save="${rest#*:}"
   for set in AE VANILLA; do
-    # AE's level 12 runs vanilla's story scripts (bsl.md §1, AE installer mods): its vanilla run covers the fight.
-    [ "$file$set" = "boss12AE" ] && continue
     var="ONI_DATA_$set"
     folder="${!var}"
     note=""

@@ -78,8 +78,6 @@ for run in ${SAVES_SCENES-level1:1:4 level2:2:0 level3:3:2 boss3:3:1 boss8:8:4 b
   file="${run%%:*}"; rest="${run#*:}"; n="${rest%%:*}"; save="${rest#*:}"
   case " $levels " in *" $n "*) ;; *) continue ;; esac
   for set in $sets; do
-    # As in ai-check.sh: AE's level 12 runs vanilla's story scripts; the vanilla run covers the fight.
-    [ "$file$set" = "boss12AE" ] && continue
     scenes="$scenes$set-$n-scene-$file $set $n --from-save=$save --playthrough=$root/scripts/ai-scenarios/$file.txt --saves-check $saves_args
 "
   done
