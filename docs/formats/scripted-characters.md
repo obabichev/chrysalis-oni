@@ -645,7 +645,12 @@ start outside every room.
 - **R-Animate:** `chr_animate c anim [frames] [interp]` plays the TRAM by exact name on any character (player
   included), overriding the brain: with frames > 0 it repeats until `frames` ticks pass, then Stand; without, once.
   An unknown animation name is a script error (task continues, command ignored). `_block` waits first while a
-  previous lock of more than 1 tick runs.
+  previous lock of more than 1 tick runs. **R-AnimateCut [L] (play-through 3):** without `interp` (or with 0) the new
+  animation starts at once, with no blend; a positive `interp` blends over that many ticks. We used to blend 8 ticks (or
+  the outgoing animation's end interpolation): at level 10's outro, where each `chr_envanim … norotation` +
+  `chr_animate` pair (Blown01, Grab, OutroHand: RealWorld animations, no heights) moves Konoko to its OBAN's start up to
+  26 units away, she morphed from her standing idle into the wall pose over those ticks ("the jump onto the wall looks
+  crooked").
 - **R-WaitAnim:** `chr_wait_animtype` compares the character's current animation type and all active overlay types
   with the names (case-insensitive, underscores ignored, plus the alias `Reload_Rifle` → ReloadPhaseRifle and the
   other reload names); re-checked every tick; not found / no valid names → returns.
