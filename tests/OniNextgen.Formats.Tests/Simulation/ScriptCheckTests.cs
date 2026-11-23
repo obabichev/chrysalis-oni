@@ -76,6 +76,7 @@ public class ScriptCheckTests
         Assert.True(ScriptCheck.IsModLevel(Formats.Container.DataEdition.AnniversaryEdition, 12));
         Assert.True(ScriptCheck.IsModLevel(Formats.Container.DataEdition.AnniversaryEdition, 14));
         Assert.False(ScriptCheck.IsModLevel(Formats.Container.DataEdition.Vanilla, 14));
+        Assert.False(ScriptCheck.IsModLevel(Formats.Container.DataEdition.AnniversaryEdition, 12, storyRestored: true));
     }
 
     [Fact]

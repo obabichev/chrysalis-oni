@@ -84,6 +84,12 @@ public sealed class LevelData : IDisposable
     public ScriptLoad? Scripts { get; init; }
 
     /// <summary>
+    /// The AE installer mod that replaced this level's scripts in <c>IGMD</c> (its story scripts were loaded from the
+    /// installer's core packages instead, <see cref="LevelScriptFiles"/>); null when the installed folder is the story's.
+    /// </summary>
+    public string? ScriptsReplacedMod { get; init; }
+
+    /// <summary>
     /// The TRAMs the scripts' <c>chr_animate</c> calls name, from any loaded class or stored alone in the level or level0
     /// (cutscene animations such as <c>KONOKOcycle_ride</c>), by name without the TRAM tag, case ignored (R-Animate: the
     /// engine finds any loaded TRAM by name, whatever the character's class).
@@ -181,7 +187,8 @@ public static class LevelDataLoader
         var corpseClasses = new Dictionary<string, Character>(StringComparer.Ordinal);
         GameSoundSources gameSounds;
         var text = GameTextLoader.Load(data, level, options.TextEncoding, load);
-        var scripts = options.Scripts && ScriptFolder.Find(data.Folder, geometry.Name) is { } folder ? ScriptFolder.Load(folder) : null;
+        var scriptFiles = options.Scripts ? LevelScriptFiles.Find(data.Folder, geometry.Name) : null;
+        var scripts = scriptFiles is null ? null : ScriptFolder.Load(Path.Combine(data.Folder, "IGMD", scriptFiles.Label), scriptFiles.Label, scriptFiles.Files);
         Dictionary<string, MoveAnimation> scriptAnimations;
         IReadOnlyDictionary<string, Texture> namedTextures;
         InterfaceData ui;
@@ -236,7 +243,7 @@ public static class LevelDataLoader
             Player = start is not null && classes.TryGetValue(start.ClassName, out var playerClass)
                 ? new PlayerSetup { Placement = start, Class = playerClass, Weapons = weapons, PowerUps = powerUps }
                 : null,
-            Text = text, Sounds = sounds, GameSounds = gameSounds, Scripts = scripts, ScriptAnimations = scriptAnimations,
+            Text = text, Sounds = sounds, GameSounds = gameSounds, Scripts = scripts, ScriptsReplacedMod = scriptFiles?.ReplacedMod, ScriptAnimations = scriptAnimations,
             NamedTextures = namedTextures,
             Interface = ui,
             GameDataFolder = data.Folder,
