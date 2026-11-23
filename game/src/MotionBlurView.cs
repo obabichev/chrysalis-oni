@@ -76,7 +76,7 @@ public sealed class MotionBlurView
         Copy copy;
         if (_copies.Count < MaxCopies)
         {
-            copy = new Copy(new MeshInstance3D { Name = "Blur", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            copy = new Copy(new MeshInstance3D { Name = GodotNames.Of("Blur"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
             _parent.AddChild(copy.Instance);
             _copies.Add(copy);
         }

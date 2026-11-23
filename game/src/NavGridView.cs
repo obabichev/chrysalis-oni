@@ -44,7 +44,7 @@ public static class NavGridView
 
     public static Node3D Build(LevelNavigation navigation)
     {
-        var root = new Node3D { Name = "NavGridView", Visible = false };
+        var root = new Node3D { Name = GodotNames.Of("NavGridView"), Visible = false };
         var material = new StandardMaterial3D
         {
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
@@ -58,11 +58,11 @@ public static class NavGridView
             if (RoomMesh(room) is { } mesh)
             {
                 mesh.SurfaceSetMaterial(0, material);
-                root.AddChild(new MeshInstance3D { Mesh = mesh, Name = $"Room{room.Index}" });
+                root.AddChild(new MeshInstance3D { Mesh = mesh, Name = GodotNames.Of($"Room{room.Index}") });
             }
         }
-        if (ConnectionMesh(navigation) is { } lines) root.AddChild(new MeshInstance3D { Mesh = lines, Name = "Connections" });
-        root.AddChild(new NavLiveView { Name = "Live" });
+        if (ConnectionMesh(navigation) is { } lines) root.AddChild(new MeshInstance3D { Mesh = lines, Name = GodotNames.Of("Connections") });
+        root.AddChild(new NavLiveView { Name = GodotNames.Of("Live") });
         return root;
     }
 
@@ -91,14 +91,12 @@ public static class NavGridView
             }
         }
         if (indices.Count == 0) return null;
-        var arrays = new Godot.Collections.Array();
-        using var release = GodotPin.Scope(arrays);
-        arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = vertices.ToArray();
-        arrays[(int)Mesh.ArrayType.Color] = colors.ToArray();
-        arrays[(int)Mesh.ArrayType.Index] = indices.ToArray();
+        using var arrays = new SurfaceArrays();
+        arrays.Set(Mesh.ArrayType.Vertex, vertices.ToArray());
+        arrays.Set(Mesh.ArrayType.Color, colors.ToArray());
+        arrays.Set(Mesh.ArrayType.Index, indices.ToArray());
         var mesh = new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        arrays.AddTo(mesh, Mesh.PrimitiveType.Triangles);
         return mesh;
     }
 
@@ -140,13 +138,11 @@ public static class NavGridView
             Line(c.Midpoint + lift, c.Midpoint + new SysVector3(0, 15, 0), color, vertices, colors);
         }
         if (vertices.Count == 0) return null;
-        var arrays = new Godot.Collections.Array();
-        using var release = GodotPin.Scope(arrays);
-        arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = vertices.ToArray();
-        arrays[(int)Mesh.ArrayType.Color] = colors.ToArray();
+        using var arrays = new SurfaceArrays();
+        arrays.Set(Mesh.ArrayType.Vertex, vertices.ToArray());
+        arrays.Set(Mesh.ArrayType.Color, colors.ToArray());
         var mesh = new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Lines, arrays);
+        arrays.AddTo(mesh, Mesh.PrimitiveType.Lines);
         mesh.SurfaceSetMaterial(0, new StandardMaterial3D
         {
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
@@ -192,7 +188,7 @@ public sealed partial class NavLiveView : Node3D
         _mesh = new ImmediateMesh();
         AddChild(new MeshInstance3D
         {
-            Name = "Live lines", Mesh = _mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Name = GodotNames.Of("Live lines"), Mesh = _mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             MaterialOverride = new StandardMaterial3D
             {
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, DisableFog = true,

@@ -365,17 +365,15 @@ public partial class CharacterMode : Node3D
             colors.Add(grey);
             colors.Add(grey);
         }
-        var arrays = new Godot.Collections.Array();
-        using var release = GodotPin.Scope(arrays);
-        arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = vertices.ToArray();
-        arrays[(int)Mesh.ArrayType.Color] = colors.ToArray();
+        using var arrays = new SurfaceArrays();
+        arrays.Set(Mesh.ArrayType.Vertex, vertices.ToArray());
+        arrays.Set(Mesh.ArrayType.Color, colors.ToArray());
         var mesh = new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Lines, arrays);
+        arrays.AddTo(mesh, Mesh.PrimitiveType.Lines);
         mesh.SurfaceSetMaterial(0, new StandardMaterial3D
         {
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true,
         });
-        return new MeshInstance3D { Mesh = mesh, Name = "FloorGrid" };
+        return new MeshInstance3D { Mesh = mesh, Name = GodotNames.Of("FloorGrid") };
     }
 }

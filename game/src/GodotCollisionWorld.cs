@@ -54,12 +54,12 @@ public sealed class GodotCollisionWorld : ICollisionWorld, ILevelPieces
         Level = level;
         _body = new CharacterBody3D
         {
-            Name = "PlayerCollision",
+            Name = GodotNames.Of("PlayerCollision"),
             CollisionLayer = CharacterLayer,
             CollisionMask = LevelBuilder.LevelLayer,
             MotionMode = CharacterBody3D.MotionModeEnum.Floating,
         };
-        _body.AddChild(new CollisionShape3D { Shape = _capsule, Name = "Capsule" });
+        _body.AddChild(new CollisionShape3D { Shape = _capsule, Name = GodotNames.Of("Capsule") });
         parent.AddChild(_body);
         _worldSpace = _body.GetWorld3D().Space;
     }

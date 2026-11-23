@@ -37,7 +37,7 @@ public static partial class IntroVideo
             done();
             return;
         }
-        var layer = new CanvasLayer { Layer = 100, Name = "IntroVideo" };
+        var layer = new CanvasLayer { Layer = 100, Name = GodotNames.Of("IntroVideo") };
         parent.AddChild(layer);
         layer.AddChild(new ColorRect { Color = Colors.Black, AnchorRight = 1, AnchorBottom = 1 });
         var label = new Label

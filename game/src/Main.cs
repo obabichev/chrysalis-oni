@@ -216,7 +216,7 @@ public partial class Main : Node3D
         _bindings = LoadBindings();
         PlayInput.Register(_bindings);
         MenuInput.Register();
-        _play = new PlayMode { Name = "Play" };
+        _play = new PlayMode { Name = GodotNames.Of("Play") };
         AddChild(_play);
         _play.ScriptFinished += OnScriptFinished;
         _play.DuelFailed += message => Fail($"Duel: {message}");
@@ -277,10 +277,10 @@ public partial class Main : Node3D
         ui.AddChild(_overlay);
         if (_args.NoOverlay) _overlay.Modulate = Colors.Transparent;   // --no-overlay: HUD screenshots
         _settings.Changed += ApplyDeveloperTools;
-        _sparring = new SparringPanel { Name = "Sparring" };
+        _sparring = new SparringPanel { Name = GodotNames.Of("Sparring") };
         ui.AddChild(_sparring);
         _sparring.Bind(_play);
-        _trainingHint = new TrainingHint { Name = "TrainingHint" };
+        _trainingHint = new TrainingHint { Name = GodotNames.Of("TrainingHint") };
         ui.AddChild(_trainingHint);
         _loading = new LoadingScreen();
         ui.AddChild(_loading);
@@ -290,7 +290,7 @@ public partial class Main : Node3D
         _picker.PlayChosen += number => _ = LoadLevelAsync(number, play: true);
         _picker.ChangeFolderRequested += AskForFolder;
         _picker.CharactersRequested += () => _ = EnterCharactersInteractivelyAsync();
-        _menu = new MenuCanvas { Name = "Menus" };
+        _menu = new MenuCanvas { Name = GodotNames.Of("Menus") };
         AddChild(_menu);
         _menu.Closed += OnMenuClosed;
 
