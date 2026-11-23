@@ -56,10 +56,9 @@ public sealed partial class CharacterOverride
 /// the feet go to the frame's point less the pelvis height and the body turns to the animation's forward (its Max frame
 /// turned to Oni's), or with <c>norotation</c> to facing 0 (the identity: the matrix's translation alone) [L]; it ends
 /// on the last frame (which is not applied) or with <c>chr_envanim_stop</c>, and the character's own facing from before
-/// the animation comes back. R-EnvAnimHold (ours, inferred: AE level 9's elevator, play-through): a character with
-/// <c>chr_nocollision</c> on is not let go on the last frame; it stays driven where the animation left it (no fall) until
-/// its collision is back, another animation or a film takes it, or <c>chr_envanim_stop</c>; <c>chr_envanim_block</c> does
-/// not wait for it.
+/// the animation comes back. A character with <c>chr_nocollision</c> on stays where the animation left it, as gravity does
+/// not pull it (R-NoCollision [L], <see cref="CharacterController.PassThrough"/>; AE level 9's elevator ride; the earlier
+/// R-EnvAnimHold, which kept it driven, is folded into that rule).
 /// <c>chr_envanim_block</c> first waits for a running one to reach its last frame. A driven character neither moves by
 /// itself nor collides.</item>
 /// <item><c>playback c film [fromhere | interp [N]]</c> (also <c>chr_playback</c>) plays a film on the character
@@ -282,8 +281,6 @@ public sealed partial class CharacterOverrides : ILevelSystem
             var fighter = o.Character.Fighter;
             if (player.Frame >= player.Animation.FrameCount - 1 || !player.Playing)
             {
-                // R-EnvAnimHold: a character the scripts made non-colliding stays where the animation left it.
-                if (fighter.NoCollision && fighter.Alive) continue;
                 StopEnvAnim(fighter);
                 continue;
             }

@@ -96,7 +96,8 @@ public class EnvAnimTests
         // R-EnvAnimHold (play-through, AE level 9's first elevator: "after the elevator cutscene the game returns to the
         // start of the level"): Muro's cutscene sets chr_nocollision 0 1, rides Elev1KonBox01 (401 frames) down the shaft to
         // 850 and shows Muro for some 1300 ticks before Elev1KonBox02; released at the ride's end she fell 630 units down the
-        // empty shaft and the fall killed her. A character the scripts made non-colliding stays where the animation left it.
+        // empty shaft and the fall killed her. A character the scripts made non-colliding stays where the animation left it:
+        // let go, as in the original, but gravity does not pull her (R-NoCollision [L]; R-EnvAnimHold kept her driven).
         var world = LiftWorld();
         var konoko = world.Player!;
         world.Scripts.Execute("chr_nocollision 0 1");
@@ -108,14 +109,13 @@ public class EnvAnimTests
         Assert.True(konoko.Alive);
         Assert.Equal(200, konoko.Health);
         Assert.Equal(held, konoko.Position.Y, 3);
-        Assert.True(konoko.Controller.Driven);
-        Assert.False(world.Overrides.EnvAnimBusy(world.Characters.Of(konoko)!));   // chr_envanim_block does not wait for it
+        Assert.False(konoko.Controller.Driven);   // the animation has let her go
+        Assert.Null(world.Overrides.For(konoko).EnvAnim);
+        Assert.False(world.Overrides.EnvAnimBusy(world.Characters.Of(konoko)!));
 
-        // Her collision back, she is her own again and falls (here to her death: nothing was under her).
+        // Her collision back, gravity pulls her again and she falls (here to her death: nothing was under her).
         world.Scripts.Execute("chr_nocollision 0 0");
         world.Step();
-        Assert.False(konoko.Controller.Driven);
-        Assert.Null(world.Overrides.For(konoko).EnvAnim);
         for (int i = 0; i < 30; i++) world.Step();
         Assert.True(konoko.Position.Y < held - 10);
     }
