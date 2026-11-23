@@ -164,7 +164,7 @@ public sealed partial class Fighter
     /// <summary><c>chr_shadow name 0</c>: the character casts no blob shadow. Only the view reads it: not part of the state hash.</summary>
     public bool ShadowOff { get; set; }
 
-    /// <summary><c>chr_nocollision</c>: no collision with other characters.</summary>
+    /// <summary><c>chr_nocollision</c>: no collision with other characters, nor with the level (R-NoCollision, <see cref="CharacterController.PassThrough"/>).</summary>
     public bool NoCollision { get; set; }
 
     /// <summary>R-Hurt: her first damage while not invincible has raised Hurt (never reset, not even by a revive).</summary>
@@ -469,6 +469,7 @@ public sealed partial class Fighter
     /// <summary>Second phase: the controller moves the fighter through the level.</summary>
     internal void Move()
     {
+        Controller.PassThrough = NoCollision;
         Controller.Step(_move, World.Level);
         if (Controller.JustLanded && World.Settings.FallDamage) TakeFall(Controller.LastFallHeight);
         if (_slideTicks > 0)

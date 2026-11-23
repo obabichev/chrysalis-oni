@@ -150,6 +150,15 @@ public sealed partial class CharacterController
     /// </summary>
     public bool Driven { get; set; }
 
+    /// <summary>
+    /// R-NoCollision (<c>chr_nocollision c 1</c>): the level does not collide with her and gravity does not pull her [L].
+    /// <see cref="Step"/> moves her by the animation's travel (and, in the air, her momentum and vertical speed, unchanged)
+    /// straight through walls and floors; she neither follows the floor nor falls nor lands. Level 11's outro jump onto
+    /// the wall (<c>KONOKOlev11_jump</c>) travels through the wall's face this way. A fighter sets it from
+    /// <see cref="Fighter.NoCollision"/> before each step.
+    /// </summary>
+    public bool PassThrough { get; set; }
+
     /// <summary>The pelvis height of the shown frame, in units (where the feet are below an environment animation's point).</summary>
     public float PelvisHeight => Animation.Heights[PoseFrame] * Settings.BodyScale;
 
@@ -219,7 +228,8 @@ public sealed partial class CharacterController
         if (!Driven)
         {
             Turn(intent);
-            if (OnFloor) MoveOnGround(world);
+            if (PassThrough) MoveThrough();
+            else if (OnFloor) MoveOnGround(world);
             else MoveInAir(world, intent);
         }
         UpdateShape(world);
@@ -894,6 +904,18 @@ public sealed partial class CharacterController
 
     private static bool FaceSteers(MoveAnimation a) =>
         FaceSteeringTypes.Contains(a.Type) && !FixedFrom(a.FromState) && !a.Has(AnimationFlags.NoTurn);
+
+    /// <summary>R-NoCollision: the tick's travel with no collision and no gravity (on the floor the animation's, as <see cref="MoveOnGround"/> takes it).</summary>
+    private void MoveThrough()
+    {
+        var v = Animation.Velocities[PoseFrame];
+        if (OnFloor && Frame < BlendLength) v = Vector2.Lerp(_blendFromVelocity, v, (Frame + 1) / (float)BlendLength);   // R-Blend
+        var step = Rotate(v * Settings.BodyScale);
+        if (OnFloor) _lastVelocity = v;
+        else step += Momentum;
+        Position += new Vector3(step.X, OnFloor ? 0 : VerticalVelocity, step.Y);
+        LastMove = new CollisionMove(Position, false, false, false);
+    }
 
     private void MoveOnGround(ICollisionWorld world)
     {

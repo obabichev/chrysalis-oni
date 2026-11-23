@@ -139,6 +139,17 @@ level's start). Every other use fits: level 9's intro and second elevator, level
 falling back). The original's own mechanism (the elevator object's collision, or no gravity for a non-colliding
 character, as `shinatama_nograv` suggests) is not known; the hold gives the scenes their authored result.
 
+**R-NoCollision [L].** `chr_nocollision c 1` takes away more than collision with other characters: the level's
+collision and gravity no longer act on the character either (the original turns both off together). Ours
+(`CharacterController.PassThrough`, copied from `Fighter.NoCollision` each step): she moves by her animation's travel
+(in the air also by her momentum and vertical speed, unchanged) straight through walls and floors, keeps her height,
+and neither follows the floor, falls nor lands; `chr_nocollision c 0` gives both back. Why it shows: level 11's outro
+plays `KONOKOlev11_jump` (115 frames, 53 units forward, the pelvis rising some 33 units to the wall's top by frame
+100) inside `chr_nocollision 0 1`; with the wall still solid she was stopped at its face after 8 units and rose
+against it, and `JumpKonokoDown` then snapped her 34 units on (play-through 2026-11-23: "the jump onto the wall looks
+crooked"). Now she carries through as authored; the film's snap at frame 110 remains (some 28 units, under the
+camera cut `cm_interpolate OutroCamSet 0` of the same tick, as in the original). The hold above is unchanged.
+
 ## 2. OBAN: camera spots and camera animations
 
 ### 2.1 Layout (shared with scenery object animations)

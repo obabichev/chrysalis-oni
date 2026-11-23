@@ -61,6 +61,7 @@ internal static partial class StateManifest
         Elsewhere("a system: LevelWorld.Sections visits _systems", "LevelWorld.Turrets", "LevelWorld.Lifecycle", "LevelWorld.Sound", "LevelWorld.GameSounds", "LevelWorld.Consoles", "LevelWorld.Neutrals",
             "LevelWorld.Use", "LevelWorld.Camera", "LevelWorld.Text", "LevelWorld.Cutscene", "LevelWorld.Flow", "LevelWorld.EnvironmentParticles", "LevelWorld.Scenery", "LevelWorld.Doors", "LevelWorld.Nav",
             "LevelWorld.Noise", "LevelWorld.Characters", "LevelWorld.Brains", "LevelWorld.Ai", "LevelWorld.Overrides");
+        Ignore("copied from Fighter.NoCollision (saved) before every step", "CharacterController.PassThrough");
         Elsewhere("the rows: StateTables.FighterRow", "Fighter.Id", "Fighter.MaxHealth", "Fighter.Setup", "Fighter.Brain", "CharacterController.Settings");
 
         InlinedIn[typeof(ScriptTask)] = typeof(ScriptEngine);
