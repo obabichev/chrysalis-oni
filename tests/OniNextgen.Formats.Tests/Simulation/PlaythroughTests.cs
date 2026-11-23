@@ -271,6 +271,58 @@ public class PlaythroughTests
     }
 
     [Fact]
+    public void A_brawl_fails_at_once_when_she_dies()
+    {
+        // Play-through 3: knocked off level 8's roof, the landing killed her (lethal for anyone, R-FallDamage), and the brawl
+        // went on for 80,000 ticks with her body put back on the roof, reported as "still has 224 health".
+        var world = GangWorld(1);
+        var her = world.Player!;
+        her.Invincible = false;
+        var run = Playthrough.Parse("stage fight\nbrawl character g0 for 3000");
+        run.Next(world, 0);
+        world.Step();
+        her.SetHealth(0);
+        Drive(run, world);
+        Assert.True(run.Failed);
+        Assert.Matches(@"^line 2 \(fight\): brawl character g0 for 3000: she died at level 1 tick \d+ ", run.Status);
+    }
+
+    [Fact]
+    public void Knocked_off_the_roof_in_a_brawl_she_is_put_back_where_she_stood_before_she_lands()
+    {
+        // Play-through 3: off level 8's roof she was only put back once she had landed 750 units down, which kills anyone.
+        var roof = BoxCollisionWorld.Flat().Add(new Vector3(500, 0, -100), new Vector3(700, 300, 100));
+        var world = LevelWorlds.World(MeleeSamples.Gang(1), collision: roof);
+        world.Start();
+        world.Step();
+        var her = world.Player!;
+        var foe = world.Characters.Find(BslValue.Of("g0"))!.Fighter;
+        foe.Controller.Teleport(new Vector3(620, 300, 0));
+        foe.Invincible = true;   // her blows neither end the brawl nor knock it off for good
+        her.Controller.Teleport(new Vector3(600, 300, 0));
+        var run = Playthrough.Parse("stage fight\nbrawl character g0 for 3000");
+        void Tick()
+        {
+            world.PlayerBrain.Input = run.Next(world, 0) ?? new PlayerInput(0, 0, 0);
+            world.Step();
+        }
+        for (int i = 0; i < 20; i++) Tick();
+        her.Controller.Teleport(new Vector3(760, 300, 0));   // over the edge
+        float lowest = float.MaxValue;
+        for (int i = 0; i < 300 && !run.Failed && !run.Finished; i++)
+        {
+            Tick();
+            lowest = MathF.Min(lowest, her.Position.Y);
+        }
+        Assert.False(run.Failed, run.Status);
+        Assert.InRange(lowest, 300 - 60, 301);
+        Assert.False(run.Finished, run.Status);
+        Assert.InRange(her.Position.X, 500, 700);
+        Assert.True(her.Controller.OnFloor);
+        Assert.Equal(300, her.Position.Y, 1);
+    }
+
+    [Fact]
     public void While_waiting_for_a_throw_she_gets_up_when_knocked_down()
     {
         // Final review (a): low-first techniques may now reach her lying, so a striker can keep her down. While `wait

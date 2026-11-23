@@ -34,7 +34,7 @@ namespace OniNextgen.Simulation;
 /// now) being at most N.</item>
 /// <item><c>input SCRIPT</c>: an <see cref="InputScript"/> fragment, directions relative to her facing when it starts.</item>
 /// <item><c>place NAME X Y Z</c>: the character goes to that point at once (as a teleport).</item>
-/// <item><c>brawl character NAME for TICKS</c>: she fights it with blows only until it is dead, defeated or a cutscene begins; the time running out fails the run.</item>
+/// <item><c>brawl character NAME for TICKS</c>: she fights it with blows only until it is dead, defeated or a cutscene begins; the time running out or her death fails the run. Knocked off where it stands, she is put back where she last stood while she falls (a player would have retried).</item>
 /// <item><c>shoot character NAME for TICKS</c>: she aims and fires at the character as long as she has rounds, as at a pane.</item>
 /// <item><c>turn DEGREES</c>: the mouse turns the camera (positive: left) until the next input step; while the scripts
 /// lock the movement keys this turns her (R-MouseTurn).</item>
@@ -137,6 +137,12 @@ public sealed class Playthrough
     // The functions entered, with the step running when they were (a function wait counts those from _since on: the
     // last wait on something else than a function, or skip).
     private readonly Dictionary<string, int> _entered = new(StringComparer.Ordinal);
+    /// <summary><c>brawl</c>: where she last stood on a floor at the height of what she fights (null: not yet).</summary>
+    private Vector3? _brawlSafe;
+
+    /// <summary><c>brawl</c>: where she stood on a floor at the last tick (null: in the air).</summary>
+    private Vector3? _brawlStood;
+
     private int _index, _stepTicks, _ticks, _errors, _since, _pathErrorsBefore, _gunPulls, _gunMagazine, _brawlFalls;
     private readonly HashSet<string> _friendlyBefore = new();
     private float _yaw;
@@ -460,9 +466,22 @@ public sealed class Playthrough
                         Advance();
                         break;
                     }
+                    // A fall she does not survive (from a roof: lethal for anyone, R-FallDamage) or his blows: the run fails, as the level is lost.
+                    if (!brawler.Alive) return Fail(step, $"she died at level {world.Data.Number} tick {world.Tick} ({brawler.Controller.Animation.Name} at {brawler.Position}), {step.Args[0]} with {foe.Health} health");
                     if (_stepTicks >= step.Timeout) return Fail(step, $"{step.Args[0]} still has {foe.Health} health after {step.Timeout} ticks of blows, at {foe.Position}, she at {brawler.Position}, {_brawlFalls} falls; {(foe.BossShield ? "shield" : "no shield")}, she {brawler.Controller.Animation.Name}, it {foe.Controller.Animation.Name}");
-                    // Knocked off the roof or a ledge she would climb back: she is put back beside it (a player would have died and retried).
-                    if (foe.Position.Y - brawler.Position.Y > BrawlFall && brawler.Controller.OnFloor)
+                    // Knocked off the roof: she is put back where she last stood at its height, while she falls, before a landing
+                    // that would kill her (a player would have died and retried; level 8's roof is 750 units up, level 12's has
+                    // death volumes under it). On a ledge below it, she is put back beside it.
+                    // Where she stood at the last tick, still on a floor now: a move (a teleport) counts as on a floor until the
+                    // next step finds none, so where she is now may be in the air.
+                    if (brawler.Controller.OnFloor && _brawlStood is { } stood && foe.Position.Y - stood.Y <= BrawlFall) _brawlSafe = stood;
+                    _brawlStood = brawler.Controller.OnFloor ? brawler.Position : null;
+                    if (!brawler.Controller.OnFloor && _brawlSafe is { } safe && safe.Y - brawler.Position.Y > BrawlFall)
+                    {
+                        _brawlFalls++;
+                        HarnessActions.On(world).Teleport(brawler, safe);
+                    }
+                    else if (foe.Position.Y - brawler.Position.Y > BrawlFall && brawler.Controller.OnFloor)
                     {
                         _brawlFalls++;
                         HarnessActions.On(world).Teleport(brawler, foe.Position + new Vector3(foe.Forward.X, 0, foe.Forward.Y) * BrawlReach);
@@ -588,6 +607,8 @@ public sealed class Playthrough
         if (_steps[_index] is { Kind: Kind.Skip } or { Kind: Kind.Wait, Args: [not "function", ..] }) _since = _index;
         _index++;
         _stepTicks = 0;
+        _brawlSafe = null;
+        _brawlStood = null;
     }
 
     private static string Describe(Step step) => step.Kind switch
