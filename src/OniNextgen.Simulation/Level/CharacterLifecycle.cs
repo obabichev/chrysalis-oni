@@ -86,9 +86,11 @@ public sealed partial class CharacterLifecycle(LevelWorld world) : ILevelSystem
 
     /// <summary>
     /// R-VoidFall: a character under <see cref="VoidY"/> has fallen out of the level and no landing will ever come. A living
-    /// one dies through the usual death path (die event and script once, the player's death flow), unless a film drives
-    /// her or a cutscene holds the player (the script ends its own scene) or she is invincible (held at the line: the
-    /// harness's player is, and the level scripts go on); a body is retired as a deleted one is (R-Delete), except the
+    /// one takes all her health as damage (hurt event; [L] the original's long fall) and dies through the usual death path
+    /// (die event and script once, the player's death flow), unless a film drives her or a cutscene holds the player (the
+    /// script ends its own scene); an invincible one takes none and an unkillable one is defeated (its defeated script
+    /// runs, level 12's OutroNinja's outro) and keeps 1: both are held at the line (the harness's player is invincible,
+    /// and the level scripts go on); a body is retired as a deleted one is (R-Delete), except the
     /// player's (the death flow ends the level), which is held at the line. Items there go.
     /// </summary>
     private void Void()
@@ -98,8 +100,14 @@ public sealed partial class CharacterLifecycle(LevelWorld world) : ILevelSystem
         {
             if (f.Position.Y >= floor || f.Controller.Driven) continue;
             if (f.Alive && f.Spared?.Invoke() == true) continue;   // a cutscene or a script owns her (level 13's dream lab drops her in one)
-            if (f.Alive && !f.Invincible) f.SetHealth(0);
-            else if (f.Alive || f == world.Player) f.Controller.Teleport(new Vector3(f.Position.X, floor, f.Position.Z));   // held at the line: invincible, or the player's body waiting for the death flow
+            if (f.Alive && !f.Invincible)
+            {
+                // [L] the original's long fall is ordinary damage of all her health: an unkillable one (a boss) is defeated
+                // (its defeated script runs) and lives on with 1, held here; anyone else dies.
+                f.TakeScriptDamage(f.Health);
+                if (!f.Alive) continue;
+            }
+            if (f.Alive || f == world.Player) f.Controller.Teleport(new Vector3(f.Position.X, floor, f.Position.Z));   // held at the line: invincible, or the player's body waiting for the death flow
             else world.Characters.Delete(f);
         }
         foreach (var item in world.Combat.Items.ToList())
