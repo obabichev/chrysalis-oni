@@ -19,7 +19,7 @@ public sealed class FighterView
     {
         Fighter = fighter;
         Built = CharacterBuilder.Instantiate(assets);
-        Built.Root.Name = $"{fighter.Name}_{fighter.Id}";
+        Built.Root.Name = GodotNames.Of($"{fighter.Name}_{fighter.Id}");
         Poser = new CharacterPoser(fighter.Controller, fighter.Setup.Screens);
         parent.AddChild(Built.Root);
         Weapon = new WeaponView(fighter, weapons, Built);

@@ -29,6 +29,18 @@ public static class GodotPin
         }
     }
 
+    /// <summary>Disposes <paramref name="disposable"/> with <paramref name="owner"/> (the object native code is handed a
+    /// pointer into; null: nothing to pin) pinned.</summary>
+    public static unsafe void DisposePinned(object? owner, IDisposable disposable)
+    {
+        if (owner is null)
+        {
+            disposable.Dispose();
+            return;
+        }
+        fixed (byte* pinned = &Unsafe.As<FirstField>(owner).Value) disposable.Dispose();
+    }
+
     private sealed class FirstField
     {
         public byte Value;

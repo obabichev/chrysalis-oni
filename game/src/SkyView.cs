@@ -79,12 +79,12 @@ public static class SkyView
             return;
         }
         var material = new ShaderMaterial { Shader = _shader ??= new Shader { Code = ShaderCode } };
-        material.SetShaderParameter("top_face", Upload(sky.Face(Onsk.Top)));
-        material.SetShaderParameter("left_face", Upload(sky.Face(Onsk.Left)));
-        material.SetShaderParameter("right_face", Upload(sky.Face(Onsk.Right)));
-        material.SetShaderParameter("front_face", Upload(sky.Face(Onsk.Front)));
-        material.SetShaderParameter("back_face", Upload(sky.Face(Onsk.Back)));
-        material.SetShaderParameter("bottom_color", BottomRow(sky.Face(Onsk.Front)!));
+        GodotNames.SetShader(material, "top_face", Upload(sky.Face(Onsk.Top)));
+        GodotNames.SetShader(material, "left_face", Upload(sky.Face(Onsk.Left)));
+        GodotNames.SetShader(material, "right_face", Upload(sky.Face(Onsk.Right)));
+        GodotNames.SetShader(material, "front_face", Upload(sky.Face(Onsk.Front)));
+        GodotNames.SetShader(material, "back_face", Upload(sky.Face(Onsk.Back)));
+        GodotNames.SetShader(material, "bottom_color", BottomRow(sky.Face(Onsk.Front)!));
         if (sky.Planets.Count > 0)
         {
             // Only the first planet: no sky has more than one (sunset's sun).
@@ -92,12 +92,12 @@ public static class SkyView
             float az = planet.Azimuth, el = planet.Elevation;
             var dir = new Vector3(Mathf.Sin(az) * Mathf.Cos(el), Mathf.Sin(el), -Mathf.Cos(az) * Mathf.Cos(el));
             var right = dir.Cross(Vector3.Up).Normalized();
-            material.SetShaderParameter("planet", Upload(planet.Texture));
-            material.SetShaderParameter("planet_on", true);
-            material.SetShaderParameter("planet_dir", dir);
-            material.SetShaderParameter("planet_right", right);
-            material.SetShaderParameter("planet_up", right.Cross(dir));
-            material.SetShaderParameter("planet_half", new Vector2(planet.Width, planet.Height) * PlanetScale);
+            GodotNames.SetShader(material, "planet", Upload(planet.Texture));
+            GodotNames.SetShader(material, "planet_on", true);
+            GodotNames.SetShader(material, "planet_dir", dir);
+            GodotNames.SetShader(material, "planet_right", right);
+            GodotNames.SetShader(material, "planet_up", right.Cross(dir));
+            GodotNames.SetShader(material, "planet_half", new Vector2(planet.Width, planet.Height) * PlanetScale);
         }
         environment.Sky = new Sky { SkyMaterial = material, RadianceSize = Sky.RadianceSizeEnum.Size32 };
         environment.BackgroundMode = Godot.Environment.BGMode.Sky;

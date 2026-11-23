@@ -118,7 +118,7 @@ public sealed partial class SoundPlayer : Node
 
     public override void _Ready()
     {
-        _ear = new AudioListener3D { Name = "Listener" };
+        _ear = new AudioListener3D { Name = GodotNames.Of("Listener") };
         AddChild(_ear);
     }
 
@@ -411,7 +411,7 @@ public sealed partial class SoundPlayer : Node
                 var e = OniSpace.ToEngine(p);
                 var player = new AudioStreamPlayer3D
                 {
-                    Stream = stream, Bus = busName, PitchScale = Math.Max(0.01f, pitch),
+                    Stream = stream, Bus = GodotNames.Of(busName), PitchScale = Math.Max(0.01f, pitch),
                     AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled,
                     // 0: no limit (the distance factor is ours; a placed sphere's is in its volume).
                     MaxDistance = feet is { } f ? f.Silent * SoundMath.UnitsPerFoot * OniSpace.Scale + 1 : 0,
@@ -422,7 +422,7 @@ public sealed partial class SoundPlayer : Node
             }
             else
             {
-                _node = new AudioStreamPlayer { Stream = stream, Bus = busName, PitchScale = Math.Max(0.01f, pitch) };
+                _node = new AudioStreamPlayer { Stream = stream, Bus = GodotNames.Of(busName), PitchScale = Math.Max(0.01f, pitch) };
                 owner.AddChild(_node);
             }
             Apply(BaseVolume);

@@ -17,7 +17,7 @@ public sealed partial class CharacterLabels : Node3D
     public const float Height = 2.1f;
 
     private readonly Dictionary<Fighter, PinnedLabel> _labels = new();
-    private readonly CanvasLayer _layer = new() { Name = "Labels", Layer = 1 };
+    private readonly CanvasLayer _layer = new() { Name = GodotNames.Of("Labels"), Layer = 1 };
     private int _tick = -1;
 
     public override void _Ready() => AddChild(_layer);

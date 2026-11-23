@@ -59,7 +59,7 @@ public sealed class ParticleView
 
     private readonly ParticleWorld _particles;
     private readonly WeaponAssets _assets;
-    private readonly Node3D _root = new() { Name = "Particles" };
+    private readonly Node3D _root = new() { Name = GodotNames.Of("Particles") };
     private readonly Dictionary<(bool Geometry, string TexGeom, bool Flare), Batch> _batches = new();
     private readonly LensFlares? _flares;
     private readonly MaterialFrames _geometryFrames = new();
@@ -272,7 +272,7 @@ public sealed class ParticleView
                 Shader = shader,
                 RenderPriority = blend == ParticleBlendMode.Additive ? ParticleBlend.AdditivePriority : ParticleBlend.AlphaPriority,
             };
-            shared.SetShaderParameter("frames", animated.Layers);
+            GodotNames.SetShader(shared, "frames", animated.Layers);
             material = shared;
         }
         else
@@ -338,7 +338,7 @@ public sealed class ParticleView
             };
             _instance = new MultiMeshInstance3D
             {
-                Name = name, Multimesh = _multimesh, MaterialOverride = material,
+                Name = GodotNames.Of(name), Multimesh = _multimesh, MaterialOverride = material,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
                 Visible = false,
             };

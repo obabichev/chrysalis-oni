@@ -58,7 +58,7 @@ public sealed class FighterShadow
         if (character.ShadowTexture is null || CharacterShadow.At(character.Shadow, 0) is null) return null;
         var decal = new Decal
         {
-            Name = "Shadow", TextureAlbedo = assets.ShadowTexture, CullMask = ReceiverLayer, NormalFade = NormalFade,
+            Name = GodotNames.Of("Shadow"), TextureAlbedo = assets.ShadowTexture, CullMask = ReceiverLayer, NormalFade = NormalFade,
             DistanceFadeEnabled = true, DistanceFadeBegin = FadeBegin, DistanceFadeLength = FadeLength, Visible = false,
         };
         parent.AddChild(decal);

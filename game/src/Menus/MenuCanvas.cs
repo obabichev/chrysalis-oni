@@ -33,9 +33,9 @@ public sealed partial class MenuCanvas : CanvasLayer
     public override void _Ready()
     {
         Layer = 50;
-        _background = new MenuBackground { Name = "Background" };
+        _background = new MenuBackground { Name = GodotNames.Of("Background") };
         AddChild(_background);
-        _root = new Control { Name = "Screens", MouseFilter = Control.MouseFilterEnum.Ignore };
+        _root = new Control { Name = GodotNames.Of("Screens"), MouseFilter = Control.MouseFilterEnum.Ignore };
         _root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         AddChild(_root);
         GetViewport().SizeChanged += Relayout;

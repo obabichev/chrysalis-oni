@@ -20,7 +20,7 @@ public sealed class LevelCharacterLayer
 
     private LevelCharacterLayer(LevelCharacters source) => Source = source;
 
-    public Node3D Root { get; } = new() { Name = "Characters" };
+    public Node3D Root { get; } = new() { Name = GodotNames.Of("Characters") };
     public LevelCharacters Source { get; }
 
     public static LevelCharacterLayer Build(LevelCharacters characters, Dictionary<OniTexture, ImageTexture> textures)
@@ -42,7 +42,7 @@ public sealed class LevelCharacterLayer
     {
         // The level has no lights of its own; this one only matters while the lighting toggle (F7) is on, and it lives
         // under Root so it follows the layer's visibility (hidden in the Characters mode, which has its own light).
-        Root.AddChild(new DirectionalLight3D { Name = "Light", RotationDegrees = new Vector3(-50, 30, 0), LightEnergy = 1.1f });
+        Root.AddChild(new DirectionalLight3D { Name = GodotNames.Of("Light"), RotationDegrees = new Vector3(-50, 30, 0), LightEnergy = 1.1f });
         var assets = new Dictionary<string, CharacterAssets>();
         foreach (var (name, character) in Source.Classes)
         {
@@ -62,7 +62,7 @@ public sealed class LevelCharacterLayer
         {
             if (!assets.TryGetValue(placement.ClassName, out var classAssets)) continue;   // unresolved: counted, not shown
             var built = CharacterBuilder.Instantiate(classAssets, dimmed: !placement.InitiallyPresent);
-            built.Root.Name = $"{placement.Id}_{placement.ClassName}";
+            built.Root.Name = GodotNames.Of($"{placement.Id}_{placement.ClassName}");
             built.Root.Position = BuiltCharacter.ToGodot(OniSpace.ToEngine(placement.Position));
             built.Root.Quaternion = BuiltCharacter.ToGodot(OniSpace.ToEngine(placement.Facing));
             built.Label = new Label3D

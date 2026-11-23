@@ -109,14 +109,14 @@ public sealed class PowerEffects
                 var part = _built.Instances[i];
                 _shells[i] = new MeshInstance3D
                 {
-                    Name = "PowerSkin", Mesh = part.Mesh, MaterialOverride = _material,
+                    Name = GodotNames.Of("PowerSkin"), Mesh = part.Mesh, MaterialOverride = _material,
                     CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
                 };
                 part.AddChild(_shells[i]);
             }
         }
         foreach (var shell in _shells) shell.Visible = strength > 0;
-        _material!.SetShaderParameter("strength", strength);
-        _material.SetShaderParameter("tint", new Vector3(tint.R, tint.G, tint.B));
+        GodotNames.SetShader(_material!, "strength", strength);
+        GodotNames.SetShader(_material!, "tint", new Vector3(tint.R, tint.G, tint.B));
     }
 }

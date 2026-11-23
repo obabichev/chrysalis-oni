@@ -15,7 +15,7 @@ public sealed class WeaponView
 {
     private readonly WeaponAssets _assets;
     private readonly BuiltCharacter _character;
-    private readonly MeshInstance3D _mesh = new() { Name = "Weapon", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+    private readonly MeshInstance3D _mesh = new() { Name = GodotNames.Of("Weapon"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     private Weapon? _shown;
 
     public WeaponView(Fighter fighter, WeaponAssets assets, BuiltCharacter character)

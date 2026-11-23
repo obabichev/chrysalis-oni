@@ -153,7 +153,7 @@ public static class LevelBuilder
 
     public static BuiltLevel Build(Level level)
     {
-        var root = new Node3D { Name = $"Level{level.Number}" };
+        var root = new Node3D { Name = GodotNames.Of($"Level{level.Number}") };
         var textures = new Dictionary<int, ImageTexture>();
         var checker = Checkerboard();
         var slots = new List<MaterialSlot>();
@@ -166,7 +166,7 @@ public static class LevelBuilder
             if (mesh is null || mesh.GetSurfaceCount() >= SurfacesPerMesh)
             {
                 mesh = new ArrayMesh();
-                root.AddChild(new MeshInstance3D { Mesh = mesh, Name = $"Environment{root.GetChildCount()}", Layers = ShadowReceivers });
+                root.AddChild(new MeshInstance3D { Mesh = mesh, Name = GodotNames.Of($"Environment{root.GetChildCount()}"), Layers = ShadowReceivers });
             }
             AddSurface(level, mesh, group, textures, checker, slots, animated, ref bounds);
         }
@@ -177,7 +177,7 @@ public static class LevelBuilder
         {
             var pieceMesh = new ArrayMesh();
             foreach (var group in groups) AddSurface(level, pieceMesh, group, textures, checker, slots, animated, ref bounds);
-            var instance = new MeshInstance3D { Mesh = pieceMesh, Name = $"Piece {key}", Layers = ShadowReceivers };
+            var instance = new MeshInstance3D { Mesh = pieceMesh, Name = GodotNames.Of($"Piece {key}"), Layers = ShadowReceivers };
             root.AddChild(instance);
             pieceMeshes[key] = instance;
         }
@@ -252,15 +252,13 @@ public static class LevelBuilder
         for (int i = 0; i < normals.Length; i++)
             if (normals[i] == Vector3.Zero) normals[i] = Vector3.Up;   // a degenerate quad draws nothing; Godot wants a unit normal
 
-        var arrays = new Godot.Collections.Array();
-        using var release = GodotPin.Scope(arrays);
-        arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = vertices;
-        arrays[(int)Mesh.ArrayType.Normal] = normals;
-        arrays[(int)Mesh.ArrayType.TexUV] = uvs;
-        arrays[(int)Mesh.ArrayType.Color] = colors;
-        arrays[(int)Mesh.ArrayType.Index] = group.Indices;
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        using var arrays = new SurfaceArrays();
+        arrays.Set(Mesh.ArrayType.Vertex, vertices);
+        arrays.Set(Mesh.ArrayType.Normal, normals);
+        arrays.Set(Mesh.ArrayType.TexUV, uvs);
+        arrays.Set(Mesh.ArrayType.Color, colors);
+        arrays.Set(Mesh.ArrayType.Index, group.Indices);
+        arrays.AddTo(mesh, Mesh.PrimitiveType.Triangles);
 
         var source = level.TextureFor(group.Material.TextureIndex);
         Texture2D albedo = source is null ? checker : GetTexture(textures, group.Material.TextureIndex, source);
@@ -298,7 +296,7 @@ public static class LevelBuilder
     /// </summary>
     private static StaticBody3D TriangleBody(string name, uint layer, System.Numerics.Vector3[] triangles)
     {
-        var body = new StaticBody3D { Name = name, CollisionLayer = layer, CollisionMask = 0 };
+        var body = new StaticBody3D { Name = GodotNames.Of(name), CollisionLayer = layer, CollisionMask = 0 };
         AddShape(body, "Triangles", triangles);
         return body;
     }
@@ -314,7 +312,7 @@ public static class LevelBuilder
         for (int i = 0; i < faces.Length; i++) faces[i] = new Vector3(triangles[i].X, triangles[i].Y, triangles[i].Z);
         var shape = new ConcavePolygonShape3D { BackfaceCollision = true };
         shape.SetFaces(faces);
-        var node = new CollisionShape3D { Shape = shape, Name = name };
+        var node = new CollisionShape3D { Shape = shape, Name = GodotNames.Of(name) };
         body.AddChild(node);
         return node;
     }
@@ -334,11 +332,9 @@ public static class LevelBuilder
         var mesh = new ArrayMesh();
         if (lines.Length > 0)
         {
-            var arrays = new Godot.Collections.Array();
-            using var release = GodotPin.Scope(arrays);
-            arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = lines;
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Lines, arrays);
+            using var arrays = new SurfaceArrays();
+            arrays.Set(Mesh.ArrayType.Vertex, lines);
+            arrays.AddTo(mesh, Mesh.PrimitiveType.Lines);
             mesh.SurfaceSetMaterial(0, new StandardMaterial3D
             {
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
@@ -346,7 +342,7 @@ public static class LevelBuilder
                 DisableFog = true,   // a debug view: never fogged
             });
         }
-        return new MeshInstance3D { Mesh = mesh, Name = "CollisionView", Visible = false };
+        return new MeshInstance3D { Mesh = mesh, Name = GodotNames.Of("CollisionView"), Visible = false };
     }
 
     private static ImageTexture GetTexture(Dictionary<int, ImageTexture> cache, int index, OniTexture source)

@@ -35,7 +35,7 @@ public sealed class WeaponHud
     private const int OurSightSize = 64;
     private static Texture2D? _ourSight;
 
-    private readonly CanvasLayer _layer = new() { Name = "WeaponHud" };
+    private readonly CanvasLayer _layer = new() { Name = GodotNames.Of("WeaponHud") };
     private readonly TextureRect _crosshair = new()
     {
         ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale,
@@ -43,7 +43,7 @@ public sealed class WeaponHud
     };
     private readonly MeshInstance3D _laser = new()
     {
-        Name = "Laser", Mesh = new QuadMesh { Size = Vector2.One }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        Name = GodotNames.Of("Laser"), Mesh = new QuadMesh { Size = Vector2.One }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
     };
     private readonly StandardMaterial3D _laserMaterial = new()
     {
