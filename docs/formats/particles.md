@@ -175,7 +175,13 @@ Probability /65535 and the LinkTo mapping [O, D].
 So every time quantity in a class is converted at load: `ticks = seconds × 60`, `per tick = per second / 60`.
 Fractional intervals are common (0.04 s = 2.4 ticks, 0.047 s, 0.025 s): **[R-EmitAccum]** each emitter accumulates
 elapsed time and emits `floor(acc / interval)` particles per tick, keeping the remainder; Interval 0 means one per
-tick.
+tick. **[R-EmitFirst]** A Continuous emitter that is switched on (at its particle's creation when InitiallyOn, or by
+EmitActivate, which also restarts its count) emits at its next run and counts its interval from that emission [L: the
+original marks a switched-on emitter "emit immediately"; Random and Attractor rates ignore the mark]. Level 10's energy
+sprinklers depend on it: `env_arc1_e00` (interval 5.25 s) is started for 2 s by its script, so counted from zero it never
+fired (play-through 3: "the semicircular zones never strike"). It replaces R-AnimEmit (ai.md §4.6), which primed only
+the animation-attached damaging particles. The Distance rate still waits for its first distance (the original emits its
+first child at once there too; not reached by a reported difference).
 
 ### 2.2 Values and variables
 
@@ -557,6 +563,7 @@ Attractor; Position Cylinder, BodySurface, BodyBones; display Vector; DamageType
 |---|---|
 | R-TickOrder | Update → move → sweep/hit events → lifetime → emitters, particles in creation order, after characters move (spec §3.2) |
 | R-EmitAccum | fractional-interval accumulator per emitter |
+| R-EmitFirst | a Continuous emitter switched on (creation, EmitActivate) emits at once, then per interval [L] |
 | R-Draw | Random/BellCurve drawn per read, from the world's seeded RNG; variable initials drawn at creation |
 | R-MoveLine | no movement without MoveLine |
 | R-PartGravity | g = 0.06 u/tick² × Fraction |

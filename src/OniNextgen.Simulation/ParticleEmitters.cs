@@ -9,8 +9,17 @@ public sealed partial class EmitterState
     /// <summary>Rate-driven emission runs (InitiallyOn, EmitActivate; off by EmitDeactivate or the threshold).</summary>
     public bool On { get; internal set; }
 
-    /// <summary>R-EmitAccum: ticks (or units moved, for the Distance rate) not yet spent on an emission.</summary>
-    public float Accumulator { get; internal set; }
+    /// <summary>
+    /// R-EmitAccum: ticks (or units moved, for the Distance rate) not yet spent on an emission; <see cref="EmitNow"/>
+    /// right after the particle's creation or an EmitActivate.
+    /// </summary>
+    public float Accumulator { get; internal set; } = EmitNow;
+
+    /// <summary>
+    /// R-EmitFirst: a Continuous emitter turned on (at the particle's creation when InitiallyOn, or by EmitActivate) emits
+    /// at its next run and counts its interval from there [L]; the other rates start counting at zero.
+    /// </summary>
+    public const float EmitNow = float.PositiveInfinity;
 
     /// <summary>Emissions since the emitter was last turned on (copies count once).</summary>
     public int Count { get; internal set; }
@@ -27,7 +36,7 @@ public sealed partial class EmitterState
     internal void Restart(Vector3 position)
     {
         On = true;
-        Accumulator = 0;
+        Accumulator = EmitNow;
         Count = 0;
         NextInterval = float.NaN;
         LastPosition = position;
@@ -92,26 +101,17 @@ internal static class ParticleEmitters
         return created;
     }
 
-    /// <summary>
-    /// R-AnimEmit (ours): a damaging particle an animation attaches for a short frame range emits on its next tick. The
-    /// thunderbolt's idle attaches w13_muro_e01 for 7 frames of every 10 at an interval of 7.5 ticks: counted from each
-    /// start it would never fire, and the data has it fire.
-    /// </summary>
-    public static void PrimeContinuous(ParticleWorld w, Particle p)
-    {
-        for (int i = 0; i < p.Emitters.Count; i++)
-            if (p.Class.Emitters[i] is { Data.Rate: EmitterRate.Continuous } e && p.Emitters[i].On)
-                p.Emitters[i].Accumulator = e.Parameters[0].Read(p, w.Random);
-    }
-
     /// <summary>How many emissions are due this tick (R-EmitAccum).</summary>
     private static int Due(ParticleWorld w, Particle p, CompiledEmitter e, EmitterState s)
     {
         var data = e.Data;
+        bool now = s.Accumulator == EmitterState.EmitNow;
+        if (now) s.Accumulator = 0;
         switch (data.Rate)
         {
             case EmitterRate.Continuous:
             {
+                if (now) return 1;   // R-EmitFirst: at once, the interval counted from this emission
                 float interval = e.Parameters[0].Read(p, w.Random);
                 if (interval <= 0) return 1;   // Interval 0: one per tick
                 s.Accumulator += 1;
