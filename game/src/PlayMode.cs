@@ -378,33 +378,33 @@ public partial class PlayMode : Node3D
 
     public override void _Ready()
     {
-        _camera = new PlayCamera { Name = "PlayCamera" };
+        _camera = new PlayCamera { Name = GodotNames.Of("PlayCamera") };
         AddChild(_camera);
         _hud = new WeaponHud(this);
-        _sound = new SoundPlayer { Name = "Sound" };
+        _sound = new SoundPlayer { Name = GodotNames.Of("Sound") };
         AddChild(_sound);
-        _hudLayer = new HudLayer { Name = "Hud" };
+        _hudLayer = new HudLayer { Name = GodotNames.Of("Hud") };
         AddChild(_hudLayer);
         // The modal screens (milestone 5a): over the HUD, under the debug overlay's own layer.
-        var screens = new CanvasLayer { Name = "Screens", Layer = 20 };
+        var screens = new CanvasLayer { Name = GodotNames.Of("Screens"), Layer = 20 };
         AddChild(screens);
-        screens.AddChild(_consoleScreen = new TextConsoleScreen { Name = "TextConsole" });
-        screens.AddChild(_splashScreen = new SplashScreen { Name = "Splash" });
-        screens.AddChild(_deathScreen = new DeathScreen { Name = "Death" });
-        screens.AddChild(_console = new ScriptConsole { Name = "ScriptConsole", World = () => _levelWorld });
+        screens.AddChild(_consoleScreen = new TextConsoleScreen { Name = GodotNames.Of("TextConsole") });
+        screens.AddChild(_splashScreen = new SplashScreen { Name = GodotNames.Of("Splash") });
+        screens.AddChild(_deathScreen = new DeathScreen { Name = GodotNames.Of("Death") });
+        screens.AddChild(_console = new ScriptConsole { Name = GodotNames.Of("ScriptConsole"), World = () => _levelWorld });
         _console.Toggled += () => ScreensChanged?.Invoke();
         _consoleScreen.Hud = _hudLayer;
         _hudLayer.WeaponArt = t => _weaponAssets.TextureOf(t);
         _hudLayer.HeadOf = HeadOf;
         // The skip's black (R-SKIP-RUN): over the HUD (which draws nothing while skipping), under the screens.
-        var fade = new CanvasLayer { Name = "SkipFade", Layer = 10 };
+        var fade = new CanvasLayer { Name = GodotNames.Of("SkipFade"), Layer = 10 };
         AddChild(fade);
         fade.AddChild(_skipFade = new ColorRect
         {
             Color = new Color(0, 0, 0, 0), AnchorRight = 1, AnchorBottom = 1, MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false,
         });
-        AddChild(_labels = new CharacterLabels { Name = "Labels", Visible = false });
-        AddChild(_aiDebug = new AiDebugOverlay { Name = "AiDebug", Visible = false });
+        AddChild(_labels = new CharacterLabels { Name = GodotNames.Of("Labels"), Visible = false });
+        AddChild(_aiDebug = new AiDebugOverlay { Name = GodotNames.Of("AiDebug"), Visible = false });
         Input.JoyConnectionChanged += OnJoyConnectionChanged;
     }
 
@@ -528,7 +528,7 @@ public partial class PlayMode : Node3D
         // environment particles').
         _particles.Prewarm((data.Particles ?? Armory.Particles).Classes);
         _decals = new DecalView(_levelWorld.EnvironmentParticles, _world.Particles, data.Level.Environment, _weaponAssets, this);
-        _objects = new LevelObjectsView { Name = "LevelObjects" };
+        _objects = new LevelObjectsView { Name = GodotNames.Of("LevelObjects") };
         AddChild(_objects);
         _objects.Build(_levelWorld, textures);
         _objects.SetVolumesVisible(level?.CollisionVisible == true);
@@ -1054,6 +1054,9 @@ public partial class PlayMode : Node3D
                      ? $"scripts {data.Scripts?.Files.Count ?? 0} files, {_levelWorld.Scripts.FunctionNames.Count} functions, " +
                        $"{_levelWorld.Scripts.Tasks.Count} tasks after main"
                      : "scripts off"));
+        if (data.ScriptsReplacedMod is { } mod)
+            GD.Print($"play: this install's IGMD/{System.IO.Path.GetFileName(data.Scripts?.Folder)} holds the AE installer mod '{mod}'; " +
+                     "running the level's story scripts from the installer's core packages instead");
         if (RestoreBenchClock is not null) BenchRestoreWork();
         // Spec §8.8: the world has begun, with its fighters and particles: one more throw-away capture on this frame, which builds the level
         // anyway, so the code of every part of a capture is ready before the first autosave (the loading screen's warms only what an unbegun
@@ -1152,7 +1155,7 @@ public partial class PlayMode : Node3D
     /// </summary>
     private void BuildCorpses(LevelData data)
     {
-        _corpses = new Node3D { Name = "Corpses" };
+        _corpses = new Node3D { Name = GodotNames.Of("Corpses") };
         AddChild(_corpses);
         int index = 0;
         foreach (var corpse in data.Characters.Corpses.Placed)

@@ -116,6 +116,41 @@ public class VoidFallRealDataTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>
+    /// An unkillable character (a boss: level 12's OutroNinja) out of the level is defeated, not killed: the original's
+    /// long fall is ordinary damage of all its health [L], which an unkillable one survives with 1 and its defeated script
+    /// runs. It used to die with no defeated script, so level 12's outro never fired.
+    /// </summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void An_unkillable_character_out_of_the_level_is_defeated_and_held_at_the_line()
+    {
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            using var level = LevelDataLoader.Load(data, 2, Armory.Load(data));
+            var floor = new BoxCollisionWorld().Add(new Vector3(-50, -10, -50), new Vector3(50, 0, 50));
+            var world = Open(level, floor);
+            world.Player!.Controller.Teleport(new Vector3(0, 0, 0));
+            var setup = level.Setups.Values.First(s => s != world.Player.Setup);
+            var boss = world.Combat.Spawn(setup, new Vector3(500, 0, 500), 0, IdleBrain.Instance, Teams.Syndicate, null, null);
+            boss.Unkillable = true;
+            int defeated = 0, died = 0;
+            for (int i = 0; i < Budget; i++)
+            {
+                world.Step();
+                defeated += world.Combat.CharacterEvents.Count(e => e.Fighter == boss && e.Kind == CharacterEventKind.Defeated);
+                died += DiedCount(world, boss);
+            }
+            Assert.True(boss.Alive);
+            Assert.Equal(1, boss.Health);
+            Assert.Equal(1, defeated);
+            Assert.Equal(0, died);
+            Assert.Contains(boss, world.Combat.Fighters);
+            Assert.InRange(boss.Position.Y, world.Lifecycle.VoidY!.Value - 10, world.Lifecycle.VoidY.Value + 1);
+            output.WriteLine($"{set}: defeated, held at y={boss.Position.Y}");
+        }
+    }
+
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
     public void A_dead_body_with_no_floor_is_retired()
     {

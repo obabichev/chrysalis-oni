@@ -29,14 +29,16 @@ public static class ScriptFolder
     }
 
     /// <summary>Parses every script of the folder; diagnostics name files as <c>&lt;folder&gt;/&lt;file&gt;</c>.</summary>
-    public static ScriptLoad Load(string folder)
+    public static ScriptLoad Load(string folder) =>
+        Load(folder, Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)), Directory.GetFiles(folder)
+            .Where(f => f.EndsWith(".bsl", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase));
+
+    /// <summary>Parses the given scripts in order (a level's story files, which may come from several folders); diagnostics name files as <c>&lt;label&gt;/&lt;file&gt;</c>.</summary>
+    public static ScriptLoad Load(string folder, string label, IEnumerable<string> paths)
     {
         var files = new List<ScriptFile>();
         var diagnostics = new List<BslDiagnostic>();
-        string label = Path.GetFileName(Path.TrimEndingDirectorySeparator(folder));
-        var paths = Directory.GetFiles(folder)
-            .Where(f => f.EndsWith(".bsl", StringComparison.OrdinalIgnoreCase))
-            .OrderBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase);
         foreach (var path in paths)
         {
             var result = BslParser.Parse(File.ReadAllText(path, Encoding.Latin1), $"{label}/{Path.GetFileName(path)}");

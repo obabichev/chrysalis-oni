@@ -34,11 +34,11 @@ public sealed class ItemView
     public ItemView(WorldItem item, WeaponAssets assets, Node parent)
     {
         Item = item;
-        _root.Name = $"Item_{item}";
+        _root.Name = GodotNames.Of($"Item_{item}");
         if (item.Weapon is { } weapon)
         {
             var c = weapon.Class;
-            _body = new MeshInstance3D { Name = "Weapon", Mesh = assets.MeshOf(c), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            _body = new MeshInstance3D { Name = GodotNames.Of("Weapon"), Mesh = assets.MeshOf(c), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             // Weapon space is X forward, Y left, Z up; lying level, its X is the facing direction and its Z world up.
             _body.Basis = new Basis(new Vector3(0, 0, 1), new Vector3(1, 0, 0), new Vector3(0, 1, 0));
             _glowEmpty = assets.TextureOf(c.Glow);
@@ -62,7 +62,7 @@ public sealed class ItemView
                 var centre = (min + max) / 2;
                 _glow = new MeshInstance3D
                 {
-                    Name = "Glow",
+                    Name = GodotNames.Of("Glow"),
                     Mesh = new PlaneMesh { Size = size },
                     MaterialOverride = _glowMaterial,
                     CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
@@ -77,7 +77,7 @@ public sealed class ItemView
             float bottom = model.GetAabb().Position.Y;
             _body = new MeshInstance3D
             {
-                Name = $"{item.PowerUp}", Mesh = model, Position = new Vector3(0, -bottom, 0),
+                Name = GodotNames.Of($"{item.PowerUp}"), Mesh = model, Position = new Vector3(0, -bottom, 0),
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             };
             if (look.Glow is { } glow)
@@ -94,7 +94,7 @@ public sealed class ItemView
                 };
                 _glow = new MeshInstance3D
                 {
-                    Name = "Glow",
+                    Name = GodotNames.Of("Glow"),
                     Mesh = new PlaneMesh { Size = new Vector2(glowSize.X, glowSize.Y) },
                     MaterialOverride = _glowMaterial,
                     CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
@@ -107,7 +107,7 @@ public sealed class ItemView
             var size = PowerUpSize * OniSpace.Scale;
             _body = new MeshInstance3D
             {
-                Name = $"{item.PowerUp}",
+                Name = GodotNames.Of($"{item.PowerUp}"),
                 Mesh = new BoxMesh { Size = new Vector3(size.X, size.Y, size.Z) },
                 MaterialOverride = new StandardMaterial3D
                 {

@@ -46,8 +46,8 @@ public sealed partial class CharacterOverride
 /// §7.3, §7.4, §9.4; cutscenes.md §1.2; R-Animate, R-WaitAnim, R-Focus; spec §7.6, §7.18):
 /// <list type="bullet">
 /// <item><c>chr_animate c anim [frames] [interp]</c> plays the TRAM by name: its class's, another class's or a lone one
-/// of the level (R-Animate, the controller's <see cref="CharacterController.PlayScripted"/>); an unknown name is a
-/// script error and the task goes on.
+/// of the level (R-Animate, the controller's <see cref="CharacterController.PlayScripted"/>), cutting to it unless a
+/// positive <c>interp</c> asks for a blend (R-AnimateCut [L]); an unknown name is a script error and the task goes on.
 /// <c>chr_animate_block</c> first waits while a lock of more than one tick runs.</item>
 /// <item><c>chr_wait_animtype</c>, <c>chr_wait_animation</c>, <c>chr_wait_animstate</c>, <c>chr_wait_health</c> are
 /// level checks re-made every tick (they stall); they also find the dead; a missing character, or no valid name, ends
@@ -56,10 +56,9 @@ public sealed partial class CharacterOverride
 /// the feet go to the frame's point less the pelvis height and the body turns to the animation's forward (its Max frame
 /// turned to Oni's), or with <c>norotation</c> to facing 0 (the identity: the matrix's translation alone) [L]; it ends
 /// on the last frame (which is not applied) or with <c>chr_envanim_stop</c>, and the character's own facing from before
-/// the animation comes back. R-EnvAnimHold (ours, inferred: AE level 9's elevator, play-through): a character with
-/// <c>chr_nocollision</c> on is not let go on the last frame; it stays driven where the animation left it (no fall) until
-/// its collision is back, another animation or a film takes it, or <c>chr_envanim_stop</c>; <c>chr_envanim_block</c> does
-/// not wait for it.
+/// the animation comes back. A character with <c>chr_nocollision</c> on stays where the animation left it, as gravity does
+/// not pull it (R-NoCollision [L], <see cref="CharacterController.PassThrough"/>; AE level 9's elevator ride; the earlier
+/// R-EnvAnimHold, which kept it driven, is folded into that rule).
 /// <c>chr_envanim_block</c> first waits for a running one to reach its last frame. A driven character neither moves by
 /// itself nor collides.</item>
 /// <item><c>playback c film [fromhere | interp [N]]</c> (also <c>chr_playback</c>) plays a film on the character
@@ -282,8 +281,6 @@ public sealed partial class CharacterOverrides : ILevelSystem
             var fighter = o.Character.Fighter;
             if (player.Frame >= player.Animation.FrameCount - 1 || !player.Playing)
             {
-                // R-EnvAnimHold: a character the scripts made non-colliding stays where the animation left it.
-                if (fighter.NoCollision && fighter.Alive) continue;
                 StopEnvAnim(fighter);
                 continue;
             }
@@ -329,7 +326,8 @@ public sealed partial class CharacterOverrides : ILevelSystem
             return CommandResult.Done();
         }
         if (block && AnimationBusy(ch)) return CommandResult.Stall;
-        int frames = call.Has(2) ? call.Int(2) : 0, interp = call.Has(3) ? call.Int(3) : -1;
+        // R-AnimateCut [L]: no interpolation argument (or 0) is a cut; only a positive count blends.
+        int frames = call.Has(2) ? call.Int(2) : 0, interp = call.Has(3) ? Math.Max(0, call.Int(3)) : 0;
         if (!Animate(ch, call.Str(1), frames, interp)) call.Error($"no animation '{call.Str(1)}' for {ch.Fighter.Setup.Name}");
         return CommandResult.Done();
     }

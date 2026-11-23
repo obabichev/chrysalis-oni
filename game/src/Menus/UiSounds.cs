@@ -24,7 +24,7 @@ public static class UiSounds
         string bus = SoundPlayer.BusNames[SoundBus.Effects];
         AudioStreamPlayer Make(string name, AudioStreamWav stream)
         {
-            var player = new AudioStreamPlayer { Name = name, Stream = stream, Bus = bus };
+            var player = new AudioStreamPlayer { Name = GodotNames.Of(name), Stream = stream, Bus = GodotNames.Of(bus) };
             parent.AddChild(player);
             return player;
         }

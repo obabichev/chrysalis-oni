@@ -267,7 +267,6 @@ public sealed partial class AnimationParticles
                     continue;
                 if (world.Create(cls, position, orientation, Vector3.Zero, f) is not { } created) continue;
                 world.Send(created, ParticleEvent.Start);
-                if (created.Alive && (cls.Data.Flags1 & ParticleFlags1.Decorative) == 0) ParticleEmitters.PrimeContinuous(world, created);
                 if (created.Alive) t.Live[i] = created;
             }
         }

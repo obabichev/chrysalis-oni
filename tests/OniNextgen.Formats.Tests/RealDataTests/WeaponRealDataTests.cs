@@ -211,7 +211,7 @@ public class WeaponRealDataTests
                 if (firstBeam < 0 && d.World.Particles.Particles.Any(p => p.Class.Name == "w12_ba2_p01")) firstBeam = t + 10 - 1;
                 return new WeaponInput(true);
             });
-            Assert.Equal(77, firstBeam);   // Start at 75; the beam emitter's 2.4-tick interval (R-EmitAccum) emits on 77
+            Assert.Equal(75, firstBeam);   // Start at 75: the beam emitter emits at once (R-EmitFirst)
             Assert.True(charge.Hidden);
             Assert.Equal(17, weapon.Magazine);
             Assert.Contains(shots, s => s.ParticleClass == "w12_ba2_p01" && s.Type == ParticleDamageType.MinorKnockdown && s.Victim == victim);

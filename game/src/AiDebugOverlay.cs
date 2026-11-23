@@ -40,7 +40,7 @@ public sealed partial class AiDebugOverlay : Node3D
     };
 
     private readonly Dictionary<Fighter, PinnedLabel> _labels = new();
-    private readonly CanvasLayer _layer = new() { Name = "AI labels", Layer = 1 };
+    private readonly CanvasLayer _layer = new() { Name = GodotNames.Of("AI labels"), Layer = 1 };
     private ImmediateMesh _mesh = null!;
     private int _tick = -1;
     private LevelWorld? _world;
@@ -51,7 +51,7 @@ public sealed partial class AiDebugOverlay : Node3D
         AddChild(_layer);
         AddChild(new MeshInstance3D
         {
-            Name = "AI debug lines", Mesh = _mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Name = GodotNames.Of("AI debug lines"), Mesh = _mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             MaterialOverride = new StandardMaterial3D
             {
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true, NoDepthTest = true,

@@ -427,7 +427,7 @@ public sealed partial class ScriptedBrain : IBrain
             Gun.WildShotDue = false;
             EndGunRun();   // no claim held while it stands frozen, for however long
             Activity = "passive";
-            return CombatIntent.None;
+            return Still(CombatIntent.None);
         }
         Melee.Passive = false;
         DropFriendlyTarget(self);
@@ -513,7 +513,7 @@ public sealed partial class ScriptedBrain : IBrain
             // [L] ai2_lookatchar / ai2_lookatme set only where it aims: its job path goes on (level 10's p1 needs its
             // pair out of the room before it locks the doors). The body turns to the character only where the path
             // neither moves nor turns it (no separate head aim, ai.md §9).
-            var path = Follow(self);
+            var path = Still(Follow(self));
             if (path.Move.Moving || path.Move.Face is not null) return path;
             Activity = decision.Activity;
             return path with { Move = path.Move with { Face = look } };
@@ -530,8 +530,18 @@ public sealed partial class ScriptedBrain : IBrain
             Activity = decision.Activity;   // a pursuit mode that stands still
             return CombatIntent.None;
         }
-        return Follow(self);
+        return Still(Follow(self));
     }
+
+    /// <summary>
+    /// R-CreepStill [L]: in creep mode the AI holds crouch whenever it stands still, passive or on its job (the original
+    /// adds the crouch key to a stopped AI's input too). Level 10's Shinatama (<c>ai2_setmovementmode ShinShin creep</c>
+    /// after her set film) waits crouched until her cutscene; she used to stand (play-through 3).
+    /// </summary>
+    private CombatIntent Still(CombatIntent intent) =>
+        Mode == PathMovementMode.Creep && !intent.Move.Moving && !intent.Move.Crouch
+            ? intent with { Move = intent.Move with { Crouch = true } }
+            : intent;
 
     /// <summary>
     /// Combat with <paramref name="target"/> (ai.md §4.1; rulings "Bands", "Behaviours of the bands", "The melee switch as

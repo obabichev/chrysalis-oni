@@ -410,8 +410,13 @@ file's own bounding box (AKEV 0x4C, `Level.BoundsMin`; every placement of every 
 gives the void: **100 units under its lowest point or under its lowest trigger volume** if that is lower (`CharacterLifecycle.VoidMargin`, checked before the characters move). AE level 12 puts its death-fall volumes under its box (measured: the first version of this rule, box only, killed the level 12 harness's player on her way into one of them, which then never fired its script); other levels were not checked.
 There is no floor to land on below that line, so a long legal fall onto a floor inside the level is untouched (it takes
 R-FallDamage as above). Under the line:
-- a living character dies (not while a film drives her, or a cutscene or a script holds the player's input: the script finishes its scene first. Measured: level 13's dream lab drops the player from a platform during `laser_cutscene` and the scripts go on, so killing her there lost the level) through `Fighter.SetHealth(0)`, whatever her flags (invincible, unkillable): the Died event, the
+- a living character takes all her health as ordinary damage (`Fighter.TakeScriptDamage`; not while a film drives her, or a cutscene or a script holds the player's input: the script finishes its scene first. Measured: level 13's dream lab drops the player from a platform during `laser_cutscene` and the scripts go on, so killing her there lost the level) and dies: the hurt event, then the Died event, the
   die function and the death drop run once, and the player's death flow follows (death screen, retry);
+- an unkillable character (play-through 3) is defeated instead: it keeps 1 health, its defeated script runs once, and it is
+  held at the line alive. [L] The original has no kill plane but a long-fall rule: a character in the air for more than
+  5 seconds takes damage of all her health as a fall (not an "act of god"), which an unkillable one survives, defeated.
+  Level 12's OutroNinja (unkillable, defeated script `outro`) knocked off the roof used to die with no defeated script, so
+  the outro never fired and the level could not be finished (`VoidFallRealDataTests`);
 - an invincible character is not killed (the flag means it cannot be hurt, and the playthrough harness's player has it: it is moved about the levels and sometimes ends over no floor, level 12 and 13) but is held at the line instead, so it does not fall on (inferred; a script that makes the player invincible and drops her would hold her there);
 - a body, or a character left dead by the above, is retired as `Delete` retires one (R-Delete: no scripts, no drop; the
   corpse ring, the volumes and the registry forget it) one tick later;

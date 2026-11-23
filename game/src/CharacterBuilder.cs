@@ -105,16 +105,16 @@ public static class CharacterBuilder
     public static BuiltCharacter Instantiate(CharacterAssets assets, bool dimmed = false)
     {
         var character = assets.Character;
-        var root = new Node3D { Name = character.ClassName };
-        var scaled = new Node3D { Name = "Body", Scale = Vector3.One * character.BodyScale };
+        var root = new Node3D { Name = GodotNames.Of(character.ClassName) };
+        var scaled = new Node3D { Name = GodotNames.Of("Body"), Scale = Vector3.One * character.BodyScale };
         root.AddChild(scaled);
         var parts = new Node3D[character.Body.Parts.Count];
         var instances = new MeshInstance3D[parts.Length];
         foreach (var part in character.Body.Parts)
         {
-            parts[part.Index] = new Node3D { Name = part.Name };
+            parts[part.Index] = new Node3D { Name = GodotNames.Of(part.Name) };
             (part.Parent < 0 ? scaled : parts[part.Parent]).AddChild(parts[part.Index]);
-            instances[part.Index] = new MeshInstance3D { Mesh = assets.Meshes[part.Index], Name = "Mesh" };
+            instances[part.Index] = new MeshInstance3D { Mesh = assets.Meshes[part.Index], Name = GodotNames.Of("Mesh") };
             parts[part.Index].AddChild(instances[part.Index]);
         }
         var built = new BuiltCharacter { Assets = assets, Root = root, Parts = parts, Instances = instances };
@@ -129,12 +129,12 @@ public static class CharacterBuilder
     /// </summary>
     public static Node3D InstantiateCorpse(CharacterAssets assets, System.Numerics.Matrix4x4[] pose, string name)
     {
-        var root = new Node3D { Name = name };
+        var root = new Node3D { Name = GodotNames.Of(name) };
         int count = System.Math.Min(pose.Length, assets.Meshes.Length);
         for (int i = 0; i < count; i++)
             root.AddChild(new MeshInstance3D
             {
-                Name = assets.Character.Body.Parts[i].Name, Mesh = assets.Meshes[i], MaterialOverride = assets.Materials[i],
+                Name = GodotNames.Of(assets.Character.Body.Parts[i].Name), Mesh = assets.Meshes[i], MaterialOverride = assets.Materials[i],
                 Transform = LevelObjectsView.ToGodot(pose[i]),
             });
         return root;
@@ -144,15 +144,13 @@ public static class CharacterBuilder
     internal static ArrayMesh BuildMesh(PartMesh part)
     {
         var mesh = part.ToEngine();
-        var arrays = new Godot.Collections.Array();
-        using var release = GodotPin.Scope(arrays);
-        arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = System.Array.ConvertAll(mesh.Positions, BuiltCharacter.ToGodot);
-        arrays[(int)Mesh.ArrayType.Normal] = System.Array.ConvertAll(mesh.Normals, BuiltCharacter.ToGodot);
-        arrays[(int)Mesh.ArrayType.TexUV] = System.Array.ConvertAll(mesh.Uvs, uv => new Vector2(uv.X, uv.Y));
-        arrays[(int)Mesh.ArrayType.Index] = mesh.Indices;
+        using var arrays = new SurfaceArrays();
+        arrays.Set(Mesh.ArrayType.Vertex, System.Array.ConvertAll(mesh.Positions, BuiltCharacter.ToGodot));
+        arrays.Set(Mesh.ArrayType.Normal, System.Array.ConvertAll(mesh.Normals, BuiltCharacter.ToGodot));
+        arrays.Set(Mesh.ArrayType.TexUV, System.Array.ConvertAll(mesh.Uvs, uv => new Vector2(uv.X, uv.Y)));
+        arrays.Set(Mesh.ArrayType.Index, mesh.Indices);
         var result = new ArrayMesh();
-        if (mesh.Indices.Length > 0) result.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        if (mesh.Indices.Length > 0) arrays.AddTo(result, Mesh.PrimitiveType.Triangles);
         return result;
     }
 

@@ -455,7 +455,7 @@ Both levels give the player the die script `you_lose`: `sleep 240`, `fade_out 0 
 
 Not the original: the user's rule that a player must not be left with an enemy she cannot beat (2026-11-05). Two conditions, each in one place.
 
-**A placed Unkillable with nothing to end it dies** (`ScriptCharacters.NothingEndsIt`, at creation): no defeated function, hostile to her either way by the team table, and no `chr_delete` of it in the level's scripts. It is then an ordinary mortal: any damage can kill it, its die function runs once. `chr_unkillable` still sets the flag for anyone. Reach, measured by `UnkillableRealDataTests`: vanilla `D2_f25` (10), a TCTF swat with a gun that `cross_fire` spawns against a Syndicate tanker (that tanker can now kill him too, so she may find him dead); AE also the mod's `E_`, `D_`, `B_SuperNinja` (12), the fake Mukades with guns it sends at her. No script names any of them after that fight except the AE mod's `chr_set_health`, which reaches the dead too.
+**A placed Unkillable with nothing to end it dies** (`ScriptCharacters.NothingEndsIt`, at creation): no defeated function, hostile to her either way by the team table, and no `chr_delete` of it in the level's scripts. It is then an ordinary mortal: any damage can kill it, its die function runs once. `chr_unkillable` still sets the flag for anyone. Reach, measured by `UnkillableRealDataTests`: vanilla `D2_f25` (10), a TCTF swat with a gun that `cross_fire` spawns against a Syndicate tanker (that tanker can now kill him too, so she may find him dead); No script names him after that fight. (The Mukade Spasm mod in the measured AE install also had its fake Mukades `E_`, `D_`, `B_SuperNinja` freed so; that mod no longer runs, bsl.md §1.)
 
 Those keeping the flag (flag 0x40 with no defeated function otherwise, 9 names per set minus those above): friends and neutrals nobody fights, `Bay6_Neutral_2` (1; the warehouse's door and alarm scripts need him), `a_v3` (8; a bystander, Neutral in vanilla and TCTF in AE), `shinatama_3` (13; her ghost path's end deletes it). And scripted scenes the scripts delete: `WindowNinjaRun` (11), vanilla `B_`, `D_`, `E_SuperNinja`, `NinjaZip` (12). With a defeated function, whose scripts end the fight at 1 health and delete him: `Barabus`, `Tower_MB_1` (3), `IntroMuro`, `griffin` (13); `OutroNinja` (12) wins the level.
 
@@ -575,7 +575,10 @@ start outside every room.
   `ai2_dopath`.
 - **R-Move (5a):** between points the character walks (or runs, by the movement mode; by-alert-level = walk;
   creep = crouch walk; *_noaim = without weapon aim) straight at the target with the normal character controller,
-  sliding along walls. **Stuck rule:** no progress of 2 units in 120 ticks counts as a path-finding failure; after 4
+  sliding along walls. **R-CreepStill [L] (play-through 3):** creep also holds crouch while the character stands, passive
+  or on its job (the original adds the crouch key to a stopped AI in creep mode); `crouch` and `stop` are not modes the
+  original's AI moves by. Its one script use is level 10's `ai2_setmovementmode ShinShin creep` after her set film: she
+  waits in `SHINATsit_idle` (her crouch idle) until her cutscene; she used to stand. **Stuck rule:** no progress of 2 units in 120 ticks counts as a path-finding failure; after 4
   failures the point is skipped (the engine's own give-up count). A point whose flag is missing is skipped with a
   warning (level 1 flag 19).
 - **R-Move (5b-2, on Nav; `NavMover` under `PathFollower`):** every move between points (job paths, `ai2_dopath`,
@@ -642,7 +645,12 @@ start outside every room.
 - **R-Animate:** `chr_animate c anim [frames] [interp]` plays the TRAM by exact name on any character (player
   included), overriding the brain: with frames > 0 it repeats until `frames` ticks pass, then Stand; without, once.
   An unknown animation name is a script error (task continues, command ignored). `_block` waits first while a
-  previous lock of more than 1 tick runs.
+  previous lock of more than 1 tick runs. **R-AnimateCut [L] (play-through 3):** without `interp` (or with 0) the new
+  animation starts at once, with no blend; a positive `interp` blends over that many ticks. We used to blend 8 ticks (or
+  the outgoing animation's end interpolation): at level 10's outro, where each `chr_envanim … norotation` +
+  `chr_animate` pair (Blown01, Grab, OutroHand: RealWorld animations, no heights) moves Konoko to its OBAN's start up to
+  26 units away, she morphed from her standing idle into the wall pose over those ticks ("the jump onto the wall looks
+  crooked").
 - **R-WaitAnim:** `chr_wait_animtype` compares the character's current animation type and all active overlay types
   with the names (case-insensitive, underscores ignored, plus the alias `Reload_Rifle` → ReloadPhaseRifle and the
   other reload names); re-checked every tick; not found / no valid names → returns.

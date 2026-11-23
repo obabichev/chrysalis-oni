@@ -30,7 +30,7 @@ public sealed class DecalView
     private readonly ParticleWorld _particles;
     private readonly DecalSurfaces? _surfaces;
     private readonly WeaponAssets _assets;
-    private readonly Node3D _root = new() { Name = "Decals" };
+    private readonly Node3D _root = new() { Name = GodotNames.Of("Decals") };
     private readonly Dictionary<EnvironmentParticle, Entry> _entries = new();
     private readonly HashSet<EnvironmentParticle> _seen = new();
     private readonly ImpactDecals? _impacts;
@@ -121,14 +121,12 @@ public sealed class DecalView
                 uvs[i] = new Vector2(uv.X, uv.Y);
                 colours[i] = new Color(c.X, c.Y, c.Z, c.W);
             }
-            var arrays = new Godot.Collections.Array();
-            using var release = GodotPin.Scope(arrays);
-            arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = positions;
-            arrays[(int)Mesh.ArrayType.TexUV] = uvs;
-            arrays[(int)Mesh.ArrayType.Color] = colours;
-            arrays[(int)Mesh.ArrayType.Index] = group.Indices.ToArray();
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            using var arrays = new SurfaceArrays();
+            arrays.Set(Mesh.ArrayType.Vertex, positions);
+            arrays.Set(Mesh.ArrayType.TexUV, uvs);
+            arrays.Set(Mesh.ArrayType.Color, colours);
+            arrays.Set(Mesh.ArrayType.Index, group.Indices.ToArray());
+            arrays.AddTo(mesh, Mesh.PrimitiveType.Triangles);
             instance.MaterialOverride = material;
         }
     }
@@ -142,7 +140,7 @@ public sealed class DecalView
         {
             instance = new MeshInstance3D
             {
-                Name = $"Impact {group.Texture}", Mesh = new ArrayMesh { CustomAabb = new Aabb(-Vector3.One * 1e5f, Vector3.One * 2e5f) },
+                Name = GodotNames.Of($"Impact {group.Texture}"), Mesh = new ArrayMesh { CustomAabb = new Aabb(-Vector3.One * 1e5f, Vector3.One * 2e5f) },
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false,
                 MaterialOverride = new StandardMaterial3D
                 {
@@ -180,9 +178,7 @@ public sealed class DecalView
         if (mesh.TriangleCount == 0 || texture is null) return new Entry(null, p.Transform);
 
         bool fullBright = (data.Flags2 & ParticleFlags2.DecalFullBrightness) != 0;
-        var arrays = new Godot.Collections.Array();
-        using var release = GodotPin.Scope(arrays);
-        arrays.Resize((int)Mesh.ArrayType.Max);
+        using var arrays = new SurfaceArrays();
         var positions = new Vector3[mesh.Positions.Length];
         var uvs = new Vector2[mesh.Uvs.Length];
         var colours = new Color[mesh.Light.Length];
@@ -194,12 +190,12 @@ public sealed class DecalView
             var l = mesh.Light[i];
             colours[i] = fullBright ? Colors.White : new Color(l.X, l.Y, l.Z);
         }
-        arrays[(int)Mesh.ArrayType.Vertex] = positions;
-        arrays[(int)Mesh.ArrayType.TexUV] = uvs;
-        arrays[(int)Mesh.ArrayType.Color] = colours;
-        arrays[(int)Mesh.ArrayType.Index] = mesh.Indices;
+        arrays.Set(Mesh.ArrayType.Vertex, positions);
+        arrays.Set(Mesh.ArrayType.TexUV, uvs);
+        arrays.Set(Mesh.ArrayType.Color, colours);
+        arrays.Set(Mesh.ArrayType.Index, mesh.Indices);
         var built = new ArrayMesh();
-        built.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        arrays.AddTo(built, Mesh.PrimitiveType.Triangles);
 
         uint tint = look.Tint;
         var material = new StandardMaterial3D
@@ -220,7 +216,7 @@ public sealed class DecalView
         built.SurfaceSetMaterial(0, material);
         var instance = new MeshInstance3D
         {
-            Name = $"{p.ClassName}{(p.Tag.Length > 0 ? " " + p.Tag : "")}", Mesh = built,
+            Name = GodotNames.Of($"{p.ClassName}{(p.Tag.Length > 0 ? " " + p.Tag : "")}"), Mesh = built,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         _root.AddChild(instance);

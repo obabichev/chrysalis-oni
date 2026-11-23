@@ -7,8 +7,8 @@ namespace OniNextgen.Simulation;
 /// The script check (spec §1 Done-when 2, §4): a level runs its scripts for <c>ticks</c> ticks, then the log is judged.
 /// Interpreter errors fail every level, except the data's own bugs the original reported too (<see cref="KnownDataErrors"/>,
 /// counted as <c>known</c>); unknown commands fail levels 1 and 2; with <c>strict</c>, a stub outside
-/// <c>allowedStubs</c> fails levels 1 and 2 (the frozen allow-list of Task 31); a mod level (AE's bundled roof and neuro)
-/// is only reported. Missing objects and lone names are counted, never failed (R-MissingIds, R-BslLoneName).
+/// <c>allowedStubs</c> fails levels 1 and 2 (the frozen allow-list of Task 31); a mod level (an AE installer mod's roof
+/// or neuro) is only reported. Missing objects and lone names are counted, never failed (R-MissingIds, R-BslLoneName).
 /// </summary>
 public sealed class ScriptCheck(LevelWorld world, int ticks, IReadOnlySet<string>? allowedStubs, bool strict, bool modLevel)
 {
@@ -30,8 +30,14 @@ public sealed class ScriptCheck(LevelWorld world, int ticks, IReadOnlySet<string
         "cm_jello",   // level 1's Chung cutscene (the camera wobble is not reproduced)
     };
 
-    /// <summary>AE's bundled mods (level 12 roof, level 14 neuro): reported, never failed (spec §7.7).</summary>
-    public static bool IsModLevel(DataEdition edition, int level) => edition == DataEdition.AnniversaryEdition && level is 12 or 14;
+    /// <summary>
+    /// A level that runs an AE installer mod's scripts (spec §7.7; bsl.md §1): reported, never failed. AE levels 12
+    /// (roof) and 14 (neuro) are the ones the optional mods "Mukade Spasm" and "Truth of the Uncle" replace; when the
+    /// story's scripts were rebuilt from the installer's packages (<paramref name="storyRestored"/>,
+    /// <see cref="LevelData.ScriptsReplacedMod"/> set) the level runs the story and is judged as any other.
+    /// </summary>
+    public static bool IsModLevel(DataEdition edition, int level, bool storyRestored = false) =>
+        !storyRestored && edition == DataEdition.AnniversaryEdition && level is 12 or 14;
 
     /// <summary>Call after every step; the check is done once the world has run its ticks.</summary>
     public void Record() => Done = world.Tick >= ticks;

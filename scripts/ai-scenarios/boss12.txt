@@ -22,6 +22,9 @@ wait gun OutroNinja fireball within 900
 wait gun OutroNinja hurther within 900
 
 stage she brings him down by hand
+# In the roof's middle: from where his fireball leaves them her blows carried him over the east edge (play-through 3's
+# timing), where he fell out of the level, defeated (R-VoidFall), and the fight was over before he used a move again.
+place OutroNinja 1790 645 -3190
 brawl character OutroNinja for 80000
 
 stage outro: the level ends

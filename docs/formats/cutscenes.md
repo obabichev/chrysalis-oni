@@ -127,17 +127,29 @@ cutscene (`KonBipedBox02`) backwards (−177°), and level 2's receptionist (`In
 Konoko's swing (`KonBipedBox02` + `KONOKOlev1_intro`) and the outro (`OutroKonokoBox01/02`); level 2 holds the
 receptionist on her chair with `IntroSecBox01` (re-issued 9–11 times).
 
-**R-EnvAnimHold (ours, inferred from the data).** A character the scripts made non-colliding (`chr_nocollision c 1`) is
-not let go at the animation's last frame: it stays driven where the animation left it, without falling, until its
-collision is back (`chr_nocollision c 0`), another `chr_envanim` or a `playback` takes it, `chr_envanim_stop`, or it
-dies; `chr_envanim_block` does not wait for it. Why: level 9's `Muro` (both sets) rides Konoko down the elevator shaft
-on `Elev1KonBox01` (401 frames, ending some 630 units over the shaft's bottom) inside `chr_nocollision 0 1`, then shows
-Muro and Shinatama for some 1300 ticks before `Elev1KonBox02` takes her on; the elevator (object 801) has no collision
-here, so, let go, she fell down the empty shaft and died in the cutscene (play-through, AE: the game went back to the
-level's start). Every other use fits: level 9's intro and second elevator, level 3's elevator (`ElevBox01` until
-`chr_nocollision 0 0`), and Barabas's rocket in level 3 (`RocketBox01` into the sky, where he now stays rather than
-falling back). The original's own mechanism (the elevator object's collision, or no gravity for a non-colliding
-character, as `shinatama_nograv` suggests) is not known; the hold gives the scenes their authored result.
+**R-EnvAnimHold (ours; folded into R-NoCollision, play-through 3).** A character the scripts made non-colliding
+(`chr_nocollision c 1`) stays where an environment animation left it, without falling, until its collision is back
+(`chr_nocollision c 0`). Level 9's `Muro` (both sets) rides Konoko down the elevator shaft on `Elev1KonBox01` (401 frames,
+ending some 630 units over the shaft's bottom) inside `chr_nocollision 0 1`, then shows Muro and Shinatama for some 1300
+ticks before `Elev1KonBox02` takes her on; the elevator (object 801) has no collision there, so she used to fall down
+the empty shaft and die in the cutscene (play-through, AE: the game went back to the level's start). The first fix kept
+the character driven by the finished animation. The original's mechanism is now known [L]: a non-colliding character
+has no gravity (R-NoCollision below), and the animation lets it go at its last frame as any other. So the hold was
+removed: let go, the character stands where the animation put it (on no floor, at that height), its facing from before
+the animation back, its own again (input, AI), and falls only once its collision is back. Every use fits: level 9's
+intro and elevators, level 3's elevator (`ElevBox01` until `chr_nocollision 0 0`), and Barabas's rocket in level 3
+(`RocketBox01` into the sky, where he stays rather than falling back). Tests: `EnvAnimTests`, `ElevatorRideRealDataTests`.
+
+**R-NoCollision [L].** `chr_nocollision c 1` takes away more than collision with other characters: the level's
+collision and gravity no longer act on the character either (the original turns both off together). Ours
+(`CharacterController.PassThrough`, copied from `Fighter.NoCollision` each step): she moves by her animation's travel
+(in the air also by her momentum and vertical speed, unchanged) straight through walls and floors, keeps her height,
+and neither follows the floor, falls nor lands; `chr_nocollision c 0` gives both back. Why it shows: level 11's outro
+plays `KONOKOlev11_jump` (115 frames, 53 units forward, the pelvis rising some 33 units to the wall's top by frame
+100) inside `chr_nocollision 0 1`; with the wall still solid she was stopped at its face after 8 units and rose
+against it, and `JumpKonokoDown` then snapped her 34 units on (play-through 2026-11-23: "the jump onto the wall looks
+crooked"). Now she carries through as authored; the film's snap at frame 110 remains (some 28 units, under the
+camera cut `cm_interpolate OutroCamSet 0` of the same tick, as in the original). The hold above is unchanged.
 
 ## 2. OBAN: camera spots and camera animations
 

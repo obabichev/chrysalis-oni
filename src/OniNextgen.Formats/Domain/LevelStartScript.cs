@@ -51,17 +51,14 @@ public sealed partial class LevelStartScript
     }
 
     /// <summary>
-    /// Finds the level's main script: the folder <c>IGMD/&lt;level name&gt;</c> (ONLV name, case-insensitive) under the
-    /// GameDataFolder, then the first <c>*.bsl</c> in name order that defines <c>func main</c>. <see cref="None"/> if there is none.
+    /// Finds the level's main script: the level's story scripts (<see cref="Container.LevelScriptFiles"/>: the folder
+    /// <c>IGMD/&lt;level name&gt;</c>, ONLV name, case-insensitive, unless an AE installer mod replaced it), then the first
+    /// <c>*.bsl</c> in name order that defines <c>func main</c>. <see cref="None"/> if there is none.
     /// </summary>
     public static LevelStartScript Find(string gameDataFolder, string levelName)
     {
-        var igmd = Path.Combine(gameDataFolder, "IGMD");
-        if (!Directory.Exists(igmd)) return None;
-        var folder = Directory.GetDirectories(igmd)
-            .FirstOrDefault(d => string.Equals(Path.GetFileName(d), levelName, StringComparison.OrdinalIgnoreCase));
-        if (folder is null) return None;
-        foreach (var file in Directory.GetFiles(folder, "*.bsl").OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+        if (Container.LevelScriptFiles.Find(gameDataFolder, levelName) is not { } scripts) return None;
+        foreach (var file in scripts.Files)
         {
             var text = File.ReadAllText(file, Encoding.Latin1);
             if (MainHeader().IsMatch(StripComments(text))) return Parse(text, file);

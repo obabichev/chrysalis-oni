@@ -216,7 +216,7 @@ public partial class Main : Node3D
         _bindings = LoadBindings();
         PlayInput.Register(_bindings);
         MenuInput.Register();
-        _play = new PlayMode { Name = "Play" };
+        _play = new PlayMode { Name = GodotNames.Of("Play") };
         AddChild(_play);
         _play.ScriptFinished += OnScriptFinished;
         _play.DuelFailed += message => Fail($"Duel: {message}");
@@ -277,10 +277,10 @@ public partial class Main : Node3D
         ui.AddChild(_overlay);
         if (_args.NoOverlay) _overlay.Modulate = Colors.Transparent;   // --no-overlay: HUD screenshots
         _settings.Changed += ApplyDeveloperTools;
-        _sparring = new SparringPanel { Name = "Sparring" };
+        _sparring = new SparringPanel { Name = GodotNames.Of("Sparring") };
         ui.AddChild(_sparring);
         _sparring.Bind(_play);
-        _trainingHint = new TrainingHint { Name = "TrainingHint" };
+        _trainingHint = new TrainingHint { Name = GodotNames.Of("TrainingHint") };
         ui.AddChild(_trainingHint);
         _loading = new LoadingScreen();
         ui.AddChild(_loading);
@@ -290,7 +290,7 @@ public partial class Main : Node3D
         _picker.PlayChosen += number => _ = LoadLevelAsync(number, play: true);
         _picker.ChangeFolderRequested += AskForFolder;
         _picker.CharactersRequested += () => _ = EnterCharactersInteractivelyAsync();
-        _menu = new MenuCanvas { Name = "Menus" };
+        _menu = new MenuCanvas { Name = GodotNames.Of("Menus") };
         AddChild(_menu);
         _menu.Closed += OnMenuClosed;
 
@@ -832,7 +832,7 @@ public partial class Main : Node3D
             .Where(data.Classes.ContainsKey).Select(name => data.Classes[name]).ToList());
         if (fromArgs && _args.ScriptCheck is { } seconds)
             _play.ScriptCheck = new ScriptCheck(_play.Level!, seconds * 60, ScriptCheck.AllowedStubs, strict: true,
-                ScriptCheck.IsModLevel(data.Edition, data.Number));
+                ScriptCheck.IsModLevel(data.Edition, data.Number, data.ScriptsReplacedMod is not null));
         if (_args.Aggression is { } aggression) _play.Roster.SetAggression(aggression);
         if (_args.Passive) _play.Roster.SetPassive(true);
         _play.PartnerHealthPercent = fromArgs ? _args.PartnerHealth : null;

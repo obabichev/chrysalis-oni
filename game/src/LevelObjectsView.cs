@@ -69,7 +69,7 @@ public sealed partial class LevelObjectsView : Node3D
             };
             var node = new MeshInstance3D
             {
-                Name = $"Console {console.Id} screen", Mesh = MeshOf(screen), MaterialOverride = material,
+                Name = GodotNames.Of($"Console {console.Id} screen"), Mesh = MeshOf(screen), MaterialOverride = material,
                 Transform = ToGodot(console.Console.Transform), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             };
             AddChild(node);
@@ -101,13 +101,13 @@ public sealed partial class LevelObjectsView : Node3D
             AlbedoTexture = beamTexture is null ? null : CharacterBuilder.Upload(_textures, beamTexture),
         };
         _beamMesh = new ImmediateMesh();
-        _beams = new MeshInstance3D { Name = "Laser beams", Mesh = _beamMesh, MaterialOverride = _beamMaterial,
+        _beams = new MeshInstance3D { Name = GodotNames.Of("Laser beams"), Mesh = _beamMesh, MaterialOverride = _beamMaterial,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         AddChild(_beams);
         _volumeMesh = new ImmediateMesh();
         _volumes = new MeshInstance3D
         {
-            Name = "Trigger volumes", Mesh = _volumeMesh, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Name = GodotNames.Of("Trigger volumes"), Mesh = _volumeMesh, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             MaterialOverride = new StandardMaterial3D
             {
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true,
@@ -285,7 +285,7 @@ public sealed partial class LevelObjectsView : Node3D
     /// <summary>A node holding an OBOA object's meshes, posed later (door panels, scenery).</summary>
     private PosedNode Posed(SceneryObject obj, string name)
     {
-        var node = new Node3D { Name = name, Visible = false };
+        var node = new Node3D { Name = GodotNames.Of(name), Visible = false };
         foreach (var mesh in obj.Geometry)
             node.AddChild(new MeshInstance3D { Mesh = MeshOf(mesh), Layers = LevelBuilder.ShadowReceivers, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         AddChild(node);
@@ -294,7 +294,7 @@ public sealed partial class LevelObjectsView : Node3D
 
     private Node3D MeshNode(SceneryMesh mesh, string name, Matrix4x4 transform)
     {
-        var node = new MeshInstance3D { Name = name, Mesh = MeshOf(mesh), Transform = ToGodot(transform),
+        var node = new MeshInstance3D { Name = GodotNames.Of(name), Mesh = MeshOf(mesh), Transform = ToGodot(transform),
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         AddChild(node);
         return node;

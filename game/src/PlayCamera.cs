@@ -66,7 +66,7 @@ public partial class PlayCamera : Node3D
         Shape = new SphereShape3D { Radius = ProbeRadius },
         CollisionMask = LevelBuilder.LevelLayer,
     };
-    private readonly Camera3D _camera = new() { Name = "Camera", Near = 0.05f, Far = 2000f, Fov = GameplayFieldOfView };
+    private readonly Camera3D _camera = new() { Name = GodotNames.Of("Camera"), Near = 0.05f, Far = 2000f, Fov = GameplayFieldOfView };
     private bool _placed;
     private float _fieldOfView = GameplayFieldOfView;
     private float _aimBlend;
