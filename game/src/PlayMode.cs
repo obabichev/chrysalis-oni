@@ -1054,6 +1054,9 @@ public partial class PlayMode : Node3D
                      ? $"scripts {data.Scripts?.Files.Count ?? 0} files, {_levelWorld.Scripts.FunctionNames.Count} functions, " +
                        $"{_levelWorld.Scripts.Tasks.Count} tasks after main"
                      : "scripts off"));
+        if (data.ScriptsReplacedMod is { } mod)
+            GD.Print($"play: this install's IGMD/{System.IO.Path.GetFileName(data.Scripts?.Folder)} holds the AE installer mod '{mod}'; " +
+                     "running the level's story scripts from the installer's core packages instead");
         if (RestoreBenchClock is not null) BenchRestoreWork();
         // Spec §8.8: the world has begun, with its fighters and particles: one more throw-away capture on this frame, which builds the level
         // anyway, so the code of every part of a capture is ready before the first autosave (the loading screen's warms only what an unbegun

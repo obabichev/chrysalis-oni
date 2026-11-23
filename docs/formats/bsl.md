@@ -14,9 +14,12 @@ reproduces the original lexer and parser rules (scratchpad, not in the repo) ove
 **Data sets [D].** Vanilla `GameDataFolder/IGMD`: 14 level folders, **59 files**, 25,008 lines, 57,693 tokens,
 1,495 functions, 146 global variables, 12,195 calls. AE `GameDataFolder/IGMD`: **58 files**. AE = vanilla for
 level 1 (`EnvWarehouse`, byte-identical); level 2 (`manplant`) differs in two files (widescreen-fix package: a camera
-orbit in the intro and an `env_show`). Two AE folders are **replaced by bundled plus-mods**, not vanilla scripts:
-`roof` (package "Mukade Spasm": `spasm*.bsl`) and `neuro` (package "Truth of the Uncle": `main/logic/cutscene/
-particle.bsl`); they are the only files with string literals, `dmsg`, strings longer than 63 characters, a trailing
+orbit in the intro and an `env_show`). Two folders of the measured AE install hold **optional fan mods the user
+picked in the AE installer**, not vanilla scripts (corrected 2026-11-23; earlier taken for mods AE bundles):
+`roof` (package 90225 "Oni Master's Mukade Spasm": `spasm*.bsl`) and `neuro` (package 90226 "Truth of the Uncle":
+`main/logic/cutscene/particle.bsl`). The installer's `Installation.log` lists them under "Selected mods", apart from
+the core mods, and says it cleared those two targets for them; the game does not run them (§1, "AE installer mods").
+They are the only files with string literals, `dmsg`, strings longer than 63 characters, a trailing
 comment after an old-style call, and an unterminated string. All files are ASCII with CRLF line ends (3 AE files mix
 CRLF and LF), tabs for indentation, no BOM; 24 vanilla files have no final newline.
 
@@ -31,10 +34,22 @@ CRLF and LF), tabs for indentation, no BOM; 24 vanilla files have no final newli
   functions and evaluates its global `var` declarations at once. If a file fails to parse, the loader **stops**:
   that file and every file after it in directory order are missing for the level [L]. Directory order is the OS
   listing order (alphabetical on the original platforms).
+- **AE installer mods [D, R-AeScriptMods].** The AE installer (`AE/AEInstaller`) copies script packages into `IGMD`:
+  the core "Vanilla BSL" package (05100, Bungie's scripts) into every folder, core add-ons (package number below 10000,
+  `HasBsl -> Addon` in `Mod_Info.cfg`, e.g. 04000 Widescreen Fixes) over single files, and then each optional script
+  mod the player selected (number 10000 and up, `HasBsl -> Yes`), which **clears** its level's folder first ("only the
+  highest numbered mod that applies changes to a level will be used"). The original engine then plays the mod. Ours
+  (`LevelScriptFiles`): when a package listed in `GameDataFolder/installed_mods.xml` is such an optional mod with a
+  `bsl/common/<level>` folder, the level's story scripts are rebuilt from the installer's packages instead (the core
+  whole-folder packages, then the core add-ons by file name, in number order) and the run logs `play: this install's
+  IGMD/<level> holds the AE installer mod '<name>'`. The start-visibility scan (collision.md §4.1) uses the same files.
+  Without the installer folder the installed `IGMD` folder runs as before. Original vs modern: the original runs the
+  mod; we run the story, since a mod picked in the installer silently replaced a story level (level 12 started as
+  Mukade Spasm's arena on the roof, level 14 would have been Truth of the Uncle).
 - All files are loaded before the level's characters are created (so a character's spawn script exists when it
   spawns), and **`main`** (no arguments) is run once at the very end of the level load, before the first game tick
   [L]. Every folder in both sets has exactly one `main`, in the file whose name ends in `main.bsl` (`spasm.bsl` in
-  the AE roof mod) [D].
+  the Mukade Spasm mod) [D].
 - Names are global across the folder: a function or global defined twice is an error ("already declared") [L]; the
   data has no duplicates [D]. Functions and variables live in separate namespaces in the database, but lookups by
   name take the first symbol of any kind, so a variable named like a function would break calls; the data has no such

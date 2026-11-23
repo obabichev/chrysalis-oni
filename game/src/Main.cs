@@ -832,7 +832,7 @@ public partial class Main : Node3D
             .Where(data.Classes.ContainsKey).Select(name => data.Classes[name]).ToList());
         if (fromArgs && _args.ScriptCheck is { } seconds)
             _play.ScriptCheck = new ScriptCheck(_play.Level!, seconds * 60, ScriptCheck.AllowedStubs, strict: true,
-                ScriptCheck.IsModLevel(data.Edition, data.Number));
+                ScriptCheck.IsModLevel(data.Edition, data.Number, data.ScriptsReplacedMod is not null));
         if (_args.Aggression is { } aggression) _play.Roster.SetAggression(aggression);
         if (_args.Passive) _play.Roster.SetPassive(true);
         _play.PartnerHealthPercent = fromArgs ? _args.PartnerHealth : null;

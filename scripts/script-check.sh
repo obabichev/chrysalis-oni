@@ -3,7 +3,7 @@
 # SCRIPT_SECONDS (default 180) seconds of game time, headless at a fixed 60 ticks per frame; one line per run:
 # "script level N SET: ticks=… tasks=… errors=… unknown=… stubs=… missing=… lone=… hash=…". Pass: exit 0 (no
 # interpreter error in any level; in levels 1 and 2 no unknown command and no stub outside the frozen allow-list,
-# ScriptCheck.AllowedStubs, measured by the level 1 playthrough; AE's bundled mods, levels 12 and 14, are reported
+# ScriptCheck.AllowedStubs, measured by the level 1 playthrough; an AE installer mod's levels 12 and 14 are reported
 # only) and no exception or ERROR line. Without SCRIPT_HEADLESS=1 a windowed level 1 run per set follows,
 # 10 s of game time then --settle=300 frames, which must show 60+ FPS with the scripts running. SCRIPT_LEVELS="1 2"
 # limits the levels. Every path point a scripted character skipped as stuck follows its level's line as

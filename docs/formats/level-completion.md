@@ -96,7 +96,7 @@ and the characters created then; a deadly volume she got into (knocked into a pi
 
 ## 2. Status by level [H]
 
-Both sets behave the same except AE levels 12 and 14 (bundled mods with their own scripts) [A]. D2 measured 36 of 56
+Both sets behave the same except AE levels 12 and 14 (bundled mods with their own scripts) [A]. (2026-11-23: those were optional mods picked in the user's AE installer; the game now runs the story's scripts there, bsl.md §1, so the AE rows of 12 and 14 below predate that.) D2 measured 36 of 56
 runs ending; since D3's fixes of B1–B3 (§2.1) **54 of 56** end and load the next level (re-measured 2026-11-03); only
 level 1 from its start stalls, in the training lessons. *First*/*last* give the start save point.
 

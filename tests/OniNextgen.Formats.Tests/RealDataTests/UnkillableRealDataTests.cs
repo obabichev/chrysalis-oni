@@ -82,8 +82,8 @@ public class UnkillableRealDataTests(ITestOutputHelper output)
                 }
             }
             output.WriteLine($"{set}: {flagged} flagged, freed: {string.Join(" ", freed)}");
-            // AE's mod also keeps the placement NinjaZip, which none of its scripts spawns.
-            Assert.Equal(set == "ae" ? new[] { "10:D2_f25", "12:B_SuperNinja", "12:D_SuperNinja", "12:E_SuperNinja", "12:NinjaZip" } : new[] { "10:D2_f25" }, freed.Order(StringComparer.Ordinal));
+            // Both sets run the story's scripts (an AE installer mod's level 12 is not played: bsl.md §1).
+            Assert.Equal(new[] { "10:D2_f25" }, freed.Order(StringComparer.Ordinal));
         }
     }
 
@@ -114,25 +114,6 @@ public class UnkillableRealDataTests(ITestOutputHelper output)
             for (int t = 0; t < 300; t++) world.Step();
             Assert.Equal(errors, world.Log.Errors);
         }
-    }
-
-    /// <summary>AE's level 12 mod fights the fake Mukades (ai2_attack, guns) with no way to end them, and its ending is the real one's alone.</summary>
-    [RealDataFact(RealData.AeVar)]
-    public void The_fake_mukades_of_aes_level_12_go_down_and_the_real_one_is_still_defeated()
-    {
-        using var data = GameData.Open(Environment.GetEnvironmentVariable(RealData.AeVar)!);
-        using var level = LevelDataLoader.Load(data, 12, Armory.Load(data));
-        var (world, her) = World(level);
-        foreach (var name in new[] { "E_SuperNinja", "D_SuperNinja", "B_SuperNinja" })
-        {
-            var fake = Spawn(world, name, 30);
-            world.Scripts.Execute($"chr_boss_shield {name}");
-            ShootDown(her, fake);
-            Assert.False(fake.Alive, name);
-        }
-        var real = Spawn(world, "OutroNinja", 30);
-        ShootDown(her, real);
-        Assert.Equal((true, 1, true), (real.Alive, real.Health, real.DefeatedFired));
     }
 
     /// <summary>Level 4's bomber (team Switzerland): her fists land, he goes down and blows up, and the volume's bait still runs without an error. The other bomber, for comparison.</summary>

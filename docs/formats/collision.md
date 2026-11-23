@@ -180,11 +180,12 @@ follow, that shows it again before the player gets control. Level 8: `tctf_main.
 16 m from the player start. Level 9: groups 100–104 are shown again by the forked `intro` (`power_cutscene.bsl`).
 Level 18: groups 171–174 are shown again in `tctf_ii_cutscene.bsl` and `tctf2.bsl`.
 
-**Locating the start script.** The folder `IGMD/<level name>` under the GameDataFolder (ONLV name, compared
-case-insensitively: `tctf_II` → `tctf_ii`), then the first `*.bsl` in file-name order that defines `func [type] main(...)`
+**Locating the start script.** The level's story scripts (bsl.md §1): the folder `IGMD/<level name>` under the
+GameDataFolder (ONLV name, compared case-insensitively: `tctf_II` → `tctf_ii`), unless an optional AE installer mod
+replaced it (then the installer's core packages), then the first `*.bsl` in file-name order that defines `func [type] main(...)`
 (headers may span lines, e.g. `func void` / `main(` / `void)` in compound). Found for all 14 levels in both data sets;
-the file differs only for level 12 (AE `spasm.bsl`, vanilla `roof_main.bsl`) and 14 (AE `main.bsl`, vanilla
-`neuro_main.bsl`). No folder or no `main` → nothing is hidden, and the viewer's level line says `no start script`.
+the installed file differs only for level 12 (the measured AE install's Mukade Spasm mod `spasm.bsl`, vanilla
+`roof_main.bsl`) and 14 (its Truth of the Uncle mod `main.bsl`, vanilla `neuro_main.bsl`); both resolve to vanilla's. No folder or no `main` → nothing is hidden, and the viewer's level line says `no start script`.
 
 **Rule.** `#` comments are removed; in `main`'s body only statements at brace depth 1 count (anything inside `if`/`else`
 or other blocks is ignored), split at newlines and `;`, up to the first top-level `sleep`. Each literal
