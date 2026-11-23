@@ -575,7 +575,10 @@ start outside every room.
   `ai2_dopath`.
 - **R-Move (5a):** between points the character walks (or runs, by the movement mode; by-alert-level = walk;
   creep = crouch walk; *_noaim = without weapon aim) straight at the target with the normal character controller,
-  sliding along walls. **Stuck rule:** no progress of 2 units in 120 ticks counts as a path-finding failure; after 4
+  sliding along walls. **R-CreepStill [L] (play-through 3):** creep also holds crouch while the character stands, passive
+  or on its job (the original adds the crouch key to a stopped AI in creep mode); `crouch` and `stop` are not modes the
+  original's AI moves by. Its one script use is level 10's `ai2_setmovementmode ShinShin creep` after her set film: she
+  waits in `SHINATsit_idle` (her crouch idle) until her cutscene; she used to stand. **Stuck rule:** no progress of 2 units in 120 ticks counts as a path-finding failure; after 4
   failures the point is skipped (the engine's own give-up count). A point whose flag is missing is skipped with a
   warning (level 1 flag 19).
 - **R-Move (5b-2, on Nav; `NavMover` under `PathFollower`):** every move between points (job paths, `ai2_dopath`,
