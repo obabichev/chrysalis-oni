@@ -16,7 +16,8 @@
 # FIGHTS_SETS="VANILLA" narrow the runs; FIGHTS_JOBS (default 4) runs that many at once; FIGHTS_OUT=DIR keeps every log.
 # FIGHTS_STAND=0 skips the second pass. FIGHTS_SAVE_EVERY=N captures and restores the world in place every N ticks
 # (--save-every; mid-level saves spec §8.6). FIGHTS_DIFFICULTY=easy|normal|hard plays every run at that difficulty
-# (--difficulty; default Normal; the expectations are Normal's). A run that Godot aborts (exit 134) is retried once, and says so. Works with macOS's bash 3.2.
+# (--difficulty; default Normal; the expectations are Normal's). A run that Godot aborts (exit 134) is retried once, and says so; a stand run that
+# exits badly fails (it has no stand line, which alone would read as the level ending first). Works with macOS's bash 3.2.
 set -euo pipefail
 GODOT="${GODOT:-$(command -v godot-mono || echo /Applications/Godot_mono.app/Contents/MacOS/Godot)}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -144,6 +145,16 @@ while read -r set n point stop; do
   log="$out/$set-$n-0-stand.log"
   line="$(grep -E '^fights stand ' "$log" 2>/dev/null | tail -1 || true)"
   field() { echo "$line" | sed -E "s/.* $1=([^ ]*).*/\1/"; }
+  code="$(cat "$out/$set-$n-0-stand.code" 2>/dev/null || echo missing)"
+  # A crashed stand run has no stand line either; it is a failure, not "the level ended first" (AE level 4, 2026-11-23:
+  # a Bus error read as an early end).
+  if [ "$code" != "0" ]; then
+    echo "stand: $lower $n stop $stop FAILED (exit $code)"
+    echo "[$set] level $n stand FAILED (exit $code)"
+    tail -20 "$log" 2>/dev/null | sed "s/^/[$set]   /"
+    status=1
+    continue
+  fi
   if [ -z "$line" ]; then
     echo "stand: $lower $n stop $stop did not stand (the level ended first)"
     [ -n "$(want "stand $lower $n")" ] && { echo "[$set] level $n FAILED: no stand"; status=1; }
