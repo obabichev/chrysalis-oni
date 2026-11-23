@@ -64,7 +64,12 @@ for set in AE VANILLA; do
   for dat in "$folder"/level*_Final.dat; do
     n="$(basename "$dat" | sed -E 's/^level([0-9]+)_Final\.dat$/\1/')"
     [ "$n" = "0" ] && continue
-    run "$set" "$folder" "" "level $n" --level="$n" --input="$walk" --settle=300 || status=1
+    # Level 14 starts her in a room with InitialActive mercury bow turrets that target her team (ids 1 and 4); with the
+    # scripts off nothing moves her out and they knock her down (play-through 3, since R-EmitFirst a turret's stream
+    # starts on its first Start): they are switched off, as the walk measures movement.
+    extra=()
+    [ "$n" = "14" ] && extra=("--exec=0:turret_deactivate 1" "--exec=0:turret_deactivate 4")
+    run "$set" "$folder" "" "level $n" --level="$n" ${extra[@]+"${extra[@]}"} --input="$walk" --settle=300 || status=1
   done
   LAST_LINE=""
   if run "$set" "$folder" "stairs: " "stairs level 1" --level=1 --spawn=-521,0,-570,0 --input=wait:20t,forward:3s --settle=60; then
