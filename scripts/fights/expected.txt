@@ -84,6 +84,7 @@ limit vanilla 19 wallrun 3
 limit ae 1 fall 5
 limit ae 1 needed-death 4
 limit ae 2 alarmnever 4
+limit ae 2 friendfire 4
 limit ae 2 needed-death 5
 limit ae 2 nopath 10
 limit ae 3 fall 4
