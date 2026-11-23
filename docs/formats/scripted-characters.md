@@ -575,7 +575,10 @@ start outside every room.
   `ai2_dopath`.
 - **R-Move (5a):** between points the character walks (or runs, by the movement mode; by-alert-level = walk;
   creep = crouch walk; *_noaim = without weapon aim) straight at the target with the normal character controller,
-  sliding along walls. **Stuck rule:** no progress of 2 units in 120 ticks counts as a path-finding failure; after 4
+  sliding along walls. **R-CreepStill [L] (play-through 3):** creep also holds crouch while the character stands, passive
+  or on its job (the original adds the crouch key to a stopped AI in creep mode); `crouch` and `stop` are not modes the
+  original's AI moves by. Its one script use is level 10's `ai2_setmovementmode ShinShin creep` after her set film: she
+  waits in `SHINATsit_idle` (her crouch idle) until her cutscene; she used to stand. **Stuck rule:** no progress of 2 units in 120 ticks counts as a path-finding failure; after 4
   failures the point is skipped (the engine's own give-up count). A point whose flag is missing is skipped with a
   warning (level 1 flag 19).
 - **R-Move (5b-2, on Nav; `NavMover` under `PathFollower`):** every move between points (job paths, `ai2_dopath`,
@@ -642,7 +645,12 @@ start outside every room.
 - **R-Animate:** `chr_animate c anim [frames] [interp]` plays the TRAM by exact name on any character (player
   included), overriding the brain: with frames > 0 it repeats until `frames` ticks pass, then Stand; without, once.
   An unknown animation name is a script error (task continues, command ignored). `_block` waits first while a
-  previous lock of more than 1 tick runs.
+  previous lock of more than 1 tick runs. **R-AnimateCut [L] (play-through 3):** without `interp` (or with 0) the new
+  animation starts at once, with no blend; a positive `interp` blends over that many ticks. We used to blend 8 ticks (or
+  the outgoing animation's end interpolation): at level 10's outro, where each `chr_envanim … norotation` +
+  `chr_animate` pair (Blown01, Grab, OutroHand: RealWorld animations, no heights) moves Konoko to its OBAN's start up to
+  26 units away, she morphed from her standing idle into the wall pose over those ticks ("the jump onto the wall looks
+  crooked").
 - **R-WaitAnim:** `chr_wait_animtype` compares the character's current animation type and all active overlay types
   with the names (case-insensitive, underscores ignored, plus the alias `Reload_Rifle` → ReloadPhaseRifle and the
   other reload names); re-checked every tick; not found / no valid names → returns.

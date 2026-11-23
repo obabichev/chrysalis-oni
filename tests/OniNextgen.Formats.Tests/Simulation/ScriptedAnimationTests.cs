@@ -61,6 +61,24 @@ public class ScriptedAnimationTests
         Assert.Equal(T.Stand, konoko.Controller.Animation.Type);
     }
 
+    /// <summary>
+    /// R-AnimateCut [L]: without its interpolation argument (or with 0) <c>chr_animate</c> cuts to the new animation;
+    /// only a positive one blends. Level 10's outro starts each of Konoko's wall animations (Blown01, Grab, OutroHand) by
+    /// moving her to its OBAN's start, metres away and often from another pose: the 8-tick blend we used made her body
+    /// morph onto the wall (play-through 3: "the jump onto the wall looks crooked").
+    /// </summary>
+    [Fact]
+    public void Chr_animate_cuts_without_an_interpolation_and_blends_with_one()
+    {
+        var (world, _) = World("chr_animate 0 KONOKOturn_left");
+        var c = world.Player!.Controller;
+        Assert.Equal(("TRAMKONOKOturn_left", 0), (c.Animation.Name, c.BlendLength));
+        world.Scripts.Execute("chr_animate 0 KONOKOidle2 0 0");
+        Assert.Equal(("TRAMKONOKOidle2", 0), (c.Animation.Name, c.BlendLength));
+        world.Scripts.Execute("chr_animate 0 KONOKOturn_left 30 6");
+        Assert.Equal(("TRAMKONOKOturn_left", 6), (c.Animation.Name, c.BlendLength));
+    }
+
     [Fact]
     public void An_unknown_animation_is_a_script_error_and_the_task_goes_on()
     {

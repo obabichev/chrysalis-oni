@@ -196,7 +196,8 @@ public class ParticleRealDataTests
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
     public void W4_psm_stream_every_15_ticks()
     {
-        // Firing: w4_psm_p01a every 0.25 s = 15 ticks at 300 u/s = 5 u/tick; the visual spirals every 0.05 s = 3 ticks.
+        // Firing: w4_psm_p01a at once (R-EmitFirst), then every 0.25 s = 15 ticks at 300 u/s = 5 u/tick; the visual
+        // spirals every 0.05 s = 3 ticks.
         foreach (var set in Sets())
         {
             var d = new CombatDriver(null, null, set.Library());
@@ -211,7 +212,7 @@ public class ParticleRealDataTests
                 foreach (var p in Of(d, "w4_psm_p01")) spirals.Add(p);
             });
 
-            Assert.Equal(new[] { 15, 30, 45, 60 }, stream.Values);
+            Assert.Equal(new[] { 1, 16, 31, 46 }, stream.Values);
             Assert.All(stream.Keys, p => Assert.Same(slot, p.Link));
             Assert.Equal(20, spirals.Count);
         }
@@ -262,7 +263,7 @@ public class ParticleRealDataTests
                     if (!beam.Contains(p)) beam.Add(p);
             });
 
-            Assert.Equal(17, beam.Count);   // floor(42 / 2.4): the Lifetime list stops it on tick 43
+            Assert.Equal(18, beam.Count);   // one at once (R-EmitFirst), then floor(41 / 2.4): the Lifetime list stops it on tick 43
             Assert.All(beam, p => Assert.Equal(700f / 60, p.Velocity.Length(), 3));
             Assert.Null(beam[0].Link);
             Assert.All(beam.Skip(1).Zip(beam), pair => Assert.Same(pair.Second, pair.First.Link));

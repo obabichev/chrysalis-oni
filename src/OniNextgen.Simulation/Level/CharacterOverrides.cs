@@ -46,8 +46,8 @@ public sealed partial class CharacterOverride
 /// §7.3, §7.4, §9.4; cutscenes.md §1.2; R-Animate, R-WaitAnim, R-Focus; spec §7.6, §7.18):
 /// <list type="bullet">
 /// <item><c>chr_animate c anim [frames] [interp]</c> plays the TRAM by name: its class's, another class's or a lone one
-/// of the level (R-Animate, the controller's <see cref="CharacterController.PlayScripted"/>); an unknown name is a
-/// script error and the task goes on.
+/// of the level (R-Animate, the controller's <see cref="CharacterController.PlayScripted"/>), cutting to it unless a
+/// positive <c>interp</c> asks for a blend (R-AnimateCut [L]); an unknown name is a script error and the task goes on.
 /// <c>chr_animate_block</c> first waits while a lock of more than one tick runs.</item>
 /// <item><c>chr_wait_animtype</c>, <c>chr_wait_animation</c>, <c>chr_wait_animstate</c>, <c>chr_wait_health</c> are
 /// level checks re-made every tick (they stall); they also find the dead; a missing character, or no valid name, ends
@@ -329,7 +329,8 @@ public sealed partial class CharacterOverrides : ILevelSystem
             return CommandResult.Done();
         }
         if (block && AnimationBusy(ch)) return CommandResult.Stall;
-        int frames = call.Has(2) ? call.Int(2) : 0, interp = call.Has(3) ? call.Int(3) : -1;
+        // R-AnimateCut [L]: no interpolation argument (or 0) is a cut; only a positive count blends.
+        int frames = call.Has(2) ? call.Int(2) : 0, interp = call.Has(3) ? Math.Max(0, call.Int(3)) : 0;
         if (!Animate(ch, call.Str(1), frames, interp)) call.Error($"no animation '{call.Str(1)}' for {ch.Fighter.Setup.Name}");
         return CommandResult.Done();
     }

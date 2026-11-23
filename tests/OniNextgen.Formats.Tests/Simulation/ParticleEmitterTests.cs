@@ -30,9 +30,52 @@ public class ParticleEmitterTests
         var p = world.Spawn("shell");
 
         world.Run(60);
-        Assert.Equal(25, Count(world, "dot"));
+        Assert.Equal(25, Count(world, "dot"));   // the first at once, then 24 at 2.4 ticks over the other 59
         Assert.Equal(25, p.Emitters[0].Count);
-        Assert.Equal(0f, p.Emitters[0].Accumulator, 3);
+        Assert.Equal(59 - 24 * 2.4f, p.Emitters[0].Accumulator, 3);
+    }
+
+    /// <summary>
+    /// R-EmitFirst: a Continuous emitter switched on emits at once, then counts its interval. Level 10's sprinklers
+    /// (env_arc1_e00, 5.25 s) are started for 2 s by the script: counted from zero, they would never fire.
+    /// </summary>
+    [Fact]
+    public void A_continuous_emitter_emits_at_once_when_activated_then_after_its_interval()
+    {
+        var shell = New("shell").On(E.Start, A.EmitActivate, I(0)).On(E.Stop, A.EmitDeactivate, I(0))
+            .Emit(Emitter("dot", EmitterRate.Continuous, parameters: (0, F(5.25f)))).Build();
+        var world = World(shell, Dot());
+        var p = world.Spawn("shell");
+        world.Run(30);
+        Assert.Equal(0, Count(world, "dot"));   // off until activated
+
+        world.Particles.Send(p, E.Start);
+        world.Run(1);
+        Assert.Equal(1, Count(world, "dot"));
+        world.Run(314);
+        Assert.Equal(1, Count(world, "dot"));
+        world.Run(1);   // 315 ticks after the first
+        Assert.Equal(2, Count(world, "dot"));
+
+        world.Particles.Send(p, E.Stop);
+        world.Particles.Send(p, E.Start);   // on again: at once
+        world.Run(1);
+        Assert.Equal(3, Count(world, "dot"));
+    }
+
+    [Fact]
+    public void An_initially_on_continuous_emitter_emits_on_its_first_tick()
+    {
+        var shell = New("shell").Emit(Emitter("dot", EmitterRate.Continuous, flags: EmitterFlags.InitiallyOn,
+            parameters: (0, F(2f)))).Build();
+        var world = World(shell, Dot());
+        world.Spawn("shell");
+        world.Run(1);
+        Assert.Equal(1, Count(world, "dot"));
+        world.Run(119);
+        Assert.Equal(1, Count(world, "dot"));
+        world.Run(1);
+        Assert.Equal(2, Count(world, "dot"));
     }
 
     [Fact]
