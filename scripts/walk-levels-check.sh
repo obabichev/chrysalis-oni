@@ -10,8 +10,10 @@
 # (one per gap) and the levels line ("levels level N SET start=K: end=yes|no … next=M").
 # Pass: every run ends and loads the next level as scripts/levels/expected.txt says for levels-check (walking may take
 # a different way, but the level must still end), every start checked is ok (for a last run only the next level's: its own
-# is the harness's made-up continue), no script error, no exception; the findings in scripts/walk-levels/known.txt (a run
-# that does not end walking, a blocked camera at a start) pass as known. Gaps do not
+# is the harness's made-up continue), no script error, no exception, and every "stuck" gap (she stands against geometry
+# on her route: level 13's invisible wall after the intro, play-through 4) is listed; the findings in
+# scripts/walk-levels/known.txt (a run that does not end walking, a blocked camera at a start, a stuck gap) pass as known.
+# Other gaps do not
 # fail the check (they are the findings: docs/formats/level-completion.md §5.4 lists them); WALK_LEVELS_MAX_GAPS=N fails a
 # run with more than N gaps. WALK_LEVELS_LEVELS="3 8", WALK_LEVELS_STARTS="first last" (default first), WALK_LEVELS_EXTRA
 # (default "1:1": level 1 from save point 1, the warehouse after the training; "" for none),
@@ -152,6 +154,21 @@ while read -r set n start; do
   fi
   if [ "$bad_starts" = "0" ] && grep -qE "^$lower $n $start camera( |$)" "$known"; then
     echo "[$set] level $n $start: camera now clear at its starts, update scripts/walk-levels/known.txt"
+  fi
+  # Stuck gaps: each must be a known finding (scripts/walk-levels/known.txt "SET LEVEL START stuck TARGET").
+  for target in $(grep -E '^walk gap .* kind=stuck ' "$log" | sed -E 's/.* target=([^ ]+).*/\1/' | sort -u); do
+    if grep -qE "^$lower $n $start stuck $target( |$)" "$known"; then
+      echo "[$set] level $n $start: stuck at $target (known, scripts/walk-levels/known.txt)"
+    else
+      echo "[$set] level $n $start FAILED: a new stuck gap at $target (geometry stops her on the route: see its walk gap line)"
+      status=1
+    fi
+  done
+  if [ "${WALK_LEVELS_START_ONLY:-0}" != "1" ]; then
+    for target in $(grep -E "^$lower $n $start stuck " "$known" | awk '{print $5}'); do
+      grep -qE "^walk gap .* kind=stuck target=$target " "$log" ||
+        echo "[$set] level $n $start: no longer stuck at $target, update scripts/walk-levels/known.txt"
+    done
   fi
   gaps="$(echo "$walk" | sed -E 's/.* gaps=([0-9]+) .*/\1/')"
   gaps_total=$((gaps_total + gaps))
