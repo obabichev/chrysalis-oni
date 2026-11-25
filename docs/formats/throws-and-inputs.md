@@ -246,9 +246,13 @@ dropped too; and an attack waiting at the end of an attack that has a soft pause
 Ours drops attack presses during R-Pause and the non-link press waiting into one; during a stagger or a block hold a
 press counts in its last 9 ticks like any busy time (holding block is a 1-tick hold renewed each tick).
 The chain's last attack stays the combo's "previous step" for **10 ticks after** its animation ends, so a combo press
-just after the end (once any pause is over) still continues the chain. This is the player's rule
-(`MeleeBuffer.Original`); our melee AI keeps the generous buffer it was built around (`MeleeBuffer.Ai`: a press waits
-for the end of the busy animation however early it came).
+just after the end (once any pause is over) still continues the chain. Our melee AI keeps the generous buffer it was
+built around (`MeleeBuffer.Ai`: a press waits for the end of the busy animation however early it came).
+The player's rule is a setting (`[play] original_melee_buffer`, Settings > Gameplay "Original melee timing"):
+`MeleeBuffer.Original` as above, or the remaster's default `MeleeBuffer.Modern` (the user's 2026-11-25 wish: "the next
+hits should be read after the previous one ends, or right at its very end"): the same window and late combo, but a press
+in the last 9 ticks of a pause counts too and is served when the pause ends, and a non-link press waiting at an attack's
+end is kept through its pause rather than refused.
 
 **R-ComboWindow.** A combo press counts if it arrives late in the current combo animation (R-PressWindow) or up to 10
 ticks after its end. (The AI's: from 8 ticks before the animation started to its last frame.) Every combo animation is
@@ -263,8 +267,9 @@ blends over 8 and after Kick2's 1-tick soft pause.
 
 **R-Pause.** When an attack ends **without** a linked follow-up, the character is in its to state but locked for
 `hard + soft` ticks. During the hard pause nothing is accepted (no blocking). During the soft pause no new attack or
-movement starts, but passive blocking works (`combat.md`). An attack press during the pause is dropped
-(R-PressWindow; the AI's waits and is served when the pause ends). The stand animation plays meanwhile. Effect: a missed third press after P,P costs 12 ticks of
+movement starts, but passive blocking works (`combat.md`). An attack press during the pause is dropped in the
+original; the remaster's keeps one from the pause's last 9 ticks, and the AI's waits, both served when it ends
+(R-PressWindow). The stand animation plays meanwhile. Effect: a missed third press after P,P costs 12 ticks of
 recovery, and Rising Fury costs 18 [D values].
 
 **Missed input.** If no press arrives in time, the chain ends: the end interpolation blends to the idle, any pause

@@ -57,10 +57,12 @@ public class PressWindowTests
         Assert.Equal(8, FirstChainingTick(MeleeBuffer.Original));
     }
 
-    [Fact]
-    public void An_early_press_is_dropped_and_nothing_happens_after_the_attack()
+    [Theory]
+    [InlineData(MeleeBuffer.Original)]
+    [InlineData(MeleeBuffer.Modern)]
+    public void An_early_press_is_dropped_and_nothing_happens_after_the_attack(MeleeBuffer mode)
     {
-        var (_, k, played) = Solo(MeleeBuffer.Original, t => t is 1 or 3 ? P() : CombatIntent.None, 60);
+        var (_, k, played) = Solo(mode, t => t is 1 or 3 ? P() : CombatIntent.None, 60);
         Assert.Equal(new[] { "KONCOMcomb_p" }, Combos(played));
         Assert.Single(played.Select((n, i) => (n, i)), x => x.n == "KONCOMcomb_p" && (x.i == 0 || played[x.i - 1] != "KONCOMcomb_p"));
         Assert.Null(k.Attacks.Pending);
@@ -95,11 +97,13 @@ public class PressWindowTests
         Assert.Equal(new[] { "KONCOMcomb_p" }, Combos(tooLate));
     }
 
-    [Fact]
-    public void Human_paced_chains_work_PPP_PPK_KKK_and_KK_forward_K()
+    [Theory]
+    [InlineData(MeleeBuffer.Original)]
+    [InlineData(MeleeBuffer.Modern)]
+    public void Human_paced_chains_work_PPP_PPK_KKK_and_KK_forward_K(MeleeBuffer mode)
     {
         // Presses a few ticks before each step ends (about 6 per second), as a player taps.
-        static List<string> Chain(Func<int, CombatIntent> script) => Combos(Solo(MeleeBuffer.Original, script, 200).Played);
+        List<string> Chain(Func<int, CombatIntent> script) => Combos(Solo(mode, script, 200).Played);
         Assert.Equal(new[] { "KONCOMcomb_p", "KONCOMcomb_p_p", "KONCOMcomb_p_p_p" }, Chain(t => t is 1 or 12 or 33 ? P() : CombatIntent.None));
         Assert.Equal(new[] { "KONCOMcomb_p", "KONCOMcomb_p_p", "KONCOMcomb_p_p_k" }, Chain(t => t is 1 or 12 ? P() : t == 33 ? K() : CombatIntent.None));
         Assert.Equal(new[] { "KONCOMcomb_k", "KONCOMcomb_k_k", "KONCOMcomb_k_k_k" }, Chain(t => t is 1 or 26 or 58 ? K() : CombatIntent.None));
@@ -107,10 +111,12 @@ public class PressWindowTests
             Chain(t => t is 1 or 26 ? K() : t == 66 ? K(North) : CombatIntent.None));
     }
 
-    [Fact]
-    public void Mashing_every_four_ticks_still_chains_PPP()
+    [Theory]
+    [InlineData(MeleeBuffer.Original)]
+    [InlineData(MeleeBuffer.Modern)]
+    public void Mashing_every_four_ticks_still_chains_PPP(MeleeBuffer mode)
     {
-        var (_, _, played) = Solo(MeleeBuffer.Original, t => t % 4 == 1 && t < 60 ? P() : CombatIntent.None, 200);
+        var (_, _, played) = Solo(mode, t => t % 4 == 1 && t < 60 ? P() : CombatIntent.None, 200);
         Assert.Equal(new[] { "KONCOMcomb_p", "KONCOMcomb_p_p", "KONCOMcomb_p_p_p" }, Combos(played));
     }
 
@@ -138,5 +144,28 @@ public class PressWindowTests
     {
         var (_, k, _) = Solo(MeleeBuffer.Original, t => t == 1 ? P() : CombatIntent.None, 20);
         Assert.Equal(T.Punch, k.Attacks.LastAttack);   // ended after tick 16: still the chain for 10 ticks
+    }
+
+    [Fact]
+    public void Modern_serves_a_press_from_the_last_ticks_of_the_pause_when_it_ends_and_drops_an_earlier_one()
+    {
+        // After P,P (it ends after tick 37) the soft pause holds ticks 38..49. A punch on tick 45 is still within the late
+        // combo's 10 ticks: the third step on tick 50. One on tick 49 is a new jab then; one on tick 39 nothing.
+        var (_, _, late) = Solo(MeleeBuffer.Modern, t => t is 1 or 10 or 45 ? P() : CombatIntent.None, 120);
+        int pp = StartOf(late, "KONCOMcomb_p_p");
+        Assert.Equal(pp + 21 + 12, StartOf(late, "KONCOMcomb_p_p_p"));
+        var (_, _, jab) = Solo(MeleeBuffer.Modern, t => t is 1 or 10 or 49 ? P() : CombatIntent.None, 90);
+        Assert.Equal(pp + 21 + 12, jab.IndexOf("KONCOMcomb_p", pp) + 1);
+        var (_, _, early) = Solo(MeleeBuffer.Modern, t => t is 1 or 10 or 39 ? P() : CombatIntent.None, 90);
+        Assert.Equal(-1, early.IndexOf("KONCOMcomb_p", pp));
+    }
+
+    [Fact]
+    public void Modern_keeps_a_press_made_late_in_an_attack_through_its_pause()
+    {
+        // Forward + kick late in comb_p_p (not a link): its 12-tick pause first, then the kick.
+        var (_, _, played) = Solo(MeleeBuffer.Modern, t => t is 1 or 10 ? P() : t == 33 ? K(North) : CombatIntent.None, 90);
+        int pp = StartOf(played, "KONCOMcomb_p_p");
+        Assert.Equal(pp + 21 + 12, played.FindIndex(pp, n => n.Contains("kick", StringComparison.OrdinalIgnoreCase) || n.Contains("_k")) + 1);
     }
 }

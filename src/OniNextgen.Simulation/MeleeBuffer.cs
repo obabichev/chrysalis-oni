@@ -18,4 +18,11 @@ public enum MeleeBuffer
     /// <see cref="AttackControl.ComboLateTicks"/> ticks after the attack ended.
     /// </summary>
     Original,
+
+    /// <summary>
+    /// The remaster's player (default; the user's 2026-11-25 wish): the same window late in a busy animation and the same
+    /// late combo, but a press in the last <c>InputBufferTicks + 1</c> ticks of a pause also counts (served when it ends),
+    /// and a press waiting at the end of an attack is kept through its pause instead of being refused.
+    /// </summary>
+    Modern,
 }

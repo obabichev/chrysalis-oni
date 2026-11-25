@@ -113,6 +113,12 @@ public sealed record LevelWorldOptions
     /// </summary>
     public bool AutoReload { get; init; }
 
+    /// <summary>
+    /// R-PressWindow: the player's melee presses follow the original (<see cref="MeleeBuffer.Original"/>: an attack press
+    /// during a pause is dropped); false (default): <see cref="MeleeBuffer.Modern"/>.
+    /// </summary>
+    public bool OriginalMeleeBuffer { get; init; }
+
     /// <summary>Where the player starts instead of her placement (feet in Oni units, facing in radians; <c>--spawn</c>).</summary>
     public (Vector3 Position, float Facing)? PlayerStart { get; init; }
 
@@ -172,6 +178,7 @@ public sealed partial class LevelWorld
         Data = data;
         Options = options;
         _autoReload = options.AutoReload;
+        _originalMeleeBuffer = options.OriginalMeleeBuffer;
         Combat = new CombatWorld(collision, options.Combat, data.Particles ?? data.Armory.Particles);
         Log = new ScriptLog { Tracing = options.Trace };
         if (data.DifficultyColumns.TryGetValue(options.Difficulty, out var factors)) Difficulty = factors;
@@ -249,8 +256,23 @@ public sealed partial class LevelWorld
 
     private ReloadRule PlayerReloadRule => _autoReload ? ReloadRule.Original : ReloadRule.Manual;
 
-    /// <summary>R-PressWindow: the player's melee presses count late in a busy animation, as in the original [L].</summary>
-    private MeleeBuffer PlayerMeleeBuffer => MeleeBuffer.Original;
+    /// <summary>
+    /// R-PressWindow now: starts as <see cref="LevelWorldOptions.OriginalMeleeBuffer"/>; the Gameplay tab changes it over
+    /// Play, and the player's <see cref="Fighter.MeleeBuffer"/> follows at once (and on a respawn).
+    /// </summary>
+    public bool OriginalMeleeBuffer
+    {
+        get => _originalMeleeBuffer;
+        set
+        {
+            _originalMeleeBuffer = value;
+            if (Player is { } player) player.MeleeBuffer = PlayerMeleeBuffer;
+        }
+    }
+
+    private bool _originalMeleeBuffer;
+
+    private MeleeBuffer PlayerMeleeBuffer => _originalMeleeBuffer ? MeleeBuffer.Original : MeleeBuffer.Modern;
 
     /// <summary>
     /// The factors of <see cref="LevelWorldOptions.Difficulty"/> (R-Difficulty): the column of <see cref="LevelData.DifficultyColumns"/>,

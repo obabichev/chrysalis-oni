@@ -95,8 +95,8 @@ public sealed partial class SettingsScreen : MenuScreen
             Difficulty.Hard => "difficulty.hard",
             _ => "settings.gameplay.no_slot",
         };
-        // Rows 1 and 2 hold two items each (demo D1): the difficulty beside Open log folder (which names the folder in the
-        // notice line), automatic reload beside Unlock all levels.
+        // Rows 1 to 3 hold two items each (demo D1): the difficulty beside Open log folder (which names the folder in the
+        // notice line), automatic reload beside Unlock all levels, the awareness marks beside the original melee timing.
         const float halfRow = (RowWidth - 16) / 2;
         Place(2, new Choice("difficulty", "settings.gameplay.difficulty", 1, new[] { difficultyKey }, 0), new Rect2(RowX, RowTop + RowStep, halfRow, RowHeight))
             .SetEnabled("difficulty", false);
@@ -111,7 +111,10 @@ public sealed partial class SettingsScreen : MenuScreen
             .Changed += v => Save(() => s.AutoReload = v);
         Place(2, new Toggle("unlock_all", "settings.gameplay.unlock_all", 2, s.UnlockAllLevels, column: 1),
             new Rect2(RowX + halfRow + 16, RowTop + 2 * RowStep, halfRow, RowHeight)).Changed += v => Save(() => s.UnlockAllLevels = v);
-        Switch(2, "awareness", "settings.gameplay.awareness", 3, s.AwarenessIndicator, v => s.AwarenessIndicator = v);
+        Place(2, new Toggle("awareness", "settings.gameplay.awareness", 3, s.AwarenessIndicator), new Rect2(RowX, RowTop + 3 * RowStep, halfRow, RowHeight))
+            .Changed += v => Save(() => s.AwarenessIndicator = v);
+        Place(2, new Toggle("original_melee", "settings.gameplay.original_melee", 3, s.OriginalMeleeBuffer, column: 1),
+            new Rect2(RowX + halfRow + 16, RowTop + 3 * RowStep, halfRow, RowHeight)).Changed += v => Save(() => s.OriginalMeleeBuffer = v);
         Switch(2, "target_marker", "settings.gameplay.target_marker", 4, s.TargetMarker, v => s.TargetMarker = v);
         Switch(2, "hud_mirror", "settings.gameplay.hud_mirror", 5, s.HudMirror, v => s.HudMirror = v);
         Switch(2, "developer_tools", "settings.gameplay.developer_tools", 6, s.DeveloperTools, v => s.DeveloperTools = v);
