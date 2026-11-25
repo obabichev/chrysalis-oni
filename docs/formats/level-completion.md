@@ -428,8 +428,13 @@ level 11 too since R-EndRecheck (§5.7).
   not make (16 of its 17 gaps, every search exhaustive). (c) Volumes above head height or under a walkway (level 1's
   `volume_02` at 79–100 over the floor, level 11's `trigger_volume_02` below the catwalk), reached by the story another way.
 - **Stuck (17).** The navigation's cells pass where the collision has a wall, a step or glass (level 19's courtyard and
-  the CMU wall near −940,45,380; level 13's `thewall`, a scripted barrier; level 4's payphone bank, whose volume is on top of
+  the CMU wall near −940,45,380; level 4's payphone bank, whose volume is on top of
   it; level 8's ledges by the stacked doors 8 and 9, below). A player steers round these; they matter for AIs on those routes.
+  **Correction (play-through 4):** level 13's first stuck gap (`trigger_volume_07`, at x 938 right after the intro) was not
+  harmless: an invisible one-sided wall (quad 3704) stood across the room and the level was locked for a player too. It is a
+  one-way gate she passes from behind (collision.md §4.4, R-OneWayWall); since then she walks through. Its other stuck gap,
+  `thewall`, is the harness's: it kills the passive `IntroMuro` at once (`murodeath` drops walls 999 and 1010), then
+  `trigger_volume_07` runs `murofog`, which raises 999 again with no Muro left to drop it; a player meets `murofog` first.
 - **Fell (AE 12 only)** and **unreachable (level 11's volume 02)**: a roof edge, and a volume below her.
 
 **Level 11 did not end walking, in both sets** (before R-EndRecheck, §5.7): the harness reached the roof's south part by a

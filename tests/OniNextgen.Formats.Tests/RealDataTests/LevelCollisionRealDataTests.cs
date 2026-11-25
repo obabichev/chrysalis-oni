@@ -154,6 +154,56 @@ public class LevelCollisionRealDataTests(ITestOutputHelper output)
         return best;
     }
 
+    /// <summary>
+    /// Level 13 (play-through 4): after the intro hides the bedroom wall (groups 200, 201, 227, 999), Konoko walks west from
+    /// her start to Muro. Two invisible, ungrouped, one-sided quads span the room there (3704 at x 934.3 where the wall was,
+    /// 3679 at x 847.6 by Muro's wall 1010), both facing west, away from her; no script switches them. They are one-way gates
+    /// (R-OneWayWall): she meets them from behind and passes, and cannot go back. Only the one-way faces may cross her way.
+    /// </summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Level_13_way_to_Muro_is_barred_only_by_one_way_walls_met_from_behind()
+    {
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var level = LevelLoader.Load(data, 13);
+            int crossings = 0;
+            foreach (float z in new[] { 140f, 150f, 160f, 170f })
+            foreach (float y in new[] { 100f, 120f })
+            {
+                var from = OniSpace.ToEngine(new Vector3(1000, y, z));
+                var to = OniSpace.ToEngine(new Vector3(840, y, z));
+                var blockers = Crossing(level.Collision.Faces, from, to).ToList();
+                Assert.True(blockers.Count == 0, $"{set}: two-sided walls across the way at y {y} z {z}: {string.Join(", ", blockers)}");
+                foreach (var front in Crossing(level.Collision.OneWayFaces, from, to))
+                {
+                    crossings++;
+                    Assert.True(Vector3.Dot(front, to - from) > 0, $"{set}: a one-way wall faces her at y {y} z {z}");
+                }
+            }
+            Assert.Equal(2 * 8, crossings);   // 3704 and 3679 on each of the eight lines
+        }
+    }
+
+    /// <summary>
+    /// The Oni-front normals of the triangles the segment crosses. Engine triangles are wound reversed
+    /// (<see cref="OniSpace.ReverseWinding"/>), so the front is −(b − a) × (c − a).
+    /// </summary>
+    private static IEnumerable<Vector3> Crossing(Vector3[] faces, Vector3 from, Vector3 to)
+    {
+        for (int i = 0; i + 2 < faces.Length; i += 3)
+        {
+            var (a, b, c) = (faces[i], faces[i + 1], faces[i + 2]);
+            var n = Vector3.Cross(b - a, c - a);
+            float da = Vector3.Dot(n, from - a), db = Vector3.Dot(n, to - a);
+            if (da * db > 0 || da == db) continue;
+            var p = from + (to - from) * (da / (da - db));
+            if (Vector3.Dot(Vector3.Cross(b - a, p - a), n) < 0 || Vector3.Dot(Vector3.Cross(c - b, p - b), n) < 0
+                || Vector3.Dot(Vector3.Cross(a - c, p - c), n) < 0) continue;
+            yield return -n;
+        }
+    }
+
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
     public void Sight_collision_builds_for_every_level()
     {

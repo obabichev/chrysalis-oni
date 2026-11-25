@@ -19,6 +19,13 @@ public sealed record LevelCollision(Vector3[] Faces, int QuadCount, int HiddenAt
     /// </summary>
     public IReadOnlyDictionary<PieceKey, PieceFaces> Pieces { get; init; } = new Dictionary<PieceKey, PieceFaces>();
 
+    /// <summary>
+    /// R-OneWayWall: the static invisible one-sided walls (<see cref="LevelCollisionBuilder.IsOneWay"/>), left out of
+    /// <see cref="Faces"/> (but counted in <see cref="QuadCount"/>). They stop a character coming at their front only;
+    /// from behind she passes (collision.md §4.4).
+    /// </summary>
+    public Vector3[] OneWayFaces { get; init; } = Array.Empty<Vector3>();
+
     public int TriangleCount => Faces.Length / 3;
 }
 
@@ -69,6 +76,15 @@ public static class LevelCollisionBuilder
         | GunkFlags.StairsDown | GunkFlags.NoCollision | GunkFlags.NoCharacterCollision;
 
     public static bool Collides(GunkFlags flags) => (flags & NoCharacterCollision) == 0;
+
+    /// <summary>
+    /// R-OneWayWall (collision.md §4.4): an invisible, one-sided wall (Invisible and Vertical, not TwoSided) is a one-way
+    /// gate: it stops characters that come at its front and lets them through from behind, as the original's one-sided
+    /// quads do (level 13's dream lab: two such walls across the room, facing away from the player start, are the way to
+    /// Muro). Drawn walls and floors stay two-sided (a modern safety: no falling through a shell seen from behind).
+    /// </summary>
+    public static bool IsOneWay(GunkFlags flags) =>
+        (flags & (GunkFlags.Invisible | GunkFlags.Vertical | GunkFlags.TwoSided)) == (GunkFlags.Invisible | GunkFlags.Vertical);
 
     /// <summary>
     /// R-ShotGeometry: shots pass quads with one of these flags: not drawn (Invisible: character blockers, ramps),
@@ -162,6 +178,7 @@ public static class LevelCollisionBuilder
     public static LevelCollision Build(EnvironmentData env, IReadOnlySet<int>? hiddenAtStart = null, LevelPieces? pieces = null)
     {
         var main = new FaceList();
+        var oneWay = new FaceList();
         var byPiece = new Dictionary<PieceKey, FaceList>();
         int quads = 0, hidden = 0;
         for (int index = 0; index < env.Quads.Length; index++)
@@ -182,9 +199,9 @@ public static class LevelCollisionBuilder
             }
             if (hiddenQuad) continue;
             quads++;
-            main.Add(env, quad, null);
+            (IsOneWay(quad.Flags) ? oneWay : main).Add(env, quad, null);
         }
-        return new LevelCollision(main.Faces.ToArray(), quads, hidden) { Pieces = Finish(byPiece) };
+        return new LevelCollision(main.Faces.ToArray(), quads, hidden) { Pieces = Finish(byPiece), OneWayFaces = oneWay.Faces.ToArray() };
     }
 
     private static bool Valid(EnvironmentData env, GunkQuad quad)
