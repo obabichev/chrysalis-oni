@@ -59,6 +59,7 @@ public sealed partial class LevelWorld
         {
             player.Spared = HasNoControl;   // as Start does
             player.ReloadRule = PlayerReloadRule;   // a setting: today's, not the save's
+            player.MeleeBuffer = PlayerMeleeBuffer;
         }
         Pieces.MarkAllChanged();
     }

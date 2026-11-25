@@ -14,7 +14,7 @@ GODOT="${GODOT:-$(command -v godot-mono || echo /Applications/Godot_mono.app/Con
 : "${ONI_DATA_AE:?set ONI_DATA_AE}"
 : "${ONI_DATA_VANILLA:?set ONI_DATA_VANILLA}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
-cycle="forward:40t,punch:1t,wait:8t,punch:1t,wait:20t,punch:1t,wait:40t,crouch+kick:1t,wait:50t,kick:1t,wait:10t,kick:1t,wait:60t,forward+punch:1t,wait:60t"
+cycle="forward:40t,punch:1t,wait:8t,punch:1t,wait:20t,punch:1t,wait:40t,crouch+kick:1t,wait:50t,kick:1t,wait:22t,kick:1t,wait:48t,forward+punch:1t,wait:60t"
 duel="${DUEL_INPUT:-wait:1s,$cycle,$cycle,$cycle,$cycle}"
 # level:class pairs; every class is placed in that level in both data sets.
 pairs="${DUEL_PAIRS:-1:striker_easy_1 3:comguy_1 8:tanker_easy_1 11:ninja_easy_1 13:red_med_1 19:elite_med_1}"

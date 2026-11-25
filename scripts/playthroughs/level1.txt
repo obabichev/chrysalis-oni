@@ -94,7 +94,7 @@ input kick:3t,wait:40t
 wait stalled chr_wait_animtype within 1200          # two punches
 input punch:3t,wait:10t,punch:3t,wait:40t
 wait stalled chr_wait_animtype within 1200          # punch, punch, kick
-input punch:3t,wait:10t,punch:3t,wait:10t,kick:3t,wait:60t
+input punch:3t,wait:8t,punch:3t,wait:16t,kick:3t,wait:60t   # each press in the last 9 frames of the step before (R-PressWindow)
 wait alive dum_hit_flash within 1500
 hold dum_hit_flash job for 1700                     # playtest 5: locked in from its spawn on, whatever she does, the lesson through
 goto volume tv_train_hit_flash

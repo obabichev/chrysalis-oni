@@ -249,6 +249,9 @@ public sealed partial class LevelWorld
 
     private ReloadRule PlayerReloadRule => _autoReload ? ReloadRule.Original : ReloadRule.Manual;
 
+    /// <summary>R-PressWindow: the player's melee presses count late in a busy animation, as in the original [L].</summary>
+    private MeleeBuffer PlayerMeleeBuffer => MeleeBuffer.Original;
+
     /// <summary>
     /// The factors of <see cref="LevelWorldOptions.Difficulty"/> (R-Difficulty): the column of <see cref="LevelData.DifficultyColumns"/>,
     /// or Normal's with one warning when the data lacks it. Every reader of a difficulty factor reads it here.
@@ -721,6 +724,7 @@ public sealed partial class LevelWorld
         var player = Combat.Spawn(setup, position, facing, PlayerBrain, (int)placement.Team,
             DifficultyRules.ScaleHealth(setup.Stats.Health + placement.AdditionalHealth, Difficulty.PlayerHealth), SpawnSearch);
         player.ReloadRule = PlayerReloadRule;   // R-ManualReload
+        player.MeleeBuffer = PlayerMeleeBuffer;   // R-PressWindow
         Data.Armory.Equip(player, placement, player: true);
         Register(player, placement.Name, placement.Scripts);
         Characters.AdoptPlayer(player, placement);

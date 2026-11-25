@@ -43,7 +43,8 @@ internal static partial class StateManifest
             "DoorState._blockingFrames", "DoorState.Door", "DoorState.Piece", "DoorState.BoundsMin", "DoorState.BoundsMax", "DoorState.Normal", "PieceSwitch._pieces");
         Ignore("wiring the constructors make", "LevelWorld._eventHandlers", "LevelWorld.Commands", "CombatWorld.Level", "Fighter.World", "AttackControl._fighter",
             "ScriptCharacters._world", "Doors._world", "AiNoiseChannel._world", "PieceSwitch._target", "ScriptEngine.Commands", "ScriptEngine.Variables", "ScriptEngine.Log", "ScriptEngine._functions");
-        Ignore("a setting: the host's today, not the save's", "LevelWorld._autoReload", "PlayerBrain.MoveFreelyInFight");
+        Ignore("a setting: the host's today, not the save's", "LevelWorld._autoReload", "PlayerBrain.MoveFreelyInFight",
+            "Fighter.MeleeBuffer");
         Ignore("wiring: the film brain is made with it off, the player's with it on", "PlayerBrain.DiagonalRun");
         Ignore("true in any world that exists between ticks", "LevelWorld._started", "ScriptEngine._stepping");
         Ignore("empty between ticks: Think fills and clears it, Act clears it", "CombatWorld._thinking", "CombatWorld._intents");
