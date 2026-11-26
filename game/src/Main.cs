@@ -804,7 +804,7 @@ public partial class Main : Node3D
             // Modal screens are shown and dismissed by the player; unattended runs dismiss them (unless --keep-modals).
             AutoDismissModals = _args.Batch && !_args.KeepModals || kind == PlayModeKind.Movie,
             Combat = new CombatSettings { DisableFade = !_args.WeaponFade }, FlipLift = _args.FlipLift,
-            AutoReload = _settings.AutoReload,
+            AutoReload = _settings.AutoReload, OriginalMeleeBuffer = _settings.OriginalMeleeBuffer,
             // R-Difficulty (milestone 6): the session's (a slot's), else --difficulty, else Normal.
             Difficulty = _session?.Difficulty ?? _args.Difficulty ?? Difficulty.Normal,
             // R-Class: a story game's costumes are its slot's (drawn at New Game); a developer run's the fixed seed, or --costume-seed.
@@ -1894,10 +1894,14 @@ public partial class Main : Node3D
         _play.DrawDistance = stored.DrawDistance;
     }
 
-    /// <summary>The AutoReload switch applies at once to the level being played (the final review, Minor 4).</summary>
+    /// <summary>The AutoReload and original melee timing switches apply at once to the level being played (the final review, Minor 4).</summary>
     private void ApplyGameplay()
     {
-        if (_play.Level is { } world) world.AutoReload = _settings.AutoReload;
+        if (_play.Level is { } world)
+        {
+            world.AutoReload = _settings.AutoReload;
+            world.OriginalMeleeBuffer = _settings.OriginalMeleeBuffer;
+        }
         UpdateMainMenu();
     }
 

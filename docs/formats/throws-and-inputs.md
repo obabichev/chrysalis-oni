@@ -236,10 +236,29 @@ the class, the press becomes the basic type of the button and direction (§3). T
 The unused types (PK, KP, PKP, …) are left out on purpose. Every class lacks them, so they would always fall back to
 the basic type anyway.
 
-**R-ComboWindow.** A combo press counts if it arrives while the current combo animation plays, from its first frame
-to its last, or within R-Buffer's 8 ticks before that. Every combo animation is fully atomic, so the next step always
-starts **exactly at the end** of the current one. Whether the earlier attack hit does not matter (nothing in the data
-ties combos to hits). A press after the end starts a new chain from the basic type, after any pause.
+**R-PressWindow** [L]. A punch or kick press made while the character is busy (an atomic animation, a hold) is kept
+only if she will be free again within `InputBufferTicks + 1` = 9 ticks: the original looks the press up as usual, queues
+it as the one next animation, and takes the queue back at once while the current frame plus the buffer plus one is
+still before the animation's end. So only presses on the last 9 frames of an attack (frames 7–15 of the 16-frame jab)
+count; an earlier press is dropped, and the latest press in the window replaces an earlier one (one next move at most).
+During a soft pause, a hit stun or a block stun the original refuses every attack animation, so an attack press then is
+dropped too; and an attack waiting at the end of an attack that has a soft pause towards it (any non-link) is refused.
+Ours drops attack presses during R-Pause and the non-link press waiting into one; during a stagger or a block hold a
+press counts in its last 9 ticks like any busy time (holding block is a 1-tick hold renewed each tick).
+The chain's last attack stays the combo's "previous step" for **10 ticks after** its animation ends, so a combo press
+just after the end (once any pause is over) still continues the chain. Our melee AI keeps the generous buffer it was
+built around (`MeleeBuffer.Ai`: a press waits for the end of the busy animation however early it came).
+The player's rule is a setting (`[play] original_melee_buffer`, Settings > Gameplay "Original melee timing"):
+`MeleeBuffer.Original` as above, or the remaster's default `MeleeBuffer.Modern` (the user's 2026-11-25 wish: "the next
+hits should be read after the previous one ends, or right at its very end"): the same window and late combo, but a press
+in the last 9 ticks of a pause counts too and is served when the pause ends, and a non-link press waiting at an attack's
+end is kept through its pause rather than refused.
+
+**R-ComboWindow.** A combo press counts if it arrives late in the current combo animation (R-PressWindow) or up to 10
+ticks after its end. (The AI's: from 8 ticks before the animation started to its last frame.) Every combo animation is
+fully atomic, so a step pressed during it starts **exactly at the end** of the current one. Whether the earlier attack
+hit does not matter (nothing in the data ties combos to hits). A press later than that starts a new chain from the
+basic type, after any pause.
 
 **R-ComboLink.** When the next step is a direct link of the current animation: no pause, no end interpolation, and a
 blend of **2 frames** (the end poses are within 9–24° of the linked starts, see above). Otherwise the current
@@ -248,8 +267,9 @@ blends over 8 and after Kick2's 1-tick soft pause.
 
 **R-Pause.** When an attack ends **without** a linked follow-up, the character is in its to state but locked for
 `hard + soft` ticks. During the hard pause nothing is accepted (no blocking). During the soft pause no new attack or
-movement starts, but passive blocking works (`combat.md`). Presses during the pause are buffered (R-Buffer) and
-served when it ends. The stand animation plays meanwhile. Effect: a missed third press after P,P costs 12 ticks of
+movement starts, but passive blocking works (`combat.md`). An attack press during the pause is dropped in the
+original; the remaster's keeps one from the pause's last 9 ticks, and the AI's waits, both served when it ends
+(R-PressWindow). The stand animation plays meanwhile. Effect: a missed third press after P,P costs 12 ticks of
 recovery, and Rising Fury costs 18 [D values].
 
 **Missed input.** If no press arrives in time, the chain ends: the end interpolation blends to the idle, any pause
@@ -422,7 +442,7 @@ cannot confirm from the data that the original did anything like it.
 
 ## 8. Rules introduced here
 
-R-AttackInput, R-DirFirst, R-AttackHole, R-CrouchTiming, R-FirstLevel, R-ComboGrammar, R-ComboWindow, R-ComboLink,
+R-AttackInput, R-DirFirst, R-AttackHole, R-CrouchTiming, R-FirstLevel, R-ComboGrammar, R-ComboWindow, R-PressWindow, R-ComboLink,
 R-Pause, R-Throw (with R-ThrowSide, R-ThrowCone, R-ThrowSpace), R-ThrowPlace, R-FlipPhysics. The numbers in them
 that the data does not give (8-tick buffer, 4-tick crouch tolerance, ±45° cone, ±90° side split, 2-frame link blend,
 the slide-in) are named constants for the feel sign-off.

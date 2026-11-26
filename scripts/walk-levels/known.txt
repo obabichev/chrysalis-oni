@@ -1,5 +1,37 @@
 # Known findings of scripts/walk-levels-check.sh (docs/formats/level-completion.md §5.5), one per line: "set level start what".
 # "stall": the run is expected to end (levels-check ends it) but does not when she walks. "camera": a start's camera probe is
-# blocked (the next level's start for a run that ends). A known finding passes; one that goes away is reported.
+# blocked (the next level's start for a run that ends). "stuck TARGET": a stuck gap at that target. A known finding passes;
+# one that goes away is reported.
 ae 14 first camera         # a pipe (NLC_METTUBE_PAN) between the orbit point and the camera at the start
 ae 13 first camera         # the same start, as level 13's win enters level 14
+# "stuck": a stuck gap, by its target (measured 2026-11-26; docs/formats/level-completion.md §5.5 says what they are).
+ae 1 first stuck volume_trigger_volume_02
+vanilla 1 first stuck volume_trigger_volume_02
+ae 1 1 stuck volume_trigger_volume_02
+vanilla 1 1 stuck volume_trigger_volume_02
+ae 4 first stuck volume_trigger_volume_26
+vanilla 4 first stuck volume_trigger_volume_26
+ae 6 first stuck console_10
+vanilla 6 first stuck console_10
+ae 8 first stuck console_1
+vanilla 8 first stuck console_1
+ae 8 first stuck console_2
+vanilla 8 first stuck console_2
+ae 12 first stuck volume_trigger_volume_29_copy
+vanilla 12 first stuck volume_trigger_volume_29_copy
+ae 13 first stuck volume_thewall                 # the harness kills passive IntroMuro before murofog raises wall 999 again
+vanilla 13 first stuck volume_thewall
+ae 14 first stuck console_3
+vanilla 14 first stuck console_3
+ae 19 first stuck console_1
+vanilla 19 first stuck console_1
+ae 19 first stuck volume_trigger_volume_04
+vanilla 19 first stuck volume_trigger_volume_04
+ae 19 first stuck volume_trigger_volume_04_copy
+vanilla 19 first stuck volume_trigger_volume_04_copy
+ae 19 first stuck volume_trigger_volume_04_copy2
+vanilla 19 first stuck volume_trigger_volume_04_copy2
+ae 19 first stuck volume_trigger_volume_13
+vanilla 19 first stuck volume_trigger_volume_13
+ae 19 first stuck volume_trigger_volume_32
+vanilla 19 first stuck volume_trigger_volume_32

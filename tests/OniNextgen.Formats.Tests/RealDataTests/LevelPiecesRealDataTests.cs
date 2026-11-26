@@ -96,7 +96,9 @@ public class LevelPiecesRealDataTests
 
             var unsplit = LevelCollisionBuilder.Build(env.Data);
             int characterPieces = level.Collision.Pieces.Where(p => p.Key.Kind != PieceKind.Door).Sum(p => p.Value.TriangleCount);
-            Assert.Equal(unsplit.TriangleCount, level.Collision.TriangleCount + characterPieces);
+            // The one-way walls (R-OneWayWall) are static quads only: a piece's invisible walls stay in the piece.
+            Assert.Equal(unsplit.TriangleCount + unsplit.OneWayFaces.Length / 3,
+                level.Collision.TriangleCount + level.Collision.OneWayFaces.Length / 3 + characterPieces);
             var unsplitShots = LevelCollisionBuilder.BuildShots(env.Data, level.TextureNames);
             int shotPieces = level.ShotCollision.Pieces.Where(p => p.Key.Kind != PieceKind.Door).Sum(p => p.Value.TriangleCount);
             Assert.Equal(unsplitShots.TriangleCount, level.ShotCollision.TriangleCount + shotPieces);

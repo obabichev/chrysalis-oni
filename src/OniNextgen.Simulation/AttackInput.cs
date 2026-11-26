@@ -114,9 +114,29 @@ public sealed partial class AttackControl
     private CombatSettings Settings => _fighter.World.Settings;
     private int Tick => _fighter.World.Tick;
 
-    /// <summary>The chain's attack still plays, or its pause lasts (up to and including the tick it ends).</summary>
+    /// <summary>
+    /// R-ComboWindow, the original player [L]: a combo press still counts this many ticks after the chain's attack ended
+    /// (<see cref="MeleeBuffer.Original"/> and later modes; the AI keeps the chain only while the attack or its pause lasts).
+    /// </summary>
+    public const int ComboLateTicks = 10;
+
+    /// <summary>
+    /// The chain's attack still plays, or its pause lasts (up to and including the tick it ends), or (not for the AI)
+    /// it ended at most <see cref="ComboLateTicks"/> ago.
+    /// </summary>
     private bool InChain => _attack is not null
-                            && ((ReferenceEquals(C.Animation, _attack) && C.Transitions == _attackTransitions) || Tick <= _pauseUntil);
+                            && (Playing || Tick <= _pauseUntil || (Mode != MeleeBuffer.Ai && Tick <= AttackEnd + ComboLateTicks));
+
+    /// <summary>The chain's attack is the animation playing.</summary>
+    private bool Playing => ReferenceEquals(C.Animation, _attack) && C.Transitions == _attackTransitions;
+
+    /// <summary>The tick the chain's attack ends on (it plays one frame a tick from <see cref="_attackStart"/>).</summary>
+    private int AttackEnd => _attackStart + _attack!.FrameCount;
+
+    private MeleeBuffer Mode => _fighter.MeleeBuffer;
+
+    /// <summary>R-PressWindow: a press made while she is busy counts when she is free again within this many ticks.</summary>
+    private int PressWindow => C.Settings.InputBufferTicks + 1;
 
     /// <summary>Forgets the chain and any buffered press (the fighter was hit, thrown or died).</summary>
     public void Break()
@@ -196,8 +216,24 @@ public sealed partial class AttackControl
         // R-StanceInput: a direction counts relative to where she is turning to face (the combat stance's camera
         // heading, an AI's target), so a press does not depend on how far her turn has got.
         float facing = _face is { } face ? MathF.Atan2(face.X, face.Y) : C.Facing;
-        Pending = new AttackPress(Kick: kick && !punch, MoveDirections.Of(move.Direction, facing), move.Crouch, Tick);
+        var press = new AttackPress(Kick: kick && !punch, MoveDirections.Of(move.Direction, facing), move.Crouch, Tick);
+        if (!InPressWindow()) return;   // R-PressWindow: too early, dropped (a press already waiting stays)
+        Pending = press;
         _waited = 0;
+    }
+
+    /// <summary>
+    /// R-PressWindow: whether a press made now is kept. The AI keeps every press. The player's counts only when she is
+    /// free again within <see cref="PressWindow"/> ticks: the rest of an atomic animation, or a hold (block, stagger);
+    /// <see cref="MeleeBuffer.Original"/> drops every attack press during a pause, as the original's soft pause refused
+    /// attacks [L].
+    /// </summary>
+    private bool InPressWindow()
+    {
+        if (Mode == MeleeBuffer.Ai) return true;
+        if (Mode == MeleeBuffer.Original && Paused) return false;
+        int busy = Math.Max(C.HoldTicks, C.CanInterrupt ? 0 : C.Animation.FrameCount - C.Frame);
+        return busy <= PressWindow;
     }
 
     /// <summary>
@@ -211,6 +247,7 @@ public sealed partial class AttackControl
         if (Pending is { } p && Next(p) is { } next && IsLink(next)) return;   // served below without a pause
         int pause = _attack.HardPause + _attack.SoftPause;
         if (pause <= 0) return;
+        if (Mode == MeleeBuffer.Original) Pending = null;   // R-PressWindow: the soft pause refuses an attack that is not a link [L]
         _pauseUntil = Tick + pause;
         C.Hold(pause);
     }
@@ -298,12 +335,18 @@ public sealed partial class AttackControl
         return type;
     }
 
-    /// <summary>R-ComboWindow: pressed from 8 ticks before the chain's attack started until its last frame.</summary>
-    private bool InWindow(AttackPress p) =>
-        p.Tick >= _attackStart - C.Settings.InputBufferTicks && p.Tick <= _attackStart + _attack!.FrameCount - 1;
+    /// <summary>
+    /// R-ComboWindow: the AI's press counts from 8 ticks before the chain's attack started until its last frame; the
+    /// player's from <see cref="PressWindow"/> ticks before its end (R-PressWindow drops earlier ones) until
+    /// <see cref="ComboLateTicks"/> after it.
+    /// </summary>
+    private bool InWindow(AttackPress p) => Mode == MeleeBuffer.Ai
+        ? p.Tick >= _attackStart - C.Settings.InputBufferTicks && p.Tick <= AttackEnd - 1
+        : p.Tick >= AttackEnd - PressWindow && p.Tick <= AttackEnd + ComboLateTicks;
 
+    /// <summary>R-ComboLink: a direct link of the chain's attack, served at its end (a late combo step blends as usual).</summary>
     private bool IsLink(AnimationType type) =>
-        LastAttack is not null && C.Moves.Candidates(C.State, type, C.Varient).Any(c => _attack!.DirectLinks.Contains(c.Animation.ShortName));
+        LastAttack is not null && (Mode == MeleeBuffer.Ai || Tick <= AttackEnd) && C.Moves.Candidates(C.State, type, C.Varient).Any(c => _attack!.DirectLinks.Contains(c.Animation.ShortName));
 
     private static bool UsesDirFirst(AnimationState state) =>
         CharacterController.Group(state) is CharacterController.StateGroup.RunStart or CharacterController.StateGroup.BackStart

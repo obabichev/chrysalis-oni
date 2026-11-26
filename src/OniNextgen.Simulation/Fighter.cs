@@ -303,6 +303,13 @@ public sealed partial class Fighter
     /// </summary>
     public ReloadRule ReloadRule { get; set; } = ReloadRule.Ai;
 
+    /// <summary>
+    /// R-PressWindow: how long a punch or kick press made while she is busy is kept. Every fighter starts with
+    /// <see cref="Simulation.MeleeBuffer.Ai"/>; the level's player gets <see cref="Simulation.MeleeBuffer.Modern"/>, or
+    /// <see cref="Simulation.MeleeBuffer.Original"/> with the OriginalMeleeBuffer setting (<see cref="LevelWorldOptions.OriginalMeleeBuffer"/>).
+    /// </summary>
+    public MeleeBuffer MeleeBuffer { get; set; } = MeleeBuffer.Ai;
+
     /// <summary>What her weapon did on the last tick (shots, a dry pull).</summary>
     public WeaponTick LastFire { get; private set; }
 

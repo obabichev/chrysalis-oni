@@ -12,7 +12,8 @@ namespace OniNextgen.Game;
 /// (e.g. <c>windows-1252</c>; empty = detect); the HUD (docs/formats/hud.md): the dials' size (R-HudScale, 0.3–1.5 ×
 /// the height / 480), the dials' sides swapped (R-HudSides), the enemies' awareness
 /// marks (5b-1) and the classic bitmap font (R-OniFont); play: the original's automatic reload on a press on an empty
-/// magazine (R-ManualReload), and unlock all levels in Load (demo D1).
+/// magazine (R-ManualReload), the original's melee press timing (<c>[play] original_melee_buffer</c>, R-PressWindow), and
+/// unlock all levels in Load (demo D1).
 /// Milestone 6: the menus' language (<c>[text] language</c>: <c>en</c>, <c>ru</c>, or empty to follow the OS); whether the
 /// intro video has been seen (<c>[play] intro_seen</c>: it plays once); the subtitles' size (<c>[text] subtitle_size</c>,
 /// 0.75–1.5); the video settings (<c>[video]</c>: <c>mode</c> windowed / borderless / fullscreen, <c>width</c> and
@@ -58,6 +59,13 @@ public sealed class Settings
     /// through the last round only clicks). Remaster (false, default): the player reloads with R only.
     /// </summary>
     public bool AutoReload { get; set; }
+
+    /// <summary>
+    /// R-PressWindow. Original: a punch or kick press during an attack's pause is dropped, as is a non-linked press
+    /// waiting into one. Remaster (false, default): a press in the pause's last ticks is served when it ends. Both count
+    /// presses only late in a busy animation.
+    /// </summary>
+    public bool OriginalMeleeBuffer { get; set; }
 
     /// <summary>
     /// The Developer tools switch (<c>[dev] developer_tools</c>; on by default for now, the user's decision: testers keep
@@ -176,6 +184,7 @@ public sealed class Settings
             settings.AwarenessIndicator = config.GetValue("hud", "awareness_indicator", true).AsBool();
             settings.ClassicBitmapFont = config.GetValue("text", "classic_bitmap_font", false).AsBool();
             settings.AutoReload = config.GetValue("play", "auto_reload", false).AsBool();
+            settings.OriginalMeleeBuffer = config.GetValue("play", "original_melee_buffer", false).AsBool();
             var encoding = config.GetValue("text", "text_encoding", "").AsString();
             settings.TextEncoding = encoding.Length > 0 ? encoding : null;
             var language = config.GetValue("text", "language", "").AsString().Trim().ToLowerInvariant();
@@ -225,6 +234,7 @@ public sealed class Settings
         config.SetValue("hud", "mirror", _savedMirror ?? HudMirror);
         config.SetValue("hud", "awareness_indicator", AwarenessIndicator);
         config.SetValue("play", "auto_reload", AutoReload);
+        config.SetValue("play", "original_melee_buffer", OriginalMeleeBuffer);
         config.SetValue("text", "language", Language);
         config.SetValue("play", "intro_seen", IntroSeen);
         config.SetValue("dev", "developer_tools", DeveloperTools);
