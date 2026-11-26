@@ -231,7 +231,10 @@ and *Play*) and switches to the Characters mode:
     `target_marker` (true/false), `awareness_indicator` (true/false, default true), `scale`
     (the dials' size, 0.3–1.5, default 0.6) and
     `mirror` (true: health on the left, the weapon on the right), and `[play]` `auto_reload` (true: as in Oni, a click
-    on an empty magazine reloads when she carries a spare; default false: only R reloads). Milestone 6 adds (all set
+    on an empty magazine reloads when she carries a spare; default false: only R reloads) and `original_melee_buffer`
+    (true: as in Oni, a punch or kick pressed during an attack's recovery pause is dropped; default false: one pressed
+    in the pause's last 9 ticks is served when it ends; either way a press counts only in the last 9 frames of the
+    move before). Milestone 6 adds (all set
     from Settings): `[text]` `language` (empty = the system's, `en`, `ru`) and `subtitle_size` (0.75–1.5), `[play]`
     `intro_seen`, `[video]` `mode` (`windowed`, `borderless`, `fullscreen`), `width`/`height` (0 = the project's
     1600 × 900), `vsync`, `max_fps` (0 = no limit) and `fov` (50–100, default 70), and `[controls]`
