@@ -23,7 +23,7 @@ Counts: AE level 1 (32,089 quads) and the sum over all 14 levels (450,921 quads)
 | 0x40 | Triangle | 6,779 | 123,886 | Geometry only. |
 | 0x80 | Transparent | 410 | 7,072 | Rendering only. |
 | 0x100 | (DrawFlash) | 0 | 0 | Unused. |
-| 0x200 | TwoSided | 1,230 | 9,798 | Rendering (no culling); collision blockers are usually two-sided. |
+| 0x200 | TwoSided | 1,230 | 9,798 | Rendering (no culling). Invisible blockers are almost all one-sided (§4.4). |
 | 0x400 | (Trigger) | 0 | 0 | Unused. |
 | 0x800 | NoCollision | 1,166 | 13,741 | Nothing collides (characters, objects, particles). Doors' baked slabs, cables, `BLACKNESS` backdrops, danger zones. |
 | 0x1000 | (FlashState) | 0 | 0 | Unused. |
@@ -158,7 +158,8 @@ quads are drawn but do not collide. By the mask, AE level 1: 23,084 of 32,089 qu
 31,956); at level start 1 of them (level 19: 5) is hidden.
 
 - Triangulate exactly as for rendering (Triangle flag → corners 0,1,2; quad → (0,1,2), (0,2,3)), same `OniSpace`.
-- Enable back-face collision: blockers are two-sided boxes and one-sided shells must not be passable from behind.
+- Enable back-face collision (one-sided shells must not be passable from behind), except for the invisible one-sided
+  walls, which are one-way gates (§4.4).
 - Stairs need nothing special: the ramp is the floor. Floor max angle 60° (the data's own Horizontal/Vertical split);
   step-up of about 4 units (0.4 m) covers the level 19-style collidable treads and kerbs.
 - Doors: the baked door slabs and frame fillers are NoCollision, and door openings carry only Ghost quads, so with
@@ -242,6 +243,28 @@ pieces (shots: 50,893 + 3,356), level 2 34,865 + 660 in 29 pieces (shots: 34,581
 in the sight set and none of its glass panes (level 1's 18 `GLASS_TARGET_BREAK` panes). In Godot the mesh is a third
 two-sided concave body on its own physics layer (`LevelBuilder.SightLayer` = 8), queried only by
 `GodotCollisionWorld.CastSight`; its piece shapes switch with the character and shot shapes.
+
+### 4.4 One-way walls (play-through 4, R-OneWayWall)
+
+Most invisible blockers are **one-sided** in the data (AE level 1: all 1,067 colliding `Invisible` quads lack
+`TwoSided`; the blocker boxes are closed boxes facing out). Level 13 (`dream_lab`) shows that the original lets a
+character through such a quad from behind: after the intro hides the bedroom wall (groups 200, 201, 227, 999), the way
+west to Muro is spanned wall to wall by quad 3704 (`Invisible | NoObjectCollision | Vertical`, `NONE`, x = 934.3,
+z 103.7–211.7, y 90.9–163.9) and further on by quad 3679 (same flags, x = 847.6, beside Muro's wall group 1010). Neither
+is in a script group (no `env_show` can drop them), both face west, away from the player start, and the story goes
+through them: past 3704 the volume `trigger_volume_07` runs `murofog` (walls 201 behind her and 999 ahead go up; the fight
+with Muro), `murodeath` drops 999 and 1010, past 3679 the volume `thewall` runs `bring_the_wall` (1010 comes back behind
+her). They are one-way gates that keep her from walking back (**inferred** from the data; same in vanilla). With
+two-sided collision she stood at x 938 after the intro and the level was locked (play-through 4).
+
+**Rule.** A static quad that collides (§4) and is `Invisible` and `Vertical` but not `TwoSided` goes to
+`LevelCollision.OneWayFaces` instead of `Faces` (still counted in `QuadCount`): in Godot a second concave shape of the
+level body with `BackfaceCollision = false`, so a character coming at its front is stopped and one coming from behind
+passes. **Original vs modern:** the original's character collision is presumably one-sided for every quad; we keep
+drawn walls, floors and ramps two-sided (no falling or walking through a shell seen from behind, which no route needs)
+and invisible floors two-sided too. Pieces (doors, script groups, glass) stay two-sided: level 1's force fields and
+partition are invisible one-sided group quads that must hold either way while shown. Recommendation: keep this split.
+Test: `LevelCollisionRealDataTests.Level_13_way_to_Muro_is_barred_only_by_one_way_walls_met_from_behind`.
 
 ## 5. Character physics constants (ONCC)
 

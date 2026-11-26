@@ -286,9 +286,15 @@ public static class LevelBuilder
 
     /// <summary>
     /// One static body with one concave shape of all colliding triangles. Back faces collide: blocker boxes are two-sided
-    /// and one-sided shells must not be passable from behind (docs/formats/collision.md §4).
+    /// and one-sided shells must not be passable from behind (docs/formats/collision.md §4). The invisible one-sided walls
+    /// (R-OneWayWall, collision.md §4.4) are a second shape whose back faces do not collide: she passes them from behind.
     /// </summary>
-    public static StaticBody3D CollisionBody(LevelCollision collision) => TriangleBody("Collision", LevelLayer, collision.Faces);
+    public static StaticBody3D CollisionBody(LevelCollision collision)
+    {
+        var body = TriangleBody("Collision", LevelLayer, collision.Faces);
+        AddShape(body, "OneWay", collision.OneWayFaces, backfaces: false);
+        return body;
+    }
 
     /// <summary>
     /// A static body on <paramref name="layer"/> with one two-sided concave shape of <paramref name="triangles"/> (engine
@@ -302,15 +308,15 @@ public static class LevelBuilder
     }
 
     /// <summary>
-    /// Adds a two-sided concave shape of <paramref name="triangles"/> (engine space, three corners each) to the body; a
+    /// Adds a concave shape of <paramref name="triangles"/> (engine space, three corners each; two-sided unless <paramref name="backfaces"/> is false) to the body; a
     /// ray's face index counts this shape's triangles. Null (nothing added) for fewer than one triangle.
     /// </summary>
-    private static CollisionShape3D? AddShape(StaticBody3D body, string name, System.Numerics.Vector3[] triangles)
+    private static CollisionShape3D? AddShape(StaticBody3D body, string name, System.Numerics.Vector3[] triangles, bool backfaces = true)
     {
         if (triangles.Length < 3) return null;
         var faces = new Vector3[triangles.Length];
         for (int i = 0; i < faces.Length; i++) faces[i] = new Vector3(triangles[i].X, triangles[i].Y, triangles[i].Z);
-        var shape = new ConcavePolygonShape3D { BackfaceCollision = true };
+        var shape = new ConcavePolygonShape3D { BackfaceCollision = backfaces };
         shape.SetFaces(faces);
         var node = new CollisionShape3D { Shape = shape, Name = GodotNames.Of(name) };
         body.AddChild(node);
@@ -320,12 +326,13 @@ public static class LevelBuilder
     /// <summary>The collision triangles' edges as green lines (unshaded; invisible blockers show as outlines).</summary>
     public static MeshInstance3D CollisionView(LevelCollision collision)
     {
-        var lines = new Vector3[collision.Faces.Length * 2];
-        for (int t = 0; t < collision.Faces.Length; t += 3)
+        var all = collision.OneWayFaces.Length == 0 ? collision.Faces : System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Concat(collision.Faces, collision.OneWayFaces));
+        var lines = new Vector3[all.Length * 2];
+        for (int t = 0; t < all.Length; t += 3)
         for (int e = 0; e < 3; e++)
         {
-            var a = collision.Faces[t + e];
-            var b = collision.Faces[t + (e + 1) % 3];
+            var a = all[t + e];
+            var b = all[t + (e + 1) % 3];
             lines[(t + e) * 2] = new Vector3(a.X, a.Y, a.Z);
             lines[(t + e) * 2 + 1] = new Vector3(b.X, b.Y, b.Z);
         }
