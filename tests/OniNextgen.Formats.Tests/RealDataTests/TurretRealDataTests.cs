@@ -2,11 +2,12 @@ using System.Numerics;
 using OniNextgen.Formats.Container;
 using OniNextgen.Formats.Tests.Support;
 using OniNextgen.Simulation;
+using Xunit.Abstractions;
 
 namespace OniNextgen.Formats.Tests.RealDataTests;
 
 /// <summary>Level 2's turrets on the real data, both sets (level-objects.md §7.2).</summary>
-public class TurretRealDataTests
+public class TurretRealDataTests(ITestOutputHelper output)
 {
     /// <summary>Level 2 on a flat floor just under its turrets at the laser rooms (Y 68 and 74), so her pelvis is in their arc.</summary>
     private const float Floor = 48;
@@ -90,6 +91,7 @@ public class TurretRealDataTests
             for (int i = 0; i < 30; i++) world.Step();
             Assert.Equal(0, turret.ShotsFired);
 
+            int byOne = world.Turrets.All.Where(t => t.Id == 1).Sum(t => t.ShotsFired);
             world.RunEvents(new[] { new Formats.Templates.ObjectEvent(Formats.Templates.ObjectEventType.ActivateTurret, null, 1) }, her, "test");
             Assert.True(turret.Active);
             for (int i = 0; i < 30; i++) world.Step();
@@ -97,6 +99,61 @@ public class TurretRealDataTests
             for (int i = 0; i < turret.Class!.Timeout; i++) world.Step();
             Assert.False(turret.Active);
             Assert.Equal(0, turret.ShotsFired);
+        }
+    }
+
+    /// <summary>
+    /// Play-through 5, level 14: "right after the cutscene, in the room with lasers, the guns start shooting me at once,
+    /// before I move". Her start (k4_A) is in sight of the InitialActive mercury bow turrets 1 and 4, which aim at her team
+    /// (RogueKonoko); the intro keeps her there for some 1100 ticks, then moves her through the security room and ends
+    /// with her at the room's door, in front of turret 1. The room's lasers (TRIG 1, 4) set those turrets off
+    /// (ActivateTurret), so they are meant to be off until she breaks a beam: R-TurretCutscene (a cutscene's turrets see
+    /// nobody) and R-TurretTimeout (an InitialActive turret's timeout runs from the level's start) leave them off.
+    /// </summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Level_14s_start_room_turrets_hold_through_the_intro_and_stay_off_until_a_laser_sets_them_off()
+    {
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            using var level = LevelDataLoader.Load(data, 14, Armory.Load(data));
+            // The ledge she crouches on in the intro (138.97) and the floor of the rooms below it (72).
+            var floor = new BoxCollisionWorld()
+                .Add(new Vector3(-40, 130, -458), new Vector3(15, 138.97287f, -440))
+                .Add(new Vector3(-3000, 60, -3000), new Vector3(3000, 72, 3000));
+            var world = new LevelWorld(level, floor, floor, new LevelWorldOptions { AutoDismissModals = true });
+            world.Start();
+            var her = world.Player!;
+            int Hits() => world.Combat.Shots.Count(s => s.Victim == her);
+            int during = 0, after = 0;
+            for (int i = 0; i < 4000 && (world.Tick < 100 || world.Cutscene.InCutscene); i++)
+            {
+                world.Step();
+                during += Hits();
+            }
+            Assert.False(world.Cutscene.InCutscene);
+            int end = world.Tick;
+            var start = world.Turrets.All.Where(t => t.Id is 1 or 4).ToList();
+            output.WriteLine($"{set}: the intro ends at tick {end}, she is at {her.Position}; {during} hits on her during it; " +
+                             $"turrets 1, 4 on: {start.Count(t => t.Active)} of {start.Count}");
+            Assert.Equal(0, during);
+            Assert.All(start, t => Assert.False(t.Active, $"{set}: turret {t.Id} at {t.Transform.Translation} is on when she gets control"));
+
+            int fired = world.Turrets.All.Sum(t => t.ShotsFired);
+            for (int i = 0; i < 600; i++)
+            {
+                world.Step();
+                after += Hits();
+            }
+            Assert.Equal(0, after);
+            Assert.Equal(fired, world.Turrets.All.Sum(t => t.ShotsFired));
+
+            // A broken laser of the room (TRIG 1's event) sets turret 1 off, and it fires at her where the intro left her.
+            int byOne = world.Turrets.All.Where(t => t.Id == 1).Sum(t => t.ShotsFired);
+            world.RunEvents(new[] { new Formats.Templates.ObjectEvent(Formats.Templates.ObjectEventType.ActivateTurret, null, 1) }, her, "test");
+            her.Invincible = true;
+            for (int i = 0; i < 300 && world.Turrets.All.Where(t => t.Id == 1).Sum(t => t.ShotsFired) == byOne; i++) world.Step();
+            Assert.True(world.Turrets.All.Where(t => t.Id == 1).Sum(t => t.ShotsFired) > byOne, $"{set}: turret 1 did not fire once set off");
         }
     }
 }

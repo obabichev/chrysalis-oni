@@ -122,7 +122,7 @@ The moving panels are not OBJC data: they are entries of the level's object arra
 | 0x0C | uint32 | Flags: 0x200 in use, 0x400 no collision, 0x800 no gravity, 0x1000 face collision |
 | 0x10 | int32 | Door-frame quad (`DoorGunkId`): AKEV index of the door's `_DOOR_FRAME` quad, 0 for the second panel |
 | 0x14 | int32 | Door id; second panel of a double door = id + 4096 (`object_door_4097`) |
-| 0x18 | uint32 | Physics: 0 none (doors), 3 animated (scenery) |
+| 0x18 | uint32 | Physics: 0 none (doors; also L14's scanner, ids 51–59, and L4's bridges, 991–992), 3 animated (scenery). Every in-use slot but a door panel (script id 65535) is scenery `obj_create` makes (play-through 5: we made physics-3 slots only, so level 14's scanner never moved) |
 | 0x1C | int32 | Script id (65535 for door panels) |
 | 0x20 / 0x2C / 0x3C | float[3], quat, float | Position, rotation, scale |
 | 0x40 | float[12] | Transform (4×3, row-major; includes the +90° X turn from Z-up modelling space) |
@@ -471,8 +471,17 @@ leaked source is not available and the game's licence forbids disassembling it. 
   StartleMissAngle × distance, at most StartleMissDistance, unless NoWildShots; every shot within BestAimingAngle. No
   ammo, no recoil (the class has neither). The shots have no owner: they hit everyone, friends of the mask too.
 - **R-TurretTimeout.** Timeout ticks without a target switch it off, until set off again. The count starts when it is
-  activated or first loses a target: an InitialActive turret waits on until it has seen someone, so the 120-tick floor
-  turrets of level 2's brain room are not off before she comes.
+  activated, InitialActive counting as an activation at the level's start, and again whenever it loses a target, so an
+  InitialActive turret that sees nobody is off after its timeout (play-through 5; until then ours waited on until it
+  had seen someone). Every InitialActive turret of the data is also set off by lasers (ActivateTurret): level 2's ids 3
+  and 20 (the brain room, whose script also runs `turret_deactivate 20` before each of its phases), level 14's ids 1
+  and 4 (TRIG 1 and 4 in the rooms they guard); so the lasers, not the start, are what makes them shoot.
+- **R-TurretCutscene (inferred).** While a cutscene runs a turret sees nobody: it lets go of its target and its timeout
+  runs. The original's `begin_cutscene` makes every AI passive and removes the dangerous projectiles [L]; its turret
+  code is not in our copy of the source. Level 14 needs it: its intro (some 2650 ticks) keeps Konoko at her start, in
+  sight of turret 1, for its first 1100 ticks and ends with her at the door it guards (play-through 5: "the guns start
+  shooting me immediately at level start"; they also knocked her down in the cutscene, with her body held by the
+  intro's environment animations).
 - **R-TurretNoise.** Each shot: an AI gunshot noise of AISoundRadius at the barrel, with no cause (hearers learn the place).
 - **R-TurretHum.** `turret_active` plays at the turret while it is on. `turret_reset`: off or InitialActive per the flag, at rest.
 

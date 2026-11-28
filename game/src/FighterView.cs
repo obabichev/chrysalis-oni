@@ -49,15 +49,17 @@ public sealed class FighterView
     }
 
     /// <summary>
-    /// Places, poses and decorates the character between the previous tick (0) and the last one (1); its head drawn
-    /// <paramref name="headScale"/> times its size (R-BigHead, <see cref="LevelWorld.HeadScale"/>).
+    /// Places, poses and decorates the character between the previous tick (0) and the last one (1). <paramref name="body"/>:
+    /// the whole turn an environment animation gives the body (CharacterOverrides.BodyRotation), else the facing alone; its
+    /// head drawn <paramref name="headScale"/> times its size (R-BigHead, <see cref="LevelWorld.HeadScale"/>).
     /// </summary>
-    public void Render(float alpha, double delta, Camera3D? camera, bool visible = true, float headScale = 1)
+    public void Render(float alpha, double delta, Camera3D? camera, bool visible = true, System.Numerics.Quaternion? body = null,
+        float headScale = 1)
     {
         var c = Fighter.Controller;
         var feet = OniSpace.ToEngine(c.InterpolatedPosition(alpha));
         Built.Root.Position = new Vector3(feet.X, feet.Y, feet.Z);
-        Built.Root.Quaternion = new Quaternion(Vector3.Up, c.InterpolatedFacing(alpha));
+        Built.Root.Quaternion = body is { } q ? new Quaternion(q.X, q.Y, q.Z, q.W) : new Quaternion(Vector3.Up, c.InterpolatedFacing(alpha));
         Built.Apply(Poser.Interpolated(alpha), headScale);
         Built.Root.Visible = visible;
         _blur.Render((float)(delta * 60));

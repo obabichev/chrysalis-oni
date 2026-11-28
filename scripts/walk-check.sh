@@ -64,9 +64,10 @@ for set in AE VANILLA; do
   for dat in "$folder"/level*_Final.dat; do
     n="$(basename "$dat" | sed -E 's/^level([0-9]+)_Final\.dat$/\1/')"
     [ "$n" = "0" ] && continue
-    # Level 14 starts her in a room with InitialActive mercury bow turrets that target her team (ids 1 and 4); with the
-    # scripts off nothing moves her out and they knock her down (play-through 3, since R-EmitFirst a turret's stream
-    # starts on its first Start): they are switched off, as the walk measures movement.
+    # Level 14 starts her in sight of InitialActive mercury bow turrets that target her team (ids 1 and 4). In play the
+    # intro, a cutscene, holds them (R-TurretCutscene) until their timeout switches them off (R-TurretTimeout,
+    # play-through 5); with the scripts off there is no intro, they see her at once and knock her down, so they are
+    # switched off here, as the walk measures movement.
     extra=()
     [ "$n" = "14" ] && extra=("--exec=0:turret_deactivate 1" "--exec=0:turret_deactivate 4")
     run "$set" "$folder" "" "level $n" --level="$n" ${extra[@]+"${extra[@]}"} --input="$walk" --settle=300 || status=1

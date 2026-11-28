@@ -1815,7 +1815,8 @@ public partial class PlayMode : Node3D
         float headScale = world.HeadScale;   // R-BigHead
         foreach (var view in _views)
             // A wall right behind her pulls the camera into her body: hide her rather than show her insides.
-            view.Render(alpha, delta, camera, view.Fighter != p || directed || _camera.ArmLength >= HideWithin, headScale);
+            view.Render(alpha, delta, camera, view.Fighter != p || directed || _camera.ArmLength >= HideWithin,
+                world.Overrides.BodyRotation(view.Fighter), headScale);
         RenderItems(alpha);
         _built?.AnimatedTextures.Apply(_world!.Particles.Ticks);
         long decalStart = System.Diagnostics.Stopwatch.GetTimestamp();
