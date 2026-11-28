@@ -570,7 +570,7 @@ flag alone. Mid-level cutscenes are not listed: they depend on the state the lev
    As built (milestone 5a Task 19) [L]: the environment animation replaces the root motion: the body's base is the
    OBAN matrix (after a +90° turn about X from the Max frame; with `norotation` its translation alone, i.e. facing 0,
    playtest 1), the feet are its point less the pelvis height; the character's own facing returns when it ends; frame 2 is applied in the first tick's Objects phase, one frame a tick, and the last frame is never
-   applied (the animation ends when it is reached). We keep only the yaw of the rotation (no tilt is drawn in 5a). A
+   applied (the animation ends when it is reached). The controller keeps the yaw; the drawn body takes the whole turn (play-through 5: level 14's scan, `ScanKonBox01`/`02` without `norotation`, lays her back 60° on the chair; with the yaw alone she stood). A
    driven character neither moves by itself, falls nor collides. The third `chr_animate` argument is a lock in ticks.
 3. Dialogue line lengths in ticks (sound survey) decide every cutscene's real length; the "pause" dialogue name used
    after each line must exist as a sound (or default to 120 ticks). Answered (milestone 5a Task 21): a line lasts its

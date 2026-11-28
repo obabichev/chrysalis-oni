@@ -194,7 +194,7 @@ public static class LevelObjectsLoader
             Consoles = consoles,
             LaserTriggers = lasers,
             Turrets = turrets,
-            Scenery = slots.Where(s => s.InUse && s.Physics == SceneryObject.AnimatedPhysics).ToList(),
+            Scenery = slots.Where(s => s.InUse && (s.Physics == SceneryObject.AnimatedPhysics || s.ScriptId != SceneryObject.DoorPanelScriptId)).ToList(),
             ObjectSlots = slots,
             EnvParticles = envParticles,
             ObjectQuads = objectQuads,

@@ -122,7 +122,7 @@ The moving panels are not OBJC data: they are entries of the level's object arra
 | 0x0C | uint32 | Flags: 0x200 in use, 0x400 no collision, 0x800 no gravity, 0x1000 face collision |
 | 0x10 | int32 | Door-frame quad (`DoorGunkId`): AKEV index of the door's `_DOOR_FRAME` quad, 0 for the second panel |
 | 0x14 | int32 | Door id; second panel of a double door = id + 4096 (`object_door_4097`) |
-| 0x18 | uint32 | Physics: 0 none (doors), 3 animated (scenery) |
+| 0x18 | uint32 | Physics: 0 none (doors; also L14's scanner, ids 51–59, and L4's bridges, 991–992), 3 animated (scenery). Every in-use slot but a door panel (script id 65535) is scenery `obj_create` makes (play-through 5: we made physics-3 slots only, so level 14's scanner never moved) |
 | 0x1C | int32 | Script id (65535 for door panels) |
 | 0x20 / 0x2C / 0x3C | float[3], quat, float | Position, rotation, scale |
 | 0x40 | float[12] | Transform (4×3, row-major; includes the +90° X turn from Z-up modelling space) |
