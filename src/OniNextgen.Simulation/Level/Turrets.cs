@@ -47,7 +47,7 @@ public sealed partial class TurretState
     /// <summary>Ticks to the next shot.</summary>
     public int Cooldown { get; internal set; }
 
-    /// <summary>Ticks left without a target before it switches off (R-TurretTimeout); runs only once armed.</summary>
+    /// <summary>Ticks left without a target before it switches off (R-TurretTimeout), counted from its activation (or the level's start) or its last target.</summary>
     public int TimeLeft { get; internal set; }
 
     /// <summary>Shots fired since the level began.</summary>
@@ -68,7 +68,8 @@ public sealed partial class TurretState
 /// The level's turrets (TURR, level-objects.md §7.2): each tick in the Objects phase an active turret keeps or picks its
 /// target (R-TurretTarget), turns its arm and barrel at the class's speeds within its limits (R-TurretTurn), fires its
 /// particle slots as a weapon does while on target (R-TurretFire), and switches off after the class's timeout without a
-/// target (R-TurretTimeout). <c>turret_activate</c>, <c>turret_deactivate</c>, <c>turret_reset</c> and the
+/// target (R-TurretTimeout; an InitialActive turret's runs from the level's start), and sees nobody during a cutscene
+/// (R-TurretCutscene). <c>turret_activate</c>, <c>turret_deactivate</c>, <c>turret_reset</c> and the
 /// ActivateTurret and DeactivateTurret events act on every turret with the id. Turrets have no hit points: nothing
 /// damages them (the data has no such field; shots stop at the base, which is level geometry).
 /// </summary>
@@ -149,13 +150,16 @@ public sealed partial class Turrets : ILevelSystem
         s.TimerRunning = false;
     }
 
-    /// <summary>The load state: at rest, off or on per InitialActive; an initially active turret waits with no timeout.</summary>
+    /// <summary>
+    /// The load state: at rest, off, or on per InitialActive as by an activation, so its timeout runs from here
+    /// (R-TurretTimeout): one that sees nobody is off after it, until a laser or a script sets it off again.
+    /// </summary>
     private void Reset(TurretState s)
     {
         Deactivate(s);
         s.Azimuth = s.Elevation = 0;
         s.Cooldown = 0;
-        s.Active = (s.Turret.Object.Flags & TurretFlags.InitialActive) != 0 && s.Class is not null;
+        if ((s.Turret.Object.Flags & TurretFlags.InitialActive) != 0) Activate(s);
     }
 
     /// <summary>Makes the slot particles of a turret that has none (the first active tick; a class missing from the library stays null).</summary>
@@ -195,9 +199,17 @@ public sealed partial class Turrets : ILevelSystem
         Fire(s, cls);
     }
 
-    /// <summary>R-TurretTarget: keeps a target it can still see, else the nearest visible one every <see cref="ScanInterval"/> ticks.</summary>
+    /// <summary>
+    /// R-TurretTarget: keeps a target it can still see, else the nearest visible one every <see cref="ScanInterval"/>
+    /// ticks. R-TurretCutscene: during a cutscene it sees nobody (it lets go of its target, and its timeout runs).
+    /// </summary>
     private void Look(TurretState s, TurretClass cls)
     {
+        if (_world.Cutscene.InCutscene)
+        {
+            if (s.Target is not null) LoseTarget(s);
+            return;
+        }
         if (s.Target is { } kept && Sees(s, cls, kept)) return;
         if (s.Target is not null) LoseTarget(s);
         if ((_world.Tick + (int)s.Turret.Object.ObjectId) % ScanInterval != 0) return;
