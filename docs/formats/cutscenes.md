@@ -143,13 +143,20 @@ intro and elevators, level 3's elevator (`ElevBox01` until `chr_nocollision 0 0`
 **R-NoCollision [L].** `chr_nocollision c 1` takes away more than collision with other characters: the level's
 collision and gravity no longer act on the character either (the original turns both off together). Ours
 (`CharacterController.PassThrough`, copied from `Fighter.NoCollision` each step): she moves by her animation's travel
-(in the air also by her momentum and vertical speed, unchanged) straight through walls and floors, keeps her height,
+(in the air also by her momentum and the upward part of her vertical speed, which still loses gravity each tick: the
+original drops only the downward part of the move [L], so a jump rises to its peak and hangs there) straight through
+walls and floors, keeps her height,
 and neither follows the floor, falls nor lands; `chr_nocollision c 0` gives both back. Why it shows: level 11's outro
 plays `KONOKOlev11_jump` (115 frames, 53 units forward, the pelvis rising some 33 units to the wall's top by frame
 100) inside `chr_nocollision 0 1`; with the wall still solid she was stopped at its face after 8 units and rose
 against it, and `JumpKonokoDown` then snapped her 34 units on (play-through 2026-11-23: "the jump onto the wall looks
 crooked"). Now she carries through as authored; the film's snap at frame 110 remains (some 28 units, under the
 camera cut `cm_interpolate OutroCamSet 0` of the same tick, as in the original). The hold above is unchanged.
+Level 13's no-grav fly-by (`shinatama_nograv`, both sets: `chr_nocollision shinatama_nograv 1`, then the film
+`shinatama_nograv`, a short run and a jump held 9 ticks, then 640 ticks of looking around) shows it: she jumps toward
+Konoko, rises some 11 units and floats there, drifting on toward the locked corridor until the script deletes her. With the
+vertical speed kept unchanged she rose 1 unit a tick for the whole film, some 650 units up through the ceiling, so the
+player never saw her (play-through 5, 2026-11-28). Test: `NoCollisionTests`.
 
 ## 2. OBAN: camera spots and camera animations
 
