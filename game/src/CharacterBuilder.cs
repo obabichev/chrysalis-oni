@@ -46,14 +46,16 @@ public sealed class BuiltCharacter
     public Character Character => Assets.Character;
 
     /// <summary>Writes a pose to the part nodes: each part's local transform is Translate(offset) · Rotate(q), in engine space.</summary>
-    public void Apply(Pose pose)
+    /// <param name="headScale">R-BigHead: the head part (a leaf of the body) drawn this many times its size, about its own origin [L].</param>
+    public void Apply(Pose pose, float headScale = 1)
     {
         var parts = Character.Body.Parts;
         for (int i = 0; i < parts.Count; i++)
         {
             var offset = i == 0 ? pose.Root + parts[0].Offset : parts[i].Offset;
-            Parts[i].Transform = new Transform3D(new Basis(ToGodot(OniSpace.ToEngine(pose.Rotations[i]))),
-                ToGodot(OniSpace.ToEngine(offset)));
+            var basis = new Basis(ToGodot(OniSpace.ToEngine(pose.Rotations[i])));
+            if (i == (int)Bone.Head && headScale != 1 && parts.Count > (int)Bone.RightFist) basis = basis.Scaled(Vector3.One * headScale);
+            Parts[i].Transform = new Transform3D(basis, ToGodot(OniSpace.ToEngine(offset)));
         }
     }
 

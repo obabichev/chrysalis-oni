@@ -452,6 +452,16 @@ that is a command (`ai2_allpassive = 1`, compound and lab) or undeclared (`end_c
 prints an error [L, D]; the task goes on with the next statement. Ours does the same since D3 (R-BslErrors), so lab's
 `outro` reaches `win` (level-completion.md, blocker B2).
 
+**R-BigHead [L].** `chr_big_head` (bool, false at every level load) draws every character with a big head: the head
+part's matrix is scaled by `chr_big_head_amount` (float, 4 at start; the console's "Controls the size of the big head";
+no script assigns it, so ours keeps 4 as a constant and adds no engine variable: a new one would change every capture's
+bytes) about the head's own origin; the cheat `bighead` toggles the same flag. Level 13 (dream_lab, both sets) is its one use in
+the data: the four `mini_strike` strikers' die scripts count `bighead_counter` down from 4, and the last runs `big_head`
+(`sleep 200`, `chr_big_head = 1`, `timer_start 120 small_head`); `small_head` clears the flag when the countdown runs
+out, and nothing stops it earlier. Ours (`LevelWorld.HeadScale`, read by the character views every frame; the hit
+spheres keep their size): before this the flag was only stored, so the HUD countdown seemed to do nothing
+(play-through 5, 2026-11-28). Tests: `BigHeadTests`, `DreamLabRealDataTests`.
+
 ## 10. Oddities found in the data [D]
 
 - **No-op lines**: a lone name that is not a function at run time does nothing (§3.2): level 1

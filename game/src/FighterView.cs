@@ -48,14 +48,17 @@ public sealed class FighterView
         _shadow?.AfterTick(level);
     }
 
-    /// <summary>Places, poses and decorates the character between the previous tick (0) and the last one (1).</summary>
-    public void Render(float alpha, double delta, Camera3D? camera, bool visible = true)
+    /// <summary>
+    /// Places, poses and decorates the character between the previous tick (0) and the last one (1); its head drawn
+    /// <paramref name="headScale"/> times its size (R-BigHead, <see cref="LevelWorld.HeadScale"/>).
+    /// </summary>
+    public void Render(float alpha, double delta, Camera3D? camera, bool visible = true, float headScale = 1)
     {
         var c = Fighter.Controller;
         var feet = OniSpace.ToEngine(c.InterpolatedPosition(alpha));
         Built.Root.Position = new Vector3(feet.X, feet.Y, feet.Z);
         Built.Root.Quaternion = new Quaternion(Vector3.Up, c.InterpolatedFacing(alpha));
-        Built.Apply(Poser.Interpolated(alpha));
+        Built.Apply(Poser.Interpolated(alpha), headScale);
         Built.Root.Visible = visible;
         _blur.Render((float)(delta * 60));
         if (visible) _blur.AfterPose();

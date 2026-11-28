@@ -5,7 +5,8 @@ namespace OniNextgen.Simulation;
 /// <summary>
 /// The commands and engine variables no level system owns (bsl.md §9, R-BslDebug): <c>dprint</c> (the debug line; the
 /// text state's <c>dmsg</c> also prints there), the fog and far clip plane, <c>p3_removedangerous</c>, <c>save_point</c>, and the flags scripts assign: <c>wp_disable_fade</c>
-/// drives the fade of dropped weapons (R-Drop: set, they never fade; cleared, the configured setting holds), the
+/// drives the fade of dropped weapons (R-Drop: set, they never fade; cleared, the configured setting holds),
+/// <c>chr_big_head</c> the head size the views draw (R-BigHead, <see cref="LevelWorld.HeadScale"/>), the
 /// others are kept for the systems that read them (<c>ui_suppress_prompt</c>, the cheats, …).
 /// </summary>
 public static class BasicCommands
@@ -16,6 +17,15 @@ public static class BasicCommands
         "wp_disable_fade", "ui_suppress_prompt", "invincible", "omnipotent", "chr_big_head", "marketing_line_off",
         "ai2_boss_battle", "ai2_ignore_player", "unstoppable",
     };
+
+    /// <summary>R-BigHead: the flag that draws everyone with a big head (<see cref="LevelWorld.HeadScale"/>).</summary>
+    public const string BigHead = "chr_big_head";
+
+    /// <summary>
+    /// R-BigHead: how big: the original's <c>chr_big_head_amount</c> at load [L]. No script assigns it, so ours keeps it a
+    /// constant rather than an engine variable (a new variable would change every capture's bytes).
+    /// </summary>
+    public const float BigHeadAmount = 4;
 
     public static void Register(LevelWorld world)
     {
