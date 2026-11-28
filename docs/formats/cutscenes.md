@@ -127,6 +127,15 @@ cutscene (`KonBipedBox02`) backwards (−177°), and level 2's receptionist (`In
 Konoko's swing (`KonBipedBox02` + `KONOKOlev1_intro`) and the outro (`OutroKonokoBox01/02`); level 2 holds the
 receptionist on her chair with `IntroSecBox01` (re-issued 9–11 times).
 
+**Hits under a box (play-through 5).** A box holds only the pelvis: if a hit reaction or knockdown replaces the paired
+animation, that pose hangs at the box's point. Level 14's intro (`IntroKonBox01`–`04` with `KONOKOlev14_IntroJump`,
+`IntroHide`, `IntroRun`, `IntroDive`) had the start room's turrets knock her down under `IntroKonBox04` (and on the ledge
+before the jump), so her head and body went through the panel and the floor ("her head sticks through the wall"); turrets
+now see nobody during a cutscene (level-objects.md R-TurretCutscene). Between a box and its animation the data leaves
+gaps that the original shows too: `IntroJump` (60 frames) ends 40 frames before `IntroKonBox01` (101), and
+`IntroKonBox02` (391) repeats `IntroKonBox01` before the hide (the waiting `chr_envanim_block` restarts the jump off
+screen, under `IntroCamHide`'s still first 100 frames); she stands idle with the box holding her pelvis there.
+
 **R-EnvAnimHold (ours; folded into R-NoCollision, play-through 3).** A character the scripts made non-colliding
 (`chr_nocollision c 1`) stays where an environment animation left it, without falling, until its collision is back
 (`chr_nocollision c 0`). Level 9's `Muro` (both sets) rides Konoko down the elevator shaft on `Elev1KonBox01` (401 frames,
