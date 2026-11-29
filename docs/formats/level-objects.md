@@ -175,6 +175,11 @@ quads (6 per single panel, 12 per double door, textures `_DOOR _WH_1SIDE`…), L
   re-plans without that door until its next path point. R-DoorClear keeps the door open while the AI is in the doorway.
 - **Lock/unlock** set or clear the Locked flag (and play `door_lock`/`door_unlock` once); they do not close an open door
   by themselves.
+- **R-LockedDoorKeepsFight** (ours, play-through 5): a locked door that stands open does not shut while a living AI
+  that fights or pursues her (combat or pursuit, with her as its focus) stands in a room the door joins, on the other
+  side of the door's plane from her; once none does, it shuts as before. The original shuts it at the hold's end
+  whoever stands near. Level 14: `closethedoor` locks door 36 behind the first ambusher out, the second fired at her
+  through the doorway from inside and was shut in; only both deaths unlock the door, so the level was blocked.
   Id 65535 (−1) addresses all doors. Jammed doors skip the whole proximity step: they neither open nor close by
   themselves, so `door_open 21; door_jam 21` (L2 cutscene) keeps a door open and `door_close 27; door_jam 27` shut.
   A door that is open and locked (not jammed) closes on the first tick it is no longer busy, even with someone in the
