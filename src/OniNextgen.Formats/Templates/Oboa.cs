@@ -29,6 +29,12 @@ public sealed record SceneryObject(int Index, string Name, SceneryFlags Flags, i
 {
     public const int AnimatedPhysics = 3;
 
+    /// <summary>
+    /// A door panel's script id. Every other in-use slot is scenery the scripts can create and animate, physics 3 or not
+    /// (level 14's scanner, ids 51–59, and level 4's bridges, 991–992, have physics 0 and no animation of their own).
+    /// </summary>
+    public const int DoorPanelScriptId = 65535;
+
     /// <summary>Added to a double door's id to name its second panel.</summary>
     public const int SecondPanelId = 4096;
 

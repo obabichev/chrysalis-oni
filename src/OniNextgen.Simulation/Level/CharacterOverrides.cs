@@ -53,8 +53,8 @@ public sealed partial class CharacterOverride
 /// level checks re-made every tick (they stall); they also find the dead; a missing character, or no valid name, ends
 /// the wait at once. Types are matched against the main animation and every running overlay.</item>
 /// <item><c>chr_envanim c OBAN [norotation]</c> drives the body from frame 2, one frame per tick, in the Objects phase:
-/// the feet go to the frame's point less the pelvis height and the body turns to the animation's forward (its Max frame
-/// turned to Oni's), or with <c>norotation</c> to facing 0 (the identity: the matrix's translation alone) [L]; it ends
+/// the feet go to the frame's point less the pelvis height and the body turns to the animation's whole turn (its Max frame
+/// turned to Oni's; the controller holds its yaw, <see cref="BodyRotation"/> the tilt as well), or with <c>norotation</c> to facing 0 (the identity: the matrix's translation alone) [L]; it ends
 /// on the last frame (which is not applied) or with <c>chr_envanim_stop</c>, and the character's own facing from before
 /// the animation comes back. A character with <c>chr_nocollision</c> on stays where the animation left it, as gravity does
 /// not pull it (R-NoCollision [L], <see cref="CharacterController.PassThrough"/>; AE level 9's elevator ride; the earlier
@@ -132,6 +132,20 @@ public sealed partial class CharacterOverrides : ILevelSystem
         o.EnvAnim = player;
         o.EnvAnimNoRotation = noRotation;
         c.Fighter.Controller.Driven = true;
+    }
+
+    /// <summary>
+    /// The body's whole turn under an environment animation played with its rotation (no <c>norotation</c>): the frame
+    /// last applied, turned from the Max frame [L: the base matrix is the animation's]; null otherwise (the body turns by
+    /// <see cref="Fighter.Facing"/> alone). Its yaw is the facing the controller holds; the rest is the tilt (level 14's
+    /// scan lays her back 60° on the chair, play-through 5).
+    /// </summary>
+    public Quaternion? BodyRotation(Fighter fighter)
+    {
+        if (!_all.TryGetValue(fighter, out var o) || o.EnvAnim is not { } player || o.EnvAnimNoRotation) return null;
+        var m = FromMax * player.Animation.Pose(Math.Max(EnvAnimFirstFrame, player.Frame - 1));
+        if (!Matrix4x4.Decompose(m, out _, out var rotation, out _)) return null;
+        return Quaternion.Normalize(rotation);
     }
 
     /// <summary>What <c>chr_envanim_block</c> waits for: an environment animation not yet on its last frame.</summary>

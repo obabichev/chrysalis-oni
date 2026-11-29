@@ -152,8 +152,9 @@ public sealed partial class CharacterController
 
     /// <summary>
     /// R-NoCollision (<c>chr_nocollision c 1</c>): the level does not collide with her and gravity does not pull her [L].
-    /// <see cref="Step"/> moves her by the animation's travel (and, in the air, her momentum and vertical speed, unchanged)
-    /// straight through walls and floors; she neither follows the floor nor falls nor lands. Level 11's outro jump onto
+    /// <see cref="Step"/> moves her by the animation's travel (and, in the air, her momentum and the upward part of her
+    /// vertical speed, which still loses gravity: a jump rises to its peak and hangs there) straight through walls and
+    /// floors; she neither follows the floor nor falls nor lands. Level 11's outro jump onto
     /// the wall (<c>KONOKOlev11_jump</c>) travels through the wall's face this way. A fighter sets it from
     /// <see cref="Fighter.NoCollision"/> before each step.
     /// </summary>
@@ -228,7 +229,7 @@ public sealed partial class CharacterController
         if (!Driven)
         {
             Turn(intent);
-            if (PassThrough) MoveThrough();
+            if (PassThrough) MoveThrough(intent);
             else if (OnFloor) MoveOnGround(world);
             else MoveInAir(world, intent);
         }
@@ -905,15 +906,35 @@ public sealed partial class CharacterController
     private static bool FaceSteers(MoveAnimation a) =>
         FaceSteeringTypes.Contains(a.Type) && !FixedFrom(a.FromState) && !a.Has(AnimationFlags.NoTurn);
 
-    /// <summary>R-NoCollision: the tick's travel with no collision and no gravity (on the floor the animation's, as <see cref="MoveOnGround"/> takes it).</summary>
-    private void MoveThrough()
+    /// <summary>
+    /// R-NoCollision: the tick's travel with no collision and no gravity (on the floor the animation's, as
+    /// <see cref="MoveOnGround"/> takes it). In the air the flight goes on as in <see cref="MoveInAir"/> (momentum, the
+    /// Fly drift, the vertical speed losing gravity each tick, the jetpack), but only its upward part moves her: the
+    /// original drops the downward part of a non-colliding character's move [L], so a jump rises to its peak and she
+    /// hangs there, drifting on (level 13's <c>shinatama_nograv</c> fly-by).
+    /// </summary>
+    private void MoveThrough(MovementIntent intent)
     {
         var v = Animation.Velocities[PoseFrame];
         if (OnFloor && Frame < BlendLength) v = Vector2.Lerp(_blendFromVelocity, v, (Frame + 1) / (float)BlendLength);   // R-Blend
         var step = Rotate(v * Settings.BodyScale);
-        if (OnFloor) _lastVelocity = v;
-        else step += Momentum;
-        Position += new Vector3(step.X, OnFloor ? 0 : VerticalVelocity, step.Y);
+        if (OnFloor)
+        {
+            _lastVelocity = v;
+            Position += new Vector3(step.X, 0, step.Y);
+        }
+        else
+        {
+            step += Momentum;
+            float vy = VerticalVelocity;
+            Position += new Vector3(step.X, MathF.Max(vy, 0), step.Y);
+            ApexY = MathF.Max(ApexY, Position.Y);
+            _lastVelocity = Vector2.Zero;
+            var air = Settings.Air;
+            bool jetpack = _jetpack && intent.Jump && _airTicks + JetpackCounterStart < air.JetpackTicks;
+            VerticalVelocity = MathF.Max(vy - air.Gravity + (jetpack ? air.JetpackAcceleration : 0), air.MaxFallSpeed);
+            _airTicks++;
+        }
         LastMove = new CollisionMove(Position, false, false, false);
     }
 

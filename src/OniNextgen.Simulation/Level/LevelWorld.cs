@@ -305,6 +305,14 @@ public sealed partial class LevelWorld
 
     public FogState Fog { get; internal set; } = FogState.Default;
 
+    /// <summary>
+    /// R-BigHead: how much bigger every character's head is drawn: <see cref="BasicCommands.BigHeadAmount"/> (4, the
+    /// original's <c>chr_big_head_amount</c>) while the <c>chr_big_head</c> flag is set, else 1 [L]. The original scales the head part's matrix by it, about the head's
+    /// own origin; ours does it in the character views only (the hit spheres keep their size). Level 13 sets the flag
+    /// when its four <c>mini_strike</c> strikers are dead and clears it when the 120-second timer it starts runs out.
+    /// </summary>
+    public float HeadScale => Variables.TryGet(BasicCommands.BigHead, out var on) && on.AsBool ? BasicCommands.BigHeadAmount : 1;
+
     /// <summary>The last <c>dprint</c> or <c>dmsg</c> line (the debug overlay shows it).</summary>
     public string DebugLine { get; internal set; } = "";
 

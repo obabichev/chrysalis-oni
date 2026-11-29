@@ -151,12 +151,16 @@ public sealed class NavPlanner
     /// [L] Whether a route may cross the connection: no door on it, or a door that is not jammed and either unlocked or
     /// locked OneWay with the connection coming from its open side (the side of the connection's source room centre).
     /// Manual doors count like any other: an AI opens them by walking up (ai.md §5 "Manual doors and AIs").
+    /// R-OpenDoorLets (ours, play-through 5): a door that is opening or open lets a route through whatever its lock, as
+    /// its doorway does (a lock only stops it opening; R-DoorClear keeps it from shutting on whoever is in the doorway).
+    /// Level 14's <c>closethedoor</c> locks door 36 behind the first ambusher out, while it is open; the second, still
+    /// behind it, found no route, stayed, and the door that only their deaths unlock stayed locked.
     /// </summary>
     public static bool DoorLets(NavGraph graph, int connection)
     {
         if (graph.DoorOn(connection) is not { } door) return true;
         if (door.Jammed) return false;
-        if (!door.Locked) return true;
+        if (!door.Locked || door.Phase is DoorPhase.Opening or DoorPhase.Open) return true;
         var flags = door.Door.Object.Flags;
         if ((flags & DoorFlags.OneWay) == 0) return false;
         var room = graph.Rooms[graph.Connections[connection].From];

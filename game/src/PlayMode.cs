@@ -1812,9 +1812,11 @@ public partial class PlayMode : Node3D
         var world = _levelWorld!;
         var camera = _camera.Current ? _camera.View : GetViewport().GetCamera3D();
         bool directed = world.Camera.Mode != CameraMode.Follow;
+        float headScale = world.HeadScale;   // R-BigHead
         foreach (var view in _views)
             // A wall right behind her pulls the camera into her body: hide her rather than show her insides.
-            view.Render(alpha, delta, camera, view.Fighter != p || directed || _camera.ArmLength >= HideWithin);
+            view.Render(alpha, delta, camera, view.Fighter != p || directed || _camera.ArmLength >= HideWithin,
+                world.Overrides.BodyRotation(view.Fighter), headScale);
         RenderItems(alpha);
         _built?.AnimatedTextures.Apply(_world!.Particles.Ticks);
         long decalStart = System.Diagnostics.Stopwatch.GetTimestamp();
