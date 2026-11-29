@@ -1475,6 +1475,7 @@ public partial class PlayMode : Node3D
             GetViewport().Disable3D = unseen;
             _skip3dOff = unseen;
         }
+        if (_collision is not null) _collision.RememberFloors = unseen;
         if (!unseen) _skipNote.Running = null;
     }
 

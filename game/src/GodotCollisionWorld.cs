@@ -79,6 +79,7 @@ public sealed class GodotCollisionWorld : ICollisionWorld, ILevelPieces
     /// </summary>
     public void ResetSpace()
     {
+        _floors.Clear();
         var space = PhysicsServer3D.SpaceCreate();
         PhysicsServer3D.SpaceSetActive(space, true);
         foreach (var body in LevelBodies()) PhysicsServer3D.BodySetSpace(body, space);
@@ -95,7 +96,33 @@ public sealed class GodotCollisionWorld : ICollisionWorld, ILevelPieces
     public BuiltLevel? Level { get; }
 
     /// <summary>Enables or disables the piece's collision shapes; drawing is the view's business.</summary>
-    public void SetPiece(PieceKey key, bool visible, bool solid) => Level?.SetSolid(key, solid);
+    public void SetPiece(PieceKey key, bool visible, bool solid)
+    {
+        _floors.Clear();
+        Level?.SetSolid(key, solid);
+    }
+
+    /// <summary>
+    /// While a skip runs ticks unseen (PlayMode sets it): <see cref="FindFloor"/> answers a question it was asked before
+    /// from memory, until a piece is switched or the space is made anew; off, the memory is dropped. The floor rays ask the
+    /// level's static bodies only (this world's moving body is on another layer), so the same question has the same
+    /// answer; idle characters ask it every tick (half the floor tests of level 14's scan scene, a fifth of its skip).
+    /// </summary>
+    public bool RememberFloors
+    {
+        get => _rememberFloors;
+        set
+        {
+            _rememberFloors = value;
+            if (!value) _floors.Clear();
+        }
+    }
+
+    private bool _rememberFloors;
+    private readonly System.Collections.Generic.Dictionary<(OniVector3 Feet, float Above, float Below), float?> _floors = new();
+
+    /// <summary>At most this many floor answers are remembered; a full memory starts again.</summary>
+    private const int MaxFloors = 4096;
 
     /// <summary>
     /// Frees the body and releases the query shapes now: a query object left for the garbage collector can still hold its
@@ -138,6 +165,14 @@ public sealed class GodotCollisionWorld : ICollisionWorld, ILevelPieces
     }
 
     public float? FindFloor(OniVector3 feet, float above, float below)
+    {
+        if (!_rememberFloors) return CastFloor(feet, above, below);
+        if (_floors.TryGetValue((feet, above, below), out var known)) return known;
+        if (_floors.Count >= MaxFloors) _floors.Clear();
+        return _floors[(feet, above, below)] = CastFloor(feet, above, below);
+    }
+
+    private float? CastFloor(OniVector3 feet, float above, float below)
     {
         var space = Direct;
         float? best = null;
