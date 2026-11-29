@@ -1107,7 +1107,7 @@ Screenshots: viewer `--nav-grid` / Shift+F9 (README).
 | L4 | 167 | 152 / 14, one 0x14 (grid-less) | 166 | 481,231 | 16,377 | 440 | 79.5 / 5.1 / 2.9 |
 
 **Algorithm.** Two levels: (1) a graph search over BNVs connected through ghost quads (straight-line cost into
-the first connection, precomputed costs through each room), refusing doors the character cannot open (locked, unless it is opening or open: R-OpenDoorLets, ours, play-through 5 — level 14's `closethedoor` locks door 36 while it is open behind the first ambusher out, and the second, refused a route, stayed behind it for good, so `ambush_counter` never reached 0 and the door stayed locked));
+the first connection, precomputed costs through each room), refusing doors the character cannot open (locked, unless it is opening or open: R-OpenDoorLets, ours, play-through 5 — level 14's `closethedoor` locks door 36 while it is open behind the first ambusher out, and the second, refused a route, stayed behind it for good, so `ambush_counter` never reached 0 and the door stayed locked); such an open door also stays open while an AI fights her through it, R-LockedDoorKeepsFight, level-objects.md §2);
 (2) within each room on the way, A* over the room's grid with the cell costs above, plus a **dynamic overlay** of
 characters, objects and doors refreshed three times a second; then local steering with short grid ray checks that
 avoids other characters (a character may be walked through only by friends who are idle). Stairs are sloped BNVs.

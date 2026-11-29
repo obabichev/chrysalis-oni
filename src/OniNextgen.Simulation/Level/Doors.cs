@@ -398,8 +398,36 @@ public sealed partial class Doors : ILevelSystem
                 SyncBlocking(d);
                 break;
         }
+        if (d.Phase == DoorPhase.Open && d.Locked && !d.Jammed && KeepsFight(d)) return;   // R-LockedDoorKeepsFight
         if (d.Jammed || d.Phase == DoorPhase.Closed && d.Manual || d.Locked && !MayOpenLocked(d)) Proximity(d, null);
         else Proximity(d, _world.Combat.Fighters.FirstOrDefault(f => f.Alive && d.Near(f) && d.CanOpen(f)));
+    }
+
+    /// <summary>
+    /// R-LockedDoorKeepsFight (ours, play-through 5): a locked door that stands open does not shut while a living AI that fights
+    /// or pursues the player (<see cref="AiState.Combat"/> or <see cref="AiState.Pursuit"/> with her as its focus) stands in a
+    /// room the door joins, on the other side of the door's plane from her. Once none does, it shuts as before. In the original
+    /// the hold's end shuts it whoever stands near; level 14's <c>closethedoor</c> locks door 36 behind the first ambusher out,
+    /// and the second, firing at her through the doorway from inside, was shut in for good: only both deaths unlock it.
+    /// </summary>
+    private bool KeepsFight(DoorState d)
+    {
+        if (_world.Player is not { Alive: true } her || !_world.Nav.Available) return false;
+        var graph = _world.Nav.Graph;
+        var connections = graph.ConnectionsOf(d);
+        if (connections.Count == 0) return false;
+        float side = Vector3.Dot(d.Normal, her.Position - d.Door.Object.Position);
+        foreach (var (character, brain) in _world.Ai.Ais)
+        {
+            var f = character.Fighter;
+            if (!f.Alive || brain.Ai.State is not (AiState.Combat or AiState.Pursuit)) continue;
+            if (brain.Ai.CombatTarget != her && brain.Ai.Focus?.Character != her) continue;
+            if (Vector3.Dot(d.Normal, f.Position - d.Door.Object.Position) * side >= 0) continue;
+            int room = _world.Nav.PeekRoomOf(f);
+            foreach (int c in connections)
+                if (graph.Connections[c].From == room || graph.Connections[c].To == room) return true;
+        }
+        return false;
     }
 
     /// <summary>A locked door still runs proximity when it is OneWay (or keyed, which never opens it) [L].</summary>

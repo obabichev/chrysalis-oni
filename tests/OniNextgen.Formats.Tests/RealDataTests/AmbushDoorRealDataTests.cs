@@ -45,9 +45,9 @@ public class AmbushDoorRealDataTests(ITestOutputHelper output)
             output.WriteLine($"{set}: door 36 open and locked, his route to her {open}");
             Assert.NotNull(open);
             for (int i = 0; i < 600 && door.Phase != DoorPhase.Closed; i++) world.Step();
-            Assert.Equal(DoorPhase.Closed, door.Phase);
-            if (Vector3.Distance(bol.Position, new Vector3(434, 72, -393)) < 20)
+            if (door.Phase == DoorPhase.Closed && bol.Alive && bol.Position.X > 403)
                 Assert.Null(world.Nav.PathDistance(bol.Position, her.Position, 5000, bol));   // shut and locked: no way through
+            // (R-LockedDoorKeepsFight: it shuts on him only once he no longer fights or pursues her.)
         }
     }
 
@@ -116,6 +116,36 @@ public class AmbushDoorRealDataTests(ITestOutputHelper output)
             Assert.DoesNotContain(world.Brains.WallRuns.Skip(walls), l => l.Contains("Sec_Ambush"));
             Assert.True(atFrame < -398, $"Sec_Ambush_BOL_1 came up to the frame at z {atFrame}, north of the doorway (z -400 to -430)");
             Assert.All(against, n => Assert.True(n < 30, $"{n} ticks pushing into the door frame"));   // a graze of the frame's corner, not a wall run (130+)
+        }
+    }
+
+    /// <summary>
+    /// The same ambush with her up the ramp, 100 units from the door: the second ambusher has her in range and in sight through
+    /// the open doorway, so he stands inside and fires; the first runs into trigger_volume_08_copy, closethedoor locks door 36,
+    /// and once its hold was over it shut on him (measured in the game: he stayed behind it, the level blocked). A locked door
+    /// that stands open does not shut on a fight through it (R-LockedDoorKeepsFight): he is never shut in alive, and the door
+    /// shuts once nobody fights her from behind it.
+    /// </summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Door_36_does_not_shut_locked_on_an_ambusher_still_fighting_her_from_behind_it()
+    {
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            using var level = LevelDataLoader.Load(data, 14, Armory.Load(data));
+            var (world, door, ambushers) = Ambush(level, new Vector3(300, 53, -415));
+            var bol = ambushers[1];
+            int lockedAt = -1, shutOnHim = -1;
+            for (int i = 0; i < 2400; i++)
+            {
+                world.Step();
+                if (lockedAt < 0 && door.Locked) lockedAt = world.Tick;
+                if (shutOnHim < 0 && door.Locked && door.Phase == DoorPhase.Closed && bol.Alive && bol.Position.X > 403) shutOnHim = world.Tick;
+            }
+            output.WriteLine($"{set}: locked at {lockedAt}, door {door.Phase}, shut on him at {shutOnHim}; " +
+                             string.Join(", ", ambushers.Select(f => $"{world.NameOf(f)} at {f.Position.X:0},{f.Position.Z:0} {CharacterLabel.Activity(world, f)}")));
+            Assert.True(lockedAt >= 0, "closethedoor ran");
+            Assert.Equal(-1, shutOnHim);
         }
     }
 }
