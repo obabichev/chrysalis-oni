@@ -5,5 +5,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <RollForward>Major</RollForward>
+    <!-- The JIT optimises every configuration, the Debug build the godot-mono editor binary plays too: unoptimised, the
+         simulation ran at about half speed (level 14's scan scene skip: 10.5 s of ticks against 5.8 s). Debuggers step less
+         exactly; the symbols are still written. -->
+    <Optimize>true</Optimize>
   </PropertyGroup>
 </Project>

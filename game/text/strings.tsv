@@ -176,6 +176,7 @@ save.chosen_refused	This autosave could not be loaded.\nShe stays where she was.
 save.chosen_refused_notice	The chosen autosave could not be loaded.\nShe is back at her last autosave.	Выбранное автосохранение не загружается.\nИгра продолжена с последнего автосохранения.
 save.chosen_refused_start	The chosen autosave could not be loaded,\nand no other autosave of this level loads.\nShe starts the level again.	Выбранное автосохранение не загружается,\nи других автосохранений этого уровня нет.\nУровень начнётся сначала.
 hud.checkpoint	Checkpoint saved	Контрольная точка сохранена
+hud.skipping	Skipping…	Пропуск…
 save.age_now	just now	только что
 save.age_minutes	{0} min ago	{0} мин назад
 save.age_hours	{0} h ago	{0} ч назад
