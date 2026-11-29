@@ -404,6 +404,21 @@ cutscene's 3,158 remaining ticks take 1.4 s from the key including the fade-out 
 level's characters, particles and sounds, against 7,000–8,000 on a box world); the level 1 playthrough skips the
 swing, Chung, alarm and outro scenes (3,213, 514, 541 and 4,450 ticks), each ending where the played scene ends.
 
+**As built (play-through 5, the long skip).** Level 14's scan scene (about 13,000–15,000 ticks of dialogue) took 30 s of
+black in the user's window. Why it was slow: the game ran unoptimised .NET code (the Debug build the godot-mono
+editor binary plays; about half speed); the level's 37 laser emitters cast a Godot ray each every tick (a third of the
+ticks' cost); idle characters asked the same five floor rays every tick; and the window kept drawing the whole level
+behind the black, so 12 ms of ticks per physics tick were a fraction of each frame. Now: the JIT optimises every build
+(Directory.Build.props); while a skip runs a beam that cannot touch her casts no ray (`LaserTriggers.SkipMargin`);
+`GodotCollisionWorld.RememberFloors` answers a repeated floor test from memory until a piece switches; and while the
+ticks run unseen the viewport's 3D is off, Render draws only the black, and each rendered frame runs up to 30 ms of
+ticks (R-SKIP-BUDGET, ours). After 0.4 s of unseen ticks a small "Skipping…" note with a turning arc fades in at the
+bottom right (ours; `SkipNotice`, `hud.skipping`). The world after the skip is unchanged: the laser test pins the trips
+and the state hash, and level 14's state hash 175 ticks after the scan scene is the same skipped as played (headless).
+Headless, the scan scene's 14,966 ticks went from 14.1 s to 3.0 s with the fade-out (about 5,500 ticks a second).
+The original also simulates the skipped span (32 ticks per frame with drawing cut down [L]), so the outcome model
+stays: it is the played scene.
+
 ## 7. Rules for implementation
 
 - **[R-FILM-FMT]** Read FILM as §1.1 (key records 24 bytes from 0x40; first float = turn UD, second = turn LR).
@@ -486,7 +501,8 @@ swing, Chung, alarm and outro scenes (3,213, 514, 541 and 4,450 ticks), each end
   impulse sounds are dropped; music and ambient loop start/stop/volume commands update the sound state silently so
   that after the skip the right loops play (from their start is acceptable). Portraits are not drawn but are created
   and deleted as scripted.
-- **[R-SKIP-BUDGET]** Run as many ticks per frame as fit in ~12 ms of wall time (the original used 32); a level 2
+- **[R-SKIP-BUDGET]** Run as many ticks per frame as fit in ~12 ms of wall time (the original used 32; as built since
+  play-through 5: 30 ms per rendered frame, the 3D view off while the ticks run unseen); a level 2
   intro (≈1,300 ticks plus dialogue, ≈ 2,500 ticks) must finish within about 1 s.
 - **[R-MODAL]** `splash_screen` and `text_console` are modal screens outside the tick: the world does not advance
   while they show (the script engine must not count them as sleep).

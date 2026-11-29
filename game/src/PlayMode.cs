@@ -26,7 +26,8 @@ namespace OniNextgen.Game;
 /// the objective, L the labels, backquote the script console; Esc or Enter skip a cutscene), the camera director's pose
 /// as the view outside follow mode (the camera follows <see cref="LevelWorld.CameraStar"/>), the skip (R-SKIP-RUN,
 /// R-SKIP-BUDGET: a fade to black over <see cref="SkipFadeTicks"/> ticks, then whole ticks for at most
-/// <see cref="SkipBudgetMs"/> of wall time per physics tick until the span ends, then a fade back in), and the events
+/// <see cref="SkipBudgetMs"/> of wall time per rendered frame, with the 3D view off and <see cref="SkipNotice"/> on the black,
+/// until the span ends, then a fade back in), and the events
 /// Main turns into autosave files and level transitions (<see cref="Autosaved"/>, <see cref="LevelWon"/>; <see cref="CheckpointSaved"/> for the
 /// development runs' continues).
 /// Milestone 6 Task 10: what Play is for (<see cref="Kind"/>): the sandbox keys (the sparring keys, B, F5) work only in
@@ -51,8 +52,13 @@ public partial class PlayMode : Node3D
     /// <summary>R-SKIP-RUN: the skip's fade to black and back, in physics ticks each.</summary>
     public const int SkipFadeTicks = 20;
 
-    /// <summary>R-SKIP-BUDGET: wall time spent running skipped ticks per physics tick (milliseconds).</summary>
-    public const double SkipBudgetMs = 12;
+    /// <summary>
+    /// R-SKIP-BUDGET: wall time spent running skipped ticks per rendered frame (milliseconds). Ours: the screen is black and
+    /// the 3D view is off meanwhile, so most of each frame goes to the ticks; the window still draws (the note turns) and
+    /// reads its events about 30 times a second. Was 12 ms per physics tick, which a frame that took longer than one tick
+    /// to draw made a fraction of the wall time.
+    /// </summary>
+    public const double SkipBudgetMs = 30;
 
     /// <summary>Ours (spec §6): a story game's death fades to black over this long, then she comes back (<see cref="DeathFaded"/>).</summary>
     public const float DeathFadeSeconds = 1f;
@@ -109,7 +115,10 @@ public partial class PlayMode : Node3D
     private SkipPhase _skip;
     private int _skipFrames, _skipTicks;
     private bool _skipRequested;
-    private readonly Stopwatch _skipClock = new();
+    private readonly Stopwatch _skipClock = new(), _skipRunClock = new();
+    private ulong _skipRanFrame = ulong.MaxValue;
+    private bool _skip3dOff;
+    private SkipNoteView _skipNote = null!;
     private Checkpoint? _lastContinue;
     private string? _playthroughStatus;
     private PlayCamera _camera = null!;
@@ -403,6 +412,10 @@ public partial class PlayMode : Node3D
         {
             Color = new Color(0, 0, 0, 0), AnchorRight = 1, AnchorBottom = 1, MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false,
         });
+        fade.AddChild(_skipNote = new SkipNoteView
+        {
+            Name = GodotNames.Of("SkipNote"), AnchorRight = 1, AnchorBottom = 1, MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false,
+        });
         AddChild(_labels = new CharacterLabels { Name = GodotNames.Of("Labels"), Visible = false });
         AddChild(_aiDebug = new AiDebugOverlay { Name = GodotNames.Of("AiDebug"), Visible = false });
         Input.JoyConnectionChanged += OnJoyConnectionChanged;
@@ -540,7 +553,7 @@ public partial class PlayMode : Node3D
         Paused = false;
         _started = false;
         _spawnTicks = 0;
-        _skip = SkipPhase.None;
+        SetSkip(SkipPhase.None);
         _skipRequested = _wonRaised = false;
         _lastContinue = null;
         _opening = Kind == PlayModeKind.Movie ? new OpeningWatch() : null;
@@ -814,7 +827,7 @@ public partial class PlayMode : Node3D
         _deathFading = _deathFadeDone = _holdBlack = false;
         _deathFade = 0;
         _swallowed.Clear();
-        _skip = SkipPhase.None;
+        SetSkip(SkipPhase.None);
         _skipRequested = false;
         _skipFade.Visible = false;
         _lastContinue = null;
@@ -1304,7 +1317,7 @@ public partial class PlayMode : Node3D
             StepSkip();
             return;
         }
-        if (_skip == SkipPhase.FadeIn && ++_skipFrames >= SkipFadeTicks) _skip = SkipPhase.None;
+        if (_skip == SkipPhase.FadeIn && ++_skipFrames >= SkipFadeTicks) SetSkip(SkipPhase.None);
         if (ShowModal())
         {
             // A skip asked for before the screen opened belongs to the cutscene that was offered then, not to a later
@@ -1326,7 +1339,7 @@ public partial class PlayMode : Node3D
         {
             // Esc, Enter or the script's skip: the cues go silent at once, the picture fades to black first. The
             // script's skip step is used up (its tick counts), so it does not ask again when the skip ends.
-            _skip = SkipPhase.FadeOut;
+            SetSkip(SkipPhase.FadeOut);
             _skipFrames = _skipTicks = 0;
             _skipClock.Restart();
             GD.Print($"skip: requested at tick {_levelWorld.Tick}");
@@ -1419,17 +1432,20 @@ public partial class PlayMode : Node3D
     }
 
     /// <summary>
-    /// One physics tick of a skip (R-SKIP-RUN, R-SKIP-BUDGET): the fade to black, then whole world ticks while
-    /// <see cref="SkipBudgetMs"/> of wall time lasts, until the cutscene system ends the skip; then the fade back in.
+    /// One physics tick of a skip (R-SKIP-RUN, R-SKIP-BUDGET): the fade to black, then, on the first physics tick of each
+    /// rendered frame, whole world ticks while <see cref="SkipBudgetMs"/> of wall time lasts (a frame that runs late
+    /// catches up with more physics ticks, which run none), until the cutscene system ends the skip; then the fade back in.
     /// </summary>
     private void StepSkip()
     {
         var world = _levelWorld!;
         if (_skip == SkipPhase.FadeOut)
         {
-            if (++_skipFrames >= SkipFadeTicks) _skip = SkipPhase.Running;
+            if (++_skipFrames >= SkipFadeTicks) SetSkip(SkipPhase.Running);
             return;
         }
+        if (Engine.GetProcessFrames() == _skipRanFrame) return;
+        _skipRanFrame = Engine.GetProcessFrames();
         var clock = Stopwatch.StartNew();
         int ticks = world.RunSkip(() => clock.Elapsed.TotalMilliseconds < SkipBudgetMs);
         _skipTicks += ticks;
@@ -1437,8 +1453,30 @@ public partial class PlayMode : Node3D
         if (world.Cutscene.Skipping) return;
         GD.Print($"skip: {_skipTicks} ticks to tick {world.Tick}, stopped by {world.Cutscene.SkipStoppedBy}, " +
                  $"{_skipClock.ElapsedMilliseconds} ms with the fade-out");
-        _skip = SkipPhase.FadeIn;
+        SetSkip(SkipPhase.FadeIn);
         _skipFrames = 0;
+    }
+
+    /// <summary>
+    /// The skip's phase. While the ticks run unseen the 3D view is off (the black covers it: nothing to draw) and the views
+    /// are not synced (<see cref="Render"/>); the note's clock starts.
+    /// </summary>
+    private void SetSkip(SkipPhase phase)
+    {
+        bool unseen = phase == SkipPhase.Running;
+        if (unseen && _skip != SkipPhase.Running)
+        {
+            _skipRunClock.Restart();
+            _skipRanFrame = ulong.MaxValue;
+        }
+        _skip = phase;
+        if ((unseen || _skip3dOff) && IsInsideTree())
+        {
+            GetViewport().Disable3D = unseen;
+            _skip3dOff = unseen;
+        }
+        if (_collision is not null) _collision.RememberFloors = unseen;
+        if (!unseen) _skipNote.Running = null;
     }
 
     /// <summary>The world stands still under the fade (as under a modal); at its end <see cref="DeathFaded"/> is raised, once.</summary>
@@ -1810,6 +1848,13 @@ public partial class PlayMode : Node3D
     {
         var p = _player!;
         var world = _levelWorld!;
+        if (_skip == SkipPhase.Running)
+        {
+            // R-SKIP-RUN: nothing but the black and its note is seen; the views catch up when the skip ends.
+            RenderSkipFade(world);
+            _skipNote.Running = _skipRunClock.Elapsed.TotalSeconds;
+            return;
+        }
         var camera = _camera.Current ? _camera.View : GetViewport().GetCamera3D();
         bool directed = world.Camera.Mode != CameraMode.Follow;
         float headScale = world.HeadScale;   // R-BigHead
