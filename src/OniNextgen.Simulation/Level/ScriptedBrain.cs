@@ -649,12 +649,16 @@ public sealed partial class ScriptedBrain : IBrain
         if (Gun.Activity == "close in")
         {
             // Beyond the weapon's range it comes by a route, never straight off a ledge; no route: it stands and aims.
+            // R-CloseInFacing (ours, play-through 5): out of range it does not fire, so it faces the way its route goes. Facing
+            // her, a move within 67.5° of ahead is the forward run along the facing: the route's side part was dropped, and
+            // level 14's second ambusher ran into the wall beside door 36 until the door shut locked in front of him.
             var move = MovementIntent.None;
             if (_world.Tick >= _routeAt)
             {
                 move = GoTo(self, target.Position, run: true);
                 if (_errand is null) _routeAt = _world.Tick + RouteRetryTicks;
             }
+            if (move.Moving && move.Face is null) move = move with { Face = Vector2.Normalize(move.Direction) };
             return shot with { Move = move };
         }
         // Barabas's band shots against a wall or a friend: he walks round for a line instead of staring at it (ours).
