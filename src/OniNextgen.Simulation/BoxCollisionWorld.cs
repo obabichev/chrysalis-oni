@@ -103,7 +103,14 @@ public sealed class BoxCollisionWorld : ICollisionWorld, ILevelPieces
     /// The nearest box the segment enters (slab test, no tunnelling at any length). A segment starting inside a box hits
     /// it at fraction 0 with the normal facing back along the segment.
     /// </summary>
-    public SurfaceHit? Cast(Vector3 from, Vector3 to) => Cast(from, to, sight: false);
+    public SurfaceHit? Cast(Vector3 from, Vector3 to)
+    {
+        ShotCasts++;
+        return Cast(from, to, sight: false);
+    }
+
+    /// <summary>How many times <see cref="Cast"/> was asked (the tests count the level's shot queries).</summary>
+    public int ShotCasts { get; private set; }
 
     /// <summary>As <see cref="Cast"/>, passing see-through boxes.</summary>
     public SurfaceHit? CastSight(Vector3 from, Vector3 to) => Cast(from, to, sight: true);

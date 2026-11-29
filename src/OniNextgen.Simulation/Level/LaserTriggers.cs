@@ -50,7 +50,10 @@ public sealed partial class LaserTriggerState
     /// <summary>Every emitter's animation frame (fractional; an emitter is posed at the whole frame).</summary>
     public IReadOnlyList<float> EmitterFrames => Frames;
 
-    /// <summary>This tick's beams in level space, each from its emitter to where it stops (a wall, the player, or 500 units).</summary>
+    /// <summary>
+    /// This tick's beams in level space, each from its emitter to where it stops (a wall, the player, or 500 units). While a
+    /// skip runs (nothing is drawn) a beam that misses her runs its full 500 units, walls or not.
+    /// </summary>
     public IReadOnlyList<(Vector3 From, Vector3 To)> Beams => _beams;
 
     /// <summary>A beam is broken by the player: the trigger has fired and waits until every beam is clear.</summary>
@@ -77,6 +80,9 @@ public sealed partial class LaserTriggers : ILevelSystem
 {
     public const float BeamLength = 500f;
     public const int MaxEmitters = 32;
+
+    /// <summary>While a skip runs, a beam passing farther than this from her body (units) casts no ray against the level.</summary>
+    public const float SkipMargin = 0.5f;
 
     private readonly LevelWorld _world;
     private readonly List<LaserTriggerState> _all = new();
@@ -203,8 +209,17 @@ public sealed partial class LaserTriggers : ILevelSystem
             var direction = Vector3.TransformNormal(cls.EmitterDirection, pose);
             if (direction.LengthSquared() < 1e-12f) continue;
             var to = from + Vector3.Normalize(direction) * BeamLength;
+            var player = _world.Player is { Alive: true } alive ? alive : null;
+            // While a skip runs no beam is drawn, so the wall is only asked about a beam that may touch her: one that
+            // misses her body over its whole length misses it short of any wall too (the margin covers the rounding of
+            // a shorter beam's direction). The trips, the only thing a beam changes, are the played ones.
+            if (_world.Cutscene.Skipping && (player is null || SweptSpheres.First(from, to, SkipMargin, player.HitSpheres()) is null))
+            {
+                s.BeamList.Add((from, to));
+                continue;
+            }
             if (_world.Combat.Level.Cast(from, to) is { } wall) to = wall.Point;
-            if (_world.Player is { Alive: true } player && SweptSpheres.First(from, to, 0, player.HitSpheres()) is { } body)
+            if (player is not null && SweptSpheres.First(from, to, 0, player.HitSpheres()) is { } body)
             {
                 to = Vector3.Lerp(from, to, body.Fraction);
                 hit = true;

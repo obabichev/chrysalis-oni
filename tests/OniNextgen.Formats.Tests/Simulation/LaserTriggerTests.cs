@@ -140,4 +140,50 @@ public class LaserTriggerTests
         Assert.Equal(40f, lasers.All[1].Sweep);   // 0 − 1 wraps to the last frame without ping-pong
         Assert.Equal(4, lasers.All[0].Beams.Count);
     }
+
+    /// <summary>
+    /// A skipped cutscene (40 ticks in, to its <c>end_cutscene</c>) over laser 1 sweeping across her, in the open or with a wall
+    /// between them: the trips, their ticks and the world's state are the played ones, and while the skip runs the level is
+    /// asked about a beam only on the ticks it may touch her (it is drawn by no one then).
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_skip_casts_only_the_beams_that_may_touch_her_and_trips_as_played(bool wall)
+    {
+        (LevelWorld World, BoxCollisionWorld Level, List<int> Trips) Run()
+        {
+            var level = BoxCollisionWorld.Flat();
+            if (wall) level.Add(new Vector3(-20, 0, -100), new Vector3(-10, 50, 100));
+            var world = LevelWorlds.World(LevelWorlds.Data(new[]
+                {
+                    "func void tripped(string who) { dprint(who); }",
+                    "func void main(void)\n{\nsleep 5\nbegin_cutscene\nsleep 400\nend_cutscene\n}",
+                },
+                objects: LevelWorlds.Objects(lasers: new[] { Laser(1) })), collision: level);
+            var trips = new List<int>();
+            world.System<LaserTriggers>().Tripped += _ => trips.Add(world.Tick);
+            world.Start();
+            world.Player!.Controller.Push(new Vector2(0, 40), level);   // under the sweep
+            return (world, level, trips);
+        }
+
+        var (played, _, playedTrips) = Run();
+        while (!played.Cutscene.InCutscene) played.Step();
+        while (played.Cutscene.InCutscene) played.Step();
+
+        var (skipped, level, skippedTrips) = Run();
+        while (skipped.Tick < 45) skipped.Step();
+        Assert.True(skipped.Cutscene.RequestSkip());
+        int before = level.ShotCasts;
+        int ticks = skipped.RunSkip(() => true);
+        int casts = level.ShotCasts - before;
+
+        Assert.Equal("end_cutscene", skipped.Cutscene.SkipStoppedBy);
+        Assert.Equal(played.Tick, skipped.Tick);
+        Assert.Equal(playedTrips, skippedTrips);
+        Assert.Equal(wall ? 0 : 5, skippedTrips.Count);
+        Assert.Equal(played.StateHash(), skipped.StateHash());
+        Assert.InRange(casts, 1, ticks / 4);   // the ticks the beam lies on or near her, not every tick
+    }
 }
