@@ -265,6 +265,42 @@ public class ImpactDecalTests
         public SurfaceHit? CastView(Vector3 from, Vector3 to) => null;
     }
 
+    /// <summary>
+    /// Play-through 6 (level 18, "three consoles with red circles; their indication on the door works incorrectly"): the
+    /// consoles' shot of the last door (<c>lastdoor_cam</c>) stands 0.13 units in front of another door's closed face. The
+    /// view's near plane clips that face, so the picture looks through it, but the sight ray met it and none of the
+    /// door's six lock lights ever showed (red, then green, light by light). Nothing nearer than the near plane is drawn,
+    /// so nothing there hides a flare; a wall past the near plane still does, and so does one off the view axis whose
+    /// distance along the ray is longer than the near plane's.
+    /// </summary>
+    [Fact]
+    public void A_surface_nearer_than_the_near_plane_hides_no_flare()
+    {
+        var world = FlareWorld(0, 0, 0, out _);
+        var level = BoxCollisionWorld.Flat().Add(new Vector3(-50, 0, 50), new Vector3(50, 50, 50.1f));   // a door's face
+        var p = world.Spawn("flare", new Vector3(0, 10, 100));
+        const float Near = 0.5f;
+        float Seen(Vector3 eye, Vector3 forward)
+        {
+            var flares = new LensFlares(level);
+            (p.FlareTested, p.FlareNextTest) = (false, 0);
+            flares.BeginFrame();
+            return flares.Visibility(p, p.Position, eye, 1, forward, Near);
+        }
+        Assert.Equal(1, Seen(new Vector3(0, 10, 49.87f), Vector3.UnitZ));          // the wall 0.13 units ahead: clipped
+        Assert.Equal(0, Seen(new Vector3(0, 10, 49), Vector3.UnitZ));              // 1 unit ahead: drawn, it hides
+        Assert.Equal(0, Seen(new Vector3(0, 10, 40), Vector3.UnitZ));
+        // Looking 60° away from the ray, the near plane lies 1 unit along it: a wall 0.6 units along the ray is clipped.
+        var aside = Vector3.Normalize(new Vector3(MathF.Sqrt(3), 0, 1));
+        Assert.Equal(1, Seen(new Vector3(0, 10, 49.4f), aside));
+        Assert.Equal(0, Seen(new Vector3(0, 10, 48.8f), aside));
+        // No near plane given: every surface counts, as before.
+        var plain = new LensFlares(level);
+        (p.FlareTested, p.FlareNextTest) = (false, 0);
+        plain.BeginFrame();
+        Assert.Equal(0, plain.Visibility(p, p.Position, new Vector3(0, 10, 49.87f), 1, Vector3.UnitZ));
+    }
+
     [Fact]
     public void A_flare_behind_the_eye_costs_no_ray()
     {

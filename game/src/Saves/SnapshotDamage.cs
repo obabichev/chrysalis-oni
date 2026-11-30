@@ -47,21 +47,21 @@ public static class SnapshotDamages
                 // The first section after the rows that has bytes loses its last one: the reader runs out inside it.
                 int at = s.Sections.Select((x, i) => (x, i)).First(p => p.x.Tag != "ROWS" && p.x.Bytes.Length > 0).i;
                 var sections = s.Sections.Select((x, i) => i == at ? (x.Tag, x.Bytes[..^1]) : x).ToList();
-                File.WriteAllBytes(path, new Snapshot { GameVersion = s.GameVersion, Level = s.Level, Edition = s.Edition, Tick = s.Tick, Sections = sections }.ToBytes());
+                File.WriteAllBytes(path, new Snapshot { GameVersion = s.GameVersion, Level = s.Level, Edition = s.Edition, Tick = s.Tick, Sections = sections, Version = s.Version }.ToBytes());
                 break;
             }
             case SnapshotDamage.Older:
             {
                 var bytes = File.ReadAllBytes(path);
                 // The version follows the 8-byte magic; the reader asks it before the checksum.
-                BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8), Snapshot.FormatVersion - 1);
+                BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8), Snapshot.OldestReadable - 1);
                 File.WriteAllBytes(path, bytes);
                 break;
             }
             case SnapshotDamage.OtherLevel:
             {
                 var s = Snapshot.Parse(File.ReadAllBytes(path));
-                File.WriteAllBytes(path, new Snapshot { GameVersion = s.GameVersion, Level = s.Level == 1 ? 2 : s.Level - 1, Edition = s.Edition, Tick = s.Tick, Sections = s.Sections }.ToBytes());
+                File.WriteAllBytes(path, new Snapshot { GameVersion = s.GameVersion, Level = s.Level == 1 ? 2 : s.Level - 1, Edition = s.Edition, Tick = s.Tick, Sections = s.Sections, Version = s.Version }.ToBytes());
                 File.Delete(CarryPath(path));
                 break;
             }

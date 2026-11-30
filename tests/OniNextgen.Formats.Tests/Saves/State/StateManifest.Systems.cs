@@ -13,7 +13,7 @@ internal static partial class StateManifest
             "EnvironmentParticles._world", "LaserTriggers._world", "LevelFlow._world", "Scenery._world", "Scenery._pieces", "SoundState._world", "TriggerVolumes._world",
             "Turrets._world", "UseAction._world");
         Ignore("level data: the constructors make the same", "CorpseRing.Slots", "LaserTriggerState.Trigger", "LaserTriggerState.Transform", "TriggerVolumeState.Object",
-            "TurretState.Turret", "Scenery._glass", "GameSounds._assigned", "ConsoleState.Console");
+            "TurretState.Turret", "Scenery._glass", "Scenery._paneBounds", "GameSounds._assigned", "ConsoleState.Console");
         Ignore("derived from the volume's record by the constructor", "TriggerVolumeState._toLocal", "TriggerVolumeState.BoxToWorld");
         Ignore("the constructor links it from the record's parent id", "TriggerVolumeState.Parent");
         Ignore("a count of R-EndRecheck's rechecks for the logs and tests: play never reads it", "TriggerVolumes.EndRechecks");

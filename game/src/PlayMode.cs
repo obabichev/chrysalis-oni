@@ -25,8 +25,8 @@ namespace OniNextgen.Game;
 /// Milestone 5a Task 30: the keys of the rulings "Use key" and "Other keys" (Ctrl and Tab go to the world raw; O shows
 /// the objective, L the labels, backquote the script console; Esc or Enter skip a cutscene), the camera director's pose
 /// as the view outside follow mode (the camera follows <see cref="LevelWorld.CameraStar"/>), the skip (R-SKIP-RUN,
-/// R-SKIP-BUDGET: a fade to black over <see cref="SkipFadeTicks"/> ticks, then whole ticks for at most
-/// <see cref="SkipBudgetMs"/> of wall time per rendered frame, with the 3D view off and <see cref="SkipNotice"/> on the black,
+/// R-SKIP-BUDGET: a fade to black over <see cref="SkipFadeTicks"/> ticks, then whole ticks for <see cref="SkipTiming.BudgetMs"/>
+/// of wall time per rendered frame, with the 3D view, the vsync and the frame limit off and <see cref="SkipNotice"/> on the black,
 /// until the span ends, then a fade back in), and the events
 /// Main turns into autosave files and level transitions (<see cref="Autosaved"/>, <see cref="LevelWon"/>; <see cref="CheckpointSaved"/> for the
 /// development runs' continues).
@@ -51,14 +51,6 @@ public partial class PlayMode : Node3D
 
     /// <summary>R-SKIP-RUN: the skip's fade to black and back, in physics ticks each.</summary>
     public const int SkipFadeTicks = 20;
-
-    /// <summary>
-    /// R-SKIP-BUDGET: wall time spent running skipped ticks per rendered frame (milliseconds). Ours: the screen is black and
-    /// the 3D view is off meanwhile, so most of each frame goes to the ticks; the window still draws (the note turns) and
-    /// reads its events about 30 times a second. Was 12 ms per physics tick, which a frame that took longer than one tick
-    /// to draw made a fraction of the wall time.
-    /// </summary>
-    public const double SkipBudgetMs = 30;
 
     /// <summary>Ours (spec §6): a story game's death fades to black over this long, then she comes back (<see cref="DeathFaded"/>).</summary>
     public const float DeathFadeSeconds = 1f;
@@ -117,6 +109,7 @@ public partial class PlayMode : Node3D
     private bool _skipRequested;
     private readonly Stopwatch _skipClock = new(), _skipRunClock = new();
     private ulong _skipRanFrame = ulong.MaxValue;
+    private SkipTiming _skipTiming = new();
     private bool _skip3dOff;
     private SkipNoteView _skipNote = null!;
     private Checkpoint? _lastContinue;
@@ -1433,8 +1426,9 @@ public partial class PlayMode : Node3D
 
     /// <summary>
     /// One physics tick of a skip (R-SKIP-RUN, R-SKIP-BUDGET): the fade to black, then, on the first physics tick of each
-    /// rendered frame, whole world ticks while <see cref="SkipBudgetMs"/> of wall time lasts (a frame that runs late
+    /// rendered frame, whole world ticks while <see cref="SkipTiming.BudgetMs"/> of wall time lasts (a frame that runs late
     /// catches up with more physics ticks, which run none), until the cutscene system ends the skip; then the fade back in.
+    /// The log line says where the wall time went (<see cref="SkipTiming.Line"/>).
     /// </summary>
     private void StepSkip()
     {
@@ -1447,19 +1441,23 @@ public partial class PlayMode : Node3D
         if (Engine.GetProcessFrames() == _skipRanFrame) return;
         _skipRanFrame = Engine.GetProcessFrames();
         var clock = Stopwatch.StartNew();
-        int ticks = world.RunSkip(() => clock.Elapsed.TotalMilliseconds < SkipBudgetMs);
+        double budget = _skipTiming.BudgetMs;
+        int ticks = world.RunSkip(() => clock.Elapsed.TotalMilliseconds < budget);
+        double tickMs = clock.Elapsed.TotalMilliseconds;
         _skipTicks += ticks;
         if (ticks > 0) AfterTicks();
+        _skipTiming.Frame(tickMs, clock.Elapsed.TotalMilliseconds - tickMs, _skipRunClock.Elapsed.TotalMilliseconds);
         if (world.Cutscene.Skipping) return;
         GD.Print($"skip: {_skipTicks} ticks to tick {world.Tick}, stopped by {world.Cutscene.SkipStoppedBy}, " +
-                 $"{_skipClock.ElapsedMilliseconds} ms with the fade-out");
+                 $"{_skipClock.ElapsedMilliseconds} ms with the fade-out; {_skipTiming.Line(_skipTicks)}");
         SetSkip(SkipPhase.FadeIn);
         _skipFrames = 0;
     }
 
     /// <summary>
-    /// The skip's phase. While the ticks run unseen the 3D view is off (the black covers it: nothing to draw) and the views
-    /// are not synced (<see cref="Render"/>); the note's clock starts.
+    /// The skip's phase. While the ticks run unseen the 3D view is off (the black covers it: nothing to draw), the views
+    /// are not synced (<see cref="Render"/>), and the display's vsync and frame limit are off (a frame that waits for the
+    /// display waits with nothing to show; R-SKIP-BUDGET), back as they were when the ticks end; the note's clock starts.
     /// </summary>
     private void SetSkip(SkipPhase phase)
     {
@@ -1467,6 +1465,7 @@ public partial class PlayMode : Node3D
         if (unseen && _skip != SkipPhase.Running)
         {
             _skipRunClock.Restart();
+            _skipTiming = new SkipTiming();
             _skipRanFrame = ulong.MaxValue;
         }
         _skip = phase;
@@ -1475,9 +1474,35 @@ public partial class PlayMode : Node3D
             GetViewport().Disable3D = unseen;
             _skip3dOff = unseen;
         }
+        UnpaceSkip(unseen);
         if (_collision is not null) _collision.RememberFloors = unseen;
         if (!unseen) _skipNote.Running = null;
     }
+
+    /// <summary>
+    /// R-SKIP-BUDGET: while the ticks run unseen the window's vsync and <see cref="Engine.MaxFps"/> are off, so a frame's ticks
+    /// are not followed by a wait for the display (at 60 Hz a frame of 30 ms of ticks waited up to 17 ms more); afterwards
+    /// both are as they were (the settings' values, VideoApplier). Headless there is no display to wait for.
+    /// </summary>
+    private void UnpaceSkip(bool unpaced)
+    {
+        if (unpaced == _skipPacing.HasValue) return;
+        if (unpaced)
+        {
+            if (DisplayServer.GetName() == "headless") return;
+            _skipPacing = (DisplayServer.WindowGetVsyncMode(), Engine.MaxFps);
+            DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+            Engine.MaxFps = 0;
+            return;
+        }
+        var (vsync, maxFps) = _skipPacing!.Value;
+        _skipPacing = null;
+        DisplayServer.WindowSetVsyncMode(vsync);
+        Engine.MaxFps = maxFps;
+    }
+
+    /// <summary>The window's vsync and frame limit while a skip has them off (<see cref="UnpaceSkip"/>); null otherwise.</summary>
+    private (DisplayServer.VSyncMode Vsync, int MaxFps)? _skipPacing;
 
     /// <summary>The world stands still under the fade (as under a modal); at its end <see cref="DeathFaded"/> is raised, once.</summary>
     private void StepDeathFade(double delta)

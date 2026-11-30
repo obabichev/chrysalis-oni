@@ -120,6 +120,7 @@ public sealed partial class Scenery : ILevelSystem, IEnvironmentDamage
     private readonly List<SceneryInstance> _objects = new();
     private readonly List<(PieceKey, int)> _brokenThisTick = new();
     private readonly Dictionary<PieceKey, Vector3[]> _glass = new();   // each pane's triangles, in units
+    private readonly Dictionary<PieceKey, (Vector3 Min, Vector3 Max)> _paneBounds = new();   // each pane's box (R-PassGlass)
 
     public Scenery(LevelWorld world)
     {
@@ -133,6 +134,8 @@ public sealed partial class Scenery : ILevelSystem, IEnvironmentDamage
                 : level.Collision.Pieces.TryGetValue(key, out var body) ? body.Faces : null;
             if (faces is { Length: >= 3 }) _glass[key] = faces.Select(f => f / OniSpace.Scale).ToArray();
         }
+        foreach (var (key, t) in _glass)
+            _paneBounds[key] = (t.Aggregate(Vector3.Min) - new Vector3(0.01f), t.Aggregate(Vector3.Max) + new Vector3(0.01f));
     }
 
     /// <summary>The created objects, in creation order.</summary>
@@ -253,6 +256,8 @@ public sealed partial class Scenery : ILevelSystem, IEnvironmentDamage
     public void Step(LevelPhase phase)
     {
         if (phase == LevelPhase.Timer) _brokenThisTick.Clear();
+        // After the Objects phase, which places the bodies environment animations and films carry.
+        if (phase == LevelPhase.Camera) PassThroughPanes();
         if (phase != LevelPhase.Objects) return;
         foreach (var o in _objects)
         {
@@ -385,6 +390,40 @@ public sealed partial class Scenery : ILevelSystem, IEnvironmentDamage
         }
     }
 
+    /// <summary>
+    /// R-PassGlass: a character whose body went through an intact pane this tick breaks it, its shards pushed away from
+    /// the side it came from. The body is the segment its <see cref="PassGlass.BodyHeight"/> point moved along (from
+    /// the previous tick's feet to these); a jump longer than <see cref="PassGlass.MaxStep"/> is a teleport and breaks
+    /// nothing. Collision keeps a walking character off glass, so in practice this is scripted motion: a cutscene's
+    /// environment animation or film carrying a body through a pane (level 18's intro, Konoko through the skylight).
+    /// </summary>
+    private void PassThroughPanes()
+    {
+        if (_glass.Count == 0) return;
+        foreach (var f in _world.Combat.Fighters)
+        {
+            var lift = new Vector3(0, PassGlass.BodyHeight, 0);
+            var from = f.Controller.PreviousPosition + lift;
+            var to = f.Position + lift;
+            float step = Vector3.Distance(from, to);
+            if (step < 1e-4f || step > PassGlass.MaxStep) continue;
+            var lo = Vector3.Min(from, to);
+            var hi = Vector3.Max(from, to);
+            foreach (var key in _pieces.Pieces.Glass)
+            {
+                if (!_glass.TryGetValue(key, out var t) || !Intact(key)) continue;
+                var (min, max) = _paneBounds[key];
+                if (hi.X < min.X || hi.Y < min.Y || hi.Z < min.Z || lo.X > max.X || lo.Y > max.Y || lo.Z > max.Z) continue;
+                for (int i = 0; i + 2 < t.Length; i += 3)
+                {
+                    if (!Geometry.SegmentCrossesTriangle(from, to, t[i], t[i + 1], t[i + 2])) continue;
+                    Break(key, from);
+                    break;
+                }
+            }
+        }
+    }
+
     private static Vector3 RandomUnit(Random random)
     {
         float z = random.NextSingle() * 2 - 1, angle = random.NextSingle() * 2 * MathF.PI, r = MathF.Sqrt(1 - z * z);
@@ -392,9 +431,38 @@ public sealed partial class Scenery : ILevelSystem, IEnvironmentDamage
     }
 }
 
+/// <summary>R-PassGlass's numbers (level-objects.md §6).</summary>
+public static class PassGlass
+{
+    /// <summary>The body point tested, above the feet (Oni units): the chest, as level 3's bomber trace measured.</summary>
+    public const float BodyHeight = 9f;
+
+    /// <summary>A move longer than this in one tick (Oni units) is a teleport, not a passage.</summary>
+    public const float MaxStep = 30f;
+}
+
 /// <summary>Small geometry helpers for the level systems.</summary>
 public static class Geometry
 {
+    /// <summary>Whether the segment p–q meets the triangle (a, b, c) (Möller–Trumbore, either side).</summary>
+    public static bool SegmentCrossesTriangle(Vector3 p, Vector3 q, Vector3 a, Vector3 b, Vector3 c)
+    {
+        var d = q - p;
+        var e1 = b - a;
+        var e2 = c - a;
+        var h = Vector3.Cross(d, e2);
+        float det = Vector3.Dot(e1, h);
+        if (MathF.Abs(det) < 1e-8f) return false;
+        var s = p - a;
+        float u = Vector3.Dot(s, h) / det;
+        if (u < 0 || u > 1) return false;
+        var k = Vector3.Cross(s, e1);
+        float v = Vector3.Dot(d, k) / det;
+        if (v < 0 || u + v > 1) return false;
+        float t = Vector3.Dot(e2, k) / det;
+        return t is >= 0 and <= 1;
+    }
+
     /// <summary>
     /// A quad given as two triangles sharing its diagonal (any vertex order), as a corner and its two sides: the first
     /// shared corner, then the sides to the corner only the first triangle has and to the one only the second has. One

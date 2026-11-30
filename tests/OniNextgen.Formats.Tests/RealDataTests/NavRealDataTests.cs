@@ -445,6 +445,31 @@ public class NavRealDataTests(ITestOutputHelper output)
         }
     }
 
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Level_18s_force_field_seals_griffins_booth_until_the_script_drops_it()
+    {
+        // Play-through 6: in the zombie fight ZomGrif heard the turrets, pursued, and ran into the invisible force field
+        // (group 1010, quad 690) that spans the booth's doorway, the one connection out (R-SealedConnection).
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var loaded = LevelDataLoader.Load(data, 18, Armory.Load(data));
+            using var _ = loaded;
+            var floor = BoxCollisionWorld.Flat(loaded.Player!.Placement.Position.Y);
+            var world = new LevelWorld(loaded, floor, floor, new LevelWorldOptions { Scripts = true });
+            world.Start();
+            var booth = new Vector3(250, -90, -400);           // where GrifSpawn's film leaves him
+            var outside = new Vector3(229.8f, -90, -46.3f);     // under a turret he heard
+            var sealedPlan = world.Nav.Planner.Plan(booth, outside, null);
+            Assert.True(world.Scripts.Execute("env_show 1010 0").Ok);   // the Zom cutscene drops the field
+            world.Step();
+            var open = world.Nav.Planner.Plan(booth, outside, null);
+            output.WriteLine($"{set}: field up {sealedPlan.Failure}, down {open.Failure} ({open.Route?.Legs.Count} rooms)");
+            Assert.Equal(NavFailure.NoRoute, sealedPlan.Failure);
+            Assert.NotNull(open.Route);
+        }
+    }
+
     /// <summary>The clear cell centre nearest the room's box centre, on the room's floor.</summary>
     private static Vector3 MiddleClear(NavRoom room)
     {

@@ -190,6 +190,7 @@ public sealed partial class LevelWorld
         }
         Scripts = new ScriptEngine(Commands, Variables, Log);
         Pieces = new PieceSwitch(data.Level.Pieces, pieces);
+        Pieces.SolidChanged += WakeBodiesNear;
         // R-EnvShow: with scripts, main's env_show statements hide the start groups; without them (or without a script
         // folder) the start rule of LevelStartScript does (ruling "--no-scripts").
         if (!options.Scripts || data.Scripts is null) Pieces.ApplyStartGroups(data.Level.StartScript.HiddenGroups);
@@ -504,6 +505,33 @@ public sealed partial class LevelWorld
         return Player;
     }
 
+    /// <summary>
+    /// R-BodyRest: how far around a switched piece's box (units) a dead body counts its still ticks again: the floor under
+    /// it, or a wall it leans on, may have gone or come.
+    /// </summary>
+    public const float WakeMargin = 30f;
+
+    /// <summary>R-BodyRest: a piece became solid or passable; the dead bodies within <see cref="WakeMargin"/> of it wake.</summary>
+    private void WakeBodiesNear(PieceKey key)
+    {
+        if (!Data.Level.Collision.Pieces.TryGetValue(key, out var faces) || faces.Faces.Length == 0) return;
+        // The piece's box in engine space (a switch is rare and a piece has few triangles: not kept).
+        var min = new Vector3(float.MaxValue);
+        var max = new Vector3(float.MinValue);
+        foreach (var p in faces.Faces)
+        {
+            min = Vector3.Min(min, p);
+            max = Vector3.Max(max, p);
+        }
+        var margin = new Vector3(WakeMargin * OniSpace.Scale);
+        foreach (var f in Combat.Fighters)
+        {
+            if (f.Alive) continue;
+            var at = OniSpace.ToEngine(f.Position);
+            if (Vector3.Clamp(at, min - margin, max + margin) == at) f.Wake();
+        }
+    }
+
     /// <summary>R-LevelOrder: one tick (nothing while a modal screen is open, unless modals are dismissed automatically).</summary>
     public void Step()
     {
@@ -657,6 +685,7 @@ public sealed partial class LevelWorld
             h.Add(f.Facing);
             h.Add(f.Controller.Animation.Name);
             h.Add(f.Controller.Frame);
+            h.Add(f.Resting ? 1 : 0);   // R-BodyRest
         }
         foreach (var item in Combat.Items)
         {

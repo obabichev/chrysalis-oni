@@ -420,6 +420,21 @@ it after that many ticks without a corpse.
 
 **R-DeadStaysDown (playtest 4; ours, as the original's own rule is not in the data).** A body must end lying down, whatever it was doing. Each tick of a dead body (`Fighter.StayDown`): off the floor, its next touchdown is the dead landing; on the floor, after any throw it was in has played out (the thrower's ends standing), a body neither lying down nor about to land plays a body knockdown. `chr_envanim` bodies are left to the animation. Dying on the floor in an air state (a jump's start, the tick of a touchdown) is a normal knockdown (R-AirKD), and the dead always use the Combat varient, where the dead landing is, also when a script killed them out of fight mode. The bug this fixes: a killing blow near a ledge or on a step started the right knockdown, the knockback carried the body off the floor, and the plain landing (`None` to Standing) stood it up for good: alive to the eye, not attacking, not colliding and ignoring hits. Measured before the fix: `Roof_Striker_3` in level 3 (both sets); of 3632 deaths in the sweep, 348 stayed up (also a thrower killed mid-throw, a death on the tick of a touchdown, a script kill in the air). Checks: `DeathSweepRealDataTests` (every animation set × 24 states × 8 kinds of damage, both sets), and the fight sweep's `undead` anomaly on the real geometry (level-completion.md §4), which has no budget.
 
+**R-BodyRest (play-through 6; the original's stage above [L]).** A dead body that has lain still on the floor for 120 ticks
+(`Fighter.RestTicks`: on the floor, lying, not driven, locked, thrown, knocked or sliding, and neither moved nor turned by its
+move) stops its physics: its controller no longer steps (no collision tests, no animation frames). It wakes, counts its
+still ticks again and moves as before, when anything disturbs it: a knockback or slide (an explosion's push), a throw, a
+script that moves, turns, animates, drives, locks or revives it (its position, facing, animation or frame differ from
+where it came to rest), it leaves the floor, or a switchable piece within 30 units of it (`LevelWorld.WakeMargin`, the
+piece's box) becomes solid or passable (a door, a broken pane, `env_show`). Our bodies take no hits (melee and shots
+pass over the dead), so a hit cannot wake one. Not built: the original's later stages (the holstered weapons dropped, the
+static corpse); the body stays a character. Why: the bodies of a played level 14 (20 by the scan scene) each moved through
+Godot's physics every tick, by amounts too small to change their position: a quarter of a tick. Measured headless (the
+driver's level 14 run, the scan scene skip, alternating runs): 0.49 ms a tick before, 0.37 after. The rest is saved
+(format 7: the still ticks and where it came to rest); a format 6 save still restores, its bodies awake (`Snapshot.OldestReadable`).
+Checks: `BodyRestTests` (rest after 120 still ticks, a knockback and a vanished floor wake it, a script move wakes it, the skipped
+scene equals the played one, a save keeps the rest).
+
 **R-DeathParticle: the Mad Bomber's countdown [D; ONCC `mad_bomber`, 3RAP `mad_*`, both sets].** Only `mad_bomber` has a death
 particle (`mad_e01`, ONCC 0xBF4) and a delete delay (190 ticks, 0xC92). Any death of the class runs it (shots, blows, falls, `chr_set_health`;
 no script is involved): `mad_e01` → `mad_e02` → `mad_e03`, one second each, each showing a rising digit (`mad_p01`–`p03`: textures `count3`, `count2`, `count1`, the

@@ -402,7 +402,7 @@ Tags the scripts name but the data lacks (no-ops): L1 `bug6`, `bug7`, `rat7`, `l
   `env_show 556 0`). Same in both sets. No other object breaks: "breakable furniture" exists only as a debug cheat.
 - **What breaks it:** only particles — the `DamageEnvironment` action on the hit quad (bullets), a blast with
   environment damage or a scripted charge's blast (every breakable quad touching the blast sphere, R-ChargeGlass), and `GlassCharge`. Any damage breaks the whole
-  quad at once (no hit points); characters and melee never do. `StopIfBreakable` lets a shot fly on through glass.
+  quad at once (no hit points); melee never does, a body only when scripted motion carries it through (R-PassGlass). `StopIfBreakable` lets a shot fly on through glass.
 - **R-ChargeGlass (scripted charges) [D, B; the engine rule inferred].** `charge_small` (radius 5), `charge_medium` (25) and
   `charge_big` (50) are the classes the scripts explode to break glass: an Explode list with one DamageBlast (Damage 30, FallOff,
   SelfImmune) whose DamageEnvironment input is empty, so by the flag alone they break nothing, in both sets. The data says otherwise.
@@ -414,7 +414,16 @@ Tags the scripts name but the data lacks (no-ops): L1 `bug6`, `bug7`, `rat7`, `l
   (`w11_ba1_p01`, `phase_shot`) are not placed. Reading an empty input as "on" for every blast was rejected: `h2h_powerup_e01a` has radius 1000.
   What the original's engine really tests is not known. The 12 `c_charge_*` classes (levels 2, 6, 11) use GlassCharge and always worked.
   Level 3's ending: the tower pane breaks at the first charge, the two triangles of one atrium roof square at the second, the body falls through it, `BomberExplosion` (a placed `mad_x01`) goes off below. Traced in both sets on the level's own function (simulation only, ticks from its start plus 11): the pane `Glass 21000` breaks on 2857 with 75 shards, its chest crosses it on 2862, the solid group 778 goes the same tick; the roof breaks on 2994, when his origin is 4 units under it and his chest crosses on 2996. He crosses no intact pane. Whether the burst reads well through the cutscene's camera has not been looked at since.
-  **Thrown bodies** break nothing, in cutscenes or in play: that is why the scripts place charges at all (inferred from the data, not seen in the original).
+  **Thrown bodies** break nothing in play: collision keeps every body off glass (the scripts place charges where a cutscene throws one, inferred from the data, not seen in the original).
+- **R-PassGlass (play-through 6, ours; the original's mechanism is not known) [D].** A character whose chest (feet + 9) moves
+  through an intact pane in one tick (at most 30 units: a longer jump is a teleport) breaks it, shards pushed away from the
+  side it came from; tested after the Objects phase, which places the bodies environment animations and films carry. Since
+  collision stops walking characters at glass, this is scripted motion. Level 18's intro needs it: `chr_envanim 0
+  IntroKonBox01` with `KONOKOlev18_IntroFall01` drops Konoko through the skylight pane above Griffin's desk (quad 26965,
+  `HQ_DOUBLED_GLASS`, y 817) with no charge, particle or script command to break it (the animation has no particles, the
+  objects 401–407 none, no ENVP near it), yet the original shows it shattering ("the glass doesn't break", play-through 6).
+  Traced in both sets: she crosses it on tick 1958 of the level, it breaks that tick with 40 shards, and no other pane of
+  the level breaks before. Test: `PassGlassRealDataTests`.
 - **What happens:** the quad gets the broken bit (not drawn, no collision, as `env_show 0`) and emits `glass_shard`
   particles over its area (cells of 15 units, about 5 shards per cell at full detail, pushed away from the blast
   side). `env_show g 1` restores it.

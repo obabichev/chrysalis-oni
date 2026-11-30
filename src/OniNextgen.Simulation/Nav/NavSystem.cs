@@ -24,7 +24,11 @@ namespace OniNextgen.Simulation;
 /// a pane down to the floor, not a window over a sill nor a floor panel) has a footprint: the room's grid cells closer
 /// than half a cell (flat) to those triangles, found once at build. While the piece is solid the baked cells stand; while it is hidden
 /// or broken (polled every tick) its footprint cells take the cheapest type of their other neighbours (clear without
-/// one) in the grid <see cref="GridFor"/> gives the planner, and the version bumps.</item>
+/// one) in the grid <see cref="GridFor"/> gives the planner, and the version bumps. R-SealedConnection: a connection
+/// whose whole floor edge (but <see cref="NavPlanner.DefaultInset"/> at each end) such a piece, with a footprint in one
+/// of the connection's two rooms, stands on (within <see cref="SealReach"/>) is closed to routes while every point of the
+/// edge has a solid one (level 18's force field around Griffin's booth, group 1010, spans its doorway: the baked grid
+/// blocks the cells on both sides, but the room graph crossed it and he ran into the field).</item>
 /// </list>
 /// The budget counts grid-cell expansions (<see cref="ExpansionsPerTick"/> per tick for every character): a character
 /// asks <see cref="TryReserve"/> before a grid search and calls <see cref="Release"/> with the search's cells after it;
@@ -44,6 +48,12 @@ public sealed partial class NavSystem : ILevelSystem, INavOverlay
     /// <summary>A piece's triangle stands on a room's floor when its lowest point is within this of the floor and its highest more than this above it (Oni units).</summary>
     public const float FloorReach = 4f;
 
+    /// <summary>R-SealedConnection: how near (flat, Oni units) a piece's standing triangle must come to a point of a connection's edge to cover it.</summary>
+    public const float SealReach = 1.5f;
+
+    /// <summary>R-SealedConnection: the spacing of the points tested along a connection's edge (Oni units).</summary>
+    public const float SealStep = 1f;
+
     private readonly LevelWorld _world;
     private readonly bool[] _lets;
     private readonly int[] _roomVersion;
@@ -52,6 +62,7 @@ public sealed partial class NavSystem : ILevelSystem, INavOverlay
     private readonly Dictionary<Fighter, int> _hints = new();
     private readonly List<CellStamp> _stamps = new();
     private readonly List<PieceFootprint> _footprints = new();
+    private readonly Dictionary<int, PieceKey[][]> _seals = new();   // connection → for each edge point, the pieces covering it
     private readonly Dictionary<int, NavGrid> _patched = new();
     private readonly Dictionary<Fighter, List<DoorState>> _shunned = new();
     private readonly Dictionary<Fighter, Fighter> _targets = new();
@@ -272,11 +283,19 @@ public sealed partial class NavSystem : ILevelSystem, INavOverlay
     }
 
     public bool MayCross(int connection, Fighter? who) =>
-        NavPlanner.DoorLets(Graph, connection)
+        NavPlanner.DoorLets(Graph, connection) && !Sealed(connection)
         && !(who is not null && _shunned.TryGetValue(who, out var doors) && Graph.DoorOn(connection) is { } door && doors.Contains(door));
 
     public bool SoundPasses(int connection, AiSoundType type, out float factor) =>
         NavPlanner.SoundThrough(Graph, connection, type, out factor);
+
+    /// <summary>R-SealedConnection: every point of the connection's edge has a solid piece standing on it (read live, as doors are).</summary>
+    public bool Sealed(int connection) =>
+        _seals.TryGetValue(connection, out var points) && points.All(covering => covering.Any(_world.Pieces.Solid));
+
+    /// <summary>The connections a piece may seal (R-SealedConnection), with the pieces that cover their edges.</summary>
+    public IEnumerable<(int Connection, IReadOnlyList<PieceKey> Pieces)> Seals =>
+        _seals.Select(s => (s.Key, (IReadOnlyList<PieceKey>)s.Value.SelectMany(p => p).Distinct().ToList()));
 
     /// <summary>The grid with the hidden pieces' footprints freed, or null for the data's own.</summary>
     public NavGrid? GridFor(int room) => _patched.GetValueOrDefault(room);
@@ -429,6 +448,58 @@ public sealed partial class NavSystem : ILevelSystem, INavOverlay
                 var cells = Footprint(Graph.Rooms[room], grid, triangles);
                 if (cells.Length > 0) _footprints.Add(new PieceFootprint(piece.Key, room, cells) { Solid = true });
             }
+        }
+        BuildSeals(level);
+    }
+
+    /// <summary>
+    /// R-SealedConnection: for each connection, the points of its floor edge every <see cref="SealStep"/> units, but
+    /// <see cref="NavPlanner.DefaultInset"/> at each end (the midpoint of a narrower edge), and the pieces with a footprint
+    /// in either of its rooms whose standing triangles come within <see cref="SealReach"/> of each; kept only when every
+    /// point has one. Such a piece changing bumps those rooms (<see cref="PollPieces"/>), so routes see the change.
+    /// </summary>
+    private void BuildSeals(Level level)
+    {
+        var byRoom = _footprints.GroupBy(f => f.Room).ToDictionary(g => g.Key, g => g.Select(f => f.Piece).Distinct().ToList());
+        var triangles = new Dictionary<PieceKey, Vector3[]>();
+        for (int c = 0; c < Graph.Connections.Count; c++)
+        {
+            var connection = Graph.Connections[c];
+            var candidates = byRoom.GetValueOrDefault(connection.From, new List<PieceKey>())
+                .Concat(byRoom.GetValueOrDefault(connection.To, new List<PieceKey>())).Distinct().ToList();
+            if (candidates.Count == 0) continue;
+            var room = Graph.Rooms[connection.From];
+            float width = connection.Width, inset = NavPlanner.DefaultInset;
+            var points = new List<Vector3>();
+            if (width <= 2 * inset) points.Add(connection.Midpoint);
+            else
+            {
+                int steps = Math.Max(1, (int)MathF.Ceiling((width - 2 * inset) / SealStep));
+                for (int i = 0; i <= steps; i++)
+                    points.Add(Vector3.Lerp(connection.EdgeA, connection.EdgeB, (inset + (width - 2 * inset) * i / steps) / width));
+            }
+            var covering = new PieceKey[points.Count][];
+            bool all = true;
+            for (int i = 0; i < points.Count && all; i++)
+            {
+                var at = Flat(points[i]);
+                float floor = NavGraph.FloorAt(room, at);
+                covering[i] = candidates.Where(piece =>
+                {
+                    if (!triangles.TryGetValue(piece, out var t))
+                        triangles[piece] = t = level.Collision.Pieces[piece].Faces.Select(f => f / OniSpace.Scale).ToArray();
+                    for (int k = 0; k + 2 < t.Length; k += 3)
+                    {
+                        Vector3 a = t[k], b = t[k + 1], d = t[k + 2];
+                        float minY = MathF.Min(a.Y, MathF.Min(b.Y, d.Y)), maxY = MathF.Max(a.Y, MathF.Max(b.Y, d.Y));
+                        if (MathF.Abs(minY - floor) > FloorReach || maxY <= floor + FloorReach) continue;
+                        if (FlatDistance(at, Flat(a), Flat(b), Flat(d)) <= SealReach) return true;
+                    }
+                    return false;
+                }).ToArray();
+                all = covering[i].Length > 0;
+            }
+            if (all) _seals[c] = covering;
         }
     }
 
