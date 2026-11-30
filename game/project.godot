@@ -21,3 +21,7 @@ project/assembly_name="OniNextgen.Game"
 [rendering]
 
 textures/vram_compression/import_etc2_astc=true
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/oni_export/plugin.cfg")
