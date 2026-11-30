@@ -47,4 +47,40 @@ public class ChallengeRealDataTests
             Assert.True(set == "ae" ? files == 1 : files >= 4, $"{set}: classes from {files} files");
         }
     }
+
+    private const string SmallArena = """
+        name small
+        number 90
+        floor at=0,-1,0 size=20,1,20 tex=WH_CONCRETE_256 uv=0.25
+        box at=-3,0,0 size=1.5,1.5,1.5 tex=CRATE_A1
+        light ambient color=0.5,0.5,0.5
+        spawn north at=0,0,-8
+        player_start at=0,0,6 facing=180
+        wave 1
+          spawn worker class=thug_wh_1 at=north
+        """;
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Wave_one_of_a_small_arena_comes_to_her_in_both_sets()
+    {
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var level = ChallengeParser.Parse(SmallArena, "small.level");
+            using var levelData = ChallengeDataLoader.Load(data, level, Armory.Load(data), _ => { });
+            var box = ChallengeRoomBuilder.BoxWorld(levelData.Challenge!);
+            var world = new LevelWorld(levelData, box, box, new LevelWorldOptions { Scripts = false });
+            world.Start();
+            world.Player!.Invincible = true;
+            var d = world.Challenge!;
+            bool engaged = false;
+            while (world.Tick < ChallengeDirector.StartTicks + 1200 && !engaged)
+            {
+                world.Step();
+                engaged = d.Enemies.Any(e => e.Character is { Fighter: { Alive: true } f } && d.Engaged(f, world.Player!));
+            }
+            Assert.True(engaged, $"{set}: the worker never came within {ChallengeDirector.ReachDistance} units of her by tick {world.Tick}");
+            Assert.Equal(0, d.Respawns);
+        }
+    }
 }

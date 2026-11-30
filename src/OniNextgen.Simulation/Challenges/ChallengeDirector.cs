@@ -64,12 +64,21 @@ public sealed class ChallengeDirector : ILevelSystem
     /// <summary>A restock spot gets nothing while a power-up of its kind lies within this (Oni units).</summary>
     public const float RestockClear = 10;
 
+    /// <summary>A living enemy neither within <see cref="ReachDistance"/> of her nor hurting her for this long (30 s) is re-spawned (spec §2).</summary>
+    public const int StuckTicks = 1800;
+
+    /// <summary>Near enough to fight her (Oni units, flat): 4 m.</summary>
+    public const float ReachDistance = 40;
+
+    /// <summary>A spawn point within this of her eyes with a clear sight line is in her sight (Oni units, 30 m).</summary>
+    public const float SightRange = 300, EyeHeight = 15;
+
     private readonly LevelWorld _world;
     private readonly List<WaveEnemy> _enemies = new();
     private ChallengePhase _phase = ChallengePhase.Starting;
     private ChallengeEnd _end;
     private ChallengeBannerKind _bannerKind;
-    private int _wave = -1, _phaseTick, _kills, _respawns = 0, _cleared, _endTick = -1, _bannerTick = -1;
+    private int _wave = -1, _phaseTick, _kills, _respawns, _cleared, _endTick = -1, _bannerTick = -1;
     private bool _ended;
 
     public ChallengeDirector(LevelWorld world, ChallengeLevel level)
@@ -172,11 +181,67 @@ public sealed class ChallengeDirector : ILevelSystem
         if (c.Brain is ScriptedBrain brain) brain.Ai.Force(player);   // ai2_attack: hostile and hunting her at once
     }
 
-    /// <summary>Task 6: the named point when it is free; Task 7 prefers one she cannot see.</summary>
+    /// <summary>
+    /// Spec §2, "out of the player's sight where the layout allows": the named point when it is free and she cannot see
+    /// it; else the free point she cannot see nearest the named one (the file's order breaks ties); else the named one
+    /// when free; else null (try again next tick).
+    /// </summary>
     private ChallengePoint? ChooseSpawn(string wanted, Fighter player)
     {
         var named = Level.SpawnPoint(wanted);
-        return Free(named) ? named : null;
+        if (Free(named) && !SeenBy(player, named)) return named;
+        ChallengePoint? best = null;
+        foreach (var p in Level.SpawnPoints)
+            if (Free(p) && !SeenBy(player, p) && (best is null || Vector3.DistanceSquared(p.At, named.At) < Vector3.DistanceSquared(best.At, named.At)))
+                best = p;
+        return best ?? (Free(named) ? named : null);
+    }
+
+    /// <summary>
+    /// Spec §2, "the nearest free spawn point": of the free points farther than <see cref="ReachDistance"/> from where it
+    /// got stuck, the one nearest her that she cannot see, else the nearest; the file's order breaks ties.
+    /// </summary>
+    private ChallengePoint? ChooseRespawn(Fighter player, Vector3 stuckAt)
+    {
+        ChallengePoint? hidden = null, any = null;
+        foreach (var p in Level.SpawnPoints)
+        {
+            if (!Free(p) || Vector3.Distance(p.At, stuckAt) < ReachDistance) continue;
+            float d = Vector3.DistanceSquared(p.At, player.Position);
+            if (any is null || d < Vector3.DistanceSquared(any.At, player.Position)) any = p;
+            if (!SeenBy(player, p) && (hidden is null || d < Vector3.DistanceSquared(hidden.At, player.Position))) hidden = p;
+        }
+        return hidden ?? any;
+    }
+
+    /// <summary>The stuck rule (spec §2): the character leaves (R-Delete: no drops) and the same placement comes back at the chosen point with its health; nowhere free: next tick.</summary>
+    private void Respawn(WaveEnemy e, Fighter player)
+    {
+        var c = e.Character!;
+        if (ChooseRespawn(player, c.Fighter.Position) is not { } point) return;
+        int health = c.Fighter.Health;
+        _world.Characters.Delete(c);
+        e.Respawns++;
+        _respawns++;
+        Spawn(e, point, player, health);
+    }
+
+    private bool SeenBy(Fighter player, ChallengePoint p)
+    {
+        var eye = player.Position + new Vector3(0, EyeHeight, 0);
+        var at = p.At + new Vector3(0, EyeHeight, 0);
+        return Vector3.Distance(eye, at) <= SightRange && _world.Combat.Level.CastSight(eye, at) is null;
+    }
+
+    /// <summary>Fighting her now: within <see cref="ReachDistance"/> (flat), or this tick it hurt her or hit her with a shot (an invincible player's hits count too).</summary>
+    public bool Engaged(Fighter enemy, Fighter player)
+    {
+        if (Vector2.Distance(enemy.Ground, player.Ground) <= ReachDistance) return true;
+        foreach (var ev in _world.Combat.CharacterEvents)
+            if (ev.Kind == CharacterEventKind.Hurt && ev.Fighter == player && ev.Cause == enemy) return true;
+        foreach (var shot in _world.Combat.Shots)
+            if (shot.Owner == enemy && shot.Victim == player) return true;
+        return false;
     }
 
     private bool Free(ChallengePoint p)
@@ -202,14 +267,17 @@ public sealed class ChallengeDirector : ILevelSystem
             return;
         }
         if (_phase != ChallengePhase.Fighting) return;
-        foreach (var e in _enemies)
+        foreach (var e in _enemies.ToList())
         {
             if (e.Dead || e.Character is not { } c) continue;
             if (!c.Fighter.Alive)
             {
                 e.Dead = true;
                 _kills++;
+                continue;
             }
+            e.Quiet = Engaged(c.Fighter, player) ? 0 : e.Quiet + 1;
+            if (e.Quiet >= StuckTicks || OutOfBounds(c.Fighter.Position)) Respawn(e, player);
         }
         foreach (var e in _enemies) if (!e.Dead) return;
         WaveCleared();
