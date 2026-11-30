@@ -15,27 +15,37 @@ public static class AutosaveRules
     public const int RollingCount = 3;
 
     /// <summary>All of spec §5.1, at a tick boundary.</summary>
-    public static bool CanAutosave(LevelWorld world)
+    public static bool CanAutosave(LevelWorld world) => Refusal(world) is null;
+
+    /// <summary>The first rule of spec §5.1 that refuses a save at this tick (a short name, for the log and the checks), or null: it may save.</summary>
+    public static string? Refusal(LevelWorld world)
     {
-        if (world.Outcome != LevelOutcome.Playing || world.Modal is not null || world.Player is not { Alive: true } her) return false;
+        if (world.Outcome != LevelOutcome.Playing) return "outcome";
+        if (world.Modal is not null) return "modal";
+        if (world.Player is not { Alive: true } her) return "dead";
         var cutscene = world.Cutscene;
-        if (cutscene.InCutscene || cutscene.LetterboxOn || cutscene.Fading || cutscene.Skipping) return false;
-        if (!world.InputLock.InputEnabled || world.TakeControl || her.Driver is not null) return false;
+        if (cutscene.InCutscene || cutscene.LetterboxOn || cutscene.Fading || cutscene.Skipping) return "cutscene";
+        if (!world.InputLock.InputEnabled) return "input";
+        if (world.TakeControl) return "take-control";
+        if (her.Driver is not null) return "driver";
         var c = her.Controller;
-        if (!c.OnFloor || c.ScriptLocked || her.Attacks.Pending is not null || her.ThrownBy is not null) return false;
-        if (world.Sound.DialoguePlaying || world.Neutrals.Talking) return false;
-        if (her.Health < HealthFloor * her.MaxHealth) return false;
-        if (world.Flow.TimerTicksLeft is not null) return false;
+        if (!c.OnFloor) return "airborne";
+        if (c.ScriptLocked) return "script-locked";
+        if (her.Attacks.Pending is not null) return "attack";
+        if (her.ThrownBy is not null) return "thrown";
+        if (world.Sound.DialoguePlaying || world.Neutrals.Talking) return "dialogue";
+        if (her.Health < HealthFloor * her.MaxHealth) return "health";
+        if (world.Flow.TimerTicksLeft is not null) return "countdown";
         foreach (var (character, brain) in world.Ai.Ais)
-            if (Threat(character.Fighter, brain, her)) return false;
+            if (Threat(character.Fighter, brain, her)) return $"threat {character.Name}";
         foreach (var turret in world.Turrets.All)
-            if (turret.Active && (turret.Target == her || turret.Firing)) return false;
+            if (turret.Active && (turret.Target == her || turret.Firing)) return "turret";
         foreach (var p in world.Combat.Particles.Particles)
         {
-            if (!InFlight(p)) continue;
-            if (p.Shooter is { } shooter ? shooter != her && Teams.Hostile(shooter.Team, her.Team) : p.Class.Damages && FromTurret(world, p)) return false;
+            if (!InFlight(p) || !p.Class.MayHurt) continue;
+            if (p.Shooter is { } shooter ? shooter != her && Teams.Hostile(shooter.Team, her.Team) : FromTurret(world, p)) return "shot";
         }
-        return true;
+        return null;
     }
 
     /// <summary>
@@ -52,7 +62,7 @@ public static class AutosaveRules
     }
 
     /// <summary>
-    /// A particle that may still hurt: not a weapon's slot, and not a mark left on a wall. A decal keeps its shooter and fades instead of dying, so on
+    /// A particle still in the air: not a weapon's slot, and not a mark left on a wall (whether it may hurt is its class's <see cref="ParticleClass.MayHurt"/>). A decal keeps its shooter and fades instead of dying, so on
     /// level 9 a dead striker's burn marks would refuse every save for the rest of the level (measured in Task 11).
     /// </summary>
     internal static bool InFlight(Particle p) => !p.IsSlot && !p.IsImpactDecal && p.DecalPiece is null;

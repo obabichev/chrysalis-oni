@@ -32,8 +32,9 @@ menu.test.confirm_title	A question	Вопрос
 menu.test.confirm_body	Do you want to go on?\nThis dialog changes nothing.	Продолжить?\nЭтот диалог ничего не меняет.
 
 # The main menu.
-menu.main.title	ONI NEXTGEN	ONI NEXTGEN
-menu.main.subtitle	A remaster of the 2001 action game	Ремастер боевика 2001 года
+menu.main.title	CHRYSALIS	CHRYSALIS
+menu.main.tagline	Chrysalis — a fan-made engine for Oni (2001)	Chrysalis — фанатский движок для Oni (2001)
+menu.main.disclaimer	Not affiliated with Bungie or Take-Two Interactive. Requires your own copy of Oni.	Не связано с Bungie и Take-Two Interactive. Нужна ваша собственная копия Oni
 menu.main.continue	Continue	Продолжить
 menu.main.new_game	New game	Новая игра
 menu.main.chapter	Chapter Select	Выбор главы

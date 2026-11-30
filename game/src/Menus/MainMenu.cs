@@ -7,7 +7,7 @@ namespace OniNextgen.Game.Menus;
 /// <summary>
 /// The main menu (milestone 6, spec §3.2): Continue (on top and focused when there is something to continue — the
 /// modern convention), New Game, Chapter Select, Movies, Training Room, Settings, Quit, in a panel at the left of the safe area
-/// under our title, with the data set named at the bottom right and the build's version label at the bottom left (demo D1). Back never closes it. Continue,
+/// under our title and tagline, with the data set named at the bottom right and the build's version label at the bottom left (demo D1) above the disclaimer (the name Chrysalis, D8). Back never closes it. Continue,
 /// Chapter Select, Movies, Training Room and Settings stay disabled until enabled (<see cref="SetAvailable"/>). The original save points' Load went with
 /// them (mid-level saves spec §7).
 /// </summary>
@@ -51,13 +51,14 @@ public sealed partial class MainMenu : MenuScreen
     {
         float s = UiScale;
         UiSkin.DrawText(this, ToWindow(new Rect2(76, 54, 0, 0)).Position, Strings.Get("menu.main.title"), UiSkin.FontSize(60, s), UiSkin.Text, bold: true);
-        UiSkin.DrawText(this, ToWindow(new Rect2(80, 124, 0, 0)).Position, Strings.Get("menu.main.subtitle"), UiSkin.FontSize(18, s), UiSkin.Accent);
+        UiSkin.DrawText(this, ToWindow(new Rect2(80, 124, 0, 0)).Position, Strings.Get("menu.main.tagline"), UiSkin.FontSize(18, s), UiSkin.Accent);
         UiSkin.DrawPanel(this, ToWindow(PanelRect), s);
         if (_continueSummary is not null)
             UiSkin.DrawText(this, ToWindow(new Rect2(ButtonX, PanelRect.End.Y + 14, 0, 0)).Position, _continueSummary, UiSkin.FontSize(16, s), UiSkin.Accent);
         UiSkin.DrawText(this, ToWindow(new Rect2(MenuLayout.Width - 48, MenuLayout.Height - 44, 0, 0)).Position, Strings.Get(_dataKey),
             UiSkin.FontSize(15, s), UiSkin.TextDisabled, HorizontalAlignment.Right);
         UiSkin.DrawText(this, ToWindow(new Rect2(48, MenuLayout.Height - 44, 0, 0)).Position, _version, UiSkin.FontSize(15, s), UiSkin.TextDisabled);
+        UiSkin.DrawText(this, ToWindow(new Rect2(48, MenuLayout.Height - 22, 0, 0)).Position, Strings.Get("menu.main.disclaimer"), UiSkin.FontSize(12, s), UiSkin.TextDisabled);
     }
 
     private void Button(string id, string labelKey, int row, Action pressed, bool enabled = true)

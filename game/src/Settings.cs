@@ -75,10 +75,14 @@ public sealed class Settings
     public bool DeveloperTools { get; set; } = BootFlow.DeveloperToolsDefault;
 
     /// <summary>
-    /// Unlock all levels (<c>[play] unlock_all_levels</c>, demo D1's safety valve for testers; off by default): Load lists
-    /// the start of every level of the data set in every slot, as the developer flag <c>--unlock-all</c> does.
+    /// Unlock all levels (<c>[play] unlock_all_levels</c>, demo D1's safety valve for testers): Load lists the start of
+    /// every level of the data set in every slot, as the developer flag <c>--unlock-all</c> does. Off by default, on by
+    /// default in a tester build (<see cref="BootFlow.UnlockAllLevelsDefault"/>).
     /// </summary>
-    public bool UnlockAllLevels { get; set; }
+    public bool UnlockAllLevels { get; set; } = UnlockAllLevelsDefault;
+
+    /// <summary>An exported build with the <c>tester_build</c> feature (game/export_presets.cfg) opens every level by default.</summary>
+    private static bool UnlockAllLevelsDefault => BootFlow.UnlockAllLevelsDefault(OS.HasFeature(BootFlow.TesterBuildFeature));
 
     /// <summary>The menus' language (milestone 6, the ruling "Language default"): <c>en</c>, <c>ru</c>, or <c>""</c> to follow the OS.</summary>
     public string Language { get; set; } = "";
@@ -191,7 +195,7 @@ public sealed class Settings
             settings.Language = Localization.StringTable.ParseSetting(language) is null ? "" : language;
             settings.IntroSeen = config.GetValue("play", "intro_seen", false).AsBool();
             settings.DeveloperTools = config.GetValue("dev", "developer_tools", BootFlow.DeveloperToolsDefault).AsBool();
-            settings.UnlockAllLevels = config.GetValue("play", "unlock_all_levels", false).AsBool();
+            settings.UnlockAllLevels = config.GetValue("play", "unlock_all_levels", UnlockAllLevelsDefault).AsBool();
             settings.SubtitleSize = VideoOptions.ClampSubtitleSize((float)config.GetValue("text", "subtitle_size", 1f).AsDouble());
             settings.WindowMode = VideoOptions.ParseMode(config.GetValue("video", "mode", "windowed").AsString());
             int width = config.GetValue("video", "width", 0).AsInt32(), height = config.GetValue("video", "height", 0).AsInt32();

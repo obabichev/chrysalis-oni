@@ -98,7 +98,7 @@ public class AutosaveTests
         Refuses(w =>
         {
             var enemy = w.Combat.Spawn(w.Data.Setups[LevelWorlds.PlayerClass], new Vector3(50, 0, 0), 0, IdleBrain.Instance, team: Teams.Syndicate);
-            var cls = ParticleClasses.Library(ParticleClasses.New("shot").Build()).Find("shot")!;
+            var cls = Shot();
             w.Combat.Particles.Allocate(99, cls, slot: false).Shooter = enemy;
         });
 
@@ -174,7 +174,7 @@ public class AutosaveTests
     public void Her_own_particle_in_flight_does_not_refuse()
     {
         var world = Calm();
-        var cls = ParticleClasses.Library(ParticleClasses.New("shot").Build()).Find("shot")!;
+        var cls = Shot();
         world.Combat.Particles.Allocate(99, cls, slot: false).Shooter = world.Player;
         Assert.True(AutosaveRules.CanAutosave(world));
     }
@@ -185,12 +185,37 @@ public class AutosaveTests
     {
         var world = Calm();
         var enemy = world.Combat.Spawn(world.Data.Setups[LevelWorlds.PlayerClass], new Vector3(50, 0, 0), 0, IdleBrain.Instance, team: Teams.Syndicate);
-        var cls = ParticleClasses.Library(ParticleClasses.New("shot").Build()).Find("shot")!;
+        var cls = Shot();
         var decal = world.Combat.Particles.Allocate(99, cls, slot: false);
         decal.Shooter = enemy;
         Assert.False(AutosaveRules.CanAutosave(world));   // in flight, it refuses
         Set(decal, "IsImpactDecal", true);
         Assert.True(AutosaveRules.CanAutosave(world));
+    }
+
+    /// <summary>A class whose particle hurts a character it hits.</summary>
+    private static ParticleClass Shot() =>
+        ParticleClasses.Library(ParticleClasses.New("shot").On(ParticleEvent.HitCharacter, ParticleActionType.DamageChar, ParticleClasses.I(10)).Build()).Find("shot")!;
+
+    /// <summary>
+    /// Play-through 6, level 19: an enemy's harmless particle (its weapon's glow: no damage, no emitter that leads to any) does not refuse; it refused
+    /// every save of the level while the Mercury Bow snipers lived. A harmless shell whose emitter makes a damaging particle still does.
+    /// </summary>
+    [Fact]
+    public void A_hostile_s_harmless_particle_does_not_refuse_but_a_shell_of_a_shot_does()
+    {
+        var world = Calm();
+        var enemy = world.Combat.Spawn(world.Data.Setups[LevelWorlds.PlayerClass], new Vector3(50, 0, 0), 0, IdleBrain.Instance, team: Teams.Syndicate);
+        var library = ParticleClasses.Library(
+            ParticleClasses.New("glow").Life(0.5f).Build(),
+            ParticleClasses.New("shot").On(ParticleEvent.HitCharacter, ParticleActionType.DamageChar, ParticleClasses.I(10)).Build(),
+            ParticleClasses.Shell("shell", "shot"));
+        var glow = world.Combat.Particles.Allocate(99, library.Find("glow")!, slot: false);
+        glow.Shooter = enemy;
+        Assert.True(AutosaveRules.CanAutosave(world));
+        var shell = world.Combat.Particles.Allocate(100, library.Find("shell")!, slot: false);
+        shell.Shooter = enemy;
+        Assert.Equal("shot", AutosaveRules.Refusal(world));
     }
 
     /// <summary>A private setter or field, for a state no short script brings about alone.</summary>

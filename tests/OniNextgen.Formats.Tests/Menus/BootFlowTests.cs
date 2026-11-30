@@ -94,6 +94,15 @@ public class BootFlowTests
         Assert.True(BootFlow.DeveloperToolsDefault);   // the user's decision: testers keep the tools for now
     }
 
+    /// <summary>A tester build (the export presets' tester_build feature) opens every level by default; other runs keep the progression.</summary>
+    [Fact]
+    public void Tester_builds_unlock_all_levels_by_default()
+    {
+        Assert.True(BootFlow.UnlockAllLevelsDefault(testerBuild: true));
+        Assert.False(BootFlow.UnlockAllLevelsDefault(testerBuild: false));
+        Assert.Equal("tester_build", BootFlow.TesterBuildFeature);
+    }
+
     /// <summary>A level that fails to load or start returns a menu game to the main menu, a developer run to the picker.</summary>
     [Fact]
     public void A_load_failure_returns_a_menu_game_to_the_main_menu()
