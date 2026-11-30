@@ -34,14 +34,18 @@ public class ChallengeRealDataTests
             var log = new List<string>();
             using var levelData = ChallengeDataLoader.Load(data, level, Armory.Load(data), log.Add);
             foreach (string name in new[] { "konoko_generic", "thug_wh_1", "muro_generic", "ninja_med_1", "sniper_generic" })
+            {
                 Assert.True(levelData.Classes.ContainsKey(name) && levelData.Setups.ContainsKey(name), $"{set}: {name}");
+                // Each class's sounds come from its own file (spec issue 5), also where vanilla keeps it outside the host file.
+                Assert.True(levelData.GameSounds.Classes.ContainsKey(name), $"{set}: {name} sounds");
+            }
+            Assert.DoesNotContain(levelData.GameSounds.Issues, i => i.Message.StartsWith("class ", StringComparison.Ordinal));
             Assert.NotNull(levelData.Player);
             Assert.DoesNotContain(levelData.Level.Textures, t => t is null || ReferenceEquals(t, ChallengeRoomBuilder.Neutral));
             Assert.NotEmpty(levelData.MeleeProfiles);
             Assert.NotEmpty(levelData.CombatProfiles);
             Assert.NotNull(levelData.Particles);
             Assert.Single(levelData.Level.Navigation.Rooms);
-            Assert.Contains("thug_wh_1", levelData.GameSounds.Classes.Keys);
             Assert.DoesNotContain(log, l => l.Contains("stands in"));
             int files = CharacterCatalog.List(data).Where(e => levelData.Classes.ContainsKey(e.Name)).Select(e => e.Level).Distinct().Count();
             Assert.True(set == "ae" ? files == 1 : files >= 4, $"{set}: classes from {files} files");

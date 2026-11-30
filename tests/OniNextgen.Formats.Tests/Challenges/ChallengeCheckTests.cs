@@ -29,6 +29,15 @@ public class ChallengeCheckTests
     }
 
     [Fact]
+    public void Asking_for_more_waves_than_the_level_has_passes_when_it_is_won()
+    {
+        var check = Run(ChallengeWorlds.Close, waves: 10);
+        Assert.True(check.Done, "the check never finished");
+        Assert.True(check.Passed, check.Line);
+        Assert.Matches("^challenge test unit: waves=2/2 spawned=3 reached=3 killed=3 respawned=0 ticks=[0-9]+ hash=[0-9a-f]{16}$", check.Line);
+    }
+
+    [Fact]
     public void The_check_fails_naming_the_enemy_that_never_reached_her()
     {
         // One point 12 m away and nowhere else to go: the stuck rule cannot move it (spec issue 8), so the wave runs out.

@@ -59,8 +59,9 @@ someone within 0.8 m waits a tick.
 A wave ends when all its enemies are dead. The restock spots then get their power-ups (all waves but the last), the
 wave's pause runs in ticks (so the pause menu freezes it), and the next wave begins.
 
-A living enemy that has not been within 4 m of her nor hurt her for 30 s, or has fallen out of the room, is deleted and
-created again from the same placement with its health. It comes back at the free point nearest her that she cannot see
+A living enemy that has not been within 4 m of her, hurt her, hit her with a shot nor fired at her for 30 s, or has fallen
+out of the room, is deleted and created again from the same placement with its health. An enemy that fires at her counts
+as fighting her, so a gunman that keeps its distance and misses is not moved. It comes back at the free point nearest her that she cannot see
 (else the nearest free one), never within 4 m of where it got stuck.
 
 The level ends in three ways:

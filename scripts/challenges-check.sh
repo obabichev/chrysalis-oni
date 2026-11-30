@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Challenge levels check (challenge spec §5). For each challenge (arena, range) of both data sets, Play loads it from
-# game/challenges/ and the wave director runs its first CHALLENGES_WAVES (default 3) waves while the check driver keeps
+# game/challenges/ and the wave director runs its first CHALLENGES_WAVES (default 3; a level with fewer counts as passed once won,
+# so CHALLENGES_WAVES=10 runs every wave of both) waves while the check driver keeps
 # Konoko invincible at her start (--challenge-check). Every enemy must spawn, reach her (within 4 m, or hit her with a
 # shot) and die; the driver kills it 30 ticks after it reached her. One line per run:
 # "challenge NAME SET: waves=W/W spawned=S reached=R killed=K respawned=X ticks=T hash=H".
@@ -41,7 +42,7 @@ for set in AE VANILLA; do
       attempt "$folder" "$name"
     fi
     errors="$(echo "$out" | grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)|Exception' | grep -vF 'Condition "ret != noErr" is true. Returning: ""' | head -5 || true)"
-    if [ "$code" -eq 0 ] && [ -n "$line" ] && ! echo "$line" | grep -q ' FAILED ' && [ -z "$errors" ] && [ "$written" = "0" ]; then
+    if [ "$code" -eq 0 ] && [ -n "$line" ] && ! echo "$line" | grep -qw FAILED && [ -z "$errors" ] && [ "$written" = "0" ]; then
       echo "[$set] $line$note"
     else
       echo "[$set] challenge $name FAILED (exit $code, $written files written)$note $line"
@@ -54,7 +55,7 @@ for set in AE VANILLA; do
       fps_out="$(ONI_DATA="$folder" "$GODOT" --log-file "$tmp/godot.log" --path "$root/game" -- --challenge="$name" --frame-stats=10 --settle=300 \
         --settings="$tmp/settings.cfg" --save-root="$tmp/saves" 2>&1 || true)"
       rm -rf "$tmp"
-      fps="$(echo "$fps_out" | grep -E '^frame-stats ' | tail -1 | sed -nE 's/.* fps=([0-9.]+) .*/\1/p')"
+      fps="$(echo "$fps_out" | grep -E '^frame-stats ' | tail -1 | sed -nE 's/.* fps=([0-9.]+) .*/\1/p' || true)"
       if [ -n "$fps" ] && awk -v f="$fps" 'BEGIN { exit !(f >= 60) }'; then
         echo "[$set] challenge $name fps=$fps"
       else
