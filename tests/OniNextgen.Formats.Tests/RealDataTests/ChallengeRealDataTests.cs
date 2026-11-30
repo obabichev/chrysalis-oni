@@ -83,4 +83,59 @@ public class ChallengeRealDataTests
             Assert.Equal(0, d.Respawns);
         }
     }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Every_class_texture_and_weapon_of_both_challenges_is_in_both_data_sets()
+    {
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var classes = CharacterCatalog.List(data).Select(e => e.Name).ToHashSet(StringComparer.Ordinal);
+            var armory = Armory.Load(data);
+            foreach (string name in new[] { "arena", "range" })
+            {
+                var level = Challenges.ChallengeFilesTests.Read(name);
+                Assert.Contains(ChallengeLevel.PlayerClass, classes);
+                foreach (var e in level.Waves.SelectMany(w => w.Enemies))
+                    Assert.True(classes.Contains(e.ClassName), $"{set} {name}: class {e.ClassName} (line {e.Line})");
+                using var host = data.OpenFiles(level.HostLevel);
+                var textures = NamedTextures.Load(host, ChallengeRoomBuilder.TextureOrder(level).Select(n => "TXMP" + n));
+                foreach (string t in ChallengeRoomBuilder.TextureOrder(level)) Assert.True(textures.ContainsKey("TXMP" + t), $"{set} {name}: texture {t}");
+                var weapons = level.Items.Select(i => i.Weapon).Concat(level.Waves.SelectMany(w => w.Enemies).Select(e => e.Weapon)).OfType<string>();
+                foreach (string w in weapons.Distinct()) Assert.True(armory.Find(w) is not null, $"{set} {name}: weapon {w}");
+            }
+        }
+    }
+
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void Both_challenges_play_their_first_wave_in_both_data_sets()
+    {
+        foreach (var (set, folder) in RealData.DataSets())
+        {
+            using var data = GameData.Open(folder);
+            var armory = Armory.Load(data);
+            foreach (string name in new[] { "arena", "range" })
+            {
+                var log = new List<string>();
+                using var levelData = ChallengeDataLoader.Load(data, Challenges.ChallengeFilesTests.Read(name), armory, log.Add);
+                Assert.DoesNotContain(log, l => l.Contains("stands in") || l.Contains("neutral"));
+                var box = ChallengeRoomBuilder.BoxWorld(levelData.Challenge!);
+                var world = new LevelWorld(levelData, box, box, new LevelWorldOptions { Scripts = false });
+                world.Start();
+                world.Player!.Invincible = true;
+                var d = world.Challenge!;
+                var engaged = new HashSet<WaveEnemy>();
+                while (world.Tick < ChallengeDirector.StartTicks + 1800)
+                {
+                    world.Step();
+                    foreach (var e in d.Enemies)
+                        if (e.Character is { Fighter: { Alive: true } f } && d.Engaged(f, world.Player!)) engaged.Add(e);
+                }
+                Assert.Equal(1, d.Wave);
+                Assert.All(d.Enemies, e => Assert.NotNull(e.Character));
+                Assert.True(engaged.Count == d.Enemies.Count, $"{set} {name}: {engaged.Count} of {d.Enemies.Count} engaged her in 30 s");
+                Assert.Equal(0, d.Respawns);
+            }
+        }
+    }
 }
