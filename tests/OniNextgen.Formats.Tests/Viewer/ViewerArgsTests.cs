@@ -402,4 +402,17 @@ public class ViewerArgsTests
         Assert.Null(ViewerArgs.Parse(new[] { "--quit-after=0" }).QuitAfter);
         Assert.Null(ViewerArgs.Parse(new[] { "--quit-after=a:1" }).QuitAfter);
     }
+
+    [Fact]
+    public void Challenge_flags_start_a_challenge_unattended()
+    {
+        var args = ViewerArgs.Parse(new[] { "--challenge=arena", "--challenge-check=3" });
+        Assert.Equal(("arena", (int?)3), (args.Challenge, args.ChallengeCheck));
+        Assert.True(args.Batch);
+        Assert.False(args.ShowsMenu);
+        var plain = ViewerArgs.Parse(new[] { "--challenge=range" });
+        Assert.Equal(("range", (int?)null), (plain.Challenge, plain.ChallengeCheck));
+        Assert.False(plain.ShowsMenu);
+        Assert.Null(ViewerArgs.Parse(new[] { "--challenge-check=0" }).ChallengeCheck);
+    }
 }

@@ -104,6 +104,24 @@ public class ChallengeDirectorTests
         Assert.Equal(new ChallengeSummary(ChallengeEnd.Victory, 2, 2, won, 3, 0), d.Summary);
     }
 
+    /// <summary>The outcome is frozen at the clear: dying during the victory delay still wins (Play then raises LevelWon, never the death fade).</summary>
+    [Fact]
+    public void Her_death_during_the_victory_delay_still_wins()
+    {
+        var (world, d) = Start();
+        Advance(world, ChallengeDirector.StartTicks + 1);
+        KillWave(d);
+        world.Step();
+        Advance(world, world.Tick + 121);
+        KillWave(d);
+        world.Step();
+        int won = world.Tick - 1;
+        world.Player!.SetHealth(0);
+        Advance(world, won + ChallengeDirector.VictoryDelayTicks + 1);
+        Assert.Equal(LevelOutcome.Won, world.Outcome);
+        Assert.Equal((ChallengePhase.Won, ChallengeEnd.Victory, won), (d.Phase, d.Summary.End, d.Summary.Ticks));
+    }
+
     [Fact]
     public void Her_death_loses_after_the_defeat_delay()
     {

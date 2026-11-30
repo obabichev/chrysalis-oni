@@ -432,3 +432,12 @@ move.block.name	Block	Блок
 move.block.note	Stand facing the attacker with nothing pressed. Some attacks cannot be blocked, and those that hit low still get through.	Стойте лицом к противнику, ничего не нажимая. Неблокируемые удары и удары снизу всё равно пройдут.
 move.block_low.name	Low block	Нижний блок
 move.block_low.note	Crouch, facing the attacker, for attacks that hit low.	Присядьте лицом к противнику, чтобы блокировать удары снизу.
+
+# Challenges (challenge spec §2, §4): the HUD, the loading line and the two titles.
+challenge.wave	Wave {0} of {1}	Волна {0} из {1}
+challenge.cleared	Wave cleared	Волна отбита
+challenge.victory	All waves cleared	Все волны отбиты
+challenge.enemies	Enemies: {0}	Врагов: {0}
+loading.challenge	Loading {0}…	Загрузка: {0}…
+challenge.arena	Arena	Арена
+challenge.range	Shooting Range	Тир

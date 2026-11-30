@@ -104,6 +104,10 @@ namespace OniNextgen.Game;
 /// closing the window may make.
 /// --menu-input=FILE (milestone 6 Task 11; unattended, starts on the main menu): our own step file (MenuScript) drives
 /// the menus and Play; the run prints its menu line and exits 0 (every step passed) or 10 (scripts/menu-check.sh).
+/// Challenges (challenge spec §4, §5): --challenge=NAME plays game/challenges/NAME.level (a challenge, no slot, nothing
+/// saved; at --difficulty, default Normal); --challenge-check=WAVES (unattended) runs the check driver (ChallengeCheck: she
+/// stands invincible, every enemy must reach her and is then killed) for that many waves, prints its line and quits 0
+/// (passed) or 11 (failed).
 /// Pure C# (no Godot types) so the tests can compile it.
 /// </summary>
 public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels, float[]? Camera = null, string? Screenshot = null,
@@ -118,20 +122,22 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
     bool ShowNavGrid = false, string? Language = null, string? Menu = null, bool Dev = false, Difficulty? Difficulty = null,
     string? SaveRoot = null, int? Slot = null, bool UnlockAll = false, string? SettingsFile = null, string? MenuInput = null,
     string? Drive = null, int? RangeAiCombat = null, int? PartnerHealth = null, int ImpactStorm = 0, int? Fights = null, int? FightsStand = null, double? FrameStats = null, int? RestoreBench = null,
-    int? Saves = null, int SavesSeed = 1, int SavesWindow = 900, int? SaveEvery = null, bool SavesCheck = false, int? QuitAfter = null, int? QuitAfterLevel = null, bool Walk = false, bool WalkTrace = false, bool WalkStartOnly = false, int? ResetEvery = null, int? CostumeSeed = null)
+    int? Saves = null, int SavesSeed = 1, int SavesWindow = 900, int? SaveEvery = null, bool SavesCheck = false, int? QuitAfter = null, int? QuitAfterLevel = null, bool Walk = false, bool WalkTrace = false, bool WalkStartOnly = false, int? ResetEvery = null, int? CostumeSeed = null,
+    string? Challenge = null, int? ChallengeCheck = null)
 {
     /// <summary>--exec: BSL lines and the world tick before which each runs (never null after <see cref="Parse"/>).</summary>
     public IReadOnlyList<(int Tick, string Line)> Exec { get; init; } = Exec ?? Array.Empty<(int, string)>();
 
     /// <summary>Running unattended: never open dialogs, quit with an exit code instead.</summary>
     public bool Batch => ExitAfterLoad || PrintLevels || Screenshot is not null || ScriptedPlay || ScriptCheck is not null
-                         || Playthrough is not null || MenuInput is not null || Drive is not null || Fights is not null || FrameStats is not null || RestoreBench is not null || QuitAfter is not null;
+                         || Playthrough is not null || MenuInput is not null || Drive is not null || Fights is not null || FrameStats is not null || RestoreBench is not null || QuitAfter is not null
+                         || ChallengeCheck is not null;
 
     /// <summary>
     /// The menus show at start: <c>--menu</c> or <c>--menu-input</c> is given, or nothing else starts the run (no
-    /// <c>--dev</c>, <c>--level</c>, <c>--character</c>, <c>--print-levels</c> or batch flag).
+    /// <c>--dev</c>, <c>--level</c>, <c>--challenge</c>, <c>--character</c>, <c>--print-levels</c> or batch flag).
     /// </summary>
-    public bool ShowsMenu => Menu is not null || MenuInput is not null || (!Dev && Level is null && Character is null && !PrintLevels && !Batch);
+    public bool ShowsMenu => Menu is not null || MenuInput is not null || (!Dev && Level is null && Challenge is null && Character is null && !PrintLevels && !Batch);
 
     /// <summary>--play with --input: an automated Play run.</summary>
     public bool ScriptedPlay => Play && Input is not null;
@@ -163,6 +169,8 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
         bool savesCheck = false, walk = false, walkTrace = false, walkStart = false;
         int? quitAfter = null, quitAfterLevel = null;
         float? aggression = null;
+        string? challenge = null;
+        int? challengeCheck = null;
         var exec = new List<(int Tick, string Line)>();
         foreach (var arg in args)
         {
@@ -323,6 +331,11 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
                 walkTrace = true;
             else if (arg == "--walk-start")
                 walkStart = true;
+            else if (arg.StartsWith("--challenge=", StringComparison.Ordinal) && arg.Length > "--challenge=".Length)
+                challenge = arg["--challenge=".Length..];
+            else if (arg.StartsWith("--challenge-check=", StringComparison.Ordinal) && int.TryParse(arg["--challenge-check=".Length..], NumberStyles.None,
+                         CultureInfo.InvariantCulture, out int challengeWaves) && challengeWaves > 0)
+                challengeCheck = challengeWaves;
             else if (arg.StartsWith("--partner-health=", StringComparison.Ordinal) && int.TryParse(arg["--partner-health=".Length..], out int partnerPercent) && partnerPercent is > 0 and <= 100)
                 partnerHealth = partnerPercent;
         }
@@ -332,7 +345,8 @@ public sealed record ViewerArgs(int? Level, bool ExitAfterLoad, bool PrintLevels
             range, weapon, partnerWeapon, partners, freezeOrbit, weaponFade, layOutWeapons, noScripts, scriptTrace, fromSave, scriptCheck,
             exec.Count == 0 ? null : exec, mute, noIntro, keepModals, labels, playthrough, noOverlay, hudHelp, consolesOnly, classicFont, hudMirror,
             aiDebug, navGrid, language, menu, dev, difficulty, saveRoot, slot, unlockAll, settingsFile, menuInput, drive, rangeAiCombat, partnerHealth, impactStorm, fights, fightsStand, frameStats, restoreBench,
-            saves, savesSeed, savesWindow, saveEvery, savesCheck, quitAfter, quitAfterLevel, walk, walkTrace, walkStart, resetEvery, costumeSeed);
+            saves, savesSeed, savesWindow, saveEvery, savesCheck, quitAfter, quitAfterLevel, walk, walkTrace, walkStart, resetEvery, costumeSeed,
+            challenge, challengeCheck);
     }
 
     private static float[]? ParseFloats(string text, int count)
