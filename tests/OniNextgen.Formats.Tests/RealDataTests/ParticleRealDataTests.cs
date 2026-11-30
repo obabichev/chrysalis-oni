@@ -41,6 +41,24 @@ public class ParticleRealDataTests
     private static List<Particle> Of(CombatDriver d, string name) =>
         d.World.Particles.Particles.Where(p => p.Alive && p.Class.Name == name).ToList();
 
+    /// <summary>
+    /// What may hurt (<see cref="ParticleClass.MayHurt"/>, the autosave's in-flight rule): the Mercury Bow's charge glow never does (level 19's snipers
+    /// keep one alive at every tick, play-through 6), its bolt does, and so does the shell that fires it. Every class that damages may hurt.
+    /// </summary>
+    [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
+    public void A_weapon_s_glow_may_not_hurt_its_shot_and_the_shell_of_it_may()
+    {
+        foreach (var set in Sets())
+        {
+            var library = set.Library();
+            Assert.False(library.Find("w8_mbo_p03")!.MayHurt);
+            Assert.False(library.Find("w8_mbo_e03")!.MayHurt);
+            Assert.True(library.Find("w8_mbo_p01")!.MayHurt);
+            Assert.True(library.Find("w8_mbo_e01")!.MayHurt);
+            Assert.All(library.Classes.Where(c => c.Damages), c => Assert.True(c.MayHurt));
+        }
+    }
+
     [RealDataFact(RealData.AeVar, RealData.VanillaVar)]
     public void Reachable_set_is_160_classes_with_4_missing()
     {

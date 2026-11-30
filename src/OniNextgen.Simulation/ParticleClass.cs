@@ -262,6 +262,25 @@ public sealed class ParticleClass
     /// <summary>The class has a character or blast damage action: a particle of it may hurt (an autosave waits while one with no shooter flies, Task 11).</summary>
     public bool Damages { get; }
 
+    private bool? _mayHurt;
+
+    /// <summary>
+    /// A particle of the class may still hurt: it <see cref="Damages"/>, or a class its emitters create (and theirs, on down) does. A weapon's glow, a
+    /// trail or a muzzle flash never does: level 19's snipers hold Mercury Bows whose charge glow (<c>w8_mbo_e03</c> → <c>w8_mbo_p03</c>, no damage, no
+    /// emitter) keeps a hostile shooter's particle alive at every tick, which refused every autosave of the level while one of them lived (play-through 6).
+    /// Read once the library has linked the emitters (<see cref="ParticleLibrary.Load"/>).
+    /// </summary>
+    public bool MayHurt => _mayHurt ??= Reaches(this, new HashSet<ParticleClass>());
+
+    private static bool Reaches(ParticleClass c, HashSet<ParticleClass> seen)
+    {
+        if (c.Damages) return true;
+        if (!seen.Add(c)) return false;
+        foreach (var child in c.EmitterClasses)
+            if (child is not null && Reaches(child, seen)) return true;
+        return false;
+    }
+
     /// <summary>A constant input that is set (SelfImmune, CanHitMultiple: an absent trailing input reads 0).</summary>
     private static bool Set(ParticleAction a, int input) =>
         input < a.Inputs.Count && a.Inputs[input].Kind is ParticleValueKind.Float or ParticleValueKind.Int32 && a.Inputs[input].A != 0;
