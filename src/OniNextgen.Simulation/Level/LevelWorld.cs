@@ -172,6 +172,7 @@ public sealed partial class LevelWorld
     private float _fogTarget, _fogDelta;
     private int _fogTicks;
     private bool _started;
+    private readonly ChallengeDirector? _challenge;
 
     public LevelWorld(LevelData data, ICollisionWorld collision, ILevelPieces pieces, LevelWorldOptions options)
     {
@@ -230,6 +231,8 @@ public sealed partial class LevelWorld
         Add(Flow = new LevelFlow(this));
         // Last: a skip that stops in a tick gives its sound back only after every other system has cued.
         Add(Cutscene = new Cutscene(this));
+        // A challenge level (challenge spec §2): its wave director instead of the scripts, after every story system.
+        if (data.Challenge is { } challenge) Add(_challenge = new ChallengeDirector(this, challenge));
         // After everything: reads what the tick did (spec §5.2).
         Add(new FightWatch(this));
     }
@@ -390,6 +393,9 @@ public sealed partial class LevelWorld
 
     /// <summary>Scripted animations, waits, environment animations, the camera's star and the takeover (R-Animate, R-WaitAnim, R-Focus).</summary>
     public CharacterOverrides Overrides { get; }
+
+    /// <summary>The wave director of a challenge level (challenge spec §2); null in every story level.</summary>
+    public ChallengeDirector? Challenge => _challenge;
 
     /// <summary>
     /// R-Focus: the character the camera follows (<c>chr_focus</c>); the player (null before <see cref="Start"/>) unless
