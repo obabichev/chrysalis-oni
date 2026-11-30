@@ -1182,7 +1182,17 @@ the data); hidden (`env_show g 0`) or broken, its cells take the cheapest type o
 the planner searches (`GridFor`), polled every tick. Measured (both sets): level 1 4 of 19 groups (201, 2010, 2011,
 2012), no pane, 103 cells (102 impassable in the data); level 2 none (its 30 panes are windows over sills); level 3 1
 of 5 groups (778) and 6 of 102 panes, 10 piece-room pairs, 105 cells (105); level 4 no group, 2 of 50 panes, 6 pairs,
-41 cells (41). Budget: 6,000 grid-cell expansions per tick for all characters; a search that would start with the
+41 cells (41). **R-SealedConnection** (play-through 6, ours; the original's rule is not known: our copy of the source has
+none of the pathfinder): a connection whose floor edge (but 3 units at each end; points every unit) is covered all along,
+within 1.5 units flat, by standing triangles of pieces that have a footprint in one of its two rooms is closed to routes
+(`NavSystem.MayCross`, read live like a door) while every point has a solid one; the pieces' footprints bump those rooms
+when they switch. The baked grid already blocks the cells on both sides of such a piece, but the room graph crossed the
+connection, so the walker ran into it (a wall run, then `nopath`). Measured (both sets, every level): two places, level
+13's group 1010 (the wall `bring_the_wall` raises behind her) and level 18's group 1010, the invisible force field
+across the doorway of Griffin's booth in the zombie fight, which the `Zom` cutscene drops (`env_show 1010 0`); there
+ZomGrif (ignoring the player, but hearing the turrets' ownerless gunshots, R-TurretNoise) pursued into the field. With the
+rule his pursuit has no route: he stays in the booth and looks toward the noise. Test:
+`NavRealDataTests.Level_18s_force_field_seals_griffins_booth_until_the_script_drops_it`. Budget: 6,000 grid-cell expansions per tick for all characters; a search that would start with the
 budget spent, or while older requests wait, is queued and served from the next tick in (request tick, id) order, one
 search past the budget at most; a request not asked again for a tick is dropped, and so are a deleted or revived
 character's. Building it takes 1–12 ms and 0.2–1.9 MB per level (levels 1–4). A level without navigation is not

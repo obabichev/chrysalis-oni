@@ -27,7 +27,7 @@ internal static partial class StateManifest
             "AiKnowledge._omniscient", "AiAlert._minimum", "AiAlert._timers", "MeleeAi.Kit", "MeleeAi.Settings", "GunAi.Settings", "SparringBrain.Settings", "FireDodge.ai");
         Ignore("a cache by moves: Options fills it again with the same plans", "SparringBrain._options");
         Ignore("derived from the level's data by the constructor", "NavSystem.Graph", "NavSystem.Locator", "NavSystem.Planner", "NavSystem.Search", "NavSystem.Available",
-            "NavSystem.PieceFootprint.Piece", "NavSystem.PieceFootprint.Room", "NavSystem.PieceFootprint.Cells");
+            "NavSystem.PieceFootprint.Piece", "NavSystem.PieceFootprint.Room", "NavSystem.PieceFootprint.Cells", "NavSystem._seals");
         Ignore("a warn-once flag: a repeated warning goes to the debug log, never to the simulation", "NavSystem._warned");
         // AiSystem.SoundField's first line: _fieldsTick != Tick clears the cache and recomputes _acuity, and no save is inside a tick.
         Ignore("per tick: valid only within the tick it was filled in, recomputed from noises and doors at the first use in the next", "AiSystem._fields", "AiSystem._fieldsTick", "AiSystem._acuity");
