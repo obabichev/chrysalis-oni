@@ -3,14 +3,14 @@
 # macOS universal app (ad-hoc signed, not notarized) with the presets in game/export_presets.cfg, audits them, and zips
 # each with the tester README (docs/TESTERS.md, docs/TESTERS.ru.md).
 #   scripts/export-demo.sh [--windows-only]
-# Output, outside the repo: ${ONI_BUILDS:-~/dev/oni-builds}/<version>/oni-nextgen-<version>-<commit>-{windows,macos}
+# Output, outside the repo: ${ONI_BUILDS:-~/dev/oni-builds}/<version>/chrysalis-<version>-<commit>-{windows,macos}
 # (a folder and its .zip; logs/ beside them). The version is project.godot's application/config/version; the commit
 # (short hash, "-dirty" when tracked files have uncommitted changes) is baked into the build as res://build_stamp.txt
 # (gitignored, removed again afterwards) and shown in the main menu and at the top of the log.
 #
-# Windows: the zip holds one folder, OniNextgen/, that the player unzips INTO the Oni install (beside GameDataFolder;
-# the game finds the data there, DataFolderLookup): OniNextgen.exe (the whole game: Godot, the pack and the .NET
-# assemblies in one file), OniNextgen.console.exe (the same game with a console window, for crash reports) and the
+# Windows (the player-facing name is Chrysalis): the zip holds one folder, Chrysalis/, that the player unzips INTO the Oni install (beside GameDataFolder;
+# the game finds the data there, DataFolderLookup): Chrysalis.exe (the whole game: Godot, the pack and the .NET
+# assemblies in one file), Chrysalis.console.exe (the same game with a console window, for crash reports) and the
 # READMEs. The .exe carries its pack (binary_format/embed_pck) and the pack carries the .NET publish output under
 # res://.godot/mono/publish/x86_64/ with Godot's .dotnet-publish-manifest, which is what Godot's own
 # dotnet/embed_build_outputs produces: on its first start the game copies those files to Godot's cache folder
@@ -32,8 +32,8 @@
 # (Contents/Resources/data_OniNextgen.Game_macos_<arch>), then signs the app again (ad-hoc). Works with macOS's bash 3.2.
 #
 # Our own flags reach an exported build only after "--" (Main reads OS.GetCmdlineUserArgs), as with godot-mono:
-#   "Oni Nextgen.app/Contents/MacOS/oni-nextgen" --log-file /tmp/x.log -- --settings=/tmp/s.cfg --save-root=/tmp/saves
-#   open "Oni Nextgen.app" --args -- --unlock-all          OniNextgen.exe -- --unlock-all
+#   "Chrysalis.app/Contents/MacOS/Chrysalis" --log-file /tmp/x.log -- --settings=/tmp/s.cfg --save-root=/tmp/saves
+#   open "Chrysalis.app" --args -- --unlock-all          Chrysalis.exe -- --unlock-all
 # (Godot's own options, e.g. --headless, --log-file, --fixed-fps, go before the "--".)
 set -euo pipefail
 windows_only=0
@@ -63,10 +63,10 @@ if [ ! -f "$templates/windows_release_x86_64.exe" ] || { [ "$windows_only" != 1 
 fi
 
 out="${ONI_BUILDS:-$HOME/dev/oni-builds}/$version"
-name="oni-nextgen-$version-${commit%+}$([ "${commit%+}" != "$commit" ] && echo -dirty || true)"
+name="chrysalis-$version-${commit%+}$([ "${commit%+}" != "$commit" ] && echo -dirty || true)"
 mac="$out/$name-macos"
 win="$out/$name-windows"
-winapp="$win/OniNextgen"   # the folder the player unzips into the Oni install
+winapp="$win/Chrysalis"   # the folder the player unzips into the Oni install
 logs="$out/logs"
 mkdir -p "$out" "$logs"
 rm -rf "$mac" "$win" "$mac.zip" "$win.zip"
@@ -139,7 +139,7 @@ PY
 
 echo "exporting $name (Godot $godot_version) to $out$([ "$windows_only" = 1 ] && echo ', Windows only' || true)"
 if [ "$windows_only" != 1 ]; then
-  app="$mac/Oni Nextgen.app"
+  app="$mac/Chrysalis.app"
   export_preset "macOS" "$app" "$logs/export-macos.log"
   publish_into osx-x64 macos "$app/Contents/Resources/data_${assembly}_macos_x86_64"
   publish_into osx-arm64 macos "$app/Contents/Resources/data_${assembly}_macos_arm64"
@@ -153,7 +153,7 @@ fi
 publish win-x64 windows
 files="$(manifest "$publish_tmp/win-x64")"
 export ONI_EMBED_DOTNET="x86_64=$publish_tmp/win-x64"   # read by game/addons/oni_export/embed_dotnet.gd
-export_preset "Windows" "$winapp/OniNextgen.exe" "$logs/export-windows.log"
+export_preset "Windows" "$winapp/Chrysalis.exe" "$logs/export-windows.log"
 unset ONI_EMBED_DOTNET
 grep -q "^oni_export: embedded $((files + 1)) files for x86_64" "$logs/export-windows.log" || {
   echo "export Windows: the .NET assemblies were not embedded ($files files and the manifest expected), log: $logs/export-windows.log"
@@ -161,8 +161,8 @@ grep -q "^oni_export: embedded $((files + 1)) files for x86_64" "$logs/export-wi
 }
 # Nothing beside the .exe but its console twin: no separate pack, no data folder (Godot's own publish, if it ran).
 rm -rf "$winapp/data_${assembly}_windows_x86_64"
-[ ! -e "$winapp/OniNextgen.pck" ] || { echo "export Windows: OniNextgen.pck beside the .exe (binary_format/embed_pck off?)"; exit 1; }
-[ -f "$winapp/OniNextgen.console.exe" ] || { echo "export Windows: no OniNextgen.console.exe"; exit 1; }
+[ ! -e "$winapp/Chrysalis.pck" ] || { echo "export Windows: Chrysalis.pck beside the .exe (binary_format/embed_pck off?)"; exit 1; }
+[ -f "$winapp/Chrysalis.console.exe" ] || { echo "export Windows: no Chrysalis.console.exe"; exit 1; }
 
 for dir in "$winapp" $([ "$windows_only" = 1 ] || echo "$mac"); do
   cp "$root/docs/TESTERS.md" "$dir/README.txt"
@@ -182,8 +182,8 @@ audit() {
 audit "$win" windows
 [ "$windows_only" = 1 ] || audit "$mac" macos
 
-# The Windows zip holds the folder OniNextgen/ alone; ditto keeps the app's signature and executable bits.
-(cd "$win" && zip -qr "$win.zip" OniNextgen)
+# The Windows zip holds the folder Chrysalis/ alone; ditto keeps the app's signature and executable bits.
+(cd "$win" && zip -qr "$win.zip" Chrysalis)
 [ "$windows_only" = 1 ] || ditto -c -k --keepParent "$mac" "$mac.zip"
 echo "built $commit:"
 ls -lh "$win.zip" $([ "$windows_only" = 1 ] || echo "$mac.zip") | awk '{print "  " $5 "  " $NF}'

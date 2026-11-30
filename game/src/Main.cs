@@ -193,7 +193,7 @@ public partial class Main : Node3D
     public override void _Ready()
     {
         // The build first (demo D1): a log sent with a bug report names the version and commit it came from.
-        GD.Print($"oni-nextgen {BuildInfo.Label}, Godot {Engine.GetVersionInfo()["string"]}, {OS.GetName()}; log folder: {BuildInfo.LogFolder}");
+        GD.Print($"Chrysalis {BuildInfo.Label}, Godot {Engine.GetVersionInfo()["string"]}, {OS.GetName()}; log folder: {BuildInfo.LogFolder}");
         RenderingServer.SetDebugGenerateWireframes(true);
         // Our own text (milestone 6): --language for this run, else the [text] language setting, else the OS language.
         Strings.Load(_args.Language ?? _settings.Language);
@@ -2704,7 +2704,7 @@ public partial class Main : Node3D
             GetTree().Quit(2);
             return;
         }
-        var dialog = new AcceptDialog { Title = "oni-nextgen", DialogText = message };
+        var dialog = new AcceptDialog { Title = "Chrysalis", DialogText = message };
         dialog.Confirmed += () => { dialog.QueueFree(); then?.Invoke(); };
         dialog.Canceled += () => { dialog.QueueFree(); then?.Invoke(); };
         AddChild(dialog);
