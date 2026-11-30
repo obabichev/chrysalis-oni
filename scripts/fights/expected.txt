@@ -211,5 +211,5 @@ stand ae 11 2.7
 stand ae 12 5.0
 stand ae 13 5.0
 stand ae 14 5.0
-stand ae 18 3.1
+stand ae 18 1.0
 stand ae 19 1.1
