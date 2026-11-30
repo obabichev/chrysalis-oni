@@ -43,6 +43,15 @@ public static class BootFlow
     public const bool DeveloperToolsDefault = true;
 
     /// <summary>
+    /// The Godot feature tag of a build shared with testers (<c>custom_features</c> of the presets in
+    /// game/export_presets.cfg): its Unlock all levels setting starts on, so Chapter Select opens every level.
+    /// </summary>
+    public const string TesterBuildFeature = "tester_build";
+
+    /// <summary>The Unlock all levels setting's default: on in a tester build (the user: "leave the ability to open any level"), off otherwise.</summary>
+    public static bool UnlockAllLevelsDefault(bool testerBuild) => testerBuild;
+
+    /// <summary>
     /// Where a level that fails to load or start goes (after a short message): a game from the menus ends at the main
     /// menu (its session abandoned, nothing written); a developer run shows the level picker, as before.
     /// </summary>
