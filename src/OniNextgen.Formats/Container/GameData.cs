@@ -31,13 +31,26 @@ public sealed class GameData : IDisposable
     public InstanceFile Globals { get; }
 
     /// <summary>Accepts a GameDataFolder, or an Oni root containing AE/GameDataFolder (preferred) or GameDataFolder.</summary>
-    public static string ResolveFolder(string path)
+    public static string ResolveFolder(string path) =>
+        TryResolveFolder(path) ?? throw new OniFormatException(path,
+            "no level0_Final.dat here or in AE/GameDataFolder or GameDataFolder; choose your Oni folder or its GameDataFolder");
+
+    /// <summary><see cref="ResolveFolder"/> without the exception: null when <paramref name="path"/> holds no Oni data.</summary>
+    public static string? TryResolveFolder(string path)
     {
         foreach (var candidate in new[] { path, Path.Combine(path, "AE", "GameDataFolder"), Path.Combine(path, "GameDataFolder") })
-            if (Directory.Exists(candidate) && FindLevelFiles(candidate).ContainsKey(0))
-                return candidate;
-        throw new OniFormatException(path,
-            "no level0_Final.dat here or in AE/GameDataFolder or GameDataFolder; choose your Oni folder or its GameDataFolder");
+        {
+            try
+            {
+                if (Directory.Exists(candidate) && FindLevelFiles(candidate).ContainsKey(0))
+                    return candidate;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // an unreadable folder holds no data we can use
+            }
+        }
+        return null;
     }
 
     public static GameData Open(string folder)

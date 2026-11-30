@@ -193,7 +193,7 @@ public partial class Main : Node3D
     public override void _Ready()
     {
         // The build first (demo D1): a log sent with a bug report names the version and commit it came from.
-        GD.Print($"oni-nextgen {BuildInfo.Label}, Godot {Engine.GetVersionInfo()["string"]}, {OS.GetName()}; log folder: {BuildInfo.LogFolder}");
+        GD.Print($"Chrysalis {BuildInfo.Label}, Godot {Engine.GetVersionInfo()["string"]}, {OS.GetName()}; log folder: {BuildInfo.LogFolder}");
         RenderingServer.SetDebugGenerateWireframes(true);
         // Our own text (milestone 6): --language for this run, else the [text] language setting, else the OS language.
         Strings.Load(_args.Language ?? _settings.Language);
@@ -409,9 +409,29 @@ public partial class Main : Node3D
 
     private void StartWithConfiguredFolder()
     {
-        var fromEnvironment = System.Environment.GetEnvironmentVariable("ONI_DATA");
-        if (!string.IsNullOrWhiteSpace(fromEnvironment)) OpenData(fromEnvironment, remember: false);
-        else if (_settings.DataFolder is { } saved) OpenData(saved, remember: false);
+        // ONI_DATA, then an Oni install around an exported build (the Windows test build is unzipped into the Oni
+        // folder; editor runs skip this rule), then the remembered folder, then the picker (DataFolderLookup).
+        string? buildFolder = OS.HasFeature("template") ? DataFolderLookup.BuildFolder(OS.GetExecutablePath()) : null;
+        var choice = DataFolderLookup.Find(System.Environment.GetEnvironmentVariable("ONI_DATA"), buildFolder, _settings.DataFolder);
+        switch (choice.Source)
+        {
+            case DataFolderSource.Environment:
+                GD.Print($"data: from ONI_DATA: {choice.Folder}");
+                break;
+            case DataFolderSource.NextToExecutable:
+                GD.Print($"data: found next to the game ({buildFolder}): {choice.Folder}");
+                break;
+            case DataFolderSource.Remembered:
+                GD.Print($"data: the remembered folder: {choice.Folder}");
+                break;
+            default:
+                GD.Print(buildFolder is null
+                    ? "data: no ONI_DATA and no remembered folder"
+                    : $"data: no ONI_DATA, no Oni data around the game ({buildFolder}) and no usable remembered folder");
+                break;
+        }
+        if (choice.Folder is { } folder) OpenData(folder, remember: false);
+        else if (choice.Message is { } message) Fail(message, AskForFolder);
         else AskForFolder();
     }
 
@@ -419,7 +439,7 @@ public partial class Main : Node3D
     {
         if (_args.Batch)
         {
-            Fail("No data folder: set ONI_DATA.");
+            Fail("No data folder: set ONI_DATA (or put the game into your Oni folder).");
             return;
         }
         GD.Print("data: no folder chosen yet, asking for it (the system's folder picker)");
@@ -2699,7 +2719,7 @@ public partial class Main : Node3D
             GetTree().Quit(2);
             return;
         }
-        var dialog = new AcceptDialog { Title = "oni-nextgen", DialogText = message };
+        var dialog = new AcceptDialog { Title = "Chrysalis", DialogText = message };
         dialog.Confirmed += () => { dialog.QueueFree(); then?.Invoke(); };
         dialog.Canceled += () => { dialog.QueueFree(); then?.Invoke(); };
         AddChild(dialog);

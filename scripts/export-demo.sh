@@ -1,27 +1,49 @@
 #!/usr/bin/env bash
-# Demo builds (demo D1): exports the macOS universal app (ad-hoc signed, not notarized) and the Windows x86_64 build with
-# the presets in game/export_presets.cfg, and zips each with the tester README (docs/TESTERS.md, docs/TESTERS.ru.md).
-# Output, outside the repo: ${ONI_BUILDS:-~/dev/oni-builds}/<version>/oni-nextgen-<version>-<commit>-{macos,windows}
-# (a folder and its .zip). The version is project.godot's application/config/version; the commit (short hash, "+" when
-# tracked files have uncommitted changes) is baked into the build as res://build_stamp.txt (gitignored, removed again
-# afterwards) and shown in the main menu and at the top of the log.
+# Demo builds (demo D1; the Windows test build D8): exports the Windows x86_64 build and (unless --windows-only) the
+# macOS universal app (ad-hoc signed, not notarized) with the presets in game/export_presets.cfg, audits them, and zips
+# each with the tester README (docs/TESTERS.md, docs/TESTERS.ru.md).
+#   scripts/export-demo.sh [--windows-only]
+# Output, outside the repo: ${ONI_BUILDS:-~/dev/oni-builds}/<version>/chrysalis-<version>-<commit>-{windows,macos}
+# (a folder and its .zip; logs/ beside them). The version is project.godot's application/config/version; the commit
+# (short hash, "-dirty" when tracked files have uncommitted changes) is baked into the build as res://build_stamp.txt
+# (gitignored, removed again afterwards) and shown in the main menu and at the top of the log.
+#
+# Windows (the player-facing name is Chrysalis): the zip holds one folder, Chrysalis/, that the player unzips INTO the Oni install (beside GameDataFolder;
+# the game finds the data there, DataFolderLookup): Chrysalis.exe (the whole game: Godot, the pack and the .NET
+# assemblies in one file), Chrysalis.console.exe (the same game with a console window, for crash reports) and the
+# READMEs. The .exe carries its pack (binary_format/embed_pck) and the pack carries the .NET publish output under
+# res://.godot/mono/publish/x86_64/ with Godot's .dotnet-publish-manifest, which is what Godot's own
+# dotnet/embed_build_outputs produces: on its first start the game copies those files to Godot's cache folder
+# (%LOCALAPPDATA% on Windows) and runs .NET from there (modules/mono/godotsharp_dirs.cpp). Godot's own option stays off
+# because its publish step cannot run here (below): the script publishes and game/addons/oni_export adds the files.
+#
+# Every build is audited (scripts/build-audit.py, the listing in logs/audit-*.log): the export fails if it holds Bungie
+# data (level files, OniSplit output, sound samples, videos, level scripts, subtitles) or a file over its size limit.
 #
 # Needs the Godot .NET export templates of the installed Godot (Editor > Manage Export Templates, or the official
-# Godot_v<version>_mono_export_templates.tpz unpacked into ~/Library/Application Support/Godot/export_templates/<version>/)
-# and the .NET 8 SDK (dotnet on PATH, or DOTNET_ROOT).
+# Godot_v<version>_mono_export_templates.tpz unpacked into ~/Library/Application Support/Godot/export_templates/<version>/),
+# the .NET 8 SDK (dotnet on PATH, or DOTNET_ROOT) and python3.
 #
 # The .NET part is published here rather than trusted to Godot's exporter: on macOS Godot always runs
 # /usr/local/share/dotnet/dotnet when that file exists (GodotTools DotNetFinder), which on this machine is an old .NET 6
 # SDK that cannot build the project, so its own publish step fails. The script publishes the project for each runtime
-# exactly as Godot does (dotnet publish -c ExportRelease -r RID --self-contained -p:GodotTargetPlatform=PLATFORM), puts it
-# where an exported Godot .NET game looks for it (data_OniNextgen.Game_<platform>_<arch>, in Contents/Resources on macOS,
-# beside the .exe on Windows) and signs the app again (ad-hoc). Works with macOS's bash 3.2.
+# exactly as Godot does (dotnet publish -c ExportRelease -r RID --self-contained -p:GodotTargetPlatform=PLATFORM): for
+# Windows into the pack as above, for macOS where an exported Godot .NET game looks for it
+# (Contents/Resources/data_OniNextgen.Game_macos_<arch>), then signs the app again (ad-hoc). Works with macOS's bash 3.2.
 #
 # Our own flags reach an exported build only after "--" (Main reads OS.GetCmdlineUserArgs), as with godot-mono:
-#   "Oni Nextgen.app/Contents/MacOS/oni-nextgen" --log-file /tmp/x.log -- --settings=/tmp/s.cfg --save-root=/tmp/saves
-#   open "Oni Nextgen.app" --args -- --unlock-all          OniNextgen.exe -- --unlock-all
+#   "Chrysalis.app/Contents/MacOS/Chrysalis" --log-file /tmp/x.log -- --settings=/tmp/s.cfg --save-root=/tmp/saves
+#   open "Chrysalis.app" --args -- --unlock-all          Chrysalis.exe -- --unlock-all
 # (Godot's own options, e.g. --headless, --log-file, --fixed-fps, go before the "--".)
 set -euo pipefail
+windows_only=0
+for arg in "$@"; do
+  case "$arg" in
+    --windows-only) windows_only=1 ;;
+    -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
+    *) echo "unknown option $arg (use --windows-only, or nothing for both builds)"; exit 2 ;;
+  esac
+done
 export PATH="$HOME/.dotnet:$PATH"
 export DOTNET_ROOT="${DOTNET_ROOT:-$HOME/.dotnet}"
 GODOT="${GODOT:-$(command -v godot-mono || echo /Applications/Godot_mono.app/Contents/MacOS/Godot)}"
@@ -35,19 +57,21 @@ commit="$(git -C "$root" rev-parse --short HEAD)"
 [ -z "$(git -C "$root" status --porcelain --untracked-files=no)" ] || commit="$commit+"
 godot_version="$("$GODOT" --version | sed 's/\.official.*//')"
 templates="$HOME/Library/Application Support/Godot/export_templates/$godot_version"
-[ -f "$templates/macos.zip" ] && [ -f "$templates/windows_release_x86_64.exe" ] || {
+if [ ! -f "$templates/windows_release_x86_64.exe" ] || { [ "$windows_only" != 1 ] && [ ! -f "$templates/macos.zip" ]; }; then
   echo "export templates for $godot_version missing in $templates (install them first, see the header of this script)"
   exit 1
-}
+fi
 
 out="${ONI_BUILDS:-$HOME/dev/oni-builds}/$version"
-name="oni-nextgen-$version-${commit%+}$([ "${commit%+}" != "$commit" ] && echo -dirty || true)"
+name="chrysalis-$version-${commit%+}$([ "${commit%+}" != "$commit" ] && echo -dirty || true)"
 mac="$out/$name-macos"
 win="$out/$name-windows"
+winapp="$win/Chrysalis"   # the folder the player unzips into the Oni install
 logs="$out/logs"
 mkdir -p "$out" "$logs"
 rm -rf "$mac" "$win" "$mac.zip" "$win.zip"
-mkdir -p "$mac" "$win"
+mkdir -p "$winapp"
+[ "$windows_only" = 1 ] || mkdir -p "$mac"
 
 echo "$commit" > "$game/build_stamp.txt"
 publish_tmp="$(mktemp -d)"
@@ -61,12 +85,13 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# export PRESET PATH LOG: a Godot release export; fails on any error except Godot's own .NET publish step (done below).
+# export PRESET PATH LOG: a Godot release export; fails on any error except Godot's own .NET publish step (done here).
 export_preset() {
   local code=0
   "$GODOT" --headless --path "$game" --export-release "$1" "$2" > "$3" 2>&1 || code=$?
   local errors
-  errors="$(sed 's/\x1b\[[0-9;]*m//g' "$3" | grep -E '^(ERROR|SCRIPT ERROR)' | grep -vF 'Condition "ret != noErr" is true. Returning: ""' | grep -v 'Export .NET Project: Failed to build project' || true)"
+  errors="$(sed 's/\x1b\[[0-9;]*m//g' "$3" | grep -E '^(ERROR|SCRIPT ERROR)' | grep -vF 'Condition "ret != noErr" is true. Returning: ""' | grep -v 'Export .NET Project: Failed to build project' |
+    grep -v 'editor_settings-' || true)"   # a sandboxed run cannot save the editor's own settings at exit: harmless
   if [ "$code" -ne 0 ] || [ -n "$errors" ] || [ ! -e "$2" ]; then
     echo "export $1 FAILED (exit $code), log: $3"
     [ -n "$errors" ] && echo "$errors"
@@ -74,36 +99,91 @@ export_preset() {
   fi
 }
 
-# publish RID PLATFORM DEST: the game's assemblies and the .NET runtime, as Godot's exporter publishes them.
+# publish RID PLATFORM: the game's assemblies and the .NET runtime, as Godot's exporter publishes them, into
+# $publish_tmp/RID.
 publish() {
   local dir="$publish_tmp/$1"
   dotnet publish "$game/$assembly.csproj" -c ExportRelease -r "$1" --self-contained true -p:GodotTargetPlatform="$2" \
     -o "$dir" > "$logs/publish-$1.log" 2>&1 || { echo "dotnet publish $1 FAILED, log: $logs/publish-$1.log"; exit 1; }
   [ -f "$dir/$assembly.dll" ] || { echo "dotnet publish $1: no $assembly.dll"; exit 1; }
-  rm -rf "$3"
-  mkdir -p "$(dirname "$3")"
-  cp -R "$dir" "$3"
 }
 
-echo "exporting $name (Godot $godot_version) to $out"
-app="$mac/Oni Nextgen.app"
-export_preset "macOS" "$app" "$logs/export-macos.log"
-publish osx-x64 macos "$app/Contents/Resources/data_${assembly}_macos_x86_64"
-publish osx-arm64 macos "$app/Contents/Resources/data_${assembly}_macos_arm64"
-# Ad-hoc signatures (Apple Silicon runs nothing unsigned): every native library first, then the bundle.
-find "$app/Contents/Resources" -type f -name '*.dylib' -print0 | xargs -0 codesign --force --sign - > /dev/null 2>&1 || true
-codesign --force --sign - "$app"
-codesign --verify --strict "$app"
+# publish_into RID PLATFORM DEST: publish, then copy the output to DEST (the macOS app's data folders).
+publish_into() {
+  publish "$1" "$2"
+  rm -rf "$3"
+  mkdir -p "$(dirname "$3")"
+  cp -R "$publish_tmp/$1" "$3"
+}
 
-export_preset "Windows" "$win/OniNextgen.exe" "$logs/export-windows.log"
-publish win-x64 windows "$win/data_${assembly}_windows_x86_64"
+# manifest DIR: writes Godot's DIR/.dotnet-publish-manifest (one "relative/path<TAB>base64 SHA-512" line per file, as
+# GodotTools' ExportPlugin writes it; the game compares it with its cached copy to know whether to extract again) and
+# prints the number of files it lists.
+manifest() {
+  python3 - "$1" <<'PY'
+import base64, hashlib, os, sys
+root = sys.argv[1]
+lines = []
+for folder, dirs, files in os.walk(root):
+    dirs.sort()
+    for name in sorted(files):
+        path = os.path.join(folder, name)
+        with open(path, "rb") as f:
+            digest = base64.b64encode(hashlib.sha512(f.read()).digest()).decode()
+        lines.append(os.path.relpath(path, root).replace(os.sep, "/") + "\t" + digest + "\n")
+with open(os.path.join(root, ".dotnet-publish-manifest"), "w", newline="") as f:
+    f.write("".join(lines))
+print(len(lines))
+PY
+}
 
-for dir in "$mac" "$win"; do
+echo "exporting $name (Godot $godot_version) to $out$([ "$windows_only" = 1 ] && echo ', Windows only' || true)"
+if [ "$windows_only" != 1 ]; then
+  app="$mac/Chrysalis.app"
+  export_preset "macOS" "$app" "$logs/export-macos.log"
+  publish_into osx-x64 macos "$app/Contents/Resources/data_${assembly}_macos_x86_64"
+  publish_into osx-arm64 macos "$app/Contents/Resources/data_${assembly}_macos_arm64"
+  # Ad-hoc signatures (Apple Silicon runs nothing unsigned): every native library first, then the bundle.
+  find "$app/Contents/Resources" -type f -name '*.dylib' -print0 | xargs -0 codesign --force --sign - > /dev/null 2>&1 || true
+  codesign --force --sign - "$app"
+  codesign --verify --strict "$app"
+fi
+
+# Windows: one .exe holding the pack, which holds the .NET publish output (see the header).
+publish win-x64 windows
+files="$(manifest "$publish_tmp/win-x64")"
+export ONI_EMBED_DOTNET="x86_64=$publish_tmp/win-x64"   # read by game/addons/oni_export/embed_dotnet.gd
+export_preset "Windows" "$winapp/Chrysalis.exe" "$logs/export-windows.log"
+unset ONI_EMBED_DOTNET
+grep -q "^oni_export: embedded $((files + 1)) files for x86_64" "$logs/export-windows.log" || {
+  echo "export Windows: the .NET assemblies were not embedded ($files files and the manifest expected), log: $logs/export-windows.log"
+  exit 1
+}
+# Nothing beside the .exe but its console twin: no separate pack, no data folder (Godot's own publish, if it ran).
+rm -rf "$winapp/data_${assembly}_windows_x86_64"
+[ ! -e "$winapp/Chrysalis.pck" ] || { echo "export Windows: Chrysalis.pck beside the .exe (binary_format/embed_pck off?)"; exit 1; }
+[ -f "$winapp/Chrysalis.console.exe" ] || { echo "export Windows: no Chrysalis.console.exe"; exit 1; }
+
+for dir in "$winapp" $([ "$windows_only" = 1 ] || echo "$mac"); do
   cp "$root/docs/TESTERS.md" "$dir/README.txt"
   cp "$root/docs/TESTERS.ru.md" "$dir/README-ru.txt"
 done
-# ditto keeps the app's signature and executable bits; the Windows zip is a plain zip.
-ditto -c -k --keepParent "$mac" "$mac.zip"
-(cd "$out" && zip -qr "$(basename "$win").zip" "$(basename "$win")")
+
+# audit DIR NAME: every file and every packed file with its size into logs/audit-NAME.log; fails on Bungie data or an
+# oversized file.
+audit() {
+  python3 "$root/scripts/build-audit.py" "$1" > "$logs/audit-$2.log" 2>&1 || {
+    echo "AUDIT of the $2 build FAILED, log: $logs/audit-$2.log"
+    sed -n '/^AUDIT FAILED/,$p' "$logs/audit-$2.log" | head -40
+    exit 1
+  }
+  echo "audit $2 passed: $(grep 'total on disk' "$logs/audit-$2.log" | sed 's/^ *//'), listing in $logs/audit-$2.log"
+}
+audit "$win" windows
+[ "$windows_only" = 1 ] || audit "$mac" macos
+
+# The Windows zip holds the folder Chrysalis/ alone; ditto keeps the app's signature and executable bits.
+(cd "$win" && zip -qr "$win.zip" Chrysalis)
+[ "$windows_only" = 1 ] || ditto -c -k --keepParent "$mac" "$mac.zip"
 echo "built $commit:"
-ls -lh "$mac.zip" "$win.zip" | awk '{print "  " $5 "  " $NF}'
+ls -lh "$win.zip" $([ "$windows_only" = 1 ] || echo "$mac.zip") | awk '{print "  " $5 "  " $NF}'
