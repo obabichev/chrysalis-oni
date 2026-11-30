@@ -1242,11 +1242,26 @@ public partial class Main : Node3D
         RunRestoreOrder(RestoreChoice.ForDeath(all, _levelNumber, _passedOver), _levelNumber, RestoreMoment.Death);
     }
 
-    /// <summary>A level of Chapter Select: its first autosave, else its start, in that slot's game.</summary>
+    /// <summary>
+    /// A level of Chapter Select: its first autosave, else its start, in that slot's game. The slot's suspend save is spent, and the chosen level becomes
+    /// the slot's last (play-through 6, level 19): she left that moment for another level, so Continue must bring her back to the level she plays now,
+    /// not to the one she quit (a stale suspend save of level 18 waited behind level 19's play, and would have come back first once level 18 was last again).
+    /// </summary>
     private void StartChapter(int number, int level)
     {
         BeginStory(number);
-        RunRestoreOrder(RestoreChoice.ForChapter(SnapshotsNow(), level), level, RestoreMoment.Chapter);
+        var all = SnapshotsNow();
+        foreach (var suspend in all.Where(e => e.Kind == SnapshotKind.Suspend))
+        {
+            _files!.Delete(suspend);
+            GD.Print($"chapter: {Path.GetFileName(suspend.Path)} of level {suspend.Level} deleted, superseded by level {level}");
+        }
+        if (_session is { WritesSlot: true } && _slot is { } slot && slot.Last != level)
+        {
+            slot.Reach(level, DateTimeOffset.UtcNow);
+            WriteSlot(slot);
+        }
+        RunRestoreOrder(RestoreChoice.ForChapter(all, level), level, RestoreMoment.Chapter);
     }
 
     /// <summary>

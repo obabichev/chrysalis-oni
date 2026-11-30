@@ -1,0 +1,30 @@
+# Chapter Select spends the slot's suspend save (play-through 6, level 19): she quit one level (a suspend save of it), chose another level in
+# Chapter Select and played it; the old suspend save stayed, the slot still named the level she quit, and Continue would have taken her back
+# there, to a moment she had left. Our own step file for scripts/menu-check.sh.
+choose settings
+press next_tab
+press next_tab
+expect screen settings-gameplay
+choose unlock_all
+press back
+expect screen main
+choose chapter
+choose slot0
+choose normal
+expect screen chapter
+choose entry0                          # level 1
+expect play 1 0 normal
+play ../playthroughs/level1.txt until saved 1
+wait autosave
+pause
+choose quit
+choose yes
+expect suspend 1 yes
+expect continue 1 normal
+choose chapter
+choose slot0
+expect screen chapter
+choose entry1                          # level 2
+expect play 2 0 normal
+expect suspend 1 no
+expect continue 2 normal
