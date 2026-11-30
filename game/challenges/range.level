@@ -45,13 +45,13 @@ light point   at=0,6,8   color=0.45,0.45,0.5  range=14
 light point   at=0,6,22  color=0.45,0.45,0.5  range=14
 light point   at=0,6,35  color=0.5,0.42,0.4   range=14
 
-spawn far_left   at=-7,0,22 facing=180
-spawn far_right  at=7,0,22  facing=180
+spawn far_left   at=-3,0,22 facing=180
+spawn far_right  at=3,0,22  facing=180
 spawn far_mid    at=0,0,19  facing=180
-spawn mid_left   at=-8,0,10 facing=180
-spawn mid_right  at=8,0,10  facing=180
-spawn near_left  at=-8,0,-1 facing=180
-spawn near_right at=8,0,-1  facing=180
+spawn mid_left   at=-3,0,10 facing=180
+spawn mid_right  at=3,0,10  facing=180
+spawn near_left  at=-3,0,-1 facing=180
+spawn near_right at=3,0,-1  facing=180
 player_start     at=0,0,-36 facing=0
 
 # Her end: six weapons in a row and their ammo (clips: w1, w2, w5, w7, w8; cells: w3).

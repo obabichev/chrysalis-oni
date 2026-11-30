@@ -202,7 +202,7 @@ public partial class Main : Node3D
             Environment = _environment = new Godot.Environment
             {
                 BackgroundMode = Godot.Environment.BGMode.Color,
-                BackgroundColor = new Color(0.08f, 0.09f, 0.11f),
+                BackgroundColor = SkyView.DefaultBackground,
                 // Only lit materials (the characters' lighting toggle) use the ambient light; unshaded ones ignore it.
                 AmbientLightSource = Godot.Environment.AmbientSource.Color,
                 AmbientLightColor = new Color(0.5f, 0.5f, 0.55f),
@@ -1491,6 +1491,7 @@ public partial class Main : Node3D
     {
         bool active = _play.Active;
         if (active) _play.Stop();
+        _play.ChallengeCheck = null;   // the check belongs to the world it watched
         _levelData?.Dispose();
         _levelData = null;
         if (!active) return;

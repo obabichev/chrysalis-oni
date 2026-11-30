@@ -198,27 +198,30 @@ public sealed class ChallengeDirector : ILevelSystem
     }
 
     /// <summary>
-    /// Spec §2, "the nearest free spawn point": of the free points farther than <see cref="ReachDistance"/> from where it
-    /// got stuck, the one nearest her that she cannot see, else the nearest; the file's order breaks ties.
+    /// Spec §2, "the nearest free spawn point": of the free points at least <see cref="ReachDistance"/> from where it
+    /// got stuck, the one nearest her that she cannot see, else the nearest; the file's order breaks ties. An armed enemy
+    /// first takes the nearest with a clear line of fire to her (<see cref="InLineOfFire"/>): the gun AI holds its fire,
+    /// and stands, while the line is blocked (ai.md §4.1, HoldAndFire), so a hidden point would only stall it again.
     /// </summary>
-    private ChallengePoint? ChooseRespawn(Fighter player, Vector3 stuckAt)
+    private ChallengePoint? ChooseRespawn(Fighter player, Vector3 stuckAt, bool armed)
     {
-        ChallengePoint? hidden = null, any = null;
+        ChallengePoint? hidden = null, any = null, lined = null;
         foreach (var p in Level.SpawnPoints)
         {
             if (!Free(p) || Vector3.Distance(p.At, stuckAt) < ReachDistance) continue;
             float d = Vector3.DistanceSquared(p.At, player.Position);
             if (any is null || d < Vector3.DistanceSquared(any.At, player.Position)) any = p;
             if (!SeenBy(player, p) && (hidden is null || d < Vector3.DistanceSquared(hidden.At, player.Position))) hidden = p;
+            if (armed && InLineOfFire(player, p) && (lined is null || d < Vector3.DistanceSquared(lined.At, player.Position))) lined = p;
         }
-        return hidden ?? any;
+        return lined ?? hidden ?? any;
     }
 
     /// <summary>The stuck rule (spec §2): the character leaves (R-Delete: no drops) and the same placement comes back at the chosen point with its health; nowhere free: next tick.</summary>
     private void Respawn(WaveEnemy e, Fighter player)
     {
         var c = e.Character!;
-        if (ChooseRespawn(player, c.Fighter.Position) is not { } point) return;
+        if (ChooseRespawn(player, c.Fighter.Position, armed: c.Fighter.Weapon is not null) is not { } point) return;
         int health = c.Fighter.Health;
         _world.Characters.Delete(c);
         e.Respawns++;
@@ -233,10 +236,19 @@ public sealed class ChallengeDirector : ILevelSystem
         return Vector3.Distance(eye, at) <= SightRange && _world.Combat.Level.CastSight(eye, at) is null;
     }
 
-    /// <summary>Fighting her now: within <see cref="ReachDistance"/> (flat), or this tick it hurt her or hit her with a shot (an invincible player's hits count too).</summary>
+    /// <summary>A shot from a gun held at eye height on <paramref name="p"/> would reach her pelvis with nothing solid in between.</summary>
+    private bool InLineOfFire(Fighter player, ChallengePoint p) =>
+        _world.Combat.Level.Cast(p.At + new Vector3(0, EyeHeight, 0), LineOfSight.Pelvis(player)) is null;
+
+    /// <summary>
+    /// Fighting her now: within <see cref="ReachDistance"/> (flat), or this tick it hurt her, hit her with a shot (an
+    /// invincible player's hits count too), or fired at her (its AI's target is her: a gunman 30 m out that misses is
+    /// still fighting her).
+    /// </summary>
     public bool Engaged(Fighter enemy, Fighter player)
     {
         if (Vector2.Distance(enemy.Ground, player.Ground) <= ReachDistance) return true;
+        if (enemy.LastFire.Shots > 0 && enemy.Brain is ScriptedBrain { Ai.CombatTarget: { } target } && target == player) return true;
         foreach (var ev in _world.Combat.CharacterEvents)
             if (ev.Kind == CharacterEventKind.Hurt && ev.Fighter == player && ev.Cause == enemy) return true;
         foreach (var shot in _world.Combat.Shots)

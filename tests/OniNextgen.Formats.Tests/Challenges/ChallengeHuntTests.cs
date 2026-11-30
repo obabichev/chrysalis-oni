@@ -86,6 +86,26 @@ public class ChallengeHuntTests
         Assert.True(Vector2.Distance(new Vector2(-120, 0), Flat(d.Enemies[1].Character!.Fighter)) < 0.01f);  // b: every hidden point taken → its own
     }
 
+    [Theory]
+    [InlineData("weapon=pistol", 0, -120)]   // armed: north, in her line of fire (a hidden point would stall its gun again)
+    [InlineData("", -120, 0)]                // unarmed: west, the nearest point she cannot see
+    public void A_stuck_gunman_comes_back_where_it_can_shoot_her(string weapon, float x, float z)
+    {
+        // Walls east and west of her hide those points; north stays in plain sight.
+        string text = ChallengeWorlds.Room
+            .Replace("light ambient", "wall at=8,0,1 size=1,5,10 tex=WALL\nwall at=-8,0,1 size=1,5,10 tex=WALL\nlight ambient")
+            .Replace("spawn a class=konoko_generic at=north hypo=yes", $"spawn a class=konoko_generic at=east hypo=yes {weapon}")
+            .Replace("  spawn b class=konoko_generic at=east\n", "");
+        var world = ChallengeWorlds.World(ChallengeWorlds.Parse(text), WeaponClasses.Armory());
+        world.AllPassive = true;   // it stands, and never fires, where it spawned
+        var d = world.Challenge!;
+        Advance(world, ChallengeDirector.StartTicks + 1);
+        Assert.True(Vector2.Distance(new Vector2(120, 0), Flat(d.Enemies[0].Character!.Fighter)) < 0.01f);
+        Advance(world, ChallengeDirector.StartTicks + ChallengeDirector.StuckTicks + 1);
+        Assert.Equal(1, d.Respawns);
+        Assert.True(Vector2.Distance(new Vector2(x, z), Flat(d.Enemies[0].Character!.Fighter)) < 0.01f, $"{Flat(d.Enemies[0].Character!.Fighter)}");
+    }
+
     [Fact]
     public void Two_runs_agree_tick_by_tick_and_the_director_is_in_the_fingerprint()
     {
