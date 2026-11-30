@@ -111,6 +111,12 @@ public sealed class LevelData : IDisposable
     public string GameDataFolder { get; init; } = "";
     public DataEdition Edition { get; init; }
 
+    /// <summary>
+    /// The challenge this level is (challenge spec): its room, spawn points and waves, run by the
+    /// <see cref="ChallengeDirector"/> that <see cref="LevelWorld"/> adds for it; null for a story level.
+    /// </summary>
+    public ChallengeLevel? Challenge { get; init; }
+
     /// <summary>The CMBT combat profiles of level0 by id (ai.md §1); empty without data.</summary>
     public IReadOnlyDictionary<int, CombatProfile> CombatProfiles { get; init; } = new Dictionary<int, CombatProfile>();
 
@@ -275,7 +281,7 @@ public static class LevelDataLoader
     /// block that fails to decode leaves no profiles (every combat id then gets the built-in settings, every melee id no
     /// profile) or the Normal factors of 1 alone.
     /// </summary>
-    private static (IReadOnlyDictionary<int, CombatProfile>, IReadOnlyDictionary<int, MeleeProfile>, IReadOnlyDictionary<Difficulty, DifficultyFactors>) LoadAiSettings(
+    internal static (IReadOnlyDictionary<int, CombatProfile>, IReadOnlyDictionary<int, MeleeProfile>, IReadOnlyDictionary<Difficulty, DifficultyFactors>) LoadAiSettings(
         InstanceFile level0, LoadOptions load)
     {
         IReadOnlyDictionary<int, CombatProfile> profiles;
