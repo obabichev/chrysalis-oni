@@ -432,9 +432,9 @@ unseen, the window's vsync and frame limit are off (back as they were afterwards
 of the frame (`SkipTiming`: at least 30 ms, raised so the ticks keep 90 % of the wall time, at most 100 ms). The
 skip's log line says where the time went (frames, ticks a frame, ms in ticks and a tick's cost, after them, between
 frames), so the next windowed log separates the ticks from the window. Not changed: the world's ticks (no
-skip-only shortcut that would make the skipped scene differ from the played one). A possible gain, original
-behaviour, not built: the original stops a body's physics once it has lain still on the ground for 120 ticks
-(scripted-characters.md R-Death stages); our bodies move every tick (a quarter of the scan scene's tick in the driver's run).
+skip-only shortcut that would make the skipped scene differ from the played one). Then the original's own rule took a quarter of the
+tick away: a body lying still for 120 ticks stops its physics (scripted-characters.md R-BodyRest; the driver's scan scene
+skip 0.49 → 0.37 ms a tick).
 
 ## 7. Rules for implementation
 

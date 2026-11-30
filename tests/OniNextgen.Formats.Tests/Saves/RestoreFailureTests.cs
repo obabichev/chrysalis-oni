@@ -57,8 +57,8 @@ public class RestoreFailureTests
         var (world, _, _) = AiFights.Brawler(AiFights.Brawl, new Vector3(0, 0, 20));
         var bytes = world.Capture("test").ToBytes();
         var older = (byte[])bytes.Clone();
-        BitConverter.TryWriteBytes(older.AsSpan(8), Snapshot.FormatVersion - 1);   // another format version, still a sound container
-        var carry = new CarryRecord(world.Data.Number, 100, 200, 0, 0, 0, 0, 0, false, null, 0, "normal", 0, "old", Snapshot.FormatVersion - 1, 0, DateTimeOffset.UnixEpoch);
+        BitConverter.TryWriteBytes(older.AsSpan(8), Snapshot.OldestReadable - 1);   // another format version, still a sound container
+        var carry = new CarryRecord(world.Data.Number, 100, 200, 0, 0, 0, 0, 0, false, null, 0, "normal", 0, "old", Snapshot.OldestReadable - 1, 0, DateTimeOffset.UnixEpoch);
         files.Write(SnapshotKind.LevelStart, world.Data.Number, older, carry, 3);
         files.Flush();
         Assert.Equal(SnapshotCondition.OlderVersion, SnapshotFiles.Examine(files.List()[0].Path));

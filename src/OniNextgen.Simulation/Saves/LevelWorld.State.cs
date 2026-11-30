@@ -45,13 +45,13 @@ public sealed partial class LevelWorld
             Scripts.Load(load.Files);
         }
         var tables = new StateTables(this);
-        var rows = new StateReader(snapshot.Section(RowsTag), tables);
+        var rows = new StateReader(snapshot.Section(RowsTag), tables, snapshot.Version);
         tables.Rows(rows);
         if (!rows.AtEnd) throw new SnapshotException($"section {RowsTag} has bytes left: the rows read less than they write");
         tables.MakeBrains();
         foreach (var (tag, body) in Sections())
         {
-            var reader = new StateReader(snapshot.Section(tag), tables);
+            var reader = new StateReader(snapshot.Section(tag), tables, snapshot.Version);
             body(reader);
             if (!reader.AtEnd) throw new SnapshotException($"section {tag} has bytes left: a State reads less than it writes");
         }

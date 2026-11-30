@@ -67,7 +67,9 @@ When what any owner writes changes (a field added, removed, retyped or moved), r
 `StateFormatTests.Format_version_moves_with_the_field_list` hashes the saved field list with the version and fails with the
 new value to paste when the list moves without it. `StateGoldenTests.Format_version_moves_with_the_bytes_of_a_capture` does the same for the bytes of a capture of one
 synthetic fight (an order, an encoding or the systems' order changed without a bump). A file of another version does not load: the game restarts the level
-she was on with its carry record's health and inventory, and says so (spec §6.1).
+she was on with its carry record's health and inventory, and says so (spec §6.1). Exception: a file from `Snapshot.OldestReadable` up restores when the newer
+version only added fields that read as their defaults (`StateReader.Version`): format 7 added a body's rest (scripted-characters.md R-BodyRest), so a format 6
+file restores with its bodies awake.
 
 ## 3. When it saves
 
