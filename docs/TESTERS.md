@@ -6,33 +6,42 @@ Oni Nextgen: notes for testers
 What this is
 ------------
 Oni Nextgen is a fan remake of Oni, the 2001 action game by Bungie West, built on the Godot engine. It plays the
-original levels, characters and story, read from your own copy of the game. This is an early test build: thank you
-for trying it. The version label in the bottom-left corner of the main menu (for example "v0.1.0 (1a2b3c4)") names
-the build; please quote it in every report.
+original levels, characters and story, read from your own copy of the game. This is an early test build for poking
+around: thank you for trying it. The version label in the bottom-left corner of the main menu (for example
+"v0.1.0 (1a2b3c4)") names the build; please quote it in every report.
 
 You need your own Oni
 ---------------------
 The build contains no game data. You need an installed copy of Oni (the original PC release; the Anniversary Edition
-also works). The original release is the recommended one for this test.
+also works).
 
-On the first start the game asks for your Oni folder: choose the folder Oni is installed in (the one that contains
-GameDataFolder) or GameDataFolder itself. The choice is remembered. If the folder is wrong the game says so and asks
-again.
-
-Starting on macOS
------------------
-1. Unzip, and move "Oni Nextgen.app" wherever you like (e.g. Applications).
-2. The app is not notarized by Apple, so the first start is blocked ("cannot be opened" or "could not verify").
-   Open System Settings > Privacy & Security, scroll down and click "Open Anyway", then confirm.
-   Or, in Terminal: xattr -dr com.apple.quarantine "/path/to/Oni Nextgen.app"
-3. macOS may ask whether the game may read the folder you choose (Documents, Downloads, an external drive): allow it.
-Requires macOS 11 or newer (Apple Silicon or Intel).
-
-Starting on Windows
--------------------
-1. Unzip the whole folder (the .exe needs the files next to it) and run OniNextgen.exe.
-2. Windows SmartScreen may say "Windows protected your PC": click "More info", then "Run anyway".
+Installing on Windows
+---------------------
+1. Unzip the archive INTO your Oni folder (the folder Oni is installed in, the one that contains GameDataFolder).
+   You get a new folder next to GameDataFolder:
+     Oni\
+       GameDataFolder\
+       OniNextgen\
+         OniNextgen.exe            the game
+         OniNextgen.console.exe    the same game with a console window (for crash reports)
+         README.txt, README-ru.txt
+2. Run OniNextgen\OniNextgen.exe. It finds GameDataFolder by itself (it looks in its own folder and up to two folders
+   above). Nothing in your Oni install is changed, and the original Oni.exe keeps working.
+3. Windows SmartScreen may say "Windows protected your PC": click "More info", then "Run anyway".
+4. The first start takes a few seconds longer: the game unpacks its .NET runtime (about 80 MB) into your local
+   application data folder (%LOCALAPPDATA%) and reuses it afterwards.
+If you put the OniNextgen folder somewhere else, the game asks for your Oni folder instead: choose the folder Oni is
+installed in, or GameDataFolder itself. That choice is remembered; if the folder disappears later, the game says so and
+asks again.
 Requires 64-bit Windows 10 or 11 and a graphics card with Vulkan or Direct3D 12.
+
+macOS: not provided in this build.
+
+Every level is open
+-------------------
+In this build Chapter Select can start any level from its beginning, in any save slot: choose Chapter Select in the
+main menu, pick a slot (an empty one asks for the difficulty first), then the level. (Settings > Gameplay > "Unlock all
+levels" switches this off, if you want to play the levels in order.)
 
 Controls (defaults; change them in Settings > Controls)
 -------------------------------------------------------
@@ -45,41 +54,46 @@ Use / pick up         Ctrl                             Reload      R
 Swap weapon           Q                                Drop weapon E
 Hypo                  Tab                              Objective   O
 Skip a cutscene       Enter                            Key help    H
-Pause menu            Esc                              Screenshot  F12
+Pause menu            Esc                              Info screen F1
+Screenshot            F12
 A gamepad (Xbox layout) works too: the sticks move and look, A jumps, X punches, Y kicks, RT fires, Start pauses.
 
-Developer tools are on in this build (Settings > Gameplay > Developer tools switches them off): the text at the top left
-shows the frame rate and state, F1 opens its key list. F2/F3 wireframe and material views, F4-F7 character display,
-F8 free camera (F8 again returns), F9 collision, Shift+F9 navigation grid, F11 AI overlay, 1-4 camera bookmarks,
-` script console, L character labels. None of the controls above is one of these keys, so normal play never triggers them.
+Debug keys
+----------
+The developer tools are on in this build (Settings > Gameplay > Developer tools switches them off). The text at the top
+left shows the frame rate and the game's state; Shift+F2 lists its keys.
+  F9          back to full health
+  F8          free camera (F8 again returns to the game)
+  F11         AI overlay (what each enemy sees and wants)
+  F10         sparring panel in the Training Room
+  `           script console (the key left of 1)
+  L           character labels
+  F2 / F3     wireframe / material views
+  Page Up     fog mode            Page Down   draw distance
+  1-4         camera bookmarks (Shift+1-4 stores one)
+None of the controls above is one of these keys, so normal play never triggers them.
 
 Saves, settings and the log
 ---------------------------
 Everything the game writes is in one folder:
-  macOS:   ~/Library/Application Support/Godot/app_userdata/oni-nextgen/
-  Windows: %APPDATA%\Godot\app_userdata\oni-nextgen\
-settings.cfg holds the settings, saves-* the save slots, logs/godot.log the log of the last run (older runs are kept
-next to it, with the date in the name). Settings > Gameplay > "Open log folder" opens the log folder.
+  %APPDATA%\Godot\app_userdata\oni-nextgen\
+  (paste that into the Explorer address bar; it is usually C:\Users\<you>\AppData\Roaming\Godot\app_userdata\oni-nextgen)
+settings.cfg holds the settings, saves-* the save slots, logs\godot.log the log of the last run (older runs are kept
+next to it, with the date in the name), screenshots\ the F12 screenshots. Settings > Gameplay > "Open log folder" opens
+the log folder.
 
 Reporting a bug
 ---------------
 Please send:
-- what you did and what happened (a screenshot helps: F12 saves one into the screenshots folder next to the logs),
+- what you did and what happened, and the level and difficulty (a screenshot helps: F12),
 - the version label from the main menu,
-- logs/godot.log from the run where it happened (copy it before starting the game again: each start begins a new log).
-- if the game crashed: also the crash report, which holds what the log cannot. On macOS it is the newest file with the
-  game's name in ~/Library/Logs/DiagnosticReports (the .ips file, also shown by Console.app under Crash Reports). On
-  Windows, start the build's console version and copy the last lines of its window.
-
-If a level cannot be finished
------------------------------
-Settings > Gameplay > "Unlock all levels" lets Chapter Select start any level from its beginning.
-Please report the level you were stuck in.
+- logs\godot.log from the run where it happened (copy it before starting the game again: each start begins a new log),
+- if the game crashed or would not start: start OniNextgen.console.exe instead, do the same again, and copy the last
+  lines of its console window (or a screenshot of them) as well,
+- your Windows version and graphics card, if it is about graphics or speed.
 
 Known gaps in this build
 ------------------------
-- Enemies with guns do not shoot yet, and they do not run to alarms; some bosses are missing.
-- Some special effects and sounds are missing or simplified.
-- Shield and cloak power-ups are counted but do nothing yet.
+- Some bosses, special effects and sounds are missing or simplified.
 - The opening video plays only if ffmpeg is installed; without it the game skips it quietly.
 - Not every level has been played to its end in this build.
