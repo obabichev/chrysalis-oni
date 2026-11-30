@@ -441,3 +441,21 @@ challenge.enemies	Enemies: {0}	Врагов: {0}
 loading.challenge	Loading {0}…	Загрузка: {0}…
 challenge.arena	Arena	Арена
 challenge.range	Shooting Range	Тир
+menu.main.challenges	Challenges	Испытания
+challenges.title	Challenges	Испытания
+challenges.note	Bonus rooms outside the story · nothing is saved	Бонусные комнаты вне сюжета · ничего не сохраняется
+challenge.arena_detail	Ten waves, from one worker up to Muro	Десять волн: от одного рабочего до Муро
+challenge.range_detail	Eight waves of armed enemies at range	Восемь волн вооружённых врагов на дистанции
+challenge.difficulty_title	{0}: difficulty	{0}: сложность
+challenge.difficulty_note	Asked each time a challenge starts.	Спрашивается при каждом запуске испытания.
+challenge.results_victory	Victory	Победа
+challenge.results_died	Defeat	Поражение
+challenge.results_out	Defeat: she left the room	Поражение: она покинула комнату
+challenge.results_waves	Waves cleared: {0} of {1}	Отбито волн: {0} из {1}
+challenge.results_time	Time: {0}	Время: {0}
+challenge.results_kills	Enemies defeated: {0}	Повержено врагов: {0}
+challenge.again	Again	Ещё раз
+challenge.menu	Menu	В меню
+challenge.quit_title	Quit the challenge?	Выйти из испытания?
+challenge.quit_body	Nothing is saved in a challenge.	В испытаниях ничего не сохраняется.
+pause.restart_challenge	Restart	Начать заново

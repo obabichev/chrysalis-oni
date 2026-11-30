@@ -1255,7 +1255,7 @@ public partial class Main : Node3D
         if (!_play.Active) return;
         if (_session?.Kind == PlayModeKind.Challenge)
         {
-            EndChallenge();   // a challenge has no autosaves to go back to (challenge spec §4)
+            ShowChallengeResults();   // a challenge has no autosaves to go back to (challenge spec §4)
             return;
         }
         var all = SnapshotsNow();
@@ -1454,7 +1454,7 @@ public partial class Main : Node3D
         if (!_play.Active || _data is null) return;
         if (_session?.Kind == PlayModeKind.Challenge)
         {
-            EndChallenge();   // no next level: the win stands even if she died during the victory delay (ChallengeDirector freezes it)
+            ShowChallengeResults();   // no next level: the win stands even if she died during the victory delay (ChallengeDirector freezes it)
             return;
         }
         int? next = LevelOrder.Next(_levelNumber);
@@ -1512,7 +1512,7 @@ public partial class Main : Node3D
     /// The menu at start (no launch flag, or <c>--menu=SCREEN</c>; <see cref="MenuScreenIds"/>): <c>main</c> (the
     /// default); over it <c>help</c>, <c>new-game</c> (the difficulty for slot 1 over the slot list), <c>slots</c> (the
     /// Chapter Select slot list), <c>chapter</c> (the Continue slot's levels, else the first slot with a game) and
-    /// <c>confirm-delete</c> (deleting slot 1, over the slot list), <c>movies</c> and <c>training</c> (their lists);
+    /// <c>confirm-delete</c> (deleting slot 1, over the slot list), <c>movies</c>, <c>training</c> and <c>challenges</c> (their lists);
     /// <c>test</c> (every widget); <c>pause</c> and <c>earlier</c> need a level in Play (<c>--level=N --play</c>, opened by
     /// <see cref="OpenMenuOverPlay"/>). A <c>--screenshot</c> is taken after <c>--settle</c> frames.
     /// </summary>
@@ -1559,6 +1559,12 @@ public partial class Main : Node3D
             case MenuScreenId.Training:
                 _menu.Push(TrainingPage());
                 break;
+            case MenuScreenId.Challenges:
+                _menu.Push(ChallengesPage());
+                break;
+            case MenuScreenId.ChallengeResults:
+                GD.PushWarning($"--menu={_args.Menu} needs a challenge played to its end");
+                break;
             case MenuScreenId.Pause or MenuScreenId.PauseItems or MenuScreenId.PauseWeapons or MenuScreenId.PauseDiary or MenuScreenId.Earlier:
                 GD.PushWarning($"--menu={_args.Menu} needs --level=N --play");
                 break;
@@ -1597,7 +1603,7 @@ public partial class Main : Node3D
         if (id == MenuScreenId.Earlier) _menu.Push(EarlierPage());
     }
 
-    /// <summary>The main menu: Continue, New Game, Chapter Select, Movies, Training Room, Settings and Quit.</summary>
+    /// <summary>The main menu: Continue, New Game, Chapter Select, Movies, Training Room, Challenges, Settings and Quit.</summary>
     private void ShowMainMenu()
     {
         _picker.Hide();
@@ -1609,6 +1615,7 @@ public partial class Main : Node3D
         main.MoviesChosen += () => _menu.Push(MoviesPage());
         main.SetItemEnabled("training", true);
         main.TrainingChosen += () => _menu.Push(TrainingPage());
+        main.ChallengesChosen += () => _menu.Push(ChallengesPage());
         main.SetItemEnabled("settings", true);
         main.SettingsChosen += () =>
         {
@@ -1830,6 +1837,11 @@ public partial class Main : Node3D
 
     private void ShowPauseMenu()
     {
+        if (_session?.Kind == PlayModeKind.Challenge)
+        {
+            ShowChallengePauseMenu();
+            return;
+        }
         var pause = new PauseMenu();
         pause.Resume += () => _menu.CloseAll();
         // No slot (the Training Room, a developer run) or no autosave of this level yet: nothing to go back to (spec §6).
@@ -2026,7 +2038,7 @@ public partial class Main : Node3D
     /// <param name="suspend">From the pause menu: a story game writes its suspend save first (spec §5.3).</param>
     private void QuitToMainMenu(bool suspend = false)
     {
-        // The Training Room and Movies return to their lists.
+        // The Training Room, Movies and the challenges return to their lists.
         var from = _session?.Kind;
         if (suspend) WriteSuspend();
         _menu.CloseAll();
@@ -2048,6 +2060,7 @@ public partial class Main : Node3D
         ShowMainMenu();
         if (from == PlayModeKind.Movie) _menu.Push(MoviesPage());
         else if (from == PlayModeKind.Training) _menu.Push(TrainingPage());
+        else if (from == PlayModeKind.Challenge) _menu.Push(ChallengesPage());
     }
 
     /// <summary>Frees the shown level, its characters and their textures (the menu draws over nothing).</summary>
@@ -2472,6 +2485,8 @@ public partial class Main : Node3D
         PauseTabsScreen { Tab: PauseTabsScreen.MovesTab } => (MenuScreenId.PauseMoves, 0),
         PauseTabsScreen => (MenuScreenId.Help, 0),
         Confirm => (MenuScreenId.Confirm, 0),
+        ChallengesScreen => (MenuScreenId.Challenges, 0),
+        ChallengeResultsScreen => (MenuScreenId.ChallengeResults, 0),
         _ => (MenuScreenId.Test, 0),
     };
 

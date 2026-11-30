@@ -2,8 +2,8 @@
 # Milestone 6: every menu screen photographed at the four window shapes of the spec (1280x720, 1920x1080, 1024x768 4:3,
 # 2560x1080 21:9) in English and Russian, with the game's own --screenshot flag (never a desktop capture) into
 # $SHOTS/<screen>-<w>x<h>-<lang>.png (default ~/dev/oni-legal-data/screenshots/m6; never the repository). The screens
-# are every --menu name (MenuScreenIds; each settings tab), the pause menu over level 1, the loading screen and the
-# death screen (level 1 lost at once). Each run gets a throw-away settings file and a prepared save root (slot 1 a
+# are every --menu name (MenuScreenIds; each settings tab), the pause menu over level 1, the loading screen, the
+# death screen (level 1 lost at once) and a challenge's results (the Arena lost at once). Each run gets a throw-away settings file and a prepared save root (slot 1 a
 # game at level 4 on Hard, slot 2 damaged, slot 3 empty), so the player's own settings and saves are never read or
 # written. Each PNG's size is checked against its shape; if the OS clamps the 21:9 window (a display smaller than
 # 2560x1080), that shape is redone at 2240x960 (still 21:9) and reported. Needs a display (windows open and close;
@@ -21,7 +21,7 @@ SHOTS="${SHOTS:-$HOME/dev/oni-legal-data/screenshots/m6}"
 mkdir -p "$SHOTS"
 
 # Every screen this script photographs (MenuScreenIdTests reads this line: every screen id must be in it).
-ALL_SCREENS="main new-game slots earlier chapter movies training settings-controls settings-audio settings-gameplay settings-video pause pause-items pause-weapons pause-diary pause-moves help confirm-delete test loading death"
+ALL_SCREENS="main new-game slots earlier chapter movies training settings-controls settings-audio settings-gameplay settings-video pause pause-items pause-weapons pause-diary pause-moves help confirm-delete test loading challenges challenge-results death"
 screens="${SCREENS:-$ALL_SCREENS}"
 shapes="${SHAPES:-1280x720 1920x1080 1024x768 2560x1080}"
 langs="${LANGS:-en ru}"
@@ -44,6 +44,7 @@ args() {
     earlier) echo "--level=1 --play --menu=earlier --no-overlay --settle=120" ;;
     pause-items|pause-weapons|pause-diary|pause-moves) echo "--level=2 --from-save=1 --play --menu=$1 --no-overlay --settle=120" ;;
     death) echo "--level=1 --play --exec=0:lose --no-overlay --settle=200" ;;
+    challenge-results) echo "--challenge=arena --exec=0:lose --no-overlay --settle=200" ;;
     *) echo "--menu=$1" ;;
   esac
 }

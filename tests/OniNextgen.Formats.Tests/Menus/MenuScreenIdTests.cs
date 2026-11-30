@@ -20,6 +20,8 @@ public class MenuScreenIdTests
         Assert.Equal("confirm-delete", MenuScreenIds.Name(MenuScreenId.Confirm));
         Assert.Equal("new-game", MenuScreenIds.Name(MenuScreenId.NewGame));
         Assert.Equal("chapter", MenuScreenIds.Name(MenuScreenId.Chapter));
+        Assert.Equal("challenges", MenuScreenIds.Name(MenuScreenId.Challenges));
+        Assert.Equal("challenge-results", MenuScreenIds.Name(MenuScreenId.ChallengeResults));
     }
 
     [Theory]

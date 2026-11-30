@@ -1,0 +1,32 @@
+# A challenge from the main menu (challenge spec §4) touches no slot: no autosave, no suspend save, no Continue; its
+# difficulty is asked at launch (Normal focused); its pause menu has Restart and Quit and no autosave items; Quit returns
+# to the Challenges list. Our own step file for scripts/menu-check.sh.
+expect screen main
+expect disabled continue
+choose challenges
+expect screen challenges
+choose entry0
+expect screen new-game
+expect focus normal
+choose normal
+wait 300
+expect playing
+pause
+expect screen pause
+expect enabled restart_challenge
+expect absent earlier
+expect absent objectives
+choose restart_challenge
+wait 120
+expect playing
+pause
+choose quit
+choose yes
+expect screen challenges
+press back
+expect screen main
+expect disabled continue
+expect slot 1 empty
+expect slot 2 empty
+expect slot 3 empty
+expect saves 1 0
