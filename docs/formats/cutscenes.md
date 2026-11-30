@@ -419,6 +419,23 @@ Headless, the scan scene's 14,966 ticks went from 14.1 s to 3.0 s with the fade-
 The original also simulates the skipped span (32 ticks per frame with drawing cut down [L]), so the outcome model
 stays: it is the played scene.
 
+**As built (play-through 6, the long skip in the window).** The user's window still took 10 s for the scan scene's
+14,774 ticks (about 1,480 a second). The 3.0 s headless figure above was measured from save point 2 with the scene
+started by hand, where few characters are about; by the scan scene of a played level 14 about 34 fighters are in the
+world (guards, the scan room's scientists, a dozen bodies), and a tick costs about 0.5 ms headless instead of 0.18:
+the driver's level 14 run (`--drive=first`) skips its scan scene at 0.50 ms a tick, three quarters of it in the
+fighters' moves through Godot's physics (`MoveAndCollide` 3–8 µs a call, about 25 calls a tick, the dead bodies'
+tiny-motion moves among them; the floor test's rays at about 3 µs each, of which 0.4 µs is the C# call, for every
+fighter whose feet moved, so the floor memory cannot answer). So most of the user's 10 s was ticks, not drawing.
+What the window adds: with vsync on, a frame of 30 ms of ticks also waited for the display. Now, while the ticks run
+unseen, the window's vsync and frame limit are off (back as they were afterwards), and the budget follows the rest
+of the frame (`SkipTiming`: at least 30 ms, raised so the ticks keep 90 % of the wall time, at most 100 ms). The
+skip's log line says where the time went (frames, ticks a frame, ms in ticks and a tick's cost, after them, between
+frames), so the next windowed log separates the ticks from the window. Not changed: the world's ticks (no
+skip-only shortcut that would make the skipped scene differ from the played one). A possible gain, original
+behaviour, not built: the original stops a body's physics once it has lain still on the ground for 120 ticks
+(scripted-characters.md R-Death stages); our bodies move every tick (a quarter of the scan scene's tick in the driver's run).
+
 ## 7. Rules for implementation
 
 - **[R-FILM-FMT]** Read FILM as §1.1 (key records 24 bytes from 0x40; first float = turn UD, second = turn LR).
@@ -502,8 +519,9 @@ stays: it is the played scene.
   that after the skip the right loops play (from their start is acceptable). Portraits are not drawn but are created
   and deleted as scripted.
 - **[R-SKIP-BUDGET]** Run as many ticks per frame as fit in ~12 ms of wall time (the original used 32; as built since
-  play-through 5: 30 ms per rendered frame, the 3D view off while the ticks run unseen); a level 2
-  intro (≈1,300 ticks plus dialogue, ≈ 2,500 ticks) must finish within about 1 s.
+  play-through 5: 30 ms per rendered frame, the 3D view off while the ticks run unseen; since play-through 6 the
+  vsync and frame limit off too, and the budget raised up to 100 ms when the rest of the frame is slow, so the ticks
+  keep 90 % of the wall time); a level 2 intro (≈1,300 ticks plus dialogue, ≈ 2,500 ticks) must finish within about 1 s.
 - **[R-MODAL]** `splash_screen` and `text_console` are modal screens outside the tick: the world does not advance
   while they show (the script engine must not count them as sleep).
 - **[R-VIDEO]** Intro/outro: convert once with `ffmpeg -i intro.bik -c:v libtheora -q:v 7 -c:a libvorbis
