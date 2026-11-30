@@ -72,6 +72,9 @@ LB / RB between tabs), at any window size and shape (the menus fit a 1280 × 720
   partner, X clears them, [ and ] their class, P passive, − and = aggression, F10 the sparring panel, B the weapon
   rack, F5 back to the start; Esc opens the pause menu, whose Quit returns to the list. These keys work only here and
   with `--dev`, never in a game.
+- **Challenges**: bonus rooms outside the story, built from our own files (`game/challenges/`): the Arena (ten waves,
+  one worker up to Muro) and the Shooting Range (eight armed waves at range). No slot, no saves; Easy, Normal or Hard
+  is asked at each start. Pause offers Restart and Quit; the end shows waves cleared, time and enemies defeated.
 - **F1** (rebindable) in play: the pause screen's pages on the list of moves and combos, with the keys of your bindings. F1 or
   Esc closes it. Not during a cutscene or on a Play screen. The developer overlay's key help is on Shift+F2.
 - **Settings** (also from the pause menu; every change applies at once and is saved in `settings.cfg`):
