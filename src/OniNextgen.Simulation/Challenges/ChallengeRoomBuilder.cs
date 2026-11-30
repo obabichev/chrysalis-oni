@@ -59,7 +59,7 @@ public static class ChallengeRoomBuilder
             Collision = LevelCollisionBuilder.Build(env),
             ShotCollision = LevelCollisionBuilder.BuildShots(env, names),
             SightCollision = LevelCollisionBuilder.BuildSight(env),
-            Navigation = LevelNavigation.Empty,   // Task 3: ChallengeNavBuilder.Build(level)
+            Navigation = ChallengeNavBuilder.Build(level),
             Environment = env,
             BoundsMin = min,
             BoundsMax = max,
