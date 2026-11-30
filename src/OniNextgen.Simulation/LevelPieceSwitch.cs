@@ -50,6 +50,9 @@ public sealed partial class PieceSwitch
 
     public LevelPieces Pieces => _pieces;
 
+    /// <summary>A piece became solid or passable through <see cref="Set"/> (R-BodyRest: the bodies near it wake). Not raised by a restore.</summary>
+    public event Action<PieceKey>? SolidChanged;
+
     /// <summary>Sets or clears one reason; an unknown piece is ignored. The target hears only real changes.</summary>
     public void Set(PieceKey key, PieceHide reason, bool on)
     {
@@ -59,6 +62,7 @@ public sealed partial class PieceSwitch
         _reasons[key] = after;
         if (Visible(after) == Visible(before) && Solid(after) == Solid(before)) return;
         _target.SetPiece(key, Visible(after), Solid(after));
+        if (Solid(after) != Solid(before)) SolidChanged?.Invoke(key);
         if (_pending.Add(key)) _changed.Add(key);
     }
 

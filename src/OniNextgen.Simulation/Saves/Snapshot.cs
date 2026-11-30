@@ -12,7 +12,16 @@ namespace OniNextgen.Simulation;
 public sealed class Snapshot
 {
     /// <summary>Raise it whenever what any State writes changes (<c>Format_version_moves_with_the_field_list</c> reminds you). Older files then load by their carry record (spec §6.1).</summary>
-    public const int FormatVersion = 6;
+    public const int FormatVersion = 7;
+
+    /// <summary>
+    /// The oldest format version a snapshot still restores from: 6 lacks only the bodies' rest (R-BodyRest, Fighter's still ticks), which
+    /// reads as awake (<see cref="StateReader.Version"/>). Older files load by their carry record.
+    /// </summary>
+    public const int OldestReadable = 6;
+
+    /// <summary>The file's format version (<see cref="FormatVersion"/> for a capture).</summary>
+    public int Version { get; init; } = FormatVersion;
 
     private static readonly byte[] Magic = "ONISNAP\n"u8.ToArray();
 
@@ -46,7 +55,7 @@ public sealed class Snapshot
         var o = new MemoryStream();
         var w = new BinaryWriter(o, Encoding.UTF8);
         w.Write(Magic);
-        w.Write(FormatVersion);
+        w.Write(Version);
         w.Write(GameVersion);
         w.Write(Level);
         w.Write((int)Edition);
@@ -73,7 +82,7 @@ public sealed class Snapshot
         {
             if (file.Length < Magic.Length + 8 + 8 || !file.AsSpan(0, Magic.Length).SequenceEqual(Magic)) throw new SnapshotException("not a snapshot");
             int version = BinaryPrimitives.ReadInt32LittleEndian(file.AsSpan(Magic.Length));
-            if (version != FormatVersion) throw new SnapshotVersionException($"format {version}, this game reads {FormatVersion}");
+            if (version is < OldestReadable or > FormatVersion) throw new SnapshotVersionException($"format {version}, this game reads {OldestReadable} to {FormatVersion}");
             int body = file.Length - 8;
             if (Checksum(file.AsSpan(0, body)) != BinaryPrimitives.ReadUInt64LittleEndian(file.AsSpan(body))) throw new SnapshotException("its checksum is wrong");
             var r = new BinaryReader(new MemoryStream(file, 0, body), Encoding.UTF8);
@@ -95,7 +104,7 @@ public sealed class Snapshot
                 sections.Add((Encoding.ASCII.GetString(tagBytes), r.ReadBytes(length)));
             }
             if (r.BaseStream.Position != body) throw new SnapshotException($"{body - r.BaseStream.Position} bytes after the last section");
-            return new Snapshot { GameVersion = game, Level = level, Edition = edition, Tick = tick, Sections = sections };
+            return new Snapshot { GameVersion = game, Level = level, Edition = edition, Tick = tick, Sections = sections, Version = version };
         }
         catch (Exception e) when (e is EndOfStreamException or ArgumentException or IOException or OverflowException or FormatException or OutOfMemoryException)
         {

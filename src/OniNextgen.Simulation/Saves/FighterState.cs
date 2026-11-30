@@ -120,6 +120,16 @@ public sealed partial class Fighter
         _disarmAnimation = v.Animation(_disarmAnimation);
         _disarmTransitions = v.Int(_disarmTransitions);
         _dropTransitions = v.Int(_dropTransitions);
+        // R-BodyRest (format 7): a body restored from a format 6 file is awake.
+        if (v is not StateReader { Version: < 7 })
+        {
+            _stillTicks = v.Int(_stillTicks);
+            _restPosition = v.Vec3(_restPosition);
+            _restFacing = v.Float(_restFacing);
+            _restAnimation = v.Animation(_restAnimation);
+            _restFrame = v.Int(_restFrame);
+        }
+        else _stillTicks = 0;
         Controller.VisitState(v);
         Attacks.VisitState(v);
         Inventory.VisitState(v);

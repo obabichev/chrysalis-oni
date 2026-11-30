@@ -5,9 +5,12 @@ using OniNextgen.Scripting;
 namespace OniNextgen.Simulation;
 
 /// <summary>Reads what <see cref="StateWriter"/> wrote; running out of bytes or a bad length is a <see cref="SnapshotException"/>.</summary>
-public sealed class StateReader(byte[] bytes, StateTables tables) : IStateVisitor
+public sealed class StateReader(byte[] bytes, StateTables tables, int version = Snapshot.FormatVersion) : IStateVisitor
 {
     private int _at;
+
+    /// <summary>The format version of the bytes (<see cref="Snapshot.OldestReadable"/> up): what an older file lacks reads as its default.</summary>
+    public int Version { get; } = version;
 
     public bool Loading => true;
     public StateTables Tables { get; } = tables;

@@ -473,9 +473,17 @@ public sealed partial class Fighter
         }
     }
 
-    /// <summary>Second phase: the controller moves the fighter through the level.</summary>
+    /// <summary>
+    /// Second phase: the controller moves the fighter through the level. A resting body (<see cref="Resting"/>) is not
+    /// moved, until something disturbs it.
+    /// </summary>
     internal void Move()
     {
+        if (Resting)
+        {
+            if (!Disturbed()) return;
+            _stillTicks = 0;
+        }
         Controller.PassThrough = NoCollision;
         Controller.Step(_move, World.Level);
         if (Controller.JustLanded && World.Settings.FallDamage) TakeFall(Controller.LastFallHeight);
@@ -492,6 +500,50 @@ public sealed partial class Fighter
             Controller.Push(direction * (distance * (15 - 2 * k) / 64f), World.Level);
             if (k >= 7) _knocks.RemoveAt(i);
         }
+        CountStill();
+    }
+
+    /// <summary>
+    /// R-BodyRest (the original's death stages, scripted-characters.md §10): a dead body that has lain still on the floor
+    /// for this many ticks stops its physics (the original then turns it into a static corpse).
+    /// </summary>
+    public const int RestTicks = 120;
+
+    /// <summary>
+    /// R-BodyRest: a dead body lying still on the floor for <see cref="RestTicks"/> ticks is no longer moved (its controller
+    /// does not step: no collision tests, no animation frames), until it is disturbed: a knockback or slide, a throw, a
+    /// script that moves, turns, animates, drives or revives it, it leaves the floor, or a piece of the level near it
+    /// switches (<see cref="Wake"/>: a door, a broken pane, <c>env_show</c>).
+    /// </summary>
+    public bool Resting => _stillTicks >= RestTicks;
+
+    /// <summary>R-BodyRest: the body counts its still ticks again (the level under or around it changed).</summary>
+    internal void Wake() => _stillTicks = 0;
+
+    private int _stillTicks;
+    private Vector3 _restPosition;
+    private float _restFacing;
+    private MoveAnimation? _restAnimation;
+    private int _restFrame;
+
+    /// <summary>R-BodyRest: after a move, a dead body on the floor that did not move or turn counts a still tick.</summary>
+    private void CountStill()
+    {
+        var c = Controller;
+        bool still = !Alive && c.OnFloor && !c.Driven && !c.ScriptLocked && !c.LandingPending && _knocks.Count == 0 && _slideTicks == 0
+                     && ThrownBy is null && c.Position == c.PreviousPosition && c.Facing == c.PreviousFacing
+                     && CharacterController.Group(c.State) == CharacterController.StateGroup.Fallen;
+        _stillTicks = still ? _stillTicks + 1 : 0;
+        if (_stillTicks != RestTicks) return;
+        (_restPosition, _restFacing, _restAnimation, _restFrame) = (c.Position, c.Facing, c.Animation, c.Frame);
+    }
+
+    /// <summary>R-BodyRest: something changed a resting body since it came to rest.</summary>
+    private bool Disturbed()
+    {
+        var c = Controller;
+        return Alive || !c.OnFloor || c.Driven || c.ScriptLocked || c.LandingPending || _knocks.Count > 0 || _slideTicks > 0 || ThrownBy is not null
+               || c.PassThrough != NoCollision || c.Position != _restPosition || c.Facing != _restFacing || c.Animation != _restAnimation || c.Frame != _restFrame;
     }
 
     /// <summary>
