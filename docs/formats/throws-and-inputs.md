@@ -241,6 +241,12 @@ only if she will be free again within `InputBufferTicks + 1` = 9 ticks: the orig
 it as the one next animation, and takes the queue back at once while the current frame plus the buffer plus one is
 still before the animation's end. So only presses on the last 9 frames of an attack (frames 7–15 of the 16-frame jab)
 count; an earlier press is dropped, and the latest press in the window replaces an earlier one (one next move at most).
+An early press is still looked up at once, though: what it finds starts at once when it may replace the atomic
+animation (a shortcut with the replace-atomic flag; the throws keyed from RunStart: forward + punch or kick three ticks
+into `run1stepa` throws); only when nothing starts is it dropped (a press already waiting stays). Level 18's ending
+needs it: film `ZomKonokoThrow` presses forward + kick on frame 48, the fourth tick of her first run step, for the
+pistol disarm that gives her Griffin's gun (play-through 6: dropped, he kept the pistol and she had none; the rule
+**assumed** from the film, which the original recorded, and the data's shortcut flag).
 During a soft pause, a hit stun or a block stun the original refuses every attack animation, so an attack press then is
 dropped too; and an attack waiting at the end of an attack that has a soft pause towards it (any non-link) is refused.
 Ours drops attack presses during R-Pause and the non-link press waiting into one; during a stagger or a block hold a

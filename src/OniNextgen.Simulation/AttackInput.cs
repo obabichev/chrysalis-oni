@@ -153,9 +153,10 @@ public sealed partial class AttackControl
         _freeMove = move.FreeMove && _face is not null;
         _diagonal = move.Diagonal != DiagonalMode.Off && _face is { } heading && MoveDirections.TurnsBody(heading, move.Direction);
         TrackFirstStep(move);
-        ReadPresses(intent, move);
+        var early = ReadPresses(intent, move);
         EndAttack();
         Serve();
+        if (early is { } e && Pending == e.Press) (Pending, _waited) = (e.Before, e.Waited);   // R-PressWindow: it could not start now: dropped
     }
 
     /// <summary>
@@ -204,7 +205,13 @@ public sealed partial class AttackControl
         return FightMovement.StanceState(C.State, C.OnFloor ? p.Direction : MoveDirections.Of(C.Momentum, heading));
     }
 
-    private void ReadPresses(CombatIntent intent, MovementIntent move)
+    /// <summary>
+    /// Reads this tick's punch or kick press into <see cref="Pending"/>. A press too early for R-PressWindow is still
+    /// looked up at once, as the original does: returned with the press it displaced, so that <see cref="Update"/> drops
+    /// it again unless it started this tick (a shortcut that replaces the atomic animation: the throws from the first run
+    /// step, level 18's ZomKonokoThrow).
+    /// </summary>
+    private (AttackPress Press, AttackPress? Before, int Waited)? ReadPresses(CombatIntent intent, MovementIntent move)
     {
         bool punch = intent.Punch && !_punchHeld, kick = intent.Kick && !_kickHeld;
         bool crouchPress = move.Crouch && !_crouchHeld;
@@ -212,19 +219,22 @@ public sealed partial class AttackControl
         _kickHeld = intent.Kick;
         _crouchHeld = move.Crouch;
         if (crouchPress && CharacterController.Group(C.State) == CharacterController.StateGroup.Standing) _crouchPressTick = Tick;
-        if (!punch && !kick) return;
+        if (!punch && !kick) return null;
         // R-StanceInput: a direction counts relative to where she is turning to face (the combat stance's camera
         // heading, an AI's target), so a press does not depend on how far her turn has got.
         float facing = _face is { } face ? MathF.Atan2(face.X, face.Y) : C.Facing;
         var press = new AttackPress(Kick: kick && !punch, MoveDirections.Of(move.Direction, facing), move.Crouch, Tick);
-        if (!InPressWindow()) return;   // R-PressWindow: too early, dropped (a press already waiting stays)
+        if (Mode == MeleeBuffer.Original && Paused) return null;   // the soft pause refuses every attack [L]
+        (AttackPress, AttackPress?, int)? early = InPressWindow() ? null : (press, Pending, _waited);   // R-PressWindow: too early
         Pending = press;
         _waited = 0;
+        return early;
     }
 
     /// <summary>
     /// R-PressWindow: whether a press made now is kept. The AI keeps every press. The player's counts only when she is
-    /// free again within <see cref="PressWindow"/> ticks: the rest of an atomic animation, or a hold (block, stagger);
+    /// free again within <see cref="PressWindow"/> ticks: the rest of an atomic animation, or a hold (block, stagger)
+    /// (an earlier one is only tried at once, <see cref="ReadPresses"/>);
     /// <see cref="MeleeBuffer.Original"/> drops every attack press during a pause, as the original's soft pause refused
     /// attacks [L].
     /// </summary>
