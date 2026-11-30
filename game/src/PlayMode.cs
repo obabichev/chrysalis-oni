@@ -117,6 +117,7 @@ public partial class PlayMode : Node3D
     private bool _skipRequested;
     private readonly Stopwatch _skipClock = new(), _skipRunClock = new();
     private ulong _skipRanFrame = ulong.MaxValue;
+    private SkipTiming _skipTiming = new();
     private bool _skip3dOff;
     private SkipNoteView _skipNote = null!;
     private Checkpoint? _lastContinue;
@@ -1435,6 +1436,7 @@ public partial class PlayMode : Node3D
     /// One physics tick of a skip (R-SKIP-RUN, R-SKIP-BUDGET): the fade to black, then, on the first physics tick of each
     /// rendered frame, whole world ticks while <see cref="SkipBudgetMs"/> of wall time lasts (a frame that runs late
     /// catches up with more physics ticks, which run none), until the cutscene system ends the skip; then the fade back in.
+    /// The log line says where the wall time went (<see cref="SkipTiming.Line"/>).
     /// </summary>
     private void StepSkip()
     {
@@ -1448,11 +1450,13 @@ public partial class PlayMode : Node3D
         _skipRanFrame = Engine.GetProcessFrames();
         var clock = Stopwatch.StartNew();
         int ticks = world.RunSkip(() => clock.Elapsed.TotalMilliseconds < SkipBudgetMs);
+        double tickMs = clock.Elapsed.TotalMilliseconds;
         _skipTicks += ticks;
         if (ticks > 0) AfterTicks();
+        _skipTiming.Frame(tickMs, clock.Elapsed.TotalMilliseconds - tickMs, _skipRunClock.Elapsed.TotalMilliseconds);
         if (world.Cutscene.Skipping) return;
         GD.Print($"skip: {_skipTicks} ticks to tick {world.Tick}, stopped by {world.Cutscene.SkipStoppedBy}, " +
-                 $"{_skipClock.ElapsedMilliseconds} ms with the fade-out");
+                 $"{_skipClock.ElapsedMilliseconds} ms with the fade-out; {_skipTiming.Line(_skipTicks)}");
         SetSkip(SkipPhase.FadeIn);
         _skipFrames = 0;
     }
@@ -1467,6 +1471,7 @@ public partial class PlayMode : Node3D
         if (unseen && _skip != SkipPhase.Running)
         {
             _skipRunClock.Restart();
+            _skipTiming = new SkipTiming();
             _skipRanFrame = ulong.MaxValue;
         }
         _skip = phase;
