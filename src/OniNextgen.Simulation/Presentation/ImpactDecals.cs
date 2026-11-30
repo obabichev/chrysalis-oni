@@ -178,7 +178,9 @@ public sealed class ImpactDecals
 /// R-Flare (particles.md §8): a lens-flare particle is drawn only while it can be seen. "A particle will fade out
 /// gradually when sight of it is lost, then fade in as it's seen again" [W]: a sight ray from the eye toward the particle,
 /// stopping LensFlareDistance units short of it (inferred: the data is 0 to 10 units, and lets a flare sit inside its
-/// lamp), through <see cref="ICollisionWorld.CastSight"/> (glass lets it pass). Visibility moves over the class's
+/// lamp), through <see cref="ICollisionWorld.CastSight"/> (glass lets it pass), starting at the view's near plane (what
+/// the near plane clips is not in the picture: level 18's last-door shot stands 0.13 units in front of a closed door).
+/// Visibility moves over the class's
 /// LensFlareFadeIn/OutFrames (0: at once). Each flare is tested every <see cref="TestInterval"/> frames, none behind the
 /// eye, and at most <see cref="MaxTestsPerFrame"/> rays go out in a frame (those left over are first in line the next
 /// frame), so hundreds of lights cost a bounded number of rays.
@@ -207,9 +209,10 @@ public sealed class LensFlares
 
     /// <summary>
     /// The flare's visibility this frame (0..1), <paramref name="ticks"/> game ticks after the last frame; <paramref name="eye"/>
-    /// and <paramref name="forward"/>, the way the eye looks (zero: every way), in Oni space.
+    /// and <paramref name="forward"/>, the way the eye looks (zero: every way), in Oni space; <paramref name="near"/>, the
+    /// view's near-plane distance in units (0: none): surfaces nearer than it are clipped from the picture and hide nothing.
     /// </summary>
-    public float Visibility(Particle p, Vector3 position, Vector3 eye, float ticks, Vector3 forward = default)
+    public float Visibility(Particle p, Vector3 position, Vector3 eye, float ticks, Vector3 forward = default, float near = 0)
     {
         bool first = !p.FlareTested;
         bool inFront = Vector3.Dot(position - eye, forward) >= 0;
@@ -218,7 +221,7 @@ public sealed class LensFlares
         {
             _tests++;
             p.FlareNextTest = _frame + _interval;
-            p.FlareSeen = Clear(eye, position, p.Class.LensFlareDistance.Peek(p));
+            p.FlareSeen = Clear(eye, position, p.Class.LensFlareDistance.Peek(p), NearSkip(position - eye, forward, near));
             p.FlareTested = true;
             if (first)
             {
@@ -232,11 +235,25 @@ public sealed class LensFlares
         return p.FlareVisibility;
     }
 
-    private bool Clear(Vector3 eye, Vector3 position, float shortBy)
+    /// <summary>
+    /// How far along the ray to <paramref name="to"/> the view's near plane lies (<paramref name="near"/> units along
+    /// <paramref name="forward"/>): what lies nearer is clipped, never drawn, so it hides no flare. 0 without a near plane
+    /// or a view direction.
+    /// </summary>
+    private static float NearSkip(Vector3 to, Vector3 forward, float near)
+    {
+        if (near <= 0 || forward == Vector3.Zero) return 0;
+        float length = to.Length();
+        if (length < 1e-4f) return 0;
+        float cos = Vector3.Dot(to / length, Vector3.Normalize(forward));
+        return cos <= 1e-3f ? 0 : near / cos;
+    }
+
+    private bool Clear(Vector3 eye, Vector3 position, float shortBy, float skip = 0)
     {
         var to = position - eye;
         float length = to.Length();
-        if (length <= shortBy || length < 1e-4f) return true;
-        return _level.CastView(eye, eye + to * ((length - shortBy) / length)) is null;
+        if (length <= shortBy + skip || length < 1e-4f) return true;
+        return _level.CastView(eye + to * (skip / length), eye + to * ((length - shortBy) / length)) is null;
     }
 }

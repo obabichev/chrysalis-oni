@@ -127,6 +127,7 @@ public sealed class ParticleView
         _flares?.BeginFrame();
         var oniEye = new NVector3(eye.X, eye.Y, OniSpace.MirrorZ ? -eye.Z : eye.Z) / OniSpace.Scale;
         float frameTicks = (float)(delta * 60);
+        float nearUnits = camera.Near / OniSpace.Scale;   // R-Flare: what the near plane clips hides no flare
         var look3 = -camera3.Z;
         var oniForward = new NVector3(look3.X, look3.Y, OniSpace.MirrorZ ? -look3.Z : look3.Z);
         foreach (var p in _particles.Particles)
@@ -147,7 +148,7 @@ public sealed class ParticleView
             if (colour.A <= 0) continue;
             if (c.IsLensFlare && _flares is not null)
             {
-                colour.A *= _flares.Visibility(p, look.Position, oniEye, frameTicks, oniForward);
+                colour.A *= _flares.Visibility(p, look.Position, oniEye, frameTicks, oniForward, nearUnits);
                 if (colour.A <= 0) continue;
             }
             if (QuadOf(c, look, at, eye, camera3) is not { } quad) continue;
