@@ -9,8 +9,19 @@ namespace OniNextgen.Game.Saves;
 /// <summary>A slot holds nothing, a game, or a file that could not be read (shown as damaged, never overwritten silently).</summary>
 public enum SlotState { Empty, Ready, Damaged }
 
-/// <summary>One row of Chapter Select: a level reached in the slot; <paramref name="Available"/> false, with the string key saying why, when the data set lacks it (Review Focus 5).</summary>
-public sealed record ChapterEntry(int Level, bool Available, string? UnavailableKey);
+/// <summary>
+/// One row of Chapter Select: a level reached in the slot; <paramref name="Available"/> false, with the string key saying why, when the data set lacks it
+/// (Review Focus 5). <paramref name="SavePoint"/> 0 is the level's row (its kept first autosave, else its start); above 0 the row always starts the level
+/// afresh at that script save point (<see cref="Warehouse"/>).
+/// </summary>
+public sealed record ChapterEntry(int Level, bool Available, string? UnavailableKey, int SavePoint = 0)
+{
+    /// <summary>
+    /// The original's load-menu entry "Syndicate Warehouse" (bsl.md §8.1): level 1's save point 1, there from the start and flagged "ignore restore"
+    /// (<see cref="Checkpoint.BuiltIn"/>), skips the training; the level's script sets up the warehouse, plays its intro and autosaves (s1).
+    /// </summary>
+    public static ChapterEntry Warehouse(ChapterEntry level1) => level1 with { SavePoint = 1 };
+}
 
 /// <summary>
 /// A save slot (milestone 6, spec §3.3; mid-level saves spec §7): its difficulty, fixed at New Game; the levels reached (each
@@ -110,13 +121,18 @@ public sealed class SaveSlot : IStoryFlags
         if (seconds > 0 && double.IsFinite(seconds)) PlaySeconds += seconds;
     }
 
-    /// <summary>Chapter Select's rows: every level reached, in the game's order; <paramref name="unlockAll"/> adds every level of the data set.</summary>
+    /// <summary>
+    /// Chapter Select's rows: every level reached, in the game's order, level 1 followed by its warehouse row (<see cref="ChapterEntry.Warehouse"/>);
+    /// <paramref name="unlockAll"/> adds every level of the data set.
+    /// </summary>
     public IReadOnlyList<ChapterEntry> ChapterList(IReadOnlyCollection<int> levelsInData, bool unlockAll)
     {
         var levels = new SortedSet<int>(_reached);
         if (unlockAll) levels.UnionWith(LevelOrder.Numbers.Where(levelsInData.Contains));
         return levels.OrderBy(Order)
             .Select(level => levelsInData.Contains(level) ? new ChapterEntry(level, true, null) : new ChapterEntry(level, false, "load.missing_level"))
+            // Level 1 also offers the warehouse, right after it (the original's load menu): the same level, so available as it is.
+            .SelectMany(entry => entry.Level == 1 ? new[] { entry, ChapterEntry.Warehouse(entry) } : new[] { entry })
             .ToList();
     }
 

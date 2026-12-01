@@ -81,6 +81,12 @@ public partial class Main : Node3D
     private RestoreMoment _restoreMoment;
     private CarryRecord? _restoreStartCarry;
 
+    /// <summary>
+    /// Where the level played now was last started afresh in this session (not restored): its number and script save point. A death or Restart with no autosave
+    /// of the level to go back to starts it there again: Chapter Select's "Syndicate Warehouse" (level 1 at save point 1) comes back to the warehouse, not to the training.
+    /// </summary>
+    private (int Level, int SavePoint)? _runStart;
+
     /// <summary>The order running now has handed a file to the world (<see cref="StartFromSnapshot"/>): the world she was in is gone or going.</summary>
     private bool _restoreLeftWorld;
 
@@ -843,6 +849,7 @@ public partial class Main : Node3D
         else
         {
             _restoreTry = null;   // a start, not a restore: no quick death to watch for
+            _runStart = (data.Number, savePoint);
             _play.Start(data, options, _characterTextures, script, _args.Play && fromArgs ? _args.Orbit : null, _level);
             _play.StartCarry = _nextCarry;
         }
@@ -981,12 +988,13 @@ public partial class Main : Node3D
 
     /// <summary>
     /// A story game in slot <paramref name="number"/> from the menus (New Game, a level of Chapter Select in a new game): Play uses
-    /// the slot's story flags and difficulty, and the slot is written as the game goes. The level starts from its start.
+    /// the slot's story flags and difficulty, and the slot is written as the game goes. The level starts from its start, or afresh at the script
+    /// save point <paramref name="savePoint"/> (Chapter Select's "Syndicate Warehouse", <see cref="ChapterEntry.Warehouse"/>).
     /// </summary>
-    private void StartStory(int number, int level)
+    private void StartStory(int number, int level, int savePoint = 0)
     {
         BeginStory(number);
-        _ = LoadLevelAsync(level, play: true);
+        _ = LoadLevelAsync(level, play: true, savePoint);
     }
 
     private void BeginStory(int number)
@@ -1001,6 +1009,7 @@ public partial class Main : Node3D
     private void BeginSlotSession(int number)
     {
         var slot = Slots[number];
+        _runStart = null;
         _session = new PlaySession(PlayModeKind.Story, number, slot.Difficulty);
         SetSlot(slot);
         DropFiles();
@@ -1096,11 +1105,13 @@ public partial class Main : Node3D
             ChosenRefused();
             return;
         }
-        GD.Print($"restore: level {_restoreLevel} from its start{(_restoreStartCarry is null ? "" : ", with what she carried")}");
+        // A death's (or Restart's) start is where this run of the level began (the warehouse, say); Continue's and Chapter Select's the level's start.
+        int point = _restoreMoment == RestoreMoment.Death && _runStart is { } run && run.Level == _restoreLevel ? run.SavePoint : 0;
+        GD.Print($"restore: level {_restoreLevel} from its start{(point > 0 ? $" at save point {point}" : "")}{(_restoreStartCarry is null ? "" : ", with what she carried")}");
         _nextCarry = _restoreStartCarry;
         // Every fallback of a refused chosen autosave failed too (review fix round 1): the message says the level starts again.
         if (_afterChosen) _nextNotice ??= "save.chosen_refused_start";
-        _ = LoadLevelAsync(_restoreLevel, play: true);
+        _ = LoadLevelAsync(_restoreLevel, play: true, point);
     }
 
     /// <summary>The current level's restore reuses what is loaded, with no loading screen (the bench of the plan's slice: well under <see cref="PlayMode.RestoreTargetSeconds"/>); another level loads first.</summary>
@@ -1275,8 +1286,10 @@ public partial class Main : Node3D
     /// A level of Chapter Select: its first autosave, else its start, in that slot's game. The slot's suspend save is spent, and the chosen level becomes
     /// the slot's last (play-through 6, level 19): she left that moment for another level, so Continue must bring her back to the level she plays now,
     /// not to the one she quit (a stale suspend save of level 18 waited behind level 19's play, and would have come back first once level 18 was last again).
+    /// A row with a <paramref name="savePoint"/> (level 1's "Syndicate Warehouse", the original's load-menu entry) always starts the level afresh there, never
+    /// from the kept first autosave; the slot's bookkeeping is the same.
     /// </summary>
-    private void StartChapter(int number, int level)
+    private void StartChapter(int number, int level, int savePoint = 0)
     {
         BeginStory(number);
         var all = SnapshotsNow();
@@ -1289,6 +1302,11 @@ public partial class Main : Node3D
         {
             slot.Reach(level, DateTimeOffset.UtcNow);
             WriteSlot(slot);
+        }
+        if (savePoint > 0)
+        {
+            _ = LoadLevelAsync(level, play: true, savePoint);
+            return;
         }
         RunRestoreOrder(RestoreChoice.ForChapter(all, level), level, RestoreMoment.Chapter);
     }
@@ -1698,6 +1716,7 @@ public partial class Main : Node3D
     private void BeginMenuSession(PlayModeKind kind, Difficulty difficulty = Difficulty.Normal)
     {
         _session = new PlaySession(kind, null, difficulty);
+        _runStart = null;
         SetSlot(null);
         DropFiles();
         _memoryCheckpoints = new MemoryCheckpointStore();
@@ -1759,16 +1778,16 @@ public partial class Main : Node3D
     {
         var slot = Slots[number];
         var screen = new ChapterSelectScreen(slot, slot.ChapterList(_data!.LevelNumbers, UnlockAll), newGame ?? slot.Difficulty);
-        screen.LevelChosen += (s, level) =>
+        screen.LevelChosen += (s, level, savePoint) =>
         {
-            if (newGame is { } difficulty) StartUnlockedGame(s, difficulty, level);
-            else StartChapter(s, level);
+            if (newGame is { } difficulty) StartUnlockedGame(s, difficulty, level, savePoint);
+            else StartChapter(s, level, savePoint);
         };
         return screen;
     }
 
-    /// <summary>A new game in the empty slot <paramref name="number"/> that starts at <paramref name="level"/> (Unlock all levels).</summary>
-    private void StartUnlockedGame(int number, Difficulty difficulty, int level)
+    /// <summary>A new game in the empty slot <paramref name="number"/> that starts at <paramref name="level"/> (Unlock all levels), at the row's <paramref name="savePoint"/>.</summary>
+    private void StartUnlockedGame(int number, Difficulty difficulty, int level, int savePoint)
     {
         var now = DateTimeOffset.UtcNow;
         if (_slotFiles?.TryClearForNewGame(number, Slots[number].State, now) == false) return;
@@ -1776,7 +1795,7 @@ public partial class Main : Node3D
         slot.Reach(level, now);
         Slots.Set(slot);
         WriteSlotFile(slot);
-        StartStory(number, level);
+        StartStory(number, level, savePoint);
     }
 
     /// <summary>

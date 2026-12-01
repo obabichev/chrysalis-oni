@@ -46,6 +46,7 @@ Every level is open
 In this build Chapter Select can start any level from its beginning, in any save slot: choose Chapter Select in the
 main menu, pick a slot (an empty one asks for the difficulty first), then the level. (Settings > Gameplay > "Unlock all
 levels" switches this off, if you want to play the levels in order.)
+Level 1 can also be started at the warehouse, skipping the training: the "Syndicate Warehouse" row right after it.
 
 Challenges
 ----------

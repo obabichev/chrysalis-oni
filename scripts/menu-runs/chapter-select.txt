@@ -1,4 +1,4 @@
-# Chapter Select (spec §6): a slot that reached level 1 offers level 1 alone and starts it from the level's first
+# Chapter Select (spec §6): a slot that reached level 1 offers level 1 alone (and its warehouse row) and starts it from the level's first
 # autosave, kept for good, even after another slot was played. Our own step file for scripts/menu-check.sh.
 choose new_game
 choose slot0
@@ -24,7 +24,7 @@ expect screen slots
 choose slot0
 expect screen chapter
 expect focus entry0
-expect absent entry1
+expect absent entry2                   # level 1 and its warehouse row (chapter-warehouse.txt)
 choose entry0
 expect play 1 0 hard
 expect playing

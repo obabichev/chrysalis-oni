@@ -24,7 +24,7 @@ expect continue 1 normal
 choose chapter
 choose slot0
 expect screen chapter
-choose entry1                          # level 2
+choose entry2                          # level 2 (entry1: level 1's warehouse)
 expect play 2 0 normal
 expect suspend 1 no
 expect continue 2 normal
