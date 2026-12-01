@@ -981,12 +981,13 @@ public partial class Main : Node3D
 
     /// <summary>
     /// A story game in slot <paramref name="number"/> from the menus (New Game, a level of Chapter Select in a new game): Play uses
-    /// the slot's story flags and difficulty, and the slot is written as the game goes. The level starts from its start.
+    /// the slot's story flags and difficulty, and the slot is written as the game goes. The level starts from its start, or afresh at the script
+    /// save point <paramref name="savePoint"/> (Chapter Select's "Syndicate Warehouse", <see cref="ChapterEntry.Warehouse"/>).
     /// </summary>
-    private void StartStory(int number, int level)
+    private void StartStory(int number, int level, int savePoint = 0)
     {
         BeginStory(number);
-        _ = LoadLevelAsync(level, play: true);
+        _ = LoadLevelAsync(level, play: true, savePoint);
     }
 
     private void BeginStory(int number)
@@ -1275,8 +1276,10 @@ public partial class Main : Node3D
     /// A level of Chapter Select: its first autosave, else its start, in that slot's game. The slot's suspend save is spent, and the chosen level becomes
     /// the slot's last (play-through 6, level 19): she left that moment for another level, so Continue must bring her back to the level she plays now,
     /// not to the one she quit (a stale suspend save of level 18 waited behind level 19's play, and would have come back first once level 18 was last again).
+    /// A row with a <paramref name="savePoint"/> (level 1's "Syndicate Warehouse", the original's load-menu entry) always starts the level afresh there, never
+    /// from the kept first autosave; the slot's bookkeeping is the same.
     /// </summary>
-    private void StartChapter(int number, int level)
+    private void StartChapter(int number, int level, int savePoint = 0)
     {
         BeginStory(number);
         var all = SnapshotsNow();
@@ -1289,6 +1292,11 @@ public partial class Main : Node3D
         {
             slot.Reach(level, DateTimeOffset.UtcNow);
             WriteSlot(slot);
+        }
+        if (savePoint > 0)
+        {
+            _ = LoadLevelAsync(level, play: true, savePoint);
+            return;
         }
         RunRestoreOrder(RestoreChoice.ForChapter(all, level), level, RestoreMoment.Chapter);
     }
@@ -1759,16 +1767,16 @@ public partial class Main : Node3D
     {
         var slot = Slots[number];
         var screen = new ChapterSelectScreen(slot, slot.ChapterList(_data!.LevelNumbers, UnlockAll), newGame ?? slot.Difficulty);
-        screen.LevelChosen += (s, level) =>
+        screen.LevelChosen += (s, level, savePoint) =>
         {
-            if (newGame is { } difficulty) StartUnlockedGame(s, difficulty, level);
-            else StartChapter(s, level);
+            if (newGame is { } difficulty) StartUnlockedGame(s, difficulty, level, savePoint);
+            else StartChapter(s, level, savePoint);
         };
         return screen;
     }
 
-    /// <summary>A new game in the empty slot <paramref name="number"/> that starts at <paramref name="level"/> (Unlock all levels).</summary>
-    private void StartUnlockedGame(int number, Difficulty difficulty, int level)
+    /// <summary>A new game in the empty slot <paramref name="number"/> that starts at <paramref name="level"/> (Unlock all levels), at the row's <paramref name="savePoint"/>.</summary>
+    private void StartUnlockedGame(int number, Difficulty difficulty, int level, int savePoint)
     {
         var now = DateTimeOffset.UtcNow;
         if (_slotFiles?.TryClearForNewGame(number, Slots[number].State, now) == false) return;
@@ -1776,7 +1784,7 @@ public partial class Main : Node3D
         slot.Reach(level, now);
         Slots.Set(slot);
         WriteSlotFile(slot);
-        StartStory(number, level);
+        StartStory(number, level, savePoint);
     }
 
     /// <summary>

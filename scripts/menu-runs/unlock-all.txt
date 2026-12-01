@@ -1,6 +1,6 @@
 # Unlock all levels (demo D1, D3). From a fresh save root (no game anywhere) the Gameplay setting Unlock all levels
 # enables Chapter Select: an empty slot asks for the difficulty as New Game does, then lists every level, and the chosen
-# level starts a new game in that slot. Then, with the setting off, a slot that reached only level 1 lists level 1 alone;
+# level starts a new game in that slot. Then, with the setting off, a slot that reached only level 1 lists level 1 alone (and its warehouse row);
 # with it on again, Chapter Select lists every level and starts level 2.
 expect slot 2 empty
 choose settings
@@ -16,7 +16,7 @@ choose slot1                           # slot 2, empty
 expect screen new-game
 choose hard
 expect screen chapter
-choose entry2                          # level 3
+choose entry3                          # level 3 (entry1: level 1's warehouse)
 expect play 3 0 hard
 expect slot 2 ready
 pause
@@ -39,7 +39,7 @@ choose yes
 choose chapter
 choose slot0
 expect screen chapter
-expect absent entry1
+expect absent entry2                   # level 1 and its warehouse row
 press back
 press back
 choose settings
@@ -52,5 +52,5 @@ expect screen main
 choose chapter
 choose slot0
 expect screen chapter
-choose entry1                          # level 2, unlocked
+choose entry2                          # level 2, unlocked
 expect play 2 0 normal

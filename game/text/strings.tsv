@@ -164,6 +164,8 @@ difficulty.note	The difficulty stays with the slot.	Сложность закр�
 load.missing_level	Not in this data set	Нет в этих данных игры
 load.damaged	Damaged	Повреждено
 chapter.title	Chapter Select: slot {0}	Выбор главы: ячейка {0}
+chapter.warehouse	Syndicate Warehouse	Склад Синдиката
+chapter.warehouse_detail	Level {0} · no training	Уровень {0} · без тренировки
 save.earlier_title	Earlier autosave	Более раннее автосохранение
 save.unknown_level	Autosave	Автосохранение
 save.older_row	From another version	Из другой версии

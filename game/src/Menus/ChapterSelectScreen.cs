@@ -10,7 +10,8 @@ namespace OniNextgen.Game.Menus;
 
 /// <summary>
 /// Chapter Select (spec §6): one row per level the slot has reached (<see cref="SaveSlot.ChapterList"/>), in the game's order; each starts from
-/// that level's first autosave, kept for it, else from the level's start. A level the data set lacks is greyed out and can not be chosen. Back returns.
+/// that level's first autosave, kept for it, else from the level's start. Level 1's row is followed by "Syndicate Warehouse" (the original's load-menu entry:
+/// level 1 afresh at save point 1, skipping the training). A level the data set lacks is greyed out and can not be chosen. Back returns.
 /// </summary>
 public sealed partial class ChapterSelectScreen : MenuScreen
 {
@@ -29,15 +30,15 @@ public sealed partial class ChapterSelectScreen : MenuScreen
         _entries = entries;
         _difficulty = difficulty;
         _list = Add(new MenuList("entry", 0, VisibleRows), new Rect2(PanelRect.Position.X + 60, PanelRect.Position.Y + 100, PanelRect.Size.X - 120, VisibleRows * 58));
-        _list.Chosen += index => LevelChosen?.Invoke(_slot.Number, _entries[index].Level);
+        _list.Chosen += index => LevelChosen?.Invoke(_slot.Number, _entries[index].Level, _entries[index].SavePoint);
         Fill();
-        // Below every row of the list (a slot can hold up to 14 levels).
+        // Below every row of the list (a slot can hold up to 14 levels, 15 rows with the warehouse).
         Add(new MenuButton("back", "menu.back", 1000), new Rect2(PanelRect.Position.X + (PanelRect.Size.X - 300) / 2, PanelRect.End.Y - 76, 300, 46))
             .Pressed += () => Canvas?.Pop();
     }
 
-    /// <summary>The slot and the level to start.</summary>
-    public event Action<int, int>? LevelChosen;
+    /// <summary>The slot, the level to start and the row's save point (<see cref="ChapterEntry.SavePoint"/>: 0 the level's row, 1 level 1's warehouse).</summary>
+    public event Action<int, int, int>? LevelChosen;
 
     public override MenuPage BuildPage() => Page("chapter");
 
@@ -58,6 +59,7 @@ public sealed partial class ChapterSelectScreen : MenuScreen
             UiSkin.FontSize(17, s), UiSkin.Accent, HorizontalAlignment.Center);
     }
 
-    private void Fill() => _list.Rows = _entries.Select(e => (SlotText.LevelTitle(e.Level),
-        (string?)(e.Available ? Strings.Format("level.unknown", e.Level) : Strings.Get(e.UnavailableKey ?? "load.missing_level")), e.Available)).ToList();
+    private void Fill() => _list.Rows = _entries.Select(e => (e.SavePoint > 0 ? Strings.Get("chapter.warehouse") : SlotText.LevelTitle(e.Level),
+        (string?)(!e.Available ? Strings.Get(e.UnavailableKey ?? "load.missing_level")
+            : e.SavePoint > 0 ? Strings.Format("chapter.warehouse_detail", e.Level) : Strings.Format("level.unknown", e.Level)), e.Available)).ToList();
 }

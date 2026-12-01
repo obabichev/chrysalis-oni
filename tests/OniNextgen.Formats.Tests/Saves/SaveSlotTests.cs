@@ -50,7 +50,7 @@ public class SaveSlotTests
         var slot = SaveSlot.New(1, Difficulty.Normal, T0);
         slot.Reach(2, T0);
         var levels = new[] { 1, 2, 3, 4, 6, 8, 9, 10, 11, 13, 18, 19 };   // vanilla's playable levels
-        Assert.Equal(levels, slot.ChapterList(levels, unlockAll: true).Select(e => e.Level));
+        Assert.Equal(levels, slot.ChapterList(levels, unlockAll: true).Where(e => e.SavePoint == 0).Select(e => e.Level));
         Assert.Equal(new[] { 2 }, slot.ChapterList(levels, unlockAll: false).Select(e => e.Level));
         Assert.Empty(SaveSlot.New(1, Difficulty.Normal, T0).ChapterList(levels, unlockAll: false));
     }
@@ -314,7 +314,7 @@ public class SaveSlotTests
         Assert.True(none.Selectable(none[2], AllLevels, unlockAll: true));
         Assert.False(none.Selectable(none[2], AllLevels, unlockAll: false));
         Assert.False(none.Selectable(SaveSlot.Damaged(3, "bad"), AllLevels, unlockAll: true));
-        Assert.Equal(new[] { 1, 2 }, SaveSlot.Empty(1).ChapterList(new[] { 2, 1 }, unlockAll: true).Select(e => e.Level));
+        Assert.Equal(new[] { 1, 1, 2 }, SaveSlot.Empty(1).ChapterList(new[] { 2, 1 }, unlockAll: true).Select(e => e.Level));
     }
 
     /// <summary>Review Focus 5: a slot's level the data set lacks is listed greyed out, and a chosen row must be Available.</summary>
@@ -324,7 +324,51 @@ public class SaveSlotTests
         var slot = SaveSlot.New(1, Difficulty.Normal, DateTimeOffset.UnixEpoch);
         slot.Reach(1, DateTimeOffset.UnixEpoch);
         slot.Reach(3, DateTimeOffset.UnixEpoch);
-        Assert.Equal(new[] { new ChapterEntry(1, true, null), new ChapterEntry(3, false, "load.missing_level") }, slot.ChapterList(new[] { 1, 2 }, unlockAll: false));
-        Assert.Equal(new[] { new ChapterEntry(1, true, null), new ChapterEntry(2, true, null), new ChapterEntry(3, false, "load.missing_level") }, slot.ChapterList(new[] { 1, 2 }, unlockAll: true));
+        Assert.Equal(new[] { new ChapterEntry(1, true, null), new ChapterEntry(1, true, null, SavePoint: 1), new ChapterEntry(3, false, "load.missing_level") },
+            slot.ChapterList(new[] { 1, 2 }, unlockAll: false));
+        Assert.Equal(new[]
+            {
+                new ChapterEntry(1, true, null), new ChapterEntry(1, true, null, SavePoint: 1), new ChapterEntry(2, true, null),
+                new ChapterEntry(3, false, "load.missing_level"),
+            },
+            slot.ChapterList(new[] { 1, 2 }, unlockAll: true));
+    }
+
+    /// <summary>The original's load-menu entry "Syndicate Warehouse": level 1 at save point 1, right after level 1's row, only when level 1 is listed.</summary>
+    [Fact]
+    public void Level_1_is_followed_by_the_warehouse_row()
+    {
+        var levels = new[] { 1, 2, 3, 4, 6, 8, 9, 10, 11, 13, 18, 19 };
+        var slot = SaveSlot.New(1, Difficulty.Normal, T0);
+        slot.Reach(1, T0);
+        slot.Reach(2, T0);
+        Assert.Equal(new[] { (1, 0), (1, 1), (2, 0) }, slot.ChapterList(levels, unlockAll: false).Select(e => (e.Level, e.SavePoint)));
+        var all = slot.ChapterList(levels, unlockAll: true);
+        Assert.Equal((1, 1), (all[1].Level, all[1].SavePoint));
+        Assert.Single(all, e => e.SavePoint != 0);
+        Assert.Equal(levels.Length + 1, all.Count);
+        Assert.Equal(ChapterEntry.Warehouse(new ChapterEntry(1, true, null)), all[1]);
+    }
+
+    [Fact]
+    public void No_warehouse_row_without_level_1()
+    {
+        var slot = SaveSlot.New(1, Difficulty.Normal, T0);
+        slot.Reach(2, T0);
+        slot.Reach(3, T0);
+        Assert.DoesNotContain(slot.ChapterList(new[] { 1, 2, 3 }, unlockAll: false), e => e.SavePoint != 0 || e.Level == 1);
+        // Unlock all levels in a data set without level 1: no level 1, no warehouse.
+        Assert.DoesNotContain(slot.ChapterList(new[] { 2, 3 }, unlockAll: true), e => e.SavePoint != 0 || e.Level == 1);
+    }
+
+    [Fact]
+    public void The_warehouse_row_is_unavailable_with_level_1()
+    {
+        var slot = SaveSlot.New(1, Difficulty.Normal, T0);
+        slot.Reach(1, T0);
+        slot.Reach(2, T0);
+        var list = slot.ChapterList(new[] { 2 }, unlockAll: false);
+        Assert.Equal(new[] { new ChapterEntry(1, false, "load.missing_level"), new ChapterEntry(1, false, "load.missing_level", SavePoint: 1), new ChapterEntry(2, true, null) },
+            list);
     }
 }
