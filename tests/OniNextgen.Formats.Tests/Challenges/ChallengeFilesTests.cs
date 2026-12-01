@@ -45,7 +45,8 @@ public class ChallengeFilesTests
         Assert.Contains(range.Items, i => i.Kind == ChallengeItemKind.Cell);
         Assert.Contains(range.Restock, r => r.Kind == ChallengeItemKind.Ammo);
         Assert.Contains(range.Restock, r => r.Kind == ChallengeItemKind.Cell);
-        Assert.All(range.Waves.SelectMany(w => w.Enemies), e => Assert.NotNull(e.Weapon));
+        // Every gunman is armed; each wave's hypo carrier is not, so it runs in and brings the hypo to her (the user, 2026-12-01).
+        Assert.All(range.Waves.SelectMany(w => w.Enemies), e => Assert.Equal(e.Hypo, e.Weapon is null));
         Assert.Equal(new[] { "comguy_1", "comguy_2" }, range.Waves[0].Enemies.Select(e => e.ClassName));
         Assert.Equal(2, range.Waves[7].Enemies.Count(e => e.ClassName == "sniper_generic"));
         Assert.Equal(2, range.Waves[7].Enemies.Count(e => e.ClassName.StartsWith("tanker_", StringComparison.Ordinal)));
