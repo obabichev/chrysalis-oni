@@ -36,6 +36,8 @@ internal static partial class StateManifest
                      typeof(ParticleClass), typeof(ControllerSettings),
                  })
             Static[t] = "level data: made by the loader, never changed in play";
+        Static[typeof(ChallengeDirector)] = "never in a story world: only a challenge level (LevelData.Challenge) adds it, and a challenge has no saves (challenge spec §4); its state is in StateHash through Hash";
+        Ignore("null in every story world: the challenge director, which no save holds (challenge spec §4)", "LevelWorld._challenge");
         StaticKeys[typeof(FunctionDef)] = o => ((FunctionDef)o).Name;
         StaticKeys[typeof(CommandInfo)] = o => ((CommandInfo)o).Name;
 

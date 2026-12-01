@@ -1,0 +1,29 @@
+# A challenge's results (challenge spec §4): chosen at Hard, killed at once; after the death fade the results show over the
+# frozen world; Again plays it afresh (at Hard again: the log's "play:" lines); Menu returns to the Challenges list, the
+# Shooting Range focused as the one just left. No slot is touched. Our own step file for scripts/menu-check.sh.
+choose challenges
+press down
+choose entry1
+expect focus normal
+choose hard
+wait 120
+expect playing
+console chr_set_health 0 0
+wait 120
+expect screen challenge-results
+expect paused
+press back
+expect screen challenge-results
+choose again
+wait 60
+expect playing
+console chr_set_health 0 0
+wait 120
+expect screen challenge-results
+choose menu
+expect screen challenges
+expect focus entry1
+press back
+expect screen main
+expect disabled continue
+expect saves 1 0

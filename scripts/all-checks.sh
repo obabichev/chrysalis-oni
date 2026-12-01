@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs the whole check round headless: build, unit tests, then every check script, each logged to LOGDIR.
+# Runs the whole check round headless: build, unit tests, then every check script (challenges last), each logged to LOGDIR.
 # Usage: bash scripts/all-checks.sh LOGDIR   (needs ONI_DATA_AE, ONI_DATA_VANILLA, ONI_REFERENCE set)
 # Prints one "NAME exit=N" line per step and the levels summary. Takes about 3 hours.
 export PATH="$HOME/.dotnet:$PATH" DOTNET_ROOT="$HOME/.dotnet" DOTNET_SYSTEM_NET_DISABLEIPV6=1 NuGetAudit=false
@@ -14,7 +14,7 @@ dotnet build game/OniNextgen.Game.csproj > "$L/build.log" 2>&1; echo "build exit
 dotnet test tests/OniNextgen.Formats.Tests > "$L/tests.log" 2>&1; echo "tests exit=$?"
 grep -E 'Passed!|Failed!' "$L/tests.log" | cut -c1-120
 failed=0
-for c in walk duel range script playthrough ai menu levels fights saves walk-levels; do
+for c in walk duel range script playthrough ai menu levels fights saves walk-levels challenges; do
   bash "scripts/$c-check.sh" > "$L/$c.log" 2>&1; code=$?
   echo "$c exit=$code"
   [ "$code" -ne 0 ] && failed=1

@@ -1,0 +1,104 @@
+# Shooting Range (challenge spec §3): our own long hall (docs/formats/challenge-levels.md). Weapons and ammo lie at her
+# end; armed enemies spawn 30–60 m away; ammo is restocked behind the first cover row after every wave.
+name range
+number 91
+host 1
+sky 0.03,0.04,0.05
+fog 0.03,0.04,0.05
+
+# The hall: 20 x 80 m, walls 8 m high.
+floor     at=0,-1,0       size=20,1,80     tex=WH_CONCRETE_256   uv=0.25
+wall      at=0,-1,-40.5   size=22,9,1      tex=WH_METWALL_BOTTOM uv=0.25
+wall      at=0,-1,40.5    size=22,9,1      tex=WH_METWALL_BOTTOM uv=0.25
+wall      at=-10.5,-1,0   size=1,9,80      tex=WH_INTWALL        uv=0.25
+wall      at=10.5,-1,0    size=1,9,80      tex=WH_INTWALL        uv=0.25
+# Row A (z -26): low cover in front of her.
+low_cover at=-6,0,-26     size=3,1,0.8     tex=COVCRATE_1        uv=0.5
+low_cover at=0,0,-26      size=3,1,0.8     tex=COVCRATE_1        uv=0.5
+low_cover at=6,0,-26      size=3,1,0.8     tex=COVCRATE_1        uv=0.5
+# Row B (z -16): high crates and a pillar.
+box       at=-4,0,-16     size=2,2,2       tex=CRATE_A1          uv=0.5
+box       at=4,0,-16      size=2,2,2       tex=CRATE_A1          uv=0.5
+pillar    at=0,0,-13      size=1.2,7,1.2   tex=CONCRETE_11       uv=0.5
+# Row C (z -6): low cover.
+low_cover at=-7,0,-6      size=4,1,0.8     tex=COVCRATE_1        uv=0.5
+low_cover at=0,0,-6       size=2.5,1,0.8   tex=COVCRATE_1        uv=0.5
+low_cover at=7,0,-6       size=4,1,0.8     tex=COVCRATE_1        uv=0.5
+# Row D (z 4): high crates.
+box       at=-5,0,4       size=2,2.5,2     tex=CRATE_A1          uv=0.5
+box       at=0,0,6        size=2,2.5,2     tex=CRATE_A1          uv=0.5
+box       at=5,0,4        size=2,2.5,2     tex=CRATE_A1          uv=0.5
+# Row E (z 14): low cover.
+low_cover at=-4,0,14      size=4,1,0.8     tex=COVCRATE_1        uv=0.5
+low_cover at=4,0,15       size=4,1,0.8     tex=COVCRATE_1        uv=0.5
+# Row F (z 26): pillars and a crate at the far end.
+pillar    at=-6,0,26      size=1.2,7,1.2   tex=CONCRETE_11       uv=0.5
+pillar    at=6,0,26       size=1.2,7,1.2   tex=CONCRETE_11       uv=0.5
+box       at=0,0,30       size=3,2,2       tex=CRATE_A1          uv=0.5
+
+light ambient color=0.34,0.35,0.38
+light sun     dir=0.2,-1,0.3 color=0.18,0.18,0.17
+light point   at=0,6,-34 color=0.55,0.52,0.45 range=14
+light point   at=0,6,-20 color=0.45,0.45,0.5  range=14
+light point   at=0,6,-6  color=0.45,0.45,0.5  range=14
+light point   at=0,6,8   color=0.45,0.45,0.5  range=14
+light point   at=0,6,22  color=0.45,0.45,0.5  range=14
+light point   at=0,6,35  color=0.5,0.42,0.4   range=14
+
+spawn far_left   at=-3,0,22 facing=180
+spawn far_right  at=3,0,22  facing=180
+spawn far_mid    at=0,0,19  facing=180
+spawn mid_left   at=-3,0,10 facing=180
+spawn mid_right  at=3,0,10  facing=180
+spawn near_left  at=-3,0,-1 facing=180
+spawn near_right at=3,0,-1  facing=180
+player_start     at=0,0,-36 facing=0
+
+# Her end: six weapons in a row and their ammo (clips: w1, w2, w5, w7, w8; cells: w3).
+item weapon w1_tap at=-6,0.3,-32
+item weapon w2_sap at=-3.6,0.3,-32
+item weapon w3_phr at=-1.2,0.3,-32
+item weapon w5_sbg at=1.2,0.3,-32
+item weapon w7_scc at=3.6,0.3,-32
+item weapon w8_mbo at=6,0.3,-32
+item ammo at=-5,0.3,-30.5
+item ammo at=-3,0.3,-30.5
+item ammo at=-1,0.3,-30.5
+item cell at=1,0.3,-30.5
+item cell at=3,0.3,-30.5
+item ammo at=5,0.3,-30.5
+restock ammo at=-3,0.3,-29
+restock ammo at=-1,0.3,-29
+restock cell at=1,0.3,-29
+restock cell at=3,0.3,-29
+
+wave 1
+  spawn guard_a    class=comguy_1             at=far_left   weapon=w1_tap combat=2 hypo=yes
+  spawn guard_b    class=comguy_2             at=far_right  weapon=w1_tap combat=2
+wave 2
+  spawn guard_a    class=comguy_1             at=mid_left   weapon=w1_tap combat=2 hypo=yes
+  spawn guard_b    class=comguy_2             at=far_mid    weapon=w2_sap combat=2
+  spawn guard_c    class=comguy_3             at=mid_right  weapon=w1_tap combat=2
+wave 3
+  spawn blackops_a class=TCTF_lite_blackops_1 at=far_left   weapon=w2_sap combat=2 hypo=yes
+  spawn blackops_b class=TCTF_lite_blackops_1 at=far_right  weapon=w2_sap combat=2
+wave 4
+  spawn striker_a  class=striker_med_1        at=near_left  weapon=w3_phr combat=2 hypo=yes
+  spawn striker_b  class=striker_med_2        at=near_right weapon=w2_sap combat=2
+  spawn guard      class=comguy_2             at=far_mid    weapon=w1_tap combat=2
+wave 5
+  spawn blackops_a class=TCTF_swat_blackops_1 at=mid_left   weapon=w3_phr combat=2 hypo=yes
+  spawn blackops_b class=TCTF_lite_blackops_1 at=mid_right  weapon=w2_sap combat=2
+  spawn blackops_c class=TCTF_lite_blackops_1 at=far_mid    weapon=w7_scc combat=2
+wave 6
+  spawn elite_a    class=elite_med_1          at=far_left   weapon=w6_vdg combat=2 hypo=yes
+  spawn elite_b    class=elite_med_2          at=far_right  weapon=w3_phr combat=2
+wave 7
+  spawn elite      class=elite_med_3          at=far_mid    weapon=w5_sbg combat=2 hypo=yes
+  spawn blackops_a class=TCTF_swat_blackops_1 at=mid_left   weapon=w7_scc combat=2
+  spawn blackops_b class=TCTF_lite_blackops_1 at=mid_right  weapon=w9_scr combat=2
+wave 8
+  spawn sniper_a   class=sniper_generic       at=far_left   weapon=w8_mbo combat=0 hypo=yes
+  spawn sniper_b   class=sniper_generic       at=far_right  weapon=w8_mbo combat=0
+  spawn heavy_a    class=tanker_med_1         at=mid_left   weapon=w9_scr combat=2
+  spawn heavy_b    class=tanker_med_1         at=mid_right  weapon=w7_scc combat=2

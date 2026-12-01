@@ -13,6 +13,7 @@ public class PlaySessionTests
         Assert.False(new PlaySession(PlayModeKind.Story, null, Difficulty.Normal).WritesSlot);
         Assert.False(new PlaySession(PlayModeKind.Training, 1, Difficulty.Normal).WritesSlot);
         Assert.False(new PlaySession(PlayModeKind.Movie, 1, Difficulty.Normal).WritesSlot);
+        Assert.False(new PlaySession(PlayModeKind.Challenge, 1, Difficulty.Hard).WritesSlot);   // even handed a slot number, a challenge writes none
         var developer = PlaySession.Developer(Difficulty.Easy);
         Assert.Equal((PlayModeKind.Developer, (int?)null, Difficulty.Easy), (developer.Kind, developer.SlotNumber, developer.Difficulty));
         Assert.False(developer.WritesSlot);

@@ -202,7 +202,7 @@ public partial class Main : Node3D
             Environment = _environment = new Godot.Environment
             {
                 BackgroundMode = Godot.Environment.BGMode.Color,
-                BackgroundColor = new Color(0.08f, 0.09f, 0.11f),
+                BackgroundColor = SkyView.DefaultBackground,
                 // Only lit materials (the characters' lighting toggle) use the ambient light; unshaded ones ignore it.
                 AmbientLightSource = Godot.Environment.AmbientSource.Color,
                 AmbientLightColor = new Color(0.5f, 0.5f, 0.55f),
@@ -495,6 +495,7 @@ public partial class Main : Node3D
         void Continue()
         {
             if (_args.Character is not null) _ = RunCharacterArgsAsync();
+            else if (_args.Challenge is { } challenge) StartChallengeFromArgs(challenge);
             else if (_args.Level is int number)
             {
                 BeginArgsSession();
@@ -699,16 +700,19 @@ public partial class Main : Node3D
         }
         catch (Exception ex) when (ex is not ObjectDisposedException)
         {
-            return new LevelCharacters
-            {
-                Placements = Array.Empty<CharacterPlacement>(),
-                Classes = new Dictionary<string, Character>(),
-                Unresolved = Array.Empty<CharacterPlacement>(),
-                Issues = new[] { new LoadIssue($"level {number} characters: {ex.Message}") },
-                UnresolvedPlaceholders = Array.Empty<string>(),
-            };
+            return EmptyCharacters(new LoadIssue($"level {number} characters: {ex.Message}"));
         }
     }
+
+    /// <summary>No placed characters for the viewer's layer (a failed read; a challenge, whose enemies the director spawns).</summary>
+    private static LevelCharacters EmptyCharacters(params LoadIssue[] issues) => new()
+    {
+        Placements = Array.Empty<CharacterPlacement>(),
+        Classes = new Dictionary<string, Character>(),
+        Unresolved = Array.Empty<CharacterPlacement>(),
+        Issues = issues,
+        UnresolvedPlaceholders = Array.Empty<string>(),
+    };
 
     private void ShowLevel(Level level, LevelCharacters characters)
     {
@@ -815,7 +819,7 @@ public partial class Main : Node3D
         var kind = _session?.Kind ?? PlayModeKind.Developer;
         var options = new LevelWorldOptions
         {
-            SavePoint = savePoint, Scripts = !_args.NoScripts && kind != PlayModeKind.Training, Trace = _args.ScriptTrace, Checkpoints = ActiveCheckpoints,
+            SavePoint = savePoint, Scripts = !_args.NoScripts && kind is not (PlayModeKind.Training or PlayModeKind.Challenge), Trace = _args.ScriptTrace, Checkpoints = ActiveCheckpoints,
             // Spec §7: save_game stores a continue only for the runs that reach a level's late parts through its save points.
             // Never in a story game, even one a developer flag launched (--slot=K).
             ScriptSavePoints = kind != PlayModeKind.Story
@@ -843,7 +847,7 @@ public partial class Main : Node3D
             _play.StartCarry = _nextCarry;
         }
         _nextCarry = null;
-        _play.WarmCapture();   // behind the loading screen (spec §8.8)
+        if (kind != PlayModeKind.Challenge) _play.WarmCapture();   // behind the loading screen (spec §8.8); a challenge never captures (challenge spec §4)
         _play.WarmClasses();
         // She comes back out of the black, with no frames of the level without her.
         if (_blackAtStart) _play.HoldBlack();
@@ -903,13 +907,13 @@ public partial class Main : Node3D
         if (kind == PlayModeKind.Movie) _play.PauseMenuEnabled = false;
         ApplyDeveloperTools();
         GD.Print($"play: level {data.Number} at save point {savePoint}, {options.Difficulty}" +
-                 (kind is PlayModeKind.Training or PlayModeKind.Movie ? $", {kind}" : "") +
+                 (kind is PlayModeKind.Training or PlayModeKind.Movie or PlayModeKind.Challenge ? $", {kind}" : "") +
                  (ActiveCheckpoints.Latest(data.Number) is { } latest ? $" (latest stored: {latest})" : ""));
         _play.SetLit(_charactersLit);
         _levelCharacters?.SetPlayerHidden(true);
         // With scripts the world spawns the level's characters: the viewer's static placements would stand beside them
         // (F4 still shows them). The Training Room is an empty level: no statues either.
-        if (!_args.NoScripts || kind == PlayModeKind.Training) _levelCharacters?.SetEnabled(false);
+        if (!_args.NoScripts || kind is PlayModeKind.Training or PlayModeKind.Challenge) _levelCharacters?.SetEnabled(false);
         if (_levelCharacters is not null) _overlay.SetCharacters(_levelCharacters.Summary);
         _flying = false;
         _camera.Current = false;
@@ -1249,6 +1253,11 @@ public partial class Main : Node3D
     private void OnDeathFaded()
     {
         if (!_play.Active) return;
+        if (_session?.Kind == PlayModeKind.Challenge)
+        {
+            ShowChallengeResults();   // a challenge has no autosaves to go back to (challenge spec §4)
+            return;
+        }
         var all = SnapshotsNow();
         // The world stands still under the fade: its tick is the loss's.
         if (_restoreTry is { } restored && _play.Level is { } world && RestoreChoice.BadRestore(_restoredTick, _play.DiedAt, world.Tick))
@@ -1443,6 +1452,11 @@ public partial class Main : Node3D
     private void OnLevelWon()
     {
         if (!_play.Active || _data is null) return;
+        if (_session?.Kind == PlayModeKind.Challenge)
+        {
+            ShowChallengeResults();   // no next level: the win stands even if she died during the victory delay (ChallengeDirector freezes it)
+            return;
+        }
         int? next = LevelOrder.Next(_levelNumber);
         GD.Print($"level {_levelNumber} won at tick {_play.Level?.Tick ?? 0}; next: {(next is { } n ? $"level {n}" : "none")}");
         if (next is null && _playthrough?.Driver is not null)
@@ -1477,6 +1491,7 @@ public partial class Main : Node3D
     {
         bool active = _play.Active;
         if (active) _play.Stop();
+        _play.ChallengeCheck = null;   // the check belongs to the world it watched
         _levelData?.Dispose();
         _levelData = null;
         if (!active) return;
@@ -1497,7 +1512,7 @@ public partial class Main : Node3D
     /// The menu at start (no launch flag, or <c>--menu=SCREEN</c>; <see cref="MenuScreenIds"/>): <c>main</c> (the
     /// default); over it <c>help</c>, <c>new-game</c> (the difficulty for slot 1 over the slot list), <c>slots</c> (the
     /// Chapter Select slot list), <c>chapter</c> (the Continue slot's levels, else the first slot with a game) and
-    /// <c>confirm-delete</c> (deleting slot 1, over the slot list), <c>movies</c> and <c>training</c> (their lists);
+    /// <c>confirm-delete</c> (deleting slot 1, over the slot list), <c>movies</c>, <c>training</c> and <c>challenges</c> (their lists);
     /// <c>test</c> (every widget); <c>pause</c> and <c>earlier</c> need a level in Play (<c>--level=N --play</c>, opened by
     /// <see cref="OpenMenuOverPlay"/>). A <c>--screenshot</c> is taken after <c>--settle</c> frames.
     /// </summary>
@@ -1544,6 +1559,12 @@ public partial class Main : Node3D
             case MenuScreenId.Training:
                 _menu.Push(TrainingPage());
                 break;
+            case MenuScreenId.Challenges:
+                _menu.Push(ChallengesPage());
+                break;
+            case MenuScreenId.ChallengeResults:
+                GD.PushWarning($"--menu={_args.Menu} needs a challenge played to its end");
+                break;
             case MenuScreenId.Pause or MenuScreenId.PauseItems or MenuScreenId.PauseWeapons or MenuScreenId.PauseDiary or MenuScreenId.Earlier:
                 GD.PushWarning($"--menu={_args.Menu} needs --level=N --play");
                 break;
@@ -1582,7 +1603,7 @@ public partial class Main : Node3D
         if (id == MenuScreenId.Earlier) _menu.Push(EarlierPage());
     }
 
-    /// <summary>The main menu: Continue, New Game, Chapter Select, Movies, Training Room, Settings and Quit.</summary>
+    /// <summary>The main menu: Continue, New Game, Chapter Select, Movies, Training Room, Challenges, Settings and Quit.</summary>
     private void ShowMainMenu()
     {
         _picker.Hide();
@@ -1594,6 +1615,7 @@ public partial class Main : Node3D
         main.MoviesChosen += () => _menu.Push(MoviesPage());
         main.SetItemEnabled("training", true);
         main.TrainingChosen += () => _menu.Push(TrainingPage());
+        main.ChallengesChosen += () => _menu.Push(ChallengesPage());
         main.SetItemEnabled("settings", true);
         main.SettingsChosen += () =>
         {
@@ -1670,12 +1692,12 @@ public partial class Main : Node3D
     }
 
     /// <summary>
-    /// Play from the menus that is not a story game (the Training Room, a movie): Normal, no slot (a fresh memory store, so
-    /// <see cref="ActiveCheckpoints"/> writes nothing anywhere).
+    /// Play from the menus that is not a story game (the Training Room, a movie, a challenge): Normal unless a challenge's
+    /// chosen difficulty is given, no slot (a fresh memory store, so <see cref="ActiveCheckpoints"/> writes nothing anywhere).
     /// </summary>
-    private void BeginMenuSession(PlayModeKind kind)
+    private void BeginMenuSession(PlayModeKind kind, Difficulty difficulty = Difficulty.Normal)
     {
-        _session = new PlaySession(kind, null, Difficulty.Normal);
+        _session = new PlaySession(kind, null, difficulty);
         SetSlot(null);
         DropFiles();
         _memoryCheckpoints = new MemoryCheckpointStore();
@@ -1815,6 +1837,11 @@ public partial class Main : Node3D
 
     private void ShowPauseMenu()
     {
+        if (_session?.Kind == PlayModeKind.Challenge)
+        {
+            ShowChallengePauseMenu();
+            return;
+        }
         var pause = new PauseMenu();
         pause.Resume += () => _menu.CloseAll();
         // No slot (the Training Room, a developer run) or no autosave of this level yet: nothing to go back to (spec §6).
@@ -2011,7 +2038,7 @@ public partial class Main : Node3D
     /// <param name="suspend">From the pause menu: a story game writes its suspend save first (spec §5.3).</param>
     private void QuitToMainMenu(bool suspend = false)
     {
-        // The Training Room and Movies return to their lists.
+        // The Training Room, Movies and the challenges return to their lists.
         var from = _session?.Kind;
         if (suspend) WriteSuspend();
         _menu.CloseAll();
@@ -2033,6 +2060,7 @@ public partial class Main : Node3D
         ShowMainMenu();
         if (from == PlayModeKind.Movie) _menu.Push(MoviesPage());
         else if (from == PlayModeKind.Training) _menu.Push(TrainingPage());
+        else if (from == PlayModeKind.Challenge) _menu.Push(ChallengesPage());
     }
 
     /// <summary>Frees the shown level, its characters and their textures (the menu draws over nothing).</summary>
@@ -2457,6 +2485,8 @@ public partial class Main : Node3D
         PauseTabsScreen { Tab: PauseTabsScreen.MovesTab } => (MenuScreenId.PauseMoves, 0),
         PauseTabsScreen => (MenuScreenId.Help, 0),
         Confirm => (MenuScreenId.Confirm, 0),
+        ChallengesScreen => (MenuScreenId.Challenges, 0),
+        ChallengeResultsScreen => (MenuScreenId.ChallengeResults, 0),
         _ => (MenuScreenId.Test, 0),
     };
 
@@ -2632,10 +2662,18 @@ public partial class Main : Node3D
         }
         StepFrameStats();
         StepRestoreBench();
+        if (_play.ChallengeCheck is { Done: true } challengeCheck && !_challengeReported)
+        {
+            _challengeReported = true;
+            GD.Print(challengeCheck.Line);
+            GetTree().Quit(challengeCheck.Passed ? 0 : 11);
+            return;
+        }
         // Real time, not game time: with --fixed-fps a slow load would otherwise use up the budget in a few seconds.
         double timeout = BatchTimeoutSeconds + (_args.ScriptCheck ?? 0)
                          + (_args.Playthrough is null && _args.MenuInput is null && _args.Drive is null && _args.Fights is null ? 0 : PlaythroughTimeoutSeconds)
                          + (_args.Fights is null ? 0 : FightsTimeoutSeconds)
+                         + (_args.ChallengeCheck is null ? 0 : PlaythroughTimeoutSeconds)
                          + (_args.Saves is null && _args.SaveEvery is null ? 0 : FightsTimeoutSeconds);   // the check's windows run twice
         if (_args.Batch && _batchClock.Elapsed.TotalSeconds > timeout)
         {

@@ -69,12 +69,16 @@ public static class SkyView
 
     private static Shader? _shader;
 
-    /// <summary>Sets <paramref name="environment"/>'s background to <paramref name="sky"/>, or back to its colour for none.</summary>
+    /// <summary>The background colour where there is no sky box (a challenge sets its own sky colour after this).</summary>
+    public static readonly Color DefaultBackground = new(0.08f, 0.09f, 0.11f);
+
+    /// <summary>Sets <paramref name="environment"/>'s background to <paramref name="sky"/>, or back to <see cref="DefaultBackground"/> for none.</summary>
     public static void Apply(Godot.Environment environment, SkyBox? sky)
     {
         if (sky is null || sky.Face(Onsk.Front) is null)
         {
             environment.BackgroundMode = Godot.Environment.BGMode.Color;
+            environment.BackgroundColor = DefaultBackground;   // a challenge's sky colour never carries into the next level
             environment.Sky = null;
             return;
         }

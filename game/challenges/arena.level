@@ -1,0 +1,78 @@
+# Arena (challenge spec §3): our own room for the challenge levels (docs/formats/challenge-levels.md). Textures,
+# characters and weapons are named here and found in the player's data at run time; both data sets have every one.
+name arena
+number 90
+host 1
+sky 0.04,0.05,0.07
+fog 0.04,0.05,0.07
+
+# The room: 40 x 40 m, walls 8 m high (their bottom under the floor's top).
+floor     at=0,-1,0        size=40,1,40      tex=WH_CONCRETE_256   uv=0.25
+wall      at=0,-1,-20.5    size=42,9,1       tex=WH_METWALL_BOTTOM uv=0.25
+wall      at=0,-1,20.5     size=42,9,1       tex=WH_METWALL_BOTTOM uv=0.25
+wall      at=-20.5,-1,0    size=1,9,40       tex=WH_INTWALL        uv=0.25
+wall      at=20.5,-1,0     size=1,9,40       tex=WH_INTWALL        uv=0.25
+# Pillars at the corners of the middle square.
+pillar    at=-8,0,-8       size=1.6,7,1.6    tex=CONCRETE_11       uv=0.5
+pillar    at=8,0,-8        size=1.6,7,1.6    tex=CONCRETE_11       uv=0.5
+pillar    at=-8,0,8        size=1.6,7,1.6    tex=CONCRETE_11       uv=0.5
+pillar    at=8,0,8         size=1.6,7,1.6    tex=CONCRETE_11       uv=0.5
+# Crates to fight round, never a closed pen.
+box       at=-3,0,-11      size=1.5,1.5,1.5  tex=CRATE_A1          uv=0.6667
+box       at=-1.5,0,-11    size=1.5,1.5,1.5  tex=CRATE_A1          uv=0.6667
+box       at=-2.25,1.5,-11 size=1.5,1.5,1.5  tex=CRATE_A1          uv=0.6667
+box       at=12,0,5        size=2,2,2        tex=CRATE_A1          uv=0.5
+box       at=-12,0,-4      size=2,2,2        tex=CRATE_A1          uv=0.5
+low_cover at=-5,0,1        size=3,1,0.8      tex=COVCRATE_1        uv=0.5
+low_cover at=5,0,-2        size=3,1,0.8      tex=COVCRATE_1        uv=0.5
+# Two raised corners behind her (0.6 m: a jump up).
+platform  at=-15,0,15      size=6,0.6,6      tex=WH_PLATFORM       uv=0.5
+platform  at=15,0,15       size=6,0.6,6      tex=WH_PLATFORM       uv=0.5
+
+light ambient color=0.38,0.38,0.42
+light sun     dir=-0.3,-1,-0.4 color=0.22,0.21,0.2
+light point   at=0,6,0      color=0.55,0.5,0.42 range=16
+light point   at=-12,6,-12  color=0.4,0.42,0.5  range=12
+light point   at=12,6,-12   color=0.4,0.42,0.5  range=12
+light point   at=-12,6,12   color=0.4,0.42,0.5  range=12
+light point   at=12,6,12    color=0.4,0.42,0.5  range=12
+
+spawn north      at=0,0,-17   facing=0
+spawn north_east at=16,0,-16  facing=315
+spawn north_west at=-16,0,-16 facing=45
+spawn east       at=17,0,0    facing=270
+spawn west       at=-17,0,0   facing=90
+player_start     at=0,0,14    facing=180
+
+wave 1
+  spawn worker_a   class=thug_wh_1            at=north      hypo=yes
+wave 2
+  spawn worker_a   class=thug_wh_1            at=north_east hypo=yes
+  spawn worker_b   class=thug_wh_2            at=north_west
+wave 3
+  spawn guard_a    class=comguy_1             at=east       hypo=yes
+  spawn guard_b    class=comguy_2             at=west
+wave 4
+  spawn striker_a  class=striker_easy_1       at=north      hypo=yes
+  spawn striker_b  class=striker_easy_2       at=east
+  spawn striker_c  class=striker_easy_3       at=west
+wave 5
+  spawn striker_a  class=striker_med_1        at=north_east hypo=yes
+  spawn striker_b  class=striker_med_2        at=north_west
+  spawn blackops   class=TCTF_lite_blackops_1 at=north      weapon=w1_tap
+wave 6
+  spawn blackops_a class=TCTF_lite_blackops_1 at=east       hypo=yes
+  spawn blackops_b class=TCTF_swat_blackops_1 at=west
+wave 7
+  spawn ninja_a    class=ninja_med_1          at=north_east hypo=yes
+  spawn ninja_b    class=ninja_med_2          at=north_west
+wave 8
+  spawn elite      class=elite_med_1          at=north      hypo=yes
+  spawn blackops_a class=TCTF_lite_blackops_1 at=east       weapon=w2_sap
+  spawn blackops_b class=TCTF_swat_blackops_1 at=west
+wave 9
+  spawn ninja      class=ninja_hard_1         at=north_east hypo=yes
+  spawn elite      class=elite_med_2          at=north_west
+  spawn striker    class=striker_hard_1       at=north
+wave 10
+  spawn muro       class=muro_generic         at=north      hypo=yes

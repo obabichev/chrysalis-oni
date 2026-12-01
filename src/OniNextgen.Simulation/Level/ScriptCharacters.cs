@@ -204,6 +204,13 @@ public sealed partial class ScriptCharacters : ILevelSystem
     }
 
     /// <summary>
+    /// A placement made at run time (the challenge director's enemies, challenge spec §2): created as <see cref="Spawn"/>
+    /// creates a placed one (R-SpawnState: class, extra health, weapon and inventory, team, flags, brain), without a spawn
+    /// script. Null when its class is missing (a missing object).
+    /// </summary>
+    public ScriptCharacter? SpawnPlacement(CharacterPlacement placement) => Create(placement);
+
+    /// <summary>
     /// R-Create: <c>chr_create id</c> makes AISA setup <paramref name="scriptId"/> at its flag (position and facing) with
     /// its class's health, team, scripts and weapon; it is named by its script id. A missing setup, flag or class is a
     /// missing object. The spawn script starts at once.

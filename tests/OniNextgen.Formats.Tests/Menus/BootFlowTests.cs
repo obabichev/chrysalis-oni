@@ -22,6 +22,7 @@ public class BootFlowTests
     [InlineData("--character=konoko_generic")]
     [InlineData("--print-levels")]
     [InlineData("--level=1", "--dev")]
+    [InlineData("--challenge=arena")]
     public void Level_character_and_print_levels_start_directly(params string[] args)
     {
         Assert.Equal(StartScreen.Direct, Start(args));

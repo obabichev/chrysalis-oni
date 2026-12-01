@@ -90,6 +90,7 @@ public partial class PlayMode : Node3D
     private Node3D? _corpses;
     private SoundPlayer _sound = null!;
     private HudLayer _hudLayer = null!;
+    private ChallengeHud _challengeHud = null!;
     private TextConsoleScreen _consoleScreen = null!;
     private SplashScreen _splashScreen = null!;
     private DeathScreen _deathScreen = null!;
@@ -291,6 +292,9 @@ public partial class PlayMode : Node3D
     /// <summary><c>--script-check</c>: recorded after every step.</summary>
     public ScriptCheck? ScriptCheck { get; set; }
 
+    /// <summary><c>--challenge-check</c>: the check driver, called after each world step (challenge spec §5).</summary>
+    public ChallengeCheck? ChallengeCheck { get; set; }
+
     /// <summary>The data set's weapons, particle classes and impact tables (<see cref="Armory.Empty"/> until set).</summary>
     public Armory Armory => _weaponAssets.Armory;
     public WeaponAssets WeaponAssets => _weaponAssets;
@@ -387,6 +391,7 @@ public partial class PlayMode : Node3D
         AddChild(_sound);
         _hudLayer = new HudLayer { Name = GodotNames.Of("Hud") };
         AddChild(_hudLayer);
+        _hudLayer.AddChild(_challengeHud = new ChallengeHud { Name = GodotNames.Of("ChallengeHud") });
         // The modal screens (milestone 5a): over the HUD, under the debug overlay's own layer.
         var screens = new CanvasLayer { Name = GodotNames.Of("Screens"), Layer = 20 };
         AddChild(screens);
@@ -1518,7 +1523,7 @@ public partial class PlayMode : Node3D
     /// <summary>
     /// After one or more world ticks: the views and the sound player read the world (the sound player follows the
     /// ambients itself after a skipped span), the pieces and character views follow it, a stored continue raises
-    /// <see cref="CheckpointSaved"/>, a lost level starts the death fade in a story game (<see cref="DeathFaded"/>) and opens the death screen elsewhere, a won one raises <see cref="LevelWon"/>.
+    /// <see cref="CheckpointSaved"/>, the challenge check reads the tick, a lost level starts the death fade in a story game or a challenge (<see cref="DeathFaded"/>) and opens the death screen elsewhere, a won one raises <see cref="LevelWon"/>.
     /// </summary>
     private void AfterTicks()
     {
@@ -1540,11 +1545,12 @@ public partial class PlayMode : Node3D
                 world.InputLock.InputEnabled, world.Camera.Mode == CameraMode.Follow, world.Outcome == LevelOutcome.Playing)))
             EndMovie($"its opening ended at tick {world.Tick} ({opening.EndedBy})");
         if (Kind == PlayModeKind.Movie) return;   // a movie neither dies nor wins: it ends (above)
+        ChallengeCheck?.AfterTick(world);
         if (DiedAt is null && world.Player is { Alive: false }) DiedAt = world.Tick;
         if (world.Outcome == LevelOutcome.Lost && !_deathShown)
         {
             _deathShown = true;
-            if (Kind == PlayModeKind.Story) _deathFading = true;
+            if (Kind is PlayModeKind.Story or PlayModeKind.Challenge) _deathFading = true;   // a challenge's results come after the fade (challenge spec §4)
             else
             {
                 _deathScreen.Open(() => Choose(true), () => Choose(false), OffersQuit ? ChooseQuit : null);
@@ -1652,6 +1658,7 @@ public partial class PlayMode : Node3D
 
     public override void _Process(double delta)
     {
+        _challengeHud.Director = _levelWorld?.Challenge;
         if (_player is null) return;
         // The sound stands still with the world: Esc's picker or F8's free camera (Paused), or a scripts' modal screen.
         _sound.Frozen = Paused || _modalShown;

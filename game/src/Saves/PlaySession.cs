@@ -2,8 +2,11 @@ using OniNextgen.Formats.Templates;
 
 namespace OniNextgen.Game.Saves;
 
-/// <summary>What a level is played for: the story (with a save slot), the Training Room, a movie (a level's opening), or a developer run (<c>--level</c>, <c>--dev</c>).</summary>
-public enum PlayModeKind { Story, Training, Movie, Developer }
+/// <summary>
+/// What a level is played for: the story (with a save slot), the Training Room, a movie (a level's opening), a developer
+/// run (<c>--level</c>, <c>--dev</c>), or a challenge (no slot, nothing written: challenge spec §4).
+/// </summary>
+public enum PlayModeKind { Story, Training, Movie, Developer, Challenge }
 
 /// <summary>
 /// One stretch of Play (milestone 6, the ruling "Slot updates beyond save points"): its kind, its save slot and its

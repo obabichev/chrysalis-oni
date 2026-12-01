@@ -6,7 +6,7 @@ namespace OniNextgen.Game.Menus;
 
 /// <summary>
 /// The main menu (milestone 6, spec §3.2): Continue (on top and focused when there is something to continue — the
-/// modern convention), New Game, Chapter Select, Movies, Training Room, Settings, Quit, in a panel at the left of the safe area
+/// modern convention), New Game, Chapter Select, Movies, Training Room, Challenges, Settings, Quit, in a panel at the left of the safe area
 /// under our title and tagline, with the data set named at the bottom right and the build's version label at the bottom left (demo D1) above the disclaimer (the name Chrysalis, D8). Back never closes it. Continue,
 /// Chapter Select, Movies, Training Room and Settings stay disabled until enabled (<see cref="SetAvailable"/>). The original save points' Load went with
 /// them (mid-level saves spec §7).
@@ -14,7 +14,7 @@ namespace OniNextgen.Game.Menus;
 public sealed partial class MainMenu : MenuScreen
 {
     private static readonly Rect2 PanelRect = new(72, 168, 440, 470);
-    private const float ButtonX = 102, ButtonTop = 196, ButtonStep = 58, ButtonWidth = 380, ButtonHeight = 46;
+    private const float ButtonX = 102, ButtonTop = 196, ButtonStep = 54, ButtonWidth = 380, ButtonHeight = 46;
 
     private readonly string _dataKey, _version;
     private string? _continueSummary;
@@ -30,11 +30,12 @@ public sealed partial class MainMenu : MenuScreen
         Button("chapter", "menu.main.chapter", 2, () => ChapterChosen?.Invoke(), enabled: false);
         Button("movies", "menu.main.movies", 3, () => MoviesChosen?.Invoke(), enabled: false);
         Button("training", "menu.main.training", 4, () => TrainingChosen?.Invoke(), enabled: false);
-        Button("settings", "menu.main.settings", 5, () => SettingsChosen?.Invoke(), enabled: false);
-        Button("quit", "menu.main.quit", 6, () => QuitChosen?.Invoke());
+        Button("challenges", "menu.main.challenges", 5, () => ChallengesChosen?.Invoke());
+        Button("settings", "menu.main.settings", 6, () => SettingsChosen?.Invoke(), enabled: false);
+        Button("quit", "menu.main.quit", 7, () => QuitChosen?.Invoke());
     }
 
-    public event Action? NewGameChosen, ContinueChosen, ChapterChosen, MoviesChosen, TrainingChosen, SettingsChosen, QuitChosen;
+    public event Action? NewGameChosen, ContinueChosen, ChapterChosen, MoviesChosen, TrainingChosen, ChallengesChosen, SettingsChosen, QuitChosen;
 
     /// <summary>Enables Continue (with its one-line summary under the panel), Chapter Select and Movies.</summary>
     public void SetAvailable(bool canContinue, string? continueSummary, bool canChapter, bool hasMovies)
