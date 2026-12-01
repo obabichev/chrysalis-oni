@@ -461,6 +461,22 @@ like standing turns.
   = f(current pelvis height) [R-Capsule] (collision doc).
 - Konoko's unarmed forward slide is type CrouchForward with varient Sprint + Combat, the only such TRAM in the game.
   Every other class's run slide is type Slide with Combat. Konoko's pistol/rifle slides are type Slide [D].
+- **Side and back slides with a facing to keep** (R-FaceMove: a drawn weapon, the stance with free fight movement off,
+  an AI facing its target; fix "armed side roll", playtest d8) [D + R]. Crouch pressed with a direction:
+  - strafing (Sidestep*Down) → type **Slide**: `KONOKOss_lt_slide` / `ss_rt_slide` (plain, DoAim, 50 frames, 40.9 units
+    sideways, pelvis down to 4.2; reached only by its shortcuts from the strafe states) back into the strafe;
+  - running backwards (RunningBack*Down) → **Slide**: `KONOKOrun_bk_slide` (33 frames, 28.8 back) → RunBackSlide →
+    `run_bk_slide_id` / `_run`. Both are original behaviour: these TRAMs exist for nothing else.
+  - in the first sidestep step (SidestepLeft/RightStart) → the escape as from standing (`KONCOMcrouch_lt/rt`, W and S:
+    the roll and cartwheel). **Ruling (ours, modern):** the original data has no move from that state, so there crouch
+    probably did nothing until the strafe proper began, a dead window of about 5–10 ticks. Original: nothing; modern:
+    the side escape, as free movement already does in its first step. Recommendation and choice: modern (the user
+    expects a roll there).
+  - A slide uses up the crouch press, as a roll does. With no direction held, or for a class with no Slide from that
+    state, the press is not a slide (she carries on or stops as before). Before this fix the controller never asked for
+    Slide, so armed she could not roll or slide at all once she had held A, D or S for a moment.
+  - Open, unchanged: running forward + crouch with a gun is still the roll `KONCOMcrouch_fw`; the original may play
+    `KONPISrun_slide` / `KONRIFrun_slide` (type Slide from Running, a low kick).
 
 ## 7. Turning and facing
 
@@ -624,7 +640,8 @@ unchanged, so there is no new foot sliding. `FightMovementRealDataTests` pins al
 
 What stays as it was:
 
-- **A drawn weapon.** She aims along the camera, so armed movement remains R-FaceMove, sidesteps and all. So do films
+- **A drawn weapon.** She aims along the camera, so armed movement remains R-FaceMove, sidesteps and all (crouch from
+  the strafe and the back run is Oni's side and back slide, from the first sidestep step the side escape; §6.3). So do films
   (`FaceCamera`), locked keys (`MouseTurn`) and every AI: only `PlayerBrain` sets `MovementIntent.FreeMove`.
 - **R-DiagonalRun (ours, playtest d8; fix round 1).** Where she is held to the camera (a drawn weapon, level 1's
   lessons, the stance with free fight movement off), a diagonal key pair turned into its forward or back part: W+A or

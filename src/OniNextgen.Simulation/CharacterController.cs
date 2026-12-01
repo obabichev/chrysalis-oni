@@ -575,6 +575,8 @@ public sealed partial class CharacterController
             if (MathF.Abs(Wrap(basis - Facing)) > 1e-3f) snap = basis;
         }
         Request Roll(AnimationType type) => new(type, SnapTo: snap);
+        // A class with no slide from this state keeps the old answer (carries on, or stops) rather than waiting on one.
+        bool CanSlide() => Moves.Candidates(State, T.Slide, Varient).Count > 0;
         var dir = MoveDirections.Of(intent.Direction, basis);
         switch (Group(State))
         {
@@ -611,6 +613,7 @@ public sealed partial class CharacterController
                 return dir == MoveDirection.Back ? T.RunBackwards : T.OneStepStop;
             case StateGroup.RunningBack:
                 if (jump) return T.JumpBackward;
+                if (crouchPressed && dir != MoveDirection.None && CanSlide()) return T.Slide;   // KONOKOrun_bk_slide (§6.3)
                 return dir switch
                 {
                     MoveDirection.Back => T.RunBackwards,
@@ -623,6 +626,10 @@ public sealed partial class CharacterController
             {
                 bool left = State == S.SidestepLeftStart;
                 if (jump) return T.Jump;
+                // Ruling "armed side roll" (modern): the original has no move from the first step; the side escape
+                // (or roll, cartwheel) as from standing, as free movement does in its first step.
+                if (crouchPressed && dir != MoveDirection.None && Moves.Candidates(S.Standing, Escape(dir), Varient).Count > 0)
+                    return new Request(Escape(dir), From: S.Standing, SnapTo: snap);
                 var same = left ? MoveDirection.Left : MoveDirection.Right;
                 var other = left ? MoveDirection.Right : MoveDirection.Left;
                 if (dir == same) return left ? T.RunSidestepLeft : T.RunSidestepRight;
@@ -633,6 +640,7 @@ public sealed partial class CharacterController
             {
                 bool left = State is S.SidestepLeftLeftDown or S.SidestepLeftRightDown;
                 if (jump) return T.Jump;
+                if (crouchPressed && dir != MoveDirection.None && CanSlide()) return T.Slide;   // KONOKOss_lt/rt_slide (§6.3)
                 return dir switch
                 {
                     MoveDirection.Left => left ? T.RunSidestepLeft : SideFirstStep(intent, left: true),
@@ -814,7 +822,7 @@ public sealed partial class CharacterController
             _carryMomentum = Group(State) != StateGroup.Standing;
             Momentum = _carryMomentum ? Rotate(_lastVelocity * Settings.BodyScale) : Vector2.Zero;
         }
-        if (type is T.CrouchForward or T.CrouchBack or T.CrouchLeft or T.CrouchRight or T.Crouch or T.Flip) _crouchBuffer = 0;   // a plain crouch uses up the press (no late roll)
+        if (type is T.CrouchForward or T.CrouchBack or T.CrouchLeft or T.CrouchRight or T.Crouch or T.Flip or T.Slide) _crouchBuffer = 0;   // a plain crouch or a slide uses up the press (no late roll)
         if (type == T.Flip && Settings.FlipLift && !_flipLifted)
         {
             // R-FlipPhysics option: the flip restarts the jump-hold lift once per jump (off by default).
