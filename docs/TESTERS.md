@@ -47,6 +47,13 @@ In this build Chapter Select can start any level from its beginning, in any save
 main menu, pick a slot (an empty one asks for the difficulty first), then the level. (Settings > Gameplay > "Unlock all
 levels" switches this off, if you want to play the levels in order.)
 
+Challenges
+----------
+Two bonus levels outside the story, built for this project: main menu > Challenges > Arena (10 waves of enemies, from
+one worker up to Muro, melee first) or Shooting Range (8 waves of armed enemies in a long hall, weapons and ammo laid
+out). Pick a difficulty; each wave has one enemy carrying a hypo. They use no save slot and never save. Pause has
+Restart; at the end a results screen shows waves cleared, time and kills.
+
 Controls (defaults; change them in Settings > Controls)
 -------------------------------------------------------
 Move                  W A S D (or the arrow keys)      Look        mouse
