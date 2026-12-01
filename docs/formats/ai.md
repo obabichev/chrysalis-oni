@@ -682,8 +682,9 @@ Falling, JF_* from FallingForward, JB_K (KickBack) from FallingBack, JL_K/JR_K f
 shortcuts start from the falling states). Throws are forward + punch/kick standing (running: the button while running);
 the type is the thrower's animation for the named side (ThrowForward*/ThrowBackward*, RunThrow*), disarms the plain
 throws of their side. Evades: rolls are crouch + direction standing (CrouchForward/Back/Left/Right), jumps jump +
-direction standing (Jump), RunJumpForward the jump while running, SlideForward crouch while running; our controller has
-no backward or side slide from a run, so SlideBack/Left/Right have no input. Positions are movement intents (Close*
+direction standing (Jump), RunJumpForward the jump while running, SlideForward crouch while running. The controller has
+the side and back slides (crouch from the strafe or back run with a facing, movement.md §6.3), but the melee table does
+not map them yet, so SlideBack/Left/Right still have no input (open). Positions are movement intents (Close*
 walk or run in, Run* and RunJump* run, Crouch and StartToCrouch crouch, JumpUp/JumpForward jump, Stand stands);
 maneuvers too (Advance, Retreat, circles, Pause, RandomStop), the Taunt plays the class's taunt, the GetUp* maneuvers
 are the plain get-ups from lying on the back (Run, RunBackwards, the standing turns).

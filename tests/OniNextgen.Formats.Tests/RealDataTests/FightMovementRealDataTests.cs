@@ -250,6 +250,59 @@ public class FightMovementRealDataTests(Xunit.Abstractions.ITestOutputHelper out
     }
 
     [RealDataFact(RealData.AeVar)]
+    public void Armed_she_rolls_and_slides_sideways_and_back_from_the_strafe_and_the_back_run()
+    {
+        // Bug "armed, no side roll": with a gun she keeps facing the camera (FacingType), and crouch was never asked
+        // for in the first sidestep step, the strafe or the back run. Now: the first step is the side escape as from
+        // standing (modern ruling), the strafe and the back run take Oni's own Slide (KONOKOss_*_slide, run_bk_slide).
+        var wrong = new List<string>();
+        foreach (var weapon in new[] { "w1_tap", "w3_phr" })
+        foreach (var (what, forward, right, ticks, state, expected) in new (string, float, float, int, AnimationState[], string)[]
+        {
+            ("first step L", 0, -1, 2, new[] { AnimationState.SidestepLeftStart }, "KONCOMcrouch_lt"),
+            ("first step R", 0, 1, 2, new[] { AnimationState.SidestepRightStart }, "KONCOMcrouch_rt"),
+            ("strafe L", 0, -1, 40, new[] { AnimationState.SidestepLeftLeftDown, AnimationState.SidestepLeftRightDown }, "KONOKOss_lt_slide"),
+            ("strafe R", 0, 1, 40, new[] { AnimationState.SidestepRightLeftDown, AnimationState.SidestepRightRightDown }, "KONOKOss_rt_slide"),
+            ("back run", -1, 0, 60, new[] { AnimationState.RunningBackLeftDown, AnimationState.RunningBackRightDown }, "KONOKOrun_bk_slide"),
+        })
+        {
+            var p = new Player(false, weapon: weapon).Idle().Tick(Hold(forward, right), ticks);
+            var before = p.Fighter.Controller.State;
+            int played = p.Played.Count;
+            p.Tick(Hold(forward, right, crouch: true), 12);
+            var after = p.Played.Skip(played).ToList();
+            if (!state.Contains(before) || !after.Contains(expected))
+                wrong.Add($"{weapon} {what}: from {before}, played {string.Join(" ", after)}; wanted {expected}");
+        }
+        Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+
+        // The press is used up by the slide: the strafe carries on after it, with no second slide or roll.
+        var s = new Player(false, weapon: "w1_tap").Idle().Tick(Hold(0, -1), 40);
+        int from = s.Played.Count;
+        s.Tick(Hold(0, -1, crouch: true), 1).Tick(Hold(0, -1), 80);
+        var rest = s.Played.Skip(from).ToList();
+        Assert.Equal(1, rest.Count(n => n.Contains("slide") || n.Contains("crouch_")));
+        Assert.Contains(s.Fighter.Controller.State, new[] { AnimationState.SidestepLeftLeftDown, AnimationState.SidestepLeftRightDown });
+    }
+
+    [RealDataFact(RealData.AeVar)]
+    public void Unarmed_crouch_from_the_strafe_and_the_back_run_is_as_before()
+    {
+        // Free movement (the default unarmed fight stance) turns her toward the direction: the roll that way, unchanged.
+        foreach (var (what, forward, right, ticks, expected) in new (string, float, float, int, string)[]
+        {
+            ("L 2", 0, -1, 2, "KONCOMcrouch_lt"), ("L 40", 0, -1, 40, "KONCOMcrouch_fw"), ("B 60", -1, 0, 60, "KONCOMcrouch_fw"),
+        })
+        {
+            var p = new Player(true).Idle().Tick(Hold(forward, right), ticks);
+            int played = p.Played.Count;
+            p.Tick(Hold(forward, right, crouch: true), 12);
+            var after = p.Played.Skip(played).ToList();
+            Assert.True(after.Contains(expected) && !after.Any(n => n.Contains("slide")), $"{what}: {string.Join(" ", after)}");
+        }
+    }
+
+    [RealDataFact(RealData.AeVar)]
     public void Shots_fired_while_running_diagonally_leave_toward_the_screen_centre_as_running_straight()
     {
         // Fix round 1 (R-DiagonalRun, R-AimPoint): with the trigger held her body stays on the camera heading, so the

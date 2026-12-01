@@ -486,7 +486,8 @@ the slide-in) are named constants for the feel sign-off.
 - **R-FaceMove.** (For the player unarmed, replaced by the ruling "Fight movement", movement.md §11: same keys, same moves, she runs freely between them.) With a facing to keep (the player's combat stance: the camera heading; an AI: its target) the move
   direction relative to the facing picks Oni's families: forward runs,
   back runs, sidesteps, their first steps and stops, `run_ss`, `run_bk_ss` and `ss_lt/rt_run` transitions, the back jump
-  and the crouch escapes. The walk modifier walks forward only. Without a facing she finishes a back run or sidestep
+  and the crouch escapes (from the strafe and the back run the Slide, from the first sidestep step the escape as from
+  standing; movement.md §6.3). The walk modifier walks forward only. Without a facing she finishes a back run or sidestep
   with its stop, then moves as in milestone 3.
 - **R-SideStart.** A sidestep from standing is not started alike in all classes [D]. Konoko's set (`konoko_generic`, `red_*`, `k3`, `k4_L`, `CopfemA2`) has a one-step `RunSidestepLeftStart`/`RightStart` from Standing into a start state, then `RunSidestepLeft`/`Right`. Every other class placed with a gun has no start type: its `ss_*_start` is typed `RunSidestepLeft`/`Right` itself, from Standing straight into the sidestep, and it has no direct move to the other side from inside one. A move marked `MovementIntent.AnySideStart` asks for what the class has (`CharacterController.SideFirstStep`) and, to change sides, stops first. Only the friend sidestep marks its moves so far (ai.md §4.1): everything else still asks for the start type, and for these classes that asks for nothing, so they stand.
 - **R-FaceTurn.** With a facing she turns toward it at 15° per tick (900°/s) in idles, locomotion, blocks and taunts,
