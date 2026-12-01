@@ -81,6 +81,12 @@ public partial class Main : Node3D
     private RestoreMoment _restoreMoment;
     private CarryRecord? _restoreStartCarry;
 
+    /// <summary>
+    /// Where the level played now was last started afresh in this session (not restored): its number and script save point. A death or Restart with no autosave
+    /// of the level to go back to starts it there again: Chapter Select's "Syndicate Warehouse" (level 1 at save point 1) comes back to the warehouse, not to the training.
+    /// </summary>
+    private (int Level, int SavePoint)? _runStart;
+
     /// <summary>The order running now has handed a file to the world (<see cref="StartFromSnapshot"/>): the world she was in is gone or going.</summary>
     private bool _restoreLeftWorld;
 
@@ -843,6 +849,7 @@ public partial class Main : Node3D
         else
         {
             _restoreTry = null;   // a start, not a restore: no quick death to watch for
+            _runStart = (data.Number, savePoint);
             _play.Start(data, options, _characterTextures, script, _args.Play && fromArgs ? _args.Orbit : null, _level);
             _play.StartCarry = _nextCarry;
         }
@@ -1002,6 +1009,7 @@ public partial class Main : Node3D
     private void BeginSlotSession(int number)
     {
         var slot = Slots[number];
+        _runStart = null;
         _session = new PlaySession(PlayModeKind.Story, number, slot.Difficulty);
         SetSlot(slot);
         DropFiles();
@@ -1097,11 +1105,13 @@ public partial class Main : Node3D
             ChosenRefused();
             return;
         }
-        GD.Print($"restore: level {_restoreLevel} from its start{(_restoreStartCarry is null ? "" : ", with what she carried")}");
+        // A death's (or Restart's) start is where this run of the level began (the warehouse, say); Continue's and Chapter Select's the level's start.
+        int point = _restoreMoment == RestoreMoment.Death && _runStart is { } run && run.Level == _restoreLevel ? run.SavePoint : 0;
+        GD.Print($"restore: level {_restoreLevel} from its start{(point > 0 ? $" at save point {point}" : "")}{(_restoreStartCarry is null ? "" : ", with what she carried")}");
         _nextCarry = _restoreStartCarry;
         // Every fallback of a refused chosen autosave failed too (review fix round 1): the message says the level starts again.
         if (_afterChosen) _nextNotice ??= "save.chosen_refused_start";
-        _ = LoadLevelAsync(_restoreLevel, play: true);
+        _ = LoadLevelAsync(_restoreLevel, play: true, point);
     }
 
     /// <summary>The current level's restore reuses what is loaded, with no loading screen (the bench of the plan's slice: well under <see cref="PlayMode.RestoreTargetSeconds"/>); another level loads first.</summary>
@@ -1706,6 +1716,7 @@ public partial class Main : Node3D
     private void BeginMenuSession(PlayModeKind kind, Difficulty difficulty = Difficulty.Normal)
     {
         _session = new PlaySession(kind, null, difficulty);
+        _runStart = null;
         SetSlot(null);
         DropFiles();
         _memoryCheckpoints = new MemoryCheckpointStore();
