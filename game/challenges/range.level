@@ -1,5 +1,6 @@
 # Shooting Range (challenge spec §3): our own long hall (docs/formats/challenge-levels.md). Weapons and ammo lie at her
-# end; armed enemies spawn 30–60 m away; ammo is restocked behind the first cover row after every wave.
+# end; armed enemies spawn 30–60 m away; ammo is restocked behind the first cover row after every wave. Each wave's
+# hypo carrier is unarmed, so it runs in to fight hand to hand and brings the hypo to her (the user, 2026-12-01).
 name range
 number 91
 host 1
@@ -73,32 +74,32 @@ restock cell at=1,0.3,-29
 restock cell at=3,0.3,-29
 
 wave 1
-  spawn guard_a    class=comguy_1             at=far_left   weapon=w1_tap combat=2 hypo=yes
+  spawn guard_a    class=comguy_1             at=far_left   weapon=none hypo=yes
   spawn guard_b    class=comguy_2             at=far_right  weapon=w1_tap combat=2
 wave 2
-  spawn guard_a    class=comguy_1             at=mid_left   weapon=w1_tap combat=2 hypo=yes
+  spawn guard_a    class=comguy_1             at=mid_left   weapon=none hypo=yes
   spawn guard_b    class=comguy_2             at=far_mid    weapon=w2_sap combat=2
   spawn guard_c    class=comguy_3             at=mid_right  weapon=w1_tap combat=2
 wave 3
-  spawn blackops_a class=TCTF_lite_blackops_1 at=far_left   weapon=w2_sap combat=2 hypo=yes
+  spawn blackops_a class=TCTF_lite_blackops_1 at=far_left   weapon=none hypo=yes
   spawn blackops_b class=TCTF_lite_blackops_1 at=far_right  weapon=w2_sap combat=2
 wave 4
-  spawn striker_a  class=striker_med_1        at=near_left  weapon=w3_phr combat=2 hypo=yes
+  spawn striker_a  class=striker_med_1        at=near_left  weapon=none hypo=yes
   spawn striker_b  class=striker_med_2        at=near_right weapon=w2_sap combat=2
   spawn guard      class=comguy_2             at=far_mid    weapon=w1_tap combat=2
 wave 5
-  spawn blackops_a class=TCTF_swat_blackops_1 at=mid_left   weapon=w3_phr combat=2 hypo=yes
+  spawn blackops_a class=TCTF_swat_blackops_1 at=mid_left   weapon=none hypo=yes
   spawn blackops_b class=TCTF_lite_blackops_1 at=mid_right  weapon=w2_sap combat=2
   spawn blackops_c class=TCTF_lite_blackops_1 at=far_mid    weapon=w7_scc combat=2
 wave 6
-  spawn elite_a    class=elite_med_1          at=far_left   weapon=w6_vdg combat=2 hypo=yes
+  spawn elite_a    class=elite_med_1          at=far_left   weapon=none hypo=yes
   spawn elite_b    class=elite_med_2          at=far_right  weapon=w3_phr combat=2
 wave 7
-  spawn elite      class=elite_med_3          at=far_mid    weapon=w5_sbg combat=2 hypo=yes
+  spawn elite      class=elite_med_3          at=far_mid    weapon=none hypo=yes
   spawn blackops_a class=TCTF_swat_blackops_1 at=mid_left   weapon=w7_scc combat=2
   spawn blackops_b class=TCTF_lite_blackops_1 at=mid_right  weapon=w9_scr combat=2
 wave 8
-  spawn sniper_a   class=sniper_generic       at=far_left   weapon=w8_mbo combat=0 hypo=yes
+  spawn sniper_a   class=sniper_generic       at=far_left   weapon=w8_mbo combat=0
   spawn sniper_b   class=sniper_generic       at=far_right  weapon=w8_mbo combat=0
-  spawn heavy_a    class=tanker_med_1         at=mid_left   weapon=w9_scr combat=2
+  spawn heavy_a    class=tanker_med_1         at=mid_left   weapon=none hypo=yes
   spawn heavy_b    class=tanker_med_1         at=mid_right  weapon=w7_scc combat=2
