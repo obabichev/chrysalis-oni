@@ -68,6 +68,29 @@ public static class VideoOptions
         _ => "windowed",
     };
 
+    /// <summary>
+    /// The window mode when the settings name none (no settings file yet, or no <c>[video] mode</c> in it): borderless full
+    /// screen for a player of an exported build (tester feedback: "the game has no full-screen mode"); a window for an editor
+    /// run, a batch run, a run with <c>--settings=FILE</c> (every check) and a headless run, so checks, screenshots and FPS runs
+    /// keep the window they always had.
+    /// </summary>
+    public static WindowModeSetting DefaultMode(bool exported, bool batch, bool settingsFileGiven, bool headless) =>
+        exported && !batch && !settingsFileGiven && !headless ? WindowModeSetting.Borderless : WindowModeSetting.Windowed;
+
+    /// <summary>Alt+Enter's switch: a window becomes borderless full screen; either full screen becomes a window.</summary>
+    public static WindowModeSetting Toggled(WindowModeSetting mode) =>
+        mode == WindowModeSetting.Windowed ? WindowModeSetting.Borderless : WindowModeSetting.Windowed;
+
+    /// <summary>
+    /// A key event is the fixed full-screen switch: Enter (or the keypad's) with Alt and neither Ctrl nor Meta (Cmd). Such
+    /// an event, pressed, repeated or released, is taken whole, so it never also reaches a menu's accept or the skip key;
+    /// it switches only when pressed and not a repeat (<see cref="TogglesFullScreen"/>). Enter without Alt is left alone.
+    /// </summary>
+    public static bool IsFullScreenKey(bool enter, bool alt, bool ctrl, bool meta) => enter && alt && !ctrl && !meta;
+
+    public static bool TogglesFullScreen(bool enter, bool alt, bool ctrl, bool meta, bool pressed, bool echo) =>
+        IsFullScreenKey(enter, alt, ctrl, meta) && pressed && !echo;
+
     /// <summary>A <c>[video] mode</c> value (any case, spaces ignored); anything unknown is a window.</summary>
     public static WindowModeSetting ParseMode(string? name) => name?.Trim().ToLowerInvariant() switch
     {

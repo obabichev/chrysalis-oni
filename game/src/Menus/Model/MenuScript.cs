@@ -78,6 +78,15 @@ public sealed record ExpectObjectiveStep(int Line, bool Open) : MenuStep(Line);
 /// <summary><c>expect playing</c>: a level runs, no menu or Play screen is up and it is not paused.</summary>
 public sealed record ExpectPlayingStep(int Line) : MenuStep(Line);
 
+/// <summary><c>alt_enter</c>: Alt+Enter pressed and released as key events from the keyboard (the fixed full-screen switch).</summary>
+public sealed record AltEnterStep(int Line) : MenuStep(Line);
+
+/// <summary>
+/// <c>expect mode windowed|borderless|fullscreen</c>: the window mode the settings hold, the one in their file, and the
+/// one an open Settings screen shows.
+/// </summary>
+public sealed record ExpectModeStep(int Line, WindowModeSetting Mode) : MenuStep(Line);
+
 /// <summary><c>expect paused</c>: the world is frozen (a menu, the picker, the free camera).</summary>
 public sealed record ExpectPausedStep(int Line) : MenuStep(Line);
 
@@ -216,6 +225,9 @@ public sealed class MenuScript
             case "console":
                 if (words.Length < 2) throw new FormatException("expected 'console LINE'");
                 return new ConsoleStep(n, string.Join(' ', words[1..]));
+            case "alt_enter":
+                Count(words, 1, "alt_enter");
+                return new AltEnterStep(n);
             case "key":
                 Count(words, 2, "key ACTION");
                 return new KeyStep(n, ItemId(words[1]));
@@ -253,6 +265,11 @@ public sealed class MenuScript
                 return words[2] is "open" or "closed"
                     ? new ExpectObjectiveStep(n, words[2] == "open")
                     : throw new FormatException($"expected 'open' or 'closed', not '{words[2]}'");
+            case "mode":
+                Count(words, 3, "expect mode windowed|borderless|fullscreen");
+                return words[2] is "windowed" or "borderless" or "fullscreen"
+                    ? new ExpectModeStep(n, VideoOptions.ParseMode(words[2]))
+                    : throw new FormatException($"unknown window mode '{words[2]}' (windowed, borderless, fullscreen)");
             case "playing":
                 Count(words, 2, "expect playing");
                 return new ExpectPlayingStep(n);

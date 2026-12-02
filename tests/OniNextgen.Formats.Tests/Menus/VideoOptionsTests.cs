@@ -91,4 +91,37 @@ public class VideoOptionsTests
         Assert.Equal(1.25f, VideoOptions.ClampSubtitleSize(1.25f));
         Assert.Equal(1, VideoOptions.ClampSubtitleSize(float.NaN));
     }
+
+    [Theory]
+    [InlineData(true, false, false, false, WindowModeSetting.Borderless)]   // a player of the exported build
+    [InlineData(false, false, false, false, WindowModeSetting.Windowed)]    // the editor, godot-mono --path game
+    [InlineData(true, true, false, false, WindowModeSetting.Windowed)]      // --batch
+    [InlineData(true, false, true, false, WindowModeSetting.Windowed)]      // --settings=FILE (every check)
+    [InlineData(true, false, false, true, WindowModeSetting.Windowed)]      // --headless
+    [InlineData(false, true, true, true, WindowModeSetting.Windowed)]
+    public void Default_mode_is_full_screen_only_for_a_player_of_an_exported_build(bool exported, bool batch, bool settingsFile, bool headless,
+        WindowModeSetting expected) =>
+        Assert.Equal(expected, VideoOptions.DefaultMode(exported, batch, settingsFile, headless));
+
+    [Fact]
+    public void Alt_enter_switches_a_window_to_borderless_and_any_full_screen_back()
+    {
+        Assert.Equal(WindowModeSetting.Borderless, VideoOptions.Toggled(WindowModeSetting.Windowed));
+        Assert.Equal(WindowModeSetting.Windowed, VideoOptions.Toggled(WindowModeSetting.Borderless));
+        Assert.Equal(WindowModeSetting.Windowed, VideoOptions.Toggled(WindowModeSetting.Fullscreen));
+    }
+
+    [Fact]
+    public void Only_alt_enter_is_the_full_screen_key_and_only_its_press_switches()
+    {
+        Assert.True(VideoOptions.IsFullScreenKey(enter: true, alt: true, ctrl: false, meta: false));
+        Assert.False(VideoOptions.IsFullScreenKey(enter: true, alt: false, ctrl: false, meta: false));   // Enter alone: menu accept, skip
+        Assert.False(VideoOptions.IsFullScreenKey(enter: false, alt: true, ctrl: false, meta: false));   // Alt alone: walk
+        Assert.False(VideoOptions.IsFullScreenKey(enter: true, alt: true, ctrl: true, meta: false));
+        Assert.False(VideoOptions.IsFullScreenKey(enter: true, alt: true, ctrl: false, meta: true));
+        Assert.True(VideoOptions.TogglesFullScreen(true, true, false, false, pressed: true, echo: false));
+        Assert.False(VideoOptions.TogglesFullScreen(true, true, false, false, pressed: true, echo: true));
+        Assert.False(VideoOptions.TogglesFullScreen(true, true, false, false, pressed: false, echo: false));
+        Assert.False(VideoOptions.TogglesFullScreen(true, false, false, false, pressed: true, echo: false));
+    }
 }

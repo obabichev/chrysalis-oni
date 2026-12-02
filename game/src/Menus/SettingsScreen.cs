@@ -45,6 +45,7 @@ public sealed partial class SettingsScreen : MenuScreen
     private readonly bool _overPlay;
     private readonly List<MenuWidget>[] _tabs = { new(), new(), new(), new() };
     private readonly IReadOnlyList<(int Width, int Height)> _sizes;
+    private readonly Choice _mode;
     private int _tab;
     private string? _notice;
     private bool _noticeDanger;
@@ -122,8 +123,9 @@ public sealed partial class SettingsScreen : MenuScreen
             v => v.ToString("0.00", CultureInfo.InvariantCulture))).Changed += v => Save(() => s.HudScale = v);
 
         // Video. The window size list holds the stored size (or the window's) even when the screen is smaller.
-        Row(3, new Choice("mode", "settings.video.mode", 0, new[] { "settings.video.windowed", "settings.video.borderless", "settings.video.fullscreen" },
-            (int)s.WindowMode)).Changed += i => Save(() =>
+        _mode = Row(3, new Choice("mode", "settings.video.mode", 0, new[] { "settings.video.windowed", "settings.video.borderless", "settings.video.fullscreen" },
+            (int)s.WindowMode));
+        _mode.Changed += i => Save(() =>
         {
             s.WindowMode = (WindowModeSetting)i;
             SetItemEnabled("resolution", s.WindowMode == WindowModeSetting.Windowed);
@@ -175,10 +177,23 @@ public sealed partial class SettingsScreen : MenuScreen
         if (captureCancelled) SetNotice(Strings.Get("controls.notice.pad_lost"), true);
     }
 
+    /// <summary>The window mode the Video tab shows (a menu check's <c>expect mode</c>).</summary>
+    public WindowModeSetting ShownMode => (WindowModeSetting)_mode.Index;
+
+    public override void _EnterTree() => _settings.Changed += ShowSettings;
+
     /// <summary>Closing the screen leaves the Controls tab too.</summary>
     public override void _ExitTree()
     {
+        _settings.Changed -= ShowSettings;
         if (_tab == 0) _controls.Leave();
+    }
+
+    /// <summary>The settings changed outside the screen (Alt+Enter while it is open): the Video tab shows the new mode.</summary>
+    private void ShowSettings()
+    {
+        _mode.Show((int)_settings.WindowMode);
+        SetItemEnabled("resolution", _settings.WindowMode == WindowModeSetting.Windowed);
     }
 
     /// <summary>A click on a tab's header selects it (the keys and the pad cycle through <see cref="MenuCommand.NextTab"/>).</summary>

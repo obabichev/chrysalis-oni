@@ -48,6 +48,7 @@ public sealed partial class HelpScreen : MenuScreen
             rows.Add((Strings.Get(action.LabelKey), keys, Join(new[] { bindings.Get(action.Action, BindingColumn.Pad) })));
         }
         rows.Add((Strings.Get("help.pause"), Strings.Get("input.esc"), Strings.Get("input.pad_start")));
+        rows.Add((Strings.Get("help.fullscreen"), Strings.Get("input.alt_enter"), ""));   // fixed, not rebindable
         return rows;
     }
 
