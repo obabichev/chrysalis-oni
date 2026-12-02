@@ -256,6 +256,15 @@ public sealed partial class Choice : MenuWidget
 
     public event Action<int>? Changed;
 
+    /// <summary>Shows option <paramref name="index"/> chosen elsewhere (Alt+Enter's window mode) without raising <see cref="Changed"/>.</summary>
+    public void Show(int index)
+    {
+        index = Math.Clamp(index, 0, Math.Max(0, _options.Count - 1));
+        if (index == Index) return;
+        Index = index;
+        QueueRedraw();
+    }
+
     public override bool Adjustable => true;
 
     public override void Activate(string itemId) => Adjust(itemId, 1);

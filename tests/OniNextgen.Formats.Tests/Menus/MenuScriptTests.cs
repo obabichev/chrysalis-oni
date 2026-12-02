@@ -132,6 +132,18 @@ public class MenuScriptTests
         Assert.Contains("expected 'expect fps MINIMUM'", Assert.Throws<FormatException>(() => MenuScript.Parse("expect fps")).Message);
     }
 
+    /// <summary>The full-screen run (scripts/menu-runs/fullscreen-key.txt): Alt+Enter and the window mode.</summary>
+    [Fact]
+    public void Alt_enter_and_expect_mode_parse()
+    {
+        var steps = MenuScript.Parse("alt_enter\nexpect mode borderless\nexpect mode windowed").Steps;
+        Assert.Equal(new AltEnterStep(1), steps[0]);
+        Assert.Equal(new ExpectModeStep(2, WindowModeSetting.Borderless), steps[1]);
+        Assert.Equal(new ExpectModeStep(3, WindowModeSetting.Windowed), steps[2]);
+        Assert.Contains("unknown window mode 'exclusive'", Assert.Throws<FormatException>(() => MenuScript.Parse("expect mode exclusive")).Message);
+        Assert.Contains("unexpected 'now'", Assert.Throws<FormatException>(() => MenuScript.Parse("alt_enter now")).Message);
+    }
+
     /// <summary>The info screen's run (scripts/menu-runs/info-screen.txt): paused, no menu up, a Play screen up.</summary>
     [Fact]
     public void Play_state_expectations_parse()

@@ -194,7 +194,8 @@ public partial class Main : Node3D
     // The world environment: the background colour, or the level's sky (SkyView).
     private Godot.Environment _environment = null!;
 
-    public Main() => _settings = Settings.Load(_args.SettingsFile, persist: _args.SettingsFile is not null || !_args.Batch);
+    public Main() => _settings = Settings.Load(_args.SettingsFile, persist: _args.SettingsFile is not null || !_args.Batch,
+        VideoOptions.DefaultMode(OS.HasFeature("template"), _args.Batch, _args.SettingsFile is not null, DisplayServer.GetName() == "headless"));
 
     public override void _Ready()
     {
@@ -237,6 +238,8 @@ public partial class Main : Node3D
         // project's window, vsync, no frame-rate limit and the 70° camera, so screenshots and FPS checks stay as they were).
         _settings.Changed += ApplySettings;
         ApplySettings();
+        // Alt+Enter (fixed): the root's last child, so it sees the key before the menus and Play do (FullScreenKey).
+        GetTree().Root.CallDeferred(Node.MethodName.AddChild, new FullScreenKey(ToggleFullScreen));
         _settings.Changed += ApplyControls;
         ApplyControls();
         _settings.Changed += ApplyGameplay;
@@ -1655,7 +1658,7 @@ public partial class Main : Node3D
     /// </summary>
     private void UpdateMainMenu()
     {
-        if (_mainMenu is not { } main || _data is null) return;
+        if (_mainMenu is not { } main || !IsInstanceValid(main) || _data is null) return;   // freed once a game started
         var levels = _data.LevelNumbers;
         var next = Slots.ContinueSlot(levels);
         main.SetAvailable(next is not null, next is null ? null : SlotText.Summary(next), canChapter: Slots.CanChapter(levels, UnlockAll),
@@ -1935,6 +1938,17 @@ public partial class Main : Node3D
     /// <summary>The settings screen on <paramref name="tab"/>; over a story game it shows that game's difficulty.</summary>
     private SettingsScreen SettingsPage(int tab, bool overPlay) =>
         new(_settings, _bindings, _play.Active && _session is { Kind: PlayModeKind.Story, SlotNumber: not null } session ? session.Difficulty : null, overPlay, tab);
+
+    /// <summary>
+    /// Alt+Enter: a window becomes borderless full screen, either full screen a window (<see cref="VideoOptions.Toggled"/>),
+    /// saved and applied as the Settings screen's Video mode is (its Changed event; an open Settings screen shows the new mode).
+    /// </summary>
+    private void ToggleFullScreen()
+    {
+        _settings.WindowMode = VideoOptions.Toggled(_settings.WindowMode);
+        GD.Print($"video: Alt+Enter, {VideoOptions.ModeName(_settings.WindowMode)}");
+        _settings.Save();
+    }
 
     /// <summary>
     /// A setting changed (or the settings were saved): the window, vsync, the frame-rate limit and the gameplay camera's
@@ -2332,6 +2346,17 @@ public partial class Main : Node3D
                 Input.ParseInputEvent(new InputEventAction { Action = key.Action, Pressed = true });
                 Input.ParseInputEvent(new InputEventAction { Action = key.Action, Pressed = false });
                 return (true, null);
+            case AltEnterStep:
+                foreach (bool pressed in new[] { true, false })
+                    Input.ParseInputEvent(new InputEventKey { Keycode = Key.Enter, PhysicalKeycode = Key.Enter, AltPressed = true, Pressed = pressed });
+                return (true, null);
+            case ExpectModeStep expected:
+            {
+                var saved = Settings.Load(_settings.Path, persist: false).WindowMode;
+                WindowModeSetting? onScreen = _menu.Top is SettingsScreen settingsScreen ? settingsScreen.ShownMode : null;
+                return Expect(_settings.WindowMode == expected.Mode && saved == expected.Mode && (onScreen ?? expected.Mode) == expected.Mode,
+                    $"the mode is {_settings.WindowMode}, {saved} in {_settings.Path}, {onScreen?.ToString() ?? "no Settings screen"} shown");
+            }
             case ConsoleStep console:
             {
                 if (_play.Level is not { } world) return (false, "no level is played");

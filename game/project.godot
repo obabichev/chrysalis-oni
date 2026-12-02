@@ -8,6 +8,7 @@ config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/oni-nextgen"
 config/custom_user_dir_name.linuxbsd="godot/app_userdata/oni-nextgen"
 config/version="0.1.0"
+config/icon="res://icon/icon-256.png"
 run/main_scene="res://scenes/Main.tscn"
 run/flush_stdout_on_print=true
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")

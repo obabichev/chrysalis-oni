@@ -1,0 +1,36 @@
+# Alt+Enter, the fixed full-screen switch (tester feedback: "the game has no full-screen mode"). A check's --settings=FILE
+# keeps the window by default; Alt+Enter switches to borderless full screen and back, anywhere, saved as the Settings
+# screen's Video mode is (and shown by an open Settings screen); the event never also chooses the focused menu item or
+# skips a cutscene. Headless, the window calls do nothing.
+expect screen main
+expect mode windowed
+alt_enter
+wait 2
+expect screen main                     # the focused item was not chosen
+expect mode borderless
+choose settings
+press next_tab
+press next_tab
+press next_tab
+expect screen settings-video
+expect mode borderless                 # the Video tab shows it
+expect disabled resolution
+alt_enter
+wait 2
+expect screen settings-video
+expect mode windowed
+expect enabled resolution
+press back
+expect screen main
+choose new_game
+choose slot0
+choose easy
+wait 120                               # level 1's opening
+expect cutscene
+alt_enter
+wait 30
+expect cutscene                        # Enter is the skip key; Alt+Enter is not
+expect mode borderless
+alt_enter
+wait 2
+expect mode windowed

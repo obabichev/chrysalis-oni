@@ -168,10 +168,14 @@ public sealed class Settings
 
     public static Settings Load() => Load(null, persist: true);
 
-    /// <summary>Reads <paramref name="path"/> (null: <c>user://settings.cfg</c>); <paramref name="persist"/> false makes <see cref="Save"/> write nothing.</summary>
-    public static Settings Load(string? path, bool persist)
+    /// <summary>
+    /// Reads <paramref name="path"/> (null: <c>user://settings.cfg</c>); <paramref name="persist"/> false makes <see cref="Save"/>
+    /// write nothing. <paramref name="defaultMode"/> is the window mode when the file is missing or names none
+    /// (<see cref="VideoOptions.DefaultMode"/>); a saved mode always wins.
+    /// </summary>
+    public static Settings Load(string? path, bool persist, WindowModeSetting defaultMode = WindowModeSetting.Windowed)
     {
-        var settings = new Settings { Path = path ?? FilePath, Persist = persist };
+        var settings = new Settings { Path = path ?? FilePath, Persist = persist, WindowMode = defaultMode };
         var config = new ConfigFile();
         if (config.Load(settings.Path) == Error.Ok)
         {
@@ -197,7 +201,7 @@ public sealed class Settings
             settings.DeveloperTools = config.GetValue("dev", "developer_tools", BootFlow.DeveloperToolsDefault).AsBool();
             settings.UnlockAllLevels = config.GetValue("play", "unlock_all_levels", UnlockAllLevelsDefault).AsBool();
             settings.SubtitleSize = VideoOptions.ClampSubtitleSize((float)config.GetValue("text", "subtitle_size", 1f).AsDouble());
-            settings.WindowMode = VideoOptions.ParseMode(config.GetValue("video", "mode", "windowed").AsString());
+            settings.WindowMode = VideoOptions.ParseMode(config.GetValue("video", "mode", VideoOptions.ModeName(defaultMode)).AsString());
             int width = config.GetValue("video", "width", 0).AsInt32(), height = config.GetValue("video", "height", 0).AsInt32();
             bool sized = width >= 320 && height >= 200 && width <= 16384 && height <= 16384;
             (settings.WindowWidth, settings.WindowHeight) = sized ? (width, height) : (0, 0);

@@ -67,8 +67,9 @@ Swap weapon           Q                                Drop weapon E
 Hypo                  Tab                              Objective   O
 Skip a cutscene       Enter                            Key help    H
 Pause menu            Esc                              Info screen F1
-Screenshot            F12
+Screenshot            F12                              Full screen Alt+Enter
 A gamepad (Xbox layout) works too: the sticks move and look, A jumps, X punches, Y kicks, RT fires, Start pauses.
+The game starts in borderless full screen; Alt+Enter (or Settings > Video > Display) switches to a window and back.
 
 Debug keys
 ----------

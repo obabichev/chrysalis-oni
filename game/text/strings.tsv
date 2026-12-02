@@ -84,6 +84,7 @@ help.column.keys	Keyboard and mouse	Клавиатура и мышь
 help.column.pad	Gamepad	Геймпад
 help.look	Look and aim	Обзор и прицел
 help.pause	Pause	Пауза
+help.fullscreen	Full screen	Полный экран
 input.mouse	Mouse	Мышь
 input.alt	Alt	Alt
 input.caps_lock	Caps Lock	Caps Lock
@@ -93,6 +94,7 @@ input.ctrl	Ctrl	Ctrl
 input.tab	Tab	Tab
 input.enter	Enter	Enter
 input.esc	Esc	Esc
+input.alt_enter	Alt+Enter	Alt+Enter
 input.short.mouse_left	LMB	ЛКМ
 input.short.mouse_right	RMB	ПКМ
 input.short.mouse_middle	MMB	СКМ
