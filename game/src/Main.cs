@@ -1655,7 +1655,7 @@ public partial class Main : Node3D
     /// </summary>
     private void UpdateMainMenu()
     {
-        if (_mainMenu is not { } main || _data is null) return;
+        if (_mainMenu is not { } main || !IsInstanceValid(main) || _data is null) return;   // freed once a game started
         var levels = _data.LevelNumbers;
         var next = Slots.ContinueSlot(levels);
         main.SetAvailable(next is not null, next is null ? null : SlotText.Summary(next), canChapter: Slots.CanChapter(levels, UnlockAll),
