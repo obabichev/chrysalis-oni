@@ -39,7 +39,15 @@ installed in, or GameDataFolder itself. That choice is remembered; if the folder
 asks again.
 Requires 64-bit Windows 10 or 11 and a graphics card with Vulkan or Direct3D 12.
 
-macOS: not provided in this build.
+Installing on macOS
+-------------------
+1. Unzip the archive: you get Chrysalis.app (for Apple Silicon and Intel Macs) and this README.
+2. The app is not signed with an Apple developer certificate, so macOS refuses the first start ("Apple could not
+   verify..."): press Done, open System Settings > Privacy & Security, scroll down and press "Open Anyway" beside
+   Chrysalis, then confirm. Once is enough.
+3. On the first start the game asks for your Oni folder: choose the folder that holds GameDataFolder (a copy of the
+   Windows install is fine), or GameDataFolder itself. The choice is remembered.
+On a Mac, Alt below is the Option key.
 
 Every level is open
 -------------------
@@ -91,6 +99,7 @@ Saves, settings and the log
 Everything the game writes is in one folder (still named oni-nextgen, the project's earlier name):
   %APPDATA%\Godot\app_userdata\oni-nextgen\
   (paste that into the Explorer address bar; it is usually C:\Users\<you>\AppData\Roaming\Godot\app_userdata\oni-nextgen)
+  on macOS: ~/Library/Application Support/Godot/app_userdata/oni-nextgen/
 settings.cfg holds the settings, saves-* the save slots, logs\godot.log the log of the last run (older runs are kept
 next to it, with the date in the name), screenshots\ the F12 screenshots. Settings > Gameplay > "Open log folder" opens
 the log folder.
