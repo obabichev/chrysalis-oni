@@ -33,8 +33,8 @@ You need:
 Then:
 
 ```bash
-git clone <this repository>
-cd <its folder>
+git clone https://github.com/obabichev/chrysalis-oni.git
+cd chrysalis-oni
 
 dotnet build game/OniNextgen.Game.csproj      # build the game's C# code
 godot-mono --path game --import               # once: let Godot import the project's own files (font, icon)
