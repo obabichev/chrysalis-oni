@@ -54,7 +54,9 @@ public static class DataFolderLookup
 
     /// <summary>
     /// The folder the player put the build in: the executable's folder, or for a macOS app bundle
-    /// (<c>X.app/Contents/MacOS/x</c>) the folder holding the bundle.
+    /// (<c>X.app/Contents/MacOS/x</c>) the folder holding the bundle. A bundle that carries the data itself
+    /// (<c>X.app/Contents/Resources/GameDataFolder</c>, the private with-data build) answers with its Resources folder:
+    /// macOS runs a downloaded app from a random read-only copy of the bundle alone, so data beside the bundle is lost.
     /// </summary>
     public static string BuildFolder(string executablePath)
     {
@@ -63,7 +65,11 @@ public static class DataFolderLookup
         var bundle = contents is null ? null : Path.GetDirectoryName(contents);
         if (Path.GetFileName(folder) == "MacOS" && contents is not null && Path.GetFileName(contents) == "Contents"
             && bundle is not null && bundle.EndsWith(".app", StringComparison.OrdinalIgnoreCase))
+        {
+            var resources = Path.Combine(contents, "Resources");
+            if (GameData.TryResolveFolder(resources) is not null) return resources;
             return Path.GetDirectoryName(bundle) ?? bundle;
+        }
         return folder;
     }
 }

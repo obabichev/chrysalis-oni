@@ -150,4 +150,18 @@ public class DataFolderLookupTests
     {
         Assert.Equal(expected, DataFolderLookup.BuildFolder(exe));
     }
+
+    [Fact]
+    public void App_bundle_carrying_the_data_finds_it_inside_itself()
+    {
+        using var dir = new TempDir();
+        Oni(dir);   // an install around the bundle too: the bundle's own data wins
+        var data = Oni(dir, "Oni/Chrysalis.app/Contents/Resources/GameDataFolder");
+        var exe = Path.Combine(Folder(dir, "Oni/Chrysalis.app/Contents/MacOS"), "Chrysalis");
+
+        var choice = DataFolderLookup.Find(null, DataFolderLookup.BuildFolder(exe), remembered: null);
+
+        Assert.Equal(DataFolderSource.NextToExecutable, choice.Source);
+        Assert.Equal(data, choice.Folder);
+    }
 }

@@ -23,7 +23,9 @@
 #
 # --with-data also writes <name>-windows-WITH-DATA-private.zip: one folder, Oni/, holding Chrysalis/ and a copy of the
 # original GameDataFolder (ONI_DATA_VANILLA, default ~/dev/oni-legal-data/Oni/GameDataFolder), to try the build on a
-# machine with no Oni install. It holds Bungie's data: for the owner's own machines only, never to be shared.
+# machine with no Oni install, and (with the macOS build) <name>-macos-WITH-DATA-private.zip: Chrysalis.app with the
+# same data inside the bundle (Contents/Resources/GameDataFolder, where DataFolderLookup looks first), signed again, so
+# the app runs by itself wherever it is put. They hold Bungie's data: for the owner's own machines only, never shared.
 #
 # Every build is audited (scripts/build-audit.py, the listing in logs/audit-*.log): the export fails if it holds Bungie
 # data (level files, OniSplit output, sound samples, videos, level scripts, subtitles) or a file over its size limit.
@@ -85,7 +87,8 @@ if [ "$with_data" = 1 ] && [ ! -f "$data_src/level0_Final.dat" ]; then
   exit 1
 fi
 mkdir -p "$out"
-rm -rf "$mac" "$win" "$mac.zip" "$win.zip" "$data_zip" "$logs"
+mac_data_zip="$mac-WITH-DATA-private.zip"
+rm -rf "$mac" "$win" "$mac.zip" "$win.zip" "$data_zip" "$mac_data_zip" "$logs"
 mkdir -p "$logs"
 mkdir -p "$winapp"
 [ "$windows_only" = 1 ] || mkdir -p "$mac"
@@ -229,10 +232,40 @@ Logs: %APPDATA%\Godot\app_userdata\oni-nextgen\logs
 More: Oni\Chrysalis\README.txt (README-ru.txt in Russian).
 NOTE
   (cd "$publish_tmp/with-data" && zip -qr -1 "$data_zip" Oni)
+  if [ "$windows_only" != 1 ]; then
+    # macOS: the data goes inside the bundle (a downloaded app runs from a copy of the bundle alone), then the bundle
+    # is signed again, as its contents changed.
+    macstage="$publish_tmp/with-data-mac/Chrysalis"
+    mkdir -p "$macstage"
+    cp -cR "$mac/Chrysalis.app" "$macstage/Chrysalis.app" 2>/dev/null || cp -R "$mac/Chrysalis.app" "$macstage/Chrysalis.app"
+    cp -cR "$data_src" "$macstage/Chrysalis.app/Contents/Resources/GameDataFolder" 2>/dev/null ||
+      cp -R "$data_src" "$macstage/Chrysalis.app/Contents/Resources/GameDataFolder"
+    find "$macstage" -name .DS_Store -delete
+    codesign --force --sign - "$macstage/Chrysalis.app"
+    codesign --verify --strict "$macstage/Chrysalis.app"
+    cat > "$macstage/READ-ME-FIRST.txt" <<NOTE
+Chrysalis $version (build ${commit%+}) for macOS, with the Oni game data inside the app.
+
+PRIVATE TEST ARCHIVE. The app holds Bungie's game data from the owner's own
+copy of Oni. Do not share, upload or publish it.
+
+How to run:
+  1. Double-click Chrysalis.app. Nothing else is needed.
+  2. The first time macOS refuses ("Apple could not verify..."): press Done,
+     open System Settings > Privacy & Security, scroll down and press
+     "Open Anyway" beside Chrysalis, then confirm. Once is enough.
+     (Or, in Terminal: xattr -dr com.apple.quarantine /path/to/Chrysalis.app)
+
+It starts full screen; Option+Enter switches to a window and back.
+Logs: ~/Library/Application Support/Godot/app_userdata/oni-nextgen/logs
+NOTE
+    ditto -c -k --keepParent "$macstage" "$mac_data_zip"
+  fi
 fi
 
 # Only the latest build stays (see the header): the unpacked Windows folder, and whatever older builds left here.
 rm -rf "$win"
 find "$out" -mindepth 1 -maxdepth 1 ! -name "$name-*" ! -name logs -exec rm -rf {} +
 echo "built $commit:"
-ls -lh "$win.zip" $([ "$windows_only" = 1 ] || echo "$mac.zip") $([ "$with_data" != 1 ] || echo "$data_zip") | awk '{print "  " $5 "  " $NF}'
+ls -lh "$win.zip" $([ "$windows_only" = 1 ] || echo "$mac.zip") $([ "$with_data" != 1 ] || echo "$data_zip") \
+  $([ "$with_data" != 1 ] || [ "$windows_only" = 1 ] || echo "$mac_data_zip") | awk '{print "  " $5 "  " $NF}'
