@@ -2,7 +2,7 @@
 # Demo builds (demo D1; the Windows test build D8): exports the Windows x86_64 build and (unless --windows-only) the
 # macOS universal app (ad-hoc signed, not notarized) with the presets in game/export_presets.cfg, audits them, and zips
 # each with the tester README (docs/TESTERS.md, docs/TESTERS.ru.md).
-#   scripts/export-demo.sh [--windows-only]
+#   scripts/export-demo.sh [--windows-only] [--with-data]
 # Output, outside the repo: ${ONI_BUILDS:-~/dev/oni-builds}/<version>/chrysalis-<version>-<commit>-{windows,macos}
 # (a folder and its .zip; logs/ beside them). The version is project.godot's application/config/version; the commit
 # (short hash, "-dirty" when tracked files have uncommitted changes) is baked into the build as res://build_stamp.txt
@@ -16,6 +16,14 @@
 # dotnet/embed_build_outputs produces: on its first start the game copies those files to Godot's cache folder
 # (%LOCALAPPDATA% on Windows) and runs .NET from there (modules/mono/godotsharp_dirs.cpp). Godot's own option stays off
 # because its publish step cannot run here (below): the script publishes and game/addons/oni_export adds the files.
+#
+# Only the latest build is kept: after a successful export everything else in the version's folder (older commits'
+# folders and zips, their logs) is deleted, and the unpacked Windows folder goes once it is zipped, so the folder holds
+# the zip(s) to hand out and logs/ and nothing to mix them up with.
+#
+# --with-data also writes <name>-windows-WITH-DATA-private.zip: one folder, Oni/, holding Chrysalis/ and a copy of the
+# original GameDataFolder (ONI_DATA_VANILLA, default ~/dev/oni-legal-data/Oni/GameDataFolder), to try the build on a
+# machine with no Oni install. It holds Bungie's data: for the owner's own machines only, never to be shared.
 #
 # Every build is audited (scripts/build-audit.py, the listing in logs/audit-*.log): the export fails if it holds Bungie
 # data (level files, OniSplit output, sound samples, videos, level scripts, subtitles) or a file over its size limit.
@@ -37,11 +45,13 @@
 # (Godot's own options, e.g. --headless, --log-file, --fixed-fps, go before the "--".)
 set -euo pipefail
 windows_only=0
+with_data=0
 for arg in "$@"; do
   case "$arg" in
     --windows-only) windows_only=1 ;;
+    --with-data) with_data=1 ;;
     -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
-    *) echo "unknown option $arg (use --windows-only, or nothing for both builds)"; exit 2 ;;
+    *) echo "unknown option $arg (use --windows-only and/or --with-data, or nothing for both builds)"; exit 2 ;;
   esac
 done
 export PATH="$HOME/.dotnet:$PATH"
@@ -68,8 +78,15 @@ mac="$out/$name-macos"
 win="$out/$name-windows"
 winapp="$win/Chrysalis"   # the folder the player unzips into the Oni install
 logs="$out/logs"
-mkdir -p "$out" "$logs"
-rm -rf "$mac" "$win" "$mac.zip" "$win.zip"
+data_zip="$win-WITH-DATA-private.zip"
+data_src="${ONI_DATA_VANILLA:-$HOME/dev/oni-legal-data/Oni/GameDataFolder}"
+if [ "$with_data" = 1 ] && [ ! -f "$data_src/level0_Final.dat" ]; then
+  echo "--with-data: no Oni data in $data_src (set ONI_DATA_VANILLA to a GameDataFolder)"
+  exit 1
+fi
+mkdir -p "$out"
+rm -rf "$mac" "$win" "$mac.zip" "$win.zip" "$data_zip" "$logs"
+mkdir -p "$logs"
 mkdir -p "$winapp"
 [ "$windows_only" = 1 ] || mkdir -p "$mac"
 
@@ -185,5 +202,37 @@ audit "$win" windows
 # The Windows zip holds the folder Chrysalis/ alone; ditto keeps the app's signature and executable bits.
 (cd "$win" && zip -qr "$win.zip" Chrysalis)
 [ "$windows_only" = 1 ] || ditto -c -k --keepParent "$mac" "$mac.zip"
+
+# --with-data: Oni/{GameDataFolder,Chrysalis} and a note, zipped from a staging folder (cp -c: no extra disk on APFS).
+if [ "$with_data" = 1 ]; then
+  stage="$publish_tmp/with-data/Oni"
+  mkdir -p "$stage"
+  cp -cR "$data_src" "$stage/GameDataFolder" 2>/dev/null || cp -R "$data_src" "$stage/GameDataFolder"
+  cp -R "$winapp" "$stage/Chrysalis"
+  find "$stage" -name .DS_Store -delete
+  cat > "$stage/READ-ME-FIRST.txt" <<NOTE
+Chrysalis $version (build ${commit%+}) with the Oni game data included.
+
+PRIVATE TEST ARCHIVE. GameDataFolder here is Bungie's game data from the
+owner's own copy of Oni. Do not share, upload or publish this archive.
+The build to hand out is the one WITHOUT data.
+
+How to run (Windows 10/11, 64-bit):
+  1. Unzip anywhere, keeping the Oni folder whole.
+  2. Run Oni\Chrysalis\Chrysalis.exe
+     (SmartScreen: "More info", then "Run anyway").
+  3. The game finds Oni\GameDataFolder by itself.
+
+It starts in borderless full screen; Alt+Enter switches to a window.
+If it fails at start, run Chrysalis.console.exe and keep the text it prints.
+Logs: %APPDATA%\Godot\app_userdata\oni-nextgen\logs
+More: Oni\Chrysalis\README.txt (README-ru.txt in Russian).
+NOTE
+  (cd "$publish_tmp/with-data" && zip -qr -1 "$data_zip" Oni)
+fi
+
+# Only the latest build stays (see the header): the unpacked Windows folder, and whatever older builds left here.
+rm -rf "$win"
+find "$out" -mindepth 1 -maxdepth 1 ! -name "$name-*" ! -name logs -exec rm -rf {} +
 echo "built $commit:"
-ls -lh "$win.zip" $([ "$windows_only" = 1 ] || echo "$mac.zip") | awk '{print "  " $5 "  " $NF}'
+ls -lh "$win.zip" $([ "$windows_only" = 1 ] || echo "$mac.zip") $([ "$with_data" != 1 ] || echo "$data_zip") | awk '{print "  " $5 "  " $NF}'
