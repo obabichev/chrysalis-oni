@@ -1,31 +1,107 @@
-# Original Oni game data — never commit
+# This repository holds our own code and text only. Nothing of Oni's own data (Bungie / Take-Two) may ever be
+# committed: no level files, no extracted models, textures, sounds, videos, level scripts or subtitle text.
+# The rules below are a safety net; scripts/build-audit.py checks the exported builds the same way.
+
+# --- Oni game data: never commit ---
 *.dat
 *.raw
 *.sep
 *.bik
 *.oni
+*.bsl
+GameDataFolder/
+persist.dat
+key_config.txt
 
-# .NET / IDE
+# --- Anything extracted or converted from the game data (OniSplit output, exports, converted videos) ---
+out/
+exports/
+reference/
+*.xml
+*.dae
+*.obj
+*.fbx
+*.tga
+*.bmp
+*.dds
+*.aif
+*.aiff
+*.wav
+*.ogg
+*.mp3
+*.ogv
+
+# --- Screenshots and recordings (they show the game's art) ---
+# Images are ignored everywhere except our own icon and the pictures of our own menus in docs/images/.
+screenshots/
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.avi
+*.mp4
+*.mov
+*.mkv
+!game/icon/*.png
+!docs/images/*.png
+
+# --- Builds and archives ---
+*.zip
+*.7z
+*.tpz
+*.exe
+*.dll
+*.pck
+*.app/
+*.dmg
+
+# --- Saves, settings and logs written by the game or the checks ---
+settings.cfg
+saves-ae/
+saves-vanilla/
+*.log
+logs/
+
+# --- .NET / IDE ---
 bin/
 obj/
+.vs/
+.vscode/
 .idea/
 *.user
+*.suo
 *.DotSettings.user
+TestResults/
+*.nupkg
 
-# Godot
+# --- Godot ---
 .godot/
+.mono/
+data_*/
+*.translation
+# Godot writes a .uid beside every script it sees. Only the few a scene or plugin refers to are tracked (they were
+# added with `git add -f`); the rest are generated on import and stay local.
+*.uid
 # The export stamp scripts/export-demo.sh bakes into a build (the git commit; a dev run has none)
 game/build_stamp.txt
 
-# macOS
+# --- OS ---
 .DS_Store
+Thumbs.db
+desktop.ini
 
-# Test output
+# --- Test output ---
 *.actual.txt
 
-# Exports and screenshots
-out/
-*.tga
+# --- Secrets and local environment ---
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.keystore
 
-# Process files (plans, reviews, reports of the agent workflow)
+# --- Process files of the agent workflow ---
 .superpowers/
+.claude/
