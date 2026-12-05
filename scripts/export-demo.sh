@@ -18,7 +18,7 @@
 # because its publish step cannot run here (below): the script publishes and game/addons/oni_export adds the files.
 #
 # Only the latest build is kept: after a successful export everything else in the version's folder (older commits'
-# folders and zips, their logs) is deleted, and the unpacked Windows folder goes once it is zipped, so the folder holds
+# folders and zips, their logs) is deleted, and the unpacked folders go once they are zipped, so the folder holds
 # the zip(s) to hand out and logs/ and nothing to mix them up with.
 #
 # --with-data also writes <name>-windows-WITH-DATA-private.zip: one folder, Oni/, holding Chrysalis/ and a copy of the
@@ -263,8 +263,8 @@ NOTE
   fi
 fi
 
-# Only the latest build stays (see the header): the unpacked Windows folder, and whatever older builds left here.
-rm -rf "$win"
+# Only the latest build stays (see the header): the unpacked folders, and whatever older builds left here.
+rm -rf "$win" "$mac"
 find "$out" -mindepth 1 -maxdepth 1 ! -name "$name-*" ! -name logs -exec rm -rf {} +
 echo "built $commit:"
 ls -lh "$win.zip" $([ "$windows_only" = 1 ] || echo "$mac.zip") $([ "$with_data" != 1 ] || echo "$data_zip") \
